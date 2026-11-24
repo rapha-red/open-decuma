@@ -65,6 +65,9 @@ pub struct Liste<T> {
     pub pro_seite: u32,
     /// With format csv: every filtered row in the sorted order, as CSV (RFC 4180).
     pub csv: Option<String>,
+    /// With format csv, xlsx or pdf: the file of these rows, added by the command layer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub datei: Option<crate::export::Datei>,
 }
 
 /// What a list offers: its columns by role. `csv: None` marks a technical list without export.
@@ -111,6 +114,16 @@ fn cell(v: &Value) -> String {
     }
 }
 
+/// CSV text (RFC 4180) of a header and rows, with the same cell rules as a list export.
+pub fn csv_text(kopf: &[&str], zeilen: &[Vec<String>]) -> String {
+    let mut out = kopf.join(",") + "\r\n";
+    for z in zeilen {
+        let z: Vec<String> = z.iter().map(|c| cell(&Value::String(c.clone()))).collect();
+        out += &(z.join(",") + "\r\n");
+    }
+    out
+}
+
 impl Listenabfrage {
     /// Filters, sorts and pages the rows of a list as `spalten` allows.
     /// ponytail: in memory, fine for the lists of an Account or a Mandant; push down into SQL when
@@ -153,6 +166,7 @@ impl Listenabfrage {
             seite,
             pro_seite,
             csv,
+            datei: None,
         })
     }
 

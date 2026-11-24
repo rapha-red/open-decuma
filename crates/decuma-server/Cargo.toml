@@ -14,6 +14,7 @@ clap = { version = "4.6.9", features = ["derive", "env"] }
 decuma-api = { version = "0.1.0", path = "../decuma-api" }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
+decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
 decuma-cli = { version = "0.1.0", path = "../decuma-cli" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }

@@ -1,0 +1,1528 @@
+//! Reports 1 (issue #129, ADR 0032): the Auswertungen computed from the Journal on every read
+//! (Summen- und Saldenliste, GuV and Bilanz as trees of §§ 266, 275 HGB, BWA, Kostenstellen,
+//! Liquidität, Übersicht), the Verlauf of the Command-Log and the search. Nothing here is stored.
+//! Contract: `docs/app-contract.md`, section "Reports 1".
+
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, Duration, NaiveDate};
+use decuma_buchhaltung::journal::{self, Plan};
+use decuma_buchhaltung::regeln::{self, PositionRegel};
+use decuma_commands::liste::{Format, Listenabfrage, csv_text};
+use decuma_commands::{Code, Command, Ctx, Entry, Error, Kind, entry};
+use decuma_core::{Betrag, Uuid};
+use decuma_mandant::mandant::Gewinnermittlung;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub mod suche;
+pub mod verlauf;
+
+pub fn commands() -> Vec<Entry> {
+    vec![
+        entry::<Susa>(),
+        entry::<Guv>(),
+        entry::<Bilanz>(),
+        entry::<Bwa>(),
+        entry::<Kostenstellen>(),
+        entry::<Liquiditaet>(),
+        entry::<Uebersicht>(),
+        entry::<verlauf::VerlaufListe>(),
+        entry::<verlauf::VerlaufLesen>(),
+        entry::<suche::Suche>(),
+    ]
+}
+
+pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+// ---------- the query shape ----------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Form {
+    /// Every level of the statutory layout.
+    #[default]
+    Gross,
+    /// § 266 Abs. 1 Satz 3, § 276 HGB.
+    Klein,
+    /// § 266 Abs. 1 Satz 4, § 275 Abs. 5 HGB.
+    Kleinst,
+}
+
+/// One query shape for every report.
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Berichtsabfrage {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    /// Default: the Voranmeldungszeitraum that contains today (else the running Wirtschaftsjahr).
+    #[serde(default)]
+    pub von: Option<NaiveDate>,
+    /// Also the Stichtag of balance-sheet figures.
+    #[serde(default)]
+    pub bis: Option<NaiveDate>,
+    /// The comparison (both or neither); default the same range one year earlier.
+    #[serde(default)]
+    pub vergleich_von: Option<NaiveDate>,
+    #[serde(default)]
+    pub vergleich_bis: Option<NaiveDate>,
+    #[serde(default)]
+    pub ohne_vergleich: bool,
+    #[serde(default)]
+    pub form: Form,
+    #[serde(default)]
+    pub kostenstelle_id: Option<Uuid>,
+    #[serde(default)]
+    pub format: Format,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct Zeitraum {
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Hinweis {
+    pub code: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anzahl: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<Betrag>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub datum: Option<NaiveDate>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct KontenrahmenKurz {
+    pub kennung: String,
+    pub gueltig_ab: NaiveDate,
+}
+
+/// The fields every report result carries.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Kopf {
+    pub betrieb_id: Uuid,
+    pub zeitraum: Zeitraum,
+    pub vergleich: Option<Zeitraum>,
+    pub kontenrahmen: KontenrahmenKurz,
+    pub hinweise: Vec<Hinweis>,
+    pub letzte_buchung: Option<NaiveDate>,
+    /// With format csv, xlsx or pdf: the rows as CSV (the command layer renders `datei` from it).
+    pub csv: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub datei: Option<decuma_commands::export::Datei>,
+}
+
+fn tx(ctx: &Ctx, en: impl Into<String>, de: impl Into<String>) -> String {
+    match ctx.sprache {
+        decuma_commands::Sprache::De => de.into(),
+        decuma_commands::Sprache::En => en.into(),
+    }
+}
+
+/// A line of the Journal as the reports need it.
+#[derive(Clone, Debug)]
+pub(crate) struct Zeile {
+    datum: NaiveDate,
+    konto: String,
+    soll: Betrag,
+    haben: Betrag,
+    kostenstelle: Option<Uuid>,
+    /// A line of an Eröffnungsbuchung (a Buchung with a line on a Saldenvortrag Konto).
+    eb: bool,
+}
+
+impl Zeile {
+    fn saldo(&self) -> Betrag {
+        self.soll - self.haben
+    }
+}
+
+/// Everything a report reads: the Kontenplan with positions, the Gliederung, the lines up to the
+/// last day any column needs, the Wirtschaftsjahr.
+pub(crate) struct Basis {
+    pub betrieb: Uuid,
+    pub plan: Plan,
+    pub zeilen: Vec<Zeile>,
+    pub wj_monat: u32,
+    pub z: Zeitraum,
+    pub v: Option<Zeitraum>,
+    pub kostenstelle: Option<Uuid>,
+}
+
+fn monatsende(j: i32, m: u32) -> NaiveDate {
+    let (j2, m2) = if m == 12 { (j + 1, 1) } else { (j, m + 1) };
+    NaiveDate::from_ymd_opt(j2, m2, 1).expect("date") - Duration::days(1)
+}
+
+fn ein_jahr_frueher(d: NaiveDate) -> NaiveDate {
+    d.with_year(d.year() - 1).unwrap_or_else(|| monatsende(d.year() - 1, d.month()))
+}
+
+async fn stammwert(ctx: &mut Ctx, feld: &str, tag: NaiveDate) -> Result<Option<Value>, Error> {
+    Ok(sqlx::query_scalar(
+        "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+    )
+    .bind(feld)
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+impl Basis {
+    /// The first day of the Wirtschaftsjahr that holds `d`.
+    pub fn wj_beginn(&self, d: NaiveDate) -> NaiveDate {
+        let b = NaiveDate::from_ymd_opt(d.year(), self.wj_monat, 1).expect("date");
+        if b <= d { b } else { NaiveDate::from_ymd_opt(d.year() - 1, self.wj_monat, 1).expect("date") }
+    }
+    pub fn konto(&self, nr: &str) -> Option<&journal::Konto> {
+        self.plan.konten.get(nr)
+    }
+    pub fn position(&self, nr: &str) -> Option<&str> {
+        self.konto(nr).and_then(|k| k.position.as_deref())
+    }
+    /// An Erfolgskonto: anchored to a GuV position, or without position and of kind ertrag or aufwand.
+    pub fn erfolg(&self, nr: &str) -> bool {
+        match self.position(nr) {
+            Some(p) => p.starts_with("guv."),
+            None => self.konto(nr).is_some_and(|k| k.art == "ertrag" || k.art == "aufwand"),
+        }
+    }
+    fn bezeichnung(&self, nr: &str) -> String {
+        self.konto(nr).map(|k| k.bezeichnung.clone()).unwrap_or_default()
+    }
+    fn ks_ok(&self, z: &Zeile) -> bool {
+        self.kostenstelle.is_none_or(|k| z.kostenstelle == Some(k))
+    }
+    /// Contribution to the result per Erfolgskonto over a range (Erträge positive).
+    pub fn erfolg_werte(&self, r: Zeitraum) -> BTreeMap<String, Betrag> {
+        let mut m = BTreeMap::new();
+        for z in self.zeilen.iter().filter(|z| z.datum >= r.von && z.datum <= r.bis && self.ks_ok(z)) {
+            if self.erfolg(&z.konto) {
+                *m.entry(z.konto.clone()).or_insert(Betrag::ZERO) -= z.saldo();
+            }
+        }
+        m
+    }
+    /// Soll minus Haben per Konto of every line up to a day.
+    pub fn salden_bis(&self, bis: NaiveDate) -> BTreeMap<String, Betrag> {
+        let mut m = BTreeMap::new();
+        for z in self.zeilen.iter().filter(|z| z.datum <= bis) {
+            *m.entry(z.konto.clone()).or_insert(Betrag::ZERO) += z.saldo();
+        }
+        m
+    }
+    fn kopf(&self) -> KontenrahmenKurz {
+        KontenrahmenKurz {
+            kennung: self.plan.version.kennung.clone(),
+            gueltig_ab: self.plan.version.gueltig_ab,
+        }
+    }
+}
+
+/// Loads the Basis of a report: the period by the query or its default, the comparison, the lines.
+pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool) -> Result<Basis, Error> {
+    let betrieb = decuma_buchhaltung::betrieb(ctx, q.betrieb_id).await?;
+    let heute = ctx.heute();
+    let wj_monat = stammwert(ctx, "wirtschaftsjahr_beginn_monat", q.bis.unwrap_or(heute))
+        .await?
+        .and_then(|v| v.as_u64())
+        .filter(|m| (1..=12).contains(m))
+        .unwrap_or(1) as u32;
+    let plan = journal::plan(ctx, betrieb, q.bis.unwrap_or(heute), false).await?;
+    let mut b = Basis {
+        betrieb,
+        plan,
+        zeilen: vec![],
+        wj_monat,
+        z: Zeitraum { von: heute, bis: heute },
+        v: None,
+        kostenstelle: q.kostenstelle_id,
+    };
+    let z = match (q.von, q.bis) {
+        (Some(von), Some(bis)) => Zeitraum { von, bis },
+        (Some(von), None) => Zeitraum { von, bis: heute.max(von) },
+        (None, bis) => {
+            let tag = bis.unwrap_or(heute);
+            let vaz = stammwert(ctx, "voranmeldungszeitraum", tag).await?;
+            let von = match vaz.as_ref().and_then(Value::as_str) {
+                Some("monat") => NaiveDate::from_ymd_opt(tag.year(), tag.month(), 1).expect("date"),
+                Some("quartal") => NaiveDate::from_ymd_opt(tag.year(), (tag.month() - 1) / 3 * 3 + 1, 1).expect("date"),
+                _ => b.wj_beginn(tag),
+            };
+            let bis = bis.unwrap_or_else(|| match vaz.as_ref().and_then(Value::as_str) {
+                Some("monat") => monatsende(tag.year(), tag.month()),
+                Some("quartal") => monatsende(tag.year(), (tag.month() - 1) / 3 * 3 + 3),
+                _ => tag,
+            });
+            Zeitraum { von, bis }
+        }
+    };
+    if z.von > z.bis {
+        return Err(Error::new(Code::Validation, format!("the period starts on {} after it ends on {}", z.von, z.bis))
+            .de(format!("Der Zeitraum beginnt am {} nach seinem Ende am {}.", z.von, z.bis))
+            .next("Give von on or before bis.")
+            .next_de("Gib von gleich oder vor bis an."));
+    }
+    let v = match (q.ohne_vergleich, q.vergleich_von, q.vergleich_bis) {
+        (true, _, _) => None,
+        (false, Some(von), Some(bis)) if von <= bis => Some(Zeitraum { von, bis }),
+        (false, Some(_), Some(_)) | (false, Some(_), None) | (false, None, Some(_)) => {
+            return Err(Error::new(Code::Validation, "give vergleich_von and vergleich_bis together, von on or before bis")
+                .de("Gib vergleich_von und vergleich_bis zusammen an, von gleich oder vor bis.")
+                .next("Send both dates, or ohne_vergleich: true.")
+                .next_de("Sende beide Daten oder ohne_vergleich: true."));
+        }
+        (false, None, None) if stichtag_vergleich => {
+            let s = b.wj_beginn(z.bis) - Duration::days(1);
+            Some(Zeitraum { von: b.wj_beginn(s), bis: s })
+        }
+        (false, None, None) => Some(Zeitraum { von: ein_jahr_frueher(z.von), bis: ein_jahr_frueher(z.bis) }),
+    };
+    if let Some(k) = q.kostenstelle_id {
+        let da: bool = sqlx::query_scalar("select exists(select 1 from kostenstelle where id = $1)")
+            .bind(k)
+            .fetch_one(ctx.db())
+            .await?;
+        if !da {
+            return Err(Error::new(Code::NotFound, "no such Kostenstelle")
+                .de("Diese Kostenstelle gibt es nicht.")
+                .next("List the Kostenstellen first (kostenstelle.liste).")
+                .next_de("Lies zuerst die Kostenstellen (kostenstelle.liste)."));
+        }
+    }
+    let bis = z.bis.max(v.map_or(z.bis, |v| v.bis));
+    let vortrag: Vec<String> = b
+        .plan
+        .konten
+        .values()
+        .filter(|k| k.position.as_deref() == Some("vortrag"))
+        .map(|k| k.nummer.clone())
+        .collect();
+    let rows: Vec<(NaiveDate, String, String, Betrag, Option<Uuid>, bool)> = sqlx::query_as(
+        "select b.datum, l.konto, l.seite, l.betrag, l.kostenstelle_id,
+                exists(select 1 from buchungszeile v where v.buchung_id = b.id and v.konto = any($3))
+         from buchungszeile l join buchung b on b.id = l.buchung_id
+         where b.betrieb_id = $1 and b.datum <= $2",
+    )
+    .bind(betrieb)
+    .bind(bis)
+    .bind(&vortrag)
+    .fetch_all(ctx.db())
+    .await?;
+    b.zeilen = rows
+        .into_iter()
+        .map(|(datum, konto, seite, betrag, kostenstelle, eb)| {
+            let (soll, haben) = if seite == "soll" { (betrag, Betrag::ZERO) } else { (Betrag::ZERO, betrag) };
+            Zeile { datum, konto, soll, haben, kostenstelle, eb }
+        })
+        .collect();
+    b.z = z;
+    b.v = v;
+    Ok(b)
+}
+
+/// The note of open Vorgänge of the period, and the day of the last Buchung.
+pub(crate) async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
+    let (anzahl, betrag): (i64, Option<Betrag>) = sqlx::query_as(
+        "select count(*), sum((d.felder->'brutto'->>'wert')::numeric)
+         from vorgang v
+         left join lateral (select d.felder from beleg x join belegdaten d on d.beleg_id = x.id
+                            where x.vorgang_id = v.id order by d.erfasst_am desc limit 1) d on true
+         where v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
+           and coalesce((d.felder->'belegdatum'->>'wert')::date, (v.erstellt_am at time zone 'Europe/Berlin')::date)
+               between $1 and $2",
+    )
+    .bind(b.z.von)
+    .bind(b.z.bis)
+    .fetch_one(ctx.db())
+    .await?;
+    let mut hinweise = vec![];
+    if anzahl > 0 {
+        hinweise.push(Hinweis {
+            code: "offene_vorgaenge".into(),
+            text: tx(
+                ctx,
+                format!("{anzahl} open Vorgänge of the period are not booked yet; the figures are incomplete."),
+                format!("{anzahl} offene Vorgänge des Zeitraums sind noch nicht gebucht; die Zahlen sind unvollständig."),
+            ),
+            anzahl: Some(anzahl),
+            betrag,
+            datum: None,
+        });
+    }
+    let letzte_buchung: Option<NaiveDate> =
+        sqlx::query_scalar("select max(datum) from buchung where betrieb_id = $1 and datum <= $2")
+            .bind(b.betrieb)
+            .bind(b.z.bis)
+            .fetch_one(ctx.db())
+            .await?;
+    Ok(Kopf {
+        betrieb_id: b.betrieb,
+        zeitraum: b.z,
+        vergleich: b.v,
+        kontenrahmen: b.kopf(),
+        hinweise,
+        letzte_buchung,
+        csv: if format == Format::Json { None } else { csv },
+        datei: None,
+    })
+}
+
+fn vorlaeufig(ctx: &Ctx, bis: NaiveDate) -> Hinweis {
+    Hinweis {
+        code: "vorlaeufig".into(),
+        text: tx(
+            ctx,
+            format!("State of the books on {bis}. Closing and accrual entries are missing or may change it. Not a Jahresabschluss."),
+            format!(
+                "Stand der Buchführung zum {}. Abschluss- und Abgrenzungsbuchungen fehlen noch oder können es verändern. Kein Jahresabschluss.",
+                bis.format("%d.%m.%Y")
+            ),
+        ),
+        anzahl: None,
+        betrag: None,
+        datum: Some(bis),
+    }
+}
+
+fn ohne_position(ctx: &Ctx, konten: &[String]) -> Option<Hinweis> {
+    (!konten.is_empty()).then(|| Hinweis {
+        code: "ohne_position".into(),
+        text: tx(
+            ctx,
+            format!("Booked Konten without a position: {}", konten.join(", ")),
+            format!("Bebuchte Konten ohne Posten: {}", konten.join(", ")),
+        ),
+        anzahl: Some(konten.len() as i64),
+        betrag: None,
+        datum: None,
+    })
+}
+
+async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
+    match decuma_mandant::mandant::gewinnermittlung(ctx, tag).await? {
+        Some(Gewinnermittlung::Bilanz) => Ok(()),
+        g => Err(Error::new(
+            Code::NotAllowed,
+            "this Mandant determines its profit without a balance sheet: there is no Bilanz and no GuV",
+        )
+        .de("Dieser Mandant ermittelt den Gewinn ohne Bilanz: Bilanz und GuV gibt es hier nicht.")
+        .next(if g.is_none() {
+            "Set the Gewinnermittlung in the master data (stammdaten.ab_setzen, gewinnermittlung); the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität work without it."
+        } else {
+            "Use the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität."
+        })
+        .next_de(if g.is_none() {
+            "Gewinnermittlung in den Stammdaten angeben (stammdaten.ab_setzen, gewinnermittlung); Übersicht, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität gehen auch ohne."
+        } else {
+            "Nutze Übersicht, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."
+        })),
+    }
+}
+
+// ---------- trees ----------
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct KontoWert {
+    pub konto: Option<String>,
+    pub bezeichnung: String,
+    pub wert: Betrag,
+    pub vergleich: Betrag,
+    /// null, "vortrag" (result of earlier Wirtschaftsjahre not carried forward) or "ergebnis".
+    pub virtuell: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Knoten {
+    pub position: String,
+    pub bezeichnung: String,
+    pub norm: String,
+    pub ebene: u8,
+    pub wert: Betrag,
+    pub vergleich: Betrag,
+    pub summe: bool,
+    pub kinder: Vec<Knoten>,
+    pub konten: Vec<KontoWert>,
+}
+
+/// Builds the tree of `wurzeln` (positions in file order) with the Konten placed at positions.
+fn baum(alle: &[&PositionRegel], eltern: Option<&str>, konten: &mut BTreeMap<String, Vec<KontoWert>>) -> Vec<Knoten> {
+    let mut out = vec![];
+    for p in alle.iter().filter(|p| p.eltern.as_deref() == eltern) {
+        let kinder = baum(alle, Some(&p.schluessel), konten);
+        let mut eigene = konten.remove(&p.schluessel).unwrap_or_default();
+        eigene.retain(|k| !k.wert.is_zero() || !k.vergleich.is_zero());
+        eigene.sort_by(|a, b| (a.virtuell.is_some(), &a.konto).cmp(&(b.virtuell.is_some(), &b.konto)));
+        let wert = kinder.iter().map(|k| k.wert).chain(eigene.iter().map(|k| k.wert)).sum();
+        let vergleich = kinder.iter().map(|k| k.vergleich).chain(eigene.iter().map(|k| k.vergleich)).sum();
+        out.push(Knoten {
+            position: p.schluessel.clone(),
+            bezeichnung: p.bezeichnung.clone(),
+            norm: p.norm.clone(),
+            ebene: p.ebene,
+            wert,
+            vergleich,
+            summe: p.summe,
+            kinder,
+            konten: eigene,
+        });
+    }
+    out
+}
+
+/// Leaves out positions without a value in both columns (§ 265 Abs. 8 HGB), except sum lines.
+fn leerposten_weg(k: &mut Vec<Knoten>) {
+    k.retain(|n| n.summe || !n.wert.is_zero() || !n.vergleich.is_zero());
+    for n in k {
+        leerposten_weg(&mut n.kinder);
+    }
+}
+
+/// The position shown for `pos` in a form that shows levels up to `max`.
+fn sichtbar(g: &[PositionRegel], pos: &str, max: u8) -> String {
+    let mut p = pos.to_string();
+    loop {
+        let Some(e) = g.iter().find(|x| x.schluessel == p) else { return p };
+        match (&e.eltern, e.ebene > max) {
+            (Some(el), true) => p = el.clone(),
+            _ => return p,
+        }
+    }
+}
+
+fn add(m: &mut BTreeMap<String, Vec<KontoWert>>, pos: String, k: KontoWert) {
+    let v = m.entry(pos).or_default();
+    match v.iter_mut().find(|x| x.konto == k.konto && x.virtuell == k.virtuell) {
+        Some(x) => {
+            x.wert += k.wert;
+            x.vergleich += k.vergleich;
+        }
+        None => v.push(k),
+    }
+}
+
+fn top(g: &[PositionRegel], pos: &str) -> String {
+    sichtbar(g, pos, 1)
+}
+
+/// The rows of a tree for the CSV: the level as indentation of the label.
+fn baum_csv(knoten: &[Knoten], tiefe: usize, seite: &str, out: &mut Vec<Vec<String>>) {
+    for k in knoten {
+        out.push(vec![
+            seite.into(),
+            k.position.clone(),
+            format!("{}{}", "  ".repeat(tiefe), k.bezeichnung),
+            String::new(),
+            k.wert.to_string(),
+            k.vergleich.to_string(),
+        ]);
+        baum_csv(&k.kinder, tiefe + 1, seite, out);
+        for kw in &k.konten {
+            out.push(vec![
+                seite.into(),
+                k.position.clone(),
+                format!("{}{}", "  ".repeat(tiefe + 1), kw.bezeichnung),
+                kw.konto.clone().unwrap_or_default(),
+                kw.wert.to_string(),
+                kw.vergleich.to_string(),
+            ]);
+        }
+    }
+}
+
+const BAUM_CSV: &[&str] = &["seite", "position", "bezeichnung", "konto", "wert", "vergleich"];
+
+// ---------- SuSa ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SusaZeile {
+    pub konto: String,
+    pub bezeichnung: String,
+    pub position: Option<String>,
+    pub anfangswert: Betrag,
+    pub soll: Betrag,
+    pub haben: Betrag,
+    pub saldo: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SusaSumme {
+    pub anfangswert: Betrag,
+    pub soll: Betrag,
+    pub haben: Betrag,
+    pub saldo: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SusaAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub zeilen: Vec<SusaZeile>,
+    pub summe: SusaSumme,
+    /// Soll minus Haben of the Erfolgskonten of earlier Wirtschaftsjahre that no Buchung carried
+    /// forward (no SuSa row); with it the opening values add up to zero.
+    pub vortrag: Betrag,
+}
+
+pub struct Susa;
+
+impl Command for Susa {
+    const NAME: &'static str = "bericht.susa";
+    const DESCRIPTION: &'static str = "Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = SusaAusgabe;
+    async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<SusaAusgabe, Error> {
+        let b = basis(ctx, &q, false).await?;
+        let wj = b.wj_beginn(b.z.von);
+        let mut m: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
+        let mut vortrag = Betrag::ZERO;
+        for z in b.zeilen.iter().filter(|z| z.datum <= b.z.bis && b.ks_ok(z)) {
+            let e = m.entry(z.konto.clone()).or_default();
+            let im = z.datum >= b.z.von;
+            if b.erfolg(&z.konto) {
+                if z.datum < wj {
+                    vortrag += z.saldo();
+                } else if im {
+                    e[1] += z.soll;
+                    e[2] += z.haben;
+                } else {
+                    e[0] += z.saldo();
+                }
+            } else if !im || z.eb {
+                e[0] += z.saldo();
+            } else {
+                e[1] += z.soll;
+                e[2] += z.haben;
+            }
+        }
+        let zeilen: Vec<SusaZeile> = m
+            .into_iter()
+            .filter(|(_, w)| w.iter().any(|x| !x.is_zero()))
+            .map(|(konto, [a, s, h])| SusaZeile {
+                bezeichnung: b.bezeichnung(&konto),
+                position: b.position(&konto).map(str::to_string),
+                konto,
+                anfangswert: a,
+                soll: s,
+                haben: h,
+                saldo: a + s - h,
+            })
+            .collect();
+        let summe = SusaSumme {
+            anfangswert: zeilen.iter().map(|z| z.anfangswert).sum(),
+            soll: zeilen.iter().map(|z| z.soll).sum(),
+            haben: zeilen.iter().map(|z| z.haben).sum(),
+            saldo: zeilen.iter().map(|z| z.saldo).sum(),
+        };
+        let mut rows: Vec<Vec<String>> = zeilen
+            .iter()
+            .map(|z| {
+                vec![
+                    z.konto.clone(),
+                    z.bezeichnung.clone(),
+                    z.position.clone().unwrap_or_default(),
+                    z.anfangswert.to_string(),
+                    z.soll.to_string(),
+                    z.haben.to_string(),
+                    z.saldo.to_string(),
+                ]
+            })
+            .collect();
+        rows.push(vec![
+            String::new(),
+            tx(ctx, "Sum", "Summe"),
+            String::new(),
+            summe.anfangswert.to_string(),
+            summe.soll.to_string(),
+            summe.haben.to_string(),
+            summe.saldo.to_string(),
+        ]);
+        let csv = csv_text(&["konto", "bezeichnung", "position", "anfangswert", "soll", "haben", "saldo"], &rows);
+        let kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        Ok(SusaAusgabe { kopf, zeilen, summe, vortrag })
+    }
+}
+
+// ---------- GuV ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GuvAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub form: Form,
+    pub knoten: Vec<Knoten>,
+    pub ergebnis: Betrag,
+    pub ergebnis_vergleich: Betrag,
+    /// Booked Erfolgskonten without a position (also in `hinweise`).
+    pub nicht_zugeordnet: Vec<KontoWert>,
+}
+
+/// The GuV tree of the Basis in a form.
+fn guv_baum(b: &Basis, form: Form) -> (Vec<Knoten>, Betrag, Betrag, Vec<KontoWert>) {
+    let g = &b.plan.gliederung;
+    let a = b.erfolg_werte(b.z);
+    let v = b.v.map(|v| b.erfolg_werte(v)).unwrap_or_default();
+    let mut konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
+    let mut ohne = vec![];
+    for nr in a.keys().chain(v.keys()).collect::<std::collections::BTreeSet<_>>() {
+        let (wa, wv) = (a.get(nr).copied().unwrap_or_default(), v.get(nr).copied().unwrap_or_default());
+        let kw = |w: Betrag, x: Betrag| KontoWert {
+            konto: Some(nr.clone()),
+            bezeichnung: b.bezeichnung(nr),
+            wert: w,
+            vergleich: x,
+            virtuell: None,
+        };
+        let Some(pos) = b.position(nr).filter(|p| p.starts_with("guv.")) else {
+            ohne.push(kw(wa, wv));
+            continue;
+        };
+        match form {
+            Form::Gross => add(&mut konten, pos.to_string(), kw(wa, wv)),
+            Form::Klein => {
+                let t = top(g, pos);
+                let klein = g.iter().find(|p| p.schluessel == t).and_then(|p| p.klein.clone());
+                add(&mut konten, klein.unwrap_or(t), kw(wa, wv));
+            }
+            Form::Kleinst => {
+                let t = top(g, pos);
+                let e = g.iter().find(|p| p.schluessel == t);
+                // The short form by the sign of each column (Bestandsveränderung: Erhöhung or Verminderung).
+                for (w, x, wert_spalte) in [(wa, Betrag::ZERO, true), (Betrag::ZERO, wv, false)] {
+                    let s = if wert_spalte { w } else { x };
+                    let ziel = e.and_then(|e| {
+                        if s < Betrag::ZERO { e.kleinst_gegenseite.clone().or(e.kleinst.clone()) } else { e.kleinst.clone() }
+                    });
+                    add(&mut konten, ziel.unwrap_or_else(|| t.clone()), kw(w, x));
+                }
+            }
+        }
+    }
+    let positionen: Vec<&PositionRegel> = g
+        .iter()
+        .filter(|p| p.schluessel.starts_with("guv."))
+        .filter(|p| match form {
+            Form::Gross => p.nur_form.is_none(),
+            Form::Klein => (p.nur_form.is_none() && p.klein.is_none()) || p.nur_form.as_deref() == Some("klein"),
+            Form::Kleinst => p.nur_form.as_deref() == Some("kleinst"),
+        })
+        .filter(|p| form != Form::Klein || p.eltern.as_ref().is_none_or(|e| !g.iter().any(|x| &x.schluessel == e && x.klein.is_some())))
+        .collect();
+    let mut knoten = baum(&positionen, None, &mut konten);
+    for k in &mut knoten {
+        if k.position == "guv.rohergebnis" {
+            k.summe = false;
+        }
+    }
+    // Sum lines (15, 17; § 275 Abs. 5 Nr. 8) carry the running total of the lines above them.
+    let (mut w, mut x) = (Betrag::ZERO, Betrag::ZERO);
+    for k in &mut knoten {
+        if k.summe {
+            k.wert = w;
+            k.vergleich = x;
+        } else {
+            w += k.wert;
+            x += k.vergleich;
+        }
+    }
+    leerposten_weg(&mut knoten);
+    let ergebnis = a.values().copied().sum();
+    let ergebnis_v = v.values().copied().sum();
+    (knoten, ergebnis, ergebnis_v, ohne)
+}
+
+pub struct Guv;
+
+impl Command for Guv {
+    const NAME: &'static str = "bericht.guv";
+    const DESCRIPTION: &'static str = "Gewinn- und Verlustrechnung of a period as a tree in the layout of § 275 Abs. 2 HGB (or § 276, § 275 Abs. 5), positions open to their Konten, with the comparison.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = GuvAusgabe;
+    async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<GuvAusgabe, Error> {
+        let b = basis(ctx, &q, false).await?;
+        mit_bilanz(ctx, b.z.bis).await?;
+        let (knoten, ergebnis, ergebnis_vergleich, ohne) = guv_baum(&b, q.form);
+        let mut rows = vec![];
+        baum_csv(&knoten, 0, "guv", &mut rows);
+        let csv = csv_text(BAUM_CSV, &rows);
+        let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        kopf.hinweise.push(vorlaeufig(ctx, b.z.bis));
+        let nr: Vec<String> = ohne.iter().filter_map(|k| k.konto.clone()).collect();
+        kopf.hinweise.extend(ohne_position(ctx, &nr));
+        Ok(GuvAusgabe { kopf, form: q.form, knoten, ergebnis, ergebnis_vergleich, nicht_zugeordnet: ohne })
+    }
+}
+
+// ---------- Bilanz ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Ergebnis {
+    pub wert: Betrag,
+    pub vergleich: Betrag,
+    /// The GuV of the range that makes the result of the year: the link to bericht.guv.
+    pub guv: Zeitraum,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BilanzAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub form: Form,
+    pub stichtag: NaiveDate,
+    pub vergleich_stichtag: Option<NaiveDate>,
+    pub aktiva: Vec<Knoten>,
+    pub passiva: Vec<Knoten>,
+    pub summe_aktiva: Betrag,
+    pub summe_passiva: Betrag,
+    pub summe_aktiva_vergleich: Betrag,
+    pub summe_passiva_vergleich: Betrag,
+    /// Aktiva equal Passiva to the cent.
+    pub geprueft: bool,
+    pub differenz: Betrag,
+    pub ergebnis: Ergebnis,
+}
+
+/// Places the balance-sheet Konten as of `stichtag` (`spalte` 0: wert, 1: vergleich).
+fn bilanz_spalte(b: &Basis, stichtag: NaiveDate, spalte: usize, konten: &mut BTreeMap<String, Vec<KontoWert>>, ohne: &mut Vec<String>) -> Betrag {
+    let wj = b.wj_beginn(stichtag);
+    let wert = |w: Betrag| if spalte == 0 { (w, Betrag::ZERO) } else { (Betrag::ZERO, w) };
+    let (mut ergebnis, mut vortrag) = (Betrag::ZERO, Betrag::ZERO);
+    for (nr, saldo) in b.salden_bis(stichtag) {
+        if b.erfolg(&nr) {
+            continue;
+        }
+        let k = b.konto(&nr);
+        let Some(pos) = k.and_then(|k| k.position.clone()) else {
+            if !saldo.is_zero() {
+                ohne.push(nr);
+            }
+            continue;
+        };
+        if pos == "vortrag" {
+            continue;
+        }
+        let gegen = k.and_then(|k| k.position_gegenseite.clone());
+        let aktiv = pos.starts_with("aktiva.");
+        let (ziel, w) = match (aktiv, gegen) {
+            (true, Some(g)) if saldo < Betrag::ZERO => (g, -saldo),
+            (true, _) => (pos, saldo),
+            (false, Some(g)) if saldo > Betrag::ZERO => (g, saldo),
+            (false, _) => (pos, -saldo),
+        };
+        let (a, v) = wert(w);
+        add(konten, ziel, KontoWert { konto: Some(nr.clone()), bezeichnung: b.bezeichnung(&nr), wert: a, vergleich: v, virtuell: None });
+    }
+    for z in b.zeilen.iter().filter(|z| z.datum <= stichtag && b.erfolg(&z.konto)) {
+        if z.datum >= wj { ergebnis -= z.saldo() } else { vortrag -= z.saldo() }
+    }
+    let (a, v) = wert(vortrag);
+    add(konten, "passiva.A.IV".into(), KontoWert {
+        konto: None,
+        bezeichnung: "Ergebnis früherer Wirtschaftsjahre, nicht vorgetragen".into(),
+        wert: a,
+        vergleich: v,
+        virtuell: Some("vortrag".into()),
+    });
+    let (a, v) = wert(ergebnis);
+    add(konten, "passiva.A.V".into(), KontoWert {
+        konto: None,
+        bezeichnung: "Ergebnis des Wirtschaftsjahres laut GuV".into(),
+        wert: a,
+        vergleich: v,
+        virtuell: Some("ergebnis".into()),
+    });
+    ergebnis
+}
+
+pub struct Bilanz;
+
+impl Command for Bilanz {
+    const NAME: &'static str = "bericht.bilanz";
+    const DESCRIPTION: &'static str = "Bilanz on a Stichtag (bis) as a tree in the layout of § 266 HGB, positions open to their Konten, with the comparison Stichtag and the check Aktiva = Passiva.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = BilanzAusgabe;
+    async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<BilanzAusgabe, Error> {
+        let b = basis(ctx, &q, true).await?;
+        mit_bilanz(ctx, b.z.bis).await?;
+        let (mut konten, mut ohne) = (BTreeMap::new(), vec![]);
+        let ergebnis = bilanz_spalte(&b, b.z.bis, 0, &mut konten, &mut ohne);
+        let ergebnis_v = match b.v {
+            Some(v) => bilanz_spalte(&b, v.bis, 1, &mut konten, &mut ohne),
+            None => Betrag::ZERO,
+        };
+        let g = &b.plan.gliederung;
+        let max = match q.form {
+            Form::Gross => 3,
+            Form::Klein => 2,
+            Form::Kleinst => 1,
+        };
+        let mut sichtbar_konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
+        for (pos, ks) in konten {
+            for k in ks {
+                add(&mut sichtbar_konten, sichtbar(g, &pos, max), k);
+            }
+        }
+        let seite = |s: &str| -> Vec<&PositionRegel> {
+            g.iter().filter(|p| p.schluessel.starts_with(s) && p.ebene <= max).collect()
+        };
+        let mut aktiva = baum(&seite("aktiva."), None, &mut sichtbar_konten);
+        let mut passiva = baum(&seite("passiva."), None, &mut sichtbar_konten);
+        leerposten_weg(&mut aktiva);
+        leerposten_weg(&mut passiva);
+        let s = |k: &[Knoten]| -> (Betrag, Betrag) { (k.iter().map(|n| n.wert).sum(), k.iter().map(|n| n.vergleich).sum()) };
+        let ((sa, sav), (sp, spv)) = (s(&aktiva), s(&passiva));
+        let mut rows = vec![];
+        baum_csv(&aktiva, 0, "aktiva", &mut rows);
+        baum_csv(&passiva, 0, "passiva", &mut rows);
+        let csv = csv_text(BAUM_CSV, &rows);
+        let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        kopf.hinweise.push(vorlaeufig(ctx, b.z.bis));
+        ohne.sort();
+        ohne.dedup();
+        kopf.hinweise.extend(ohne_position(ctx, &ohne));
+        let ek: Betrag = passiva.iter().filter(|n| n.position == "passiva.A").map(|n| n.wert).sum();
+        if ek < Betrag::ZERO {
+            kopf.hinweise.push(Hinweis {
+                code: "fehlbetrag".into(),
+                text: tx(
+                    ctx,
+                    "Equity is negative; in a Jahresabschluss it is shown as a deficit not covered by equity (§ 268 Abs. 3 HGB).",
+                    "Das Eigenkapital ist negativ; im Jahresabschluss steht es als nicht durch Eigenkapital gedeckter Fehlbetrag (§ 268 Abs. 3 HGB).",
+                ),
+                anzahl: None,
+                betrag: Some(-ek),
+                datum: None,
+            });
+        }
+        let wj = b.wj_beginn(b.z.bis);
+        Ok(BilanzAusgabe {
+            kopf,
+            form: q.form,
+            stichtag: b.z.bis,
+            vergleich_stichtag: b.v.map(|v| v.bis),
+            aktiva,
+            passiva,
+            summe_aktiva: sa,
+            summe_passiva: sp,
+            summe_aktiva_vergleich: sav,
+            summe_passiva_vergleich: spv,
+            geprueft: sa == sp,
+            differenz: sa - sp,
+            ergebnis: Ergebnis { wert: ergebnis, vergleich: ergebnis_v, guv: Zeitraum { von: wj, bis: b.z.bis } },
+        })
+    }
+}
+
+// ---------- BWA ----------
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BwaRegel {
+    pub schluessel: String,
+    pub bezeichnung: String,
+    /// konten, summe, ueberschrift, nicht_zugeordnet.
+    pub art: String,
+    #[serde(default)]
+    pub bereiche: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub summe: Vec<String>,
+    #[serde(default, skip_serializing)]
+    pub quelle: Option<regeln::Quelle>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BwaZeile {
+    pub zeile: String,
+    pub bezeichnung: String,
+    pub art: String,
+    pub wert: Betrag,
+    pub kumuliert: Betrag,
+    pub vergleich: Betrag,
+    /// Percent of the first interim sum (Gesamtleistung), null when it is zero.
+    pub anteil: Option<Betrag>,
+    pub konten: Vec<KontoWert>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BwaAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub schema: KontenrahmenKurz,
+    pub zeilen: Vec<BwaZeile>,
+    /// The last row.
+    pub ergebnis: Betrag,
+    /// The result of the GuV of the same period: equal to `ergebnis` to the cent.
+    pub ergebnis_guv: Betrag,
+}
+
+/// The row of a Konto with a contribution `c` (Erträge positive): a range that holds its number,
+/// with ":soll" only for a Soll balance and ":haben" only for a Haben balance; else row 22.
+pub fn bwa_zeile<'a>(schema: &'a [BwaRegel], kennung: &str, nr: &str, c: Betrag) -> Option<&'a BwaRegel> {
+    schema.iter().filter(|r| r.art == "konten").find(|r| {
+        r.bereiche.get(kennung).is_some_and(|b| {
+            b.iter().any(|x| {
+                regeln::im_bereich(x, nr)
+                    && match x.split_once(':').map(|(_, s)| s) {
+                        Some("soll") => c < Betrag::ZERO,
+                        Some("haben") => c > Betrag::ZERO,
+                        _ => true,
+                    }
+            })
+        })
+    })
+}
+
+pub struct Bwa;
+
+impl Command for Bwa {
+    const NAME: &'static str = "bericht.bwa";
+    const DESCRIPTION: &'static str = "The short-term result statement (BWA) of a period, cumulated from the start of the Wirtschaftsjahr, with the comparison: rows of the product's own scheme (rule data), each open to its Konten.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = BwaAusgabe;
+    async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<BwaAusgabe, Error> {
+        let b = basis(ctx, &q, false).await?;
+        let v = regeln::version(ctx, "bwa", "standard", b.z.bis).await?;
+        let schema: Vec<BwaRegel> = v.eintraege()?;
+        let kennung = b.plan.version.kennung.clone();
+        let kum = Zeitraum { von: b.wj_beginn(b.z.bis), bis: b.z.bis };
+        let spalten = [Some(b.z), Some(kum), b.v].map(|r| r.map(|r| b.erfolg_werte(r)).unwrap_or_default());
+        let mut werte: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
+        let mut konten: BTreeMap<String, Vec<KontoWert>> = BTreeMap::new();
+        let fang = schema.iter().find(|r| r.art == "nicht_zugeordnet").map(|r| r.schluessel.clone()).unwrap_or_default();
+        for (i, s) in spalten.iter().enumerate() {
+            for (nr, c) in s {
+                let zeile = bwa_zeile(&schema, &kennung, nr, *c).map_or(fang.clone(), |r| r.schluessel.clone());
+                werte.entry(zeile.clone()).or_default()[i] += *c;
+                if i != 1 {
+                    let (w, x) = if i == 0 { (*c, Betrag::ZERO) } else { (Betrag::ZERO, *c) };
+                    add(&mut konten, zeile, KontoWert { konto: Some(nr.clone()), bezeichnung: b.bezeichnung(nr), wert: w, vergleich: x, virtuell: None });
+                }
+            }
+        }
+        // Rows of kind konten and the catch-all from the Konten; sums from the rows they name.
+        let mut zeilen: Vec<BwaZeile> = vec![];
+        for r in &schema {
+            let w = match r.art.as_str() {
+                "summe" => {
+                    let mut s = [Betrag::ZERO; 3];
+                    for n in &r.summe {
+                        if let Some(z) = zeilen.iter().find(|z| &z.zeile == n) {
+                            s[0] += z.wert;
+                            s[1] += z.kumuliert;
+                            s[2] += z.vergleich;
+                        }
+                    }
+                    s
+                }
+                "ueberschrift" => [Betrag::ZERO; 3],
+                _ => werte.get(&r.schluessel).copied().unwrap_or_default(),
+            };
+            if r.art == "nicht_zugeordnet" && w.iter().all(|x| x.is_zero()) {
+                continue;
+            }
+            let mut ks = konten.remove(&r.schluessel).unwrap_or_default();
+            ks.retain(|k| !k.wert.is_zero() || !k.vergleich.is_zero());
+            zeilen.push(BwaZeile {
+                zeile: r.schluessel.clone(),
+                bezeichnung: r.bezeichnung.clone(),
+                art: r.art.clone(),
+                wert: w[0],
+                kumuliert: w[1],
+                vergleich: w[2],
+                anteil: None,
+                konten: ks,
+            });
+        }
+        let basis_wert = zeilen.iter().find(|z| z.art == "summe").map(|z| z.wert).unwrap_or_default();
+        for z in &mut zeilen {
+            if !basis_wert.is_zero() && z.art != "ueberschrift" {
+                z.anteil = Some((z.wert * Betrag::ONE_HUNDRED / basis_wert).round_dp(2));
+            }
+        }
+        let ergebnis = zeilen.last().map(|z| z.wert).unwrap_or_default();
+        let ergebnis_guv = spalten[0].values().copied().sum();
+        let rows: Vec<Vec<String>> = zeilen
+            .iter()
+            .map(|z| vec![z.zeile.clone(), z.bezeichnung.clone(), z.wert.to_string(), z.kumuliert.to_string(), z.vergleich.to_string()])
+            .collect();
+        let csv = csv_text(&["zeile", "bezeichnung", "wert", "kumuliert", "vergleich"], &rows);
+        let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        kopf.hinweise.push(vorlaeufig(ctx, b.z.bis));
+        Ok(BwaAusgabe {
+            kopf,
+            schema: KontenrahmenKurz { kennung: v.kennung.clone(), gueltig_ab: v.gueltig_ab },
+            zeilen,
+            ergebnis,
+            ergebnis_guv,
+        })
+    }
+}
+
+// ---------- Kostenstellen ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KostenstellenZeile {
+    pub kostenstelle_id: Option<Uuid>,
+    pub nummer: Option<String>,
+    pub bezeichnung: String,
+    pub archiviert: bool,
+    /// Signed as they enter the result: revenue positive, cost negative.
+    pub ertrag: Betrag,
+    pub aufwand: Betrag,
+    pub ergebnis: Betrag,
+    pub ergebnis_vergleich: Betrag,
+    pub konten: Vec<KontoWert>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KostenstellenAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub kostenstellen: Vec<KostenstellenZeile>,
+}
+
+pub struct Kostenstellen;
+
+impl Command for Kostenstellen {
+    const NAME: &'static str = "bericht.kostenstellen";
+    const DESCRIPTION: &'static str = "Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = KostenstellenAusgabe;
+    async fn handle(mut q: Berichtsabfrage, ctx: &mut Ctx) -> Result<KostenstellenAusgabe, Error> {
+        q.kostenstelle_id = None;
+        let b = basis(ctx, &q, false).await?;
+        let alle = decuma_buchhaltung::kostenstelle::alle(ctx).await?;
+        let mut ids: Vec<Option<Uuid>> = alle.iter().map(|k| Some(k.kostenstelle_id)).collect();
+        ids.push(None);
+        let mut out = vec![];
+        for id in ids {
+            let werte = |r: Zeitraum| {
+                let mut m: BTreeMap<String, Betrag> = BTreeMap::new();
+                for z in b.zeilen.iter().filter(|z| z.datum >= r.von && z.datum <= r.bis && z.kostenstelle == id && b.erfolg(&z.konto)) {
+                    *m.entry(z.konto.clone()).or_default() -= z.saldo();
+                }
+                m
+            };
+            let (a, v) = (werte(b.z), b.v.map(werte).unwrap_or_default());
+            let mut konten: Vec<KontoWert> = a
+                .keys()
+                .chain(v.keys())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .map(|nr| KontoWert {
+                    konto: Some(nr.clone()),
+                    bezeichnung: b.bezeichnung(nr),
+                    wert: a.get(nr).copied().unwrap_or_default(),
+                    vergleich: v.get(nr).copied().unwrap_or_default(),
+                    virtuell: None,
+                })
+                .collect();
+            konten.retain(|k| !k.wert.is_zero() || !k.vergleich.is_zero());
+            let ist_ertrag = |nr: &str| b.konto(nr).is_some_and(|k| k.art == "ertrag");
+            let k = id.and_then(|i| alle.iter().find(|k| k.kostenstelle_id == i));
+            if k.is_none() && konten.is_empty() {
+                continue;
+            }
+            out.push(KostenstellenZeile {
+                kostenstelle_id: id,
+                nummer: k.map(|k| k.nummer.clone()),
+                bezeichnung: k.map_or_else(|| tx(ctx, "without Kostenstelle", "ohne Kostenstelle"), |k| k.bezeichnung.clone()),
+                archiviert: k.is_some_and(|k| k.archiviert_am.is_some()),
+                ertrag: a.iter().filter(|(n, _)| ist_ertrag(n)).map(|(_, w)| *w).sum(),
+                aufwand: a.iter().filter(|(n, _)| !ist_ertrag(n)).map(|(_, w)| *w).sum(),
+                ergebnis: a.values().copied().sum(),
+                ergebnis_vergleich: v.values().copied().sum(),
+                konten,
+            });
+        }
+        let rows: Vec<Vec<String>> = out
+            .iter()
+            .map(|k| {
+                vec![
+                    k.nummer.clone().unwrap_or_default(),
+                    k.bezeichnung.clone(),
+                    k.ertrag.to_string(),
+                    k.aufwand.to_string(),
+                    k.ergebnis.to_string(),
+                    k.ergebnis_vergleich.to_string(),
+                ]
+            })
+            .collect();
+        let csv = csv_text(&["nummer", "bezeichnung", "ertrag", "aufwand", "ergebnis", "vergleich"], &rows);
+        let kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        Ok(KostenstellenAusgabe { kopf, kostenstellen: out })
+    }
+}
+
+// ---------- Liquidität ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Bestandskonto {
+    pub konto: String,
+    pub bezeichnung: String,
+    pub bankkonto_id: Option<Uuid>,
+    pub saldo: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Bestand {
+    pub betrag: Betrag,
+    pub konten: Vec<Bestandskonto>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Woche {
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    pub eingaenge: Betrag,
+    pub ausgaenge: Betrag,
+    pub steuern: Betrag,
+    /// The balance at the end of the week.
+    pub bestand: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zahlungsposten {
+    /// forderung, verbindlichkeit or meldung.
+    pub art: String,
+    pub datum: NaiveDate,
+    pub betrag: Betrag,
+    pub text: String,
+    pub posten_id: Option<Uuid>,
+    pub meldung: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct LiquiditaetAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub heute: NaiveDate,
+    pub letzte_bankdaten: Option<NaiveDate>,
+    pub bestand: Bestand,
+    pub wochen: Vec<Woche>,
+    pub posten: Vec<Zahlungsposten>,
+}
+
+/// The balance of the cash Konten (position Aktiva B. IV., also with a credit balance) on a day.
+fn liquide(b: &Basis, tag: NaiveDate) -> Betrag {
+    b.salden_bis(tag)
+        .into_iter()
+        .filter(|(nr, _)| b.position(nr) == Some("aktiva.B.IV"))
+        .map(|(_, s)| s)
+        .sum()
+}
+
+pub struct Liquiditaet;
+
+impl Command for Liquiditaet {
+    const NAME: &'static str = "bericht.liquiditaet";
+    const DESCRIPTION: &'static str = "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = LiquiditaetAusgabe;
+    async fn handle(mut q: Berichtsabfrage, ctx: &mut Ctx) -> Result<LiquiditaetAusgabe, Error> {
+        let heute = ctx.heute();
+        let start = heute - Duration::days(heute.weekday().num_days_from_monday() as i64);
+        let ende = start + Duration::days(8 * 7 - 1);
+        q.von = Some(start);
+        q.bis = Some(heute);
+        q.ohne_vergleich = true;
+        q.kostenstelle_id = None;
+        let b = basis(ctx, &q, false).await?;
+        let banken: Vec<(Uuid, String)> = sqlx::query_as("select id, konto from bankkonto where betrieb_id = $1")
+            .bind(b.betrieb)
+            .fetch_all(ctx.db())
+            .await?;
+        let konten: Vec<Bestandskonto> = b
+            .salden_bis(heute)
+            .into_iter()
+            .filter(|(nr, _)| b.position(nr) == Some("aktiva.B.IV"))
+            .map(|(nr, saldo)| Bestandskonto {
+                bezeichnung: b.bezeichnung(&nr),
+                bankkonto_id: banken.iter().find(|(_, k)| *k == nr).map(|(i, _)| *i),
+                konto: nr,
+                saldo,
+            })
+            .collect();
+        let bestand = Bestand { betrag: konten.iter().map(|k| k.saldo).sum(), konten };
+        let letzte_bankdaten: Option<NaiveDate> = sqlx::query_scalar(
+            "select greatest((select max(u.buchungstag) from bankumsatz u join bankkonto k on k.id = u.bankkonto_id where k.betrieb_id = $1),
+                             (select max(z.datum) from zahlung z where z.weg = 'bank'))",
+        )
+        .bind(b.betrieb)
+        .fetch_one(ctx.db())
+        .await?;
+        let mut posten = vec![];
+        let alle_op = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+            serde_json::from_value(serde_json::json!({"bis": heute, "filter": {"zustand": ["offen"]}, "pro_seite": 500})).map_err(internal)?,
+            ctx,
+        )
+        .await?;
+        for p in alle_op.liste.zeilen {
+            let v = serde_json::to_value(&p).map_err(internal)?;
+            let art = v["art"].as_str().unwrap_or_default().to_string();
+            let rest: Betrag = serde_json::from_value(v["rest"].clone()).map_err(internal)?;
+            let datum: NaiveDate = serde_json::from_value(v["datum"].clone()).map_err(internal)?;
+            posten.push(Zahlungsposten {
+                art,
+                datum: datum.max(start),
+                betrag: rest,
+                text: v["text"].as_str().unwrap_or_default().to_string(),
+                posten_id: serde_json::from_value(v["posten_id"].clone()).ok(),
+                meldung: None,
+            });
+        }
+        // Meldungen with tax to pay whose payment day lies from today to the end of the eighth week;
+        // whether a Meldung was paid already is not recorded (see the contract).
+        if let Ok(ml) = <decuma_meldung::befehle::Liste as Command>::handle(Listenabfrage::default(), ctx).await {
+            for m in ml.liste.zeilen {
+                let Some(f) = &m.frist else { continue };
+                if m.betrag > Betrag::ZERO && f.zahlung_bis >= heute && f.zahlung_bis <= ende {
+                    posten.push(Zahlungsposten {
+                        art: "meldung".into(),
+                        datum: f.zahlung_bis,
+                        betrag: m.betrag,
+                        text: m.bezeichnung.clone(),
+                        posten_id: None,
+                        meldung: Some(m.meldung.clone()),
+                    });
+                }
+            }
+        }
+        posten.sort_by_key(|p| p.datum);
+        let mut stand = bestand.betrag;
+        let mut wochen = vec![];
+        for w in 0..8 {
+            let (von, bis) = (start + Duration::days(w * 7), start + Duration::days(w * 7 + 6));
+            let im = |p: &&Zahlungsposten| p.datum >= von && p.datum <= bis;
+            let summe = |art: &str| posten.iter().filter(im).filter(|p| p.art == art).map(|p| p.betrag).sum::<Betrag>();
+            let (e, a, s) = (summe("forderung"), summe("verbindlichkeit"), summe("meldung"));
+            stand += e - a - s;
+            wochen.push(Woche { von, bis, eingaenge: e, ausgaenge: a, steuern: s, bestand: stand });
+        }
+        let rows: Vec<Vec<String>> = wochen
+            .iter()
+            .map(|w| vec![w.von.to_string(), w.bis.to_string(), w.eingaenge.to_string(), w.ausgaenge.to_string(), w.steuern.to_string(), w.bestand.to_string()])
+            .collect();
+        let csv = csv_text(&["von", "bis", "eingaenge", "ausgaenge", "steuern", "bestand"], &rows);
+        let mut kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        kopf.hinweise.retain(|h| h.code != "offene_vorgaenge");
+        kopf.hinweise.push(Hinweis {
+            code: "letzte_bankdaten".into(),
+            text: match letzte_bankdaten {
+                Some(d) => tx(
+                    ctx,
+                    format!("The figure is as fresh as the last bank data: {d}."),
+                    format!("Die Zahl ist so aktuell wie die letzten Bankdaten: {}.", d.format("%d.%m.%Y")),
+                ),
+                None => tx(ctx, "No bank data yet: the balance comes from the Buchungen alone.", "Noch keine Bankdaten: der Bestand kommt nur aus den Buchungen."),
+            },
+            anzahl: None,
+            betrag: None,
+            datum: letzte_bankdaten,
+        });
+        Ok(LiquiditaetAusgabe { kopf, heute, letzte_bankdaten, bestand, wochen, posten })
+    }
+}
+
+// ---------- Übersicht ----------
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Kennzahl {
+    pub wert: Betrag,
+    pub vergleich: Betrag,
+    pub veraenderung: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Kennzahlen {
+    pub umsatz: Kennzahl,
+    pub ergebnis: Kennzahl,
+    pub liquiditaet: Kennzahl,
+    pub offene_forderungen: Kennzahl,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Monat {
+    pub monat: String,
+    pub ertrag: Betrag,
+    pub aufwand: Betrag,
+    pub ergebnis: Betrag,
+    pub liquiditaet: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Groesste {
+    pub konto: String,
+    pub bezeichnung: String,
+    pub kategorie: Option<String>,
+    pub wert: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct OffenePostenKurz {
+    pub summe_forderungen: Betrag,
+    pub summe_verbindlichkeiten: Betrag,
+    pub altersklassen: Value,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct UmsatzsteuerZeitraum {
+    pub meldung: String,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    pub zahllast: Betrag,
+    pub zustand: String,
+    /// The running Voranmeldungszeitraum: "Stand heute".
+    pub stand_heute: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct UebersichtAusgabe {
+    #[serde(flatten)]
+    pub kopf: Kopf,
+    pub kennzahlen: Kennzahlen,
+    pub monate: Vec<Monat>,
+    pub groesste_ertraege: Vec<Groesste>,
+    pub groesste_aufwendungen: Vec<Groesste>,
+    pub offene_posten: OffenePostenKurz,
+    pub umsatzsteuer: Vec<UmsatzsteuerZeitraum>,
+}
+
+async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
+    <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"zustand": ["offen", "guthaben"]}})).map_err(internal)?,
+        ctx,
+    )
+    .await
+}
+
+fn kennzahl(wert: Betrag, vergleich: Betrag) -> Kennzahl {
+    Kennzahl { wert, vergleich, veraenderung: wert - vergleich }
+}
+
+pub struct Uebersicht;
+
+impl Command for Uebersicht {
+    const NAME: &'static str = "bericht.uebersicht";
+    const DESCRIPTION: &'static str = "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Berichtsabfrage;
+    type Output = UebersichtAusgabe;
+    async fn handle(mut q: Berichtsabfrage, ctx: &mut Ctx) -> Result<UebersichtAusgabe, Error> {
+        q.kostenstelle_id = None;
+        let mut b = basis(ctx, &q, false).await?;
+        // At least the last twelve months up to bis, for the charts.
+        let m0 = {
+            let e = b.z.bis;
+            let zwoelf = NaiveDate::from_ymd_opt(if e.month() == 12 { e.year() } else { e.year() - 1 }, if e.month() == 12 { 1 } else { e.month() + 1 }, 1).expect("date");
+            zwoelf.min(NaiveDate::from_ymd_opt(b.z.von.year(), b.z.von.month(), 1).expect("date"))
+        };
+        let umsatz = |b: &Basis, r: Zeitraum| -> Betrag {
+            b.erfolg_werte(r).into_iter().filter(|(nr, _)| b.position(nr) == Some("guv.1")).map(|(_, w)| w).sum()
+        };
+        let ergebnis = |b: &Basis, r: Zeitraum| -> Betrag { b.erfolg_werte(r).values().copied().sum() };
+        let v = b.v;
+        let ov = forderungen(ctx, b.z.bis).await?;
+        let ov_v = match v {
+            Some(v) => forderungen(ctx, v.bis).await?.summe_forderungen,
+            None => Betrag::ZERO,
+        };
+        let kennzahlen = Kennzahlen {
+            umsatz: kennzahl(umsatz(&b, b.z), v.map_or(Betrag::ZERO, |v| umsatz(&b, v))),
+            ergebnis: kennzahl(ergebnis(&b, b.z), v.map_or(Betrag::ZERO, |v| ergebnis(&b, v))),
+            liquiditaet: kennzahl(liquide(&b, b.z.bis), v.map_or(Betrag::ZERO, |v| liquide(&b, v.bis))),
+            offene_forderungen: kennzahl(ov.summe_forderungen, ov_v),
+        };
+        let mut monate = vec![];
+        let mut m = m0;
+        while m <= b.z.bis {
+            let e = monatsende(m.year(), m.month());
+            let w = b.erfolg_werte(Zeitraum { von: m, bis: e });
+            let ist_ertrag = |nr: &str| b.konto(nr).is_some_and(|k| k.art == "ertrag");
+            monate.push(Monat {
+                monat: format!("{:04}-{:02}", m.year(), m.month()),
+                ertrag: w.iter().filter(|(n, _)| ist_ertrag(n)).map(|(_, x)| *x).sum(),
+                aufwand: w.iter().filter(|(n, _)| !ist_ertrag(n)).map(|(_, x)| *x).sum(),
+                ergebnis: w.values().copied().sum(),
+                liquiditaet: liquide(&b, e),
+            });
+            m = e + Duration::days(1);
+        }
+        let heute = ctx.heute();
+        let (_, kategorien) = regeln::kategorien(ctx, b.z.bis.min(heute).max(NaiveDate::from_ymd_opt(2026, 1, 1).expect("date"))).await.unwrap_or_else(|_| {
+            (regeln::Version { kennung: String::new(), gueltig_ab: heute, quelle_url: String::new(), abgerufen_am: heute, verifikation: Value::Null, inhalt: vec![] }, vec![])
+        });
+        let werte = b.erfolg_werte(b.z);
+        let groesste = |ertrag: bool| -> Vec<Groesste> {
+            let mut l: Vec<(&String, &Betrag)> = werte
+                .iter()
+                .filter(|(nr, w)| (b.konto(nr).is_some_and(|k| k.art == "ertrag") == ertrag) && !w.is_zero())
+                .collect();
+            l.sort_by(|a, c| c.1.abs().cmp(&a.1.abs()).then(a.0.cmp(c.0)));
+            l.into_iter()
+                .take(5)
+                .map(|(nr, w)| Groesste {
+                    konto: nr.clone(),
+                    bezeichnung: b.bezeichnung(nr),
+                    kategorie: kategorien.iter().find(|k| &k.konto == nr).map(|k| k.satz.clone()),
+                    wert: *w,
+                })
+                .collect()
+        };
+        let (groesste_ertraege, groesste_aufwendungen) = (groesste(true), groesste(false));
+        let mut umsatzsteuer = vec![];
+        if let Ok(ml) = <decuma_meldung::befehle::Liste as Command>::handle(Listenabfrage::default(), ctx).await {
+            for m in ml.liste.zeilen.iter().filter(|m| m.bis >= b.z.von && m.von <= b.z.bis) {
+                umsatzsteuer.push(UmsatzsteuerZeitraum {
+                    meldung: m.meldung.clone(),
+                    von: m.von,
+                    bis: m.bis,
+                    zahllast: m.betrag,
+                    zustand: m.zustand.clone(),
+                    stand_heute: m.von <= heute && heute <= m.bis,
+                });
+            }
+        }
+        umsatzsteuer.sort_by_key(|u| u.von);
+        let offene_posten = OffenePostenKurz {
+            summe_forderungen: ov.summe_forderungen,
+            summe_verbindlichkeiten: ov.summe_verbindlichkeiten,
+            altersklassen: serde_json::to_value(&ov.altersklassen).map_err(internal)?,
+        };
+        let rows: Vec<Vec<String>> = monate
+            .iter()
+            .map(|m| vec![m.monat.clone(), m.ertrag.to_string(), m.aufwand.to_string(), m.ergebnis.to_string(), m.liquiditaet.to_string()])
+            .collect();
+        let csv = csv_text(&["monat", "ertrag", "aufwand", "ergebnis", "liquiditaet"], &rows);
+        b.kostenstelle = None;
+        let kopf = kopf(ctx, &b, q.format, Some(csv)).await?;
+        Ok(UebersichtAusgabe { kopf, kennzahlen, monate, groesste_ertraege, groesste_aufwendungen, offene_posten, umsatzsteuer })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_range_with_a_side_takes_only_that_balance() {
+        let schema: Vec<BwaRegel> = serde_json::from_value(serde_json::json!([
+            {"schluessel": "17", "bezeichnung": "Zins", "art": "konten", "bereiche": {"skr04": ["7144-7189:soll"]}},
+            {"schluessel": "19", "bezeichnung": "Ertrag", "art": "konten", "bereiche": {"skr04": ["7144-7189:haben"]}}
+        ]))
+        .unwrap();
+        let z = |c: i64| bwa_zeile(&schema, "skr04", "7150", Betrag::from(c)).map(|r| r.schluessel.as_str());
+        assert_eq!((z(-5), z(5)), (Some("17"), Some("19")));
+    }
+}

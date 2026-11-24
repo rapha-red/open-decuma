@@ -115,7 +115,7 @@ pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error 
 
 /// The Betrieb a Journal Command acts on: the given one, or the only one. A Mandant without a
 /// Betrieb ("Privat") has no Journal; every Journal Command refuses it with `not_allowed`.
-pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
+pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
     let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by angelegt_am, id")
         .fetch_all(ctx.db())
         .await?;

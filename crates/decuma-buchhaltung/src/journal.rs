@@ -136,7 +136,7 @@ impl Plan {
 /// The Kontenplan of a Betrieb: the Kontenrahmen version it started from (on its first Buchung or
 /// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
 /// Steuerschlüssel valid on `datum`.
-pub(crate) async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
+pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
     let row: Option<(String, NaiveDate)> =
         sqlx::query_as("select kontenrahmen, kontenrahmen_ab from kontenplan where betrieb_id = $1")
             .bind(betrieb)

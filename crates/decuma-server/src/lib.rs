@@ -44,6 +44,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_regelwerk::commands());
     entries.extend(decuma_buchhaltung::commands());
     entries.extend(decuma_meldung::commands());
+    entries.extend(decuma_auswertung::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
     entries
