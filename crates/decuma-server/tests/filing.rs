@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use decuma_cli::Client;
 use decuma_commands::{Actor, Call, Code, Target};
-use decuma_core::{MandantId, SettableClock, Uuid};
+use decuma_core::{Clock as _, MandantId, SettableClock, Uuid};
 use decuma_ports::{BoxFuture, Sendung, Uebermittlungsweg};
 use decuma_server::App;
 use decuma_store::DevDatabase;
@@ -21,6 +21,8 @@ struct I {
     app: App,
     clock: Arc<SettableClock>,
     http: reqwest::Client,
+    /// The second-factor secret per address, for a later sign-in.
+    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
 }
 
 /// A scripted way of transmission that exists only in this harness.
@@ -71,6 +73,7 @@ async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
         app,
         clock,
         http: reqwest::Client::new(),
+        geheimnisse: Default::default(),
     }
 }
 
@@ -134,16 +137,17 @@ impl I {
         .await
         .unwrap();
         let t = self.anmelden(email, PASSWORT).await;
-        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+        let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
+        self.geheimnisse.lock().unwrap().insert(email.into(), g);
         t
     }
     async fn anmelden(&self, email: &str, pw: &str) -> String {
         let r: Value = self
             .http
             .post(format!("{}/v1/commands/sitzung.anmelden", self.url))
-            .json(&json!({ "payload": { "email": email, "passwort": pw } }))
+            .json(&json!({ "payload": { "email": email, "passwort": pw, "code": self.geheimnisse.lock().unwrap().get(email).map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap()) } }))
             .send()
             .await
             .unwrap()
