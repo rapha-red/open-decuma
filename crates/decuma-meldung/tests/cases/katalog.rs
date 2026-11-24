@@ -295,15 +295,9 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
         "§ 13b Abs. 2 Nr. 4 UStG" => "RC_INLAND_SONST".into(),
         // No key in the rule data: the capture refuses it (docs/ustva-2026-nicht-unterstuetzt.md).
         "Einfuhr" => "EUST".into(),
-        "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" => {
-            return Err(nicht_abbildbar(
-                "the excess of a tax shown too high (§ 14c Abs. 1) is no event of the product, Kz 69 unsupported",
-            ));
-        }
-        "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" => {
-            return Err(nicht_abbildbar(
-                "tax shown without right (§ 14c) is no event of the product, Kz 69 unsupported",
-            ));
+        // The line of § 14c is the tax itself (Kz 69): the excess (Abs. 1) or the whole amount (Abs. 2).
+        "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" | "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" => {
+            "UST_14C".into()
         }
         "Änderung der Bemessungsgrundlage (§ 17 UStG)" => {
             return Err(nicht_abbildbar(
@@ -394,7 +388,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         let ohne_vst =
             key == "VST_KEINE" || key.starts_with("FREI") || key.starts_with("NSTB") || key == "KLEINUNTERNEHMER";
-        let (netto, brutto, steuer) = if key == "VST_KEINE" && v.steuer.is_some() {
+        let (netto, brutto, steuer) = if key == "UST_14C" {
+            // The amount of the line is the tax of § 14c itself.
+            (v.steuer, None, None)
+        } else if key == "VST_KEINE" && v.steuer.is_some() {
             // The gross of an expense without deduction is the cost.
             (None, v.netto.zip(v.steuer).map(|(n, s)| n + s), None)
         } else if ohne_vst {

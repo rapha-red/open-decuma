@@ -223,6 +223,19 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-23
 
 [[eintrag]]
+schluessel = "3800"
+bezeichnung = "Umsatzsteuer ohne Satz im Konto"
+klasse = 3
+art = "steuer"
+posten = "Passiva C. 8. (davon aus Steuern)"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 14c UStG"
+steuerschluessel = "UST_14C"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "3801"
 bezeichnung = "Umsatzsteuer, 7 Prozent"
 klasse = 3

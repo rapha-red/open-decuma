@@ -54,3 +54,28 @@ zeitraum = "2026-03"
 berichtigt = true
 [fall.erwartet]
 werte = { "10" = "1", "83" = "0.00" }
+
+[[fall]]
+id = "ustva.storno.14c_mehrbetrag"
+titel = "Zu hoher Steuerausweis (§ 14c Abs. 1): Mehrbetrag in Kennzahl 69 im Monat der Rechnung, die gesetzliche Steuer beim Umsatz"
+klasse = "tax shown too high: the excess in Kz 69 in the period of the invoice, the tax owed stays with the turnover"
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Voranmeldung 2026 (Vordruckmuster USt 1 A und Anleitung USt 1 E): Betrag bei § 14c Abs. 1 UStG"
+norm = "§ 14c Abs. 1 Satz 1, § 13 Abs. 1 Nr. 3 UStG; Anleitung USt 1 E 2026 zu Zeile 47"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+herleitung = "Invoice of 1,190.00 gross showing 19 % for a turnover owed at 7 %, the gross unchanged: 1,190.00 x 7 / 107 = 77.85 owed, Entgelt 1,112.15; excess 190.00 - 77.85 = 112.15 in Kz 69 in March (issue of the invoice); the turnover was performed in February."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_7"
+netto = "1112.15"
+leistung = "2026-02-27"
+rechnung = "2026-03-03"
+beleg = "R-14C"
+[[fall.gegeben.buchung]]
+schluessel = "UST_14C"
+netto = "112.15"
+leistung = "2026-02-27"
+rechnung = "2026-03-03"
+beleg = "R-14C"
+[fall.erwartet]
+werte = { "69" = "112.15", "z48" = "112.15", "83" = "112.15" }

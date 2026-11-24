@@ -452,6 +452,26 @@ minus = ["66", "61", "67"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 45"
 
 [[eintrag]]
+schluessel = "69"
+typ = "feld"
+kennzahl = "69"
+zeile = 47
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz69"
+bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbeträge (§ 14c UStG)"
+# The excess over the tax owed (§ 14c Abs. 1: shown minus owed, the tax owed stays in the line of
+# the turnover) or the whole amount shown (Abs. 2), in the period the invoice is issued (§ 13
+# Abs. 1 Nr. 3 UStG), also under Istversteuerung (kb umsatzsteuer/storno-und-14c.md, Entscheidungstabelle
+# b1 and c, "Voranmeldung 2026"; catalog ustva-kor-14c-001, 002, 005). A reduction of it is not
+# booked here (kb: its entry is not settled).
+auswahl = [{ schluessel = ["UST_14C"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 47; Anleitung USt 1 E 2026 zu Zeile 47; § 14c Abs. 1 und 2 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "z48"
 typ = "feld"
 zeile = 48
@@ -459,7 +479,7 @@ art = "summe"
 einheit = "cent"
 label = "ustva.z48"
 bezeichnung = "Umsatzsteuer-Vorauszahlung/Überschuss (Summe der Zeilen 45 bis 47)"
-plus = ["z45"]
+plus = ["z45", "69"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 48"
 
 [[eintrag]]
@@ -591,7 +611,7 @@ kennzahlen = [
 # internal (ADR 0039, not shown): { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
   { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt" },
   { kennzahl = "65", zeilen = "46", grund = "Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt" },
-  { kennzahl = "69", zeilen = "47", grund = "Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG): kein eigener Vorgang im Produkt" },
+  { kennzahl = "69", zeilen = "47" },
   { kennzahl = "39", zeilen = "49" },
   { kennzahl = "83", zeilen = "50" },
 # internal (ADR 0039, not shown): { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },

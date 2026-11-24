@@ -8,7 +8,8 @@
 # behandlung, steuer_schuldet (leistender, empfaenger; absent: no tax), konto_steuer (the tax owed),
 # konto_vorsteuer (the Vorsteuer), meldezeitraum (leistung: day of the performance;
 # leistung_und_rechnung: the later of performance and possession of the invoice, Abschnitt 15.2
-# Abs. 2 Satz 6 UStAE; rechnung_spaetestens_folgemonat: the invoice, at the latest the last day of
+# Abs. 2 Satz 6 UStAE; rechnung: the day the invoice is issued, § 13 Abs. 1 Nr. 3 UStG;
+# rechnung_spaetestens_folgemonat: the invoice, at the latest the last day of
 # the month after the performance; keine: no Meldezeitraum; offen: the sources do not settle
 # the period, no deciding day is stored and the Buchung warns), anzahlung_bei_zahlung (a payment
 # before the performance decides the period: § 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4
@@ -66,6 +67,27 @@ zusammenfassende_meldung = false
 eigenbeleg_zulaessig = true
 erklaerung_auch_kleinunternehmer = false
 norm = "§ 12 Abs. 2, § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+
+# Tax owed only because an invoice shows it (§ 14c UStG): no Bemessungsgrundlage, the line is the
+# tax itself (Kennzahl 69). Konto 3800 "Umsatzsteuer ohne Satz im Konto" (kb
+# accounting/konten-je-funktion-skr03-skr04.md). Its period is the issue of the invoice under Soll
+# and Ist alike (kb umsatzsteuer/storno-und-14c.md, Fall b1 and c, Fall f).
+[[eintrag]]
+schluessel = "UST_14C"
+bezeichnung = "In einer Rechnung unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG)"
+richtung = "ausgang"
+behandlung = "geschuldet nach § 14c UStG: der Mehrbetrag über der geschuldeten Steuer (Abs. 1) oder der ganze ausgewiesene Betrag (Abs. 2); ohne Bemessungsgrundlage"
+steuer_schuldet = "leistender"
+konto_steuer = "3800"
+meldezeitraum = "rechnung"
+zeitraum_auch_bei_ist = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 14c Abs. 1 und 2, § 13 Abs. 1 Nr. 3, § 13a Abs. 1 Nr. 4 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "FREI_IGL"

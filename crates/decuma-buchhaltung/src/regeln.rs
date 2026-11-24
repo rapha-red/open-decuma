@@ -125,7 +125,8 @@ pub struct SchluesselRegel {
     /// The Konto of the Vorsteuer.
     #[serde(default)]
     pub konto_vorsteuer: Option<String>,
-    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
+    /// leistung, leistung_und_rechnung, rechnung (the issue of the invoice, § 13 Abs. 1 Nr. 3
+    /// UStG), rechnung_spaetestens_folgemonat, keine, or offen
     /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
     /// The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll
@@ -160,7 +161,13 @@ impl SchluesselRegel {
     /// Own turnover whose tax the Unternehmer owes: under Istversteuerung it arises at payment
     /// (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
     pub fn eigene_steuer(&self) -> bool {
-        self.richtung == "ausgang" && self.steuer_schuldet.as_deref() == Some("leistender")
+        self.richtung == "ausgang"
+            && self.steuer_schuldet.as_deref() == Some("leistender")
+            && !self.zeitraum_auch_bei_ist
+    }
+    /// The line is the tax itself, without a Bemessungsgrundlage (§ 14c UStG): a tax Konto and no rate.
+    pub fn nur_steuer(&self) -> bool {
+        self.satz.is_none() && self.konto_steuer.is_some()
     }
 }
 
@@ -282,6 +289,7 @@ pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>
                 _ => Err("rechnung_erhalten_am"),
             }
         }
+        "rechnung" => t.rechnung.map(Some).ok_or("belegdatum"),
         "rechnung_spaetestens_folgemonat" => {
             let ende = monatsende_danach(t.leistung.ok_or("leistungsdatum")?);
             Ok(Some(t.rechnung.map_or(ende, |b| b.min(ende))))
