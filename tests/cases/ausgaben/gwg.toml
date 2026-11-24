@@ -1,0 +1,117 @@
+# Geringwertige Wirtschaftsgüter and Sammelposten (Books 4 block 3, verdict 5a of the requirements
+# session): the boundaries 250 / 800 / 1.000 Euro net, each included ("nicht übersteigen"), against the
+# rule data grenze-gwg. The catalog cases ja-anlage-041 and -042 carry one value per class; these add
+# the boundaries.
+
+[[fall]]
+id = "ausgaben.gwg.aufwand_250_00"
+titel = "250,00 netto: Sofortabzug als Betriebsausgabe"
+klasse = "at the expense limit (included)"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 4, Abs. 2a Satz 4 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+deckt = ["grenze.gwg.aufwand"]
+[fall.gegeben]
+netto = "250.00"
+wahl = "sofortabzug"
+[fall.erwartet]
+behandlung = "aufwand"
+
+[[fall]]
+id = "ausgaben.gwg.gwg_250_01"
+titel = "250,01 netto im Jahr mit Sofortabzug: geringwertiges Wirtschaftsgut"
+klasse = "just above the expense limit, year with Sofortabzug"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+deckt = ["grenze.gwg.aufwand"]
+[fall.gegeben]
+netto = "250.01"
+wahl = "sofortabzug"
+[fall.erwartet]
+behandlung = "gwg"
+
+[[fall]]
+id = "ausgaben.gwg.gwg_800_00"
+titel = "800,00 netto im Jahr mit Sofortabzug: geringwertiges Wirtschaftsgut"
+klasse = "at the GWG limit (included)"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+deckt = ["grenze.gwg.gwg"]
+[fall.gegeben]
+netto = "800.00"
+wahl = "sofortabzug"
+[fall.erwartet]
+behandlung = "gwg"
+
+[[fall]]
+id = "ausgaben.gwg.anlage_800_01"
+titel = "800,01 netto im Jahr mit Sofortabzug: kein geringwertiges Wirtschaftsgut, Abschreibung"
+klasse = "just above the GWG limit, year without pool"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+deckt = ["grenze.gwg.gwg"]
+[fall.gegeben]
+netto = "800.01"
+wahl = "sofortabzug"
+[fall.erwartet]
+behandlung = "anlage"
+
+[[fall]]
+id = "ausgaben.gwg.sammelposten_1000_00"
+titel = "1.000,00 netto im Jahr mit Sammelposten: in den Sammelposten"
+klasse = "at the pool limit (included)"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2a Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+deckt = ["grenze.gwg.sammelposten"]
+[fall.gegeben]
+netto = "1000.00"
+wahl = "sammelposten"
+[fall.erwartet]
+behandlung = "sammelposten"
+
+[[fall]]
+id = "ausgaben.gwg.anlage_1000_01"
+titel = "1.000,01 netto im Jahr mit Sammelposten: nicht in den Sammelposten, Abschreibung"
+klasse = "just above the pool limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2a Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+deckt = ["grenze.gwg.sammelposten"]
+[fall.gegeben]
+netto = "1000.01"
+wahl = "sammelposten"
+[fall.erwartet]
+behandlung = "anlage"
+
+[[fall]]
+id = "ausgaben.gwg.wahl_fehlt_600_00"
+titel = "600,00 netto ohne Wahl des Jahres: Rückfrage, nur der Zugang wird gebucht"
+klasse = "between the limits without the choice of the year"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2a Satz 5 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+netto = "600.00"
+[fall.erwartet]
+behandlung = "rueckfrage"
+
+[[fall]]
+id = "ausgaben.gwg.sammelposten_fuenftel_mit_rest"
+titel = "Sammelposten 333,33: vier Fünftel zu 66,67, das fünfte Jahr nimmt den Rest von 66,65"
+klasse = "a pool whose fifth is not a whole cent"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Konten und Buchung in SKR04 und SKR03"
+norm = "§ 6 Abs. 2a Satz 2 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "333.33 / 5 = 66.666 rounds to 66.67; four fifths 266.68, the fifth year takes the rest 66.65 so the pool ends at zero. The cent rounding is the product's (reservation list, ADR 0031)."
+[fall.gegeben]
+netto = "333.33"
+wahl = "sammelposten"
+jahre = [2026, 2030]
+[fall.erwartet]
+behandlung = "sammelposten"
+aufloesung = "66.65"
+buchwert = "0.00"

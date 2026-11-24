@@ -7,6 +7,7 @@ use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
 pub mod abgleich;
+pub mod anlage;
 pub mod ausfall;
 pub mod ausgaben;
 pub mod bank;
