@@ -988,6 +988,7 @@ impl Command for MandantLoeschen {
     const DESCRIPTION: &'static str =
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     const SECRET: &'static [&'static str] = &["passwort"];
     type Payload = NurPasswort;
     type Output = MandantGeloescht;

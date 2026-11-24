@@ -274,7 +274,12 @@ fn gemeldet_ist_gerundet(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
     Ok(())
 }
 
-/// Leaving out a holiday (one the data miss, e.g. of a municipality) never moves a Frist later:
+/// Leaving out a holiday (one the data miss, e.g. of a municipality) never moves a Frist later.
+/// This holds for an end moved forward past non-working days (§ 108 Abs. 3 AO: Voranmeldung,
+/// Einspruch, every Erklärungsfrist), which is all the product computes today. It does not hold
+/// for a due day counted back (the social insurance contributions are due on the third-last bank
+/// working day: a missing holiday shows that day too late); that rule needs complete holiday data
+/// of the Land of the Einzugsstelle and comes with payroll.
 /// every period of the data's range, every Land, with and without Dauerfristverlängerung, each
 /// holiday removed in turn.
 fn feiertag_weg_nie_spaeter(r: &Regeln, _: &mut Zufall) -> Result<(), String> {

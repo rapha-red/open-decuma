@@ -1,310 +1,87 @@
-# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/ist-versteuerung.toml`
-# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/ist-versteuerung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "ustva-ist-001"
-klasse = "Ist: taxable turnover in the period of receipt (credit), not of supply or invoice."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“; kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (81, 86)"
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 Satz 1 UStG; Abschnitt 13.6 Abs. 1 Satz 3 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "1190.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-ist-002"
-klasse = "Ist with partial payments: each part is taxed in its period of receipt with the Entgelt it contains."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Entstehung der Steuer, § 13 Abs. 1 Nr. 1 UStG“ (Buchstabe b)"
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG („in dem die Entgelte vereinnahmt worden sind“); § 10 Abs. 1 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-02-10", brutto = "595.00" }, { datum = "2026-04-14", brutto = "595.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" },
-  { kz = "83", zeile = 50, gemeldet = "95.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" },
-  { kz = "83", zeile = 50, gemeldet = "95.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-02-10", brutto = "595.00" }, { datum = "2026-04-14", brutto = "595.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" }, { kz = "83", zeile = 50, gemeldet = "95.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" }, { kz = "83", zeile = 50, gemeldet = "95.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-ist-003"
-klasse = "Ist with a double payment: the whole amount is Entgelt in the period of receipt; the repayment reduces the base only in its own period, the earlier one is not corrected."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Anwendung“ (Beispiel Überzahlung); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (Zahlt ein Kunde zu viel)"
 norm = "Abschnitt 10.1 Abs. 3 Satz 6, Abschnitt 17.1 Abs. 2 Satz 3 UStAE; § 17 Abs. 1 Satz 8 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-20", rechnungsdatum = "2026-02-25", zahlungen = [{ datum = "2026-03-10", brutto = "1190.00" }, { datum = "2026-03-11", brutto = "1190.00" }] },
-  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-04-08", netto = "-1000.00", steuer = "-190.00" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" },
-  { kz = "83", zeile = 50, gemeldet = "380.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "-1000", exakt = "-1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-190.00" },
-  { kz = "83", zeile = 50, gemeldet = "-190.00" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-20", rechnungsdatum = "2026-02-25", zahlungen = [{ datum = "2026-03-10", brutto = "1190.00" }, { datum = "2026-03-11", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-04-08", netto = "-1000.00", steuer = "-190.00" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "380.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-04", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "-1000", exakt = "-1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }] }
 
 [[fall]]
 id = "ustva-ist-004"
-klasse = "Ist with prepayment and final payment: each in its period of receipt; the period of supply stays empty."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“ (Istversteuerung, Anzahlungen)"
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 2 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "6000.00", steuer = "1140.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [{ datum = "2026-03-23", brutto = "2380.00" }, { datum = "2026-06-15", brutto = "4760.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" },
-  { kz = "83", zeile = 50, gemeldet = "380.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-06"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "4000", exakt = "4000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "760.00" },
-  { kz = "83", zeile = 50, gemeldet = "760.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "6000.00", steuer = "1140.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [{ datum = "2026-03-23", brutto = "2380.00" }, { datum = "2026-06-15", brutto = "4760.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "380.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "4000", exakt = "4000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "760.00" }, { kz = "83", zeile = 50, gemeldet = "760.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-ist-005"
-klasse = "Ist and cash discount: the Entgelt actually received is taxed; no separate reduction arises."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Entstehung der Steuer, § 13 Abs. 1 Nr. 1 UStG“ (Buchstabe b); Beträge wie kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Beispiel 1"
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 Satz 1 UStG; Abschnitt 10.3 Abs. 1 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-02-24", rechnungsdatum = "2026-02-24", zahlungen = [{ datum = "2026-03-03", brutto = "11662.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "9800", exakt = "9800.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1862.00" },
-  { kz = "83", zeile = 50, gemeldet = "1862.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-02-24", rechnungsdatum = "2026-02-24", zahlungen = [{ datum = "2026-03-03", brutto = "11662.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "9800", exakt = "9800.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1862.00" }, { kz = "83", zeile = 50, gemeldet = "1862.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-ist-006"
-klasse = "Ist and tax-free turnover across periods: whether Kz 48 (also 43, 45, 60) follows supply or receipt is not settled."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Offene Punkte“; kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Offene Punkte“"
 norm = "§ 20, § 13 Abs. 1 Nr. 1 Buchst. b, § 22 Abs. 2 Nr. 1 Satz 5 UStG; Anleitung USt 1 E 2026 zu den Zeilen 22 und 23"
 erwartet_status = "nicht_berechenbar"
-grund = "The instruction refers to the supply without an exception for Ist; § 22 Abs. 2 Nr. 1 Satz 5 UStG records received Entgelte. Open in the kb."
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerfrei ohne Vorsteuerabzug", netto = "2000.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "2000.00" }] },
-]
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerfrei ohne Vorsteuerabzug", netto = "2000.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "2000.00" }], gegenpartei = "Privatperson, Inland" }] }
 
 [[fall]]
 id = "ustva-ist-007"
-klasse = "Ist does not change Kz 21: a prepaid service to an EU business goes into the period of supply."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“ (verschiebt nur die eigenen steuerpflichtigen Umsätze); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Kz 21: der Fallstrick des Vorauszahlungsabos“"
 norm = "§ 18b Satz 3 UStG; Anleitung USt 1 E 2026 zu Zeile 35"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", netto = "2000.00", leistungsdatum = "2026-02-28", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-01-12", brutto = "2000.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "21", zeile = 35, gemeldet = "2000", exakt = "2000.00" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", netto = "2000.00", leistungsdatum = "2026-02-28", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-01-12", brutto = "2000.00" }], gegenpartei = "Unternehmer mit USt-IdNr., Frankreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "21", zeile = 35, gemeldet = "2000", exakt = "2000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-ist-008"
-klasse = "Ist does not change Kz 41: an intra-EU supply goes into the period of the invoice, not of payment."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (41: unterscheidet nicht nach Soll- und Istversteuerung)"
 norm = "§ 18b Satz 2 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-01-28", rechnungsdatum = "2026-02-02", zahlungen = [{ datum = "2026-04-14", brutto = "4000.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "innergemeinschaftliche Lieferung", netto = "4000.00", leistungsdatum = "2026-01-28", rechnungsdatum = "2026-02-02", zahlungen = [{ datum = "2026-04-14", brutto = "4000.00" }], gegenpartei = "Unternehmer mit USt-IdNr., Niederlande" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "41", zeile = 19, gemeldet = "4000", exakt = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-ist-009"
-klasse = "Ist of the recipient does not change § 13b: Kz 46, 47 and 67 in the period of supply, not of own payment."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (Zu den Zeilen der Eingangsseite); kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“"
 norm = "§ 13b Abs. 1, § 20 Satz 1, § 16 Abs. 1 Satz 1 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", leistungsdatum = "2026-01-31", rechnungsdatum = "2026-02-05", zahlungen = [{ datum = "2026-03-10", brutto = "1000.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "46", zeile = 30, gemeldet = "1000", exakt = "1000.00" },
-  { kz = "47", zeile = 30, gemeldet = "190.00" },
-  { kz = "67", zeile = 41, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", leistungsdatum = "2026-01-31", rechnungsdatum = "2026-02-05", zahlungen = [{ datum = "2026-03-10", brutto = "1000.00" }], gegenpartei = "Unternehmer, Irland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "46", zeile = 30, gemeldet = "1000", exakt = "1000.00" }, { kz = "47", zeile = 30, gemeldet = "190.00" }, { kz = "67", zeile = 41, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-ist-010"
-klasse = "Ist of the recipient does not change input tax in 2026: Kz 66 with supply and invoice, regardless of payment."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitte „Ergebnis“ (Vorsteuer 2025 bis 2027) und „Vorsteuerabzug, geltende Fassung“"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 Satz 3 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-01-22", zahlungen = [{ datum = "2026-03-06", brutto = "1190.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "-190.00" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-01-22", zahlungen = [{ datum = "2026-03-06", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-ist-011"
-klasse = "Ist and a payment provider across a period boundary: which moment is the receipt is not settled."
 quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitte „Ergebnis“ (Vereinnahmung bei Istversteuerung) und „Offene Punkte“"
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 UStAE"
 erwartet_status = "nicht_berechenbar"
-grund = "The moment of receipt for collection through a payment provider is settled neither in the UStAE nor in the cited case law."
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01" },
-]
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01", zahlung_des_kunden_an_zahlungsdienstleister = { datum = "2026-03-31", brutto = "1190.00" }, gutschrift_der_auszahlung_auf_bankkonto = { datum = "2026-04-02", betrag = "1155.30" }, gegenpartei = "Unternehmer, Inland" }] }
 
 [[fall]]
 id = "ustva-ist-012"
-klasse = "Ist applied for, approval not received: Soll applies, turnover in the period of supply."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Anwendung“ (Status; bis zur Klärung Sollversteuerung)"
 norm = "§ 20 Satz 1 UStG („kann auf Antrag gestatten“); § 13 Abs. 1 Nr. 1 Buchst. a UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, antrag_nach_20_ustg = "gestellt, Genehmigung nicht zugegangen" }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "1190.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, antrag_nach_20_ustg = "gestellt, Genehmigung nicht zugegangen" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }

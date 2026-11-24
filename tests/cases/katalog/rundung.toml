@@ -1,278 +1,52 @@
-# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/rundung.toml`
-# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/rundung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "ustva-rund-001"
-klasse = "The tax of line 13 follows from the sum of the period's Entgelte, not from the sum of per-invoice taxes; whole-euro sum, no open rounding question."
 quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitte „Ergebnis“ (Belegt) und „Was daraus folgt“ (Größe 1 scheidet aus)"
 norm = "§ 16 Abs. 1 Satz 3, § 18 Abs. 1 Satz 3, § 12 Abs. 1 UStG; § 63 Abs. 2 Satz 1 UStDV; Abschnitt 14.5 Abs. 20 Satz 2 und 3 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-01-10", rechnungsdatum = "2026-01-10" },
-  { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-15" },
-  { nr = 3, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.34", steuer = "63.33", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-01-20" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-01-10", rechnungsdatum = "2026-01-10", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-15", gegenpartei = "Unternehmer, Inland" }, { nr = 3, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.34", steuer = "63.33", leistungsdatum = "2026-01-20", rechnungsdatum = "2026-01-20", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-rund-002"
-klasse = "Sum of Entgelte with 99 cents (3 x 333.33): rounding direction and tax basis change Kz 81 and 83; four readings."
 quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „Was daraus folgt“ (Beispiel zur Rundung)"
 norm = "Anleitung USt 1 E 2026, allgemeiner Teil und zu den Zeilen 13 bis 16; § 16 Abs. 1 Satz 3 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-02-10", rechnungsdatum = "2026-02-10" },
-  { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-02-15", rechnungsdatum = "2026-02-15" },
-  { nr = 3, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-02-20", rechnungsdatum = "2026-02-20" },
-]
-[[fall.erwartet.variante_summe_centgenau_abgeschnitten.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "999", exakt = "999.99" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_summe_centgenau_kaufmaennisch.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "999.99" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_volle_euro_basis_abgeschnitten.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "999", exakt = "999.99" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "189.81" },
-  { kz = "83", zeile = 50, gemeldet = "189.81" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_volle_euro_basis_kaufmaennisch.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "999.99" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-02-10", rechnungsdatum = "2026-02-10", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-02-15", rechnungsdatum = "2026-02-15", gegenpartei = "Unternehmer, Inland" }, { nr = 3, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "333.33", steuer = "63.33", leistungsdatum = "2026-02-20", rechnungsdatum = "2026-02-20", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { variante_summe_centgenau_abgeschnitten = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "999", exakt = "999.99" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }, variante_summe_centgenau_kaufmaennisch = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "999.99" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }, variante_volle_euro_basis_abgeschnitten = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "999", exakt = "999.99" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "189.81" }, { kz = "83", zeile = 50, gemeldet = "189.81" }], ergebnis = "Zahllast" }] }, variante_volle_euro_basis_kaufmaennisch = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "999.99" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] } }
 
 [[fall]]
 id = "ustva-rund-003"
-klasse = "Kz 66 is the sum of the cent-exact tax amounts of the documents, not recomputed from the net sum."
 quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitte „Ergebnis“ (Vorsteuerbeträge) und „Folgen für die Software“; kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Zwölf Voranmeldungen der Muster GmbH 2026“ (unrunde Rechnungen)"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; § 63 Abs. 2 Satz 1 UStDV; Abschnitt 14.5 Abs. 20 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "33.33", steuer = "6.33", leistungsdatum = "2026-03-03", rechnungsdatum = "2026-03-03" },
-  { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "33.33", steuer = "6.33", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-10" },
-  { nr = 3, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "33.33", steuer = "6.33", leistungsdatum = "2026-03-17", rechnungsdatum = "2026-03-17" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "18.99" },
-  { kz = "83", zeile = 50, gemeldet = "-18.99" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "33.33", steuer = "6.33", leistungsdatum = "2026-03-03", rechnungsdatum = "2026-03-03", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "33.33", steuer = "6.33", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-10", gegenpartei = "Unternehmer, Inland" }, { nr = 3, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "33.33", steuer = "6.33", leistungsdatum = "2026-03-17", rechnungsdatum = "2026-03-17", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "18.99" }, { kz = "83", zeile = 50, gemeldet = "-18.99" }], ergebnis = "Überschuss" }] }
 
 [[fall]]
 id = "ustva-rund-004"
-klasse = "§ 13b with non-round amounts: Kz 67 equals Kz 47 in every reading; the tax depends on the basis and is never the sum of booked amounts."
 quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.13 Abs. 1, Abschnitt 13b.15 Abs. 1 Satz 1 und Abs. 3 Satz 2 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "123.45", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30" },
-  { nr = 2, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "67.89", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30" },
-]
-[[fall.erwartet.variante_summe_centgenau.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = [1, 2]
-kennzahlen = [
-  { kz = "46", zeile = 30, gemeldet = "191", exakt = "191.34" },
-  { kz = "47", zeile = 30, gemeldet = "36.35" },
-  { kz = "67", zeile = 41, gemeldet = "36.35" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.variante_volle_euro_basis.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = [1, 2]
-kennzahlen = [
-  { kz = "46", zeile = 30, gemeldet = "191", exakt = "191.34" },
-  { kz = "47", zeile = 30, gemeldet = "36.29" },
-  { kz = "67", zeile = 41, gemeldet = "36.29" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "123.45", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30", gegenpartei = "Unternehmer, Irland" }, { nr = 2, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "67.89", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30", gegenpartei = "Unternehmer, Niederlande" }] }
+erwartet = { variante_summe_centgenau = { zeitraum = [{ zeitraum = "2026-04", vorgaenge = [1, 2], kennzahlen = [{ kz = "46", zeile = 30, gemeldet = "191", exakt = "191.34" }, { kz = "47", zeile = 30, gemeldet = "36.35" }, { kz = "67", zeile = 41, gemeldet = "36.35" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }, variante_volle_euro_basis = { zeitraum = [{ zeitraum = "2026-04", vorgaenge = [1, 2], kennzahlen = [{ kz = "46", zeile = 30, gemeldet = "191", exakt = "191.34" }, { kz = "47", zeile = 30, gemeldet = "36.29" }, { kz = "67", zeile = 41, gemeldet = "36.29" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] } }
 
 [[fall]]
 id = "ustva-rund-005"
-klasse = "Rounding once per Kennzahl, not per booking or across Kennzahlen: Kz 81 and 86 with their own cents."
 quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „Folgen für die Software“ (gerundet wird je Kennzahl einmal)"
 norm = "Anleitung USt 1 E 2026, allgemeiner Teil; § 16 Abs. 1 Satz 3, § 12 Abs. 1 und 2 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "600.25", steuer = "114.05", leistungsdatum = "2026-05-05", rechnungsdatum = "2026-05-05" },
-  { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "400.15", steuer = "76.03", leistungsdatum = "2026-05-12", rechnungsdatum = "2026-05-12" },
-  { nr = 3, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "500.30", steuer = "35.02", leistungsdatum = "2026-05-19", rechnungsdatum = "2026-05-19" },
-]
-[[fall.erwartet.variante_summe_centgenau.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.40" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.08" },
-  { kz = "86", zeile = 14, gemeldet = "500", exakt = "500.30" },
-  { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "35.02" },
-  { feld = "Zeile 37", zeile = 37, gemeldet = "225.10" },
-  { kz = "83", zeile = 50, gemeldet = "225.10" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_volle_euro_basis.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = [1, 2, 3]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.40" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "86", zeile = 14, gemeldet = "500", exakt = "500.30" },
-  { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "35.00" },
-  { feld = "Zeile 37", zeile = 37, gemeldet = "225.00" },
-  { kz = "83", zeile = 50, gemeldet = "225.00" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "600.25", steuer = "114.05", leistungsdatum = "2026-05-05", rechnungsdatum = "2026-05-05", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "400.15", steuer = "76.03", leistungsdatum = "2026-05-12", rechnungsdatum = "2026-05-12", gegenpartei = "Unternehmer, Inland" }, { nr = 3, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "500.30", steuer = "35.02", leistungsdatum = "2026-05-19", rechnungsdatum = "2026-05-19", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { variante_summe_centgenau = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.40" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.08" }, { kz = "86", zeile = 14, gemeldet = "500", exakt = "500.30" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "35.02" }, { feld = "Zeile 37", zeile = 37, gemeldet = "225.10" }, { kz = "83", zeile = 50, gemeldet = "225.10" }], ergebnis = "Zahllast" }] }, variante_volle_euro_basis = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.40" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "86", zeile = 14, gemeldet = "500", exakt = "500.30" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "35.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "225.00" }, { kz = "83", zeile = 50, gemeldet = "225.00" }], ergebnis = "Zahllast" }] } }
 
 [[fall]]
 id = "ustva-rund-006"
-klasse = "A negative, non-round sum of a Kennzahl (only a repayment in the period): minus sign, and the rounding rule must hold for negative sums; four readings."
 quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „Folgen für die Software“ (negative Beträge); kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Folgen für die Software“ (Steueranteil runden, Entgeltanteil als Rest)"
 norm = "Anleitung USt 1 E 2026, allgemeiner Teil (Minuszeichen); § 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1 Satz 2, Abschnitt 17.1 Abs. 2 Satz 3 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-01-26", brutto = "1190.00" }] },
-  { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-03-09", netto = "-100.60", steuer = "-19.11" },
-]
-[[fall.erwartet.variante_summe_centgenau_abgeschnitten.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_summe_centgenau_abgeschnitten.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "-100", exakt = "-100.60" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.11" },
-  { kz = "83", zeile = 50, gemeldet = "-19.11" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.variante_summe_centgenau_kaufmaennisch.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_summe_centgenau_kaufmaennisch.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "-101", exakt = "-100.60" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.11" },
-  { kz = "83", zeile = 50, gemeldet = "-19.11" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.variante_volle_euro_basis_abgeschnitten.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_volle_euro_basis_abgeschnitten.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "-100", exakt = "-100.60" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.00" },
-  { kz = "83", zeile = 50, gemeldet = "-19.00" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.variante_volle_euro_basis_kaufmaennisch.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "190.00" },
-]
-ergebnis = "Zahllast"
-[[fall.erwartet.variante_volle_euro_basis_kaufmaennisch.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "81", zeile = 13, gemeldet = "-101", exakt = "-100.60" },
-  { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.19" },
-  { kz = "83", zeile = 50, gemeldet = "-19.19" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12", zahlungen = [{ datum = "2026-01-26", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-03-09", netto = "-100.60", steuer = "-19.11" }] }
+erwartet = { variante_summe_centgenau_abgeschnitten = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-03", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "-100", exakt = "-100.60" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.11" }, { kz = "83", zeile = 50, gemeldet = "-19.11" }], ergebnis = "Überschuss" }] }, variante_summe_centgenau_kaufmaennisch = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-03", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "-101", exakt = "-100.60" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.11" }, { kz = "83", zeile = 50, gemeldet = "-19.11" }], ergebnis = "Überschuss" }] }, variante_volle_euro_basis_abgeschnitten = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-03", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "-100", exakt = "-100.60" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.00" }, { kz = "83", zeile = 50, gemeldet = "-19.00" }], ergebnis = "Überschuss" }] }, variante_volle_euro_basis_kaufmaennisch = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-03", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "-101", exakt = "-100.60" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "-19.19" }, { kz = "83", zeile = 50, gemeldet = "-19.19" }], ergebnis = "Überschuss" }] } }
 
 [[fall]]
 id = "ustva-rund-007"
-klasse = "Foreign currency: convert at the monthly average rate of the month of supply, then sum, then round."
 quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Kurs Oktober 2026: 1 Euro = 1,1202 USD, Beispiel) und „Anwendung“; kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt „Folgen für die Software“"
 norm = "§ 16 Abs. 6 Satz 1 UStG; Abschnitt 16.4 Abs. 1 UStAE; § 13b Abs. 2 Nr. 1 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, umrechnung = "Monatsdurchschnittskurs des BMF, keine Gestattung des Tageskurses" }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", betrag_fremdwaehrung = "100.00 USD", kurs = "1.1202", netto = "89.27", leistungsdatum = "2026-10-20", rechnungsdatum = "2026-10-31" },
-]
-[[fall.erwartet.variante_summe_centgenau.zeitraum]]
-zeitraum = "2026-10"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "84", zeile = 32, gemeldet = "89", exakt = "89.27" },
-  { kz = "85", zeile = 32, gemeldet = "16.96" },
-  { kz = "67", zeile = 41, gemeldet = "16.96" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.variante_volle_euro_basis.zeitraum]]
-zeitraum = "2026-10"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "84", zeile = 32, gemeldet = "89", exakt = "89.27" },
-  { kz = "85", zeile = 32, gemeldet = "16.91" },
-  { kz = "67", zeile = 41, gemeldet = "16.91" },
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, umrechnung = "Monatsdurchschnittskurs des BMF, keine Gestattung des Tageskurses" }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", betrag_fremdwaehrung = "100.00 USD", kurs = "1.1202", netto = "89.27", leistungsdatum = "2026-10-20", rechnungsdatum = "2026-10-31", gegenpartei = "Unternehmer, Drittland" }] }
+erwartet = { variante_summe_centgenau = { zeitraum = [{ zeitraum = "2026-10", vorgaenge = [1], kennzahlen = [{ kz = "84", zeile = 32, gemeldet = "89", exakt = "89.27" }, { kz = "85", zeile = 32, gemeldet = "16.96" }, { kz = "67", zeile = 41, gemeldet = "16.96" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }, variante_volle_euro_basis = { zeitraum = [{ zeitraum = "2026-10", vorgaenge = [1], kennzahlen = [{ kz = "84", zeile = 32, gemeldet = "89", exakt = "89.27" }, { kz = "85", zeile = 32, gemeldet = "16.91" }, { kz = "67", zeile = 41, gemeldet = "16.91" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] } }

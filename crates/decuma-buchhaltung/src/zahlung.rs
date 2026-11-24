@@ -682,6 +682,10 @@ impl Command for ZahlungErfassen {
     const IDEMPOTENT: bool = true;
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
+    /// The sum of the amounts when every one is given (a remainder is known only in the handler).
+    fn betrag(p: &ZahlungEingabe) -> Option<Betrag> {
+        p.posten.iter().map(|x| x.betrag).sum()
+    }
     async fn handle(p: ZahlungEingabe, ctx: &mut Ctx) -> Result<ZahlungErfasst, Error> {
         betrieb(ctx, None).await?;
         if p.posten.is_empty() {

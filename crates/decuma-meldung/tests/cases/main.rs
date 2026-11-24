@@ -11,6 +11,7 @@ mod fristen;
 mod grenze;
 mod invarianten;
 mod katalog;
+mod katalog_fristen;
 mod regeln;
 mod struktur;
 mod ustva;
@@ -119,6 +120,22 @@ pub fn ablehnung_pruefen(f: &Fall, e: &decuma_commands::Error) -> Result<(), Str
         }
     }
     Ok(())
+}
+
+/// The verdicts a recorded disagreement may carry; each needs a reason, so none stays unexplained.
+pub const URTEILE: [&str; 5] = [
+    "fix_engine",
+    "rueckfrage",
+    "produktentscheidung",
+    "nicht_gebaut",
+    "nicht_vergleichbar",
+];
+
+pub fn urteile_pruefen<'a>(eintraege: impl Iterator<Item = (&'a str, &'a str, &'a str)>) -> Vec<String> {
+    eintraege
+        .filter(|(_, u, h)| !URTEILE.contains(u) || h.trim().is_empty())
+        .map(|(id, u, _)| format!("{id}: a disagreement needs urteil (one of {URTEILE:?}, not \"{u}\") and herleitung"))
+        .collect()
 }
 
 /// Compares a golden file of a format writer; `UPDATE_SNAPSHOTS=1` rewrites it.
@@ -367,12 +384,27 @@ fn main() {
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
+    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten"]
+        .into_iter()
+        .map(|d| (d, katalog_fristen::alle(&r, d)))
+        .collect();
+    for (d, k) in &weitere {
+        bestanden += k.bestanden;
+        durchgefallen += k.fehler.len();
+        fehler.extend(k.fehler.iter().cloned());
+        je_domaene.push(format!("{d}: {}", k.n));
+    }
     for e in &fehler {
         println!("FAILED {e}");
     }
     println!(
         "domain cases: {bestanden} passed, {durchgefallen} failed, {} known deviations ({})",
-        abweichend.len() + kat.abweichend.len(),
+        abweichend.len()
+            + kat.abweichend.len()
+            + weitere
+                .iter()
+                .map(|(_, k)| k.abweichend.len() + k.nicht_abbildbar)
+                .sum::<usize>(),
         je_domaene.join(", ")
     );
     if !abweichend.is_empty() {
@@ -395,6 +427,16 @@ fn main() {
         kat.abweichend.len(),
         kat.abweichend.join(", ")
     );
+    for (d, k) in &weitere {
+        println!(
+            "oracle cases ({d}): {} ported, {} pass, {} disagree, of them {} without a rule or input in the product (others: {})",
+            k.n,
+            k.bestanden,
+            k.abweichend.len() + k.nicht_abbildbar,
+            k.nicht_abbildbar,
+            k.abweichend.join(", ")
+        );
+    }
     let (inv_ok, inv_fehler) = invarianten::alle(&r);
     for e in &inv_fehler {
         println!("FAILED invariant {e}");

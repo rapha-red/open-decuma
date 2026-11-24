@@ -103,6 +103,7 @@ impl Policy for AllowAll {
         _: &'a Actor,
         _: Target,
         _: &'a Entry,
+        _: &'a serde_json::Value,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
     }

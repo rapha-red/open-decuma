@@ -1,3 +1,6 @@
+// Serde reads every field of the catalog format; not all of them are inputs of the product.
+#![allow(dead_code)]
+
 //! Runner of the ported case catalog of the knowledge base (`tests/cases/katalog`, format of the
 //! catalog kept: `mandant`, `vorgaenge` in domain terms, `erwartet.zeitraum` per period, named
 //! rounding variants). The treatments are mapped to Steuerschlüssel here and nowhere else; the
@@ -27,8 +30,9 @@ struct Datei {
 #[serde(deny_unknown_fields)]
 struct KFall {
     id: String,
+    #[serde(default)]
     #[allow(dead_code)]
-    klasse: String,
+    klasse: Option<String>,
     quelle_kb: String,
     norm: String,
     gegeben: KGegeben,
@@ -40,7 +44,7 @@ struct KFall {
     #[allow(dead_code)]
     grund: Option<String>,
     #[serde(default)]
-    erwartet_ablehnung: Option<String>,
+    erwartet_ablehnung: Option<bool>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -54,6 +58,15 @@ struct KGegeben {
     uebermittelt: Option<Uebermittelt>,
     #[serde(default)]
     sondervorauszahlung: Option<Svz>,
+    // Facts of § 14c cases, which the product does not take.
+    #[serde(default)]
+    storno_dem_rechnungsempfaenger_zugegangen_am: Option<toml::Value>,
+    #[serde(default)]
+    antrag_nach_14c_abs_2_satz_5_gestellt_am: Option<toml::Value>,
+    #[serde(default)]
+    zustimmung_des_finanzamts: Option<toml::Value>,
+    #[serde(default)]
+    vorsteuerabzug_beim_rechnungsempfaenger: Option<toml::Value>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -90,6 +103,8 @@ struct Mandant {
 #[serde(deny_unknown_fields)]
 struct Vorgang {
     nr: u32,
+    #[serde(default)]
+    gegenpartei: Option<String>,
     richtung: String,
     #[serde(default)]
     behandlung: Option<String>,
@@ -131,6 +146,18 @@ struct Vorgang {
     unternehmerischer_anteil_prozent: Option<String>,
     #[serde(default)]
     eust_entstanden_am: Option<NaiveDate>,
+    /// A payment through a provider: the credit to the own Bankkonto is the receipt the product records.
+    #[serde(default)]
+    gutschrift_der_auszahlung_auf_bankkonto: Option<Auszahlung>,
+    #[serde(default)]
+    zahlung_des_kunden_an_zahlungsdienstleister: Option<toml::Value>,
+    #[serde(default)]
+    steuer_gesetzlich: Option<toml::Value>,
+    #[serde(default)]
+    steuer_ausgewiesen: Option<toml::Value>,
+    /// Foreign VAT on the invoice: in no Kennzahl, not an input.
+    #[serde(default)]
+    auslaendische_steuer: Option<toml::Value>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -138,6 +165,13 @@ struct Vorgang {
 struct KZahlung {
     datum: NaiveDate,
     brutto: Betrag,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Auszahlung {
+    datum: NaiveDate,
+    betrag: Betrag,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -196,6 +230,10 @@ struct Kz {
     #[serde(default)]
     #[allow(dead_code)]
     grund: Option<String>,
+    /// The open value is to be asked from the person.
+    #[serde(default)]
+    #[allow(dead_code)]
+    rueckfrage: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -209,6 +247,8 @@ struct Abweichungen {
 #[serde(deny_unknown_fields)]
 struct Abweichung {
     id: String,
+    /// fix_engine, rueckfrage, produktentscheidung, nicht_gebaut or nicht_vergleichbar.
+    urteil: String,
     /// Our derivation of what the engine does and why.
     herleitung: String,
 }
@@ -256,7 +296,7 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
         "§ 13b Abs. 2 Nr. 4 UStG" => "RC_INLAND_SONST".into(),
         // No key in the rule data: the capture refuses it (docs/ustva-2026-nicht-unterstuetzt.md).
         "Einfuhr" => "EUST".into(),
-        "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" => {
+        "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" | "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" => {
             return Err(nicht_abbildbar(
                 "tax shown without right (§ 14c) is no event of the product, Kz 69 unsupported",
             ));
@@ -308,6 +348,11 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         if v.anzahlung {
             return Err(nicht_abbildbar("a prepayment invoice is no event of the product"));
         }
+        if v.steuer_ausgewiesen.is_some() {
+            return Err(nicht_abbildbar(
+                "tax shown above the tax owed (§ 14c Abs. 1 UStG) is no event of the product",
+            ));
+        }
         if v.vorsteuerabzug.as_deref() == Some("anteilig") {
             return Err(nicht_abbildbar(
                 "a partly deductible Vorsteuer is no input of the product",
@@ -350,6 +395,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                     datum: z.datum,
                     betrag: Some(z.brutto),
                 })
+                .chain(v.gutschrift_der_auszahlung_auf_bankkonto.as_ref().map(|a| Zahlung {
+                    datum: a.datum,
+                    betrag: None,
+                }))
                 .collect(),
             ..Default::default()
         });
@@ -653,11 +702,17 @@ pub fn alle(r: &Regeln) -> Ergebnis {
         .iter()
         .map(|a| (a.id.as_str(), a.herleitung.as_str()))
         .collect();
+    let mut fehler_liste = crate::urteile_pruefen(
+        liste
+            .abweichung
+            .iter()
+            .map(|a| (a.id.as_str(), a.urteil.as_str(), a.herleitung.as_str())),
+    );
     let mut e = Ergebnis {
         n: 0,
         bestanden: 0,
         abweichend: vec![],
-        fehler: vec![],
+        fehler: std::mem::take(&mut fehler_liste),
         gedeckt: BTreeMap::new(),
     };
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)

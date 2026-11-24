@@ -1,268 +1,87 @@
-# Ported from the independent case catalog `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml`
-# of the knowledge base: ids, given facts and expected values unchanged, prose rewritten.
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "ustva-vst-001"
-klasse = "Input tax from a domestic invoice in Kz 66 of the period in which supply and invoice are first both given; payment is no condition in 2026."
 quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vorsteuerabzug, geltende Fassung“; kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 1 und 2 UStG; Abschnitt 15.2 Abs. 2 Satz 6 UStAE; Vordruck USt 1 A 2026 Zeile 38"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-28", rechnungsdatum = "2026-01-30", rechnung_erhalten = "2026-02-03", zahlungen = [{ datum = "2026-03-06", brutto = "1190.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-01"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1]
-kennzahlen = [
-  { feld = "Zeile 37", zeile = 37, gemeldet = "0.00" },
-  { kz = "66", zeile = 38, gemeldet = "190.00" },
-  { feld = "Zeile 45", zeile = 45, gemeldet = "-190.00" },
-  { feld = "Zeile 48", zeile = 48, gemeldet = "-190.00" },
-  { kz = "83", zeile = 50, gemeldet = "-190.00" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-28", rechnungsdatum = "2026-01-30", rechnung_erhalten = "2026-02-03", zahlungen = [{ datum = "2026-03-06", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "66", zeile = 38, gemeldet = "190.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-190.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-vst-002"
-klasse = "Business entertainment: input tax fully deductible per rate on the receipt, also for the part not deductible for income tax."
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Ergebnis“ (Restaurant)"
 norm = "§ 15 Abs. 1a Satz 2, § 12 Abs. 2 Nr. 15 UStG; Abschnitt 15.6 Abs. 6 Satz 1 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "7", netto = "200.00", steuer = "14.00", leistungsdatum = "2026-04-09", rechnungsdatum = "2026-04-09" },
-  { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-04-09", rechnungsdatum = "2026-04-09" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = [1, 2]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "33.00" },
-  { kz = "83", zeile = 50, gemeldet = "-33.00" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "7", netto = "200.00", steuer = "14.00", leistungsdatum = "2026-04-09", rechnungsdatum = "2026-04-09", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-04-09", rechnungsdatum = "2026-04-09", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-04", vorgaenge = [1, 2], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "33.00" }, { kz = "83", zeile = 50, gemeldet = "-33.00" }], ergebnis = "Überschuss" }] }
 
 [[fall]]
 id = "ustva-vst-003"
-klasse = "Small-amount invoice up to 250 euros with gross and rate only: the input tax is taken out of the gross."
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Ergebnis“ (Kleinbetragsrechnung); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Ergebnis“"
 norm = "§ 33 Satz 1, § 35 Abs. 1 UStDV; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-nur_arithmetik = true
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "59.50", leistungsdatum = "2026-05-12", rechnungsdatum = "2026-05-12" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "9.50" },
-  { kz = "83", zeile = 50, gemeldet = "-9.50" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "59.50", leistungsdatum = "2026-05-12", rechnungsdatum = "2026-05-12", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "9.50" }, { kz = "83", zeile = 50, gemeldet = "-9.50" }], ergebnis = "Überschuss" }] }
 
 [[fall]]
 id = "ustva-vst-004"
-klasse = "Payment without invoice (card charge only): nothing in Kz 66."
 quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Anwendung auf eine Dienstleistungs-GmbH“ (Nur Kartenumsatz ohne Beleg)"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2, § 14 Abs. 1 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", brutto = "119.00", leistungsdatum = "2026-05-12", zahlungen = [{ datum = "2026-05-12", brutto = "119.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", brutto = "119.00", leistungsdatum = "2026-05-12", zahlungen = [{ datum = "2026-05-12", brutto = "119.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-vst-005"
-klasse = "Invoice without tax shown (supplier is a Kleinunternehmer): no deduction, the gross is the cost."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (Eingangsleistung ohne Vorsteuerabzug)"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1, § 19 Abs. 1 UStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", netto = "400.00", leistungsdatum = "2026-05-20", rechnungsdatum = "2026-05-21" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", netto = "400.00", leistungsdatum = "2026-05-20", rechnungsdatum = "2026-05-21", gegenpartei = "Kleinunternehmerin, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-vst-006"
-klasse = "Expenses of private living: no deduction despite a proper invoice with tax."
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Ergebnis“ (Café oder Coffee-to-go)"
 norm = "§ 15 Abs. 1a Satz 1 UStG in Verbindung mit § 12 Nr. 1 EStG"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", steuersatz = "7", netto = "20.00", steuer = "1.40", leistungsdatum = "2026-05-25", rechnungsdatum = "2026-05-25" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", steuersatz = "7", netto = "20.00", steuer = "1.40", leistungsdatum = "2026-05-25", rechnungsdatum = "2026-05-25", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-vst-007"
-klasse = "Input tax from a prepayment is deductible once the invoice is there and paid; from the final invoice only the amount of the rest."
 quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Ergebnis“ (Vorsteuer aus einer Anzahlung) und Beispiel 3 (Sicht des Kunden)"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; Abschnitt 15.3 Abs. 1 Satz 2 und Abs. 5 Satz 1 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", anzahlung = true, steuersatz = "19", netto = "2000.00", steuer = "380.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-03-16", zahlungen = [{ datum = "2026-04-02", brutto = "2380.00" }] },
-  { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "4000.00", steuer = "760.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [{ datum = "2026-06-15", brutto = "4760.00" }] },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-04"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "380.00" },
-  { kz = "83", zeile = 50, gemeldet = "-380.00" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-05"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "760.00" },
-  { kz = "83", zeile = 50, gemeldet = "-760.00" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-06"
-vorgaenge = []
-kennzahlen = [
-  { kz = "83", zeile = 50, gemeldet = "0.00" },
-]
-ergebnis = "null"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", anzahlung = true, steuersatz = "19", netto = "2000.00", steuer = "380.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-03-16", zahlungen = [{ datum = "2026-04-02", brutto = "2380.00" }], gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "4000.00", steuer = "760.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [{ datum = "2026-06-15", brutto = "4760.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "-380.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-05", vorgaenge = [2], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "760.00" }, { kz = "83", zeile = 50, gemeldet = "-760.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-06", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-vst-008"
-klasse = "Cash discount received reduces the input tax in the period of payment by the tax part; the invoice period stays."
 quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 2 „Erhaltenes Skonto“ (Variante Rechnung im Februar, Zahlung im März)"
 norm = "§ 17 Abs. 1 Satz 2 und 8 UStG; Abschnitt 10.3 Abs. 1 Satz 1 und 2, Abschnitt 17.1 Abs. 3 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-24", rechnungsdatum = "2026-02-24" },
-  { nr = 2, richtung = "Eingang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-03-03", netto = "-30.00", steuer = "-5.70" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-02"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "-190.00" },
-]
-ergebnis = "Überschuss"
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [2]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "-5.70" },
-  { kz = "83", zeile = 50, gemeldet = "5.70" },
-]
-ergebnis = "Zahllast"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-24", rechnungsdatum = "2026-02-24", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "Änderung der Bemessungsgrundlage (§ 17 UStG)", zu_vorgang = 1, wirksam_am = "2026-03-03", netto = "-30.00", steuer = "-5.70" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-03", vorgaenge = [2], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "-5.70" }, { kz = "83", zeile = 50, gemeldet = "5.70" }], ergebnis = "Zahllast" }] }
 
 [[fall]]
 id = "ustva-vst-009"
-klasse = "Mixed-use phone contract: input tax only to the extent of business use (documented share 60 %)."
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitte „Ergebnis“ (Mobilfunk) und „Anwendung“"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2c Abs. 2 Nr. 1 Satz 2 UStAE"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-nur_arithmetik = true
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", unternehmerischer_anteil_prozent = "60", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-06"
-vorgaenge = [1]
-kennzahlen = [
-  { kz = "66", zeile = 38, gemeldet = "11.40" },
-  { kz = "83", zeile = 50, gemeldet = "-11.40" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", unternehmerischer_anteil_prozent = "60", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "11.40" }, { kz = "83", zeile = 50, gemeldet = "-11.40" }], ergebnis = "Überschuss" }] }
 
 [[fall]]
 id = "ustva-vst-010"
-klasse = "Purchase used for taxable and for tax-free turnover without deduction: the split of the input tax is not settled."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Eingangsseite“ (letzter Absatz) und „Offene Punkte“"
 norm = "§ 15 Abs. 2 Satz 1 Nr. 1, Abs. 4 UStG"
 erwartet_status = "nicht_berechenbar"
-grund = "The split under § 15 Abs. 4 UStG is open in the kb; no key is documented."
-[fall.gegeben]
-mandant = { art = "GmbH mit steuerpflichtigen und steuerfreien Umsätzen ohne Vorsteuerabzug", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-06-10", rechnungsdatum = "2026-06-12" },
-]
+gegeben = { mandant = { art = "GmbH mit steuerpflichtigen und steuerfreien Umsätzen ohne Vorsteuerabzug", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-06-10", rechnungsdatum = "2026-06-12", gegenpartei = "Unternehmer, Inland" }] }
 
 [[fall]]
 id = "ustva-vst-011"
-klasse = "Fuel for a business trip in the managing director's private car: the deduction is not settled."
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitte „Ergebnis“ (Tankstelle ohne Firmenwagen) und „Offene Punkte“"
 norm = "Abschnitt 15.2c Abs. 3 Satz 3 UStAE"
 erwartet_status = "nicht_berechenbar"
-grund = "Whether the rule for the entrepreneur's private vehicle applies when the car belongs to the managing director is open."
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "59.50", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15" },
-]
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "59.50", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15", gegenpartei = "Unternehmer, Inland" }] }
 
 [[fall]]
 id = "ustva-vst-012"
-klasse = "Import from a third country: the import VAT is input tax in Kz 62 only, not in line 37, no base in the return."
 quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (Einfuhr)"
 norm = "§ 1 Abs. 1 Nr. 4, § 15 Abs. 1 Satz 1 Nr. 2, § 21 UStG; Abschnitt 15.11 Abs. 1 Satz 2 Nr. 2 UStAE; Vordruck USt 1 A 2026 Zeile 37 und 40"
-[fall.gegeben]
-mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }
-vorgaenge = [
-  { nr = 1, richtung = "Eingang", behandlung = "Einfuhr", steuer = "190.00", eust_entstanden_am = "2026-03-12" },
-]
-[[fall.erwartet.zeitraum]]
-zeitraum = "2026-03"
-vorgaenge = [1]
-kennzahlen = [
-  { feld = "Zeile 37", zeile = 37, gemeldet = "0.00" },
-  { kz = "62", zeile = 40, gemeldet = "190.00" },
-  { kz = "83", zeile = 50, gemeldet = "-190.00" },
-]
-ergebnis = "Überschuss"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Einfuhr", steuer = "190.00", eust_entstanden_am = "2026-03-12", gegenpartei = "Unternehmer, Drittland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "62", zeile = 40, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }] }
