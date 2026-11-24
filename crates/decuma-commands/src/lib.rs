@@ -352,8 +352,8 @@ pub trait Command: Send + Sync + 'static {
     const SECRET: &'static [&'static str] = &[];
     /// Callable without credentials (registration, sign-in, the installation's flags).
     const PUBLIC: bool = false;
-    /// An administration Command (no Freigabeklasse) a team member may run too; otherwise
-    /// administration is the Inhaber's.
+    /// An administration Command for persons (no Freigabeklasse) that a team member may run too;
+    /// otherwise administration is the Inhaber's. Not offered to programs (MCP tool list).
     const FUER_TEAM: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;

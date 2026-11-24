@@ -545,7 +545,7 @@ Team and Zugriffe, Regeln with test run and pause, the Freigaberichtlinie with c
 
 ### Freigaberichtlinie with conditions
 
-- `freigaberichtlinie.setzen` and `freigaberichtlinie.lesen` accept and return `bedingung` (a `Bedingung` over the fields `betrag` and `command` of the Command) and the Actor kind `teammitglied`. A row with a condition decides only when the condition holds; otherwise, and when the Command names no amount, it asks. Rows of Freigabeklasse `filing` are fixed: `setzen` keeps them and refuses one in its payload (`validation`).
+- `freigaberichtlinie.setzen` and `freigaberichtlinie.lesen` accept and return `bedingung` (a `Bedingung` over the fields `betrag` and `command` of the Command) and the Actor kind `teammitglied`. A row with a condition decides only when the condition holds; otherwise, and when the Command names no amount, it asks. Rows of Freigabeklasse `filing` take `allow` or `ask` as before (they govern the Übermittlung Commands of an API-Schlüssel); the Freigabe itself passes only for a human of the Mandant or by a row `freigabe` (D-260), which no Command writes. `zelle_setzen` refuses the row `filing` (`validation`): the screen cannot change it.
 
 | Name | Payload | Result |
 |---|---|---|

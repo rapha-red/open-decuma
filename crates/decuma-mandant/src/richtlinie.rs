@@ -335,7 +335,8 @@ impl Policy for Richtlinie {
         entry: &'a Entry,
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move {
-            if entry.human_inhaber_only && !matches!(actor, Actor::Human { .. }) {
+            // FUER_TEAM Commands are for persons (their handlers refuse programs).
+            if (entry.human_inhaber_only || entry.fuer_team) && !matches!(actor, Actor::Human { .. }) {
                 return false;
             }
             match (actor, entry.freigabeklasse) {
@@ -407,8 +408,8 @@ impl Command for Lesen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetzenPayload {
-    /// The complete new policy without the fixed rows of Freigabeklasse filing; it replaces the
-    /// other rows.
+    /// The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
+    /// with a human of the Mandant whatever a row of filing says).
     pub regeln: Vec<Regel>,
 }
 
@@ -428,9 +429,6 @@ fn fest() -> Error {
 }
 
 fn regel_pruefen(r: &Regel) -> Result<(), Error> {
-    if r.freigabeklasse == Freigabeklasse::Filing {
-        return Err(fest());
-    }
     if !["api_schluessel", "regel", "agent", "teammitglied"].contains(&r.actor_kind.as_str()) {
         return Err(Error::new(
             Code::Validation,
@@ -446,9 +444,10 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
     Ok(())
 }
 
+/// Replaces the rows; a row `freigabe` (D-260) is data no Command writes and stays.
 async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
     let mandant = ctx.target.id();
-    sqlx::query("delete from freigaberichtlinie where freigabeklasse <> 'filing'")
+    sqlx::query("delete from freigaberichtlinie where entscheidung <> 'freigabe'")
         .execute(ctx.db())
         .await?;
     for r in regeln {
@@ -474,8 +473,7 @@ pub struct Setzen;
 
 impl Command for Setzen {
     const NAME: &'static str = "freigaberichtlinie.setzen";
-    const DESCRIPTION: &'static str =
-        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the rows of filing are fixed.";
+    const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = SetzenPayload;
     type Output = Gesetzt;
@@ -648,7 +646,7 @@ impl Command for ZelleSetzen {
             .await?
             .into_iter()
             .filter(|r| {
-                r.freigabeklasse != Freigabeklasse::Filing
+                r.entscheidung != "freigabe"
                     && !(r.actor_id.is_none()
                         && r.actor_kind == p.spalte.kind()
                         && r.freigabeklasse == p.freigabeklasse)
