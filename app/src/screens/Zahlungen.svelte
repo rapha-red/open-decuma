@@ -27,7 +27,7 @@
     { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.buchungstag) },
     { key: 'zustand', label: t('zahlungen.abgleich'), options: UMSATZ_ZUSTAENDE.map((z) => [z, t(`umsatz.${z}` as Key)]), value: (u) => t(`umsatz.${u.zustand}` as Key) },
     ...(konten.length > 1 ? [{ key: 'bankkonto_id', label: t('zahlungen.bankkonto'), hidden: true, options: konten.map((k) => [k.bankkonto_id, k.name] as [string, string]), value: () => '' }] : []),
-    { key: 'betrag', label: t('eingang.betrag'), sort: true, value: (u) => geld(u.betrag) },
+    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (u) => geld(u.betrag) },
   ])
   let reload = $state(0)
   // Open Bankumsätze marked "passt": the count for "Alle passenden zuordnen".

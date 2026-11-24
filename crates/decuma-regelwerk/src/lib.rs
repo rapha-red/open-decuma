@@ -329,7 +329,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     Ok(neu)
 }
 
-/// A loaded version with its source and Verifikationsstatus.
+/// A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct VersionInfo {
     #[sqlx(try_from = "String")]
@@ -341,6 +341,9 @@ pub struct VersionInfo {
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     #[sqlx(json)]
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Verifikation,
     pub geladen_am: DateTime<Utc>,
 }
@@ -350,8 +353,25 @@ pub struct GueltigeVersion {
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub version: VersionInfo,
-    /// The entries, each with its `schluessel`.
+    /// The entries, each with its `schluessel`; internal fields removed (ADR 0039).
+    #[serde(serialize_with = "ohne_interne")]
     pub inhalt: Value,
+}
+
+/// Fields of an entry that stay inside the installation (ADR 0039): the verification state of a
+/// parameter and the pointer into the knowledge base.
+const INTERN: [&str; 2] = ["verifiziert", "kb"];
+
+fn ohne_interne<S: serde::Serializer>(v: &Value, s: S) -> Result<S::Ok, S::Error> {
+    let mut v = v.clone();
+    if let Some(a) = v.as_array_mut() {
+        for e in a.iter_mut().filter_map(Value::as_object_mut) {
+            for k in INTERN {
+                e.remove(k);
+            }
+        }
+    }
+    v.serialize(s)
 }
 
 const SPALTEN: &str =
@@ -370,8 +390,7 @@ pub struct Gueltig;
 
 impl Command for Gueltig {
     const NAME: &'static str = "regelwerk.gueltig";
-    const DESCRIPTION: &'static str =
-        "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.";
+    const DESCRIPTION: &'static str = "The version of a rule set valid on a date, with its content and source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;
@@ -410,7 +429,7 @@ pub struct Versionen;
 
 impl Command for Versionen {
     const NAME: &'static str = "regelwerk.versionen";
-    const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with source and Verifikationsstatus.";
+    const DESCRIPTION: &'static str = "List the loaded Regelwerk versions with their source.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;

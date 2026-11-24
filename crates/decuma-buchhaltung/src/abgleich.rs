@@ -1205,7 +1205,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bankumsatz.klaeren";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).";
+    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = KlaerenPayload;
@@ -1312,8 +1312,8 @@ impl Command for Klaeren {
                     .await?;
                 if art != "natuerliche_person" || u.betrag < Betrag::ZERO {
                     return Err(validation(
-                        "the knowledge base documents a booking for private money only as a Privateinlage of a natürliche Person; for a company private money in its account is a Forderung against the Gesellschafter or a verdeckte Gewinnausschüttung (StB-Frage), and a Privatentnahme has no Konto in the rule data yet",
-                        "Die Wissensbasis belegt eine Buchung privaten Geldes nur als Privateinlage einer natürlichen Person; bei einer Gesellschaft ist privates Geld auf ihrem Konto eine Forderung gegen den Gesellschafter oder eine verdeckte Gewinnausschüttung (StB-Frage), und für eine Privatentnahme fehlt das Konto im Regelwerk.",
+                        "Decuma books private money only as a Privateinlage of a natürliche Person; for a company, private money in its account is a Forderung against the Gesellschafter or a verdeckte Gewinnausschüttung, depending on the case, and a Privatentnahme is not booked here",
+                        "Privates Geld bucht Decuma nur als Privateinlage einer natürlichen Person; bei einer Gesellschaft ist privates Geld auf ihrem Konto je nach Fall eine Forderung gegen den Gesellschafter oder eine verdeckte Gewinnausschüttung, und eine Privatentnahme wird hier nicht gebucht.",
                     )
                     .next("Clear it with your Steuerberater; until then the Bankumsatz stays open.")
                     .next_de("Kläre das mit deinem Steuerberater; bis dahin bleibt der Bankumsatz offen."));

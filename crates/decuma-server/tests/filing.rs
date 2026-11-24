@@ -1237,8 +1237,19 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
             .starts_with("The Frist has passed"),
         "{l}"
     );
-    assert_eq!(l["hinweise"][0]["code"], "rundung_nicht_verifiziert");
-    assert!(l["hinweise"][0]["text"].as_str().unwrap().starts_with("The rounding"));
+    // No internal verification state in the answer (ADR 0039).
+    let alles = l.to_string().to_lowercase();
+    for w in [
+        "verifi",
+        "vorläufig",
+        "provisional",
+        "[nicht",
+        "kb ",
+        "wissensbasis",
+        "knowledge base",
+    ] {
+        assert!(!alles.contains(w), "{w}: {l}");
+    }
     let liste = i.q_en(&t, &m, "meldung.liste", json!({})).await;
     assert!(
         liste["naechster_schritt"]["text"].as_str().unwrap().contains(": "),
@@ -1368,7 +1379,7 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
         .unwrap_or_else(|| panic!("{}", l["hinweise"]));
     let text = h["text"].as_str().unwrap();
     assert!(
-        text.contains("Kennzahl 67") && text.contains("63,34 €") && text.contains("nicht verifiziert"),
+        text.contains("Kennzahl 67") && text.contains("63,34 €") && !text.contains("verifiziert"),
         "{text}"
     );
     i.ende().await;

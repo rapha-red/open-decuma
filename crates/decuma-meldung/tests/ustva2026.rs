@@ -114,11 +114,7 @@ impl Fix {
             betrag: b(betrag),
             steuerschluessel: Some(key.into()),
             rolle: Some(rolle.into()),
-            meldedatum: if r.meldezeitraum == "nicht_belegt" {
-                None
-            } else {
-                Some(tag)
-            },
+            meldedatum: if r.meldezeitraum == "offen" { None } else { Some(tag) },
             betrieb_id: Uuid::nil(),
             beleg_ids: vec![],
             bei_zahlung: false,
@@ -250,10 +246,7 @@ fn golden_per_kennzahl() {
         .filter(|p| !p.ok)
         .map(|p| (p.code.as_str(), p.kennzahl.as_deref().unwrap()))
         .collect();
-    assert_eq!(
-        offen,
-        [("zeitraum_nicht_belegt", "60"), ("zeitraum_nicht_belegt", "45")]
-    );
+    assert_eq!(offen, [("zeitraum_offen", "60"), ("zeitraum_offen", "45")]);
 
     // Kennzahl 10 on a Berichtigung.
     assert_eq!(

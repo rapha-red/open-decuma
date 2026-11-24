@@ -33,8 +33,8 @@
     { key: 'text', label: t('journal.text'), main: true, value: (b) => b.text },
     { key: 'konto', label: t('journal.konto'), combo: true, hidden: true, options: konten.map((k) => [k.nummer, `${k.nummer} ${k.bezeichnung}`] as [string, string]), value: () => '' },
     { key: 'art', label: t('journal.art'), hidden: true, options: [['buchung', t('journal.art.buchung')], ['storno', t('journal.art.storno')]], value: (b) => (b.art === 'storno' ? t('journal.art.storno') : '') },
-    { key: 'soll', label: t('journal.soll'), value: (b) => geld(b.soll) },
-    { key: 'haben', label: t('journal.haben'), value: (b) => geld(b.haben) },
+    { key: 'soll', label: t('journal.soll'), num: true, value: (b) => geld(b.soll) },
+    { key: 'haben', label: t('journal.haben'), num: true, value: (b) => geld(b.haben) },
   ])
   // Folded: a Buchung with more than two lines shows its lines on request.
   let auf = $state<Record<string, boolean>>({})
