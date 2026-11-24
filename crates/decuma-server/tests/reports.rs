@@ -879,11 +879,7 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             json!({ "posten": [{ "posten_id": op[0]["posten_id"] }], "datum": "2026-06-02", "weg": "bar" }),
         )
         .await;
-    assert_eq!(
-        (s, r["code"].as_str()),
-        (422, Some("validation")),
-        "no Kasse Konto in SKR03 yet: {r}"
-    );
+    assert_eq!(s, 200, "the Kasse of SKR03 (1000) takes the cash payment: {r}");
 
     let k = i
         .ok(

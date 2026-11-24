@@ -78,6 +78,31 @@ fn skr03_konten_resolve_to_skr04_counterparts_of_the_same_position() {
     }
 }
 
+/// Every Konto a Steuerschlüssel, a Kategorie or a role names in SKR04 has its SKR03 counterpart
+/// (kb accounting/konten-je-funktion-skr03-skr04.md, Konten je Funktion), so no treatment of the
+/// rule data is refused for a Betrieb on SKR03.
+#[test]
+fn every_konto_of_a_key_kategorie_or_role_has_its_skr03_counterpart() {
+    let skr04: Vec<KontoRegel> = eintraege(Art::Kontenrahmen, Some("skr04"));
+    let skr03: Vec<KontoRegel> = eintraege(Art::Kontenrahmen, Some("skr03"));
+    let schluessel: Vec<SchluesselRegel> = eintraege(Art::Steuerschluessel, None);
+    let kategorien: Vec<KategorieRegel> = eintraege(Art::Kategorie, None);
+    let mut noetig: BTreeSet<String> = skr04
+        .iter()
+        .filter(|k| k.rolle.is_some())
+        .map(|k| k.nummer.clone())
+        .collect();
+    for s in &schluessel {
+        noetig.extend([&s.konto_steuer, &s.konto_vorsteuer].into_iter().flatten().cloned());
+    }
+    noetig.extend(kategorien.iter().map(|k| k.konto.clone()));
+    let fehlt: Vec<_> = noetig
+        .iter()
+        .filter(|n| !skr03.iter().any(|k| k.skr04.as_deref() == Some(n.as_str())))
+        .collect();
+    assert!(fehlt.is_empty(), "SKR04 Konten without an SKR03 counterpart: {fehlt:?}");
+}
+
 #[test]
 fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
     assert_eq!(

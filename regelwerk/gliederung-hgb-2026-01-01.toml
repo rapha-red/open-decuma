@@ -320,7 +320,7 @@ schluessel = "passiva.A"
 ebene = 1
 bezeichnung = "Eigenkapital"
 norm = "§ 266 Abs. 3 A. HGB"
-bereiche = { skr04 = ["2000-2899"] }
+bereiche = { skr04 = ["2000-2899"], skr03 = ["0870-0889", "1800-1899"] }
 
 [[eintrag]]
 schluessel = "passiva.A.I"
@@ -861,6 +861,6 @@ schluessel = "vortrag"
 ebene = 1
 bezeichnung = "Saldenvorträge (kein Posten der Bilanz oder GuV)"
 norm = "kein Abschlussposten (kb jahresabschluss/gliederung-bilanz-und-guv.md)"
-bereiche = { skr04 = ["9000"] }
+bereiche = { skr04 = ["9000"], skr03 = ["9000"] }
 nur_form = "keine"
 
