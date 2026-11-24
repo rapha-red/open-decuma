@@ -58,6 +58,12 @@ sh deploy/setup.sh --ja --zugang domain --domain decuma.example.com --smtp skip
 
 `--check` only checks the machine. Keep `.env` with your backups: the database cannot be opened without its passwords.
 
+### Notes for some machines
+
+- Windows with WSL 2: the way in `heimnetz` needs mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`); with the default NAT networking other devices of the home network cannot reach the port, and the address the setup finds is WSL's own.
+- Disk: removing the image (`docker image rm decuma:local`) leaves the build cache of several GB; `docker builder prune` frees it.
+- Optional variables are taken from `.env` and from the shell that runs `docker compose`: a variable set but empty in that shell (for example `AWS_REGION=`) reaches the server as empty. Unset it, or start from a clean shell.
+
 ### Who may register
 
 New persons join through an invitation from the Inhaber of a Mandant (Konto > Team); registration is closed (`DECUMA_REGISTRIERUNG=geschlossen`, the default of the open build). With `DECUMA_REGISTRIERUNG=offen` in `.env` anyone who reaches the instance can register; without SMTP such an account counts as confirmed at once, since no mail could confirm it.
