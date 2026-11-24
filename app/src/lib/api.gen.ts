@@ -3217,6 +3217,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/arbeitnehmer.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day. */
+        post: operations["arbeitnehmer.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bankkonto.liste": {
         parameters: {
             query?: never;
@@ -4135,6 +4152,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/krankenkasse.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state. */
+        post: operations["krankenkasse.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/kurs.liste": {
         parameters: {
             query?: never;
@@ -4146,6 +4180,40 @@ export interface paths {
         put?: never;
         /** The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person. */
         post: operations["kurs.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohn.einstellungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte. */
+        post: operations["lohn.einstellungen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnkonto.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year. */
+        post: operations["lohnkonto.lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5687,6 +5755,9 @@ export interface components {
             /** Format: int32 */
             personalnummer: number;
         };
+        ArbeitnehmerListeAusgabe: {
+            arbeitnehmer: components["schemas"]["ArbeitnehmerZeile"][];
+        };
         ArbeitnehmerNeu: {
             /**
              * Format: uuid
@@ -5697,6 +5768,15 @@ export interface components {
             gueltig_ab: string;
             name: string;
             stand: components["schemas"]["Stand"];
+        };
+        ArbeitnehmerZeile: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            name: string;
+            /** Format: int32 */
+            personalnummer: number;
+            /** @description Every state with its valid-from day, oldest first; the last is the newest. */
+            staende: components["schemas"]["StandAb"][];
         };
         Art: ("angestellte" | "geschaeftsfuehrer") | "minijob";
         /** @enum {string} */
@@ -7075,6 +7155,11 @@ export interface components {
              * @default null
              */
             veranlagungsart?: components["schemas"]["Veranlagungsart"] | null;
+        };
+        EinstellungAb: {
+            einstellungen: components["schemas"]["Einstellungen2"];
+            /** Format: date */
+            gueltig_ab: string;
         };
         Einstellungen: {
             anlaesse: components["schemas"]["Kanaele"][];
@@ -8667,8 +8752,14 @@ export interface components {
         Kennzahl2: {
             /** @description The Abrechnungen behind it (the persons for Kennzahl 86). */
             abrechnungen: components["schemas"]["Herkunft"][];
+            bezeichnung: string;
             kz: string;
             wert: string | number;
+            /**
+             * Format: uint32
+             * @description The line and the official wording of the form.
+             */
+            zeile?: number | null;
         };
         Kennzahlen: {
             ergebnis: components["schemas"]["Kennzahl"];
@@ -8960,6 +9051,21 @@ export interface components {
             umlagesatz_u1: string | number;
             umlagesatz_u2: string | number;
             zusatzbeitragssatz: string | number;
+        };
+        KrankenkasseZeile: {
+            betriebsnummer: string;
+            /** Format: date */
+            gueltig_ab: string;
+            /** Format: uuid */
+            krankenkasse_id: string;
+            name: string;
+            sitz_land: string;
+            umlagesatz_u1: string | number;
+            umlagesatz_u2: string | number;
+            zusatzbeitragssatz: string | number;
+        };
+        KrankenkassenAusgabe: {
+            krankenkassen: components["schemas"]["KrankenkasseZeile"][];
         };
         Krankenversicherung: "privat" | "pflicht" | "freiwillig_firmenzahler" | "freiwillig_selbstzahler" | "keine";
         /** @enum {string} */
@@ -9521,6 +9627,59 @@ export interface components {
              */
             von?: string | null;
         };
+        LohnBetriebPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+        };
+        LohnEinstellungen: {
+            /** Format: uuid */
+            betrieb_id: string;
+            /** @description The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant. */
+            mandant_finanzamt?: string | null;
+            mandant_steuernummer?: string | null;
+            /** @description Every state with its valid-from day, oldest first. */
+            staende: components["schemas"]["EinstellungAb"][];
+        };
+        LohnLeer: Record<string, never>;
+        Lohnkonto: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: int32 */
+            jahr: number;
+            name: string;
+            /** Format: int32 */
+            personalnummer: number;
+            /** @description The sums of the year (`monat` is the year, no Lohnzahlung). */
+            summe: components["schemas"]["LohnkontoZeile"];
+            zeilen: components["schemas"]["LohnkontoZeile"][];
+        };
+        LohnkontoPayload: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: int32 */
+            jahr: number;
+        };
+        /**
+         * @description One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the
+         *     Arbeitnehmer's shares per branch.
+         */
+        LohnkontoZeile: {
+            arbeitslosenversicherung: string | number;
+            brutto: string | number;
+            kirchensteuer: string | number;
+            krankenversicherung: string | number;
+            lohnsteuer: string | number;
+            /** Format: date */
+            lohnzahlung?: string | null;
+            monat: string;
+            nettolohn: string | number;
+            pflegeversicherung: string | number;
+            rentenversicherung: string | number;
+            solidaritaetszuschlag: string | number;
+        };
         LstaAbweichung: {
             berechnet?: string | null;
             kennzahl: string;
@@ -9623,9 +9782,19 @@ export interface components {
         LstaRueckfrageKz86: {
             /**
              * Format: uint32
+             * @description The three possible counts the person chooses from (the form names no reference day): the
+             *     Arbeitnehmer at the end of the period, everyone employed in it, everyone paid in it.
+             */
+            am_ende: number;
+            /** Format: uint32 */
+            beschaeftigt: number;
+            /**
+             * Format: uint32
              * @description The number the person confirmed, while it answers this proposal.
              */
             bestaetigt?: number | null;
+            /** Format: uint32 */
+            mit_lohn: number;
             /**
              * Format: uint32
              * @description The number of distinct persons with wages settled in the period.
@@ -11525,6 +11694,11 @@ export interface components {
             von_rv_befreit?: boolean;
             /** @default null */
             wohnsitz_land?: string | null;
+        };
+        StandAb: {
+            /** Format: date */
+            gueltig_ab: string;
+            stand: components["schemas"]["Stand"];
         };
         StatusPayload: {
             /** Format: uuid */
@@ -20693,6 +20867,46 @@ export interface operations {
             };
         };
     };
+    "arbeitnehmer.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnBetriebPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArbeitnehmerListeAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankkonto.liste": {
         parameters: {
             query?: never;
@@ -22826,6 +23040,46 @@ export interface operations {
             };
         };
     };
+    "krankenkasse.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnLeer"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KrankenkassenAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "kurs.liste": {
         parameters: {
             query?: never;
@@ -22853,6 +23107,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Kurs"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohn.einstellungen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnBetriebPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnEinstellungen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnkonto.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnkontoPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lohnkonto"];
                 };
             };
             /** @description Problem */

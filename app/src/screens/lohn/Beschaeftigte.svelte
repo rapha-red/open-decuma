@@ -1,0 +1,396 @@
+<script lang="ts">
+  // Beschäftigte: the Arbeitnehmer of the Betrieb with their newest state, "Person anlegen" as a
+  // form in the order the calculation needs the answers, the detail with every state and the
+  // Austritt, and the Krankenkassen as Einzugsstellen. Nothing is preselected that the person
+  // has to answer (status of a Geschäftsführer, where it comes from).
+  import { command, query, type Schemas } from '../../lib/api'
+  import { t, datum } from '../../lib/i18n.svelte'
+  import type { Key } from '../../lib/strings'
+  import { geld } from '../../lib/buch'
+  import { go } from '../../lib/router.svelte'
+  import { toast } from '../../lib/toast.svelte'
+  import { aktuell, monatsende, dieserMonat, type Arbeitnehmer } from '../../lib/lohn'
+  import { heute } from '../../lib/mandant'
+  import Sheet from '../../lib/Sheet.svelte'
+  import Refusal from '../../lib/Refusal.svelte'
+  import Warnungen from '../../lib/Warnungen.svelte'
+  import Icon from '../../lib/Icon.svelte'
+
+  let { id }: { id?: string } = $props()
+  const ZU = '/lohn/beschaeftigte'
+  let liste = $state<Arbeitnehmer[]>([])
+  let kassen = $state<Schemas['KrankenkasseZeile'][]>([])
+  let error = $state<unknown>(null)
+  let warnungen = $state<{ code: string; text: string }[]>([])
+  let geladen = $state(false)
+  async function laden() {
+    try {
+      const [a, k] = await Promise.all([query('arbeitnehmer.liste', {}), query('krankenkasse.liste', {})])
+      liste = a.arbeitnehmer
+      kassen = k.krankenkassen
+    } catch (e) {
+      error = e
+    } finally {
+      geladen = true
+    }
+  }
+  laden()
+  const person = $derived(liste.find((a) => a.arbeitnehmer_id === id))
+  const kasse = (k?: string | null) => kassen.find((x) => x.krankenkasse_id === k)?.name ?? ''
+  const zahl = (s: string) => s.trim().replace(/\./g, '').replace(',', '.')
+
+  // ---- Person anlegen ----
+  const leer = () => ({
+    art: 'angestellte' as Schemas['Art'],
+    name: '',
+    beginn: heute(),
+    arbeitslohn: '',
+    steuerklasse: '1',
+    kinderfreibetraege: '0',
+    konfession: '',
+    elstam: heute(),
+    kv: 'pflicht' as Schemas['Krankenversicherung'],
+    kasse: '',
+    rv: true,
+    av: true,
+    kinderlos: false,
+    kinder: '0',
+    basis: '',
+    beschaeftigter: '',
+    herkunft: '',
+    befreit: false,
+  })
+  let f = $state(leer())
+  let fehler = $state<unknown>(null)
+  let busy = $state(false)
+  $effect(() => {
+    // A Geschäftsführer and a Minijob have no answer taken over from another kind.
+    if (f.art === 'minijob') f.kv = 'pflicht'
+  })
+  async function anlegen(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    fehler = null
+    const gf = f.art === 'geschaeftsfuehrer'
+    try {
+      const r = await command('arbeitnehmer.anlegen', {
+        name: f.name.trim(),
+        gueltig_ab: f.beginn,
+        stand: {
+          art: f.art,
+          beginn: f.beginn,
+          arbeitslohn: zahl(f.arbeitslohn),
+          elstam_abgerufen_am: f.elstam,
+          lohnsteuer: {
+            steuerklasse: +f.steuerklasse,
+            kinderfreibetraege: zahl(f.kinderfreibetraege) || '0',
+            konfession: f.konfession ? (f.konfession as Schemas['Konfession']) : null,
+            private_basisbeitraege_monat: f.kv === 'privat' ? zahl(f.basis) || '0' : '0',
+          },
+          sv: {
+            krankenversicherung: f.kv,
+            rentenversicherung: f.art === 'minijob' ? !f.befreit : f.rv,
+            arbeitslosenversicherung: f.art === 'minijob' ? false : f.av,
+            kinderlos_ueber_23: f.kinderlos,
+            kinder_unter_25: +f.kinder || 0,
+            ...(gf ? { beschaeftigter: f.beschaeftigter === 'ja' } : {}),
+          },
+          krankenkasse_id: f.kv === 'pflicht' && f.art !== 'minijob' ? f.kasse || null : null,
+          status_herkunft: gf ? f.herkunft || null : null,
+          von_rv_befreit: f.art === 'minijob' && f.befreit,
+        },
+      })
+      warnungen = r.warnungen ?? []
+      toast(t('lohn.p.angelegt'))
+      f = leer()
+      await laden()
+      go(ZU + '/' + r.arbeitnehmer_id)
+    } catch (x) {
+      fehler = x
+    } finally {
+      busy = false
+    }
+  }
+
+  // ---- Austritt: at the end of a month (an exit inside a month is not settled) ----
+  let austritt = $state(dieserMonat())
+  async function austreten(e: SubmitEvent) {
+    e.preventDefault()
+    if (!person) return
+    busy = true
+    fehler = null
+    const ende = monatsende(austritt)
+    const ab = new Date(ende + 'T00:00:00Z')
+    ab.setUTCDate(ab.getUTCDate() + 1)
+    try {
+      await command('arbeitnehmer.aendern', { arbeitnehmer_id: person.arbeitnehmer_id, gueltig_ab: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), ende } })
+      toast(t('lohn.p.austritt.ok', { datum: datum(ende) }))
+      await laden()
+    } catch (x) {
+      fehler = x
+    } finally {
+      busy = false
+    }
+  }
+
+  // ---- Krankenkasse ----
+  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', gueltig_ab: `${heute().slice(0, 4)}-01-01` })
+  let kk = $state(kkLeer())
+  let kkFehler = $state<unknown>(null)
+  async function kasseAnlegen(e: SubmitEvent) {
+    e.preventDefault()
+    kkFehler = null
+    try {
+      await command('krankenkasse.anlegen', { ...kk, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
+      toast(t('lohn.kk.angelegt'))
+      kk = kkLeer()
+      await laden()
+    } catch (x) {
+      kkFehler = x
+    }
+  }
+  const prozent = (v: string | number) => String(v).replace('.', t('lohn.dezimal')) + ' %'
+</script>
+
+<Refusal {error} />
+<Warnungen {warnungen} />
+{#if geladen && !error}
+  {#if liste.length}
+    <div class="table">
+      <table aria-label={t('lohn.tab.beschaeftigte')}>
+        <thead>
+          <tr>
+            <th scope="col">{t('lohn.p.name')}</th>
+            <th scope="col">{t('lohn.p.art')}</th>
+            <th scope="col">{t('lohn.p.klasse')}</th>
+            <th scope="col">{t('lohn.p.kasse')}</th>
+            <th scope="col">{t('lohn.p.beginn')}</th>
+            <th scope="col" class="num">{t('lohn.p.arbeitslohn')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each liste as a (a.arbeitnehmer_id)}
+            {@const s = aktuell(a)}
+            <tr>
+              <td class="first"><a href={'#' + ZU + '/' + a.arbeitnehmer_id}>{a.name}</a> <span class="mono quiet">{a.personalnummer}</span></td>
+              <td>{t(`lohn.art.${s.art}` as Key)}{#if s.ende} · {t('lohn.p.bis', { datum: datum(s.ende) })}{/if}</td>
+              <td>{s.art === 'minijob' ? '–' : s.lohnsteuer.steuerklasse}</td>
+              <td>{s.art === 'minijob' ? t('lohn.minijobzentrale') : kasse(s.krankenkasse_id) || t(`lohn.kv.${s.sv.krankenversicherung}` as Key)}</td>
+              <td>{datum(s.beginn)}</td>
+              <td class="num amount">{geld(s.arbeitslohn)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {:else}
+    <p class="lead">{t('lohn.p.leer')}</p>
+  {/if}
+  <p class="actions left"><a class="btn primary" href={'#' + ZU + '/neu'}><Icon name="plus" size={16} /> {t('lohn.p.neu')}</a></p>
+
+  <section class="block">
+    <h2 class="list-head">{t('lohn.kk.titel')}</h2>
+    <p class="small quiet">{t('lohn.kk.zeile')}</p>
+    {#if kassen.length}
+      <ul class="rows">
+        {#each kassen as k (k.krankenkasse_id)}
+          <li class="row static kk"><span>{k.name} <span class="mono quiet">{k.betriebsnummer}</span></span><span class="small quiet">{t('lohn.kk.saetze', { zb: prozent(k.zusatzbeitragssatz), u1: prozent(k.umlagesatz_u1), u2: prozent(k.umlagesatz_u2), datum: datum(k.gueltig_ab) })}</span></li>
+        {/each}
+      </ul>
+    {/if}
+    <details>
+      <summary>{t('lohn.kk.neu')}</summary>
+      <Refusal error={kkFehler} />
+      <form class="raster" onsubmit={kasseAnlegen}>
+        <label class="field"><span>{t('lohn.kk.name')}</span><input bind:value={kk.name} required autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.kk.bnr')}</span><input bind:value={kk.betriebsnummer} required inputmode="numeric" autocomplete="off" class="mono" /></label>
+        <label class="field"><span>{t('lohn.kk.land')}</span><input bind:value={kk.sitz_land} required maxlength="2" placeholder="NW" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.kk.zb')}</span><input bind:value={kk.zusatzbeitragssatz} required inputmode="decimal" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.kk.u1')}</span><input bind:value={kk.umlagesatz_u1} required inputmode="decimal" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.kk.u2')}</span><input bind:value={kk.umlagesatz_u2} required inputmode="decimal" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.gueltig_ab')}</span><input type="date" bind:value={kk.gueltig_ab} required /></label>
+        <p><button class="btn">{t('lohn.kk.anlegen')}</button></p>
+      </form>
+    </details>
+  </section>
+{/if}
+
+{#if id === 'neu'}
+  <Sheet title={t('lohn.p.neu')} sub={t('lohn.p.neu.zeile')} close={ZU} trail={[[t('nav.lohn'), '#' + ZU]]}>
+    <form id="lohn-neu" class="stack" onsubmit={anlegen}>
+      <fieldset>
+        <legend class="label">{t('lohn.p.wie')}</legend>
+        {#each ['angestellte', 'geschaeftsfuehrer', 'minijob'] as const as a (a)}
+          <label class="check"><input type="radio" name="art" value={a} bind:group={f.art} /> <span>{t(`lohn.art.${a}`)}</span></label>
+        {/each}
+      </fieldset>
+      {#if f.art === 'geschaeftsfuehrer'}
+        <fieldset class="note attn">
+          <legend class="label">{t('lohn.gf.titel')}</legend>
+          <p class="small">{t('lohn.gf.zeile')}</p>
+          <p>{t('lohn.gf.beschaeftigter')}</p>
+          <label class="check"><input type="radio" name="besch" value="nein" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.nein')}</span></label>
+          <label class="check"><input type="radio" name="besch" value="ja" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.ja')}</span></label>
+          <p>{t('lohn.gf.herkunft')}</p>
+          <label class="check"><input type="radio" name="herkunft" value="eigene_angabe" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
+          <label class="check"><input type="radio" name="herkunft" value="bescheid" bind:group={f.herkunft} required /> <span>{t('lohn.gf.bescheid')}</span></label>
+        </fieldset>
+      {/if}
+      <fieldset>
+        <legend class="label">{t('lohn.g.person')}</legend>
+        <label class="field"><span>{t('lohn.p.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.p.beginn')}</span><input type="date" bind:value={f.beginn} required /></label>
+        <label class="field"><span>{t('lohn.p.arbeitslohn.monat')}</span><input bind:value={f.arbeitslohn} required inputmode="decimal" placeholder="3.000,00" autocomplete="off" /></label>
+      </fieldset>
+      {#if f.art !== 'minijob'}
+        <fieldset>
+          <legend class="label">{t('lohn.g.elstam')}</legend>
+          <p class="small quiet">{t('lohn.elstam.zeile')}</p>
+          <label class="field"><span>{t('lohn.p.klasse')}</span><select bind:value={f.steuerklasse}>{#each ['1', '2', '3', '4', '5', '6'] as k (k)}<option value={k}>{k}</option>{/each}</select></label>
+          <label class="field"><span>{t('lohn.p.zkf')}</span><input bind:value={f.kinderfreibetraege} inputmode="decimal" autocomplete="off" /></label>
+          <label class="field"><span>{t('lohn.p.konfession')}</span><select bind:value={f.konfession}><option value="">{t('lohn.konf.keine')}</option><option value="ev">{t('lohn.konf.ev')}</option><option value="rk">{t('lohn.konf.rk')}</option></select></label>
+          <label class="field"><span>{t('lohn.p.elstam_am')}</span><input type="date" bind:value={f.elstam} required /></label>
+        </fieldset>
+      {:else}
+        <input type="hidden" bind:value={f.elstam} />
+      {/if}
+      <fieldset>
+        <legend class="label">{t('lohn.g.sv')}</legend>
+        {#if f.art === 'minijob'}
+          <label class="check"><input type="checkbox" bind:checked={f.befreit} /> <span>{t('lohn.p.befreit')}</span></label>
+        {:else}
+          <label class="field"><span>{t('lohn.p.kv')}</span><select bind:value={f.kv}>{#each ['pflicht', 'privat', 'freiwillig_firmenzahler', 'freiwillig_selbstzahler', 'keine'] as const as k (k)}<option value={k}>{t(`lohn.kv.${k}`)}</option>{/each}</select></label>
+          {#if f.kv === 'pflicht'}
+            <label class="field"><span>{t('lohn.p.kasse')}</span><select bind:value={f.kasse} required><option value="" disabled>{t('lohn.p.kasse.waehlen')}</option>{#each kassen as k (k.krankenkasse_id)}<option value={k.krankenkasse_id}>{k.name}</option>{/each}</select></label>
+            {#if !kassen.length}<p class="small attn-text">{t('lohn.p.kasse.fehlt')}</p>{/if}
+          {/if}
+          {#if f.kv === 'privat'}<label class="field"><span>{t('lohn.p.basis')}</span><input bind:value={f.basis} inputmode="decimal" autocomplete="off" /></label>{/if}
+          <label class="check"><input type="checkbox" bind:checked={f.rv} /> <span>{t('lohn.p.rv')}</span></label>
+          <label class="check"><input type="checkbox" bind:checked={f.av} /> <span>{t('lohn.p.av')}</span></label>
+          <label class="check"><input type="checkbox" bind:checked={f.kinderlos} /> <span>{t('lohn.p.kinderlos')}</span></label>
+          <label class="field"><span>{t('lohn.p.kinder')}</span><input type="number" min="0" max="9" bind:value={f.kinder} /></label>
+        {/if}
+      </fieldset>
+      <Refusal error={fehler} />
+    </form>
+    {#snippet foot()}<button class="btn primary" form="lohn-neu" disabled={busy}>{t('lohn.p.speichern')}</button>{/snippet}
+  </Sheet>
+{:else if person}
+  {@const s = aktuell(person)}
+  <Sheet title={person.name} sub={t('lohn.p.nr', { nr: person.personalnummer })} close={ZU} trail={[[t('nav.lohn'), '#' + ZU]]}>
+    <section>
+      <h3 class="label">{t('lohn.g.beschaeftigung')}</h3>
+      <dl class="kv">
+        <div><dt>{t('lohn.p.art')}</dt><dd>{t(`lohn.art.${s.art}` as Key)}</dd></div>
+        <div><dt>{t('lohn.p.beginn')}</dt><dd>{datum(s.beginn)}</dd></div>
+        {#if s.ende}<div><dt>{t('lohn.p.ende')}</dt><dd data-testid="austritt">{datum(s.ende)}</dd></div>{/if}
+        <div><dt>{t('lohn.p.arbeitslohn.monat')}</dt><dd>{geld(s.arbeitslohn)}</dd></div>
+        {#if s.status_herkunft}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_herkunft}` as Key)}</dd></div>{/if}
+      </dl>
+    </section>
+    {#if s.art !== 'minijob'}
+      <section>
+        <h3 class="label">{t('lohn.g.elstam')}</h3>
+        <dl class="kv">
+          <div><dt>{t('lohn.p.klasse')}</dt><dd>{s.lohnsteuer.steuerklasse}</dd></div>
+          <div><dt>{t('lohn.p.zkf')}</dt><dd>{String(s.lohnsteuer.kinderfreibetraege ?? '0').replace('.', t('lohn.dezimal'))}</dd></div>
+          <div><dt>{t('lohn.p.konfession')}</dt><dd>{t(s.lohnsteuer.konfession ? (`lohn.konf.${s.lohnsteuer.konfession}` as Key) : 'lohn.konf.keine')}</dd></div>
+          <div><dt>{t('lohn.p.elstam_am')}</dt><dd>{datum(s.elstam_abgerufen_am)}</dd></div>
+        </dl>
+      </section>
+    {/if}
+    <section>
+      <h3 class="label">{t('lohn.g.sv')}</h3>
+      <dl class="kv">
+        {#if s.art === 'minijob'}
+          <div><dt>{t('lohn.p.kasse')}</dt><dd>{t('lohn.minijobzentrale')}</dd></div>
+          <div><dt>{t('lohn.p.befreit')}</dt><dd>{t(s.von_rv_befreit ? 'lohn.ja' : 'lohn.nein')}</dd></div>
+        {:else}
+          <div><dt>{t('lohn.p.kv')}</dt><dd>{t(`lohn.kv.${s.sv.krankenversicherung}` as Key)}</dd></div>
+          {#if s.krankenkasse_id}<div><dt>{t('lohn.p.kasse')}</dt><dd>{kasse(s.krankenkasse_id)}</dd></div>{/if}
+          <div><dt>{t('lohn.p.rv')}</dt><dd>{t(s.sv.rentenversicherung ? 'lohn.ja' : 'lohn.nein')}</dd></div>
+          <div><dt>{t('lohn.p.av')}</dt><dd>{t(s.sv.arbeitslosenversicherung ? 'lohn.ja' : 'lohn.nein')}</dd></div>
+          <div><dt>{t('lohn.p.kinderlos')}</dt><dd>{t(s.sv.kinderlos_ueber_23 ? 'lohn.ja' : 'lohn.nein')}</dd></div>
+        {/if}
+      </dl>
+    </section>
+    {#if person.staende.length > 1}
+      <section>
+        <h3 class="label">{t('lohn.p.staende')}</h3>
+        <ul class="plain small">{#each person.staende as st (st.gueltig_ab + JSON.stringify(st.stand))}<li>{t('lohn.p.stand_ab', { datum: datum(st.gueltig_ab) })}{#if st.stand.ende} · {t('lohn.p.bis', { datum: datum(st.stand.ende) })}{/if}</li>{/each}</ul>
+      </section>
+    {/if}
+    {#if !s.ende}
+      <section>
+        <h3 class="label">{t('lohn.p.austritt')}</h3>
+        <form class="austritt" onsubmit={austreten}>
+          <label class="field"><span>{t('lohn.p.austritt.monat')}</span><input type="month" bind:value={austritt} required /></label>
+          <button class="btn" disabled={busy}>{t('lohn.p.austritt.knopf')}</button>
+        </form>
+        <p class="small quiet">{t('lohn.p.austritt.zeile')}</p>
+      </section>
+    {/if}
+    <Refusal error={fehler} />
+    {#snippet foot()}<a class="btn" href={`#/lohn/abrechnungen/konto-${person.arbeitnehmer_id}`}>{t('lohn.konto')}</a>{/snippet}
+  </Sheet>
+{/if}
+
+<style>
+  .block {
+    margin-top: var(--s6);
+  }
+  .kk {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .raster,
+  .austritt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3);
+    align-items: flex-end;
+    margin-top: var(--s3);
+  }
+  .raster .field {
+    flex: 1 1 180px;
+  }
+  fieldset {
+    border: 0;
+    margin: 0 0 var(--s4);
+    padding: 0;
+    display: grid;
+    gap: var(--s2);
+  }
+  fieldset.note {
+    padding: var(--s3) var(--s4);
+  }
+  section {
+    margin-bottom: var(--s4);
+  }
+  .label {
+    font-size: var(--fs-sm);
+    margin: 0 0 var(--s2);
+  }
+  .kv {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s2) var(--s4);
+    margin: 0;
+  }
+  .kv dt {
+    color: var(--ink-2);
+    font-size: var(--fs-sm);
+  }
+  .kv dd {
+    margin: 0;
+  }
+  @media (max-width: 760px) {
+    .kv {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .plain {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+</style>

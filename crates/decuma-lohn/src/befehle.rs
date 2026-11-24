@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 19] = [
+pub const NAMEN: [&str; 23] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -36,6 +36,10 @@ pub const NAMEN: [&str; 19] = [
     "lohnsteuer_anmeldung.extern_erfassen",
     "lohnsteuer_anmeldung.liste",
     "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+    "arbeitnehmer.liste",
+    "krankenkasse.liste",
+    "lohn.einstellungen",
+    "lohnkonto.lesen",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -64,6 +68,10 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<crate::anmeldung::ExternErfassen>(),
         entry::<crate::anmeldung::ListeLesen>(),
         entry::<crate::anmeldung::ZahlBestaetigen>(),
+        entry::<ArbeitnehmerListe>(),
+        entry::<KrankenkasseListe>(),
+        entry::<EinstellungenLesen>(),
+        entry::<LohnkontoLesen>(),
     ]
 }
 
@@ -1085,6 +1093,304 @@ impl Command for ZeitraumVorschlag {
         Ok(Vorschlag {
             massgebende_lohnsteuer,
             vorschlag,
+        })
+    }
+}
+
+// ---------- the master data as read (screens and agents) ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "LohnBetriebPayload")]
+pub struct BetriebPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct StandAb {
+    pub gueltig_ab: NaiveDate,
+    pub stand: Stand,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ArbeitnehmerZeile {
+    pub arbeitnehmer_id: Uuid,
+    pub personalnummer: i32,
+    pub name: String,
+    /// Every state with its valid-from day, oldest first; the last is the newest.
+    pub staende: Vec<StandAb>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ArbeitnehmerListeAusgabe {
+    pub arbeitnehmer: Vec<ArbeitnehmerZeile>,
+}
+
+pub struct ArbeitnehmerListe;
+
+impl Command for ArbeitnehmerListe {
+    const NAME: &'static str = "arbeitnehmer.liste";
+    const DESCRIPTION: &'static str =
+        "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BetriebPayload;
+    type Output = ArbeitnehmerListeAusgabe;
+    async fn handle(p: BetriebPayload, ctx: &mut Ctx) -> Result<ArbeitnehmerListeAusgabe, Error> {
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        let rows: Vec<(Uuid, i32, String, NaiveDate, Value)> = sqlx::query_as(
+            "select a.id, a.personalnummer, a.name, s.gueltig_ab, s.daten from arbeitnehmer a
+               join arbeitnehmer_stand s on s.arbeitnehmer_id = a.id
+              where a.betrieb_id = $1 order by a.personalnummer, s.gueltig_ab, s.angelegt_am",
+        )
+        .bind(b)
+        .fetch_all(ctx.db())
+        .await?;
+        let mut arbeitnehmer: Vec<ArbeitnehmerZeile> = Vec::new();
+        for (id, nr, name, ab, d) in rows {
+            let stand = StandAb {
+                gueltig_ab: ab,
+                stand: serde_json::from_value(d).map_err(internal)?,
+            };
+            match arbeitnehmer.last_mut() {
+                Some(z) if z.arbeitnehmer_id == id => z.staende.push(stand),
+                _ => arbeitnehmer.push(ArbeitnehmerZeile {
+                    arbeitnehmer_id: id,
+                    personalnummer: nr,
+                    name,
+                    staende: vec![stand],
+                }),
+            }
+        }
+        Ok(ArbeitnehmerListeAusgabe { arbeitnehmer })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "LohnLeer")]
+pub struct Leer {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KrankenkasseZeile {
+    pub krankenkasse_id: Uuid,
+    pub gueltig_ab: NaiveDate,
+    pub name: String,
+    pub betriebsnummer: String,
+    pub sitz_land: String,
+    pub zusatzbeitragssatz: Decimal,
+    pub umlagesatz_u1: Decimal,
+    pub umlagesatz_u2: Decimal,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KrankenkassenAusgabe {
+    pub krankenkassen: Vec<KrankenkasseZeile>,
+}
+
+pub struct KrankenkasseListe;
+
+impl Command for KrankenkasseListe {
+    const NAME: &'static str = "krankenkasse.liste";
+    const DESCRIPTION: &'static str = "The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = KrankenkassenAusgabe;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<KrankenkassenAusgabe, Error> {
+        type Row = (Uuid, NaiveDate, String, String, String, Decimal, Decimal, Decimal);
+        let rows: Vec<Row> = sqlx::query_as(
+            "select * from (select distinct on (id) id, gueltig_ab, name, betriebsnummer, sitz_land,
+                    zusatzbeitragssatz, umlagesatz_u1, umlagesatz_u2 from krankenkasse
+              order by id, gueltig_ab desc, angelegt_am desc) k order by name",
+        )
+        .fetch_all(ctx.db())
+        .await?;
+        let krankenkassen = rows
+            .into_iter()
+            .map(|(id, ab, name, bnr, land, zb, u1, u2)| KrankenkasseZeile {
+                krankenkasse_id: id,
+                gueltig_ab: ab,
+                name,
+                betriebsnummer: bnr,
+                sitz_land: land,
+                zusatzbeitragssatz: zb,
+                umlagesatz_u1: u1,
+                umlagesatz_u2: u2,
+            })
+            .collect();
+        Ok(KrankenkassenAusgabe { krankenkassen })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EinstellungAb {
+    pub gueltig_ab: NaiveDate,
+    pub einstellungen: Einstellungen,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnEinstellungen")]
+pub struct EinstellungenAusgabe {
+    pub betrieb_id: Uuid,
+    /// Every state with its valid-from day, oldest first.
+    pub staende: Vec<EinstellungAb>,
+    /// The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant.
+    pub mandant_finanzamt: Option<String>,
+    pub mandant_steuernummer: Option<String>,
+}
+
+pub struct EinstellungenLesen;
+
+impl Command for EinstellungenLesen {
+    const NAME: &'static str = "lohn.einstellungen";
+    const DESCRIPTION: &'static str = "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BetriebPayload;
+    type Output = EinstellungenAusgabe;
+    async fn handle(p: BetriebPayload, ctx: &mut Ctx) -> Result<EinstellungenAusgabe, Error> {
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        let rows: Vec<(NaiveDate, Value)> = sqlx::query_as(
+            "select gueltig_ab, daten from lohn_einstellung where betrieb_id = $1 order by gueltig_ab, angelegt_am",
+        )
+        .bind(b)
+        .fetch_all(ctx.db())
+        .await?;
+        let (mandant_finanzamt, mandant_steuernummer): (Option<String>, Option<String>) =
+            sqlx::query_as("select finanzamt, steuernummer from mandant")
+                .fetch_optional(ctx.db())
+                .await?
+                .unwrap_or_default();
+        Ok(EinstellungenAusgabe {
+            betrieb_id: b,
+            staende: rows
+                .into_iter()
+                .map(|(gueltig_ab, d)| {
+                    Ok(EinstellungAb {
+                        gueltig_ab,
+                        einstellungen: serde_json::from_value(d).map_err(internal)?,
+                    })
+                })
+                .collect::<Result<_, Error>>()?,
+            mandant_finanzamt,
+            mandant_steuernummer,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LohnkontoPayload {
+    pub arbeitnehmer_id: Uuid,
+    pub jahr: i32,
+}
+
+/// One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the
+/// Arbeitnehmer's shares per branch.
+#[derive(Serialize, schemars::JsonSchema, Default)]
+pub struct LohnkontoZeile {
+    pub monat: String,
+    pub lohnzahlung: Option<NaiveDate>,
+    pub brutto: Decimal,
+    pub lohnsteuer: Decimal,
+    pub solidaritaetszuschlag: Decimal,
+    pub kirchensteuer: Decimal,
+    pub krankenversicherung: Decimal,
+    pub rentenversicherung: Decimal,
+    pub arbeitslosenversicherung: Decimal,
+    pub pflegeversicherung: Decimal,
+    pub nettolohn: Decimal,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Lohnkonto {
+    pub arbeitnehmer_id: Uuid,
+    pub personalnummer: i32,
+    pub name: String,
+    pub jahr: i32,
+    pub zeilen: Vec<LohnkontoZeile>,
+    /// The sums of the year (`monat` is the year, no Lohnzahlung).
+    pub summe: LohnkontoZeile,
+}
+
+pub struct LohnkontoLesen;
+
+impl Command for LohnkontoLesen {
+    const NAME: &'static str = "lohnkonto.lesen";
+    const DESCRIPTION: &'static str = "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.";
+    const KIND: Kind = Kind::Query;
+    type Payload = LohnkontoPayload;
+    type Output = Lohnkonto;
+    async fn handle(p: LohnkontoPayload, ctx: &mut Ctx) -> Result<Lohnkonto, Error> {
+        let a: Option<(i32, String, Uuid)> =
+            sqlx::query_as("select personalnummer, name, betrieb_id from arbeitnehmer where id = $1")
+                .bind(p.arbeitnehmer_id)
+                .fetch_optional(ctx.db())
+                .await?;
+        let (nr, name, b) = a.ok_or_else(|| {
+            Error::new(Code::NotFound, "no such Arbeitnehmer").de("Diesen Arbeitnehmer gibt es nicht.")
+        })?;
+        let laeufe: Vec<(NaiveDate, NaiveDate, Value)> = sqlx::query_as(
+            "select l.monat, l.lohnzahlung, l.ergebnis from lohnlauf l where l.betrieb_id = $1
+               and extract(year from l.monat) = $2
+               and not exists (select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id) order by l.monat",
+        )
+        .bind(b)
+        .bind(p.jahr as f64)
+        .fetch_all(ctx.db())
+        .await?;
+        let d = |v: &Value| -> Decimal { v.as_str().and_then(|x| x.parse().ok()).unwrap_or_default() };
+        let mut summe = LohnkontoZeile {
+            monat: p.jahr.to_string(),
+            ..Default::default()
+        };
+        let mut zeilen = Vec::new();
+        for (monat, lohnzahlung, e) in laeufe {
+            let Some(x) = e["abrechnungen"]
+                .as_array()
+                .and_then(|v| v.iter().find(|x| x["nr"].as_i64() == Some(nr as i64)))
+            else {
+                continue;
+            };
+            let zweig = |namen: &[&str]| -> Decimal {
+                x["beitraege"]["zeilen"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|z| namen.iter().any(|n| z["zweig"] == *n))
+                    .map(|z| d(&z["arbeitnehmer"]))
+                    .sum()
+            };
+            let z = LohnkontoZeile {
+                monat: monat.format("%Y-%m").to_string(),
+                lohnzahlung: Some(lohnzahlung),
+                brutto: d(&x["brutto"]),
+                lohnsteuer: d(&x["lohnsteuer"]),
+                solidaritaetszuschlag: d(&x["solidaritaetszuschlag"]),
+                kirchensteuer: d(&x["kirchensteuer"]),
+                krankenversicherung: zweig(&["Krankenversicherung", "Zusatzbeitrag"]),
+                rentenversicherung: zweig(&["Rentenversicherung"]),
+                arbeitslosenversicherung: zweig(&["Arbeitslosenversicherung"]),
+                pflegeversicherung: zweig(&["Pflegeversicherung", "ZuschlagKinderlose"]),
+                nettolohn: d(&x["nettolohn"]),
+            };
+            summe.brutto += z.brutto;
+            summe.lohnsteuer += z.lohnsteuer;
+            summe.solidaritaetszuschlag += z.solidaritaetszuschlag;
+            summe.kirchensteuer += z.kirchensteuer;
+            summe.krankenversicherung += z.krankenversicherung;
+            summe.rentenversicherung += z.rentenversicherung;
+            summe.arbeitslosenversicherung += z.arbeitslosenversicherung;
+            summe.pflegeversicherung += z.pflegeversicherung;
+            summe.nettolohn += z.nettolohn;
+            zeilen.push(z);
+        }
+        Ok(Lohnkonto {
+            arbeitnehmer_id: p.arbeitnehmer_id,
+            personalnummer: nr,
+            name,
+            jahr: p.jahr,
+            zeilen,
+            summe,
         })
     }
 }

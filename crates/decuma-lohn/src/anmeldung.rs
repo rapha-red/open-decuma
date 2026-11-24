@@ -172,6 +172,9 @@ pub struct Herkunft {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Kennzahl {
     pub kz: String,
+    /// The line and the official wording of the form.
+    pub zeile: Option<u32>,
+    pub bezeichnung: String,
     pub wert: Decimal,
     /// The Abrechnungen behind it (the persons for Kennzahl 86).
     pub abrechnungen: Vec<Herkunft>,
@@ -226,6 +229,11 @@ pub struct Rueckfrage {
     pub vorschlag: u32,
     /// The number the person confirmed, while it answers this proposal.
     pub bestaetigt: Option<u32>,
+    /// The three possible counts the person chooses from (the form names no reference day): the
+    /// Arbeitnehmer at the end of the period, everyone employed in it, everyone paid in it.
+    pub am_ende: u32,
+    pub beschaeftigt: u32,
+    pub mit_lohn: u32,
 }
 
 impl Stand {
@@ -342,11 +350,32 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             .bind(v as i32)
             .fetch_optional(ctx.db())
             .await?;
+            let letzter = p.monate().last().map(|m| m.format("%Y-%m").to_string());
+            let am_ende = laeufe
+                .iter()
+                .find(|l| Some(&l.0) == letzter.as_ref())
+                .map_or(0, |l| personen(&l.1).len() as u32);
+            let mit_lohn = laeufe
+                .iter()
+                .flat_map(|l| l.1["abrechnungen"].as_array().cloned().unwrap_or_default())
+                .filter(|a| {
+                    a["brutto"]
+                        .as_str()
+                        .and_then(|x| x.parse::<Decimal>().ok())
+                        .unwrap_or_default()
+                        > Decimal::ZERO
+                })
+                .filter_map(|a| a["nr"].as_u64())
+                .collect::<BTreeSet<_>>()
+                .len() as u32;
             Kz86 {
                 anzahl: bestaetigt.map_or(v, |n| n as u32),
                 rueckfrage: Some(Rueckfrage {
                     vorschlag: v,
                     bestaetigt: bestaetigt.map(|n| n as u32),
+                    am_ende,
+                    beschaeftigt: v,
+                    mit_lohn,
                 }),
             }
         }
@@ -413,6 +442,8 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             };
             Some(Kennzahl {
                 kz: f.schluessel.clone(),
+                zeile: f.zeile,
+                bezeichnung: f.bezeichnung.clone().unwrap_or_default(),
                 wert,
                 abrechnungen,
             })
@@ -443,6 +474,37 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
     let leer = |s: Option<String>| s.filter(|s| !s.trim().is_empty());
     let steuernummer = leer(e.as_ref().and_then(|e| e.lohnsteuer_steuernummer.clone())).or(leer(mandant));
     let finanzamt = leer(e.as_ref().and_then(|e| e.lohnsteuer_finanzamt.clone()));
+    // One Anmeldung goes to one Finanzamt: a change of the Betriebsstätte inside the period would
+    // merge two into one (requirements answer 2026-11-24, kb lsta "Folgen für die Software").
+    let im_zeitraum: Vec<Value> = sqlx::query_scalar(
+        "select daten from lohn_einstellung where betrieb_id = $1 and gueltig_ab > $2 and gueltig_ab <= $3",
+    )
+    .bind(b)
+    .bind(p.von)
+    .bind(p.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    let am_beginn = einstellungen(ctx, b, p.von).await?;
+    let stelle = |e: &Einstellungen| {
+        (
+            leer(e.lohnsteuer_finanzamt.clone()),
+            leer(e.lohnsteuer_steuernummer.clone()),
+        )
+    };
+    let stellen: BTreeSet<_> = im_zeitraum
+        .iter()
+        .filter_map(|v| serde_json::from_value::<Einstellungen>(v.clone()).ok())
+        .chain(am_beginn)
+        .map(|e| stelle(&e))
+        .collect();
+    if stellen.len() > 1 {
+        return Err(validation(
+            "Finanzamt or Steuernummer of the Betriebsstätte change within this period; one Anmeldung goes to exactly one Finanzamt",
+            "Finanzamt oder Steuernummer der Betriebsstätte wechseln in diesem Zeitraum; eine Anmeldung geht an genau ein Finanzamt.",
+        )
+        .next("Let the new Finanzamt and Steuernummer apply from the start of an Anmeldungszeitraum.")
+        .next_de("Neues Finanzamt und Steuernummer ab Beginn eines Anmeldungszeitraums eintragen"));
+    }
     let stand = json!({
         "v": 1,
         "meldungsart": MELDUNGSART,

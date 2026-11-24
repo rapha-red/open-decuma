@@ -87,6 +87,8 @@ export const ROUTES = [
   '/konto/automatisierung/schnittstellen/:tab',
   '/konto/automatisierung/schnittstellen/schluessel/neu',
   '/konto/automatisierung/schnittstellen/webhooks/neu',
+  '/lohn/:tab',
+  '/lohn/:tab/:id',
   '/konto/du',
   '/konto/du/:thema',
 ] as const
@@ -100,6 +102,7 @@ export const REDIRECTS: Record<string, string> = {
   '/einnahmen': '/einnahmen/rechnungen',
   '/steuern': '/steuern/fristen',
   '/konto': '/konto/unternehmen',
+  '/lohn': '/lohn/beschaeftigte',
   '/konto/automatisierung/schnittstellen': '/konto/automatisierung/schnittstellen/schluessel',
 }
 
