@@ -632,6 +632,17 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
         vorher + 1,
         "one Einlieferung for one key"
     );
+    // A new file under a repeated key: the first result again, with the warning that it is a duplicate.
+    let (_, d2) = i.hochladen(&t, &m, pdf("Neu"), "application/pdf").await;
+    let body = json!({ "payload": { "seiten": [d2["hash"]] } });
+    let (_, a) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body.clone(), Some("k-2"))
+        .await;
+    let (_, b) = i
+        .post("/v1/commands/beleg.einliefern", &t, Some(&m), body, Some("k-2"))
+        .await;
+    assert_eq!((codes(&a).len(), b["beleg_id"].clone()), (0, a["beleg_id"].clone()));
+    assert_eq!(codes(&b), ["dublette"]);
     i.ende().await;
 }
 

@@ -376,7 +376,11 @@ async fn idempotency_key_over_rest_runs_once() {
     .await;
     let b = post(&i.url, "/v1/commands/beispiel.buchen", &human(), body, Some("k-1")).await;
     assert_eq!(a, (200, json!({ "betrag": "100.00", "text": "Miete" })));
-    assert_eq!(a, b);
+    assert_eq!(
+        (b.0, &b.1["betrag"], &b.1["warnungen"][0]["code"]),
+        (200, &json!("100.00"), &json!("dublette")),
+        "the first result, marked as a repeat: {b:?}"
+    );
     let mut tx = decuma_store::begin_mandant(&i.pool, MUSTER).await.unwrap();
     let n: i64 = sqlx::query_scalar("select count(*) from command_log")
         .fetch_one(&mut *tx)
