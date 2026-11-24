@@ -6,11 +6,9 @@
 use std::sync::Arc;
 
 use decuma_core::{Betrag, SettableClock, Uuid};
-use decuma_regelwerk::Datei;
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
-use sqlx::Connection;
 
 const PASSWORT: &str = "Muster-Passwort-4711";
 
@@ -34,14 +32,7 @@ struct I {
     http: reqwest::Client,
 }
 
-/// The rule files of the build, changed by `f` (a test version).
-fn regeln(f: impl Fn(&mut Vec<Datei>)) -> Vec<Datei> {
-    let mut d = decuma_regelwerk::eingebaut();
-    f(&mut d);
-    d
-}
-
-async fn start(zeit: &str, dateien: Vec<Datei>) -> I {
+async fn start(zeit: &str, dateien: Vec<decuma_regelwerk::Datei>) -> I {
     let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
         .await
         .unwrap();
@@ -281,8 +272,6 @@ fn codes(r: &Value) -> Vec<String> {
         .map(|w| w["code"].as_str().unwrap().to_string())
         .collect()
 }
-
-/// The manual way alone, over REST: a Rechnung captured "noch offen" is an Offener Posten; a
 
 /// A capture in USD over REST: a Beleg of the Drittland supplier (§ 13b) for a performance in
 /// October 2026 (expected value of catalog case op-waehrung-001), and one in September across the
@@ -610,5 +599,69 @@ async fn forderungsausfall_and_a_later_quota() {
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "81").await["exakt"]), b("100.00"));
     assert_eq!(i.posten(&t, &m, &posten).await["zustand"], "ausgebucht");
+    i.ende().await;
+}
+
+/// Bewirtung (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, § 4 Abs. 5 Satz 1 Nr. 2
+/// EStG, § 15 Abs. 1a Satz 2 UStG): without occasion and participants nothing is booked; with
+/// them each net amount splits 70 / 30 onto 6640 and 6644 and the Vorsteuer stays in full (food at
+/// 7 percent, drinks at 19 percent: Kz 66 = 5.60 + 3.80). A Vorsteuer capture with invoice data
+/// that lack a mandatory datum warns `rechnungsangabe_fehlt` naming it (catalog re-eingang-002).
+#[tokio::test(flavor = "multi_thread")]
+async fn bewirtung_and_the_invoice_check() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("bewirtung@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "BW-1").await;
+    let mut e = json!({ "beleg_id": bel["beleg_id"], "bezahlt": "bank", "belegdaten": {
+        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Gasthaus", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt",
+        "leistung": "Speisen und Getränke laut Bon", "belegdatum": "2026-10-08", "leistungsdatum": "2026-10-08", "rechnung_erhalten_am": "2026-10-08",
+        "zeilen": [{ "kategorie": "bewirtung", "netto": "80.00", "steuersatz": "7" }, { "kategorie": "bewirtung", "netto": "20.00", "steuersatz": "19" }] } });
+    let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    e["bewirtung"] = json!({ "anlass": "Projektbesprechung", "teilnehmer": ["Erika Muster", "Max Beispiel"] });
+    let r = i.ok(&t, &m, "buchung.erfassen", e).await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    let summe = |k: &str| -> Betrag {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| z["konto"] == k)
+            .map(|z| dec(&z["betrag"]))
+            .sum()
+    };
+    assert_eq!((summe("6640"), summe("6644")), (b("70.00"), b("30.00")), "{bu}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("9.40"));
+    let bel = i.beleg(&t, &m, "ER-9").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Technik GmbH", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt",
+            "aussteller_steuernummer": "Muster-Steuernummer", "leistung": "1 Notebook", "rechnungsnummer": "R-9",
+            "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01", "rechnung_erhalten_am": "2026-10-01",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "1200.00", "steuersatz": "19", "steuer": "228.00" }] } }))
+        .await;
+    let w = r["warnungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == "rechnungsangabe_fehlt")
+        .cloned();
+    assert!(
+        w.is_some_and(|w| w["text"].as_str().unwrap().contains("Leistungsempfänger")),
+        "{r}"
+    );
+    let p = i
+        .q(
+            &t,
+            &m,
+            "rechnungspruefung.lesen",
+            json!({ "beleg_id": bel["beleg_id"] }),
+        )
+        .await;
+    assert_eq!(p["kleinbetrag"], false, "{p}");
     i.ende().await;
 }

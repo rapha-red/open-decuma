@@ -20,6 +20,7 @@ pub mod mahnung;
 pub mod partner;
 pub mod pdf;
 pub mod rechnung;
+pub mod rechnungspruefung;
 pub mod regeln;
 pub mod serie;
 pub mod skonto;
@@ -59,6 +60,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<waehrung::KursErfassen>(),
         entry::<waehrung::KursListe>(),
         entry::<ausfall::ForderungAusbuchen>(),
+        entry::<rechnungspruefung::Lesen>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),

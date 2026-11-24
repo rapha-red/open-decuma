@@ -63,6 +63,21 @@ pub struct BelegdatenEingabe {
     /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
     #[serde(default)]
     pub waehrung: Option<String>,
+    /// Invoice datum (Books 4): full address of the issuer.
+    #[serde(default)]
+    pub aussteller_anschrift: Option<String>,
+    /// Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..
+    #[serde(default)]
+    pub aussteller_steuernummer: Option<String>,
+    /// Invoice datum (Books 4): the recipient's name.
+    #[serde(default)]
+    pub empfaenger: Option<String>,
+    /// Invoice datum (Books 4): the recipient's address.
+    #[serde(default)]
+    pub empfaenger_anschrift: Option<String>,
+    /// Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.
+    #[serde(default)]
+    pub leistung: Option<String>,
     /// The agreed cash discount of the invoice (Zahlungsbedingung).
     #[serde(default)]
     pub skonto: Option<crate::skonto::Skonto>,
@@ -91,6 +106,11 @@ impl BelegdatenEingabe {
             brutto: feld(&self.brutto),
             waehrung: feld(&self.waehrung),
             skonto: feld(&self.skonto),
+            aussteller_anschrift: feld(&self.aussteller_anschrift),
+            aussteller_steuernummer: feld(&self.aussteller_steuernummer),
+            empfaenger: feld(&self.empfaenger),
+            empfaenger_anschrift: feld(&self.empfaenger_anschrift),
+            leistung: feld(&self.leistung),
             zeilen: self
                 .zeilen
                 .iter()
@@ -142,6 +162,17 @@ pub struct Erfassung {
     /// The Kunde or Lieferant of the Buchung (Books 3), optional.
     #[serde(default)]
     pub geschaeftspartner_id: Option<Uuid>,
+    /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
+    /// Satz 2 und 3 EStG); stored with the Buchung.
+    #[serde(default)]
+    pub bewirtung: Option<Bewirtung>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Bewirtung {
+    pub anlass: String,
+    pub teilnehmer: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -419,6 +450,10 @@ pub(crate) async fn erfassen(
             );
         }
         brutto_summe += zeile_brutto;
+        let mut a = a;
+        if z.kategorie.as_deref() == Some("bewirtung") {
+            bewirtung_aufteilen(&e, &mut a.zeilen)?;
+        }
         zeilen.extend(a.zeilen);
     }
     if let Some(b) = d.brutto
@@ -537,6 +572,26 @@ pub(crate) async fn erfassen(
     e.vorgang_id = Some(vorgang);
     // The Belegdaten keep the amounts in the Beleg's own currency.
     let mut felder = e.belegdaten.felder();
+    // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
+    let vorsteuer_aus_rechnung = zeilen.iter().any(|z| {
+        z.rolle == Some(journal::Rolle::Vorsteuer) && matches!(z.steuerschluessel.as_deref(), Some("VST_19" | "VST_7"))
+    });
+    if vorsteuer_aus_rechnung {
+        if crate::rechnungspruefung::keine_rechnung(d.belegart) {
+            return Err(validation(
+                "this document is no invoice; Vorsteuer needs an invoice (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG)",
+                "Dieses Dokument ist keine Rechnung; Vorsteuer setzt eine Rechnung voraus (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG).",
+            )
+            .next("Book it without Vorsteuer (VST_KEINE), or ask the supplier for the invoice.")
+            .next_de("Buche ohne Vorsteuer (VST_KEINE) oder fordere die Rechnung beim Lieferanten an."));
+        }
+        if crate::rechnungspruefung::angaben_erfasst(&felder)
+            && let Some((en, de)) =
+                crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe))
+        {
+            ctx.warn("rechnungsangabe_fehlt", &en, &de);
+        }
+    }
     if beleg_ist_eigen(ctx, beleg).await? {
         felder.belegart = Some(Feld {
             wert: Belegart::Eigenbeleg,
@@ -1018,4 +1073,34 @@ async fn kurs_fehlt(
         belegdaten_id,
         rueckfrage_id: Some(r),
     })
+}
+
+/// A Bewirtung: occasion and participants are required; the net amount splits into 70 percent
+/// deductible (the Kategorie's Konto) and 30 percent not deductible (6644), the Vorsteuer stays in
+/// full (§ 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG; § 15 Abs. 1a Satz 2 UStG; Abschnitt 15.6 Abs. 6 UStAE).
+fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>) -> Result<(), Error> {
+    let ok = e
+        .bewirtung
+        .as_ref()
+        .is_some_and(|b| !b.anlass.trim().is_empty() && b.teilnehmer.iter().any(|t| !t.trim().is_empty()));
+    if !ok {
+        return Err(validation(
+            "a Bewirtung needs its occasion and participants (bewirtung: anlass, teilnehmer)",
+            "Eine Bewirtung braucht Anlass und Teilnehmer (bewirtung: anlass, teilnehmer).",
+        )
+        .next("Enter occasion and participants; without a business occasion it is no business expense: close the Vorgang with grund privat.")
+        .next_de("Trag Anlass und Teilnehmer ein; ohne geschäftlichen Anlass ist es keine Betriebsausgabe: erledige den Vorgang mit grund privat."));
+    }
+    let Some(i) = zeilen.iter().position(|z| z.rolle == Some(journal::Rolle::Basis)) else {
+        return Ok(());
+    };
+    let (abziehbar, nicht) = crate::ausgaben::bewirtung(zeilen[i].betrag, Betrag::from(70));
+    zeilen[i].betrag = abziehbar;
+    if nicht > Betrag::ZERO {
+        let mut n = zeilen[i].clone();
+        n.konto = "6644".into();
+        n.betrag = nicht;
+        zeilen.insert(i + 1, n);
+    }
+    Ok(())
 }

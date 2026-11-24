@@ -127,9 +127,11 @@ pub(crate) async fn eintragen(ctx: &mut Ctx, buchung: Uuid, k: &Kurs, betraege: 
     Ok(())
 }
 
-/// The conversion of a Buchung, for buchung.lesen and vorgang.lesen.
+type UmrechnungRow = (String, NaiveDate, Betrag, String, String, Option<String>, Value);
+
+/// The conversion of a Buchung, for vorgang.lesen.
 pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<Value>, Error> {
-    let row: Option<(String, NaiveDate, Betrag, String, String, Option<String>, Value)> = sqlx::query_as(
+    let row: Option<UmrechnungRow> = sqlx::query_as(
         "select waehrung, monat, kurs, quelle, fundstelle, quelle_url, betraege from umrechnung where buchung_id = $1",
     )
     .bind(buchung)

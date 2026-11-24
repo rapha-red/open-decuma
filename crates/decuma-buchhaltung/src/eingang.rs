@@ -231,6 +231,21 @@ pub struct Felder {
     /// ISO 4217 code of the amounts; absent is EUR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waehrung: Option<Feld<String>>,
+    /// full address of the issuer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller_anschrift: Option<Feld<String>>,
+    /// the issuer's Steuernummer or USt-IdNr..
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller_steuernummer: Option<Feld<String>>,
+    /// the recipient's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empfaenger: Option<Feld<String>>,
+    /// the recipient's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empfaenger_anschrift: Option<Feld<String>>,
+    /// quantity and kind of the goods, or extent and kind of the service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistung: Option<Feld<String>>,
     /// The agreed cash discount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skonto: Option<Feld<crate::skonto::Skonto>>,
@@ -736,12 +751,18 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 brutto: f.brutto.as_ref().map(|x| x.wert),
                 waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
                 skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
+                aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
+                aussteller_steuernummer: f.aussteller_steuernummer.as_ref().map(|x| x.wert.clone()),
+                empfaenger: f.empfaenger.as_ref().map(|x| x.wert.clone()),
+                empfaenger_anschrift: f.empfaenger_anschrift.as_ref().map(|x| x.wert.clone()),
+                leistung: f.leistung.as_ref().map(|x| x.wert.clone()),
                 zeilen,
             },
             erstattung: false,
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,
+            bewirtung: None,
         },
     })
 }

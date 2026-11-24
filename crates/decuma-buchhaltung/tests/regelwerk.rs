@@ -8,8 +8,13 @@ use decuma_regelwerk::Art;
 
 fn eintraege<T: serde::de::DeserializeOwned>(art: Art) -> Vec<T> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    let (_, _, _, inhalt) = alle.into_iter().find(|v| v.0 == art).expect("a version of the art");
-    serde_json::from_value(inhalt).expect("entries parse into their schema")
+    // Every rule set of the art (Kategorien live in several, Books 4).
+    let inhalt: Vec<serde_json::Value> = alle
+        .into_iter()
+        .filter(|v| v.0 == art)
+        .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
+        .collect();
+    serde_json::from_value(serde_json::Value::Array(inhalt)).expect("entries parse into their schema")
 }
 
 #[test]

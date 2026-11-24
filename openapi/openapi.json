@@ -1211,8 +1211,35 @@
             "const": "ustid",
             "description": "Formats of the USt-IdNr. per member state (Books 3).",
             "type": "string"
+          },
+          {
+            "const": "kurs",
+            "description": "BMF monthly exchange rates for the Umsatzsteuer (Books 4).",
+            "type": "string"
           }
         ]
+      },
+      "AusbuchenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "grund": {
+            "$ref": "#/components/schemas/Grund2"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "datum",
+          "grund"
+        ],
+        "type": "object"
       },
       "AusfuehrenPayload": {
         "additionalProperties": false,
@@ -1229,6 +1256,28 @@
         "required": [
           "serie_id",
           "datum"
+        ],
+        "type": "object"
+      },
+      "Ausgebucht": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "nummer",
+          "posten_id"
         ],
         "type": "object"
       },
@@ -2008,6 +2057,19 @@
         ],
         "type": "object"
       },
+      "BelegPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id"
+        ],
+        "type": "object"
+      },
       "Belegart": {
         "oneOf": [
           {
@@ -2087,6 +2149,22 @@
               "null"
             ]
           },
+          "aussteller_anschrift": {
+            "default": null,
+            "description": "Invoice datum (Books 4): full address of the issuer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aussteller_steuernummer": {
+            "default": null,
+            "description": "Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "belegart": {
             "anyOf": [
               {
@@ -2116,6 +2194,30 @@
               "null"
             ]
           },
+          "empfaenger": {
+            "default": null,
+            "description": "Invoice datum (Books 4): the recipient's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empfaenger_anschrift": {
+            "default": null,
+            "description": "Invoice datum (Books 4): the recipient's address.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistung": {
+            "default": null,
+            "description": "Invoice datum (Books 4): quantity and kind of the goods, or extent and kind of the service.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "leistungsdatum": {
             "default": null,
             "format": "date",
@@ -2135,6 +2237,26 @@
           },
           "rechnungsnummer": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skonto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Skonto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The agreed cash discount of the invoice (Zahlungsbedingung)."
+          },
+          "waehrung": {
+            "default": null,
+            "description": "ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line\nwith the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.",
             "type": [
               "string",
               "null"
@@ -2483,6 +2605,25 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Bewirtung": {
+        "additionalProperties": false,
+        "properties": {
+          "anlass": {
+            "type": "string"
+          },
+          "teilnehmer": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "anlass",
+          "teilnehmer"
+        ],
         "type": "object"
       },
       "Bezahlt": {
@@ -3114,11 +3255,29 @@
         "type": "object"
       },
       "Differenz": {
-        "enum": [
-          "rest_offen",
-          "bankgebuehr"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "rest_offen"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "bankgebuehr",
+            "description": "The bank kept a fee: a credit shorter, or a debit longer, than the remainder.",
+            "type": "string"
+          },
+          {
+            "const": "kursdifferenz",
+            "description": "A Posten booked from a foreign currency settled at another euro amount: the difference is\nan exchange difference of the payment (Erträge or Aufwendungen aus der Währungsumrechnung);\nthe tax of the Rechnung stays as converted (Abschnitt 16.4 Abs. 1 Satz 2 UStAE).",
+            "type": "string"
+          },
+          {
+            "const": "skonto",
+            "description": "The difference is the Skonto the Beleg's terms allow, paid within their period.",
+            "type": "string"
+          }
+        ]
       },
       "Dubletten": {
         "enum": [
@@ -3934,6 +4093,18 @@
               "null"
             ]
           },
+          "bewirtung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bewirtung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2\nSatz 2 und 3 EStG); stored with the Buchung."
+          },
           "bezahlt": {
             "anyOf": [
               {
@@ -3992,13 +4163,32 @@
         ],
         "type": "object"
       },
+      "Ergebnis": {
+        "description": "The result for one invoice.",
+        "properties": {
+          "kleinbetrag": {
+            "type": "boolean"
+          },
+          "pruefungen": {
+            "items": {
+              "$ref": "#/components/schemas/Pruefung2"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kleinbetrag",
+          "pruefungen"
+        ],
+        "type": "object"
+      },
       "ErledigenPayload": {
         "additionalProperties": false,
         "properties": {
           "grund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Grund3"
+                "$ref": "#/components/schemas/Grund4"
               },
               {
                 "type": "null"
@@ -4408,6 +4598,22 @@
         "type": "object"
       },
       "Feld5": {
+        "additionalProperties": false,
+        "properties": {
+          "wert": {
+            "$ref": "#/components/schemas/Skonto"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
+          }
+        },
+        "required": [
+          "wert",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "Feld6": {
         "properties": {
           "name": {
             "type": "string"
@@ -4435,6 +4641,28 @@
                 "type": "null"
               }
             ]
+          },
+          "aussteller_anschrift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "full address of the issuer."
+          },
+          "aussteller_steuernummer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the issuer's Steuernummer or USt-IdNr.."
           },
           "belegart": {
             "anyOf": [
@@ -4466,6 +4694,39 @@
               }
             ]
           },
+          "empfaenger": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the recipient's name."
+          },
+          "empfaenger_anschrift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the recipient's address."
+          },
+          "leistung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "quantity and kind of the goods, or extent and kind of the service."
+          },
           "leistungsdatum": {
             "anyOf": [
               {
@@ -4485,6 +4746,28 @@
                 "type": "null"
               }
             ]
+          },
+          "skonto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld5"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agreed cash discount."
+          },
+          "waehrung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Feld2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 4217 code of the amounts; absent is EUR."
           },
           "zeilen": {
             "items": {
@@ -5431,6 +5714,21 @@
         "type": "object"
       },
       "Grund2": {
+        "description": "Why the remainder is written off.",
+        "oneOf": [
+          {
+            "const": "insolvenz",
+            "description": "Insolvency proceedings were opened over the debtor's assets on `datum` (Abschnitt 17.1\nAbs. 16 UStAE: uncollectable in full at the latest then).",
+            "type": "string"
+          },
+          {
+            "const": "uneinbringlich",
+            "description": "The person decided that the Entgelt is uncollectable (Abschnitt 17.1 Abs. 5 UStAE).",
+            "type": "string"
+          }
+        ]
+      },
+      "Grund3": {
         "description": "Why an issued Rechnung is reversed or corrected: the one question of kb storno-und-14c.md,\n\"Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung\" (Fälle a to e).",
         "oneOf": [
           {
@@ -5465,7 +5763,7 @@
           }
         ]
       },
-      "Grund3": {
+      "Grund4": {
         "enum": [
           "kein_geschaeftsvorfall",
           "privat",
@@ -6834,6 +7132,142 @@
           "verbraucher"
         ],
         "type": "string"
+      },
+      "Kurs": {
+        "description": "A rate found for a currency and month.",
+        "properties": {
+          "fundstelle": {
+            "type": "string"
+          },
+          "kurs": {
+            "description": "Units of the currency per euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monat": {
+            "description": "YYYY-MM.",
+            "type": "string"
+          },
+          "quelle": {
+            "description": "regelwerk or person.",
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "veroeffentlicht_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waehrung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "monat",
+          "kurs",
+          "quelle",
+          "fundstelle"
+        ],
+        "type": "object"
+      },
+      "KursEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "fundstelle": {
+            "description": "Title or reference of the publication.",
+            "type": "string"
+          },
+          "kurs": {
+            "description": "Units of the currency per euro, as the official publication states it.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monat": {
+            "description": "YYYY-MM.",
+            "type": "string"
+          },
+          "rueckfrage_id": {
+            "default": null,
+            "description": "The Rückfrage `kurs_fehlt` whose Vorschlag is booked with this rate.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "veroeffentlicht_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "waehrung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "monat",
+          "kurs",
+          "veroeffentlicht_am",
+          "fundstelle"
+        ],
+        "type": "object"
+      },
+      "KursErfasst": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kurs": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monat": {
+            "type": "string"
+          },
+          "waehrung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "waehrung",
+          "monat",
+          "kurs"
+        ],
+        "type": "object"
+      },
+      "KursListePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "waehrung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "Lage": {
         "enum": [
@@ -9083,6 +9517,9 @@
           "art": {
             "$ref": "#/components/schemas/Art"
           },
+          "ausfall": {
+            "description": "The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null."
+          },
           "beleg_ids": {
             "items": {
               "format": "uuid",
@@ -10259,6 +10696,31 @@
           "code",
           "ok",
           "text"
+        ],
+        "type": "object"
+      },
+      "Pruefung2": {
+        "description": "One requirement and whether the Belegdaten state it.",
+        "properties": {
+          "angabe": {
+            "description": "The datum in words, for the warning.",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "ok",
+          "norm",
+          "angabe"
         ],
         "type": "object"
       },
@@ -11928,6 +12390,31 @@
         ],
         "type": "object"
       },
+      "Skonto": {
+        "additionalProperties": false,
+        "description": "The agreed cash discount: `prozent` of the gross amount when paid within `tage` days of the\nBelegdatum (no `tage`: the terms state no period).",
+        "properties": {
+          "prozent": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "tage": {
+            "default": null,
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "prozent"
+        ],
+        "type": "object"
+      },
       "Spalte": {
         "enum": [
           "teammitglied",
@@ -12363,7 +12850,7 @@
             ]
           },
           "grund": {
-            "$ref": "#/components/schemas/Grund2",
+            "$ref": "#/components/schemas/Grund3",
             "description": "Warum wird die Rechnung storniert? Required."
           },
           "rechnung_id": {
@@ -12753,7 +13240,7 @@
           },
           "felder": {
             "items": {
-              "$ref": "#/components/schemas/Feld5"
+              "$ref": "#/components/schemas/Feld6"
             },
             "type": "array"
           },
@@ -13597,6 +14084,9 @@
             },
             "type": "array"
           },
+          "umrechnung": {
+            "description": "The conversion of its current Buchung from a foreign currency (Books 4), else null."
+          },
           "umsatz_id": {
             "description": "The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.",
             "format": "uuid",
@@ -14198,6 +14688,18 @@
             "description": "The day the money moved (for a receipt the day of the credit).",
             "format": "date",
             "type": "string"
+          },
+          "differenz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Differenz"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,\npaid within their period; the Posten is settled and the Skonto booked with its tax."
           },
           "posten": {
             "items": {
@@ -19913,6 +20415,95 @@
         }
       }
     },
+    "/v1/commands/forderung.ausbuchen": {
+      "post": {
+        "operationId": "forderung.ausbuchen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AusbuchenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ausgebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.",
+        "tags": [
+          "forderung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/freigabe.anfragen": {
       "post": {
         "operationId": "freigabe.anfragen",
@@ -20619,6 +21210,86 @@
         "summary": "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.",
         "tags": [
           "konto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/kurs.erfassen": {
+      "post": {
+        "operationId": "kurs.erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KursEingabe"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KursErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.",
+        "tags": [
+          "kurs"
         ],
         "x-decuma": {
           "flag": null,
@@ -29051,6 +29722,89 @@
         }
       }
     },
+    "/v1/queries/kurs.liste": {
+      "post": {
+        "operationId": "kurs.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KursListePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Kurs"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.",
+        "tags": [
+          "kurs"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/mahnfall.lesen": {
       "post": {
         "operationId": "mahnfall.lesen",
@@ -30461,6 +31215,86 @@
         "summary": "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.",
         "tags": [
           "rechnungsangaben"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/rechnungspruefung.lesen": {
+      "post": {
+        "operationId": "rechnungspruefung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BelegPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ergebnis"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.",
+        "tags": [
+          "rechnungspruefung"
         ],
         "x-decuma": {
           "flag": null,

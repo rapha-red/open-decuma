@@ -203,6 +203,8 @@ Commands:
           The event types of the outbox with their fields: what a Regel or a webhook can react to.
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
+  forderung.ausbuchen
+          Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.
   formulardefinition.lesen
           The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
   freigabe.anfragen
@@ -249,6 +251,10 @@ Commands:
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
   konto.blatt
           The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.
+  kurs.erfassen
+          Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it.
+  kurs.liste
+          The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
   mahnfall.aussetzen
           Suspend the Mahnung case of a Rechnung, with a required reason.
   mahnfall.fortsetzen
@@ -341,6 +347,8 @@ Commands:
           The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
   rechnungsangaben.setzen
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
+  rechnungspruefung.lesen
+          The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
   regel.aendern
           Change a Regel; one paused by the loop limit may be switched on again afterwards.
   regel.aktivieren
