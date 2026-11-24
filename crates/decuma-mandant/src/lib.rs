@@ -17,6 +17,7 @@ pub mod mandant;
 pub mod richtlinie;
 pub mod schluessel;
 pub mod team;
+pub mod voranmeldungszeitraum;
 
 pub use auth::Zugang;
 pub use einrichtung::Registrierung;
@@ -54,6 +55,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::Lesen>(),
         entry::<bereitschaft::Abfrage>(),
         entry::<fristen::Liste>(),
+        entry::<voranmeldungszeitraum::VorschlagLesen>(),
         entry::<mandant::StammdatenSetzen>(),
         entry::<mandant::StammdatenAbSetzen>(),
         entry::<mandant::StammdatenGueltig>(),
