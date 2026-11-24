@@ -6,7 +6,11 @@
 # (the Konto exists there with the same class, position, rate and direction). An entry's own source
 # is the statute of its position or tax treatment. Only the Konten this block
 # needs: those of its Kategorien, the tax Konten, bank, Kasse, Forderungen, Verbindlichkeiten and
-# equity. The full chart follows with the reports and year-end tickets.
+# equity. The full chart follows with the reports and year-end tickets. Books 4 (#124) adds the
+# Konten of Bewirtung, Aufmerksamkeiten, Skonti, Forderungsverluste, low-value assets and the
+# Sammelposten, other Betriebs- und Geschäftsausstattung and Privatentnahmen, each checked against the
+# same list; the list marks 6930 to 6936 as Forderungsverluste of usual amount and 2100 for
+# Einzelunternehmen and Personengesellschaften.
 #
 # Per entry: klasse, art (aktiv, passiv, eigenkapital, ertrag, aufwand, steuer), posten (the
 # statutory position), norm, steuerschluessel (default key, optional), nummer_geprueft (true when
@@ -35,6 +39,32 @@ abgerufen_am = 2026-11-23
 quelle = true # every number checked against the publisher's list for 2026
 zweite_ableitung = false
 golden_tests = false
+
+# ---------- Klasse 0: Anlagevermögen ----------
+
+[[eintrag]]
+schluessel = "0675"
+bezeichnung = "Sammelposten für Wirtschaftsgüter über 250 bis 1.000 Euro"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A. II. 3."
+norm = "§ 266 Abs. 2 A. II. 3. HGB; § 6 Abs. 2a EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__6.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "0690"
+bezeichnung = "Sonstige Betriebs- und Geschäftsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A. II. 3."
+norm = "§ 266 Abs. 2 A. II. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
 
 # ---------- Klasse 1: Umlaufvermögen ----------
 
@@ -147,6 +177,18 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-23
 
 # ---------- Klasse 2: Eigenkapital ----------
+
+[[eintrag]]
+schluessel = "2100"
+bezeichnung = "Entnahmen des Inhabers für private Zwecke"
+klasse = 2
+art = "eigenkapital"
+posten = "Passiva A. (Einzelunternehmen und Personengesellschaften)"
+norm = "§ 4 Abs. 1 Satz 2 EStG; § 247 Abs. 1 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "2180"
@@ -413,6 +455,44 @@ nummer_geprueft = true
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
 
+[[eintrag]]
+schluessel = "4731"
+bezeichnung = "Gewährte Skonti, 7 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4736"
+bezeichnung = "Gewährte Skonti, 19 Prozent"
+klasse = 4
+art = "ertrag"
+posten = "GuV 1."
+norm = "§ 275 Abs. 2 Nr. 1 HGB; § 17 Abs. 1 UStG"
+steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "4925"
+bezeichnung = "Erträge aus abgeschriebenen Forderungen"
+klasse = 4
+art = "ertrag"
+posten = "GuV 4."
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 17 Abs. 2 Nr. 1 Satz 2 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
 # ---------- Klassen 5 und 6: betriebliche Aufwendungen ----------
 
 [[eintrag]]
@@ -426,6 +506,32 @@ nummer_geprueft = true # first Konto of the position
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "5731"
+bezeichnung = "Erhaltene Skonti, 7 Prozent Vorsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "5736"
+bezeichnung = "Erhaltene Skonti, 19 Prozent Vorsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5. a)"
+norm = "§ 275 Abs. 2 Nr. 5 HGB; § 17 Abs. 1 Satz 2 UStG"
+steuerschluessel = "VST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "5900"
@@ -464,6 +570,18 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6260"
+bezeichnung = "Sofortabzug geringwertiger Wirtschaftsgüter"
+klasse = 6
+art = "aufwand"
+posten = "GuV 7. a)"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB; § 6 Abs. 2 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__6.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "6300"
@@ -527,6 +645,42 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "6640"
+bezeichnung = "Bewirtung, abziehbarer Anteil"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 2 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6643"
+bezeichnung = "Aufmerksamkeiten bei Besprechungen"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6644"
+bezeichnung = "Bewirtung, nicht abziehbarer Anteil"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "6800"
@@ -656,3 +810,40 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-23
+[[eintrag]]
+schluessel = "6930"
+bezeichnung = "Forderungsverluste ohne Umsatzsteuer"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 253 Abs. 4 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6931"
+bezeichnung = "Forderungsverluste, 7 Prozent"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
+steuerschluessel = "UST_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "6936"
+bezeichnung = "Forderungsverluste, 19 Prozent"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 17 Abs. 2 Nr. 1 UStG"
+steuerschluessel = "UST_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
