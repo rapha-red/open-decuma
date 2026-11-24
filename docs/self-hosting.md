@@ -140,7 +140,10 @@ Everything comes from the environment.
 
 The state is the database and the Belegablage; back up both, at the same time, and keep them as long as the retention periods of the books require.
 
+The archives hold the books; keep them readable only by you (`umask 077`), together with `.env`.
+
 ```sh
+umask 077
 docker compose exec -T db pg_dump -U postgres -Fc decuma > decuma-$(date +%F).dump
 docker compose exec -T decuma tar -czf - -C /var/lib/decuma/ablage . > ablage-$(date +%F).tgz
 ```
