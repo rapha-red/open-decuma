@@ -25,11 +25,14 @@ const test = basis.extend<object, { instanz: string }>({
 type H = Record<string, string>
 const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
 
-/** Instance and browser at one moment; the session is renewed, since it may have expired. */
-async function uhr(page: Page, email: string, zeit: string) {
+/** Instance and browser at one moment; the session is renewed, since it may have expired. The app
+ *  is left first, so no request of the old page meets the moved clock; `ziel` opens afterwards. */
+async function uhr(page: Page, email: string, zeit: string, ziel?: string) {
+  await page.goto('about:blank')
   expect((await page.request.put('/dev/clock', { data: { time: zeit } })).status()).toBe(200)
   await page.clock.setFixedTime(new Date(zeit))
   ok(await api(page.request, 'commands', 'sitzung.anmelden', { email, passwort: PASSWORT }))
+  if (ziel) await page.goto(ziel)
 }
 
 /** A GmbH with Steuernummer and sender address, ready to issue Rechnungen. */
@@ -198,8 +201,7 @@ test('Eine Rechnung, deren Zustellung zurückgewiesen wird, ist "nicht zugestell
   await expect(re.getByTestId('zustellung')).toContainText('zurückgewiesen')
   await pruefen(page, isMobile)
 
-  await uhr(page, email, '2026-04-20T09:00:00Z')
-  await page.reload()
+  await uhr(page, email, '2026-04-20T09:00:00Z', `/#/einnahmen/rechnungen/${r.rechnung_id}`)
   await expect(page.getByRole('dialog', { name: r.nummer }).getByTestId('zustand')).toHaveText('nicht zugestellt')
   await page.goto('/#/einnahmen/mahnungen')
   await expect(page.getByRole('row').filter({ hasText: r.nummer })).toHaveCount(0)
@@ -261,8 +263,7 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   await st.getByRole('button', { name: 'Speichern' }).click()
   await expect(page).toHaveURL(/#\/einnahmen\/mahnungen$/)
 
-  await uhr(page, email, '2026-03-24T09:00:00Z')
-  await page.reload()
+  await uhr(page, email, '2026-03-24T09:00:00Z', '/#/einnahmen/mahnungen')
   await page.getByRole('row').filter({ hasText: r.nummer }).getByRole('link').click()
   const fall = page.getByRole('dialog', { name: `Mahnfall ${r.nummer}` })
   await fall.getByRole('button', { name: 'Mahnung Stufe 1 erstellen' }).click()
@@ -289,8 +290,7 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
     endsaldo: { betrag: '1000.00', datum: '2026-04-01' },
     umsaetze: [{ buchungstag: '2026-04-01', betrag: '1000.00', name: 'Jemand', verwendungszweck: 'Zahlung' }],
   }, h))
-  await uhr(page, email, '2026-04-07T09:00:00Z')
-  await page.reload()
+  await uhr(page, email, '2026-04-07T09:00:00Z', `/#/einnahmen/mahnungen/${r.rechnung_id}`)
   await fall.getByRole('button', { name: 'Mahnung Stufe 2 erstellen' }).click()
   const halt = fall.getByRole('alert')
   await expect(halt).toHaveAttribute('data-code', 'conflict')
