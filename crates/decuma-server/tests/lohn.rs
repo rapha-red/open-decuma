@@ -868,6 +868,44 @@ async fn anmeldung_als_meldung() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    // A person of the team with "Sieht Lohn" and Verwalten but without the Freigabe right passes
+    // the rights check of this Command and is refused by the Freigabe guard.
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "zugriff.einladen",
+            json!({ "email": "lohnbuero@example.org", "rechte": { "verwalten": true, "lohn": true } }),
+        )
+        .await;
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap();
+    let (s, r) = i
+        .post(
+            "/v1/commands/einladung.registrieren",
+            None,
+            None,
+            json!({ "token": token, "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (_, r) = i
+        .post(
+            "/v1/commands/sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "lohnbuero@example.org", "passwort": PASSWORT }),
+        )
+        .await;
+    let ohne_freigabe = r["token"].as_str().unwrap().to_string();
+    let (s, r) = i
+        .cmd(
+            &ohne_freigabe,
+            &m,
+            "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+            json!({ "zeitraum": "2026-Q3", "anzahl": 3 }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
     assert_eq!(
         i.q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q3" }))
             .await
