@@ -3597,6 +3597,8 @@ export interface components {
             rolle?: string | null;
             /** @description Soll minus Haben, where a query computes it. */
             saldo?: string | number | null;
+            /** @description Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt. */
+            seitenwechsel?: string | null;
             /**
              * @description The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
              *     Kategorien name.

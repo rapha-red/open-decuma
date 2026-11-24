@@ -1,0 +1,21 @@
+titel = "On the Sammelkonto Verbindlichkeiten a debt paid twice stands under sonstige Vermögensgegenstände"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 1 (je Forderung und je Schuld, nie über den Saldo des Sammelkontos)"
+norm = "§ 246 Abs. 2 Satz 1 HGB; § 252 Abs. 1 Nr. 3 HGB; § 266 Abs. 3 C. 4., Abs. 2 B. II. 4. HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "5000.00"], ["2900", "h", "5000.00"]]
+[[buchung]]
+datum = "2026-01-10"
+zeilen = [["6300", "s", "2000.00"], ["3300", "h", "2000.00", "K1"]]
+[[buchung]]
+datum = "2026-01-12"
+zeilen = [["6300", "s", "150.00"], ["3300", "h", "150.00", "K2"]]
+[[buchung]]
+datum = "2026-02-01"
+zeilen = [["3300", "s", "300.00", "K2"], ["1800", "h", "300.00"]]
+[erwartet]
+werte = { "passiva.C.4" = "2000.00", "aktiva.B.II.4" = "150.00", "aktiva.B.IV" = "4700.00" }
+geprueft = true

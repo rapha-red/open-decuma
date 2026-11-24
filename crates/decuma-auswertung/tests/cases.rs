@@ -40,8 +40,9 @@ struct Fall {
 #[serde(deny_unknown_fields)]
 struct Buchung {
     datum: NaiveDate,
-    /// [Konto, "s" or "h", amount]
-    zeilen: Vec<(String, String, String)>,
+    /// [Konto, "s" or "h", amount] or [Konto, "s" or "h", amount, claim]: the claim (Offener
+    /// Posten, bank account, Gesellschafter) whose own balance decides the side.
+    zeilen: Vec<Vec<String>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -125,9 +126,10 @@ fn every_case_of_the_report_logic() {
             .collect();
         let mut zeilen = vec![];
         for bu in &fall.buchung {
-            let eb = bu.zeilen.iter().any(|z| vortrag.contains(&z.0));
+            let eb = bu.zeilen.iter().any(|z| vortrag.contains(&z[0]));
             let (mut s, mut h) = (Betrag::ZERO, Betrag::ZERO);
-            for (konto, seite, betrag) in &bu.zeilen {
+            for z in &bu.zeilen {
+                let (konto, seite, betrag) = (&z[0], &z[1], &z[2]);
                 assert!(
                     plan.konten.contains_key(konto),
                     "{}: Konto {konto} of the Kontenrahmen",
@@ -148,6 +150,7 @@ fn every_case_of_the_report_logic() {
                     haben,
                     kostenstelle: None,
                     eb,
+                    posten: z.get(3).cloned(),
                 });
             }
             assert_eq!(s, h, "{}: a Buchung of the case is balanced", fall.titel);

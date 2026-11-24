@@ -109,6 +109,8 @@ pub struct Konto {
     /// The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and
     /// Kategorien name.
     pub skr04: Option<String>,
+    /// Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt.
+    pub seitenwechsel: Option<String>,
     pub quelle_url: Option<String>,
     pub abgerufen_am: Option<NaiveDate>,
     /// Soll minus Haben, where a query computes it.
@@ -230,6 +232,7 @@ pub fn konten_der_regeln(
                 nummer_geprueft: k.nummer_geprueft,
                 rolle: k.rolle,
                 skr04: k.skr04,
+                seitenwechsel: k.seitenwechsel,
                 quelle_url: Some(url),
                 abgerufen_am: Some(am),
                 saldo: None,
@@ -300,6 +303,7 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
                 nummer_geprueft: false,
                 rolle: None,
                 skr04: None,
+                seitenwechsel: None,
                 quelle_url: None,
                 abgerufen_am: None,
                 saldo: None,
@@ -2032,6 +2036,7 @@ impl Command for KontoAnlegen {
             nummer_geprueft: false,
             rolle: None,
             skr04: None,
+            seitenwechsel: None,
             quelle_url: None,
             abgerufen_am: None,
             saldo: None,

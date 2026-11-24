@@ -911,6 +911,66 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
     assert_eq!(s, 422, "6970-6999 lie in no range of a position");
 }
 
+/// The side of a Konto that changes sides is decided per claim (kb jahresabschluss/
+/// gliederung-bilanz-und-guv.md, "Konten mit wechselnder Bilanzseite"): two Bankkonten on one Konto,
+/// one in credit, stand under B. IV. and C. 2., not netted.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_bankkonten_on_one_konto_stand_on_their_own_sides() {
+    let i = start("2026-06-30T09:00:00Z").await;
+    let (t, m) = i.neu("w@example.com", "juristische_person").await;
+    let mut bank = vec![];
+    for n in [1u32, 2] {
+        // Built at runtime, as in the other tests.
+        let iban = format!("DE{}{n:018}", "00");
+        let k = i
+            .ok(
+                &t,
+                &m,
+                "bankkonto.anlegen",
+                json!({ "name": format!("Bank {n}"), "iban": iban, "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            )
+            .await;
+        assert_eq!(k["konto"], "1800");
+        bank.push(k["bankkonto_id"].clone());
+    }
+    i.buchen(
+        &t,
+        &m,
+        "2026-06-01",
+        "Rechnung",
+        &[("1200", "s", "1000.00"), ("4400", "h", "1000.00")],
+    )
+    .await;
+    i.buchen(
+        &t,
+        &m,
+        "2026-06-02",
+        "Eingangsrechnung",
+        &[("6300", "s", "500.00"), ("3300", "h", "500.00")],
+    )
+    .await;
+    let op = i.q(&t, &m, "offene_posten.liste", json!({})).await;
+    for (p, b) in op["zeilen"].as_array().unwrap().iter().zip(&bank) {
+        i.ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": p["posten_id"] }], "datum": "2026-06-10", "weg": "bank", "bankkonto_id": b }))
+            .await;
+    }
+    let k = i
+        .q(
+            &t,
+            &m,
+            "bericht.bilanz",
+            json!({ "von": "2026-01-01", "bis": "2026-06-30", "ohne_vergleich": true }),
+        )
+        .await;
+    let (a, p) = (baum(&k["aktiva"]), baum(&k["passiva"]));
+    assert_eq!(
+        (a.get("aktiva.B.IV"), p.get("passiva.C.2")),
+        (Some(&b("1000.00")), Some(&b("500.00"))),
+        "{k}"
+    );
+    assert!(k["geprueft"].as_bool().unwrap());
+}
+
 /// Verlauf: a Korrektur of Belegdaten shows old and new value and its Begründung; the filter by
 /// Actor shows only the entries of an API-Schlüssel; "Kette prüfen" reports an intact chain.
 /// Search: a Vorgang by partner name and by an amount in German notation, a Beleg by its

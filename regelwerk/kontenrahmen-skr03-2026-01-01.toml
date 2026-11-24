@@ -17,6 +17,7 @@
 #   gesellschafter, privateinlage). Not in this version, because the kb names no number: kasse
 #   (the list's range 1000-1020), privateinlage (range 1800-1999), a Saldenvortrag Konto
 #   (Klasse 9 without position, 9000-9139), the 7 percent and intra-Community tax Konten.
+# - seitenwechsel as for the SKR04 counterpart.
 # - The default Steuerschlüssel is that of the SKR04 counterpart (the same content, the same
 #   treatment).
 art = "kontenrahmen"
@@ -183,6 +184,7 @@ position_gegenseite = "passiva.C.2"
 norm = "§ 266 Abs. 2 B. IV. HGB"
 rolle = "bank"
 skr04 = "1800"
+seitenwechsel = "je_bankkonto"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -199,6 +201,7 @@ position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 1. HGB"
 rolle = "forderungen"
 skr04 = "1200"
+seitenwechsel = "je_posten"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -214,6 +217,7 @@ position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
 skr04 = "1406"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -229,6 +233,7 @@ position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 4 UStG"
 skr04 = "1407"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -245,6 +250,7 @@ position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 4. HGB"
 rolle = "verbindlichkeiten"
 skr04 = "3300"
+seitenwechsel = "je_posten"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -261,6 +267,7 @@ position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
 rolle = "gesellschafter"
 skr04 = "3640"
+seitenwechsel = "je_gesellschafter"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -291,6 +298,7 @@ position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 1 UStG"
 skr04 = "3806"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -306,6 +314,7 @@ position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB"
 skr04 = "3820"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -321,6 +330,7 @@ position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
 skr04 = "3837"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -336,6 +346,7 @@ position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB"
 skr04 = "3840"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"

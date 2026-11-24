@@ -113,6 +113,11 @@ pub struct KontoRegel {
     /// name their Konten in SKR04.
     #[serde(default)]
     pub skr04: Option<String>,
+    /// Where the side of a Konto with `position_gegenseite` is decided: je_posten, je_bankkonto,
+    /// je_gesellschafter (per claim or debt), saldiert_finanzamt (the tax Konten of one Finanzamt
+    /// and year as one amount); none: by the balance of the Konto.
+    #[serde(default)]
+    pub seitenwechsel: Option<String>,
     #[serde(default)]
     pub quelle: Option<Quelle>,
 }

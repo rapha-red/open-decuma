@@ -1,0 +1,15 @@
+titel = "Two Gesellschafter on one Konto: the debt to one and the claim against the other stand apart"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 1 (je Forderung und je Schuld, nie über den Saldo des Sammelkontos)"
+norm = "§ 246 Abs. 2 Satz 1 HGB; § 42 Abs. 3 GmbHG; § 266 Abs. 3 C. 8., Abs. 2 B. II. 4. HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "1000.00"], ["3640", "h", "1000.00", "G1"]]
+[[buchung]]
+datum = "2026-01-20"
+zeilen = [["3640", "s", "400.00", "G2"], ["1800", "h", "400.00"]]
+[erwartet]
+werte = { "passiva.C.8" = "1000.00", "aktiva.B.II.4" = "400.00", "aktiva.B.IV" = "600.00" }
+geprueft = true

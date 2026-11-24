@@ -16,7 +16,12 @@
 # position_gegenseite (where the publisher's list names a second position for a balance on the
 # other side, "... oder ..." in its column of positions; checked per Konto), norm, steuerschluessel (default key, optional),
 # rolle (the function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
-# gesellschafter, privateinlage; at most one Konto per role), nummer_geprueft (true when
+# gesellschafter, privateinlage; at most one Konto per role), seitenwechsel (where the side of a
+# Konto with position_gegenseite is decided, kb jahresabschluss/gliederung-bilanz-und-guv.md,
+# "Konten mit wechselnder Bilanzseite", Regel: je_posten per Offener Posten of the Sammelkonto,
+# je_bankkonto per bank account, je_gesellschafter per Gesellschafter, saldiert_finanzamt: the
+# Umsatzsteuer, Vorsteuer and Vorauszahlungen Konten of the current year are one amount, placed by
+# its sign; without it, by the balance of the Konto), nummer_geprueft (true when
 # the number was checked against the publisher's list for 2026; false when only the range of the
 # position is documented and the number is chosen inside it, to be checked before release).
 #
@@ -55,6 +60,7 @@ position = "aktiva.B.II.1"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 1. HGB"
 rolle = "forderungen"
+seitenwechsel = "je_posten"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -69,6 +75,7 @@ posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -83,6 +90,7 @@ posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -97,6 +105,7 @@ posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -111,6 +120,7 @@ posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -125,6 +135,7 @@ posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 4 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -139,6 +150,7 @@ posten = "Aktiva B. II. 4. (Saldo im Haben: Passiva C. 8.)"
 position = "aktiva.B.II.4"
 position_gegenseite = "passiva.C.8"
 norm = "§ 266 Abs. 2 B. II. 4. HGB; § 15 Abs. 1 Satz 1 Nr. 4 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
@@ -168,6 +180,7 @@ position = "aktiva.B.IV"
 position_gegenseite = "passiva.C.2"
 norm = "§ 266 Abs. 2 B. IV. HGB"
 rolle = "bank"
+seitenwechsel = "je_bankkonto"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -240,6 +253,7 @@ position = "passiva.C.4"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 4. HGB"
 rolle = "verbindlichkeiten"
+seitenwechsel = "je_posten"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -255,6 +269,7 @@ position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 42 Abs. 3 GmbHG"
 rolle = "gesellschafter"
+seitenwechsel = "je_gesellschafter"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -269,6 +284,7 @@ posten = "Passiva C. 8. (davon aus Steuern)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 2 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -283,6 +299,7 @@ posten = "Passiva C. 8. (davon aus Steuern)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 1 Abs. 1 Nr. 5, § 1a UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -297,6 +314,7 @@ posten = "Passiva C. 8. (davon aus Steuern)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 1 Abs. 1 Nr. 5, § 1a UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
@@ -311,6 +329,7 @@ posten = "Passiva C. 8. (davon aus Steuern)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 12 Abs. 1 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -325,6 +344,7 @@ posten = "Passiva C. 8. (davon aus Steuern)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
@@ -339,6 +359,7 @@ posten = "Passiva C. 8. (davon aus Steuern)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB; § 13b Abs. 5 UStG"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -955,6 +976,7 @@ posten = "Passiva C.2 (Saldo auf der Gegenseite: Aktiva B.IV)"
 position = "passiva.C.2"
 position_gegenseite = "aktiva.B.IV"
 norm = "§ 266 Abs. 3 C. 2. HGB"
+seitenwechsel = "je_bankkonto"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -1025,6 +1047,7 @@ posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
@@ -1039,6 +1062,7 @@ posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
 position = "passiva.C.8"
 position_gegenseite = "aktiva.B.II.4"
 norm = "§ 266 Abs. 3 C. 8. HGB"
+seitenwechsel = "saldiert_finanzamt"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"

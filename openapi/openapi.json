@@ -5266,6 +5266,13 @@
               "null"
             ]
           },
+          "seitenwechsel": {
+            "description": "Where the side is decided: je_posten, je_bankkonto, je_gesellschafter, saldiert_finanzamt.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "skr04": {
             "description": "The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and\nKategorien name.",
             "type": [

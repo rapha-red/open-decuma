@@ -140,6 +140,9 @@ pub struct Zeile {
     pub kostenstelle: Option<Uuid>,
     /// A line of an Eröffnungsbuchung (a Buchung with a line on a Saldenvortrag Konto).
     pub eb: bool,
+    /// The claim or debt the line belongs to on a Konto whose side is decided per claim
+    /// (`seitenwechsel`): the Offener Posten, the Bankkonto, the Gesellschafter.
+    pub posten: Option<String>,
 }
 
 impl Zeile {
@@ -336,35 +339,98 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
         .filter(|k| k.position.as_deref() == Some("vortrag"))
         .map(|k| k.nummer.clone())
         .collect();
-    let rows: Vec<(NaiveDate, String, String, Betrag, Option<Uuid>, bool)> = sqlx::query_as(
+    // The claim of a line on a Konto whose side is decided per claim: on Forderungen and
+    // Verbindlichkeiten the Offener Posten (its own Buchung, or the one a payment settles; a Storno
+    // belongs to what it reverses), on a bank Konto the Bankkonto. No Gesellschafter is recorded on
+    // a line, so such a Konto is placed by its balance.
+    let wechsel = |art: &str| -> Vec<String> {
+        b.plan
+            .konten
+            .values()
+            .filter(|k| k.seitenwechsel.as_deref() == Some(art))
+            .map(|k| k.nummer.clone())
+            .collect()
+    };
+    let (je_posten, je_bank) = (wechsel("je_posten"), wechsel("je_bankkonto"));
+    type Row = (
+        NaiveDate,
+        String,
+        String,
+        Betrag,
+        Option<Uuid>,
+        bool,
+        Uuid,
+        Option<Uuid>,
+        bool,
+        bool,
+        bool,
+        Option<Uuid>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
         "select b.datum, l.konto, l.seite, l.betrag, l.kostenstelle_id,
-                exists(select 1 from buchungszeile v where v.buchung_id = b.id and v.konto = any($3))
+                exists(select 1 from buchungszeile v where v.buchung_id = b.id and v.konto = any($3)),
+                o.id,
+                case when l.konto = any($4) then (select z.posten_id from zahlung z
+                  where z.buchung_id = o.id and abs(z.betrag) = l.betrag order by z.posten_id limit 1) end,
+                l.konto = any($4) and exists(select 1 from zahlung z where z.buchung_id = o.id),
+                l.konto = any($4) and exists(select 1 from buchungszeile x
+                  where x.buchung_id = o.id and x.konto = l.konto and x.seite = 'soll'),
+                l.konto = any($4) and exists(select 1 from buchungszeile x
+                  where x.buchung_id = o.id and x.konto = l.konto and x.seite = 'haben'),
+                case when l.konto = any($5) then coalesce(
+                  (select z.bankkonto_id from zahlung z join bankkonto k on k.id = z.bankkonto_id
+                    where z.buchung_id = o.id and k.konto = l.konto limit 1),
+                  (select u.bankkonto_id from zuordnung zo join bankumsatz u on u.id = zo.umsatz_id
+                    join bankkonto k on k.id = u.bankkonto_id where zo.buchung_id = o.id and k.konto = l.konto limit 1),
+                  (select (array_agg(k.id))[1] from bankkonto k where k.konto = l.konto and k.betrieb_id = b.betrieb_id
+                    having count(*) = 1)) end
          from buchungszeile l join buchung b on b.id = l.buchung_id
+         cross join lateral (select coalesce(b.storno_von, b.id) as id) o
          where b.betrieb_id = $1 and b.datum <= $2",
     )
     .bind(betrieb)
     .bind(bis)
     .bind(&vortrag)
+    .bind(&je_posten)
+    .bind(&je_bank)
     .fetch_all(ctx.db())
     .await?;
-    b.zeilen = rows
+    let posten_seite = |konto: &str| match b.plan.konten.get(konto).and_then(|k| k.rolle.as_deref()) {
+        Some("forderungen") => Some("soll"),
+        Some("verbindlichkeiten") => Some("haben"),
+        _ => None,
+    };
+    let zeilen = rows
         .into_iter()
-        .map(|(datum, konto, seite, betrag, kostenstelle, eb)| {
-            let (soll, haben) = if seite == "soll" {
-                (betrag, Betrag::ZERO)
-            } else {
-                (Betrag::ZERO, betrag)
-            };
-            Zeile {
-                datum,
-                konto,
-                soll,
-                haben,
-                kostenstelle,
-                eb,
-            }
-        })
+        .map(
+            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank)| {
+                let (soll, haben) = if seite == "soll" {
+                    (betrag, Betrag::ZERO)
+                } else {
+                    (Betrag::ZERO, betrag)
+                };
+                // A Buchung is an Offener Posten when it is no payment and has the line of a
+                // Posten on this Konto (Soll on Forderungen, Haben on Verbindlichkeiten).
+                let eigen = !zahlung
+                    && match posten_seite(&konto) {
+                        Some("soll") => o_soll,
+                        Some("haben") => o_haben,
+                        _ => false,
+                    };
+                let posten = bezahlt.or(eigen.then_some(o)).or(bank).map(|u| u.to_string());
+                Zeile {
+                    datum,
+                    konto,
+                    soll,
+                    haben,
+                    kostenstelle,
+                    eb,
+                    posten,
+                }
+            },
+        )
         .collect();
+    b.zeilen = zeilen;
     b.z = z;
     b.v = v;
     Ok(b)
@@ -885,6 +951,19 @@ pub struct BilanzAusgabe {
     pub ergebnis: Ergebnis,
 }
 
+/// The balance per claim or debt of a Konto whose side is decided per claim (kb
+/// jahresabschluss/gliederung-bilanz-und-guv.md, "Konten mit wechselnder Bilanzseite", Regel Nr. 1;
+/// § 246 Abs. 2 Satz 1, § 252 Abs. 1 Nr. 3 HGB), each deciding its own side. None when a line up to
+/// the Stichtag belongs to no claim: then the balance of the Konto decides.
+fn je_posten(b: &Basis, nr: &str, stichtag: NaiveDate) -> Option<Vec<(Betrag, Betrag)>> {
+    let mut m: BTreeMap<&str, Betrag> = BTreeMap::new();
+    for z in b.zeilen.iter().filter(|z| z.konto == nr && z.datum <= stichtag) {
+        *m.entry(z.posten.as_deref()?).or_insert(Betrag::ZERO) += z.saldo();
+    }
+    let teile: Vec<_> = m.into_values().filter(|s| !s.is_zero()).map(|s| (s, s)).collect();
+    (!teile.is_empty()).then_some(teile)
+}
+
 /// Places the balance-sheet Konten as of `stichtag` (`spalte` 0: wert, 1: vergleich).
 fn bilanz_spalte(
     b: &Basis,
@@ -902,7 +981,15 @@ fn bilanz_spalte(
         }
     };
     let (mut ergebnis, mut vortrag) = (Betrag::ZERO, Betrag::ZERO);
-    for (nr, saldo) in b.salden_bis(stichtag) {
+    let salden = b.salden_bis(stichtag);
+    let wechsel = |nr: &str| b.konto(nr).and_then(|k| k.seitenwechsel.as_deref());
+    // The tax of one Finanzamt and year is one amount (§ 16 Abs. 2, § 18 Abs. 3 and 4 UStG).
+    let finanzamt: Betrag = salden
+        .iter()
+        .filter(|(nr, _)| wechsel(nr) == Some("saldiert_finanzamt"))
+        .map(|(_, s)| *s)
+        .sum();
+    for (nr, saldo) in salden {
         if b.erfolg(&nr) {
             continue;
         }
@@ -918,24 +1005,32 @@ fn bilanz_spalte(
         }
         let gegen = k.and_then(|k| k.position_gegenseite.clone());
         let aktiv = pos.starts_with("aktiva.");
-        let (ziel, w) = match (aktiv, gegen) {
-            (true, Some(g)) if saldo < Betrag::ZERO => (g, -saldo),
-            (true, _) => (pos, saldo),
-            (false, Some(g)) if saldo > Betrag::ZERO => (g, saldo),
-            (false, _) => (pos, -saldo),
+        // (amount, the balance that decides its side)
+        let teile: Vec<(Betrag, Betrag)> = match wechsel(&nr) {
+            Some("saldiert_finanzamt") => vec![(saldo, finanzamt)],
+            Some(_) => je_posten(b, &nr, stichtag).unwrap_or_else(|| vec![(saldo, saldo)]),
+            None => vec![(saldo, saldo)],
         };
-        let (a, v) = wert(w);
-        add(
-            konten,
-            ziel,
-            KontoWert {
-                konto: Some(nr.clone()),
-                bezeichnung: b.bezeichnung(&nr),
-                wert: a,
-                vergleich: v,
-                virtuell: None,
-            },
-        );
+        for (s, d) in teile {
+            let (ziel, w) = match (aktiv, &gegen) {
+                (true, Some(g)) if d < Betrag::ZERO => (g.clone(), -s),
+                (true, _) => (pos.clone(), s),
+                (false, Some(g)) if d > Betrag::ZERO => (g.clone(), s),
+                (false, _) => (pos.clone(), -s),
+            };
+            let (a, v) = wert(w);
+            add(
+                konten,
+                ziel,
+                KontoWert {
+                    konto: Some(nr.clone()),
+                    bezeichnung: b.bezeichnung(&nr),
+                    wert: a,
+                    vergleich: v,
+                    virtuell: None,
+                },
+            );
+        }
     }
     for z in b.zeilen.iter().filter(|z| z.datum <= stichtag && b.erfolg(&z.konto)) {
         if z.datum >= wj {

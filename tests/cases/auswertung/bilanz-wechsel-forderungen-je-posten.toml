@@ -1,0 +1,19 @@
+titel = "On the Sammelkonto Forderungen an overpaid claim stands under sonstige Verbindlichkeiten, the open claim under Forderungen"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 1 (je Forderung und je Schuld, nie über den Saldo des Sammelkontos)"
+norm = "§ 246 Abs. 2 Satz 1 HGB; § 252 Abs. 1 Nr. 3 HGB; § 266 Abs. 2 B. II. 1., Abs. 3 C. 8. HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-03-31"
+# The fourth element of a line is the claim (Offener Posten) it belongs to.
+[[buchung]]
+datum = "2026-01-10"
+zeilen = [["1200", "s", "5000.00", "A"], ["4400", "h", "5000.00"]]
+[[buchung]]
+datum = "2026-01-20"
+zeilen = [["1200", "s", "1000.00", "B"], ["4400", "h", "1000.00"]]
+[[buchung]]
+datum = "2026-02-05"
+zeilen = [["1800", "s", "1300.00"], ["1200", "h", "1300.00", "B"]]
+[erwartet]
+werte = { "aktiva.B.II.1" = "5000.00", "passiva.C.8" = "300.00", "aktiva.B.IV" = "1300.00" }
+geprueft = true

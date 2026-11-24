@@ -40,8 +40,20 @@ fn skr03_konten_resolve_to_skr04_counterparts_of_the_same_position() {
             .find(|g| Some(&g.nummer) == k.skr04.as_ref())
             .unwrap_or_else(|| panic!("{}: SKR04 counterpart", k.nummer));
         assert_eq!(
-            (&k.position, &k.position_gegenseite, &k.rolle, &k.steuerschluessel),
-            (&g.position, &g.position_gegenseite, &g.rolle, &g.steuerschluessel),
+            (
+                &k.position,
+                &k.position_gegenseite,
+                &k.rolle,
+                &k.steuerschluessel,
+                &k.seitenwechsel
+            ),
+            (
+                &g.position,
+                &g.position_gegenseite,
+                &g.rolle,
+                &g.steuerschluessel,
+                &g.seitenwechsel
+            ),
             "{} / {}",
             k.nummer,
             g.nummer
@@ -49,6 +61,21 @@ fn skr03_konten_resolve_to_skr04_counterparts_of_the_same_position() {
         assert_eq!(k.nummer[..1].parse::<u8>().unwrap(), k.klasse, "{}", k.nummer);
     }
     assert!(skr04.iter().all(|k| k.skr04.is_none()));
+    // A side is decided per claim or netted only where the Konto has a second position.
+    for k in skr04.iter().chain(&skr03) {
+        if let Some(w) = &k.seitenwechsel {
+            assert!(
+                ["je_posten", "je_bankkonto", "je_gesellschafter", "saldiert_finanzamt"].contains(&w.as_str()),
+                "{}: {w}",
+                k.nummer
+            );
+            assert!(
+                k.position_gegenseite.is_some(),
+                "{}: seitenwechsel without a second position",
+                k.nummer
+            );
+        }
+    }
 }
 
 #[test]
