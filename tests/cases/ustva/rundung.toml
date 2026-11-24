@@ -1,0 +1,68 @@
+# Rounding: tax per invoice to the cent, tax of the Voranmeldung from the exact sum of the period,
+# Bemessungsgrundlage in full euros (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md).
+
+[[fall]]
+id = "ustva.rundung.drei_rechnungen_333_33"
+titel = "Drei Rechnungen zu je 333,33 netto: Steuer aus der centgenauen Summe"
+klasse = "tax of the period from the exact sum (Größe 2), base half away from zero"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Was daraus folgt (Beispiel zur Rundung, Größe 2; Folgen für die Software: Vorschlag Größe 2, kaufmännisch)"
+norm = "§ 16 Abs. 1 Satz 3, § 18 Abs. 1 Satz 3, § 12 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
+herleitung = "kb table: per invoice 63.33, booked sum 189.99; exact sum 999.99 x 19 % = 189.9981, 190.00; base 1,000 rounded half away from zero (the kb's proposal the rule data adopt)."
+deckt = ["parameter.steuer_basis", "parameter.bemessungsgrundlage"]
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "333.33"
+tag = "2026-03-05"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "333.33"
+tag = "2026-03-10"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "333.33"
+tag = "2026-03-20"
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+exakt = { "81" = "999.99", "z13.steuer" = "189.99" }
+
+[[fall]]
+id = "ustva.rundung.vorsteuer_je_rechnung"
+titel = "Unrunde Bürobedarfsrechnung: Vorsteuer je Rechnung kaufmännisch auf Cent"
+klasse = "Vorsteuer to the cent per invoice, taken as booked"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwei Rechnungen für Bürobedarf sind unrund (78,95 x 19 % = 15,0005, gerundet 15,00)"
+norm = "Abschnitt 14.5 Abs. 20 Satz 2 und 3 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+zeitraum = "2026-12"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "21.05"
+tag = "2026-12-15"
+[fall.erwartet]
+werte = { "66" = "4.00", "z45" = "-4.00", "z48" = "-4.00", "83" = "-4.00" }
+
+[[fall]]
+id = "ustva.rundung.steuer_je_rechnung_nicht_je_zeile"
+titel = "Zwei Zeilen einer Rechnung mit demselben Satz: Steuer aus ihrer Summe"
+klasse = "tax per invoice and rate, not per line"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Ergebnis (Steuerbetrag je Rechnung centgenau, Abschnitt 14.5 Abs. 20 Satz 2 und 3 UStAE)"
+norm = "Abschnitt 14.5 Abs. 20 Satz 2 und 3 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+herleitung = "The kb states the rule, not a number: per line 10.50 x 19 % = 1.995, 2.00 each, 4.00; per invoice 21.00 x 19 % = 3.99. The invoice's tax is 3.99."
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "10.50"
+tag = "2026-03-17"
+beleg = "ER-7"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "10.50"
+tag = "2026-03-17"
+beleg = "ER-7"
+[fall.erwartet]
+werte = { "66" = "3.99", "z45" = "-3.99", "z48" = "-3.99", "83" = "-3.99" }

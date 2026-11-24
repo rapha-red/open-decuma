@@ -1,5 +1,5 @@
 // What the shell knows about the signed-in person: the Account, its Mandanten, the active one,
-// and what the installation offers (feature flags, legal links).
+// and what the installation offers (feature flags, legal links, mail delivery, registration).
 import { query, mandantHeader, Problem, type Schemas } from './api'
 import { liste } from './liste'
 import { setLang, type Lang } from './i18n.svelte'
@@ -13,7 +13,8 @@ export const app = $state({
   mandanten: [] as MandantKurz[],
   mandant: null as MandantKurz | null,
   flags: {} as Record<string, boolean>,
-  links: {} as { agb?: string | null; datenschutz?: string | null; impressum?: string | null },
+  /** Legal links, how mail leaves the installation, the registration policy, whether any Account exists. */
+  links: {} as Partial<Schemas['Installation']>,
   /** The active Mandant in full (kind, Betriebe), loaded on every switch. */
   info: null as Schemas['MandantInfo'] | null,
   /** Profi-Ansicht: account numbers and Steuerschlüssel, remembered per Account. */

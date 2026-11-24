@@ -1,0 +1,122 @@
+# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/ausgleich.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "op-ausgleich-001"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Ergebnis“ und „Buchungssätze nach Kontenbezeichnung“; kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 UStG; GoBD Rz. 95"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Ausgangsrechnung", datum = "2027-01-05", leistungsdatum = "2027-01-05", beleg = "RE-2027-0001", partner = "Beispiel AG", netto = "2000.00", steuer = "380.00", brutto = "2380.00", erzeugt_posten = 1 }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "2380.00", status = "offen" }], buchung = { soll = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "2380.00", posten = 1 }], haben = [{ konto = "Umsatzerlöse", betrag = "2000.00" }, { konto = "Umsatzsteuer", betrag = "380.00" }] }, umsatzsteuer = [{ zeitraum = "2027-01", kennzahl = "81", bemessungsgrundlage = "2000.00", steuer = "380.00" }] }] }
+
+[[fall]]
+id = "op-ausgleich-002"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Buchungssätze nach Kontenbezeichnung“ und „Anwendung“ (Buchung 3); kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“ (Vorsteuer 2025 bis 2027)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Eingangsrechnung", datum = "2027-01-14", leistungsdatum = "2027-01-14", rechnung_erhalten = "2027-01-14", beleg = "Abo Muster Software GmbH", partner = "Muster Software GmbH", netto = "168.07", steuer = "31.93", brutto = "200.00", erzeugt_posten = 1 }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "200.00", status = "offen" }], buchung = { soll = [{ konto = "Aufwand", betrag = "168.07" }, { konto = "Vorsteuer", betrag = "31.93" }], haben = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "200.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-01", kennzahl = "66", vorsteuer = "31.93" }] }] }
+
+[[fall]]
+id = "op-ausgleich-003"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Ergebnis“ und „Buchungssätze nach Kontenbezeichnung“ (Zahlungseingang, voller Ausgleich)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", datum = "2027-01-08", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-03", betrag = "1190.00", verwendungszweck = "RE-2027-0002", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "1190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-004"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Buchungssätze nach Kontenbezeichnung“ (Zahlungsausgang) und „Anwendung“ (Buchung 5)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Verbindlichkeit", beleg = "Abo Muster Software GmbH", partner = "Muster Software GmbH", datum = "2027-01-14", netto = "168.07", steuer = "31.93", brutto = "200.00", offen = "200.00" }], ereignisse = [{ nr = 1, art = "Zahlungsausgang", datum = "2027-01-15", betrag = "200.00", verwendungszweck = "Lastschrift Muster Software GmbH", zuordnung = [{ posten = 1, betrag = "200.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "200.00", posten = 1 }], haben = [{ konto = "Bank", betrag = "200.00" }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-005"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Buchungssätze nach Kontenbezeichnung“ (Regeln: Teilzahlung) und „Anwendung“ (Buchungen 4 und 6, Stände)"
+norm = "GoBD Rz. 94"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0001", partner = "Beispiel AG", datum = "2027-01-05", faelligkeit = "2027-01-19", netto = "2000.00", steuer = "380.00", brutto = "2380.00", offen = "2380.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-01-15", betrag = "1000.00", verwendungszweck = "Rechnung RE-2027-0001", zuordnung = [{ posten = 1, betrag = "1000.00" }] }, { nr = 2, art = "Zahlungseingang", datum = "2027-01-29", betrag = "1380.00", verwendungszweck = "RE-2027-0001 Rest", zuordnung = [{ posten = 1, betrag = "1380.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1380.00", status = "teilweise ausgeglichen", beleg = "RE-2027-0001", faelligkeit = "2027-01-19" }], buchung = { soll = [{ konto = "Bank", betrag = "1000.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1000.00", posten = 1 }] }, umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "1380.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1380.00", posten = 1 }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-006"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Sammelzahlung und Regel dazu); kb/buchfuehrung/mahnung-und-verzug.md, Abschnitt „Mahnkosten und Anrechnung von Zahlungen“ (§ 366 Abs. 1 BGB)"
+norm = "§ 366 Abs. 1 BGB; GoBD Rz. 94"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0001", partner = "Beispiel AG", datum = "2027-01-05", brutto = "2380.00", offen = "1380.00" }, { nr = 2, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", datum = "2027-01-08", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-01-29", betrag = "2570.00", verwendungszweck = "RE-2027-0001 Rest, RE-2027-0002", zuordnung = [{ posten = 1, betrag = "1380.00" }, { posten = 2, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }, { nr = 2, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "2570.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1380.00", posten = 1 }, { konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 2 }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-007"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Regel Sammelzahlung); kb/buchfuehrung/mahnung-und-verzug.md, Abschnitt „Folgen für die Software“ (Teilzahlungen)"
+norm = "§ 366 Abs. 2 BGB"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0001", partner = "Beispiel AG", datum = "2027-01-05", faelligkeit = "2027-01-19", brutto = "2380.00", offen = "1380.00" }, { nr = 2, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", datum = "2027-01-08", faelligkeit = "2027-01-22", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-01-29", betrag = "1500.00", verwendungszweck = "Zahlung Beispiel AG" }] }
+
+[[fall]]
+id = "op-ausgleich-008"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Anwendung“ (Buchungen 6 und 8, Stände, Umsatzsteuer des Ausschnitts); kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Umsätze ohne Steuer, Überzahlung und Rückzahlung“"
+norm = "Abschnitt 10.1 Abs. 3 Satz 6, Abschnitt 17.1 Abs. 2 Satz 3 UStAE; § 17 Abs. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0001", partner = "Beispiel AG", datum = "2027-01-05", brutto = "2380.00", offen = "1380.00" }, { nr = 2, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", datum = "2027-01-08", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-01-29", betrag = "2575.00", verwendungszweck = "RE-2027-0001 Rest, RE-2027-0002", zuordnung = [{ posten = 1, betrag = "1380.00" }, { posten = 2, betrag = "1190.00" }] }, { nr = 2, art = "Zahlungsausgang", datum = "2027-02-02", betrag = "5.00", verwendungszweck = "Rückzahlung an die Beispiel AG" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }, { nr = 2, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], guthaben_des_kunden = "5.00", buchung = { soll = [{ konto = "Bank", betrag = "2575.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1380.00", posten = 1 }, { konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 2 }, { konto = "Guthaben des Kunden (sonstige Verbindlichkeit)", betrag = "5.00" }] }, umsatzsteuer = [{ zeitraum = "2027-01", kennzahl = "81", bemessungsgrundlage = "4.20", steuer = "0.80" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }, { nr = 2, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], guthaben_des_kunden = "0.00", buchung = { soll = [{ konto = "Guthaben des Kunden (sonstige Verbindlichkeit)", betrag = "5.00" }], haben = [{ konto = "Bank", betrag = "5.00" }] }, umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "-4.20", steuer = "-0.80" }] }] }
+
+[[fall]]
+id = "op-ausgleich-009"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Buchungssätze nach Kontenbezeichnung“ (Bankentgelt, Regel) und „Anwendung“ (Buchung 7)"
+norm = "GoBD Rz. 73 und 74"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0003", partner = "Beispiel AG", datum = "2027-01-20", brutto = "595.00", offen = "595.00" }], ereignisse = [{ nr = 1, art = "Bankbelastung", datum = "2027-01-29", betrag = "9.90", verwendungszweck = "Kontoführungsentgelt", abrechnung_der_bank = "ohne Umsatzsteuer" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "595.00", status = "offen" }], buchung = { soll = [{ konto = "Nebenkosten des Geldverkehrs", betrag = "9.90" }], haben = [{ konto = "Bank", betrag = "9.90" }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-010"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „5. Kleindifferenz, Bankentgelt, Überzahlung“ (Auslandsüberweisung); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Zahlung kommt gekürzt an)"
+norm = "§ 10 Abs. 1 UStG; § 17 Abs. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0004", partner = "Kunde im Ausland", datum = "2027-02-01", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-15", betrag = "1175.00", verwendungszweck = "RE-2027-0004", entgelt_der_bank = "15.00", entgelt_traegt_laut_vereinbarung = "Zahlungsempfänger", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "1175.00" }, { konto = "Nebenkosten des Geldverkehrs", betrag = "15.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-011"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Überzahlung, Kleindifferenz, Bankentgelt“ (letzter Punkt); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Folgen für die Software“ (Differenzen benennen statt ausgleichen)"
+norm = "§ 10 Abs. 1, § 17 Abs. 1 UStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0004", partner = "Kunde im Ausland", datum = "2027-02-01", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-15", betrag = "1175.00", verwendungszweck = "RE-2027-0004 abzgl. Spesen", entgelt_traegt_laut_vereinbarung = "nicht geregelt" }] }
+
+[[fall]]
+id = "op-ausgleich-012"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „5. Kleindifferenz, Bankentgelt, Überzahlung“ (kein Verzicht) und „Folgen für die Software“ (Kleindifferenzen)"
+norm = "§ 17 Abs. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0005", partner = "Beispiel AG", datum = "2027-02-01", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-15", betrag = "1189.95", verwendungszweck = "RE-2027-0005", regel_fuer_kleindifferenzen = false, zuordnung = [{ posten = 1, betrag = "1189.95" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.05", status = "teilweise ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "1189.95" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1189.95", posten = 1 }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausgleich-013"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Überzahlung, Kleindifferenz, Bankentgelt“, „5. Kleindifferenz, Bankentgelt, Überzahlung“ (Verzicht) und „Offene Punkte“ (Rundungsvorgabe)"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0005", partner = "Beispiel AG", datum = "2027-02-01", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-03-02", betrag = "1189.95", verwendungszweck = "RE-2027-0005", verzicht_auf_rest = true, zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], minderung_brutto = "0.05", zeitraum_der_minderung = "2027-03", aufteilung = { status = "nicht_berechenbar" } }] }
+
+[[fall]]
+id = "op-ausgleich-014"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Änderung der Bemessungsgrundlage, § 17 UStG“ (Abschnitt 17.1 Abs. 2 UStAE) und „Skonto“ (Abschnitt 10.3 Abs. 1 UStAE)"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1, Abschnitt 17.1 Abs. 2 Satz 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0006", partner = "Beispiel AG", datum = "2027-02-10", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "0.00", bezahlt_am = "2027-02-24" }], ereignisse = [{ nr = 1, art = "Zahlungsausgang", datum = "2027-04-06", betrag = "238.00", verwendungszweck = "Erstattung Preisnachlass RE-2027-0006" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-200.00", steuer = "-38.00" }] }] }
+
+[[fall]]
+id = "op-ausgleich-015"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Regel Verrechnungskonto); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Zahlungsstrom über einen Zahlungsdienstleister“"
+norm = "§ 10 Abs. 1 Satz 2 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0007", partner = "Kunde über Zahlungsdienstleister", datum = "2027-03-01", netto = "100.00", steuer = "19.00", brutto = "119.00", offen = "119.00" }], ereignisse = [{ nr = 1, art = "Zahlung des Kunden an den Zahlungsdienstleister", datum = "2027-03-02", betrag = "119.00", zuordnung = [{ posten = 1, betrag = "119.00" }] }, { nr = 2, art = "Entgelt des Zahlungsdienstleisters", datum = "2027-03-02", betrag = "3.00" }, { nr = 3, art = "Auszahlung des Zahlungsdienstleisters auf das Bankkonto", datum = "2027-03-05", betrag = "116.00" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], saldo_verrechnungskonto = "119.00", buchung = { soll = [{ konto = "Verrechnungskonto Zahlungsdienstleister", betrag = "119.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "119.00", posten = 1 }] } }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], saldo_verrechnungskonto = "116.00", buchung = { soll = [{ konto = "Aufwand (Entgelt des Zahlungsdienstleisters)", betrag = "3.00" }], haben = [{ konto = "Verrechnungskonto Zahlungsdienstleister", betrag = "3.00" }] } }, { ereignis = 3, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], saldo_verrechnungskonto = "0.00", buchung = { soll = [{ konto = "Bank", betrag = "116.00" }], haben = [{ konto = "Verrechnungskonto Zahlungsdienstleister", betrag = "116.00" }] }, bemessungsgrundlage_des_umsatzes = "100.00" }] }
+
+[[fall]]
+id = "op-ausgleich-016"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „Offene Punkte“ (Rückgaben nicht ausgearbeitet) und Tabelle der Geschäftsvorfallcodes; kb/banking/zahlungsabgleich-und-offene-posten.md"
+norm = "keine in der kb"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0008", partner = "Kunde mit Lastschriftmandat", datum = "2027-03-01", brutto = "119.00", offen = "0.00", bezahlt_am = "2027-03-05" }], ereignisse = [{ nr = 1, art = "Rücklastschrift", datum = "2027-03-10", betrag = "119.00", verwendungszweck = "Rückgabe Lastschrift RE-2027-0008" }] }
+
+[[fall]]
+id = "op-ausgleich-017"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (kein Eintrag zur Aufrechnung)"
+norm = "keine in der kb"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0009", partner = "Beispiel AG", datum = "2027-03-01", brutto = "1190.00", offen = "1190.00" }, { nr = 2, art = "Verbindlichkeit", beleg = "Eingangsrechnung der Beispiel AG", partner = "Beispiel AG", datum = "2027-03-03", brutto = "595.00", offen = "595.00" }], ereignisse = [{ nr = 1, art = "Aufrechnungserklärung", datum = "2027-03-10", betrag = "595.00" }] }

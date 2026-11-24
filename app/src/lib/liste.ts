@@ -3,7 +3,7 @@
 import { query, type Schemas } from './api'
 import type { ListParams, Page } from './Table.svelte'
 
-export type ListName = 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste' | 'eingang.liste' | 'belege.liste' | 'journal.liste' | 'bankumsatz.liste' | 'offene_posten.liste'
+export type ListName = 'mandant.liste' | 'api_schluessel.liste' | 'sitzung.liste' | 'eingang.liste' | 'belege.liste' | 'journal.liste' | 'bankumsatz.liste' | 'offene_posten.liste' | 'geschaeftspartner.liste' | 'produkt.liste' | 'rechnung.liste' | 'angebot.liste' | 'serie.liste' | 'mahnung.liste'
 type Liste<T> = { zeilen: T[]; gesamt: number; alle: number; seite: number; pro_seite: number; csv: string | null }
 
 export function abfrage(p: Partial<ListParams>, format?: 'csv'): Schemas['Listenabfrage'] {

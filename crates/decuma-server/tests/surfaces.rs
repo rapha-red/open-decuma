@@ -93,7 +93,9 @@ const BEISPIEL: Flag = Flag {
 fn registry(on: &[&str]) -> Registry {
     let mut entries: Vec<Entry> = decuma_server::entries();
     entries.extend([entry::<Buchen>(), entry::<Markiert>(), entry::<Lesen>()]);
-    Registry::new(entries, &[decuma_server::ERIC, BEISPIEL], on)
+    let mut flags = decuma_server::declared_flags();
+    flags.push(BEISPIEL);
+    Registry::new(entries, &flags, on)
 }
 
 /// Test-only authentication: the bearer token is `test:<Actor as JSON>`; the Mandant is the seed's.

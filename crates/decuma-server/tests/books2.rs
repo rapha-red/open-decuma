@@ -136,6 +136,9 @@ impl I {
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
         let natuerlich = art == "natuerliche_person";
         let neu = if natuerlich {
             json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
@@ -445,6 +448,42 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
         )
         .await;
     assert_eq!(codes(&r), ["zahlung_bereits_erfasst"]);
+    // An overpayment of a Forderung under Soll: the excess is Entgelt of the period of the receipt
+    // (catalog case ustva-kor-ueberzahlung-001); the Rückfrage `ueberzahlung` does not block it.
+    let (_, a1) = i
+        .erfassen(
+            &t,
+            &m,
+            "AR-500",
+            "2026-02-16",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let u5 = i
+        .liefern(&t, &m, &k, &[("2026-03-02", "1200.00", "Kunde AR-500", "AR-500")])
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u5[0], "posten": [a1["buchung_id"]] }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]), b("8.40"));
+    let mar = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert!(
+        !mar["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "ueberzahlung" && p["ok"] == false),
+        "{mar}"
+    );
     i.ende().await;
 }
 
@@ -963,6 +1002,23 @@ async fn kleinunternehmer_threshold() {
     );
     let kz70 = i.kz(&t, &m, "ustva-2026-05", "70").await;
     assert_eq!(kz70["datum"], "2026-05-11");
+    // A later Meldung of the year: whether Kennzahl 70 is entered again is not settled, so its
+    // Freigabe is blocked with a next step (ADR 0039); the Meldung of the change is not.
+    let gate = |l: &Value| {
+        l["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "kz70_folgemeldung" && p["ok"] == false)
+    };
+    assert!(!gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-05" }))
+            .await
+    ));
+    assert!(gate(
+        &i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-06" }))
+            .await
+    ));
     i.ende().await;
 
     // A test version with a limit of 50,000: the first payment exceeds it already.
@@ -1125,14 +1181,15 @@ async fn the_seed_reconciles() {
 
 /// Audit: a change of the Besteuerungsart at a year end with a partial payment across it counts
 /// each Rechnung once by the Besteuerungsart on its Leistungsdatum (§ 20 Satz 3 UStG, Abschnitt
-/// 13.6 Abs. 3 UStAE); a returned payment of a Forderung whose payment made tax due under Ist is
-/// refused and the Bankumsatz stays open.
+/// 13.6 Abs. 3 UStAE); a returned payment of a Forderung whose payment made tax due under Ist
+/// reduces the base in the period of the return (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2
+/// Satz 3 UStAE).
 #[tokio::test(flavor = "multi_thread")]
 async fn audit_year_end_partial_payment_and_return_under_ist() {
     let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
     for (mail, vorher, nachher, dez, jan) in [
         ("sollist@example.com", "soll", "ist", "1000.00", "0"),
-        ("istsoll@example.com", "ist", "soll", "500.00", "500.00"),
+        ("istsoll@example.com", "ist", "soll", "0", "500.00"),
     ] {
         let (t, m) = i.mandant(mail, "juristische_person", vorher, false).await;
         i.ok(
@@ -1183,7 +1240,7 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
             )
             .await;
         if vorher == "ist" {
-            assert_eq!(s, 422, "a returned payment with due tax is not guessed: {r}");
+            assert_eq!(s, 200, "a returned payment reduces the base in its period: {r}");
             // A key without an entry in the Voranmeldung has no period to decide under Ist either.
             let bel = i.beleg(&t, &m, "Innenumsatz").await;
             let (s, r) = i
@@ -1197,10 +1254,6 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
                 )
                 .await;
             assert_eq!(s, 200, "{r}");
-            assert_ne!(
-                i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await["zustand"],
-                "zugeordnet"
-            );
         } else {
             assert_eq!(s, 200, "{r}");
         }
@@ -1311,6 +1364,25 @@ async fn audit_gesamtumsatz_net_and_after_the_limit() {
         )
         .await;
     assert_eq!(codes(&z), ["kleinunternehmer_nachversteuerung"], "{z}");
+    // Its Korrektur with the taxed key: performed in February, before the change, received in
+    // April; under Soll the period of its tax is open (Abschnitt 19.7 Abs. 1 UStAE): refused.
+    let g = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": offen["buchung_id"] }))
+        .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.korrigieren",
+            json!({ "buchung_id": offen["buchung_id"], "neu": { "erfassung": {
+                "beleg_id": g["belege"][0]["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "aussteller": "Aussteller RE-42", "belegdatum": "2027-02-10",
+                "leistungsdatum": "2027-02-10", "rechnungsnummer": "RE-42", "rechnung_erhalten_am": "2027-02-10",
+                "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19" }] } } } }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Voranmeldungszeitraum"), "{r}");
     i.ende().await;
 }
 

@@ -121,7 +121,7 @@ pub fn status(code: Code) -> StatusCode {
         Code::Validation => StatusCode::UNPROCESSABLE_ENTITY,
         Code::NotAuthenticated => StatusCode::UNAUTHORIZED,
         // Nothing was executed; the code tells a refusal from a confirmation a human can give.
-        Code::NotAllowed | Code::NeedsHuman => StatusCode::FORBIDDEN,
+        Code::NotAllowed | Code::NeedsHuman | Code::SecondFactorRequired => StatusCode::FORBIDDEN,
         Code::UnknownCommand | Code::NotFound => StatusCode::NOT_FOUND,
         Code::IdempotencyConflict | Code::Conflict => StatusCode::CONFLICT,
         Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -305,6 +305,7 @@ pub fn openapi(registry: &Registry) -> Value {
                 "freigabeklasse": e.freigabeklasse,
                 "idempotent": e.idempotent,
                 "humanInhaberOnly": e.human_inhaber_only,
+                "secondFactor": e.zweiter_faktor,
                 "flag": e.flag,
             },
             "requestBody": { "required": false, "content": { "application/json": { "schema": {
@@ -344,7 +345,7 @@ pub fn openapi(registry: &Registry) -> Value {
             "required": ["type", "title", "status", "code"],
             "properties": {
                 "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" },
-                "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
+                "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "second_factor_required", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
                 "detail": { "type": "string", "description": "What is wrong." },
                 "next_step": { "type": "string", "description": "What to do next." }
             }

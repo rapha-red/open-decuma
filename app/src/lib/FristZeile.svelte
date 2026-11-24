@@ -18,7 +18,7 @@
     {#if frist.dauerfristverlaengerung}<span class="quiet">· {t('frist.dfv')}</span>{/if}
     {#if verschoben}<span class="quiet">· {t('frist.verschoben', { grund: verschoben })}</span>{/if}
   {/if}
-  <button type="button" class="mark term" use:tip={frist.hinweis}>{t(frist.feiertagspruefung === 'ohne_feiertagspruefung' ? 'frist.ohne_feiertage' : 'frist.mit_feiertagen')}</button>
+  {#if frist.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={frist.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
 </p>
 {#if frist.folge && !kurz}<p class="note attn folge">{frist.folge}</p>{/if}
 

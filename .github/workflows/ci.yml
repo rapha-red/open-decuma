@@ -54,6 +54,8 @@ jobs:
           exit 1
       - name: Check the Regelwerk
         run: cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
+      - name: Domain cases, invariants and coverage of the rule data (ADR 0038)
+        run: cargo test -q -p decuma-meldung --test cases
       - run: cargo test --workspace
   app:
     # The web app: generated client and strings checked, built, embedded in the binary, and the

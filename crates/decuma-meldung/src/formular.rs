@@ -48,6 +48,11 @@ pub struct Feld {
     /// A tax computed from the Bemessungsgrundlage of this field.
     #[serde(default)]
     pub aus: Option<String>,
+    /// A Vorsteuer that is the deductible part of the tax declared in these fields (§ 15 Abs. 1
+    /// Satz 1 Nr. 3 and 4 UStG): their reported sum when the lines prove full deduction, else the
+    /// booked sum.
+    #[serde(default)]
+    pub abzug_von: Vec<String>,
     #[serde(default)]
     pub plus: Vec<String>,
     #[serde(default)]
@@ -77,7 +82,8 @@ pub struct Parameter {
 #[serde(deny_unknown_fields)]
 pub struct PruefRegel {
     pub schluessel: String,
-    /// vorzeichen (not negative) or pflicht (always filled).
+    /// vorzeichen (not negative), pflicht (always filled) or paar (a Bemessungsgrundlage and its
+    /// tax, entered together).
     pub code: String,
     pub felder: Vec<String>,
     pub fundstelle: String,
@@ -147,11 +153,24 @@ impl Definition {
         };
         let namen: BTreeSet<&str> = d.felder.iter().map(|f| f.schluessel.as_str()).collect();
         for f in &d.felder {
-            for r in f.aus.iter().chain(&f.plus).chain(&f.minus) {
+            for r in f.aus.iter().chain(&f.abzug_von).chain(&f.plus).chain(&f.minus) {
                 // A sum may only name fields above it, so one pass in order computes everything.
                 let pos = d.felder.iter().position(|g| &g.schluessel == r);
                 if pos.is_none_or(|p| p >= d.felder.iter().position(|g| g.schluessel == f.schluessel).unwrap()) {
                     return Err(format!("{} names {r}, which is not a field above it", f.schluessel));
+                }
+            }
+            if !f.abzug_von.is_empty() {
+                // The proof compares booked tax and Vorsteuer: both must select the same keys.
+                let keys = |namen: &[String]| -> BTreeSet<&str> {
+                    d.felder
+                        .iter()
+                        .filter(|g| namen.contains(&g.schluessel))
+                        .flat_map(|g| g.auswahl.iter().flat_map(|a| a.schluessel.iter().map(String::as_str)))
+                        .collect()
+                };
+                if keys(&f.abzug_von) != keys(std::slice::from_ref(&f.schluessel)) {
+                    return Err(format!("{}: abzug_von selects other keys than the field", f.schluessel));
                 }
             }
             if !["euro", "cent", "angabe", "datum"].contains(&f.einheit.as_str()) {
@@ -175,7 +194,8 @@ impl Definition {
             .find(|p| p.schluessel == name)
             .ok_or(format!("no parameter {name}"))?;
         match (name, p.wert.as_str()) {
-            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden") | ("steuer_basis", "exakte_summe") => Ok(&p.wert),
+            ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden")
+            | ("steuer_basis", "exakte_summe" | "gerundete_bmg") => Ok(&p.wert),
             _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
         }
     }
@@ -299,6 +319,9 @@ fn cent(x: Betrag) -> Betrag {
 /// Computes every field of the definition in order; then runs the checks.
 pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
     let bmg = d.param("bemessungsgrundlage").unwrap_or("kaufmaennisch");
+    // exakte_summe: rate times the exact sum per rate; gerundete_bmg: rate times that sum in full
+    // euros by `bemessungsgrundlage` (ADR 0039: a rounding parameter, on the reservation list).
+    let gerundet = d.param("steuer_basis") == Ok("gerundete_bmg");
     let mut werte: Vec<Wert> = Vec::new();
     for f in &d.felder {
         let mut beitraege = Vec::new();
@@ -315,7 +338,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 .map_or(Betrag::ZERO, |w| w.gemeldet)
         };
         let (exakt, gemeldet) = if let Some(basis) = &f.aus {
-            // Rate times the exact sum of the Bemessungsgrundlage, per rate (steuer_basis exakte_summe).
+            // Rate times the sum of the Bemessungsgrundlage, per rate, by steuer_basis.
             let b = werte
                 .iter()
                 .find(|w| &w.feld.schluessel == basis)
@@ -330,9 +353,56 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             }
             let steuer = je_satz
                 .values()
-                .map(|(satz, s)| cent(*s * *satz / Betrag::ONE_HUNDRED))
+                .map(|(satz, s)| {
+                    let s = if gerundet { euro(*s, bmg) } else { *s };
+                    cent(s * *satz / Betrag::ONE_HUNDRED)
+                })
                 .sum();
             (summe, steuer)
+        } else if !f.abzug_von.is_empty() {
+            // Vorsteuer of § 13b and Erwerb is the declared tax itself, as far as deductible
+            // (§ 15 Abs. 1 Satz 1 Nr. 3, 4 UStG; Abschnitt 13b.15 Abs. 3 Satz 2, 15.10 Abs. 2 UStAE;
+            // kb rundung-und-berechnung-voranmeldung.md). Per named field, full deduction is proven
+            // when the non-deductible lines of its keys in the period sum to zero (a Storno in the
+            // same period cancels its original) and the booked Vorsteuer of its keys equals its
+            // booked tax; then it is that field's declared tax. Otherwise the booked Vorsteuer of
+            // its keys (rounding of a deductible part: not verified, the Meldung shows a Hinweis).
+            let gemeldet = werte
+                .iter()
+                .filter(|g| f.abzug_von.contains(&g.feld.schluessel))
+                .map(|g| {
+                    let von_g = |z: &Zeile| {
+                        z.steuerschluessel
+                            .as_ref()
+                            .is_some_and(|k| g.feld.auswahl.iter().any(|a| a.schluessel.contains(k)))
+                    };
+                    let vorsteuer: Betrag = beitraege
+                        .iter()
+                        .filter(|(i, _)| von_g(&e.zeilen[*i]))
+                        .map(|(_, b)| *b)
+                        .sum();
+                    let nicht_abziehbar: Betrag = e
+                        .zeilen
+                        .iter()
+                        .filter(|z| von_g(z))
+                        .filter_map(|z| {
+                            f.auswahl.iter().find_map(|a| {
+                                let a = Auswahl {
+                                    rolle: "nicht_abziehbar".into(),
+                                    ..a.clone()
+                                };
+                                zaehlt(z, &a, e).then(|| vorzeichen(z, &a))
+                            })
+                        })
+                        .sum();
+                    if nicht_abziehbar.is_zero() && vorsteuer == g.exakt {
+                        g.gemeldet
+                    } else {
+                        vorsteuer
+                    }
+                })
+                .sum();
+            (summe, gemeldet)
         } else if !f.plus.is_empty() {
             let s = f.plus.iter().map(|k| get(k)).sum::<Betrag>() - f.minus.iter().map(|k| get(k)).sum::<Betrag>();
             (s, s)
@@ -406,17 +476,17 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             .count();
         if offen > 0 {
             pruefungen.push(Pruefung {
-                code: "zeitraum_nicht_belegt".into(),
+                code: "zeitraum_offen".into(),
                 kennzahl: f.kennzahl.clone(),
                 ok: false,
                 text: {
                     let k = f.kennzahl.as_deref().unwrap_or(&f.schluessel);
                     match e.sprache {
                         Sprache::De => format!(
-                            "Kennzahl {k}: {offen} Buchungszeile(n) in diesem Zeitraum ohne maßgeblichen Tag; in welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln die Quellen nicht [nicht verifiziert]. Kläre das mit deinem Steuerberater; bis dahin ist keine Freigabe möglich."
+                            "Kennzahl {k}: {offen} Buchungszeile(n) in diesem Zeitraum, für die Decuma den Voranmeldungszeitraum nicht bestimmt; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."
                         ),
                         Sprache::En => format!(
-                            "Kennzahl {k}: {offen} Buchungszeile(n) in this period without a deciding day; in which Voranmeldungszeitraum the turnover is declared, the sources do not settle [nicht verifiziert]. Clear it with your Steuerberater; until then no Freigabe is possible."
+                            "Kennzahl {k}: {offen} Buchungszeile(n) in this period for which Decuma does not determine the Voranmeldungszeitraum, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
                         ),
                     }
                 },
@@ -424,6 +494,47 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         }
     }
     Ergebnis { werte, pruefungen }
+}
+
+/// Kennzahl 70 after a change by the limit whose crossing turnover was performed on another day
+/// than its Entgelt was received: whether the "Datum des Umsatzes" is the one or the other no source
+/// settles (kb kleinunternehmer-19-ustg.md, open point); it is gated (ADR 0039).
+pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -> Pruefung {
+    let (l, e) = (leistung.format("%d.%m.%Y"), erhalten.format("%d.%m.%Y"));
+    Pruefung {
+        code: "kz70_datum".into(),
+        kennzahl: Some("70".into()),
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Der Umsatz, mit dem du die Kleinunternehmergrenze überschritten hast, wurde am {l} ausgeführt und am {e} vereinnahmt. Welches Datum in Kennzahl 70 gehört, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."
+            ),
+            Sprache::En => format!(
+                "The turnover that crossed the Kleinunternehmer limit was performed on {l} and received on {e}. Which date belongs in Kennzahl 70 Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
+            ),
+        },
+    }
+}
+
+/// An overpayment of a Forderung received in the period on a line without own tax: the period of
+/// the excess the sources leave open (kb steuerschluessel-und-kennzahlen.md, Meldezeitraum je
+/// Kennzahl); until the person decides, the period is blocked (ADR 0039). The excess of own tax is
+/// computed (Books 2, `zahlung::Zaehlt::Mehrbetrag`) and blocks nothing.
+pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefung {
+    let d = datum.format("%d.%m.%Y");
+    Pruefung {
+        code: "ueberzahlung".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Am {d} ging {mehr} mehr ein als offen war. Entscheide in der Rückfrage im Eingang, ob der Mehrbetrag erstattet oder verrechnet wird; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "On {d}, {mehr} more than open was received. Decide in the Rückfrage in the Eingang whether the excess is paid back or set off; until then no Freigabe is possible."
+            ),
+        },
+    }
 }
 
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.
@@ -439,19 +550,37 @@ pub fn text(w: &Wert) -> String {
     }
 }
 
-/// The values of the Meldungsstand: every field with a value, and the required ones always.
-pub fn werte(d: &Definition, r: &Ergebnis) -> BTreeMap<String, String> {
+/// The values of the Meldungsstand: every field with a value, and the required ones always; a
+/// field without a value stays empty, not 0. In a Berichtigung (`vorher`: the values of the
+/// transmitted version it corrects) a Kennzahl reported before that falls to zero is sent as 0
+/// (kb rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz": a Nullwert only in a
+/// Berichtigung). A Bemessungsgrundlage and its tax named by a check `paar` are entered together:
+/// one with a value brings the other, with 0 (same section: "nur gemeinsam").
+pub fn werte(d: &Definition, r: &Ergebnis, vorher: Option<&BTreeMap<String, String>>) -> BTreeMap<String, String> {
     let pflicht: BTreeSet<&str> = d
         .pruefungen
         .iter()
         .filter(|p| p.code == "pflicht")
         .flat_map(|p| p.felder.iter().map(String::as_str))
         .collect();
-    r.werte
+    let mut out: BTreeMap<String, String> = r
+        .werte
         .iter()
-        .filter(|w| !w.gemeldet.is_zero() || pflicht.contains(w.feld.schluessel.as_str()))
+        .filter(|w| {
+            !w.gemeldet.is_zero()
+                || pflicht.contains(w.feld.schluessel.as_str())
+                || w.feld.kennzahl.is_some() && vorher.is_some_and(|v| v.contains_key(&w.feld.schluessel))
+        })
         .map(|w| (w.feld.schluessel.clone(), text(w)))
-        .collect()
+        .collect();
+    for p in d.pruefungen.iter().filter(|p| p.code == "paar") {
+        if p.felder.iter().any(|f| out.contains_key(f)) {
+            for w in r.werte.iter().filter(|w| p.felder.contains(&w.feld.schluessel)) {
+                out.entry(w.feld.schluessel.clone()).or_insert_with(|| text(w));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -650,7 +779,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         );
         assert_eq!(zeilen("2"), [(5, b("10.00"))], "line 6 belongs to April");
         assert_eq!(
-            werte(&def, &r),
+            werte(&def, &r, None),
             BTreeMap::from([
                 ("1".into(), "900".into()),
                 ("1.steuer".into(), "171.00".into()),
@@ -687,6 +816,22 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             b("100")
         );
 
+        // steuer_basis gerundete_bmg: 19 % of the reported 900, not of 899.99.
+        let mut rund = def.clone();
+        rund.parameter
+            .iter_mut()
+            .find(|p| p.schluessel == "steuer_basis")
+            .unwrap()
+            .wert = "gerundete_bmg".into();
+        assert_eq!(
+            berechnen(&rund, &eingabe(&z)).wert("1.steuer").unwrap().gemeldet,
+            b("171.00")
+        );
+        assert_eq!(
+            berechnen(&rund, &eingabe(&z[..2])).wert("1.steuer").unwrap().gemeldet,
+            b("63.27")
+        );
+
         // Istversteuerung (on the line's Soll deciding day): own output tax counts by the lines
         // posted at payment (Books 2), never by the Rechnung; under Soll the reverse.
         let ist: Vec<Zeile> = z
@@ -714,9 +859,6 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let offen = [zeile(7, "A", "basis", "haben", "10.00", None, "2026-03-07")];
         let r = berechnen(&def, &eingabe(&offen));
         let p = r.pruefungen.iter().find(|p| !p.ok).unwrap();
-        assert_eq!(
-            (p.code.as_str(), p.kennzahl.as_deref()),
-            ("zeitraum_nicht_belegt", Some("1"))
-        );
+        assert_eq!((p.code.as_str(), p.kennzahl.as_deref()), ("zeitraum_offen", Some("1")));
     }
 }

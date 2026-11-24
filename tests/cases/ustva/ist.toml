@@ -1,0 +1,197 @@
+# Istversteuerung: own taxed turnover in the period of the receipt (kb umsatzsteuer/soll-und-istversteuerung.md;
+# shares of a partial payment: kb banking/zahlungsabgleich-und-offene-posten.md, "Variante Istversteuerung").
+
+[[fall]]
+id = "ustva.ist.teilzahlung.erster_monat"
+titel = "Teilzahlung 1.000,00 auf 2.380,00: 840,34 Entgelt und 159,66 Steuer im Monat der Zahlung"
+klasse = "Ist, partial payment, share of the Entgelt"
+quelle_kb = "banking/zahlungsabgleich-und-offene-posten.md#Variante Istversteuerung (RE-2027-0001, Teilzahlung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "The kb example dates in January 2027; the same amounts in January 2026, the year of the loaded rule data. 1,000.00 x 19 / 119 = 159.66, Entgelt 840.34; tax of the period 840.34 x 19 % = 159.6646, 159.66."
+[fall.gegeben]
+zeitraum = "2026-01"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "2000.00"
+tag = "2026-01-05"
+zahlung = [{ datum = "2026-01-15", betrag = "1000.00" }, { datum = "2026-02-01" }]
+[fall.erwartet]
+werte = { "81" = "840", "z13.steuer" = "159.66", "z37" = "159.66", "z45" = "159.66", "z48" = "159.66", "83" = "159.66" }
+exakt = { "81" = "840.34" }
+
+[[fall]]
+id = "ustva.ist.teilzahlung.rest_im_folgemonat"
+titel = "Restzahlung 1.380,00 im Folgemonat: 1.159,66 Entgelt und 220,34 Steuer"
+klasse = "Ist, the settling payment takes the rest"
+quelle_kb = "banking/zahlungsabgleich-und-offene-posten.md#Variante Istversteuerung (Wäre die Zahlung erst am 01.02. gutgeschrieben worden)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 20 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "As the first case; rest 380.00 - 159.66 = 220.34 and 2,000.00 - 840.34 = 1,159.66 (kb), tax of the period 1,159.66 x 19 % = 220.3354, 220.34."
+[fall.gegeben]
+zeitraum = "2026-02"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "2000.00"
+tag = "2026-01-05"
+zahlung = [{ datum = "2026-01-15", betrag = "1000.00" }, { datum = "2026-02-01" }]
+[fall.erwartet]
+werte = { "81" = "1160", "z13.steuer" = "220.34", "z37" = "220.34", "z45" = "220.34", "z48" = "220.34", "83" = "220.34" }
+exakt = { "81" = "1159.66" }
+
+[[fall]]
+id = "ustva.ist.offen_nichts"
+titel = "Ist: eine offene Rechnung meldet im Monat der Leistung nichts"
+klasse = "Ist, not yet received"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Ergebnis (Istversteuerung: Ablauf des Zeitraums der Vereinnahmung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-03-10"
+[fall.erwartet]
+werte = { "83" = "0.00" }
+
+[[fall]]
+id = "ustva.ist.sofort_bezahlt"
+titel = "Ist: sofort bezahlte Rechnung mit 19 % und 7 % im Monat der Zahlung"
+klasse = "Ist, paid with the invoice, two rates on one invoice"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Istversteuerung (Abschnitt 13.6 Abs. 1 Satz 3 UStAE: Gutschrift)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 12 Abs. 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "100.00 x 19 % = 19.00 and 50.00 x 7 % = 3.50, paid on the last day of March."
+[fall.gegeben]
+zeitraum = "2026-03"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "100.00"
+tag = "2026-03-31"
+beleg = "RE-5"
+bezahlt = "sofort"
+[[fall.gegeben.buchung]]
+schluessel = "UST_7"
+netto = "50.00"
+tag = "2026-03-31"
+beleg = "RE-5"
+[fall.erwartet]
+werte = { "81" = "100", "z13.steuer" = "19.00", "86" = "50", "z14.steuer" = "3.50", "z37" = "22.50", "z45" = "22.50", "z48" = "22.50", "83" = "22.50" }
+
+[[fall]]
+id = "ustva.ist.quartal_leistung_rechnung_zahlung"
+titel = "Ist, Quartal: Leistung April, Rechnung Mai, Zahlung Juni: zweites Quartal"
+klasse = "Ist, quarterly period"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung (Beispiel GmbH mit vierteljährlicher Voranmeldung, Ausgangsrechnung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 18 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "Days in the months the kb names chosen; 1,000.00 net, 190.00 tax (kb)."
+[fall.gegeben]
+zeitraum = "2026-Q2"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+leistung = "2026-04-15"
+rechnung = "2026-05-10"
+zahlung = [{ datum = "2026-06-20" }]
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
+id = "ustva.ist.quartal_soll_gleich"
+titel = "Soll, Quartal: dieselbe Rechnung gehört ebenfalls ins zweite Quartal"
+klasse = "Soll, quarterly period"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung (Ergebnis in beiden Fällen Q2 2026)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1, § 18 Abs. 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+zeitraum = "2026-Q2"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+leistung = "2026-04-15"
+rechnung = "2026-05-10"
+zahlung = [{ datum = "2026-06-20" }]
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
+id = "ustva.ist.wechsel_zum_jahr.alte_rechnung_im_alten_jahr"
+titel = "Wechsel von Soll zu Ist zum 1. Januar: eine Rechnung des alten Jahres zählt dort einmal"
+klasse = "change of Besteuerungsart, no double taxation"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Entstehung der Steuer (Abschnitt 13.6 Abs. 3 UStAE); Istversteuerung, § 20 Satz 3 UStG"
+norm = "§ 20 Satz 3 UStG; Abschnitt 13.6 Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__20.html"
+herleitung = "Performed under Soll in December 2026, paid in February 2027 under Ist: it belongs to December 2026 only; 2,000.00 x 19 % = 380.00."
+[fall.gegeben]
+zeitraum = "2026-12"
+ist_ab = "2027-01-01"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "2000.00"
+tag = "2026-12-10"
+zahlung = [{ datum = "2027-02-03" }]
+[fall.erwartet]
+werte = { "81" = "2000", "z13.steuer" = "380.00", "z37" = "380.00", "z45" = "380.00", "z48" = "380.00", "83" = "380.00" }
+
+[[fall]]
+id = "ustva.ist.steuerfrei_abgelehnt"
+titel = "Ist: steuerfreier eigener Umsatz wird abgelehnt, sein Zeitraum ist nicht belegt"
+klasse = "refusal: no documented period under Ist"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Offene Punkte (Zeitraum der steuerfreien Umsätze beim Istversteuerer)"
+norm = "§ 20 UStG; Anleitung USt 1 E 2026 zu den Zeilen 22 und 23"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__20.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_OHNE_VST"
+netto = "500.00"
+tag = "2026-03-06"
+[fall.erwartet_ablehnung]
+code = "validation"
+enthaelt = "FREI_OHNE_VST"
+
+[[fall]]
+id = "ustva.ist.doppelzahlung"
+titel = "Ist: doppelt überwiesene Rechnung, der Gesamtbetrag ist Entgelt im Monat der Zahlung"
+klasse = "Ist, overpayment"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung (Beispiel Überzahlung: März Kennzahl 81 mit 2.000 Euro, Steuer 380,00 Euro)"
+norm = "Abschnitt 10.1 Abs. 3 Satz 6 UStAE; § 13 Abs. 1 Nr. 1 Buchst. b UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "Days in March chosen; amounts of the kb."
+[fall.gegeben]
+zeitraum = "2026-03"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+brutto = "1190.00"
+tag = "2026-03-02"
+zahlung = [{ datum = "2026-03-05", betrag = "1190.00" }, { datum = "2026-03-06", betrag = "1190.00" }]
+[fall.erwartet]
+werte = { "81" = "2000", "z13.steuer" = "380.00", "z37" = "380.00", "z45" = "380.00", "z48" = "380.00", "83" = "380.00" }
+
+[[fall]]
+id = "ustva.ist.rueckzahlung"
+titel = "Ist: zurücküberwiesenes Entgelt mindert die Bemessungsgrundlage im Monat der Rückzahlung"
+klasse = "Ist, repayment"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Anwendung (Beispiel Überzahlung: April Kennzahl 81 um 1.000 Euro gemindert, Steuer um 190,00 Euro)"
+norm = "§ 17 Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 2 Satz 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+herleitung = "Paid once in March, 1,190.00 returned in April (the return half of the kb example)."
+[fall.gegeben]
+zeitraum = "2026-04"
+besteuerungsart = "ist"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+brutto = "1190.00"
+tag = "2026-03-02"
+zahlung = [{ datum = "2026-03-05", betrag = "1190.00" }, { datum = "2026-04-10", betrag = "-1190.00" }]
+[fall.erwartet]
+werte = { "81" = "-1000", "z13.steuer" = "-190.00", "z37" = "-190.00", "z45" = "-190.00", "z48" = "-190.00", "83" = "-190.00" }

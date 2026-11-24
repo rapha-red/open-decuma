@@ -1,0 +1,53 @@
+//! The reservation list of ADR 0039: every rule item this release ships unverified. A rule data
+//! version with `[verifikation] quelle = false` or an entry with `verifiziert = false` must be
+//! listed here, with how it ships; the test fails when the set changes without this list.
+//! Users never see this state (ADR 0039); it lives here, in the rule data comments and in the ADR.
+
+use std::collections::BTreeSet;
+
+/// (item, how it ships). `gated`: the product refuses or asks (a Prüfung, a refusal, a Rückfrage).
+/// `rounding`: worst case a rounding difference within the form's tolerance; silent.
+/// `suggestion`: proposes only, a person confirms every use.
+const VORBEHALTE: &[(&str, &str)] = &[
+    (
+        "formulardefinition-ustva-2026-01-01",
+        "rounding: version quelle = false (rounding direction and base of computed tax)",
+    ),
+    ("formulardefinition-ustva-2026-01-01/bemessungsgrundlage", "rounding"),
+    ("formulardefinition-ustva-2026-01-01/steuer_basis", "rounding"),
+    (
+        "kategorie-dienstleistung-2026-01-01",
+        "suggestion: the list awaits the owner's approval",
+    ),
+    (
+        "steuerschluessel-standard-2026-01-01",
+        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039)",
+    ),
+];
+
+#[test]
+fn every_unverified_rule_item_is_on_the_reservation_list() {
+    let mut gefunden = BTreeSet::new();
+    for d in decuma_regelwerk::eingebaut() {
+        let v: toml::Table = d.text.parse().unwrap();
+        let datei = std::path::Path::new(&d.name)
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        if v.get("verifikation")
+            .and_then(|x| x.get("quelle"))
+            .and_then(toml::Value::as_bool)
+            == Some(false)
+        {
+            gefunden.insert(datei.clone());
+        }
+        for e in v.get("eintrag").and_then(toml::Value::as_array).into_iter().flatten() {
+            if e.get("verifiziert").and_then(toml::Value::as_bool) == Some(false) {
+                gefunden.insert(format!("{datei}/{}", e["schluessel"].as_str().unwrap()));
+            }
+        }
+    }
+    let liste: BTreeSet<String> = VORBEHALTE.iter().map(|(k, _)| k.to_string()).collect();
+    assert_eq!(gefunden, liste, "update VORBEHALTE (ADR 0039) with how each item ships");
+}

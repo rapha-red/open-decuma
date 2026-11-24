@@ -137,7 +137,7 @@ impl Profil {
 
 // ---------- detection ----------
 
-fn ohne_bom(b: &[u8]) -> &[u8] {
+pub(crate) fn ohne_bom(b: &[u8]) -> &[u8] {
     b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b)
 }
 
@@ -171,7 +171,7 @@ pub fn lesen(bytes: &[u8], profil: Option<&Profil>) -> Result<Auszug, Error> {
     }
 }
 
-fn latin1_oder_utf8(b: &[u8]) -> String {
+pub(crate) fn latin1_oder_utf8(b: &[u8]) -> String {
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
         Err(_) => b.iter().map(|&c| c as char).collect(),
@@ -577,8 +577,8 @@ fn mt_umsatz(v: &str) -> Result<Zeile, Error> {
         // ponytail: the kb names RC "Storno Haben" and RD "Storno Soll" without settling the sign
         // of the amount; refused until a source does (open point of ADR 0027).
         return Err(validation(
-            "the statement holds a reversal marked RC or RD; its direction is not documented for MT940 here",
-            "Der Auszug enthält ein Storno mit der Kennung RC oder RD; seine Richtung ist für MT940 hier nicht belegt.",
+            "the statement holds a reversal marked RC or RD, which Decuma does not read from MT940",
+            "Der Auszug enthält ein Storno mit der Kennung RC oder RD; solche Stornos liest Decuma aus MT940 nicht.",
         )
         .next("Import this statement as camt.053.001.08.")
         .next_de("Importiere diesen Auszug als camt.053.001.08."));
@@ -784,7 +784,7 @@ fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
 // ---------- CSV ----------
 
 /// Records of a delimited text (RFC 4180 quoting: `"` around a field, `""` inside one).
-fn datensaetze(text: &str, trenn: char) -> Vec<Vec<String>> {
+pub(crate) fn datensaetze(text: &str, trenn: char) -> Vec<Vec<String>> {
     let (mut saetze, mut satz, mut feld) = (vec![], vec![], String::new());
     let (mut zitat, mut chars) = (false, text.chars().peekable());
     while let Some(c) = chars.next() {

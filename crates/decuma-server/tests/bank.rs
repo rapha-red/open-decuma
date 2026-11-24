@@ -139,6 +139,9 @@ impl I {
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
         let (s, r) = self
             .post(
                 "/v1/commands/mandant.anlegen",

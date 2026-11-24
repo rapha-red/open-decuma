@@ -32,6 +32,9 @@ pub struct Version {
     pub gueltig_ab: NaiveDate,
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
+    /// Internal (ADR 0039): kept, never serialised.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub verifikation: Value,
     #[serde(skip)]
     pub inhalt: Vec<Value>,
@@ -122,13 +125,21 @@ pub struct SchluesselRegel {
     /// The Konto of the Vorsteuer.
     #[serde(default)]
     pub konto_vorsteuer: Option<String>,
-    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+    /// leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
     /// (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
     pub meldezeitraum: String,
+    /// The period rule holds under Istversteuerung too (§ 18b Satz 2 and 3 UStG do not tell Soll
+    /// from Ist); without it an own tax-free or non-taxable turnover is refused under Ist.
+    #[serde(default)]
+    pub zeitraum_auch_bei_ist: bool,
     /// A payment before the performance decides the period instead (Anzahlung): § 13 Abs. 1 Nr. 1
     /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG.
     #[serde(default)]
     pub anzahlung_bei_zahlung: bool,
+    /// Whether a payment before the performance decides the period is open in the sources: such a
+    /// payment is refused (ADR 0039 gate).
+    #[serde(default)]
+    pub anzahlung_offen: bool,
     pub zusammenfassende_meldung: bool,
     /// Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg).
     pub eigenbeleg_zulaessig: bool,
@@ -146,6 +157,11 @@ impl SchluesselRegel {
     pub fn vorsteuer(&self) -> bool {
         self.konto_vorsteuer.is_some()
     }
+    /// Own turnover whose tax the Unternehmer owes: under Istversteuerung it arises at payment
+    /// (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
+    pub fn eigene_steuer(&self) -> bool {
+        self.richtung == "ausgang" && self.steuer_schuldet.as_deref() == Some("leistender")
+    }
 }
 
 /// A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate.
@@ -159,7 +175,16 @@ pub struct KategorieRegel {
     pub konto: String,
     /// Rate ("19", "7", "0" without tax) to Steuerschlüssel.
     pub steuerschluessel: BTreeMap<String, String>,
-    /// The knowledge base document the tax treatment rests on.
+    /// The question a capture must answer before it books (whether and what tax the Beleg
+    /// shows): no rate is taken by default, not even the only one.
+    #[serde(default)]
+    pub nachfrage: Option<String>,
+    /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
+    #[serde(default)]
+    pub vorschlag: Option<String>,
+    /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
@@ -238,10 +263,10 @@ fn monat(t: NaiveDate) -> (i32, u32) {
 ///   UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Possession lies between the invoice date
 ///   and the Eingang in Decuma; without the stated day of receipt the rule decides only when both
 ///   bounds give the same calendar month (the shortest Voranmeldungszeitraum, § 18 Abs. 2 UStG).
-/// - `keine`, `nicht_belegt`: no day.
+/// - `keine`, `offen`: no day.
 pub fn meldedatum(regel: &SchluesselRegel, t: &Tage) -> Result<Option<NaiveDate>, &'static str> {
     match regel.meldezeitraum.as_str() {
-        "keine" | "nicht_belegt" => Ok(None),
+        "keine" | "offen" => Ok(None),
         "leistung" => t.leistung.map(Some).ok_or("leistungsdatum"),
         "leistung_und_rechnung" => {
             let l = t.leistung.ok_or("leistungsdatum")?;
@@ -413,7 +438,9 @@ mod tests {
             konto_steuer: None,
             konto_vorsteuer: None,
             meldezeitraum: meldezeitraum.into(),
+            zeitraum_auch_bei_ist: false,
             anzahlung_bei_zahlung: false,
+            anzahlung_offen: false,
             zusammenfassende_meldung: false,
             eigenbeleg_zulaessig: true,
             erklaerung_auch_kleinunternehmer: false,
@@ -445,7 +472,7 @@ mod tests {
         assert_eq!(t(Some("2026-12-05"), Some("2027-03-01")), Ok(Some(d("2027-01-31"))));
         assert_eq!(t(Some("2026-01-20"), Some("2026-01-25")), Ok(Some(d("2026-01-25"))));
         assert_eq!(meldedatum(&regel("keine"), &Tage::default()), Ok(None));
-        assert_eq!(meldedatum(&regel("nicht_belegt"), &Tage::default()), Ok(None));
+        assert_eq!(meldedatum(&regel("offen"), &Tage::default()), Ok(None));
         let b = |s: &str| s.parse::<Betrag>().unwrap();
         assert_eq!(steuer_aus_netto(b("10.05"), b("19")), b("1.91"), "1.9095 rounds up");
         assert_eq!(

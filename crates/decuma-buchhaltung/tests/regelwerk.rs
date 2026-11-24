@@ -55,7 +55,7 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
                 "leistung_und_rechnung",
                 "rechnung_spaetestens_folgemonat",
                 "keine",
-                "nicht_belegt"
+                "offen"
             ]
             .contains(&s.meldezeitraum.as_str()),
             "{}: a rule regeln::meldedatum knows",

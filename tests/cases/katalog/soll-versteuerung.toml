@@ -1,0 +1,108 @@
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/soll-versteuerung.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ustva-soll-19-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“; kb/umsatzsteuer/ustva-2026-kennzahlen.md, Abschnitt „Ergebnis“"
+norm = "§ 1 Abs. 1 Nr. 1, § 12 Abs. 1, § 13 Abs. 1 Nr. 1 Buchst. a Satz 1 UStG; Vordruck USt 1 A 2026 Zeile 13, 37, 50"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-01-28", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "190.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "190.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-soll-7-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“"
+norm = "§ 12 Abs. 1 und 2 UStG; § 22 Abs. 2 Nr. 1 Satz 2 UStG; Vordruck USt 1 A 2026 Zeile 13, 14, 37"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "500.00", steuer = "35.00", leistungsdatum = "2026-02-10", rechnungsdatum = "2026-02-10", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "2000.00", steuer = "380.00", leistungsdatum = "2026-02-12", rechnungsdatum = "2026-02-12", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" }, { kz = "86", zeile = 14, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "35.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "415.00" }, { kz = "83", zeile = 50, gemeldet = "415.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-soll-frei-mit-vst-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Ausgangsseite“ und „Rechtsgrundlagen“"
+norm = "§ 4 Nr. 1 Buchst. a, § 15 Abs. 2 Satz 1 Nr. 1, Abs. 3 Nr. 1 Buchst. a UStG; Vordruck USt 1 A 2026 Zeile 22, 38"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerfrei mit Vorsteuerabzug", netto = "3000.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-10", gegenpartei = "Unternehmer, Drittland" }, { nr = 2, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-02", rechnungsdatum = "2026-03-02", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1, 2], kennzahlen = [{ kz = "43", zeile = 22, gemeldet = "3000", exakt = "3000.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "66", zeile = 38, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-soll-frei-ohne-vst-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Ausgangsseite“ und „Steuerschlüssel der Eingangsseite“ (Eingangsleistung ohne Vorsteuerabzug)"
+norm = "§ 4 Nr. 8 bis 29, § 15 Abs. 2 Satz 1 Nr. 1 UStG; Vordruck USt 1 A 2026 Zeile 23"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerfrei ohne Vorsteuerabzug", netto = "2000.00", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-01", gegenpartei = "Privatperson, Inland" }, { nr = 2, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", steuersatz = "19", netto = "500.00", steuer = "95.00", leistungsdatum = "2026-04-15", rechnungsdatum = "2026-04-16", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-04", vorgaenge = [1, 2], kennzahlen = [{ kz = "48", zeile = 23, gemeldet = "2000", exakt = "2000.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-frei-anzahlung-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (Kennzahl 43, 48)"
+norm = "Anleitung USt 1 E 2026 zu den Zeilen 22 und 23"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerfrei mit Vorsteuerabzug", netto = "5000.00", leistungsdatum = "2026-04-14", rechnungsdatum = "2026-04-14", zahlungen = [{ datum = "2026-02-10", brutto = "2000.00" }, { datum = "2026-05-05", brutto = "3000.00" }], gegenpartei = "Unternehmer, Drittland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "43", zeile = 22, gemeldet = "5000", exakt = "5000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-eu-b2b-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (Kennzahl 21); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Kz 21: der Fallstrick des Vorauszahlungsabos“"
+norm = "§ 3a Abs. 2, § 18b Satz 1 Nr. 2 und Satz 3 UStG; Anleitung USt 1 E 2026 zu Zeile 35"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "sonstige Leistung an EU-Unternehmer, Leistungsort dort", netto = "2000.00", leistungsdatum = "2026-02-20", rechnungsdatum = "2026-03-05", zahlungen = [{ datum = "2026-01-12", brutto = "2000.00" }], gegenpartei = "Unternehmer mit USt-IdNr., Frankreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [{ kz = "21", zeile = 35, gemeldet = "2000", exakt = "2000.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-drittland-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Ausgangsseite“ und „Meldezeitraum je Kennzahl“ (Kennzahl 45)"
+norm = "§ 3a Abs. 2 UStG; Anleitung USt 1 E 2026 zu Zeile 36"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "nicht steuerbar, Leistungsort im Ausland", netto = "1500.00", leistungsdatum = "2026-01-29", rechnungsdatum = "2026-02-03", gegenpartei = "Unternehmer, Drittland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "45", zeile = 36, gemeldet = "1500", exakt = "1500.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-eu-b2c-001"
+quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitt „Ergebnis“ (Privatkunde EU, Schwelle nicht überschritten)"
+norm = "§ 3a Abs. 5 Satz 3 in Verbindung mit § 3a Abs. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, schwelle_3a_abs_5 = "im Vorjahr und im laufenden Jahr nicht überschritten, kein Verzicht" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-05-31", rechnungsdatum = "2026-05-01", gegenpartei = "Privatperson, Österreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "100", exakt = "100.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "19.00" }, { kz = "83", zeile = 50, gemeldet = "19.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-soll-eu-b2c-002"
+quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitt „Ergebnis“ (Privatkunde EU, Schwelle überschritten); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Ausgangsseite“ (A6)"
+norm = "§ 3a Abs. 5 Satz 1 UStG; Anleitung USt 1 E 2026 zu Zeile 36"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, schwelle_3a_abs_5 = "im Vorjahr überschritten" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "nicht steuerbar, Leistungsort im Ausland", netto = "100.00", leistungsdatum = "2026-05-31", rechnungsdatum = "2026-05-01", gegenpartei = "Privatperson, Österreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [{ kz = "45", zeile = 36, gemeldet = "100", exakt = "100.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-13b-ausgang-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Steuerschlüssel der Ausgangsseite“ und „Meldezeitraum je Kennzahl“ (Kennzahl 60)"
+norm = "§ 13b Abs. 2 Nr. 4, Abs. 5 UStG; Anleitung USt 1 E 2026 zu Zeile 34"
+gegeben = { mandant = { art = "GmbH (Bauunternehmen)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "Inlandsumsatz mit Steuerschuld des Leistungsempfängers", netto = "8000.00", leistungsdatum = "2026-06-18", rechnungsdatum = "2026-06-25", gegenpartei = "Unternehmer (Bauleistender), Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "60", zeile = 34, gemeldet = "8000", exakt = "8000.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-13b-ausgang-002"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „Meldezeitraum je Kennzahl“ (Kennzahl 60) und „Offene Punkte“"
+norm = "§ 13b Abs. 4 Satz 2, Abs. 5 UStG; Anleitung USt 1 E 2026 zu Zeile 34 (kein Satz zum Zeitraum)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH (Bauunternehmen)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "Inlandsumsatz mit Steuerschuld des Leistungsempfängers", netto = "8000.00", leistungsdatum = "2026-06-18", rechnungsdatum = "2026-06-25", zahlungen = [{ datum = "2026-03-10", brutto = "3000.00" }], gegenpartei = "Unternehmer (Bauleistender), Inland" }] }
+
+[[fall]]
+id = "ustva-soll-nstb-inland-001"
+quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Ausgangsseite“ (im Inland nicht steuerbar); kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Organschaft“"
+norm = "Anleitung USt 1 E 2026 zu Zeile 36"
+gegeben = { mandant = { art = "Einzelunternehmerin mit zwei Betrieben", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "im Inland nicht steuerbar", netto = "700.00", leistungsdatum = "2026-07-10", rechnungsdatum = "2026-07-10", gegenpartei = "eigener Unternehmensteil" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-07", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-anzahlung-001"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 3 „Anzahlung und Schlussrechnung“ (dort mit Daten des Jahres 2027)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 und 4, § 14 Abs. 5 UStG; Abschnitt 13.6 Abs. 1 Satz 2 und 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "6000.00", steuer = "1140.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [{ datum = "2026-03-23", brutto = "2380.00" }, { datum = "2026-06-15", brutto = "4760.00" }], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "380.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "4000", exakt = "4000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "760.00" }, { kz = "83", zeile = 50, gemeldet = "760.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-06", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-soll-anzahlung-002"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Ergebnis“ (Anzahlung) und „Rechtsgrundlagen“, „Anzahlung, Abschlag, Schlussrechnung“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG; Abschnitt 14.8 Abs. 2 und Abs. 5 Satz 3 bis 5 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "6000.00", steuer = "1140.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [], gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-05", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "6000", exakt = "6000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1140.00" }, { kz = "83", zeile = 50, gemeldet = "1140.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-soll-schlussrechnung-001"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Ergebnis“ (Schlussrechnung) und „Folgen für die Software“"
+norm = "§ 14 Abs. 5 Satz 2, § 14c Abs. 1 UStG; Abschnitt 14.8 Abs. 7 und 10 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "6000.00", steuer = "1140.00", leistungsdatum = "2026-05-22", rechnungsdatum = "2026-05-29", zahlungen = [{ datum = "2026-03-23", brutto = "2380.00" }], gegenpartei = "Unternehmer, Inland" }] }

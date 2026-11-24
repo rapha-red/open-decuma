@@ -1,0 +1,123 @@
+# The reason of a Storno or Korrektur decides its period and Kennzahl (rechnung::storno_wirkung;
+# kb umsatzsteuer/storno-und-14c.md, "Wirkungszeitraum von Storno und Berichtigung einer Ausgangsrechnung").
+
+[[fall]]
+id = "einnahmen.storno.entgelt_storno"
+titel = "Storno wegen Preisnachlass"
+klasse = "a: a change of the base counts on its own day, never in the original's period."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 17 Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 2 Satz 1 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+[fall.gegeben]
+grund = "entgelt_geaendert"
+korrektur = false
+datum = 2026-04-15
+[fall.erwartet]
+wirkung = "am_tag"
+tag = 2026-04-15
+
+[[fall]]
+id = "einnahmen.storno.entgelt_ohne_datum"
+titel = "Storno wegen Preisnachlass ohne Datum"
+klasse = "a without the day of the change: refused, the period cannot be chosen."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 17 Abs. 1 Satz 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+[fall.gegeben]
+grund = "entgelt_geaendert"
+korrektur = false
+[fall.erwartet]
+abgelehnt = "validation"
+
+[[fall]]
+id = "einnahmen.storno.entgelt_korrektur"
+titel = "Korrekturrechnung wegen Preisnachlass"
+klasse = "a as a Korrektur: reversal and corrected Buchung both on the day of the change, so only the difference counts there."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+[fall.gegeben]
+grund = "entgelt_geaendert"
+korrektur = true
+datum = 2026-05-04
+[fall.erwartet]
+wirkung = "am_tag"
+tag = 2026-05-04
+
+[[fall]]
+id = "einnahmen.storno.steuer_zu_hoch"
+titel = "Steuer zu hoch ausgewiesen"
+klasse = "b1: the excess stays owed until the corrected Rechnung reached the recipient (§ 14c Abs. 1); the product does not book it: refused with the next step."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 14c Abs. 1 Satz 2 UStG; Abschnitt 14c.1 Abs. 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+grund = "steuer_zu_hoch"
+korrektur = true
+[fall.erwartet]
+abgelehnt = "conflict"
+
+[[fall]]
+id = "einnahmen.storno.steuer_zu_niedrig"
+titel = "Steuer zu niedrig ausgewiesen"
+klasse = "b2 as a Korrektur: the legal tax belongs to the original period."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "Abschnitt 14c.1 Abs. 9 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+grund = "steuer_zu_niedrig"
+korrektur = true
+[fall.erwartet]
+wirkung = "ursprung"
+
+[[fall]]
+id = "einnahmen.storno.steuer_zu_niedrig_storno"
+titel = "Storno statt Berichtigung bei zu niedriger Steuer"
+klasse = "b2 is corrected, not reversed: refused with the next step."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "Abschnitt 14c.1 Abs. 9 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+grund = "steuer_zu_niedrig"
+korrektur = false
+[fall.erwartet]
+abgelehnt = "validation"
+
+[[fall]]
+id = "einnahmen.storno.unberechtigt"
+titel = "Unberechtigter Steuerausweis"
+klasse = "c: Kz 69 stays in full until the Finanzamt agrees; a Storno does not lower it: refused with the next step."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 14c Abs. 2 Satz 3 bis 5 UStG; Abschnitt 14c.2 Abs. 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+[fall.gegeben]
+grund = "unberechtigter_steuerausweis"
+korrektur = false
+[fall.erwartet]
+abgelehnt = "conflict"
+
+[[fall]]
+id = "einnahmen.storno.angaben_falsch"
+titel = "Nur Angaben falsch"
+klasse = "d: a Berichtigung of the details, no Buchung, no Voranmeldung changes."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 31 Abs. 5 UStDV; Abschnitt 14.11 Abs. 1 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__31.html"
+[fall.gegeben]
+grund = "angaben_falsch"
+korrektur = true
+[fall.erwartet]
+wirkung = "keine_buchung"
+
+[[fall]]
+id = "einnahmen.storno.neu_ausstellen"
+titel = "Storno und identische neue Rechnung"
+klasse = "e: the turnover stays in the period of the original."
+quelle_kb = "umsatzsteuer/storno-und-14c.md#Entscheidungstabelle"
+norm = "§ 13 Abs. 1 Nr. 1 UStG; Abschnitt 14c.1 Abs. 4 Satz 5 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+[fall.gegeben]
+grund = "neu_ausstellen"
+korrektur = false
+[fall.erwartet]
+wirkung = "ursprung"

@@ -1,0 +1,143 @@
+# Ported by scripts/katalog-port.py from `testfaelle/offene-posten/abgleich.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "op-abgleich-001"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Folgen für die Software“ (Vorschläge für die Zuordnung)"
+norm = "GoBD Rz. 73 und 74"
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", brutto = "1190.00", offen = "1190.00" }], freigegebene_regel = false, bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "1190.00", ende_zu_ende_referenz = "RE-2027-0002", verwendungszweck = "Rechnung RE-2027-0002", gegenpartei = "Beispiel AG" } }
+erwartet = { vorschlag = [{ posten = 1, betrag = "1190.00" }], gebucht = false, posten = [{ nr = 1, offen = "1190.00", status = "offen" }], bankumsatz_status = "Vorschlag, wartet auf Bestätigung" }
+
+[[fall]]
+id = "op-abgleich-002"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Folgen für die Software“ (gebucht wird erst nach Bestätigung oder nach einer vom Nutzer freigegebenen Regel)"
+norm = "GoBD Rz. 73 und 74"
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", brutto = "1190.00", offen = "1190.00" }], freigegebene_regel = "Rechnungsnummer in der Referenz und Betrag gleich dem offenen Betrag, genau ein Treffer", bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "1190.00", ende_zu_ende_referenz = "RE-2027-0002", verwendungszweck = "Rechnung RE-2027-0002", gegenpartei = "Beispiel AG", auszug = 12, position = 3 } }
+erwartet = { zuordnung = [{ posten = 1, betrag = "1190.00" }], gebucht = true, posten = [{ nr = 1, offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "1190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, belegverweis = "Auszug 12, Position 3" }
+
+[[fall]]
+id = "op-abgleich-003"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Folgen für die Software“ (Vorschläge für die Zuordnung)"
+norm = "GoBD Rz. 73 und 74"
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", brutto = "1190.00", offen = "1190.00" }], freigegebene_regel = false, bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "1190.00", verwendungszweck = "Zahlung", gegenpartei = "unbekannter Zahler" } }
+erwartet = { vorschlag = [{ posten = 1, betrag = "1190.00" }], gebucht = false, posten = [{ nr = 1, offen = "1190.00", status = "offen" }], bankumsatz_status = "Vorschlag, wartet auf Bestätigung" }
+
+[[fall]]
+id = "op-abgleich-004"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Ergebnis“ (letzter Punkt) und „Folgen für die Software“ (Vorschläge, Differenzen benennen)"
+norm = "§ 146 Abs. 1 AO (richtig); GoBD Rz. 73 und 74"
+erwartet_ablehnung = true
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0011", partner = "Beispiel AG", brutto = "595.00", offen = "595.00" }, { nr = 2, art = "Forderung", beleg = "RE-2027-0012", partner = "Muster KG", brutto = "595.00", offen = "595.00" }], freigegebene_regel = "Rechnungsnummer in der Referenz und Betrag gleich dem offenen Betrag, genau ein Treffer", bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "595.00", verwendungszweck = "Zahlung", gegenpartei = "unbekannter Zahler" } }
+
+[[fall]]
+id = "op-abgleich-005"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Ergebnis“ (letzter Punkt) und „Folgen für die Software“ (ungeklärte Bankumsätze)"
+norm = "GoBD Rz. 47"
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", brutto = "1190.00", offen = "1190.00" }], freigegebene_regel = false, bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "333.33", verwendungszweck = "ohne Angabe", gegenpartei = "unbekannter Zahler" }, stichtag = "2027-02-16" }
+erwartet = { vorschlag = [], gebucht = false, posten = [{ nr = 1, offen = "1190.00", status = "offen" }], bankumsatz_status = "ungeklärt", alter_in_tagen = 13, warnung = "Zehn-Tage-Schwelle für unbare Geschäftsvorfälle überschritten" }
+
+[[fall]]
+id = "op-abgleich-006"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Sammelbuchungen (Kapitel 7.4)“ (Fall A) und „Folgen für die Software“ (Abgleich auf Ebene der Transaktionsdetails)"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.4"
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0013", partner = "Beispiel AG", brutto = "1380.00", offen = "1380.00" }, { nr = 2, art = "Forderung", beleg = "RE-2027-0014", partner = "Muster KG", brutto = "1190.00", offen = "1190.00" }], freigegebene_regel = "Rechnungsnummer in der Referenz und Betrag gleich dem offenen Betrag, genau ein Treffer", bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "2570.00", details = [{ betrag = "1380.00", ende_zu_ende_referenz = "RE-2027-0013" }, { betrag = "1190.00", ende_zu_ende_referenz = "RE-2027-0014" }] } }
+erwartet = { summenregel_erfuellt = true, zuordnung = [{ posten = 1, betrag = "1380.00", detail = 1 }, { posten = 2, betrag = "1190.00", detail = 2 }], gebucht = true, posten = [{ nr = 1, offen = "0.00", status = "ausgeglichen" }, { nr = 2, offen = "0.00", status = "ausgeglichen" }] }
+
+[[fall]]
+id = "op-abgleich-007"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Sammelbuchungen (Kapitel 7.4)“ (Fall B und C) und „Folgen für die Software“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.4"
+erwartet_ablehnung = true
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0013", partner = "Beispiel AG", brutto = "1380.00", offen = "1380.00" }, { nr = 2, art = "Forderung", beleg = "RE-2027-0014", partner = "Muster KG", brutto = "1190.00", offen = "1190.00" }], bankumsatz = { datum = "2027-02-03", richtung = "Gutschrift", betrag = "2570.00", details = [], verweis_auf_sammlernachricht = true, anzahl_einzelposten = 2 } }
+
+[[fall]]
+id = "op-abgleich-008"
+quelle_kb = "kb/buchfuehrung/eigenbeleg.md, Abschnitte „Ergebnis“, „Anwendung“ (verlorene Rechnung) und „Folgen für die Software“"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 15.2a Abs. 1a Satz 4 UStAE; GoBD Rz. 61"
+gegeben = { posten = [], bankumsatz = { datum = "2027-02-03", richtung = "Belastung", betrag = "595.00", verwendungszweck = "Rechnung Lieferant", gegenpartei = "inländischer Lieferant" }, beleg = "Rechnung verloren, Zweitschrift angefordert; Eigenbeleg mit Verweis auf die Zahlung", gewaehlter_steuerschluessel = "Vorsteuer 19 Prozent (Kennzahl 66)" }
+erwartet = { steuerschluessel_abgelehnt = true, buchung = { soll = [{ konto = "Aufwand", betrag = "595.00" }], haben = [{ konto = "Bank", betrag = "595.00" }] }, umsatzsteuer = [], nach_zweitschrift = { umbuchung_aufwand_netto = "500.00", vorsteuer = "95.00", zeitraum = { status = "nicht_berechenbar" } } }
+
+[[fall]]
+id = "op-auszug-001"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ und „Anwendung“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1.5"
+gegeben = { vorgaenger = { auszugsnummer = 9, jahr = 2027, schlusssaldo = "10000.00" }, auszug = { auszugsnummer = 10, jahr = 2027, anfangssaldo = "10000.00", schlusssaldo = "10800.00", umsaetze = [{ richtung = "Gutschrift", betrag = "1000.00", bankreferenz = "BANKREF-0001", buchungsdatum = "2027-01-15" }, { richtung = "Belastung", betrag = "200.00", bankreferenz = "BANKREF-0002", buchungsdatum = "2027-01-15" }] } }
+erwartet = { import = "angenommen", saldenprobe = "10000.00 + 1000.00 - 200.00 = 10800.00", schliesst_an_vorgaenger_an = true }
+
+[[fall]]
+id = "op-auszug-002"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ und „Folgen für die Software“ (je Auszug prüfen und bei Abweichung den Import anhalten)"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1.5"
+erwartet_ablehnung = true
+gegeben = { vorgaenger = { auszugsnummer = 9, jahr = 2027, schlusssaldo = "10000.00" }, auszug = { auszugsnummer = 10, jahr = 2027, anfangssaldo = "10000.00", schlusssaldo = "10900.00", umsaetze = [{ richtung = "Gutschrift", betrag = "1000.00", bankreferenz = "BANKREF-0001", buchungsdatum = "2027-01-15" }, { richtung = "Belastung", betrag = "200.00", bankreferenz = "BANKREF-0002", buchungsdatum = "2027-01-15" }] } }
+
+[[fall]]
+id = "op-auszug-003"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ und „Folgen für die Software“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1 (laufende Auszugsnummer eines Jahres)"
+erwartet_ablehnung = true
+gegeben = { vorgaenger = { auszugsnummer = 10, jahr = 2027, schlusssaldo = "10800.00" }, auszug = { auszugsnummer = 12, jahr = 2027, anfangssaldo = "11300.00", schlusssaldo = "11500.00", umsaetze = [{ richtung = "Gutschrift", betrag = "200.00", bankreferenz = "BANKREF-0009", buchungsdatum = "2027-01-19" }] } }
+
+[[fall]]
+id = "op-auszug-004"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ und „Folgen für die Software“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1.5"
+erwartet_ablehnung = true
+gegeben = { vorgaenger = { auszugsnummer = 10, jahr = 2027, schlusssaldo = "10800.00" }, auszug = { auszugsnummer = 11, jahr = 2027, anfangssaldo = "10000.00", schlusssaldo = "11000.00", umsaetze = [{ richtung = "Gutschrift", betrag = "1000.00", bankreferenz = "BANKREF-0001", buchungsdatum = "2027-01-15" }] }, bereits_gespeicherte_umsaetze = [{ bankreferenz = "BANKREF-0001", buchungsdatum = "2027-01-15", betrag = "1000.00" }] }
+
+[[fall]]
+id = "op-auszug-005"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ (Lückenprüfung) und „Offene Punkte“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1"
+erwartet_status = "nicht_berechenbar"
+gegeben = { vorgaenger = { auszugsnummer = 10, jahr = 2027, schlusssaldo = "10800.00" }, auszug = { auszugsnummer = 12, jahr = 2027, anfangssaldo = "10800.00", schlusssaldo = "11000.00", umsaetze = [{ richtung = "Gutschrift", betrag = "200.00", bankreferenz = "BANKREF-0009", buchungsdatum = "2027-01-19" }] } }
+
+[[fall]]
+id = "op-auszug-006"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ (Lückenprüfung) und „Offene Punkte“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1 („laufende Auszugsnummer eines Jahres“)"
+erwartet_status = "nicht_berechenbar"
+gegeben = { vorgaenger = { auszugsnummer = 250, jahr = 2026, schlusssaldo = "9500.00" }, auszug = { auszugsnummer = 3, jahr = 2027, anfangssaldo = "9500.00", schlusssaldo = "10000.00", umsaetze = [{ richtung = "Gutschrift", betrag = "500.00", bankreferenz = "BANKREF-0100", buchungsdatum = "2027-01-04" }] } }
+
+[[fall]]
+id = "op-auszug-007"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „Kontinuitätsprüfung“ (letzter Punkt)"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1.5"
+gegeben = { vorgaenger = { auszugsnummer = 10, jahr = 2027, schlusssaldo = "10800.00", datum_schlusssaldo = "2027-01-15" }, auszug = { auszugsnummer = 11, jahr = 2027, anfangssaldo = "10800.00", datum_anfangssaldo = "2027-01-15", schlusssaldo = "11000.00", datum_schlusssaldo = "2027-01-18", umsaetze = [{ richtung = "Gutschrift", betrag = "200.00", bankreferenz = "BANKREF-0003", buchungsdatum = "2027-01-18" }] } }
+erwartet = { import = "angenommen", saldenprobe = "10800.00 + 200.00 = 11000.00", schliesst_an_vorgaenger_an = true }
+
+[[fall]]
+id = "op-auszug-008"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „Folgen für die Software“ (Doppelimport verhindern)"
+norm = "§ 146 Abs. 1 AO (vollständig, richtig)"
+erwartet_ablehnung = true
+gegeben = { bereits_importiert = [{ konto = "Geschäftskonto der Muster GmbH", jahr = 2027, auszugsnummer = 10, seite = 1 }], auszug = { konto = "Geschäftskonto der Muster GmbH", auszugsnummer = 10, jahr = 2027, seite = 1, anfangssaldo = "10000.00", schlusssaldo = "10800.00", umsaetze = [{ richtung = "Gutschrift", betrag = "1000.00", bankreferenz = "BANKREF-0001", buchungsdatum = "2027-01-15" }, { richtung = "Belastung", betrag = "200.00", bankreferenz = "BANKREF-0002", buchungsdatum = "2027-01-15" }] } }
+
+[[fall]]
+id = "op-auszug-009"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Größe und Seiten“ und „Folgen für die Software“ (alle Seiten eines geteilten Auszugs vorhanden)"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1.5"
+erwartet_ablehnung = true
+gegeben = { vorgaenger = { auszugsnummer = 10, jahr = 2027, schlusssaldo = "10800.00" }, auszug = { auszugsnummer = 11, jahr = 2027, seite = 1, letzte_seite = false, anfangssaldo = "10800.00", zwischensaldo = "11000.00", umsaetze = [{ richtung = "Gutschrift", betrag = "200.00", bankreferenz = "BANKREF-0003", buchungsdatum = "2027-01-18" }] } }
+
+[[fall]]
+id = "op-auszug-010"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Sammelbuchungen (Kapitel 7.4)“ (Fall A) und „Folgen für die Software“ (Summenregel je Umsatz)"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.4"
+erwartet_ablehnung = true
+gegeben = { vorgaenger = { auszugsnummer = 10, jahr = 2027, schlusssaldo = "10800.00" }, auszug = { auszugsnummer = 11, jahr = 2027, anfangssaldo = "10800.00", schlusssaldo = "13370.00", umsaetze = [{ richtung = "Gutschrift", betrag = "2570.00", bankreferenz = "BANKREF-0004", buchungsdatum = "2027-01-18", details = [{ betrag = "1380.00" }, { betrag = "1180.00" }] }] } }
+
+[[fall]]
+id = "op-auszug-011"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Aufbau eines camt.053“ (Storno) und „Zeichensatz und Fallstricke laut Spezifikation“"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.1.6"
+gegeben = { vorgaenger = { auszugsnummer = 11, jahr = 2027, schlusssaldo = "11000.00" }, auszug = { auszugsnummer = 12, jahr = 2027, anfangssaldo = "11000.00", schlusssaldo = "10800.00", umsaetze = [{ richtung = "Belastung", betrag = "200.00", storno = true, bankreferenz = "BANKREF-0005", buchungsdatum = "2027-01-19" }] } }
+erwartet = { import = "angenommen", saldenprobe = "11000.00 - 200.00 = 10800.00", schliesst_an_vorgaenger_an = true }
+
+[[fall]]
+id = "op-auszug-012"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Ergebnis“ (Rollen der Nachrichten) und „Folgen für die Software“ (Importreihenfolge)"
+norm = "Anlage 3 des DFÜ-Abkommens, Kapitel 7.2"
+erwartet_ablehnung = true
+gegeben = { posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", brutto = "1190.00", offen = "1190.00" }], nachricht = { art = "untertägige Umsatzmeldung", umsaetze = [{ richtung = "Gutschrift", betrag = "1190.00", status = "vorgemerkt", ende_zu_ende_referenz = "RE-2027-0002" }] } }

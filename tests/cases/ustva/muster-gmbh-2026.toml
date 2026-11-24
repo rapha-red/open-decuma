@@ -1,0 +1,444 @@
+# The twelve Voranmeldungen 2026 of the synthetic Muster GmbH of the knowledge base (monthly,
+# Soll, no Dauerfristverlängerung). Given: the month's Buchungen as the kb composes them (revenue
+# per key as one sum, the Vorsteuer invoices one by one); expected: the kb table per Kennzahl,
+# the sum lines of the form (Zeile 37, 45, 48) added up as the Vordruck defines them.
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_01"
+titel = "Muster GmbH, Voranmeldung Januar 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-01"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "18500.00"
+tag = "2026-01-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-01-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-01-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-01-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "50.00"
+tag = "2026-01-15"
+[fall.erwartet]
+werte = { "81" = "18500", "z13.steuer" = "3515.00", "46" = "740", "47" = "140.60", "z37" = "3655.60", "66" = "66.50", "67" = "140.60", "z45" = "3448.50", "z48" = "3448.50", "83" = "3448.50" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_02"
+titel = "Muster GmbH, Voranmeldung Februar 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-02"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "14300.00"
+tag = "2026-02-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "2000.00"
+tag = "2026-02-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-02-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-02-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-02-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "20.00"
+tag = "2026-02-15"
+[fall.erwartet]
+werte = { "81" = "14300", "z13.steuer" = "2717.00", "21" = "2000", "46" = "740", "47" = "140.60", "z37" = "2857.60", "66" = "60.80", "67" = "140.60", "z45" = "2656.20", "z48" = "2656.20", "83" = "2656.20" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_03"
+titel = "Muster GmbH, Voranmeldung März 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-03"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "18700.00"
+tag = "2026-03-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "2000.00"
+tag = "2026-03-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-03-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-03-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-03-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "78.95"
+tag = "2026-03-15"
+[fall.erwartet]
+werte = { "81" = "18700", "z13.steuer" = "3553.00", "21" = "2000", "46" = "740", "47" = "140.60", "z37" = "3693.60", "66" = "72.00", "67" = "140.60", "z45" = "3481.00", "z48" = "3481.00", "83" = "3481.00" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_04"
+titel = "Muster GmbH, Voranmeldung April 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-04"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "14300.00"
+tag = "2026-04-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "2500.00"
+tag = "2026-04-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-04-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-04-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-04-15"
+[fall.erwartet]
+werte = { "81" = "14300", "z13.steuer" = "2717.00", "21" = "2500", "46" = "740", "47" = "140.60", "z37" = "2857.60", "66" = "57.00", "67" = "140.60", "z45" = "2660.00", "z48" = "2660.00", "83" = "2660.00" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_05"
+titel = "Muster GmbH, Voranmeldung Mai 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-05"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "18600.00"
+tag = "2026-05-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-05-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-05-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-05-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "40.00"
+tag = "2026-05-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "300.00"
+tag = "2026-05-15"
+[fall.erwartet]
+werte = { "81" = "18600", "z13.steuer" = "3534.00", "46" = "740", "47" = "140.60", "z37" = "3674.60", "66" = "121.60", "67" = "140.60", "z45" = "3412.40", "z48" = "3412.40", "83" = "3412.40" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_06"
+titel = "Muster GmbH, Voranmeldung Juni 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-06"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "16000.00"
+tag = "2026-06-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-06-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-06-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-06-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "30.00"
+tag = "2026-06-15"
+[fall.erwartet]
+werte = { "81" = "16000", "z13.steuer" = "3040.00", "46" = "740", "47" = "140.60", "z37" = "3180.60", "66" = "62.70", "67" = "140.60", "z45" = "2977.30", "z48" = "2977.30", "83" = "2977.30" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_07"
+titel = "Muster GmbH, Voranmeldung Juli 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-07"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "20400.00"
+tag = "2026-07-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "2500.00"
+tag = "2026-07-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-07-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-07-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-07-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "30.00"
+tag = "2026-07-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "3000.00"
+tag = "2026-07-15"
+[fall.erwartet]
+werte = { "81" = "20400", "z13.steuer" = "3876.00", "21" = "2500", "46" = "740", "47" = "140.60", "z37" = "4016.60", "66" = "632.70", "67" = "140.60", "z45" = "3243.30", "z48" = "3243.30", "83" = "3243.30" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_08"
+titel = "Muster GmbH, Voranmeldung August 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-08"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "19600.00"
+tag = "2026-08-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "2000.00"
+tag = "2026-08-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-08-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-08-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-08-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "500.00"
+tag = "2026-08-15"
+[fall.erwartet]
+werte = { "81" = "19600", "z13.steuer" = "3724.00", "21" = "2000", "46" = "740", "47" = "140.60", "z37" = "3864.60", "66" = "152.00", "67" = "140.60", "z45" = "3572.00", "z48" = "3572.00", "83" = "3572.00" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_09"
+titel = "Muster GmbH, Voranmeldung September 2026 (berichtigt: Eingangsrechnung vom 28.09. erst am 20.10. gebucht)"
+klasse = "worked year of the kb, Berichtigung with a late Vorsteuer invoice"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026; Berichtigung September"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-09"
+berichtigt = true
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "20900.00"
+tag = "2026-09-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-09-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-09-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-09-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "30.00"
+tag = "2026-09-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "400.00"
+leistung = "2026-09-28"
+rechnung = "2026-09-28"
+erhalten = "2026-09-28"
+eingang = "2026-10-20"
+[fall.erwartet]
+werte = { "10" = "1", "81" = "20900", "z13.steuer" = "3971.00", "46" = "740", "47" = "140.60", "z37" = "4111.60", "66" = "138.70", "67" = "140.60", "z45" = "3832.30", "z48" = "3832.30", "83" = "3832.30" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_10"
+titel = "Muster GmbH, Voranmeldung Oktober 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-10"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "8000.00"
+tag = "2026-10-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "9100.00"
+tag = "2026-10-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-10-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-10-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-10-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-10-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "2400.00"
+tag = "2026-10-15"
+[fall.erwartet]
+werte = { "81" = "8000", "z13.steuer" = "1520.00", "21" = "9100", "46" = "740", "47" = "140.60", "z37" = "1660.60", "66" = "551.00", "67" = "140.60", "z45" = "969.00", "z48" = "969.00", "83" = "969.00" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_11"
+titel = "Muster GmbH, Voranmeldung November 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-11"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "10000.00"
+tag = "2026-11-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "5000.00"
+tag = "2026-11-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "740.00"
+tag = "2026-11-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-11-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-11-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "300.00"
+tag = "2026-11-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "600.00"
+tag = "2026-11-15"
+[fall.erwartet]
+werte = { "81" = "10000", "z13.steuer" = "1900.00", "21" = "5000", "46" = "740", "47" = "140.60", "z37" = "2040.60", "66" = "228.00", "67" = "140.60", "z45" = "1672.00", "z48" = "1672.00", "83" = "1672.00" }
+
+[[fall]]
+id = "ustva.muster_gmbh.2026_12"
+titel = "Muster GmbH, Voranmeldung Dezember 2026"
+klasse = "worked year of the kb"
+quelle_kb = "jahresabschluss/umsatzsteuererklaerung-jahr.md#Zwölf Voranmeldungen der Muster GmbH 2026"
+norm = "§ 18 Abs. 1, § 16 Abs. 1 Satz 3, § 15 Abs. 1 Satz 1 Nr. 1 und 4, § 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+zeitraum = "2026-12"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "20700.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "NSTB_EU_B2B"
+netto = "14900.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "RC_EU_19"
+netto = "860.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "200.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "100.00"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "21.05"
+tag = "2026-12-15"
+[[fall.gegeben.buchung]]
+schluessel = "VST_19"
+netto = "2000.00"
+tag = "2026-12-15"
+[fall.erwartet]
+werte = { "81" = "20700", "z13.steuer" = "3933.00", "21" = "14900", "46" = "860", "47" = "163.40", "z37" = "4096.40", "66" = "441.00", "67" = "163.40", "z45" = "3492.00", "z48" = "3492.00", "83" = "3492.00" }

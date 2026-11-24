@@ -26,4 +26,5 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "r
 tracing = "0.1.44"
 
 [dev-dependencies]
+toml = "1.2.2"
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }

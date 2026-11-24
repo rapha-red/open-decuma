@@ -15,6 +15,10 @@ Commands:
           End the stored session and remove it
   mcp
           MCP server on standard input and output for the instance at DECUMA_URL, with DECUMA_API_KEY
+  einrichtungslink
+          Print a one-time link that creates an Account while registration is closed (the first Inhaber). Only to a terminal: a log must not hold it
+  zugang-zuruecksetzen
+          Print a one-time password reset link for an Account, for an installation without SMTP. Only to a terminal. The second factor and the recovery codes stay
   regelwerk-pruefen
           Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
   account.daten_setzen
@@ -31,6 +35,8 @@ Commands:
           Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
   account.passwort_aendern
           Change your password; needs the current one.
+  account.passwort_mit_wiederherstellungscode
+          Set a new password with your e-mail address and an unused recovery code; ends every session.
   account.passwort_vergessen
           Send a link to set a new password. Answers the same whether the address has an Account or not.
   account.passwort_zuruecksetzen
@@ -41,18 +47,32 @@ Commands:
           Verify the hash chain of the Account's Command-Log and report the first broken link.
   account.wiederherstellungscodes_erzeugen
           Create 8 recovery codes for the second factor; the earlier codes stop working. Needs your password.
+  account.zugang_zuruecksetzen
+          Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma zugang-zuruecksetzen on the server).
   account.zweiter_faktor.ausschalten
           Switch the second factor off and remove the recovery codes. Needs your password.
   account.zweiter_faktor.bestaetigen
           Switch the second factor on with a code from the authenticator app.
   account.zweiter_faktor.einrichten
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
+  angebot.aendern
+          Change an Angebot (angebot_id and the fields sent).
+  angebot.anlegen
+          Record an Angebot: Kunde, date, net amount, tax rate, valid until, number, optionally its document. Not part of the books.
+  angebot.in_rechnung_umwandeln
+          Turn an accepted Angebot into the Entwurf of a Rechnung that names it (one position with its net amount; the treatment derived as for any position).
+  angebot.lesen
+          One Angebot with its state and the Rechnung made from it.
+  angebot.liste
+          Angebote with search, filter by state, sorting and CSV.
+  angebot.status_setzen
+          Set an Angebot offen, angenommen or abgelehnt.
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste
           List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
   api_schluessel.widerrufen
-          Revoke an API-Schlüssel; it is refused from now on.
+          Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankkonto.aendern
@@ -74,7 +94,7 @@ Commands:
   bankumsaetze.passende_zuordnen
           Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
   bankumsatz.klaeren
-          Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).
+          Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
   bankumsatz.lesen
           The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage.
   bankumsatz.liste
@@ -103,6 +123,28 @@ Commands:
           Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps.
   belege.zip_exportieren
           Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
+  benachrichtigung.einstellungen
+          Your notification preferences per occasion and channel, and the lead time of Fristen.
+  benachrichtigung.einstellungen_setzen
+          Change your notification preferences.
+  benachrichtigung.fristen_faellig
+          How many reminder Events of the Fristen are due (the job of the installation).
+  benachrichtigung.fristen_pruefen
+          Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).
+  benachrichtigung.gelesen
+          Mark your notifications read (the given ones, or all).
+  benachrichtigung.liste
+          Your notifications in this Mandant (the notification centre behind the bell).
+  benachrichtigung.zaehler
+          The number of your unread notifications in this Mandant (the count on the bell).
+  bestaetigung.ablehnen
+          Decline a Command of a Regel; nothing runs.
+  bestaetigung.annehmen
+          Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
+  bestaetigung.liste
+          Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen).
+  bestaetigung.vormerken
+          Record a Command of a Regel that needs a person's confirmation (the Regel engine only).
   betrieb.anlegen
           Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.
   buchung.buchen
@@ -125,34 +167,108 @@ Commands:
           Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
   eingang.liste
           The Eingang: the Vorgänge with state, one line, amount and the next step.
+  eingang.webhook_einliefern
+          A request of the inbound webhook becomes an Einlieferung (the route of the installation only).
   eingang.zaehler
           The count of the Eingang: open Vorgänge and those with an open Rückfrage.
+  eingang_webhook.anlegen
+          Create or rotate the inbound webhook of the Mandant; the secret is shown once.
+  eingang_webhook.lesen
+          The inbound webhook of the Mandant (without its secret) and the last refused requests.
+  einladung.annehmen
+          Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
+  einladung.erneut_senden
+          Send an open invitation again with a new link and expiry; the earlier link stops working.
+  einladung.lesen
+          Read an invitation by the token of its link: its state, the Mandant's name, who invites and with which rights.
+  einladung.link
+          A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working.
+  einladung.registrieren
+          Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
+  einladung.zurueckziehen
+          Withdraw an open invitation; its link stops working.
+  einnahmen.faellig
+          What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
+  email.empfangen
+          A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
+  email_empfang.absender_setzen
+          Set the senders whose mail the address accepts (addresses or @domain); empty means everyone.
+  email_empfang.adresse_anlegen
+          Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.
+  email_empfang.lesen
+          The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
+  ereignis.liste
+          The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
+  ereignis.typen
+          The event types of the outbox with their fields: what a Regel or a webhook can react to.
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
   formulardefinition.lesen
-          The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover.
+          The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.
+  freigabe.anfragen
+          Ask the Inhaber to give the Freigabe of a Meldung; notifies the Inhaber once and changes nothing else.
   freigaberichtlinie.lesen
           Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
   freigaberichtlinie.setzen
-          Replace the Freigaberichtlinie of the Mandant (Inhaber only).
+          Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
+  freigaberichtlinie.tabelle
+          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
+  freigaberichtlinie.zelle_setzen
+          Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
   fristen.liste
           The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, computed from rule data, master data and today.
+  geschaeftspartner.aendern
+          Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.
+  geschaeftspartner.anlegen
+          Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer.
+  geschaeftspartner.archivieren
+          Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.
+  geschaeftspartner.importieren
+          PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.
+  geschaeftspartner.lesen
+          One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
+  geschaeftspartner.liste
+          Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
+  installation.einrichtungscode_erzeugen
+          Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
+  installation.einrichtungscode_lesen
+          The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
-          The links to terms, privacy notice and legal notice of this installation; null where unset.
+          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kategorie.liste
           The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
   kleinunternehmer.status
-          The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.
+          The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
   kontenplan.lesen
           The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
   konto.anlegen
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
   konto.blatt
           The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.
+  mahnfall.aussetzen
+          Suspend the Mahnung case of a Rechnung, with a required reason.
+  mahnfall.fortsetzen
+          Resume a suspended Mahnung case.
+  mahnfall.lesen
+          The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.
+  mahnung.als_gesendet_markieren
+          Mark a Mahnung as sent outside the product, with day and way.
+  mahnung.erstellen
+          Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date.
+  mahnung.liste
+          Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows.
+  mahnung.senden
+          Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt.
+  mahnung.verwerfen
+          Drop the draft of a Mahnung.
+  mahnwesen.einstellen
+          Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
+  mahnwesen.einstellungen
+          The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today.
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft
@@ -187,14 +303,86 @@ Commands:
           Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja or nein). With ja there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product.
   person.anlegen
           Add the second Person to a natürliche Person (Zusammenveranlagung).
+  produkt.aendern
+          Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung.
+  produkt.anlegen
+          Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate.
+  produkt.archivieren
+          Archive a Produkt: no longer offered in the editor.
+  produkt.liste
+          Produkte and Leistungen with search, filters, sorting and CSV.
+  rechnung.als_gesendet_markieren
+          Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
+  rechnung.ausgeben
+          The files of an issued Rechnung as stored at issuing (download at GET /v1/dateien/{hash}). This build renders PDF.
+  rechnung.ausstellen
+          Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (rechnung.senden).
+  rechnung.einliefern
+          An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.
+  rechnung.entwurf_aendern
+          Replace an Entwurf (rechnung_id and the whole draft). An issued Rechnung is refused with conflict: create a Storno- or Korrekturrechnung.
+  rechnung.entwurf_anlegen
+          Create the Entwurf of a Rechnung: Kunde, positions (Produkt or free line), service date or period, payment term, free text in Markdown. No number, outside the Journal; the treatment of each position and the notes are derived by the rule.
+  rechnung.entwurf_loeschen
+          Delete an Entwurf; it had no number, so no gap arises. An issued Rechnung is refused with conflict.
+  rechnung.korrigieren
+          Create the Entwurf of a Korrekturrechnung that names an issued Rechnung, with the reason (grund): entgelt_geaendert books the difference on its datum, steuer_zu_niedrig and neu_ausstellen in the original's period, angaben_falsch is a Berichtigung of the details without a Buchung (§ 31 Abs. 5 UStDV); the reasons of § 14c UStG are refused with the next step.
+  rechnung.lesen
+          One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.
+  rechnung.liste
+          Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.
+  rechnung.senden
+          Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.
+  rechnung.stornieren
+          Create the Entwurf of a Stornorechnung that names an issued Rechnung (positions negated), with the reason (grund) that decides the period: entgelt_geaendert counts on its datum (§ 17 UStG), neu_ausstellen in the original's period; the reasons of § 14c UStG are refused with the next step. Issuing it reverses the original Buchung and closes the Offener Posten.
+  rechnung.vorschau
+          The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file.
+  rechnungsangaben.lesen
+          The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
+  rechnungsangaben.setzen
+          Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
+  regel.aendern
+          Change a Regel; one paused by the loop limit may be switched on again afterwards.
+  regel.aktivieren
+          Switch a Regel on; warns regel_ungetestet without a test run of its current definition.
+  regel.anlegen
+          Create a Regel (trigger, condition, action); it is off until regel.aktivieren.
+  regel.entwurf_aus_vorgang
+          The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen.
+  regel.lesen
+          One Regel with its sentence, state and JSON definition.
+  regel.liste
+          The Regeln of the Mandant.
+  regel.pausieren
+          Pause a Regel: it issues nothing until switched on again.
+  regel.testen
+          Test a Regel as it stands in the editor, saved or not, against the Events of the last 90 days: how often it would have applied and what it would have done. Changes nothing.
+  regel.verlauf
+          Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren.
+  regel.vorlagen
+          The shipped Regeln, to create with regel.anlegen; each off until switched on.
   regelwerk.gueltig
-          The version of a rule set valid on a date, with its content, source and Verifikationsstatus.
+          The version of a rule set valid on a date, with its content and source.
   regelwerk.versionen
-          List the loaded Regelwerk versions with source and Verifikationsstatus.
+          List the loaded Regelwerk versions with their source.
   rueckfrage.beantworten
           Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.
   rueckfrage.zurueckziehen
           Withdraw an open Rückfrage; the Vorgang returns to the state before it.
+  serie.aendern
+          Change a series (serie_id and the fields sent); applies from the next run.
+  serie.anlegen
+          Create a series of Rechnungen: Kunde, positions, interval (monat, quartal, jahr), first run, last day or none; optionally issued and sent by the series where the Freigaberichtlinie allows it.
+  serie.ausfuehren
+          One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made.
+  serie.fortsetzen
+          Resume a paused series; the runs missed while paused are not caught up.
+  serie.lesen
+          One series with its state, the next run with its amount, the next three dates and the runs so far.
+  serie.liste
+          The series of recurring Rechnungen.
+  serie.pausieren
+          Pause a series: it creates nothing until it is resumed.
   sitzung.abmelden
           Sign out: end the session this call comes with.
   sitzung.alle_beenden
@@ -219,16 +407,54 @@ Commands:
           The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
+  team.liste
+          The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
+  ustidnr.pruefen
+          Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
   verlauf.pruefen
           Verify the hash chain of the Mandant's Command-Log and report the first broken link.
+  voranmeldungszeitraum.pruefen
+          Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
+  voranmeldungszeitraum.vorschlag
+          The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.
   vorgang.lesen
           Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen
           Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
+  webhook.aendern
+          Change the URL, the event types or the description of a webhook.
+  webhook.aktivieren
+          Switch a paused webhook on again.
+  webhook.anlegen
+          Subscribe a URL to event types; every delivery is signed with the secret shown once.
+  webhook.geheimnis_rotieren
+          Replace the signing secret of a webhook; the new one is shown once.
+  webhook.liste
+          The webhooks of the Mandant (without secrets).
+  webhook.loeschen
+          Remove a webhook; its deliveries stay recorded.
+  webhook.pausieren
+          Pause a webhook: nothing is delivered to it until it is switched on.
+  webhook.senden
+          Send data to one webhook (the action of a Webhook-Aktion); delivered and signed like an Event of type webhook.nachricht.
+  webhook.zustellungen
+          The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
   zahlung.erfassen
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
   zugang.befehle
           List the Commands and queries you can use on this Mandant (MCP tools follow it).
+  zugriff.einladen
+          Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
+  zugriff.entziehen
+          Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.
+  zugriff.lesen
+          One Zugriff with its rights and what the person did in the Mandant.
+  zugriff.meiner
+          Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
+  zugriff.nur_lesen
+          Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).
+  zugriff.rechte_setzen
+          Change the capabilities of a Zugriff; they apply from the next request.
   help
           Print this message or the help of the given subcommand(s)
 

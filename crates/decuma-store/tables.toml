@@ -9,6 +9,11 @@ tombstone = "what remains of a deleted Mandant or Account: ids, time, counts, no
 login_email = "sign-in finds the Account by e-mail before any Account is known; address and Account id only, deleted with the Account"
 anmeldefehler_adresse = "failed sign-ins per network address for throttling; address and time only"
 regelwerk_version = "rule data with its primary source, the same for every Mandant"
+einrichtungscode = "one-time codes of the operator to create an Account while registration is closed; hash and times only, no Account"
+einrichtungscode_fehler = "wrong Einrichtungscodes for the lock; time only"
+empfangsadresse = "the e-mail receiver finds the Mandant of an address before any setting is known; local part and Mandant id only, removed with the Mandant"
+mandant_verzeichnis = "ids of the Mandanten for the jobs of the installation (Fristen reminders), no content; kept by triggers"
+takt = "ids of Mandanten the instance clock visits (series, automatic Mahnungen), no content"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]
@@ -46,6 +51,10 @@ zuordnung = "a link between a Bankumsatz and a Buchung; it ends by a row of zuor
 zuordnung_loesung = "Zuordnung lösen is a fact with its Storno"
 bankumsatz_vorgang = "the Vorgang of a Bankumsatz is a fact"
 umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsatz is a fact"
+# Books 3 (ADR 0029)
+zustellung = "a delivery is a fact; a later state is a row of its own"
+ustid_abfrage = "a confirmation query of a USt-IdNr. and the record received are proof (Abschnitt 18e.1 Abs. 2 UStAE); a new query is a new row"
+buchung_partner = "the Geschäftspartner of an immutable Buchung"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -61,7 +70,10 @@ wiederherstellungscode = "only an Account with a second factor writes it; the re
 sondervorauszahlung = "the reference Mandant has no Dauerfristverlängerung (kb jahresabschluss/muster-gmbh-stammdaten-und-annahmen.md)"
 zuordnung_loesung = "the reference seed undoes no link"
 umsatz_ausnahme = "the reference Mandant is no Kleinunternehmer"
+push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
+mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
+geheimnis = "encrypted webhook signing secrets; a secret never leaves the installation"

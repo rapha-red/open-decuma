@@ -233,7 +233,7 @@ pub struct Abgeleitet {
 /// The lines of one base line: the base amount, and from the Steuerschlüssel the tax owed and the
 /// Vorsteuer (both for reverse charge and Erwerb; owed but not deductible tax becomes a cost on
 /// the base Konto). Each carries the key, its version and the day that decides its Meldezeitraum.
-pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
+pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error> {
     let regel = plan.regel(&b.schluessel)?;
     if b.betrag <= Betrag::ZERO {
         return Err(validation(
@@ -299,7 +299,7 @@ pub(crate) fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet
 }
 
 /// A derived base line with what the tax per invoice needs.
-pub(crate) struct Teil {
+pub struct Teil {
     pub schluessel: String,
     pub ist_brutto: bool,
     /// The tax was typed from the invoice.
@@ -312,7 +312,7 @@ pub(crate) struct Teil {
 /// (Abschnitt 14.5 Abs. 20 Satz 2 and 3 UStAE, kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md),
 /// not per line. Lines of one Beleg with the same key and no typed tax get the tax of their sum;
 /// the cent difference to the rounding per line goes to the last of them.
-pub(crate) fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
+pub fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
     let mut gruppen: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, t) in teile.iter().enumerate() {
         if !t.getippt {
@@ -384,7 +384,20 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
 /// lower amount stated on the invoice is taken as stated (the capture warns).
 fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: Betrag) -> Result<(), Error> {
     let soll = regeln::steuer_aus_netto(netto, satz);
-    let selbst = regel.richtung == "ausgang" || regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    let empfaenger = regel.richtung == "eingang" && regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    if empfaenger && !typed.is_zero() {
+        // An invoice under § 13b or for an Erwerb that shows tax: whether the base is the net
+        // amount or the amount paid no source settles (kb reverse-charge-eingangsleistungen.md,
+        // open points); it changes the tax due, so it is gated (ADR 0039).
+        let key = &regel.schluessel;
+        return Err(validation(
+            format!("{key}: this invoice shows {typed} tax although you owe the tax as the recipient; with tax shown on the invoice Decuma does not determine the base"),
+            format!("{key}: Diese Rechnung weist {typed} Steuer aus, obwohl du als Leistungsempfänger die Steuer schuldest; bei ausgewiesener Steuer bestimmt Decuma die Bemessungsgrundlage nicht."),
+        )
+        .next("If the invoice shows no tax, leave the tax out; it is computed. Otherwise file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+        .next_de("Weist die Rechnung keine Steuer aus, lass den Steuerbetrag weg; er wird berechnet. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+    }
+    let selbst = regel.richtung == "ausgang" || empfaenger;
     if typed == soll || (!selbst && typed < soll) {
         return Ok(());
     }
@@ -421,7 +434,7 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
     Err(validation(en, de).next(next_en).next_de(next_de))
 }
 
-pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
+pub const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 
 /// Which keys the Umsatzsteuer status of the Mandant allows, and whether Vorsteuer is deductible.
 /// A Kleinunternehmer books revenue only with KLEINUNTERNEHMER (§ 19 Abs. 1 Satz 1 UStG), expenses
@@ -431,7 +444,7 @@ pub(crate) const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 /// Software" 5). KLEINUNTERNEHMER is refused for anyone else. Under Istversteuerung own turnover
 /// with tax arises at payment (Books 2 posts it then); tax-free and non-taxable own turnover has no
 /// documented period under Ist (the kb names none), so it is refused rather than guessed.
-pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
+pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
     let key = &regel.schluessel;
     let liste = |f: &dyn Fn(&SchluesselRegel) -> bool| {
         alle.iter()
@@ -480,19 +493,20 @@ pub(crate) fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRe
         && regel.steuer_schuldet.as_deref() != Some("leistender")
         // A key with no entry in the Voranmeldung (NSTB_INLAND) has no period to decide.
         && regel.meldezeitraum != "keine"
+        && !regel.zeitraum_auch_bei_ist
     {
         return Err(validation(
-            format!("under Istversteuerung the knowledge base documents no period for {key} (tax-free or not taxable own turnover); it is not guessed"),
-            format!("Bei Istversteuerung legt die Wissensbasis keinen Zeitraum für {key} fest (steuerfreier oder nicht steuerbarer eigener Umsatz); geraten wird er nicht."),
+            format!("under Istversteuerung Decuma does not determine the period for {key} (tax-free or not taxable own turnover)"),
+            format!("Bei Istversteuerung bestimmt Decuma den Zeitraum für {key} nicht (steuerfreier oder nicht steuerbarer eigener Umsatz)."),
         )
-        .next("Clear the period of this turnover with your Steuerberater and enter it in Mein ELSTER directly.")
-        .next_de("Kläre den Zeitraum dieses Umsatzes mit deinem Steuerberater und gib ihn direkt in Mein ELSTER an."));
+        .next("Enter this turnover in Mein ELSTER directly and record that Meldung here as filed elsewhere.")
+        .next_de("Gib diesen Umsatz direkt in Mein ELSTER an und erfasse die Meldung hier als extern abgegeben."));
     }
     Ok(!st.kleinunternehmer)
 }
 
 /// Soll minus Haben of lines.
-pub(crate) fn saldo(zeilen: &[Zeile]) -> Betrag {
+pub fn saldo(zeilen: &[Zeile]) -> Betrag {
     zeilen
         .iter()
         .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
@@ -580,14 +594,14 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
         .zeilen
         .iter()
         .filter_map(|z| z.steuerschluessel.as_deref())
-        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "nicht_belegt"))
+        .filter(|k| plan.regel(k).is_ok_and(|r| r.meldezeitraum == "offen"))
         .collect();
     if neu.storno_von.is_none() && !offen.is_empty() {
         let keys = offen.into_iter().collect::<Vec<_>>().join(", ");
         ctx.warn(
-            "meldezeitraum_nicht_belegt",
-            &format!("For {keys} the sources do not settle in which Voranmeldungszeitraum the amount is reported; the line carries no deciding day. Clear it with your Steuerberater before you file."),
-            &format!("Für {keys} legen die Quellen nicht fest, in welchem Voranmeldungszeitraum der Betrag gemeldet wird; die Zeile trägt keinen maßgeblichen Tag. Kläre das vor der Meldung mit deinem Steuerberater."),
+            "meldezeitraum_offen",
+            &format!("For {keys} Decuma does not determine the Voranmeldungszeitraum; the line carries no deciding day, and the Meldung of its period asks you to file that period by hand."),
+            &format!("Für {keys} bestimmt Decuma den Voranmeldungszeitraum nicht; die Zeile trägt keinen maßgeblichen Tag, und die Meldung ihres Zeitraums bittet dich, diesen Zeitraum von Hand abzugeben."),
         );
     }
     if neu.storno_von.is_none()
@@ -664,6 +678,10 @@ pub(crate) async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid
             &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt mit Transferticket {ticket}; die Meldung braucht jetzt eine Berichtigung."),
         );
     }
+    ctx.emit(
+        "buchung.gebucht",
+        serde_json::json!({ "buchung_id": id, "nummer": nummer }),
+    );
     Ok((id, nummer))
 }
 
@@ -911,6 +929,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         tage.rechnung = None;
     }
     let status = regeln::status(ctx, tage.leistung.unwrap_or(p.datum)).await?;
+    let status_einnahme =
+        crate::kleinunternehmer::status_umsatz(ctx, status, tage.leistung.unwrap_or(p.datum), None, korrektur_von)
+            .await;
     // Lines in order; a keyed line waits for the tax per invoice.
     let mut zeilen: Vec<Result<Zeile, usize>> = Vec::new();
     let mut teile: Vec<Teil> = Vec::new();
@@ -928,7 +949,13 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                 leistung_meldedatum: None,
             })),
             Some(k) => {
-                let abziehbar = zulassen(plan.regel(k)?, status, &plan.schluessel)?;
+                let regel = plan.regel(k)?;
+                let status = if regel.richtung == "ausgang" {
+                    status_einnahme.clone()?
+                } else {
+                    status
+                };
+                let abziehbar = zulassen(regel, status, &plan.schluessel)?;
                 let a = ableiten(
                     &plan,
                     &Basis {
@@ -1009,6 +1036,16 @@ impl Command for Buchen {
     const IDEMPOTENT: bool = true;
     type Payload = ManuelleBuchung;
     type Output = Gebucht;
+    /// The sum of the Soll lines as typed.
+    fn betrag(p: &ManuelleBuchung) -> Option<Betrag> {
+        Some(
+            p.zeilen
+                .iter()
+                .filter(|z| z.seite == Seite::Soll)
+                .map(|z| z.betrag)
+                .sum(),
+        )
+    }
     async fn handle(p: ManuelleBuchung, ctx: &mut Ctx) -> Result<Gebucht, Error> {
         manuell(ctx, p, None).await
     }
@@ -1044,7 +1081,25 @@ type ZeileRow = (
 
 /// Writes the full reversal of a Buchung as a Buchung of its own and returns its Vorgang to the
 /// state before. A Buchung is reversed at most once; a Storno is not reversed.
+/// The lines of a Storno: each line on the other side. The reversal keeps the key, its version and
+/// the deciding day of each line, so it cancels the original in the original's Meldezeitraum.
+pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
+    zeilen
+        .into_iter()
+        .map(|z| Zeile {
+            seite: z.seite.gegen(),
+            ..z
+        })
+        .collect()
+}
+
 pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
+    stornieren_am(ctx, id, None).await
+}
+
+/// A Storno whose lines decide on `am` instead of the original's days: a change of the base
+/// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
+pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1090,22 +1145,22 @@ pub(crate) async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Err
             .await?;
     let heute = ctx.heute();
     let plan = plan(ctx, betrieb, heute, true).await?;
-    // The reversal keeps the key, its version and the deciding day of each line, so it cancels
-    // the original in the original's Meldezeitraum.
-    let zeilen = zeilen
-        .into_iter()
-        .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
-            konto,
-            seite: Seite::parse(&seite).gegen(),
-            betrag,
-            steuerschluessel: s,
-            steuerschluessel_ab: ab,
-            rolle: rolle.as_deref().and_then(Rolle::parse),
-            meldedatum: md,
-            bei_zahlung: bz,
-            leistung_meldedatum: lmd,
-        })
-        .collect();
+    let zeilen = storno(
+        zeilen
+            .into_iter()
+            .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd)| Zeile {
+                konto,
+                seite: Seite::parse(&seite),
+                betrag,
+                steuerschluessel: s,
+                steuerschluessel_ab: ab,
+                rolle: rolle.as_deref().and_then(Rolle::parse),
+                meldedatum: md.map(|d| am.unwrap_or(d)),
+                bei_zahlung: bz,
+                leistung_meldedatum: lmd,
+            })
+            .collect(),
+    );
     let (storno_id, snummer) = buchen(
         ctx,
         &plan,

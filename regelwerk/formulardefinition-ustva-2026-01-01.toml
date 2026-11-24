@@ -14,7 +14,13 @@
 #   Values: `auswahl` (Buchungszeilen by Steuerschlüssel, role and the side that counts as plus;
 #   a line counts in the Meldezeitraum of its deciding day), `aus` (a tax computed from the
 #   Bemessungsgrundlage of that field, per rate of the key, by the parameter `steuer_basis`; the
-#   booked tax of `auswahl` is its exact value), `plus` and `minus` (a sum of reported values),
+#   booked tax of `auswahl` is its exact value), `abzug_von` (a Vorsteuer that is the deductible
+#   part of the tax declared in the named fields, § 15 Abs. 1 Satz 1 Nr. 3 and 4 UStG, per named
+#   field: when the lines of its keys in the period with the role nicht_abziehbar sum to zero and
+#   the booked Vorsteuer of its keys equals its booked tax, that field's reported value; otherwise
+#   the booked Vorsteuer of its keys; `auswahl` selects the Vorsteuer lines and must name the
+#   same keys as those fields),
+#   `plus` and `minus` (a sum of reported values),
 #   `quelle_wert` (berichtigte_anmeldung: 1 on a Berichtigung; sondervorauszahlung: the record of
 #   the year in the Meldung that deducts it).
 # - pruefung: a check over fields (`code` vorzeichen: not negative, or pflicht: always filled; `felder`), run on every
@@ -43,7 +49,8 @@ typ = "parameter"
 wert = "kaufmaennisch"
 verifiziert = false
 fundstelle = "Anleitung USt 1 E 2026, allgemeiner Teil und Zeilen 13 bis 16: Bemessungsgrundlagen in vollen Euro (ohne Centbeträge)"
-hinweis = "Richtung nicht geregelt [nicht verifiziert]. Vorläufig kaufmännisch gerundet, halbe Euro vom Nullpunkt weg, auch bei negativen Summen, wie das kb vorschlägt; vor der ersten Übermittlung über die amtliche Schnittstelle gegen deren Plausibilitätsprüfung prüfen."
+# internal (ADR 0039, not shown): Richtung nicht geregelt [nicht verifiziert]. Vorläufig kaufmännisch gerundet, halbe Euro vom Nullpunkt weg, auch bei negativen Summen, wie das kb vorschlägt; vor der ersten Übermittlung über die amtliche Schnittstelle gegen deren Plausibilitätsprüfung prüfen.
+hinweis = "Kaufmännisch gerundet auf volle Euro, halbe Euro vom Nullpunkt weg, auch bei negativen Summen."
 [eintrag.quelle]
 url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026"
 abgerufen_am = 2026-11-23
@@ -51,10 +58,13 @@ abgerufen_am = 2026-11-23
 [[eintrag]]
 schluessel = "steuer_basis"
 typ = "parameter"
+# Values: exakte_summe (rate times the exact sum per rate) or gerundete_bmg (rate times that sum
+# in full euros by `bemessungsgrundlage`); a rounding parameter, not gated (ADR 0039).
 wert = "exakte_summe"
 verifiziert = false
 fundstelle = "§ 16 Abs. 1 Satz 3 in Verbindung mit § 18 Abs. 1 Satz 3 UStG: von der Summe der Umsätze ausgehen"
-hinweis = "Ob die Steuer aus der gerundeten oder der centgenauen Bemessungsgrundlage zu rechnen ist, regeln Vordruck und Anleitung nicht [nicht verifiziert]. Vorläufig: Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet (Größe 2 des kb)."
+# internal (ADR 0039, not shown): Ob die Steuer aus der gerundeten oder der centgenauen Bemessungsgrundlage zu rechnen ist, regeln Vordruck und Anleitung nicht [nicht verifiziert]. Vorläufig: Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet (Größe 2 des kb).
+hinweis = "Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet."
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
 abgerufen_am = 2026-11-23
@@ -71,7 +81,8 @@ einheit = "angabe"
 label = "ustva.kz10"
 bezeichnung = "Berichtigte Anmeldung (1 = Ja)"
 quelle_wert = "berichtigte_anmeldung"
-fundstelle = "Vordruck USt 1 A 2026, Zeile 10; kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md"
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Zeile 10; kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md
+fundstelle = "Vordruck USt 1 A 2026, Zeile 10"
 
 [[eintrag]]
 schluessel = "70"
@@ -84,7 +95,8 @@ label = "ustva.kz70"
 bezeichnung = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung"
 quelle_wert = "datum_wechsel"
 fundstelle = "Vordruck USt 1 A 2026, Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12 (das Datum des Umsatzes, mit dem die Grenze überschritten wurde; bei Verzicht der 1. Januar; kein Datum, wenn schon der Vorjahresumsatz die Grenze überschritt)"
-hinweis = "Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; ob auch spätere Meldungen des Jahres ihn tragen, sagt das kb nicht [nicht verifiziert]."
+# internal (ADR 0039, not shown): Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; ob auch spätere Meldungen des Jahres ihn tragen, sagt das kb nicht [nicht verifiziert].
+hinweis = "Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält."
 [eintrag.quelle]
 url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
 abgerufen_am = 2026-11-22
@@ -147,7 +159,8 @@ einheit = "euro"
 label = "ustva.kz41"
 bezeichnung = "Steuerfreie innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr."
 auswahl = [{ schluessel = ["FREI_IGL"], rolle = "basis", plus = "haben" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 19; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Zeile 19; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md
+fundstelle = "Vordruck USt 1 A 2026, Zeile 19"
 
 [[eintrag]]
 schluessel = "43"
@@ -183,7 +196,8 @@ einheit = "euro"
 label = "ustva.kz91"
 bezeichnung = "Steuerfreie innergemeinschaftliche Erwerbe von bestimmten Gegenständen und Anlagegold (§§ 4b und 25c UStG)"
 auswahl = [{ schluessel = ["IGE_FREI"], rolle = "basis", plus = "soll" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 24; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Zeile 24; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md
+fundstelle = "Vordruck USt 1 A 2026, Zeile 24"
 
 [[eintrag]]
 schluessel = "89"
@@ -268,7 +282,8 @@ einheit = "euro"
 label = "ustva.kz73"
 bezeichnung = "Umsätze, die unter das Grunderwerbsteuergesetz fallen (§ 13b Abs. 2 Nr. 3 UStG), Bemessungsgrundlage"
 auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "basis", plus = "soll" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 31; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Zeile 31; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md
+fundstelle = "Vordruck USt 1 A 2026, Zeile 31"
 
 [[eintrag]]
 schluessel = "74"
@@ -319,7 +334,8 @@ label = "ustva.kz60"
 bezeichnung = "Steuerpflichtige Umsätze, für die der Leistungsempfänger die Steuer nach § 13b Abs. 5 UStG schuldet"
 auswahl = [{ schluessel = ["UST_13B_AUSGANG"], rolle = "basis", plus = "haben" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 34; Anleitung USt 1 E 2026 zu Zeile 34"
-hinweis = "In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_nicht_belegt sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
+# internal (ADR 0039, not shown): In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind.
+hinweis = "Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag; die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
 
 [[eintrag]]
 schluessel = "21"
@@ -344,7 +360,8 @@ label = "ustva.kz45"
 bezeichnung = "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)"
 auswahl = [{ schluessel = ["NSTB_AUSLAND"], rolle = "basis", plus = "haben" }]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 36; Anleitung USt 1 E 2026 zu Zeile 36"
-hinweis = "In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_nicht_belegt sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
+# internal (ADR 0039, not shown): In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind.
+hinweis = "Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag; die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
 
 [[eintrag]]
 schluessel = "z37"
@@ -379,8 +396,14 @@ einheit = "cent"
 label = "ustva.kz61"
 bezeichnung = "Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen (§ 15 Abs. 1 Satz 1 Nr. 3 UStG)"
 auswahl = [{ schluessel = ["IGE_19", "IGE_7"], rolle = "vorsteuer", plus = "soll" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 39; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md"
-hinweis = "Die Vorsteuer zählt im Zeitraum der Erwerbsteuer; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]."
+abzug_von = ["z25.steuer", "z26.steuer"]
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Zeile 39; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42 (Zeile 39); § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 2 Satz 1 UStAE; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“)
+fundstelle = "Vordruck USt 1 A 2026, Zeile 39; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42 (Zeile 39); § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 2 Satz 1 UStAE"
+# internal (ADR 0039, not shown): Abziehbar ist die für den Erwerb geschuldete Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 61 die Steuer der Zeilen 25 und 26, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer; die Rundung eines abziehbaren Teils ist nicht verifiziert [nicht verifiziert]. Die Vorsteuer zählt im Zeitraum der Erwerbsteuer; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert].
+hinweis = "Abziehbar ist die für den Erwerb geschuldete Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 61 die Steuer der Zeilen 25 und 26, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer. Die Vorsteuer zählt in derselben Voranmeldung wie die Erwerbsteuer (Abschnitt 15.10 Abs. 3 UStAE)."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "67"
@@ -392,7 +415,14 @@ einheit = "cent"
 label = "ustva.kz67"
 bezeichnung = "Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)"
 auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7", "RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST", "RC_GRESTG"], rolle = "vorsteuer", plus = "soll" }]
-fundstelle = "Vordruck USt 1 A 2026, Zeile 41; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Kennzahl 67 gleich der Summe der abziehbaren § 13b-Steuer)"
+abzug_von = ["47", "74", "85"]
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Zeile 41; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42 (Zeile 41); § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.15 Abs. 1 Satz 1 und Abs. 3 Satz 2 UStAE; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“)
+fundstelle = "Vordruck USt 1 A 2026, Zeile 41; Anleitung USt 1 E 2026 zu den Zeilen 38 bis 42 (Zeile 41); § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.15 Abs. 1 Satz 1 und Abs. 3 Satz 2 UStAE"
+# internal (ADR 0039, not shown): Abziehbar ist die angemeldete § 13b-Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 67 die Summe der Kennzahlen 47, 74 und 85, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer; die Rundung eines abziehbaren Teils ist nicht verifiziert [nicht verifiziert].
+hinweis = "Abziehbar ist die angemeldete § 13b-Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 67 die Summe der Kennzahlen 47, 74 und 85, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
 
 [[eintrag]]
 schluessel = "z45"
@@ -452,7 +482,8 @@ schluessel = "39.nicht_negativ"
 typ = "pruefung"
 code = "vorzeichen"
 felder = ["39"]
-fundstelle = "kb umsatzsteuer/dauerfristverlaengerung.md: Kennzahl 39 GeldBetragMitCent ohne Vorzeichen (ERiC-Jahresdokumentation UStVA 2026)"
+# internal (ADR 0039, not shown): kb umsatzsteuer/dauerfristverlaengerung.md: Kennzahl 39 GeldBetragMitCent ohne Vorzeichen (ERiC-Jahresdokumentation UStVA 2026)
+fundstelle = "Kennzahl 39 GeldBetragMitCent ohne Vorzeichen (ERiC-Jahresdokumentation UStVA 2026)"
 
 [[eintrag]]
 schluessel = "83.pflicht"
@@ -461,12 +492,34 @@ code = "pflicht"
 felder = ["83"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 50: Bitte in jedem Fall ausfüllen"
 
+[[eintrag]]
+schluessel = "46_47.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["46", "47"]
+fundstelle = "Kennzahl 46 und 47 nur gemeinsam (ERiC-Prüfbibliothek UStVA 2026: „Die Felder Kz46 und Kz47 sind gemeinsam einzugeben.“)"
+
+[[eintrag]]
+schluessel = "73_74.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["73", "74"]
+fundstelle = "Kennzahl 73 und 74 nur gemeinsam (ERiC-Prüfbibliothek UStVA 2026: „Die Felder Kz73 und Kz74 sind gemeinsam einzugeben.“)"
+
+[[eintrag]]
+schluessel = "84_85.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["84", "85"]
+fundstelle = "Kennzahl 84 und 85 nur gemeinsam (ERiC-Prüfbibliothek UStVA 2026: „Die Felder Kz84 und Kz85 sind gemeinsam einzugeben.“)"
+
 # ---------- Every Kennzahl of the form (kb rundung-und-berechnung-voranmeldung.md, read from the form) ----------
 
 [[eintrag]]
 schluessel = "vordruck"
 typ = "vordruck"
-fundstelle = "Vordruck USt 1 A 2026, Seiten 1 bis 3, am Seitenbild gelesen (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md und ustva-2026-kennzahlen.md)"
+# internal (ADR 0039, not shown): Vordruck USt 1 A 2026, Seiten 1 bis 3, am Seitenbild gelesen (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md und ustva-2026-kennzahlen.md)
+fundstelle = "Vordruck USt 1 A 2026, Seiten 1 bis 3, am Seitenbild gelesen"
 kennzahlen = [
   { kennzahl = "10", zeilen = "10" },
   { kennzahl = "22", zeilen = "11", grund = "Angabe der Person (Belege beigefügt), in diesem Block nicht angeboten" },
@@ -476,29 +529,39 @@ kennzahlen = [
   { kennzahl = "87", zeilen = "15", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk" },
   { kennzahl = "35", zeilen = "16", grund = "Umsätze zu anderen Steuersätzen: kein Steuerschlüssel UST_ANDERER_SATZ im Regelwerk" },
   { kennzahl = "36", zeilen = "16", grund = "Steuer zu Kennzahl 35: kein Steuerschlüssel im Regelwerk" },
-  { kennzahl = "77", zeilen = "17", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
-  { kennzahl = "76", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
-  { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+# internal (ADR 0039, not shown): { kennzahl = "77", zeilen = "17", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "77", zeilen = "17", grund = "Land- und Forstwirte: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "76", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "76", zeilen = "18", grund = "Land- und Forstwirte: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: nicht unterstützt" },
   { kennzahl = "41", zeilen = "19" },
-  { kennzahl = "44", zeilen = "20", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
-  { kennzahl = "49", zeilen = "21", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+# internal (ADR 0039, not shown): { kennzahl = "44", zeilen = "20", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "44", zeilen = "20", grund = "Neue Fahrzeuge: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "49", zeilen = "21", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "49", zeilen = "21", grund = "Neue Fahrzeuge: nicht unterstützt" },
   { kennzahl = "43", zeilen = "22" },
   { kennzahl = "48", zeilen = "23" },
   { kennzahl = "91", zeilen = "24" },
   { kennzahl = "89", zeilen = "25" },
   { kennzahl = "93", zeilen = "26" },
   { kennzahl = "90", zeilen = "27", grund = "Erwerb zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk" },
-  { kennzahl = "95", zeilen = "28", grund = "im kb ohne Steuerschlüssel" },
-  { kennzahl = "98", zeilen = "28", grund = "Steuer zu Kennzahl 95: im kb ohne Steuerschlüssel" },
-  { kennzahl = "94", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
-  { kennzahl = "96", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+# internal (ADR 0039, not shown): { kennzahl = "95", zeilen = "28", grund = "im kb ohne Steuerschlüssel" },
+  { kennzahl = "95", zeilen = "28", grund = "nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "98", zeilen = "28", grund = "Steuer zu Kennzahl 95: im kb ohne Steuerschlüssel" },
+  { kennzahl = "98", zeilen = "28", grund = "Steuer zu Kennzahl 95: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "94", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "94", zeilen = "29", grund = "Neue Fahrzeuge: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "96", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "96", zeilen = "29", grund = "Neue Fahrzeuge: nicht unterstützt" },
   { kennzahl = "46", zeilen = "30" },
   { kennzahl = "47", zeilen = "30" },
   { kennzahl = "73", zeilen = "31" },
   { kennzahl = "74", zeilen = "31" },
   { kennzahl = "84", zeilen = "32" },
   { kennzahl = "85", zeilen = "32" },
-  { kennzahl = "42", zeilen = "33", grund = "Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel" },
+# internal (ADR 0039, not shown): { kennzahl = "42", zeilen = "33", grund = "Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "42", zeilen = "33", grund = "Innergemeinschaftliche Dreiecksgeschäfte: nicht unterstützt" },
   { kennzahl = "60", zeilen = "34" },
   { kennzahl = "21", zeilen = "35" },
   { kennzahl = "45", zeilen = "36" },
@@ -506,15 +569,20 @@ kennzahlen = [
   { kennzahl = "61", zeilen = "39" },
   { kennzahl = "62", zeilen = "40", grund = "Einfuhrumsatzsteuer: der Steuerschlüssel EUST fehlt im Regelwerk (braucht den zollamtlichen Beleg)" },
   { kennzahl = "67", zeilen = "41" },
-  { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
-  { kennzahl = "59", zeilen = "43", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
-  { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
+# internal (ADR 0039, not shown): { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
+  { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "59", zeilen = "43", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "59", zeilen = "43", grund = "Neue Fahrzeuge: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
+  { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt" },
   { kennzahl = "65", zeilen = "46", grund = "Steuer infolge Wechsels der Besteuerungsform: kein eigener Vorgang im Produkt" },
   { kennzahl = "69", zeilen = "47", grund = "Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG): kein eigener Vorgang im Produkt" },
   { kennzahl = "39", zeilen = "49" },
   { kennzahl = "83", zeilen = "50" },
-  { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
-  { kennzahl = "37", zeilen = "52", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
+# internal (ADR 0039, not shown): { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
+  { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "37", zeilen = "52", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
+  { kennzahl = "37", zeilen = "52", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt" },
   { kennzahl = "29", zeilen = "53", grund = "Angabe der Person (Verrechnung, Abtretung), in diesem Block nicht angeboten" },
   { kennzahl = "26", zeilen = "54", grund = "Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten" },
   { kennzahl = "500", zeilen = "55", grund = "Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten" },

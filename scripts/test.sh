@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Local test levels (docs/verification.md):
+#   quick    pure unit tests, the case files and catalogs, coverage and invariants; no database.
+#            The loop of whoever changes domain logic: seconds once built.
+#   full     the merge gate: scripts/gate.sh (leakguard, fmt, clippy, Regelwerk, all tests, app, Playwright).
+#   oracles  the case suite with the slow format oracles (scripts/orakel/, cached pinned artefacts).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3} CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_PROFILE_TEST_DEBUG=line-tables-only
+case "${1:-quick}" in
+  quick)
+    cargo test -q -p decuma-buchhaltung --lib
+    cargo test -q -p decuma-mandant --lib fristen
+    cargo test -q -p decuma-meldung --lib --test ustva2026
+    cargo test -q -p decuma-meldung --test cases
+    ;;
+  full) exec scripts/gate.sh ;;
+  oracles) DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases ;;
+  *) echo "usage: scripts/test.sh quick|full|oracles" >&2; exit 2 ;;
+esac

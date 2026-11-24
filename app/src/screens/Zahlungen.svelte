@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Zahlungen (`#/ausgaben/zahlungen`, a tab of the Eingang): every Bankumsatz with its state
+  // Zahlungen (`#/ausgaben/zahlungen`, a tab of Ausgaben): every Bankumsatz with its state
   // (offen, zugeordnet, Rückfrage), filters and the sums over what the filters show. A Bankumsatz
   // opens the Abgleich as a sheet below the list. "Alle passenden zuordnen" links every open
   // Bankumsatz marked "passt" to its one candidate in one step.
@@ -16,7 +16,7 @@
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
-  import EingangTabs from '../lib/EingangTabs.svelte'
+  import AusgabenTabs from '../lib/AusgabenTabs.svelte'
   import Abgleich from './Abgleich.svelte'
 
   const s = $derived(seg())
@@ -27,7 +27,7 @@
     { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.buchungstag) },
     { key: 'zustand', label: t('zahlungen.abgleich'), options: UMSATZ_ZUSTAENDE.map((z) => [z, t(`umsatz.${z}` as Key)]), value: (u) => t(`umsatz.${u.zustand}` as Key) },
     ...(konten.length > 1 ? [{ key: 'bankkonto_id', label: t('zahlungen.bankkonto'), hidden: true, options: konten.map((k) => [k.bankkonto_id, k.name] as [string, string]), value: () => '' }] : []),
-    { key: 'betrag', label: t('eingang.betrag'), sort: true, value: (u) => geld(u.betrag) },
+    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (u) => geld(u.betrag) },
   ])
   let reload = $state(0)
   // Open Bankumsätze marked "passt": the count for "Alle passenden zuordnen".
@@ -62,12 +62,12 @@
 
 <section class="page">
   <div class="page-head">
-    <h1>{t('nav.eingang')}</h1>
+    <h1>{t('nav.ausgaben')}</h1>
     <div class="actions">
       <a class="btn primary" href={dorthin('/eingang/import')}><Icon name="hochladen" size={18} />{t('import.titel')}</a>
     </div>
   </div>
-  <EingangTabs />
+  <AusgabenTabs />
   {#if passend}
     <div class="naechster">
       <p><span class="label">{t('naechster.label')}</span> {t('zahlungen.passende', { n: passend })}</p>
@@ -95,5 +95,5 @@
 </section>
 
 {#if s[2]}
-  {#key s[2]}<Abgleich umsatzId={s[2]} close={schliessen} trail={[[t('nav.eingang'), '#/eingang'], [t('zahlungen.titel'), schliessen]]} />{/key}
+  {#key s[2]}<Abgleich umsatzId={s[2]} close={schliessen} trail={[[t('nav.ausgaben'), '#/ausgaben'], [t('zahlungen.titel'), schliessen]]} />{/key}
 {/if}

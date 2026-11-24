@@ -1,0 +1,178 @@
+# Ported by scripts/katalog-port.py from `testfaelle/fristen/meldungen-und-lohn.toml` of the knowledge base (commit in
+# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-zm-001"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Anwendung“; kb/fristen/jahreskalender.md, Abschnitt „Quartalsweise“"
+norm = "§ 18a Abs. 2 Satz 1 UStG"
+gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-Q4" }
+erwartet = { datum = "2027-01-25" }
+
+[[fall]]
+id = "fristen-zm-002"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Meldezeitraum und Frist“"
+norm = "§ 18a Abs. 1 Satz 1 UStG"
+gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-02" }
+erwartet = { datum = "2026-03-25" }
+
+[[fall]]
+id = "fristen-zm-003"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitte „Ergebnis“ (Frist) und „Offene Punkte“ (Verschiebung der Frist); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Welcher Ort zählt“ (Zusammenfassende Meldung)"
+norm = "§ 18a Abs. 2 Satz 1, Abs. 11 UStG („ergänzend die für Steuererklärungen geltenden Vorschriften der Abgabenordnung anzuwenden“, https://www.gesetze-im-internet.de/ustg_1980/__18a.html, abgerufen am 2026-11-24); § 108 Abs. 3 AO"
+gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2027-Q1" }
+erwartet = { datum = "2027-04-26" }
+
+[[fall]]
+id = "fristen-zm-004"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Anwendung“ (Beispiel bundesweiter Feiertag) und „Welcher Ort zählt“ (Zusammenfassende Meldung); kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Offene Punkte“"
+norm = "§ 18a Abs. 1 Satz 1, Abs. 11 UStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-04" }
+erwartet = { datum = "2026-05-26" }
+
+[[fall]]
+id = "fristen-zm-005"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Meldezeitraum und Frist“ (Abschnitt 18a.2 Abs. 1 Satz 3 UStAE); kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“"
+norm = "§ 18a Abs. 2 Satz 1, Abs. 11 UStG; Abschnitt 18a.2 Abs. 1 Satz 3 UStAE; § 108 Abs. 3 AO"
+gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-Q2", dauerfristverlaengerung = true }
+erwartet = { ohne_monatsverlaengerung = true, datum = "2026-07-27" }
+
+[[fall]]
+id = "fristen-zm-006"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Pflicht und Inhalt“ (Abschnitt 18a.1 Abs. 1 Satz 6 UStAE)"
+norm = "Abschnitt 18a.1 Abs. 1 Satz 6 UStAE"
+gegeben = { regel = "Zusammenfassende Meldung", meldezeitraum = "2026-Q3", meldepflichtige_umsaetze = false }
+erwartet = { termin = false }
+
+[[fall]]
+id = "fristen-lsta-001"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitte „Anmeldung und Abführung“ und „Anwendung“"
+norm = "§ 41a Abs. 1 Satz 1, Abs. 2 EStG"
+gegeben = { regel = "Lohnsteuer-Anmeldung", anmeldungszeitraum = "2026-01", land = "NW" }
+erwartet = { datum = "2026-02-10" }
+
+[[fall]]
+id = "fristen-lsta-002"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“ (Tabelle und Punkt zur Verschiebung)"
+norm = "§ 41a Abs. 1 Satz 1, Abs. 2 Satz 2 EStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Lohnsteuer-Anmeldung", anmeldungszeitraum = "2026-Q3", land = "NW" }
+erwartet = { datum = "2026-10-12" }
+
+[[fall]]
+id = "fristen-lsta-003"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Anmeldung und Abführung“ (Tabelle)"
+norm = "§ 41a Abs. 1 Satz 1, Abs. 2 Satz 2 EStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Lohnsteuer-Anmeldung", anmeldungszeitraum = "2026", land = "NW" }
+erwartet = { datum = "2027-01-11" }
+
+[[fall]]
+id = "fristen-lsta-004"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen für die Software“ (Fristenkalender: nicht verschieben); kb/lohn/beispiel-muster-gmbh-lohn-2026.md, Abschnitt „Das Jahr 2026“ (Zahlungstage)"
+norm = "§ 46 Satz 1 UStDV; § 41a Abs. 1 Satz 1 EStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Lohnsteuer-Anmeldung", anmeldungszeitraum = "2026-04", dauerfristverlaengerung_umsatzsteuer = true, land = "NW" }
+erwartet = { datum = "2026-05-11" }
+
+[[fall]]
+id = "fristen-lsta-005"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Lohnsteuerbescheinigung“ (Frist)"
+norm = "§ 93c Abs. 1 Nr. 1 AO; § 108 Abs. 3 AO"
+gegeben = { regel = "Lohnsteuerbescheinigung", jahr = 2026, land = "NW" }
+erwartet = { datum = "2027-03-01" }
+
+[[fall]]
+id = "fristen-sv-001"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Einzugsstelle, Fälligkeit, Beitragsnachweis“ (Tabelle 2026)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2026-01", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2026-01-28" }
+
+[[fall]]
+id = "fristen-sv-002"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Einzugsstelle, Fälligkeit, Beitragsnachweis“ (Tabelle 2026, Februar)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2026-02", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2026-02-25" }
+
+[[fall]]
+id = "fristen-sv-003"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Tabelle und Anmerkung zum Mai)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-05", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2027-05-26" }
+
+[[fall]]
+id = "fristen-sv-004"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Tabelle, März); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Daten 2026 und 2027“"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-03", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2027-03-25" }
+
+[[fall]]
+id = "fristen-sv-005"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Einzugsstelle, Fälligkeit, Beitragsnachweis“ (Tabelle 2026 und Satz danach)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2026-12", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2026-12-28" }
+
+[[fall]]
+id = "fristen-sv-006"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Tabelle, Dezember)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-12", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2027-12-28" }
+
+[[fall]]
+id = "fristen-sv-007"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Bankarbeitstag“; kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Anmerkung zum Mai)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV; Gemeinsames Rundschreiben der Spitzenorganisationen der Sozialversicherung „Fälligkeit des Gesamtsozialversicherungsbeitrags“ vom 23.11.2016, Abschnitt 4 („Deshalb gelten für die tatsächliche Bestimmung des drittletzten Bankarbeitstages auch die Verhältnisse am Sitz der jeweiligen Einzugsstelle (Hauptverwaltung). Dies gilt auch in den Fällen, in denen einer der drei letzten Bankarbeitstage auf einen nicht bundeseinheitlichen Feiertag fällt.“, https://www.informationsportal.de/wp-content/uploads/document__2576__2016-11-23-Gem-Rundschreiben-Faelligkeit-komplett.pdf, abgerufen am 2026-11-24)"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-05", sitz_einzugsstelle = "HH" }
+erwartet = { datum = "2027-05-27" }
+
+[[fall]]
+id = "fristen-sv-014"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitte „Bankarbeitstag“ (Richtung eines Fehlers) und „Folgen für die Software“; kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Folgen für die Software“"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+erwartet_ablehnung = true
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2028-01", sitz_einzugsstelle = "NW" }
+
+[[fall]]
+id = "fristen-sv-008"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Einzugsstelle, Fälligkeit, Beitragsnachweis“ (Tabelle 2026); kb/lohn/minijob-und-midijob.md (Beitragsnachweis)"
+norm = "§ 28f Abs. 3 Satz 1 SGB IV"
+gegeben = { regel = "Beitragsnachweis", monat = "2026-01", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2026-01-25", uhrzeit = "24:00" }
+
+[[fall]]
+id = "fristen-sv-009"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Einzugsstelle, Fälligkeit, Beitragsnachweis“"
+norm = "§ 23 Abs. 1 Satz 2 Halbsatz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge, Restbeitrag", monat = "2026-01", sitz_einzugsstelle = "NW" }
+erwartet = { datum = "2026-02-25" }
+
+[[fall]]
+id = "fristen-sv-010"
+quelle_kb = "kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Umlagen“ (Unfallversicherung)"
+norm = "§ 23 Abs. 3 SGB IV"
+gegeben = { regel = "Beitrag zur Unfallversicherung", bekanntgabe_beitragsbescheid = "2026-04-20" }
+erwartet = { datum = "2026-05-15" }
+
+[[fall]]
+id = "fristen-sv-011"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Ergebnis“ (Tabelle) und „Anwendung“ (Schritt 7)"
+norm = "§ 28a Abs. 2 SGB IV; § 10 DEÜV"
+gegeben = { regel = "Jahresmeldung", jahr = 2026 }
+erwartet = { datum = "2027-02-15" }
+
+[[fall]]
+id = "fristen-sv-012"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitte „Ergebnis“ (Tabelle) und „Anwendung“ (Schritt 7)"
+norm = "§ 28a Abs. 2a, § 99 Abs. 1 SGB IV"
+gegeben = { regel = "Lohnnachweis zur Unfallversicherung", jahr = 2026 }
+erwartet = { datum = "2027-02-16" }
+
+[[fall]]
+id = "fristen-sv-013"
+quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitt „Anwendung“ (Schritt 4)"
+norm = "§ 6 DEÜV"
+gegeben = { regel = "Anmeldung zur Sozialversicherung", beginn_der_beschaeftigung = "2026-01-01" }
+erwartet = { datum = "2026-02-12" }

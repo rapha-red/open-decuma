@@ -9,14 +9,18 @@ use sha2::{Digest, Sha256};
 pub mod account;
 pub mod auth;
 pub mod bereitschaft;
+pub mod einrichtung;
 pub mod email;
 pub mod fristen;
 pub mod konto;
 pub mod mandant;
 pub mod richtlinie;
 pub mod schluessel;
+pub mod team;
+pub mod voranmeldungszeitraum;
 
 pub use auth::Zugang;
+pub use einrichtung::Registrierung;
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 
@@ -31,12 +35,16 @@ pub fn commands() -> Vec<Entry> {
         entry::<account::ZweiterFaktorEinrichten>(),
         entry::<account::ZweiterFaktorBestaetigen>(),
         entry::<account::AccountLoeschen>(),
+        entry::<account::PasswortMitCode>(),
         entry::<email::BestaetigungAnfordern>(),
         entry::<email::Bestaetigen>(),
         entry::<email::PasswortVergessen>(),
         entry::<email::PasswortZuruecksetzen>(),
         entry::<email::BestaetigtMarkieren>(),
-        entry::<email::InstallationLinks>(),
+        entry::<einrichtung::InstallationLesen>(),
+        entry::<einrichtung::CodeErzeugen>(),
+        entry::<einrichtung::CodeLesen>(),
+        entry::<einrichtung::ZugangZuruecksetzen>(),
         entry::<konto::Lesen>(),
         entry::<konto::DatenSetzen>(),
         entry::<konto::CodesErzeugen>(),
@@ -47,6 +55,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::Lesen>(),
         entry::<bereitschaft::Abfrage>(),
         entry::<fristen::Liste>(),
+        entry::<voranmeldungszeitraum::VorschlagLesen>(),
         entry::<mandant::StammdatenSetzen>(),
         entry::<mandant::StammdatenAbSetzen>(),
         entry::<mandant::StammdatenGueltig>(),
@@ -57,8 +66,24 @@ pub fn commands() -> Vec<Entry> {
         entry::<schluessel::Anlegen>(),
         entry::<schluessel::Liste>(),
         entry::<schluessel::Widerrufen>(),
+        entry::<team::TeamListe>(),
+        entry::<team::ZugriffLesen>(),
+        entry::<team::RechteSetzen>(),
+        entry::<team::NurLesen>(),
+        entry::<team::Entziehen>(),
+        entry::<team::ZugriffMeiner>(),
+        entry::<team::FreigabeAnfragen>(),
+        entry::<team::Einladen>(),
+        entry::<team::Zurueckziehen>(),
+        entry::<team::ErneutSenden>(),
+        entry::<team::LinkLesen>(),
+        entry::<team::EinladungLesen>(),
+        entry::<team::Annehmen>(),
+        entry::<team::EinladungRegistrieren>(),
         entry::<richtlinie::Lesen>(),
         entry::<richtlinie::Setzen>(),
+        entry::<richtlinie::TabelleLesen>(),
+        entry::<richtlinie::ZelleSetzen>(),
     ]
 }
 
