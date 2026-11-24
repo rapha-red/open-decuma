@@ -64,12 +64,13 @@ impl Zugang {
         }
     }
 
-    async fn key(&self, mandant: Uuid, id: Uuid, secret: &str) -> Result<(), Error> {
+    /// Checks a key; returns the Account that created it, if a person did.
+    async fn key(&self, mandant: Uuid, id: Uuid, secret: &str) -> Result<Option<Uuid>, Error> {
         let mut tx = decuma_store::begin_mandant(&self.pool, MandantId(mandant))
             .await
             .map_err(crate::internal)?;
-        let ok: Option<bool> = sqlx::query_scalar(
-            "select token_hash = $2 and widerrufen_am is null and (gueltig_bis is null or gueltig_bis > $3)
+        let row: Option<(bool, Option<Uuid>)> = sqlx::query_as(
+            "select token_hash = $2 and widerrufen_am is null and (gueltig_bis is null or gueltig_bis > $3), erstellt_von
              from api_schluessel where id = $1",
         )
         .bind(id)
@@ -77,7 +78,10 @@ impl Zugang {
         .bind(self.clock.now())
         .fetch_optional(&mut *tx)
         .await?;
-        if ok == Some(true) { Ok(()) } else { Err(key_refused()) }
+        match row {
+            Some((true, von)) => Ok(von),
+            _ => Err(key_refused()),
+        }
     }
 }
 
@@ -138,17 +142,24 @@ impl Authenticate for Zugang {
                 });
             }
             if let Some((mandant, id, secret)) = parse_token(bearer, "dk") {
-                self.key(mandant, id, secret).await?;
-                if scope == Scope::Account {
-                    return Err(Error::new(
-                        Code::NotAllowed,
-                        "Account Commands need a session, not an API-Schlüssel",
-                    )
-                    .de("Befehle des Accounts brauchen eine Sitzung, keinen API-Schlüssel."));
-                }
+                let von = self.key(mandant, id, secret).await?;
+                // A key a person created reaches that person's Account for the few queries the
+                // policy opens to it (the Kanzlei view, D-282); everything else of an Account
+                // needs a session.
+                let target = match (scope, von) {
+                    (Scope::Account, Some(a)) => Target::Account(AccountId(a)),
+                    (Scope::Account, None) => {
+                        return Err(Error::new(
+                            Code::NotAllowed,
+                            "Account Commands need a session, not an API-Schlüssel",
+                        )
+                        .de("Befehle des Accounts brauchen eine Sitzung, keinen API-Schlüssel."));
+                    }
+                    _ => Target::Mandant(MandantId(mandant)),
+                };
                 return Ok(Caller {
                     actor: Actor::ApiSchluessel { id },
-                    target: Target::Mandant(MandantId(mandant)),
+                    target,
                     session: None,
                     address,
                     sprache: None,

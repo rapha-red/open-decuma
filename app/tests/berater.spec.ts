@@ -1,0 +1,104 @@
+// Berater in the browser (D-282, #17 #31 #38): the Inhaber grants a Berater Zugriff (Beruf, no
+// Freigabe switch, the line on the Berater's responsibility); the Berater registers, sees the
+// Kanzlei list, opens the Mandant, records a Prüfvermerk on a Meldung and has Konto without Team;
+// the Inhaber sees the Prüfvermerk at the Freigabe. Runs at 390 px and at 1280 px. With SHOTS=<dir>
+// it saves a screenshot of each screen there.
+import type { Browser, Page } from '@playwright/test'
+import { test as basis, expect, a11y, api, konto, link, neueAdresse, keinQuerscrollen, PASSWORT } from './hilfe'
+import { starte } from './instanz'
+
+const UHR = '2026-04-02T09:00:00Z'
+const test = basis.extend<object, { instanz: string }>({
+  instanz: [
+    async ({}, use) => {
+      const i = await starte(['--clock', UHR])
+      await use(i.url)
+      await i.stop()
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instanz }, use) => use(instanz),
+})
+test.beforeEach(async ({ page }) => page.clock.setFixedTime(new Date(UHR)))
+
+async function zweite(browser: Browser, baseURL: string, width: number) {
+  const ctx = await browser.newContext({ baseURL, locale: 'de-DE', reducedMotion: 'reduce', viewport: { width, height: 844 } })
+  const p = await ctx.newPage()
+  await p.clock.setFixedTime(new Date(UHR))
+  return { p, close: () => ctx.close() }
+}
+const foto = async (p: Page, name: string, projekt: string) => {
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${projekt}-${name}.png`, fullPage: true })
+}
+
+test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Team; der Inhaber sieht ihn an der Freigabe', async ({ page, browser, baseURL }, info) => {
+  const projekt = info.project.name
+  const { mandant } = await konto(page, { mandant: 'Kanzlei Muster GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  expect((await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h)).status).toBe(200)
+  const email = neueAdresse()
+
+  await page.goto('/#/konto/team/neu')
+  const sheet = page.getByRole('dialog', { name: 'Zugriff erteilen' })
+  await sheet.getByLabel('E-Mail-Adresse').fill(email)
+  await sheet.getByRole('radio', { name: 'Berater' }).check()
+  await sheet.getByLabel(/^Beruf/).selectOption('steuerberater')
+  await expect(sheet.getByRole('switch', { name: 'Darf Meldungen freigeben' })).toHaveCount(0)
+  await expect(sheet).toContainText('verantwortet er selbst')
+  await a11y(page)
+  await foto(page, 'team-neu-berater', projekt)
+  await sheet.getByRole('button', { name: 'Einladen' }).click()
+  await expect(page.getByRole('row', { name: new RegExp(email) })).toContainText('Berater, Steuerberater:in')
+
+  // The Berater registers through the link.
+  const b = await zweite(browser, baseURL!, page.viewportSize()!.width)
+  await b.p.goto('/' + new URL(await link(page.request, email)).hash)
+  await b.p.getByRole('button', { name: 'Annehmen' }).click()
+  await b.p.getByRole('link', { name: 'Registrieren' }).click()
+  await b.p.getByLabel('Dein Name').fill('Petra Muster')
+  // The Inhaber's Beruf is a prefill; the Berater confirms or changes it.
+  await expect(b.p.getByLabel(/^Beruf/)).toHaveValue('steuerberater')
+  await b.p.getByLabel(/^Beruf/).selectOption('wirtschaftspruefer')
+  await b.p.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
+  await b.p.getByRole('button', { name: 'Konto erstellen und annehmen' }).click()
+  await expect(b.p).toHaveURL(/#\/startseite$/)
+  await expect(b.p.locator('.als-team')).toContainText('Du arbeitest als Berater in Kanzlei Muster GmbH')
+
+  // The Kanzlei: one row with what waits, "Öffnen" leads into the Mandant.
+  await b.p.goto('/#/kanzlei')
+  const zeile = b.p.getByRole('listitem').filter({ hasText: 'Kanzlei Muster GmbH' })
+  await expect(zeile).toContainText('Meldungen ohne Prüfvermerk')
+  await expect(zeile).toContainText('Nächste Frist')
+  await a11y(b.p)
+  await keinQuerscrollen(b.p)
+  await foto(b.p, 'kanzlei', projekt)
+  await b.p.goto('/#/steuern/ustva-2026-03')
+
+  // The Prüfvermerk: no Freigabe, one action.
+  await expect(b.p.getByText('Die Freigabe gibt nur der Mandant.').first()).toBeVisible()
+  await b.p.getByRole('link', { name: 'Prüfvermerk festhalten' }).click()
+  const pv = b.p.getByRole('dialog', { name: 'Prüfvermerk festhalten' })
+  await pv.getByLabel('Umfang').selectOption('vorsteuer')
+  await pv.getByLabel('Kommentar').fill('Vorsteuer abgestimmt')
+  await a11y(b.p)
+  await foto(b.p, 'pruefvermerk', projekt)
+  await pv.getByRole('button', { name: 'Festhalten' }).click()
+  await expect(b.p.locator('.toast')).toContainText('Prüfvermerk festgehalten.')
+  await expect(b.p.getByTestId('pruefvermerk')).toContainText('gilt für diese Werte')
+  await keinQuerscrollen(b.p)
+
+  // Konto with Verwalten: Unternehmen and Automatisierung, no Team.
+  await b.p.goto('/#/konto/unternehmen')
+  await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'Du'])
+  await foto(b.p, 'konto', projekt)
+  await b.close()
+
+  // The Inhaber sees it at the Freigabe, with the Beruf as self-declared.
+  await page.goto('/#/steuern/ustva-2026-03/freigabe')
+  const line = page.getByTestId('pruefvermerk')
+  await expect(line).toContainText('Prüfvermerk von Petra Muster')
+  await expect(line).toContainText('Wirtschaftsprüfer:in · Beruf selbst angegeben · nur Vorsteuer')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await foto(page, 'freigabe-pruefvermerk', projekt)
+})

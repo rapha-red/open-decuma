@@ -1,6 +1,6 @@
 <script lang="ts">
   // Phone: what the bottom bar does not reach, as one grouped list. The switcher sits at the top.
-  import { app, wechseln, privat, setProfi, verwaltet, zaehler } from '../lib/app.svelte'
+  import { app, wechseln, privat, setProfi, verwaltet, zaehler, kanzleiDa } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import Icon from '../lib/Icon.svelte'
   import { siehtLohn } from '../lib/lohn'
@@ -8,6 +8,7 @@
 
 <section class="page">
   <h1>{t('nav.mehr')}</h1>
+  {#if kanzleiDa()}<ul class="rows"><li><a class="row" href="#/kanzlei"><span class="row-label"><Icon name="erledigen" size={16} /> {t('nav.kanzlei')}</span><Icon name="right" size={16} /></a></li></ul>{/if}
   <h2 class="list-head">{t('mehr.mandanten')}</h2>
   <ul class="rows">
     {#each app.mandanten as m (m.mandant_id)}

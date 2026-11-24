@@ -53,7 +53,12 @@ impl Command for Befehle {
         let policy = ctx.policy.clone();
         let (actor, target) = (ctx.actor.clone(), ctx.target);
         let mut names = Vec::new();
-        for e in registry.iter().filter(|e| e.scope == Scope::Mandant) {
+        // An API-Schlüssel also reaches the few Account queries opened to it (the Kanzlei view).
+        let schluessel = matches!(actor, crate::Actor::ApiSchluessel { .. });
+        for e in registry
+            .iter()
+            .filter(|e| e.scope == Scope::Mandant || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name)))
+        {
             if policy.visible(ctx.db(), &actor, target, e).await {
                 names.push(e.name.to_string());
             }

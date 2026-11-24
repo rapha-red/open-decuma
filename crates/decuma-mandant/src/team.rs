@@ -37,63 +37,96 @@ fn rechte_text(r: &Rechte, nur_lesen: bool, s: Sprache) -> String {
     w.join(", ")
 }
 
-/// The Account of a team member who acts (None for the Inhaber).
-async fn mitglied(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
-    let a = human(&ctx.actor)?;
-    let inhaber: Option<Uuid> = sqlx::query_scalar("select inhaber_account_id from mandant")
-        .fetch_one(ctx.db())
-        .await?;
-    Ok((inhaber != Some(a.0)).then_some(a.0))
+/// The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same
+/// switches, never with the Freigabe, and can record a Prüfvermerk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Zugriffsart {
+    #[default]
+    Teammitglied,
+    Berater,
 }
 
-/// What a team member with Verwalten may not do: their own row, and who gives a Freigabe.
-fn legt_der_inhaber_fest(en: &str) -> Error {
-    Error::new(Code::NotAllowed, en)
-        .de("Das legt der Inhaber fest.")
-        .next("The Inhaber decides this.")
-        .next_de("Das legt der Inhaber fest.")
+impl Zugriffsart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Zugriffsart::Teammitglied => "teammitglied",
+            Zugriffsart::Berater => "berater",
+        }
+    }
+    fn parse(s: &str) -> Self {
+        if s == "berater" {
+            Zugriffsart::Berater
+        } else {
+            Zugriffsart::Teammitglied
+        }
+    }
 }
 
-async fn darf_aendern(ctx: &mut Ctx, z: &Zugriff, neu: Option<&Rechte>) -> Result<(), Error> {
-    let Some(ich) = mitglied(ctx).await? else {
-        return Ok(());
+/// The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Beruf {
+    Steuerberater,
+    Wirtschaftspruefer,
+    Rechtsanwalt,
+    Buchhalter,
+}
+
+impl Beruf {
+    pub fn parse(s: &str) -> Option<Self> {
+        serde_json::from_value(Value::String(s.into())).ok()
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Beruf::Steuerberater => "steuerberater",
+            Beruf::Wirtschaftspruefer => "wirtschaftspruefer",
+            Beruf::Rechtsanwalt => "rechtsanwalt",
+            Beruf::Buchhalter => "buchhalter",
+        }
+    }
+}
+
+fn kein_freigaberecht() -> Error {
+    Error::new(
+        Code::Validation,
+        "a Berater never gives the Freigabe; only a person of the Mandant does",
+    )
+    .de("Ein Berater gibt keine Freigabe; die gibt nur eine Person des Mandanten.")
+    .next("Leave freigabe off, or invite the person as a team member of the Mandant.")
+    .next_de("Lass die Freigabe aus, oder lade die Person als Teammitglied ein.")
+}
+
+/// The ceiling of persons (D-223): the Inhaber and open invitations count; lowering it removes no one.
+async fn obergrenze_pruefen(ctx: &mut Ctx) -> Result<(), Error> {
+    let (max, gehostet) = {
+        let e = ctx.services.get::<Einstellungen>()?;
+        (e.personen_max, e.gehostet)
     };
-    if z.account_id == ich {
-        return Err(legt_der_inhaber_fest("a team member does not change their own Zugriff"));
-    }
-    if z.rechte.freigabe {
-        return Err(legt_der_inhaber_fest(
-            "only the Inhaber changes the Zugriff of a person who gives the Freigabe",
-        ));
-    }
-    if neu.is_some_and(|n| n.freigabe != z.rechte.freigabe) {
-        return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
-    }
-    if neu.is_some_and(|n| n.lohn && !z.rechte.lohn) {
-        lohn_weitergeben(ctx, ich).await?;
+    if let Some(max) = max
+        && personen(ctx).await? >= max
+    {
+        let (mehr, mehr_de) = if gehostet {
+            ("or write to us for more", "oder schreib uns")
+        } else {
+            (
+                "or ask the operator of this installation for more",
+                "oder frag den Betreiber dieser Installation nach mehr",
+            )
+        };
+        return Err(Error::new(
+            Code::Conflict,
+            format!("this installation allows {max} persons per Mandant, the Inhaber and open invitations included"),
+        )
+        .de(format!(
+            "Hier sind {max} Personen je Mandant möglich, der Inhaber und offene Einladungen mitgezählt."
+        ))
+        .next(format!("Revoke a Zugriff or withdraw an invitation first, {mehr}."))
+        .next_de(format!(
+            "Entziehe zuerst einen Zugriff oder ziehe eine Einladung zurück, {mehr_de}."
+        )));
     }
     Ok(())
-}
-
-/// "Sieht Lohn" is granted only by a person who holds it (else the right would not limit anyone).
-async fn lohn_weitergeben(ctx: &mut Ctx, ich: Uuid) -> Result<(), Error> {
-    let eigene = crate::richtlinie::zugriff_rechte(ctx.db(), ich)
-        .await?
-        .unwrap_or_default();
-    if eigene.lohn {
-        Ok(())
-    } else {
-        Err(legt_der_inhaber_fest(
-            "only a person who sees payroll grants the capability lohn",
-        ))
-    }
-}
-
-/// The ceiling of persons per Mandant (`DECUMA_TEAM_MAX`), unset in the open layer.
-fn obergrenze() -> Option<i64> {
-    std::env::var("DECUMA_TEAM_MAX")
-        .ok()
-        .and_then(|v| v.trim().parse().ok())
 }
 
 async fn personen(ctx: &mut Ctx) -> Result<i64, Error> {
@@ -125,6 +158,9 @@ pub struct Zugriff {
     pub email: String,
     pub rechte: Rechte,
     pub nur_lesen: bool,
+    pub art: Zugriffsart,
+    /// The self-declared Beruf of a Berater.
+    pub beruf: Option<Beruf>,
     /// erteilt or widerrufen.
     pub zustand: String,
     pub erteilt_am: DateTime<Utc>,
@@ -142,9 +178,11 @@ type ZRow = (
     String,
     DateTime<Utc>,
     Option<DateTime<Utc>>,
+    String,
+    Option<String>,
 );
 
-const ZSPALTEN: &str = "id, mitglied, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am";
+const ZSPALTEN: &str = "id, mitglied, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am, art, beruf";
 
 async fn zugriff(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
     let r: Option<ZRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -153,7 +191,7 @@ async fn zugriff(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
     .bind(id)
     .fetch_optional(ctx.db())
     .await?;
-    let (zugriff_id, account_id, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am) =
+    let (zugriff_id, account_id, name, email, rechte, nur_lesen, zustand, erteilt_am, widerrufen_am, art, beruf) =
         r.ok_or_else(|| Error::new(Code::NotFound, "no such Zugriff").de("Diesen Zugriff gibt es nicht."))?;
     Ok(Zugriff {
         zuletzt_aktiv: zuletzt_aktiv(ctx, account_id).await?,
@@ -163,6 +201,8 @@ async fn zugriff(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
         email,
         rechte: serde_json::from_value(rechte).map_err(internal)?,
         nur_lesen,
+        art: Zugriffsart::parse(&art),
+        beruf: beruf.as_deref().and_then(Beruf::parse),
         zustand,
         erteilt_am,
         widerrufen_am,
@@ -183,8 +223,10 @@ async fn erteilter(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Teamzeile {
     pub id: Uuid,
-    /// inhaber, teammitglied or einladung.
+    /// inhaber, teammitglied, berater or einladung.
     pub art: String,
+    /// The self-declared Beruf of a Berater, also on an invitation of one.
+    pub beruf: Option<Beruf>,
     pub name: String,
     pub email: String,
     pub rechte_text: String,
@@ -241,6 +283,7 @@ impl Command for TeamListe {
                 email,
                 rechte_text: ctx.sprache.pick("Everything", "Alles").into(),
                 rechte: None,
+                beruf: None,
                 nur_lesen: false,
                 zustand: "erteilt".into(),
                 zuletzt_aktiv: zuletzt_aktiv(ctx, i).await?,
@@ -257,7 +300,8 @@ impl Command for TeamListe {
             let z = zugriff(ctx, id).await?;
             out.push(Teamzeile {
                 id,
-                art: "teammitglied".into(),
+                art: z.art.as_str().into(),
+                beruf: z.beruf,
                 rechte_text: rechte_text(&z.rechte, z.nur_lesen, ctx.sprache),
                 name: z.name,
                 email: z.email,
@@ -268,17 +312,19 @@ impl Command for TeamListe {
                 laeuft_ab_am: None,
             });
         }
-        let einladungen: Vec<(Uuid, String, Value, DateTime<Utc>)> = sqlx::query_as(
-            "select id, email, rechte, laeuft_ab_am from einladung
+        #[allow(clippy::type_complexity)]
+        let einladungen: Vec<(Uuid, String, Value, DateTime<Utc>, Option<String>)> = sqlx::query_as(
+            "select id, email, rechte, laeuft_ab_am, beruf from einladung
              where angenommen_am is null and zurueckgezogen_am is null order by erstellt_am",
         )
         .fetch_all(ctx.db())
         .await?;
-        for (id, email, rechte, bis) in einladungen {
+        for (id, email, rechte, bis, beruf) in einladungen {
             let rechte: Rechte = serde_json::from_value(rechte).map_err(internal)?;
             out.push(Teamzeile {
                 id,
                 art: "einladung".into(),
+                beruf: beruf.as_deref().and_then(Beruf::parse),
                 name: email.clone(),
                 email,
                 rechte_text: rechte_text(&rechte, false, ctx.sprache),
@@ -360,11 +406,14 @@ impl Command for RechteSetzen {
     const NAME: &'static str = "zugriff.rechte_setzen";
     const DESCRIPTION: &'static str = "Change the capabilities of a Zugriff; they apply from the next request.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     type Payload = RechtePayload;
     type Output = Zugriff;
     async fn handle(p: RechtePayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
         let z = erteilter(ctx, p.zugriff_id).await?;
-        darf_aendern(ctx, &z, Some(&p.rechte)).await?;
+        if z.art == Zugriffsart::Berater && p.rechte.freigabe {
+            return Err(kein_freigaberecht());
+        }
         sqlx::query("update zugriff set rechte = $2 where id = $1")
             .bind(p.zugriff_id)
             .bind(json!(p.rechte))
@@ -395,11 +444,11 @@ impl Command for NurLesen {
     const DESCRIPTION: &'static str =
         "Switch every capability of a Zugriff off in one step (true), or restore them as they were (false).";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     type Payload = NurLesenPayload;
     type Output = Zugriff;
     async fn handle(p: NurLesenPayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
-        let z = erteilter(ctx, p.zugriff_id).await?;
-        darf_aendern(ctx, &z, None).await?;
+        erteilter(ctx, p.zugriff_id).await?;
         sqlx::query("update zugriff set nur_lesen = $2 where id = $1")
             .bind(p.zugriff_id)
             .bind(p.nur_lesen)
@@ -423,11 +472,11 @@ impl Command for Entziehen {
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     type Payload = ZugriffId;
     type Output = Entzogen;
     async fn handle(p: ZugriffId, ctx: &mut Ctx) -> Result<Entzogen, Error> {
         let z = erteilter(ctx, p.zugriff_id).await?;
-        darf_aendern(ctx, &z, None).await?;
         sqlx::query("update zugriff set zustand = 'widerrufen', widerrufen_am = $2 where id = $1")
             .bind(p.zugriff_id)
             .bind(ctx.now)
@@ -484,6 +533,13 @@ impl Command for InhaberschaftUebertragen {
         let z = zugriff(ctx, p.zugriff_id).await.map_err(|_| nur_teammitglied())?;
         if z.zustand != "erteilt" || z.nur_lesen {
             return Err(nur_teammitglied());
+        }
+        // A Berater works for the Mandant from outside and never holds it (D-282).
+        if z.art == Zugriffsart::Berater {
+            return Err(Error::new(Code::Conflict, "the ownership does not go to a Berater")
+                .de("Die Inhaberschaft geht nicht an einen Berater.")
+                .next("Choose a team member of the Mandant.")
+                .next_de("Wähle ein Teammitglied des Mandanten."));
         }
         sqlx::query("select set_config('decuma.account_id', $1, true)")
             .bind(ich.0.to_string())
@@ -551,8 +607,9 @@ fn nur_teammitglied() -> Error {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Meiner {
-    /// inhaber or teammitglied.
+    /// inhaber, teammitglied or berater.
     pub art: String,
+    pub beruf: Option<Beruf>,
     pub mandant_anzeigename: String,
     /// The capabilities in effect (all for the Inhaber).
     pub rechte: Rechte,
@@ -575,20 +632,61 @@ impl Command for ZugriffMeiner {
             sqlx::query_as("select anzeigename, inhaber_account_id from mandant")
                 .fetch_one(ctx.db())
                 .await?;
-        let (art, rechte) = if inhaber == Some(account.0) {
-            ("inhaber", Rechte::ALLE)
+        let (art, beruf, rechte) = if inhaber == Some(account.0) {
+            ("inhaber".to_string(), None, Rechte::ALLE)
         } else {
+            let (art, beruf): (String, Option<String>) =
+                sqlx::query_as("select art, beruf from zugriff where mitglied = $1 and zustand = 'erteilt'")
+                    .bind(account.0)
+                    .fetch_optional(ctx.db())
+                    .await?
+                    .unwrap_or_else(|| ("teammitglied".into(), None));
             (
-                "teammitglied",
+                art,
+                beruf.as_deref().and_then(Beruf::parse),
                 zugriff_rechte(ctx.db(), account.0).await?.unwrap_or_default(),
             )
         };
         Ok(Meiner {
-            art: art.into(),
+            art,
+            beruf,
             mandant_anzeigename: name,
             freigabe_erlaubt: rechte.freigabe,
             rechte,
         })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BerufPayload {
+    pub beruf: Beruf,
+}
+
+/// A Berater changes the Beruf they state. The change is in the Verlauf; an earlier Prüfvermerk
+/// keeps the Beruf it was recorded with.
+pub struct BerufAendern;
+
+impl Command for BerufAendern {
+    const NAME: &'static str = "zugriff.beruf_aendern";
+    const DESCRIPTION: &'static str = "As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.";
+    const FUER_TEAM: bool = true;
+    type Payload = BerufPayload;
+    type Output = Zugriff;
+    async fn handle(p: BerufPayload, ctx: &mut Ctx) -> Result<Zugriff, Error> {
+        let a = human(&ctx.actor)?;
+        let id: Option<Uuid> = sqlx::query_scalar(
+            "update zugriff set beruf = $2 where mitglied = $1 and zustand = 'erteilt' and art = 'berater' returning id",
+        )
+        .bind(a.0)
+        .bind(p.beruf.as_str())
+        .fetch_optional(ctx.db())
+        .await?;
+        let id = id.ok_or_else(|| {
+            Error::new(Code::NotAllowed, "only a Berater of the Mandant states a Beruf")
+                .de("Einen Beruf gibt nur ein Berater des Mandanten an.")
+        })?;
+        zugriff(ctx, id).await
     }
 }
 
@@ -669,6 +767,13 @@ pub struct EinladenPayload {
     /// Default: everything but the Freigabe.
     #[serde(default)]
     pub rechte: Option<Rechte>,
+    /// teammitglied (default) or berater: a Berater works with the same switches, never with the
+    /// Freigabe, and can record a Prüfvermerk.
+    #[serde(default)]
+    pub art: Zugriffsart,
+    /// The Beruf of a Berater as the person states it; required for a Berater.
+    #[serde(default)]
+    pub beruf: Option<Beruf>,
     /// How long the link works, 1 to 30 days (default 7).
     #[serde(default)]
     pub gueltig_tage: Option<i64>,
@@ -756,6 +861,7 @@ impl Command for LinkLesen {
     const DESCRIPTION: &'static str =
         "A new link for an open invitation (\"Link kopieren\"), shown once; the earlier link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     const SECRET: &'static [&'static str] = &["link"];
     type Payload = EinladungId;
     type Output = Link;
@@ -801,17 +907,26 @@ impl Command for Einladen {
     const NAME: &'static str = "zugriff.einladen";
     const DESCRIPTION: &'static str = "Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     const SECRET: &'static [&'static str] = &["link"];
     type Payload = EinladenPayload;
     type Output = Eingeladen;
     async fn handle(p: EinladenPayload, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
-        if p.rechte.is_some_and(|r| r.freigabe) && mitglied(ctx).await?.is_some() {
-            return Err(legt_der_inhaber_fest("only the Inhaber decides who gives a Freigabe"));
-        }
-        if p.rechte.is_some_and(|r| r.lohn)
-            && let Some(ich) = mitglied(ctx).await?
-        {
-            lohn_weitergeben(ctx, ich).await?;
+        match (p.art, p.beruf) {
+            (Zugriffsart::Berater, None) => {
+                return Err(Error::new(Code::Validation, "a Berater states a Beruf")
+                    .de("Ein Berater gibt einen Beruf an.")
+                    .next("Add beruf: steuerberater, wirtschaftspruefer, rechtsanwalt or buchhalter.")
+                    .next_de("Gib beruf an: steuerberater, wirtschaftspruefer, rechtsanwalt oder buchhalter."));
+            }
+            (Zugriffsart::Teammitglied, Some(_)) => {
+                return Err(Error::new(Code::Validation, "only a Berater states a Beruf")
+                    .de("Nur ein Berater gibt einen Beruf an.")
+                    .next("Leave beruf out, or invite with art berater.")
+                    .next_de("Lass beruf weg, oder lade mit art berater ein."));
+            }
+            (Zugriffsart::Berater, _) if p.rechte.is_some_and(|r| r.freigabe) => return Err(kein_freigaberecht()),
+            _ => {}
         }
         let email = normalise_email(&p.email);
         if !email.contains('@') {
@@ -843,23 +958,13 @@ impl Command for Einladen {
             .next("Send the open invitation again (einladung.erneut_senden) or change the Zugriff.")
             .next_de("Sende die offene Einladung erneut oder ändere den Zugriff."));
         }
-        if let Some(max) = obergrenze()
-            && personen(ctx).await? >= max
-        {
-            return Err(Error::new(
-                Code::Conflict,
-                format!("this installation allows {max} persons per Mandant"),
-            )
-            .de(format!("Diese Installation erlaubt {max} Personen je Mandant."))
-            .next("Revoke a Zugriff or withdraw an invitation first.")
-            .next_de("Entziehe zuerst einen Zugriff oder ziehe eine Einladung zurück."));
-        }
+        obergrenze_pruefen(ctx).await?;
         let (von, mandant) = inhaber_name(ctx).await?;
         let id = Uuid::new_v4();
         let bis = ctx.now + Duration::days(tage);
         sqlx::query(
-            "insert into einladung (mandant_id, id, email, rechte, token_hash, eingeladen_von, erstellt_am, laeuft_ab_am)
-             values ($1, $2, $3, $4, '\\x00', $5, $6, $7)",
+            "insert into einladung (mandant_id, id, email, rechte, token_hash, eingeladen_von, erstellt_am, laeuft_ab_am, art, beruf)
+             values ($1, $2, $3, $4, '\\x00', $5, $6, $7, $8, $9)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -868,8 +973,17 @@ impl Command for Einladen {
         .bind(&von)
         .bind(ctx.now)
         .bind(bis)
+        .bind(p.art.as_str())
+        .bind(p.beruf.map(Beruf::as_str))
         .execute(ctx.db())
         .await?;
+        if p.art == Zugriffsart::Berater {
+            ctx.warn(
+                "berater_verantwortung",
+                "A Berater works here for you. Whether they are entitled to do this work for others is their own responsibility.",
+                "Ein Berater arbeitet hier für dich. Ob er diese Arbeit für andere übernehmen darf, verantwortet er selbst.",
+            );
+        }
         let link = link_erzeugen(ctx, id).await?;
         let per_mail = mailen(ctx, &email, &link, &mandant, &von, bis).await?;
         Ok(Eingeladen {
@@ -889,14 +1003,14 @@ pub struct EinladungId {
 
 async fn offene(ctx: &mut Ctx, id: Uuid) -> Result<(String, DateTime<Utc>), Error> {
     #[allow(clippy::type_complexity)]
-    let row: Option<(String, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
-        sqlx::query_as("select email, angenommen_am, zurueckgezogen_am from einladung where id = $1")
+    let row: Option<(String, DateTime<Utc>, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> =
+        sqlx::query_as("select email, laeuft_ab_am, angenommen_am, zurueckgezogen_am from einladung where id = $1")
             .bind(id)
             .fetch_optional(ctx.db())
             .await?;
     match row {
         None => Err(Error::new(Code::NotFound, "no such invitation").de("Diese Einladung gibt es nicht.")),
-        Some((email, None, None)) => Ok((email, ctx.now)),
+        Some((email, bis, None, None)) => Ok((email, bis)),
         Some(_) => Err(Error::new(Code::Conflict, "this invitation was accepted or withdrawn")
             .de("Diese Einladung wurde angenommen oder zurückgezogen.")
             .next("Invite the person again (zugriff.einladen).")
@@ -917,6 +1031,7 @@ impl Command for Zurueckziehen {
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Withdraw an open invitation; its link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     type Payload = EinladungId;
     type Output = Zurueckgezogen;
     async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Zurueckgezogen, Error> {
@@ -940,11 +1055,16 @@ impl Command for ErneutSenden {
     const DESCRIPTION: &'static str =
         "Send an open invitation again with a new link and expiry; the earlier link stops working.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
     const SECRET: &'static [&'static str] = &["link"];
     type Payload = EinladungId;
     type Output = Eingeladen;
     async fn handle(p: EinladungId, ctx: &mut Ctx) -> Result<Eingeladen, Error> {
-        let (email, _) = offene(ctx, p.einladung_id).await?;
+        let (email, bis) = offene(ctx, p.einladung_id).await?;
+        // An expired invitation counts no more: opening it again meets the ceiling (audit).
+        if bis <= ctx.now {
+            obergrenze_pruefen(ctx).await?;
+        }
         let (von, mandant) = inhaber_name(ctx).await?;
         let bis = ctx.now + Duration::days(7);
         sqlx::query("update einladung set laeuft_ab_am = $2 where id = $1")
@@ -969,6 +1089,16 @@ pub struct TokenPayload {
     pub token: String,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnnehmenPayload {
+    pub token: String,
+    /// For the invitation of a Berater: the Beruf the person confirms (the Inhaber's choice is a
+    /// prefill only; einladung.lesen shows it). Required for a Berater, refused otherwise.
+    #[serde(default)]
+    pub beruf: Option<Beruf>,
+}
+
 struct Gefunden {
     mandant: MandantId,
     id: Uuid,
@@ -977,6 +1107,8 @@ struct Gefunden {
     von: String,
     bis: DateTime<Utc>,
     zustand: &'static str,
+    art: String,
+    beruf: Option<String>,
 }
 
 /// Finds the invitation of a token in its Mandant (the setting is switched to it) and checks the
@@ -998,14 +1130,17 @@ async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
         DateTime<Utc>,
         Option<DateTime<Utc>>,
         Option<DateTime<Utc>>,
+        String,
+        Option<String>,
     );
     let row: Option<R> = sqlx::query_as(
-        "select email, rechte, token_hash, eingeladen_von, laeuft_ab_am, angenommen_am, zurueckgezogen_am from einladung where id = $1",
+        "select email, rechte, token_hash, eingeladen_von, laeuft_ab_am, angenommen_am, zurueckgezogen_am, art, beruf
+         from einladung where id = $1",
     )
     .bind(id)
     .fetch_optional(ctx.db())
     .await?;
-    let (email, rechte, hash, von, bis, angenommen, zurueck) = row.ok_or_else(unbekannt)?;
+    let (email, rechte, hash, von, bis, angenommen, zurueck, art, beruf) = row.ok_or_else(unbekannt)?;
     if hash != sha256(secret.as_bytes()) {
         return Err(unbekannt());
     }
@@ -1023,6 +1158,8 @@ async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
         von,
         bis,
         zustand,
+        art,
+        beruf,
     })
 }
 
@@ -1035,6 +1172,8 @@ pub struct EinladungInfo {
     /// The invited address, prefilled and fixed in sign-in and registration.
     pub email: String,
     pub rechte: Rechte,
+    pub art: Zugriffsart,
+    pub beruf: Option<Beruf>,
     pub laeuft_ab_am: DateTime<Utc>,
 }
 
@@ -1061,6 +1200,8 @@ impl Command for EinladungLesen {
             eingeladen_von: g.von,
             email: g.email,
             rechte: g.rechte,
+            art: Zugriffsart::parse(&g.art),
+            beruf: g.beruf.as_deref().and_then(Beruf::parse),
             laeuft_ab_am: g.bis,
         })
     }
@@ -1079,9 +1220,9 @@ impl Command for Annehmen {
     const DESCRIPTION: &'static str = "Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["token"];
-    type Payload = TokenPayload;
+    type Payload = AnnehmenPayload;
     type Output = Angenommen;
-    async fn handle(p: TokenPayload, ctx: &mut Ctx) -> Result<Angenommen, Error> {
+    async fn handle(p: AnnehmenPayload, ctx: &mut Ctx) -> Result<Angenommen, Error> {
         let account = human(&ctx.actor)?;
         let (email, name): (String, Option<String>) =
             sqlx::query_as("select email, anzeigename from account where account_id = $1")
@@ -1089,7 +1230,7 @@ impl Command for Annehmen {
                 .fetch_one(ctx.db())
                 .await?;
         let g = finden(ctx, &p.token).await?;
-        annehmen(ctx, account, &email, name, g).await
+        annehmen(ctx, account, &email, name, g, p.beruf).await
     }
 }
 
@@ -1130,8 +1271,28 @@ async fn annehmen(
     email: &str,
     name: Option<String>,
     g: Gefunden,
+    beruf: Option<Beruf>,
 ) -> Result<Angenommen, Error> {
     offen_pruefen(&g)?;
+    // A Berater states the Beruf; the Inhaber's choice is only the prefill (D-132, D-282).
+    let beruf = match (g.art.as_str(), beruf) {
+        ("berater", Some(b)) => Some(b.as_str()),
+        ("berater", None) => {
+            return Err(
+                Error::new(Code::Validation, "a Berater confirms the Beruf when accepting")
+                    .de("Als Berater bestätigst du beim Annehmen deinen Beruf.")
+                    .next("Add beruf: the prefill of einladung.lesen or your own.")
+                    .next_de("Wähle deinen Beruf und bestätige ihn."),
+            );
+        }
+        (_, Some(_)) => {
+            return Err(Error::new(Code::Validation, "only a Berater states a Beruf")
+                .de("Nur ein Berater gibt einen Beruf an.")
+                .next("Leave beruf out.")
+                .next_de("Lass den Beruf weg."));
+        }
+        _ => None,
+    };
     if normalise_email(email) != g.email {
         return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
                 .de("Die Einladung gilt für eine andere E-Mail-Adresse.")
@@ -1153,8 +1314,8 @@ async fn annehmen(
     }
     let zugriff_id = Uuid::new_v4();
     sqlx::query(
-        "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am)
-             values ($1, $2, $3, $4, $5, $6, 'erteilt', $7)",
+        "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am, art, beruf)
+             values ($1, $2, $3, $4, $5, $6, 'erteilt', $7, $8, $9)",
     )
     .bind(g.mandant.0)
     .bind(zugriff_id)
@@ -1163,6 +1324,8 @@ async fn annehmen(
     .bind(&g.email)
     .bind(json!(g.rechte))
     .bind(ctx.now)
+    .bind(&g.art)
+    .bind(beruf)
     .execute(ctx.db())
     .await?;
     sqlx::query("update einladung set angenommen_am = $2, zugriff_id = $3 where id = $1")
@@ -1198,6 +1361,9 @@ async fn annehmen(
 pub struct RegistrierenPayload {
     pub token: String,
     pub passwort: String,
+    /// For the invitation of a Berater: the Beruf the person confirms, as in einladung.annehmen.
+    #[serde(default)]
+    pub beruf: Option<Beruf>,
     #[serde(default)]
     pub anzeigename: Option<String>,
 }
@@ -1264,7 +1430,7 @@ impl Command for EinladungRegistrieren {
         ctx.emit("account.registriert", json!({ "account_id": account }));
         // The Mandant's log entry names the new person.
         ctx.actor = Actor::Human { account_id: account };
-        let a = annehmen(ctx, account, &email, p.anzeigename, g).await?;
+        let a = annehmen(ctx, account, &email, p.anzeigename, g, p.beruf).await?;
         Ok(Registriert {
             account_id: account,
             mandant_id: a.mandant_id,

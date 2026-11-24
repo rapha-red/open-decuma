@@ -21,11 +21,19 @@ export const app = $state({
   profi: false,
   /** The caller's Zugriff on the active Mandant: Inhaber or team member with its rights. */
   meiner: null as Schemas['Meiner'] | null,
+  /** The Kanzlei view: the Mandanten where the person holds a Zugriff, with what waits there. */
+  kanzlei: [] as Schemas['KanzleiZeile'][],
 })
 
 /** A team member without "Verwalten" works in the books only; Konto keeps the tab Du. */
 export const verwaltet = () => !app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.verwalten
 export const inhaber = () => !app.meiner || app.meiner.art === 'inhaber'
+export const berater = () => app.meiner?.art === 'berater'
+/** The Kanzlei exists for a person who is Berater of at least one Mandant (D-282). */
+export const kanzleiDa = () => app.kanzlei.some((z) => z.art === 'berater')
+export async function kanzleiLaden() {
+  app.kanzlei = await query('kanzlei.liste', {}).catch(() => [])
+}
 
 /** A Mandant "Privat" (a household, natürliche Person) collects Belege, prepares its
  * Einkommensteuererklärung and has no Journal; the books of its Betriebe are the year-end ticket. */
@@ -71,6 +79,7 @@ export async function laden() {
     /* off */
   }
   app.mandanten = mandanten
+  kanzleiLaden()
   const keep = mandanten.find((m) => m.mandant_id === (app.mandant?.mandant_id ?? remembered()))
   waehlen(keep ?? mandanten[0] ?? null)
 }

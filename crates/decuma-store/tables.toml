@@ -70,6 +70,8 @@ forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchu
 kasse = "a Kasse with its fixed opening balance (kb buchfuehrung/kassenbuch-und-bargeld.md)"
 kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno entry"
 gesellschafter = "a Gesellschafter of a Personengesellschaft with the Konten given to them; their Buchungen cite those Konten"
+# Berater (D-282)
+pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -103,6 +105,7 @@ kurs_eingabe = "the reference seed uses the rates of the rule data"
 umrechnung = "the reference seed books in euro only"
 forderungsausfall = "the reference seed writes nothing off"
 gesellschafter = "only a Personengesellschaft has Gesellschafter with Privatkonten; the reference seed is a GmbH"
+pruefvermerk = "the reference seed has no Berater"
 
 # Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
 [not_exported]

@@ -6,6 +6,7 @@
 import { EINNAHMEN } from './strings-einnahmen.ts'
 import { EST } from './strings/est.ts'
 import { LOHN } from './strings/lohn.ts'
+import { BERATER } from './strings/berater.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1606,7 +1607,7 @@ export const S = {
   'team.verlauf.leer': { de: 'Noch nichts.', en: 'Nothing yet.' },
   'recht.buecher': { de: 'Sieht und bearbeitet die Bücher', en: 'Sees and edits the books' },
   'recht.verwalten': { de: 'Verwalten', en: 'Manage' },
-  'recht.verwalten.zeile': { de: 'Bankkonten, Einstellungen, Kategorien, Regeln, Webhooks, Importe, das Team und eigene API-Schlüssel. Beim Inhaber bleiben: den Mandanten löschen, den Zugriff des Inhabers ändern und die Freigabe von Meldungen für weitere Personen öffnen.', en: 'Bank accounts, settings, Kategorien, Regeln, webhooks, imports, the team and own API-Schlüssel. These stay with the Inhaber: deleting the Mandant, changing the Zugriff of the Inhaber and opening the Freigabe of Meldungen to further people.' },
+  'recht.verwalten.zeile': { de: 'Bankkonten, Einstellungen, Kategorien, Regeln, Webhooks, Importe und eigene API-Schlüssel. Beim Inhaber bleiben: das Team, der Tarif, den Mandanten löschen oder übertragen und wer Meldungen freigibt.', en: 'Bank accounts, settings, Kategorien, Regeln, webhooks, imports and own API-Schlüssel. These stay with the Inhaber: the team, the Tarif, deleting or transferring the Mandant, and who releases Meldungen.' },
   'recht.freigabe': { de: 'Darf Meldungen freigeben', en: 'May give the Freigabe for Meldungen' },
   'recht.freigabe.tip': { de: 'Aus: Die Person bereitet vor, die Freigabe gibt der Inhaber. An: Sie darf eine Meldung selbst freigeben, die dann übermittelt wird.', en: 'Off: the person prepares, the Inhaber gives the Freigabe. On: they may give the Freigabe for a Meldung themselves, which is then transmitted.' },
   'recht.lohn': { de: 'Sieht Lohn', en: 'Sees payroll' },
@@ -1887,6 +1888,7 @@ export const S = {
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
   ...EST,
   ...LOHN,
+  ...BERATER,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

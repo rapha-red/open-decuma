@@ -5,7 +5,7 @@
   import { t } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
-  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
@@ -36,6 +36,7 @@
   import Lohn from './screens/Lohn.svelte'
   import LstaFreigabe from './screens/lohn/LstaFreigabe.svelte'
   import { siehtLohn } from './lib/lohn'
+  import Kanzlei from './screens/Kanzlei.svelte'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]) || vollbild(s))
@@ -77,8 +78,9 @@
   })
 
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
-  const nav = $derived(
-    (privat()
+  const nav = $derived([
+    ...((kanzleiDa() ? [['/kanzlei', 'erledigen', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, IconName, string, string][]),
+    ...((privat()
       ? [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
           ['/privat/est/ergebnis', 'steuern', t('nav.est'), t('nav.est.tip')],
@@ -93,8 +95,8 @@
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
           ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
           ...(siehtLohn() ? [['/lohn', 'lohn', t('nav.lohn'), t('nav.lohn.tip')]] : []),
-        ]) as [string, IconName, string, string][],
-  )
+        ]) as [string, IconName, string, string][]),
+  ])
   // The count of open Vorgänge, renewed on every route change (a Command may have changed it).
   $effect(() => {
     void route.path
@@ -198,7 +200,9 @@
     </header>
 
     <main class="main" bind:this={main} id="main">
-      {#if app.meiner?.art === 'teammitglied'}
+      {#if berater() && s[0] !== 'kanzlei'}
+        <p class="als-team"><strong>{t('shell.als_berater', { mandant: app.meiner?.mandant_anzeigename ?? '' })}</strong> · <span use:tip={t('shell.berater.tip')}>{app.meiner?.rechte.verwalten ? t('recht.verwalten') : t('recht.buecher')}</span> · <a href="#/kanzlei">{t('shell.zur_kanzlei')}</a></p>
+      {:else if app.meiner?.art === 'teammitglied'}
         <p class="als-team"><strong>{t('shell.als_team', { mandant: app.meiner.mandant_anzeigename })}</strong> · <span use:tip={t('recht.freigabe.tip')}>{t(app.meiner.freigabe_erlaubt ? 'shell.freigabe_ja' : 'shell.freigabe_nein')}</span></p>
       {/if}
       {#key app.mandant?.mandant_id}
@@ -224,6 +228,7 @@
         {:else if s[0] === 'suche'}{#key route.path}<Suche />{/key}
         {:else if s[0] === 'verlauf'}<Verlauf />
         {:else if s[0] === 'benachrichtigungen'}<Benachrichtigungen />
+        {:else if s[0] === 'kanzlei'}<Kanzlei />
         {/if}
       {/key}
     </main>

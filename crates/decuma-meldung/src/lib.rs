@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 pub mod angaben;
 pub mod befehle;
 pub mod formular;
+pub mod pruefvermerk;
 pub mod zeitraum;
 
 use formular::{Definition, Ergebnis, Zeile};
@@ -66,6 +67,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::Organkreis>(),
         entry::<befehle::Sondervorauszahlung>(),
         entry::<zeitraum::Pruefen>(),
+        entry::<pruefvermerk::Festhalten>(),
+        entry::<pruefvermerk::Liste>(),
+        entry::<pruefvermerk::Kanzlei>(),
     ]
 }
 

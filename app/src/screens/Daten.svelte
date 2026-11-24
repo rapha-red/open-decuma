@@ -7,7 +7,7 @@
   // Daten: the export of the Mandant at any time, then deleting the Mandant or the Account.
   import { command, datei, type Warnung } from '../lib/api'
   import { speichern } from '../lib/liste'
-  import { app, laden, abgemeldet } from '../lib/app.svelte'
+  import { app, laden, abgemeldet, inhaber } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { heute, type MandantInfo } from '../lib/mandant'
   import { go } from '../lib/router.svelte'
@@ -80,11 +80,13 @@
     {/if}
     <Refusal {error} />
   </section>
+  {#if inhaber()}
   <section class="danger" aria-labelledby="loeschen-h">
     <h3 id="loeschen-h">{t('daten.loeschen.titel')}</h3>
     <p><button type="button" class="btn" onclick={() => (mandantFrage = true)}>{t('daten.mandant.aktion')}</button></p>
     <p><button type="button" class="btn" onclick={() => (accountFrage = true)}>{t('daten.account.aktion')}</button></p>
   </section>
+  {/if}
 </Sheet>
 
 <Confirm bind:open={mandantFrage} title={t('daten.mandant.frage', { name: info.anzeigename })} action={t('daten.mandant.aktion')} passwort onconfirm={mandantLoeschen}>

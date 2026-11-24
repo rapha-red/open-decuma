@@ -23,11 +23,15 @@
   const s = $derived(seg())
   const ich = (z: Z) => z.email.trim().toLowerCase() === app.account?.email.trim().toLowerCase()
   /** The Inhaber's row and a member's own row stay with the Inhaber. */
-  const darf = (z: Z) => z.art === 'teammitglied' && z.zustand === 'erteilt' && !ich(z)
+  const person_ = (z: Z) => z.art === 'teammitglied' || z.art === 'berater'
+  const darf = (z: Z) => person_(z) && z.zustand === 'erteilt' && !ich(z)
+  const BERUFE = ['steuerberater', 'wirtschaftspruefer', 'rechtsanwalt', 'buchhalter'] as const
+  const artText = (z: Z) =>
+    t(`team.art.${z.art}` as Key) + (z.art === 'einladung' && z.beruf ? ` · ${t('team.art.berater')}` : '') + (z.beruf ? `, ${t(`beruf.${z.beruf}` as Key)}` : '')
 
   const cols: Col<Z>[] = [
     { key: 'name', label: t('team.person'), sort: true, value: (z) => z.name || z.email },
-    { key: 'art', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: (z) => t(`team.art.${z.art}` as Key) },
+    { key: 'art', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
     { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.art === 'einladung' ? t(z.zustand === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.zustand === 'widerrufen' ? t('team.widerrufen') : z.rechte_text) },
     { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.art === 'einladung' ? t('team.bis', { datum: datum(z.laeuft_ab_am) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
   ]
@@ -88,6 +92,8 @@
   // Zugriff erteilen
   const start = (): Required<R> => ({ verwalten: true, freigabe: false, lohn: false })
   let email = $state('')
+  let art = $state<'teammitglied' | 'berater'>('teammitglied')
+  let beruf = $state<(typeof BERUFE)[number]>('steuerberater')
   let neuR = $state(start())
   let fehler = $state<unknown>(null)
   let busy = $state(false)
@@ -95,6 +101,7 @@
   $effect(() => {
     if (s[2] !== 'neu') {
       email = ''
+      art = 'teammitglied'
       neuR = start()
       fehler = null
       erteilt = null
@@ -105,7 +112,8 @@
     busy = true
     fehler = null
     try {
-      const r = await command('zugriff.einladen', { email: email.trim(), rechte: neuR })
+      const berater = art === 'berater'
+      const r = await command('zugriff.einladen', { email: email.trim(), rechte: { ...neuR, freigabe: !berater && neuR.freigabe }, art, beruf: berater ? beruf : undefined })
       neu()
       if (r.per_mail) {
         toast(t('team.gesendet', { wer: email.trim() }))
@@ -194,7 +202,7 @@
 {/if}
 <Table label={t('konto.tab.team')} columns={cols} liste="team.liste" {reload}>
   {#snippet cell(z, c)}
-    {#if c.key === 'name' && z.art === 'teammitglied'}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}{' '}<span class="quiet small">{z.email}</span>{/if}
+    {#if c.key === 'name' && person_(z)}<a href={`${basis}/${z.id}`}>{z.name || z.email}</a>{#if z.name}{' '}<span class="quiet small">{z.email}</span>{/if}
     {:else if c.key === 'name'}{z.name || z.email}{#if z.name && z.art !== 'einladung'}{' '}<span class="quiet small">{z.email}</span>{/if}
     {:else}{c.value(z)}{/if}
   {/snippet}
@@ -228,8 +236,20 @@
     {:else}
       <form id="team-neu" onsubmit={einladen}>
         <div class="field"><label for="t-email">{t('feld.email')}</label><input id="t-email" type="email" bind:value={email} required autocomplete="off" /></div>
+        <fieldset class="field">
+          <legend>{t('team.wer')}</legend>
+          {#each ['teammitglied', 'berater'] as const as k (k)}
+            <label class="check"><input type="radio" name="art" value={k} bind:group={art} /> <span use:tip={t(`team.art.${k}.tip`)}>{t(`team.art.${k}`)}</span></label>
+          {/each}
+        </fieldset>
+        {#if art === 'berater'}
+          <div class="field"><label for="t-beruf"><span use:tip={t('team.beruf.tip')}>{t('team.beruf')}</span> <span class="quiet small">· {t('beruf.selbst')}</span></label>
+            <select id="t-beruf" bind:value={beruf}>{#each BERUFE as b (b)}<option value={b}>{t(`beruf.${b}`)}</option>{/each}</select>
+          </div>
+        {/if}
         <h3>{t('team.rechte')}</h3>
-        <Rechte bind:rechte={neuR} freigabeFest={!inhaber()} />
+        <Rechte bind:rechte={neuR} freigabeFest={!inhaber()} berater={art === 'berater'} />
+        {#if art === 'berater'}<p class="note">{t('team.berater.verantwortung')}</p>{/if}
         <p class="quiet">{t('team.neu.zeile')}</p>
         <Refusal error={fehler} />
       </form>
@@ -257,11 +277,12 @@
     {/snippet}
   </Sheet>
 {:else if s[2]}
-  <Sheet title={person?.name || person?.email || t('konto.tab.team')} sub={person ? t('team.art.teammitglied') : undefined} close={basis} {trail}>
+  <Sheet title={person?.name || person?.email || t('konto.tab.team')} sub={person ? t(`team.art.${person.art}`) : undefined} close={basis} {trail}>
     <Refusal error={detailFehler} />
     {#if person}
       <dl class="kv">
         <div><dt>{t('feld.email')}</dt><dd>{person.email}</dd></div>
+        {#if person.beruf}<div><dt><span use:tip={t('team.beruf.tip')}>{t('team.beruf')}</span></dt><dd>{t(`beruf.${person.beruf}`)} · {t('beruf.selbst')}</dd></div>{/if}
         <div><dt>{t('team.aktiv')}</dt><dd>{person.zuletzt_aktiv ? datum(person.zuletzt_aktiv, true) : t('team.nie')}</dd></div>
         <div><dt>{t('team.seit')}</dt><dd>{datum(person.erteilt_am)}</dd></div>
       </dl>
@@ -273,7 +294,7 @@
       {:else if person.nur_lesen}
         <p>{t('team.ist_nur_lesen')} <button type="button" class="link-btn" onclick={() => detailNurLesen(false)}>{t('team.rechte_geben')}</button></p>
       {:else}
-        {#key person.rechte}<Rechte rechte={{ verwalten: !!person.rechte.verwalten, freigabe: !!person.rechte.freigabe, lohn: !!person.rechte.lohn }} freigabeFest={!inhaber()} onchange={setzen} />{/key}
+        {#key person.rechte}<Rechte rechte={{ verwalten: !!person.rechte.verwalten, freigabe: !!person.rechte.freigabe, lohn: !!person.rechte.lohn }} freigabeFest={!inhaber()} berater={person.art === 'berater'} onchange={setzen} />{/key}
         <p class="quiet">{t('team.sofort')}</p>
       {/if}
       <Warnungen {warnungen} />
