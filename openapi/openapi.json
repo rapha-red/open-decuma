@@ -113,6 +113,35 @@
         ],
         "type": "object"
       },
+      "Abgerechnet": {
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "buchungen": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ergebnis": {
+            "$ref": "#/components/schemas/Monat"
+          },
+          "lohnlauf_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lohnlauf_id",
+          "beleg_id",
+          "buchungen",
+          "ergebnis"
+        ],
+        "type": "object"
+      },
       "Abgleich": {
         "properties": {
           "bankkonto": {
@@ -200,6 +229,144 @@
           "endpoint",
           "p256dh",
           "auth"
+        ],
+        "type": "object"
+      },
+      "AbrechnenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lohnzahlung": {
+            "description": "The day of the Lohnzahlung, inside the month it settles; never assumed.",
+            "format": "date",
+            "type": "string"
+          },
+          "monat": {
+            "description": "YYYY-MM",
+            "type": "string"
+          }
+        },
+        "required": [
+          "monat",
+          "lohnzahlung"
+        ],
+        "type": "object"
+      },
+      "Abrechnung": {
+        "properties": {
+          "arbeitgeberanteil": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "arbeitnehmeranteil": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "beitraege": {
+            "$ref": "#/components/schemas/Beitraege"
+          },
+          "bemessungsgrundlage_kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "gesamtkosten": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konfession": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Konfession"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lohnsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "nettolohn": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pap": {
+            "$ref": "#/components/schemas/Ausgabe"
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "umlagen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "nr",
+          "brutto",
+          "lohnsteuer",
+          "solidaritaetszuschlag",
+          "kirchensteuer",
+          "bemessungsgrundlage_kirchensteuer",
+          "pap",
+          "beitraege",
+          "arbeitnehmeranteil",
+          "arbeitgeberanteil",
+          "umlagen",
+          "nettolohn",
+          "gesamtkosten"
         ],
         "type": "object"
       },
@@ -684,6 +851,36 @@
         ],
         "type": "object"
       },
+      "Anmeldung": {
+        "properties": {
+          "frist": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "journal_stimmt": {
+            "description": "Gesamtbetrag against what the run posted to the liability Konto of the Lohnsteuer.",
+            "type": "boolean"
+          },
+          "kennzahlen": {
+            "items": {
+              "$ref": "#/components/schemas/Kennzahl"
+            },
+            "type": "array"
+          },
+          "monat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "monat",
+          "kennzahlen",
+          "journal_stimmt"
+        ],
+        "type": "object"
+      },
       "Antwort": {
         "enum": [
           "beleg_folgt",
@@ -710,14 +907,89 @@
         ],
         "type": "object"
       },
+      "ArbeitnehmerAenderung": {
+        "additionalProperties": false,
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Stand"
+          }
+        },
+        "required": [
+          "arbeitnehmer_id",
+          "gueltig_ab",
+          "stand"
+        ],
+        "type": "object"
+      },
+      "ArbeitnehmerId": {
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "personalnummer": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arbeitnehmer_id",
+          "personalnummer"
+        ],
+        "type": "object"
+      },
+      "ArbeitnehmerNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Stand"
+          }
+        },
+        "required": [
+          "name",
+          "gueltig_ab",
+          "stand"
+        ],
+        "type": "object"
+      },
       "Art": {
+        "enum": [
+          "angestellte",
+          "geschaeftsfuehrer"
+        ],
+        "type": "string"
+      },
+      "Art2": {
         "enum": [
           "forderung",
           "verbindlichkeit"
         ],
         "type": "string"
       },
-      "Art2": {
+      "Art3": {
         "enum": [
           "kontierungsregel",
           "automatisierung",
@@ -725,16 +997,130 @@
         ],
         "type": "string"
       },
-      "Art3": {
-        "enum": [
-          "kontenrahmen",
-          "steuerschluessel",
-          "kategorie",
-          "formulardefinition",
-          "frist",
-          "grenze"
+      "Art4": {
+        "oneOf": [
+          {
+            "enum": [
+              "kontenrahmen",
+              "steuerschluessel",
+              "kategorie",
+              "formulardefinition",
+              "frist",
+              "grenze"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "lohn",
+            "description": "Year values, open points and parameters of payroll (Lohn 1, ADR 0040).",
+            "type": "string"
+          }
+        ]
+      },
+      "Ausgabe": {
+        "description": "The outputs of PAP section 3.2 (cent), plus the intermediate values a person needs to follow\nthe result.",
+        "properties": {
+          "BK": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "BKS": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "JBMG": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "LSTJAHR": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "LSTLZZ": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "SOLZLZZ": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "SOLZS": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "STS": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "VSP": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ZRE4J": {
+            "description": "Rechenweg (euro): Jahresarbeitslohn, Vorsorgepauschale, zu versteuernder Jahresbetrag,\nJahreslohnsteuer, Bemessungsgrundlage mit Freibeträgen für Kinder.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ZTABFB": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ZVE": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "LSTLZZ",
+          "SOLZLZZ",
+          "BK",
+          "STS",
+          "SOLZS",
+          "BKS",
+          "ZRE4J",
+          "VSP",
+          "ZTABFB",
+          "ZVE",
+          "LSTJAHR",
+          "JBMG"
         ],
-        "type": "string"
+        "type": "object"
       },
       "Bankkonten": {
         "properties": {
@@ -1129,6 +1515,34 @@
         },
         "required": [
           "sitzung_id"
+        ],
+        "type": "object"
+      },
+      "Beitraege": {
+        "properties": {
+          "beitragsgruppe": {
+            "type": "string"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile"
+            },
+            "type": "array"
+          },
+          "zuschuss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Zuschuss"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "zeilen",
+          "beitragsgruppe"
         ],
         "type": "object"
       },
@@ -1628,6 +2042,99 @@
           "text",
           "erstellt_am",
           "gelesen"
+        ],
+        "type": "object"
+      },
+      "BerechnenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "arbeitslohn": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "geburtsdatum": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "land": {
+            "default": null,
+            "description": "Land of the Betriebsstätte (two letters) for the Kirchensteuer rate.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lohnsteuer": {
+            "$ref": "#/components/schemas/Merkmale"
+          },
+          "monat": {
+            "description": "The month of the Lohnzahlungszeitraum (YYYY-MM): it chooses the Programmablaufplan.",
+            "type": "string"
+          },
+          "sv": {
+            "$ref": "#/components/schemas/Merkmale2"
+          }
+        },
+        "required": [
+          "monat",
+          "arbeitslohn",
+          "lohnsteuer",
+          "sv"
+        ],
+        "type": "object"
+      },
+      "Berechnet": {
+        "properties": {
+          "bemessungsgrundlage_kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "eingaben": {
+            "$ref": "#/components/schemas/Eingabe",
+            "description": "Eingaben und Rechenweg: the PAP inputs (cent) and its intermediate values (euro)."
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "lohnsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "rechenweg": {
+            "$ref": "#/components/schemas/Ausgabe"
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "lohnsteuer",
+          "solidaritaetszuschlag",
+          "bemessungsgrundlage_kirchensteuer",
+          "eingaben",
+          "rechenweg"
         ],
         "type": "object"
       },
@@ -2445,6 +2952,254 @@
         ],
         "type": "object"
       },
+      "Eingabe": {
+        "additionalProperties": false,
+        "description": "The input parameters of PAP section 3.1 (amounts in cent).",
+        "properties": {
+          "AJAHR": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "ALTER1": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "ALV": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "JFREIB": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "JHINZU": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "JRE4": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "JRE4ENT": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "JVBEZ": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "KRV": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "KVZ": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "LZZ": {
+            "default": 1,
+            "format": "int32",
+            "type": "integer"
+          },
+          "LZZFREIB": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "LZZHINZU": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "MBV": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "PKPV": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "PKPVAGZ": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "PKV": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "PVA": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "PVS": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "PVZ": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "R": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "RE4": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "SONSTB": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "SONSTENT": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "STERBE": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "STKL": {
+            "default": 1,
+            "format": "int32",
+            "type": "integer"
+          },
+          "VBEZ": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "VBEZM": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "VBEZS": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "VBS": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "VJAHR": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "ZKF": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ZMVB": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "af": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "f": {
+            "default": "1",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EingabeblattAusgabe": {
         "properties": {
           "berichtigte_anmeldung": {
@@ -2778,6 +3533,24 @@
         ],
         "type": "object"
       },
+      "Einstellungen2": {
+        "additionalProperties": false,
+        "properties": {
+          "land": {
+            "description": "Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen.",
+            "type": "string"
+          },
+          "u1_pflichtig": {
+            "description": "The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "land",
+          "u1_pflichtig"
+        ],
+        "type": "object"
+      },
       "EinstellungenAusgabe": {
         "properties": {
           "besteuerungsart": {
@@ -2838,6 +3611,31 @@
           "organkreis",
           "sondervorauszahlungen",
           "unter_altem_wert"
+        ],
+        "type": "object"
+      },
+      "EinstellungenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "einstellungen": {
+            "$ref": "#/components/schemas/Einstellungen2"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gueltig_ab",
+          "einstellungen"
         ],
         "type": "object"
       },
@@ -4109,6 +4907,21 @@
         ],
         "type": "object"
       },
+      "Funktion": {
+        "description": "The account of a Buchungssatz by its function, as the kb names it; the Konto comes from the\nKategorie of the Kontenrahmen (`regelwerk/lohn-konten-*.toml`).",
+        "enum": [
+          "gehaelter",
+          "geschaeftsfuehrergehalt",
+          "gesetzliche_soziale_aufwendungen",
+          "verbindlichkeiten_lohnsteuer",
+          "verbindlichkeiten_soziale_sicherheit",
+          "verbindlichkeiten_lohn_gehalt",
+          "loehne_geringfuegig",
+          "pauschsteuer_geringfuegig",
+          "bank"
+        ],
+        "type": "string"
+      },
       "Gebucht": {
         "properties": {
           "buchung_id": {
@@ -4353,7 +5166,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art3"
+            "$ref": "#/components/schemas/Art4"
           },
           "datum": {
             "format": "date",
@@ -4378,7 +5191,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art3"
+            "$ref": "#/components/schemas/Art4"
           },
           "geladen_am": {
             "format": "date-time",
@@ -4956,6 +5769,49 @@
         ],
         "type": "object"
       },
+      "Kennzahl": {
+        "properties": {
+          "abrechnungen": {
+            "description": "The Abrechnungen behind it: Personalnummer and amount.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "kz": {
+            "type": "string"
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "kz",
+          "wert",
+          "abrechnungen"
+        ],
+        "type": "object"
+      },
       "Kennzahlwert": {
         "properties": {
           "art": {
@@ -5208,6 +6064,14 @@
         "enum": [
           "utf-8",
           "iso-8859-1"
+        ],
+        "type": "string"
+      },
+      "Konfession": {
+        "description": "The two denominations whose Kennzahlen the Lohnsteuer-Anmeldung has in every Land.",
+        "enum": [
+          "ev",
+          "rk"
         ],
         "type": "string"
       },
@@ -5464,6 +6328,128 @@
         ],
         "type": "object"
       },
+      "Korrigiert3": {
+        "properties": {
+          "lohnlauf_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "storno": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lohnlauf_id",
+          "storno"
+        ],
+        "type": "object"
+      },
+      "KrankenkasseId": {
+        "properties": {
+          "krankenkasse_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "krankenkasse_id"
+        ],
+        "type": "object"
+      },
+      "KrankenkasseNeu": {
+        "additionalProperties": false,
+        "properties": {
+          "betriebsnummer": {
+            "description": "Its number as Einzugsstelle.",
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "krankenkasse_id": {
+            "default": null,
+            "description": "An existing Krankenkasse gets a new state from `gueltig_ab`.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "sitz_land": {
+            "description": "Land of the seat of its Hauptverwaltung (two letters): it decides the Bankarbeitstage.",
+            "type": "string"
+          },
+          "umlagesatz_u1": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "umlagesatz_u2": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zusatzbeitragssatz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "gueltig_ab",
+          "name",
+          "betriebsnummer",
+          "sitz_land",
+          "zusatzbeitragssatz",
+          "umlagesatz_u1",
+          "umlagesatz_u2"
+        ],
+        "type": "object"
+      },
+      "Krankenversicherung": {
+        "oneOf": [
+          {
+            "enum": [
+              "privat"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "pflicht",
+            "description": "Gesetzlich pflichtversichert.",
+            "type": "string"
+          },
+          {
+            "const": "freiwillig_firmenzahler",
+            "description": "Freiwillig gesetzlich, the employer pays the whole contribution.",
+            "type": "string"
+          },
+          {
+            "const": "freiwillig_selbstzahler",
+            "description": "Freiwillig gesetzlich, the person pays and gets the Zuschuss.",
+            "type": "string"
+          },
+          {
+            "const": "keine",
+            "description": "No contributions at all (e.g. a Geschäftsführer without SV duty).",
+            "type": "string"
+          }
+        ]
+      },
       "Lage": {
         "enum": [
           "offen",
@@ -5493,6 +6479,46 @@
           "TH"
         ],
         "type": "string"
+      },
+      "Lauf": {
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "buchungen": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ergebnis": true,
+          "ersetzt": {
+            "type": "boolean"
+          },
+          "lohnlauf_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lohnzahlung": {
+            "format": "date",
+            "type": "string"
+          },
+          "monat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lohnlauf_id",
+          "monat",
+          "lohnzahlung",
+          "ersetzt",
+          "beleg_id",
+          "buchungen",
+          "ergebnis"
+        ],
+        "type": "object"
       },
       "Leer": {
         "additionalProperties": false,
@@ -6769,6 +7795,241 @@
         ],
         "type": "object"
       },
+      "Merkmale": {
+        "additionalProperties": false,
+        "description": "Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG).",
+        "properties": {
+          "andere_konfession": {
+            "default": false,
+            "description": "Another denomination than the two offered (refused).",
+            "type": "boolean"
+          },
+          "faktor": {
+            "default": null,
+            "description": "Faktor with three decimals (Steuerklasse IV only).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "freibetrag_monat": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hinzurechnungsbetrag_monat": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kinderfreibetraege": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konfession": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Konfession"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "None: no Kirchensteuermerkmal."
+          },
+          "private_basisbeitraege_monat": {
+            "default": "0",
+            "description": "Monthly Beiträge zur privaten Basiskranken- und Pflege-Pflichtversicherung (§ 39 Abs. 4 Nr. 4 Buchst. b EStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "steuerklasse": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "steuerklasse"
+        ],
+        "type": "object"
+      },
+      "Merkmale2": {
+        "properties": {
+          "arbeitslosenversicherung": {
+            "type": "boolean"
+          },
+          "beitrag_private_kv": {
+            "default": "0",
+            "description": "Monthly premiums of a private insurance (Zuschuss: half, at most the Höchstbetrag).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "beitrag_private_pv": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kinder_unter_25": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kinderlos_ueber_23": {
+            "default": false,
+            "type": "boolean"
+          },
+          "krankenversicherung": {
+            "$ref": "#/components/schemas/Krankenversicherung"
+          },
+          "rentenversicherung": {
+            "type": "boolean"
+          },
+          "sachsen": {
+            "default": false,
+            "description": "Beschäftigungsort in Sachsen.",
+            "type": "boolean"
+          },
+          "zusatzbeitragssatz": {
+            "default": "0",
+            "description": "Kassenindividueller Zusatzbeitragssatz in percent.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "krankenversicherung",
+          "rentenversicherung",
+          "arbeitslosenversicherung"
+        ],
+        "type": "object"
+      },
+      "Monat": {
+        "properties": {
+          "abrechnungen": {
+            "items": {
+              "$ref": "#/components/schemas/Abrechnung"
+            },
+            "type": "array"
+          },
+          "beitragsnachweise": {
+            "additionalProperties": {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "description": "Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.",
+            "type": "object"
+          },
+          "buchungen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile2"
+            },
+            "type": "array"
+          },
+          "lohnsteuer_anmeldung": {
+            "description": "Lohnsteuer-Anmeldung: Kennzahl and value.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "ueber_versicherungspflichtgrenze": {
+            "description": "Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while\ngesetzlich pflichtversichert (warning; the status is not changed).",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "abrechnungen",
+          "beitragsnachweise",
+          "lohnsteuer_anmeldung",
+          "buchungen",
+          "ueber_versicherungspflichtgrenze"
+        ],
+        "type": "object"
+      },
+      "MonatPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monat": {
+            "description": "YYYY-MM",
+            "type": "string"
+          }
+        },
+        "required": [
+          "monat"
+        ],
+        "type": "object"
+      },
       "Neu": {
         "properties": {
           "id": {
@@ -6873,7 +8134,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art"
+            "$ref": "#/components/schemas/Art2"
           },
           "beleg_ids": {
             "items": {
@@ -7015,6 +8276,17 @@
         "type": "object"
       },
       "Ok_": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "Ok_2": {
         "properties": {
           "ok": {
             "type": "boolean"
@@ -7628,7 +8900,7 @@
             "type": "boolean"
           },
           "art": {
-            "$ref": "#/components/schemas/Art2"
+            "$ref": "#/components/schemas/Art3"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -7695,7 +8967,7 @@
             "$ref": "#/components/schemas/Aktion"
           },
           "art": {
-            "$ref": "#/components/schemas/Art2"
+            "$ref": "#/components/schemas/Art3"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -8365,6 +9637,86 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Stand": {
+        "additionalProperties": false,
+        "description": "The state of an Arbeitnehmer from a day: Beschäftigung, Lohnsteuerabzugsmerkmale, Sozialversicherung.",
+        "properties": {
+          "arbeitslohn": {
+            "description": "Fixed monthly Arbeitsentgelt.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "beginn": {
+            "format": "date",
+            "type": "string"
+          },
+          "elstam_abgerufen_am": {
+            "description": "The day the Merkmale were read in the official portal.",
+            "format": "date",
+            "type": "string"
+          },
+          "ende": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geburtsdatum": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "krankenkasse_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lohnsteuer": {
+            "$ref": "#/components/schemas/Merkmale"
+          },
+          "status_herkunft": {
+            "default": null,
+            "description": "For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sv": {
+            "$ref": "#/components/schemas/Merkmale2"
+          },
+          "wohnsitz_land": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "art",
+          "beginn",
+          "arbeitslohn",
+          "lohnsteuer",
+          "elstam_abgerufen_am",
+          "sv"
+        ],
         "type": "object"
       },
       "Steuerschluessel": {
@@ -9452,7 +10804,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art3"
+            "$ref": "#/components/schemas/Art4"
           },
           "geladen_am": {
             "format": "date-time",
@@ -9493,7 +10845,7 @@
           "art": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Art3"
+                "$ref": "#/components/schemas/Art4"
               },
               {
                 "type": "null"
@@ -9783,6 +11135,57 @@
           "command",
           "payload",
           "begruendung"
+        ],
+        "type": "object"
+      },
+      "VorschauAusgabe": {
+        "properties": {
+          "ergebnis": {
+            "$ref": "#/components/schemas/Monat"
+          },
+          "konten": {
+            "description": "Konto per Funktion as the run would post.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/components/schemas/Funktion"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "monat": {
+            "type": "string"
+          },
+          "personen": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "monat",
+          "personen",
+          "ergebnis",
+          "konten"
         ],
         "type": "object"
       },
@@ -10175,6 +11578,87 @@
           "buchung_id",
           "nummer",
           "posten"
+        ],
+        "type": "object"
+      },
+      "Zeile": {
+        "properties": {
+          "arbeitgeber": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "arbeitnehmer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bemessungsgrundlage": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "gekappt": {
+            "type": "boolean"
+          },
+          "satz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zweig": {
+            "$ref": "#/components/schemas/Zweig"
+          }
+        },
+        "required": [
+          "zweig",
+          "satz",
+          "bemessungsgrundlage",
+          "gekappt",
+          "arbeitnehmer",
+          "arbeitgeber"
+        ],
+        "type": "object"
+      },
+      "Zeile2": {
+        "description": "One line of a Buchungssatz: Soll or Haben of one Funktion.",
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "funktion": {
+            "$ref": "#/components/schemas/Funktion"
+          },
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "soll": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nr",
+          "soll",
+          "funktion",
+          "betrag",
+          "text"
         ],
         "type": "object"
       },
@@ -10859,6 +12343,62 @@
         ],
         "type": "object"
       },
+      "Zuschuss": {
+        "properties": {
+          "gesamt": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hoechst_kv": {
+            "description": "The Höchstbeträge for a privately insured person.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hoechst_pv": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "krankenversicherung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "pflegeversicherung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zusatzbeitrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "krankenversicherung",
+          "zusatzbeitrag",
+          "pflegeversicherung",
+          "gesamt",
+          "hoechst_kv",
+          "hoechst_pv"
+        ],
+        "type": "object"
+      },
       "Zustand": {
         "enum": [
           "gelesen",
@@ -10933,6 +12473,20 @@
           "versuche"
         ],
         "type": "object"
+      },
+      "Zweig": {
+        "enum": [
+          "Krankenversicherung",
+          "Zusatzbeitrag",
+          "Rentenversicherung",
+          "Arbeitslosenversicherung",
+          "Pflegeversicherung",
+          "ZuschlagKinderlose",
+          "UmlageU1",
+          "UmlageU2",
+          "Insolvenzgeldumlage"
+        ],
+        "type": "string"
       },
       "ZweiterFaktor": {
         "properties": {
@@ -12012,6 +13566,164 @@
         "summary": "Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).",
         "tags": [
           "api_schluessel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/arbeitnehmer.aendern": {
+      "post": {
+        "operationId": "arbeitnehmer.aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ArbeitnehmerAenderung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArbeitnehmerId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.",
+        "tags": [
+          "arbeitnehmer"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/arbeitnehmer.anlegen": {
+      "post": {
+        "operationId": "arbeitnehmer.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ArbeitnehmerNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArbeitnehmerId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.",
+        "tags": [
+          "arbeitnehmer"
         ],
         "x-decuma": {
           "flag": null,
@@ -15494,6 +17206,322 @@
         "summary": "Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.",
         "tags": [
           "konto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/krankenkasse.anlegen": {
+      "post": {
+        "operationId": "krankenkasse.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KrankenkasseNeu"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KrankenkasseId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.",
+        "tags": [
+          "krankenkasse"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/lohn.einstellungen_setzen": {
+      "post": {
+        "operationId": "lohn.einstellungen_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EinstellungenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.",
+        "tags": [
+          "lohn"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/lohnlauf.abrechnen": {
+      "post": {
+        "operationId": "lohnlauf.abrechnen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AbrechnenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Abgerechnet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren.",
+        "tags": [
+          "lohnlauf"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/commands/lohnlauf.korrigieren": {
+      "post": {
+        "operationId": "lohnlauf.korrigieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MonatPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Korrigiert3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one.",
+        "tags": [
+          "lohnlauf"
         ],
         "x-decuma": {
           "flag": null,
@@ -21193,6 +23221,325 @@
         "summary": "The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.",
         "tags": [
           "konto"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/lohnlauf.lesen": {
+      "post": {
+        "operationId": "lohnlauf.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MonatPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Lauf"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The runs of a month as stored, the replaced ones included.",
+        "tags": [
+          "lohnlauf"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/lohnlauf.vorschau": {
+      "post": {
+        "operationId": "lohnlauf.vorschau",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MonatPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorschauAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way.",
+        "tags": [
+          "lohnlauf"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/lohnsteuer.berechnen": {
+      "post": {
+        "operationId": "lohnsteuer.berechnen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BerechnenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Berechnet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values.",
+        "tags": [
+          "lohnsteuer"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant"
+        }
+      }
+    },
+    "/v1/queries/lohnsteuer_anmeldung.lesen": {
+      "post": {
+        "operationId": "lohnsteuer_anmeldung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MonatPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal.",
+        "tags": [
+          "lohnsteuer_anmeldung"
         ],
         "x-decuma": {
           "flag": null,

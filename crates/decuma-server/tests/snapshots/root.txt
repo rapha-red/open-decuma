@@ -53,6 +53,10 @@ Commands:
           List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
   api_schluessel.widerrufen
           Revoke an API-Schlüssel; it is refused from now on (a team member: only their own).
+  arbeitnehmer.aendern
+          A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
+  arbeitnehmer.anlegen
+          Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankkonto.aendern
@@ -211,6 +215,22 @@ Commands:
           Add an own Konto to the Kontenplan of a Betrieb: four digits inside the Kontenklasse of its kind; it cannot shadow a Konto of the Kontenrahmen.
   konto.blatt
           The account sheet of a Konto: opening balance, every Buchungszeile with the running balance, closing balance.
+  krankenkasse.anlegen
+          Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.
+  lohn.einstellungen_setzen
+          Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+  lohnlauf.abrechnen
+          Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren.
+  lohnlauf.korrigieren
+          Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one.
+  lohnlauf.lesen
+          The runs of a month as stored, the replaced ones included.
+  lohnlauf.vorschau
+          The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way.
+  lohnsteuer.berechnen
+          Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values.
+  lohnsteuer_anmeldung.lesen
+          The Kennzahlen of the Lohnsteuer-Anmeldung of a month from its settled Abrechnungen, each with the Abrechnungen behind it, the Frist, and the check of the Gesamtbetrag against the Journal.
   mandant.anlegen
           Create a Mandant of one Mandantenart; you become its Inhaber.
   mandant.bereitschaft

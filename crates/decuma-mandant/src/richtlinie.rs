@@ -79,10 +79,20 @@ impl Rechte {
     }
 }
 
+/// Whether a Command or query belongs to payroll (crate decuma-lohn names them this way; its test
+/// `befehle::tests` checks the registry against this rule).
+pub fn ist_lohn(name: &str) -> bool {
+    name.starts_with("lohn") || name.starts_with("krankenkasse.") || name.starts_with("arbeitnehmer.")
+}
+
 /// The capability an entry needs from a team member (none for a query): `freigabe` for the
 /// class filing, `verwalten` for administration, `bearbeiten` (the books) for everything else.
 /// What stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
 pub fn recht_fuer(entry: &Entry) -> Option<&'static str> {
+    // Payroll, Commands and queries alike, needs "Sieht Lohn" (D-267; Lohn 1, ADR 0040).
+    if ist_lohn(entry.name) {
+        return Some("lohn");
+    }
     if entry.kind == Kind::Query {
         return None;
     }

@@ -1031,3 +1031,22 @@ impl Command for AnmeldungLesen {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Every payroll entry needs the right "Sieht Lohn", and no other entry is taken for payroll.
+    #[test]
+    fn recht_lohn() {
+        let namen: Vec<&str> = super::commands().iter().map(|e| e.name).collect();
+        assert_eq!(namen, super::NAMEN);
+        for e in super::commands() {
+            assert_eq!(decuma_mandant::richtlinie::recht_fuer(&e), Some("lohn"), "{}", e.name);
+        }
+        for e in decuma_mandant::commands()
+            .iter()
+            .chain(decuma_buchhaltung::commands().iter())
+        {
+            assert!(!decuma_mandant::richtlinie::ist_lohn(e.name), "{}", e.name);
+        }
+    }
+}
