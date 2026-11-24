@@ -137,7 +137,7 @@ impl Profil {
 
 // ---------- detection ----------
 
-fn ohne_bom(b: &[u8]) -> &[u8] {
+pub(crate) fn ohne_bom(b: &[u8]) -> &[u8] {
     b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b)
 }
 
@@ -171,7 +171,7 @@ pub fn lesen(bytes: &[u8], profil: Option<&Profil>) -> Result<Auszug, Error> {
     }
 }
 
-fn latin1_oder_utf8(b: &[u8]) -> String {
+pub(crate) fn latin1_oder_utf8(b: &[u8]) -> String {
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
         Err(_) => b.iter().map(|&c| c as char).collect(),
@@ -784,7 +784,7 @@ fn mt940(zeilen: &[&str]) -> Result<Auszug, Error> {
 // ---------- CSV ----------
 
 /// Records of a delimited text (RFC 4180 quoting: `"` around a field, `""` inside one).
-fn datensaetze(text: &str, trenn: char) -> Vec<Vec<String>> {
+pub(crate) fn datensaetze(text: &str, trenn: char) -> Vec<Vec<String>> {
     let (mut saetze, mut satz, mut feld) = (vec![], vec![], String::new());
     let (mut zitat, mut chars) = (false, text.chars().peekable());
     while let Some(c) = chars.next() {

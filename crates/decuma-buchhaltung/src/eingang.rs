@@ -722,6 +722,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             erstattung: false,
             bezahlt: None,
             text: None,
+            geschaeftspartner_id: None,
         },
     })
 }

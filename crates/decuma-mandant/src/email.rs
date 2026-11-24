@@ -149,6 +149,7 @@ fn nachricht(art: Art, sprache: Sprache, an: &str, link: &str, bis: DateTime<Utc
         betreff,
         text,
         link: Some(link.to_string()),
+        ..Default::default()
     }
 }
 

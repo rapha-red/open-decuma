@@ -26,6 +26,8 @@ pub enum Art {
     Formulardefinition,
     Frist,
     Grenze,
+    /// Interest rates with their valid-from days (Basiszinssatz, Books 3).
+    Zins,
 }
 
 impl Art {
@@ -37,6 +39,7 @@ impl Art {
             Art::Formulardefinition => "formulardefinition",
             Art::Frist => "frist",
             Art::Grenze => "grenze",
+            Art::Zins => "zins",
         }
     }
 }

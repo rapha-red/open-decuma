@@ -1,0 +1,59 @@
+# The Basiszinssatz of § 247 BGB as the Deutsche Bundesbank publishes it, read by the interest of a
+# Mahnung (Books 3, crate decuma-buchhaltung, ADR 0029). kb buchfuehrung/mahnung-und-verzug.md.
+# One entry per change: schluessel is the valid-from day, satz the rate in percent. The rate
+# changes on 1 January and 1 July (§ 247 Abs. 1 BGB); each entry holds for six months, and a
+# half-year without an entry here is not computed (the Mahnung asks for the update). The value
+# from 1 January 2027 was not known on 23 November 2026. The surcharges (5 or 9 points, § 288
+# Abs. 1 and 2 BGB) are the entries `aufschlag_*`.
+art = "zins"
+kennung = "basiszins"
+gueltig_ab = 2024-01-01
+
+[quelle]
+url = "https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # read from the kb table of the Bundesbank page
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "2024-01-01"
+satz = "3.62"
+
+[[eintrag]]
+schluessel = "2024-07-01"
+satz = "3.37"
+
+[[eintrag]]
+schluessel = "2025-01-01"
+satz = "2.27"
+
+[[eintrag]]
+schluessel = "2025-07-01"
+satz = "1.27"
+
+[[eintrag]]
+schluessel = "2026-01-01"
+satz = "1.27"
+
+[[eintrag]]
+schluessel = "2026-07-01"
+satz = "1.52"
+
+[[eintrag]]
+schluessel = "aufschlag_verbraucher"
+satz = "5"
+norm = "§ 288 Abs. 1 Satz 2 BGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/bgb/__288.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "aufschlag_unternehmer"
+satz = "9"
+norm = "§ 288 Abs. 2 BGB (Entgeltforderung, kein Verbraucher beteiligt)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/bgb/__288.html"
+abgerufen_am = 2026-11-23

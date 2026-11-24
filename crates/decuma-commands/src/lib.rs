@@ -351,6 +351,9 @@ pub trait Command: Send + Sync + 'static {
     const SECRET: &'static [&'static str] = &[];
     /// Callable without credentials (registration, sign-in, the installation's flags).
     const PUBLIC: bool = false;
+    /// The screen where a person confirms when the Freigaberichtlinie asks (`needs_human`);
+    /// `{field}` is replaced by that payload field.
+    const FREIGABE_ORT: Option<&'static str> = None;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -372,6 +375,7 @@ pub struct Entry {
     pub flag: Option<&'static str>,
     pub secret: &'static [&'static str],
     pub public: bool,
+    pub freigabe_ort: Option<&'static str>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -404,6 +408,7 @@ pub fn entry<C: Command>() -> Entry {
         flag: C::FLAG,
         secret: C::SECRET,
         public: C::PUBLIC,
+        freigabe_ort: C::FREIGABE_ORT,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -866,11 +871,23 @@ impl Executor {
             return Err(e);
         }
         if self.policy.decide(&mut tx, &call.actor, call.target, entry).await? == Decision::AskHuman {
-            return Err(Error::new(
+            let mut e = Error::new(
                 Code::NeedsHuman,
                 format!("{} needs the confirmation of a human", entry.name),
             )
-            .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name)));
+            .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name));
+            if let Some(ort) = entry.freigabe_ort {
+                let mut ort = ort.to_string();
+                if let (Some(a), Some(b)) = (ort.find('{'), ort.find('}')) {
+                    let feld = ort[a + 1..b].to_string();
+                    let wert = call.payload.get(&feld).and_then(Value::as_str).unwrap_or_default().to_string();
+                    ort.replace_range(a..=b, &wert);
+                }
+                e = e
+                    .next(format!("Nothing was sent. A person confirms on the screen {ort}"))
+                    .next_de(format!("Nichts wurde gesendet. Ein Mensch bestätigt im Bildschirm {ort}"));
+            }
+            return Err(e);
         }
         let mut ctx = Ctx {
             tx,

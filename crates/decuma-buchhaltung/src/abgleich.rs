@@ -1302,6 +1302,7 @@ impl Command for Klaeren {
                     erstattung: false,
                     bezahlt: Some(Bezahlt::Bank),
                     text: None,
+                    geschaeftspartner_id: None,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

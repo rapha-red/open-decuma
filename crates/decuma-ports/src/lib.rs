@@ -5,26 +5,47 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use lettre::message::Mailbox;
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::message::header::ContentType;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// One outgoing message, plain text.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+/// One outgoing message, plain text, with optional files.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Nachricht {
     pub an: String,
     pub betreff: String,
     pub text: String,
     /// The one link the message carries, for the dev sink and the operator's log.
     pub link: Option<String>,
+    /// The display name of the sender (the address is the installation's own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub absender_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub antwort_an: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub anhaenge: Vec<Anhang>,
 }
 
-/// Sends mail.
+/// A file attached to a message; the dev sink shows name, type and size.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Anhang {
+    pub name: String,
+    pub medientyp: String,
+    pub groesse: usize,
+    #[serde(skip)]
+    pub inhalt: Vec<u8>,
+}
+
+/// Sends mail. `Err` carries the mail server's answer when it refuses the message.
 pub trait Post: Send + Sync {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>>;
+    /// False when no mail server is configured (messages are only written to the log).
+    fn konfiguriert(&self) -> bool {
+        true
+    }
 }
 
 /// The mail port of the installation, as a service of the command layer.
@@ -82,13 +103,25 @@ impl Post for Smtp {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let an: Mailbox = n.an.parse().map_err(|e| format!("recipient: {e}"))?;
-            let m = Message::builder()
-                .from(self.von.clone())
-                .to(an)
-                .subject(&n.betreff)
-                .header(ContentType::TEXT_PLAIN)
-                .body(n.text.clone())
-                .map_err(|e| e.to_string())?;
+            let von = match &n.absender_name {
+                Some(name) => Mailbox::new(Some(name.clone()), self.von.email.clone()),
+                None => self.von.clone(),
+            };
+            let mut b = Message::builder().from(von).to(an).subject(&n.betreff);
+            if let Some(r) = &n.antwort_an {
+                b = b.reply_to(r.parse().map_err(|e| format!("reply-to: {e}"))?);
+            }
+            let m = if n.anhaenge.is_empty() {
+                b.header(ContentType::TEXT_PLAIN).body(n.text.clone())
+            } else {
+                let mut teile = MultiPart::mixed().singlepart(SinglePart::plain(n.text.clone()));
+                for a in &n.anhaenge {
+                    let typ = ContentType::parse(&a.medientyp).map_err(|e| e.to_string())?;
+                    teile = teile.singlepart(Attachment::new(a.name.clone()).body(a.inhalt.clone(), typ));
+                }
+                b.multipart(teile)
+            }
+            .map_err(|e| e.to_string())?;
             self.transport.send(m).await.map(|_| ()).map_err(|e| e.to_string())
         })
     }
@@ -102,22 +135,38 @@ impl Post for Protokoll {
         tracing::warn!(an = %n.an, betreff = %n.betreff, link = n.link.as_deref().unwrap_or("-"), "no SMTP server configured; mail not sent");
         Box::pin(async { Ok(()) })
     }
+    fn konfiguriert(&self) -> bool {
+        false
+    }
 }
 
 /// The sink of `decuma dev` and the tests: keeps every message, listed by `GET /dev/post`.
+/// Addresses set with `abweisen` are refused as a mail server would (`PUT /dev/post/abweisen`).
 #[derive(Default)]
-pub struct Sammler(Mutex<Vec<Nachricht>>);
+pub struct Sammler(Mutex<Vec<Nachricht>>, Mutex<Vec<String>>);
 
 impl Sammler {
     pub fn liste(&self) -> Vec<Nachricht> {
         self.0.lock().expect("sink lock").clone()
     }
+    pub fn abweisen(&self, an: &str) {
+        self.1.lock().expect("sink lock").push(an.to_string());
+    }
 }
 
 impl Post for Sammler {
     fn senden<'a>(&'a self, n: &'a Nachricht) -> BoxFuture<'a, Result<(), String>> {
-        self.0.lock().expect("sink lock").push(n.clone());
-        Box::pin(async { Ok(()) })
+        let abgewiesen = self.1.lock().expect("sink lock").contains(&n.an);
+        if !abgewiesen {
+            self.0.lock().expect("sink lock").push(n.clone());
+        }
+        Box::pin(async move {
+            if abgewiesen {
+                Err("550 5.1.1 mailbox unavailable (dev sink)".into())
+            } else {
+                Ok(())
+            }
+        })
     }
 }
 
@@ -270,3 +319,22 @@ impl Uebermittlungsweg for VonHand {
 /// The ways of the installation, as a service of the command layer.
 #[derive(Clone)]
 pub struct Uebermittlungswege(pub Vec<Arc<dyn Uebermittlungsweg>>);
+
+/// The confirmation of a foreign USt-IdNr. by the official service (§ 18e UStG). `Ok(true)`
+/// confirmed, `Ok(false)` invalid, `Err` the check was not possible. This build ships only the
+/// fake of `decuma dev`; without a provider no check is possible (ADR 0029).
+pub trait UstId: Send + Sync {
+    fn pruefen<'a>(&'a self, ust_idnr: &'a str) -> BoxFuture<'a, Result<bool, String>>;
+}
+
+#[derive(Clone)]
+pub struct UstIdPruefung(pub Arc<dyn UstId>);
+
+/// The fake: confirms every number except one ending in `000`, which it calls invalid.
+pub struct UstIdFake;
+
+impl UstId for UstIdFake {
+    fn pruefen<'a>(&'a self, ust_idnr: &'a str) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async move { Ok(!ust_idnr.ends_with("000")) })
+    }
+}

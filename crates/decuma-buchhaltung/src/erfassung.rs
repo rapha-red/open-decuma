@@ -126,6 +126,9 @@ pub struct Erfassung {
     pub bezahlt: Option<Bezahlt>,
     #[serde(default)]
     pub text: Option<String>,
+    /// The Kunde or Lieferant of the Buchung (Books 3), optional.
+    #[serde(default)]
+    pub geschaeftspartner_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -581,6 +584,15 @@ pub(crate) async fn erfassen(
         if !ausgabe && !e.erstattung {
             crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
         }
+    }
+    if let Some(g) = e.geschaeftspartner_id {
+        crate::partner::einer(ctx, g).await?;
+        sqlx::query("insert into buchung_partner (mandant_id, buchung_id, geschaeftspartner_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(buchung_id)
+            .bind(g)
+            .execute(ctx.db())
+            .await?;
     }
     Ok(Erfasst {
         buchung_id: Some(buchung_id),
