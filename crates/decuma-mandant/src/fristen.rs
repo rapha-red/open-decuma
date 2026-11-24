@@ -245,13 +245,13 @@ pub fn berechnen(
         Some((k, l)) => {
             let land = k.eintraege.iter().find(|e| e.schluessel == land_code(l));
             let name = land.and_then(|e| e.name.clone()).unwrap_or_else(|| land_code(l));
-            let ohne = land.map(|e| e.nicht_geprueft.join("; ")).unwrap_or_default();
-            let ohne = if ohne.is_empty() { String::new() } else { format!("; {ohne}") };
+            // `nicht_geprueft` stays internal (ADR 0039): a holiday left out only makes the shown
+            // Frist earlier, the safe side.
             (
                 Feiertagspruefung::Landesfeiertage,
                 s.pick(
-                    &format!("Statewide public holidays of {name} checked. Not checked: one-off holidays by ordinance{ohne}. For the payment the place of the Finanzkasse counts; the Land of the Finanzamt is used. A holiday not checked can only make the real Frist later than shown."),
-                    &format!("Gesetzliche Feiertage in {name} geprüft. Nicht geprüft: einmalige Feiertage durch Rechtsverordnung{ohne}. Für die Zahlung zählt der Ort der Finanzkasse; gerechnet ist mit dem Land des Finanzamts. Ein nicht geprüfter Feiertag kann die tatsächliche Frist nur später machen als angezeigt."),
+                    &format!("Statewide public holidays of {name} considered, with the Land of the Finanzamt."),
+                    &format!("Gesetzliche Feiertage in {name} berücksichtigt, nach dem Land des Finanzamts."),
                 )
                 .to_string(),
             )
@@ -684,7 +684,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(f.feiertagspruefung, Feiertagspruefung::Landesfeiertage);
-        assert!(f.hinweis.contains("Fronleichnam"), "{}", f.hinweis);
+        assert!(f.hinweis.contains("Sachsen") && !f.hinweis.contains("Fronleichnam"), "{}", f.hinweis);
         // November 2027 with DFV ends in 2028, beyond the holiday data.
         let f = berechnen(
             "x",

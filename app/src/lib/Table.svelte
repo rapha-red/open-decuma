@@ -14,6 +14,8 @@
     hidden?: boolean
     /** The naming cell of the row (first line on the phone); default the first column. */
     main?: boolean
+    /** An amount: right aligned, head and cells. */
+    num?: boolean
     value: (row: T) => string
   }
   /** The one parameter schema of list queries: text, time range, categorical filters, sorting, paging. */
@@ -38,6 +40,7 @@
   import { route, setQuery } from './router.svelte'
   import { tip } from './tip'
   import Refusal from './Refusal.svelte'
+  import Icon from './Icon.svelte'
   import { liste as laden, csv as exportieren, type ListName } from './liste'
 
   let {
@@ -127,7 +130,7 @@
 {#snippet filters(prefix: string)}
   {#if dateCol}
     <label class="field inline">
-      <span>{t('tabelle.zeitraum')}</span>
+      <span class:sr={prefix === 'd'}>{t('tabelle.zeitraum')}</span>
       <select value={q.zeit ?? ''} onchange={(e) => filter({ zeit: e.currentTarget.value || undefined })}>
         <option value="">{t('tabelle.zeit.alle')}</option>
         <option value="monat">{t('tabelle.zeit.monat')}</option>
@@ -143,13 +146,13 @@
   {/if}
   {#each columns.filter((c) => c.options) as c (c.key)}
     <label class="field inline">
-      <span>{c.label}</span>
+      <span class:sr={prefix === 'd'}>{c.label}</span>
       {#if c.combo}
-        <input id={`${prefix}-f-${c.key}`} list={`${prefix}-l-${c.key}`} placeholder={t('tabelle.alle')} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value.split(' ')[0] || undefined })} />
+        <input id={`${prefix}-f-${c.key}`} list={`${prefix}-l-${c.key}`} placeholder={`${c.label}: ${t('tabelle.alle')}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value.split(' ')[0] || undefined })} />
         <datalist id={`${prefix}-l-${c.key}`}>{#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}</datalist>
       {:else}
         <select id={`${prefix}-f-${c.key}`} value={q['f.' + c.key] ?? ''} onchange={(e) => filter({ ['f.' + c.key]: e.currentTarget.value || undefined })}>
-          <option value="">{t('tabelle.alle')}</option>
+          <option value="">{c.label}: {t('tabelle.alle')}</option>
           {#each c.options! as [v, l]}<option value={v}>{l}</option>{/each}
         </select>
       {/if}
@@ -162,10 +165,8 @@
     <input class="search" type="search" aria-label={t('tabelle.suchen', { liste: label })} placeholder={t('tabelle.suchen.platzhalter')} value={q.q ?? ''} oninput={(e) => filter({ q: e.currentTarget.value || undefined })} />
     <div class="filters-inline">{@render filters('d')}</div>
     <button type="button" class="btn filter-btn" onclick={() => filterSheet.showModal()}>{t('tabelle.filter')}{active ? ` (${active})` : ''}</button>
-    {#if active && page}
-      <button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>
-      <span class="quiet count">{t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt })}</span>
-    {/if}
+    {#if active && page}<button type="button" class="link-btn" onclick={reset}>{t('tabelle.zuruecksetzen')}</button>{/if}
+    {#if page}<span class="quiet count" aria-live="polite">{active ? t('tabelle.n_von_m', { n: page.gefiltert, m: page.gesamt }) : t('tabelle.n', { n: page.gesamt })}</span>{/if}
     {#if csv}
       <div class="menu">
         <button type="button" class="btn" aria-expanded={menu} onclick={() => (menu = !menu)}>{t('tabelle.export')}</button>
@@ -186,10 +187,10 @@
       <thead>
         <tr>
           {#each shown as c (c.key)}
-            <th scope="col" aria-sort={ariaSort(c.key)}>
+            <th scope="col" class:num={c.num} aria-sort={ariaSort(c.key)}>
               {#if c.sort}
                 <button type="button" class="th-btn" onclick={() => sortBy(c.key)} use:tip={c.tip}>
-                  {c.label}<span aria-hidden="true">{ariaSort(c.key) === 'ascending' ? ' ↑' : ariaSort(c.key) === 'descending' ? ' ↓' : ''}</span>
+                  {c.label}<span class="sort" class:on={!!ariaSort(c.key)}><Icon name={ariaSort(c.key) === 'descending' ? 'down' : 'up'} size={14} /></span>
                 </button>
               {:else}<span use:tip={c.tip}>{c.label}</span>{/if}
             </th>
@@ -201,7 +202,7 @@
         {#each page.rows as row, i (i)}
           <tr>
             {#each shown as c, j (c.key)}
-              <td data-label={c.label} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
+              <td data-label={c.label} class:num={c.num} class:first={shown.some((x) => x.main) ? !!c.main : j === 0}>{#if cell}{@render cell(row, c)}{:else}{c.value(row)}{/if}</td>
             {/each}
             {#if actions}<td class="act">{@render actions(row)}</td>{/if}
           </tr>

@@ -3868,7 +3868,7 @@ export interface components {
              */
             konto_vorsteuer?: string | null;
             /**
-             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;

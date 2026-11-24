@@ -114,7 +114,7 @@ impl Fix {
             betrag: b(betrag),
             steuerschluessel: Some(key.into()),
             rolle: Some(rolle.into()),
-            meldedatum: if r.meldezeitraum == "nicht_belegt" {
+            meldedatum: if r.meldezeitraum == "offen" {
                 None
             } else {
                 Some(tag)
@@ -252,7 +252,7 @@ fn golden_per_kennzahl() {
         .collect();
     assert_eq!(
         offen,
-        [("zeitraum_nicht_belegt", "60"), ("zeitraum_nicht_belegt", "45")]
+        [("zeitraum_offen", "60"), ("zeitraum_offen", "45")]
     );
 
     // Kennzahl 10 on a Berichtigung.

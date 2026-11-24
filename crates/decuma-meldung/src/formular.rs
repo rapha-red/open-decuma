@@ -468,17 +468,17 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             .count();
         if offen > 0 {
             pruefungen.push(Pruefung {
-                code: "zeitraum_nicht_belegt".into(),
+                code: "zeitraum_offen".into(),
                 kennzahl: f.kennzahl.clone(),
                 ok: false,
                 text: {
                     let k = f.kennzahl.as_deref().unwrap_or(&f.schluessel);
                     match e.sprache {
                         Sprache::De => format!(
-                            "Kennzahl {k}: {offen} Buchungszeile(n) in diesem Zeitraum ohne maßgeblichen Tag; in welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln die Quellen nicht [nicht verifiziert]. Kläre das mit deinem Steuerberater; bis dahin ist keine Freigabe möglich."
+                            "Kennzahl {k}: {offen} Buchungszeile(n) in diesem Zeitraum, für die Decuma den Voranmeldungszeitraum nicht bestimmt; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."
                         ),
                         Sprache::En => format!(
-                            "Kennzahl {k}: {offen} Buchungszeile(n) in this period without a deciding day; in which Voranmeldungszeitraum the turnover is declared, the sources do not settle [nicht verifiziert]. Clear it with your Steuerberater; until then no Freigabe is possible."
+                            "Kennzahl {k}: {offen} Buchungszeile(n) in this period for which Decuma does not determine the Voranmeldungszeitraum, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
                         ),
                     }
                 },
@@ -778,7 +778,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let p = r.pruefungen.iter().find(|p| !p.ok).unwrap();
         assert_eq!(
             (p.code.as_str(), p.kennzahl.as_deref()),
-            ("zeitraum_nicht_belegt", Some("1"))
+            ("zeitraum_offen", Some("1"))
         );
     }
 }

@@ -6678,7 +6678,7 @@
             ]
           },
           "meldezeitraum": {
-            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
+            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
           "norm": {

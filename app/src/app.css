@@ -95,6 +95,7 @@ ul.plain li {
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color var(--t-fast) var(--ease);
 }
@@ -328,7 +329,12 @@ legend {
   background: var(--attn-soft);
 }
 .naechster p {
+  flex: 1 1 28ch;
+  min-width: 0;
   margin: 0;
+}
+.naechster .btn {
+  flex: none;
 }
 .naechster .label {
   font-size: var(--fs-xs);
@@ -749,11 +755,20 @@ dialog::backdrop {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
-  align-items: flex-end;
+  align-items: center;
   margin-bottom: var(--s3);
 }
 .toolbar .search {
-  flex: 1 1 200px;
+  flex: 0 1 220px;
+  min-width: 140px;
+}
+.toolbar .count {
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+}
+/* the export stays at the right end of the row */
+.toolbar > .menu {
+  margin-left: auto;
 }
 .filters-inline {
   display: flex;
@@ -795,12 +810,17 @@ th {
   background: var(--chrome);
   height: 36px;
   padding: 0 var(--s3);
+  border-top: var(--hairline);
+  border-bottom: var(--hairline);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
   text-align: left;
 }
 .th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   border: 0;
   background: none;
   font: inherit;
@@ -808,6 +828,17 @@ th {
   padding: 0;
   min-height: 36px;
   cursor: pointer;
+}
+.th-btn .sort {
+  display: inline-grid;
+  color: var(--dot);
+}
+.th-btn:hover .sort,
+.th-btn .sort.on {
+  color: var(--ink);
+}
+th.num .th-btn {
+  flex-direction: row;
 }
 td {
   border-bottom: var(--hairline);
@@ -817,8 +848,16 @@ td {
 td.first {
   font-weight: var(--fw-semibold);
 }
+/* the row's name is bold, not a link-looking line; the whole name still opens the row */
+td.first > a {
+  text-decoration: none;
+}
+td.first > a:hover {
+  text-decoration: underline;
+}
 td.act {
-  text-align: right;
+  text-align: left;
+  white-space: nowrap;
 }
 td.num,
 th.num {
@@ -1273,6 +1312,10 @@ fieldset.zeile {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+th.betrag,
+td.betrag {
+  display: table-cell;
+}
 .mono {
   font-family: var(--font-mono);
 }
@@ -1286,8 +1329,34 @@ fieldset.zeile {
   border-top: 1px solid var(--ink);
 }
 .gruppe th {
+  height: 40px;
   text-align: left;
-  background: var(--chrome);
+  background: color-mix(in srgb, var(--chrome) 55%, var(--bg));
+  border-top: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.gruppe .fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.gruppe .fold svg {
+  color: var(--ink-2);
+}
+.gruppe .anzahl {
+  margin-left: var(--s2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
 }
 .satz {
   display: grid;
@@ -1424,6 +1493,9 @@ fieldset.zeile {
     flex-direction: column;
     align-items: flex-start;
   }
+  .naechster .btn {
+    align-self: stretch;
+  }
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -1514,6 +1586,9 @@ fieldset.zeile {
   .filter-btn {
     display: inline-flex;
   }
+  .toolbar .search {
+    flex: 1 1 100%;
+  }
   .table table,
   .table tbody,
   .table tr {
@@ -1541,6 +1616,18 @@ fieldset.zeile {
   }
   .table td.act {
     margin-left: auto;
+  }
+  .table tr.gruppe {
+    min-height: 0;
+    padding: 0;
+  }
+  .table tr.gruppe th {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding: 0 var(--s2);
   }
 }
 
