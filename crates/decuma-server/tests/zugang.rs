@@ -2232,6 +2232,7 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "account.zweiter_faktor.ausschalten",
         "api_schluessel.anlegen",
         "est.freigeben",
+        "inhaberschaft.uebertragen",
         "lohnsteuer_anmeldung.freigeben",
         "mandant.loeschen",
         "meldung.freigeben",
