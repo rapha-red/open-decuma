@@ -1,0 +1,40 @@
+# Transition of the e-invoice duty between businesses at home (§ 27 Abs. 38 UStG; kb
+# accounting/e-rechnung.md, "Stichtage der Ausstellungspflicht"): each Nummer allows a Rechnung other
+# than an e-invoice for a service executed from `leistung_ab` to `leistung_bis` and transmitted by
+# `uebermittelt_bis` (Nr. 2 only with a Gesamtumsatz of the previous year of at most
+# `umsatz_vorjahr_bis`); paper always, another electronic format with the recipient's consent.
+# Outside every Nummer a plain PDF to a business at home is refused (owner decision 2026-11-24).
+# `kleinbetrag`: the limit of § 33 Satz 4 UStDV up to which a Rechnung is exempt for good.
+# Nr. 3 (EDI) is not built.
+art = "e_rechnung"
+kennung = "uebergang"
+gueltig_ab = 2025-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__27.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # wording read in the kb on 24.11.2026
+zweite_ableitung = true # the kb's invoice catalog, re-pflicht-001 to -015
+golden_tests = false
+
+[[eintrag]]
+schluessel = "nr_1"
+leistung_ab = 2025-01-01
+leistung_bis = 2026-12-31
+uebermittelt_bis = 2026-12-31
+
+[[eintrag]]
+schluessel = "nr_2"
+leistung_ab = 2027-01-01
+leistung_bis = 2027-12-31
+uebermittelt_bis = 2027-12-31
+umsatz_vorjahr_bis = "800000"
+
+[[eintrag]]
+schluessel = "kleinbetrag"
+betrag_bis = "250"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+abgerufen_am = 2026-11-24

@@ -1,6 +1,6 @@
-# Ported by scripts/katalog-port.py from the category catalog `testfaelle/kategorien/einnahmen.toml` of the
-# knowledge base (commit in tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged;
-# help texts, questions, conditions and remarks left out. Runner: crates/decuma-meldung/tests/cases/kategorien.rs.
+# Ported by scripts/katalog-port.py from `testfaelle/kategorien/einnahmen.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "kat-ein-001"

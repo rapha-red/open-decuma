@@ -36,6 +36,16 @@
             "default": null,
             "description": "The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO)."
           },
+          "gesamtumsatz_vorjahr": {
+            "default": null,
+            "description": "The Gesamtumsatz (§ 19 Abs. 2 UStG) of the previous calendar year in Euro, with `gueltig_ab`\n1 January of the year it decides: the transition of § 27 Abs. 38 Nr. 2 UStG for e-invoices\nand the Kleinunternehmer limit of the previous year (instead of the sum of the books).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "gewinnermittlung": {
             "anyOf": [
               {
@@ -528,6 +538,14 @@
           },
           "email": {
             "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handelsregister": {
+            "default": null,
+            "description": "Register court and number (\"Amtsgericht Musterstadt HRB 12345\"): BT-30 of an e-invoice.",
             "type": [
               "string",
               "null"
@@ -10132,12 +10150,12 @@
           "konto": {
             "type": "string"
           },
-          "konto_je_satz": {
+          "konto_je_schluessel": {
             "additionalProperties": {
               "type": "string"
             },
             "default": {},
-            "description": "Rate to Konto where the answer decides the Konto too (a taxable § 13b fee on the § 13b\nKonto, an exempt payment service on 6855); other rates book on `konto`.",
+            "description": "A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is\na tax-free payment service books like a bank fee).",
             "type": "object"
           },
           "nachfrage": {
@@ -18011,6 +18029,14 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "gesamtumsatz_vorjahr": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
             ]
           },
           "gewinnermittlung": {
@@ -31678,7 +31704,7 @@
             "cookie": []
           }
         ],
-        "summary": "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block.",
+        "summary": "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns.",
         "tags": [
           "rechnung"
         ],

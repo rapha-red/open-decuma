@@ -606,3 +606,293 @@ steuerschluessel = "UST_19"
 steuersatz = "19"
 [fall.erwartet]
 geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.kleinunternehmer_cii"
+titel = "Rechnung eines Kleinunternehmers als XRechnung in CII"
+klasse = "The same Kleinunternehmer variant in CII (catalog re-format-004 names both syntaxes)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7.4 Abwandlung Kleinunternehmer"
+norm = "§ 19 UStG; § 34a UStDV; EN 16931 BR-CO-26, BR-E-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_cii"
+datei = "xrechnung-kleinunternehmer-cii.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0002"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratung Einführung Buchhaltungssoftware"
+menge = "10"
+einheit = "Stunde"
+preis_netto = "100.00"
+steuerschluessel = "KLEINUNTERNEHMER"
+steuersatz = "0"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Softwarelizenz Monat November 2026"
+menge = "3"
+einheit = "Stück"
+preis_netto = "33.33"
+steuerschluessel = "KLEINUNTERNEHMER"
+steuersatz = "0"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.ohne_bt29_cii"
+titel = "Mutation: Kleinunternehmer ohne BT-29"
+klasse = "Without BT-29, BT-30 and BT-31 the file breaks BR-CO-26 (kb 7.4, catalog re-format-005)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7.4 Abwandlung Kleinunternehmer"
+norm = "§ 19 UStG; § 34a UStDV; EN 16931 BR-CO-26, BR-E-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_cii"
+datei = "xrechnung-ohne-bt29-cii.xml"
+ersetze = ["<ram:SellerTradeParty><ram:ID>12/345/67890</ram:ID>", "<ram:SellerTradeParty>"]  # leakguard: allow
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0002"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratung Einführung Buchhaltungssoftware"
+menge = "10"
+einheit = "Stunde"
+preis_netto = "100.00"
+steuerschluessel = "KLEINUNTERNEHMER"
+steuersatz = "0"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Softwarelizenz Monat November 2026"
+menge = "3"
+einheit = "Stück"
+preis_netto = "33.33"
+steuerschluessel = "KLEINUNTERNEHMER"
+steuersatz = "0"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.reverse_charge_cii"
+titel = "Steuerschuldnerschaft des Leistungsempfängers als XRechnung in CII"
+klasse = "The reverse-charge variant in CII (catalog re-format-006 names both syntaxes; element order of kb 7.5)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#7.5 Abwandlung Steuerschuldnerschaft des Leistungsempfängers"
+norm = "§ 14a Abs. 5 UStG; EN 16931 BR-AE-2, BR-AE-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_cii"
+datei = "xrechnung-reverse-charge-cii.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0003"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel Kunde GmbH"
+strasse = "Beispielweg 2"
+plz = "54321"
+ort = "Beispielstadt"
+land = "DE"
+email = "eingang@example.org"
+referenz = "KD-0042"
+ust_idnr = "DE987654321"  # leakguard: allow
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratung Einführung Buchhaltungssoftware"
+menge = "10"
+einheit = "Stunde"
+preis_netto = "100.00"
+steuerschluessel = "UST_13B_AUSGANG"
+steuersatz = "0"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Softwarelizenz Monat November 2026"
+menge = "3"
+einheit = "Stück"
+preis_netto = "33.33"
+steuerschluessel = "UST_13B_AUSGANG"
+steuersatz = "0"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.ausfuhr_ohne_ustid"
+titel = "Ausfuhrlieferung ohne USt-IdNr. des Unternehmens als XRechnung"
+klasse = "Without the seller's VAT id the export is category E with the text \"Steuerfreie Ausfuhrlieferung\" and no VATEX code; the Steuernummer in BT-32 (kb 3.2, BR-E-02; catalog re-code-007)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#3.2 Befreiungsgründe: Text und VATEX-Code"
+norm = "§ 4 Nr. 1 Buchst. a, § 6 UStG; EN 16931 BR-G-02, BR-E-02, BR-E-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+syntax = "xrechnung_ubl"
+datei = "xrechnung-ausfuhr-ohne-ustid-ubl.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0006"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel AG"
+strasse = "Beispielgasse 3"
+plz = "8000"
+ort = "Zürich"
+land = "CH"
+email = "rechnungen@example.org"
+referenz = "KD-0051"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Messgerät Typ A"
+menge = "2"
+einheit = "Stück"
+preis_netto = "450.00"
+steuerschluessel = "FREI_MIT_VST"
+steuersatz = "0"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.nicht_steuerbar_ubl"
+titel = "Nicht steuerbare Leistung an einen Unternehmer im Drittland als XRechnung (UBL)"
+klasse = "Category O with VATEX-EU-O and \"nicht steuerbar\", no rate; the Steuernummer in BT-32 and BT-29, the register number in BT-30, no BT-31 and BT-48 (catalog re-code-005 nr 1)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#3.2 Befreiungsgründe: Text und VATEX-Code (nicht steuerbare sonstige Leistung an einen Unternehmer im Drittland)"
+norm = "§ 3a Abs. 2 UStG; EN 16931 BR-O-02, BR-O-05, BR-O-10, BR-CO-26"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+syntax = "xrechnung_ubl"
+datei = "xrechnung-nicht-steuerbar-ubl.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0006"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+handelsregister = "Amtsgericht Musterstadt HRB 12345"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel AG"
+strasse = "Beispielgasse 3"
+plz = "8000"
+ort = "Zürich"
+land = "CH"
+email = "rechnungen@example.org"
+referenz = "KD-0051"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratung Projekt Expansion"
+menge = "8"
+einheit = "Stunde"
+preis_netto = "120.00"
+steuerschluessel = "NSTB_AUSLAND"
+steuersatz = "0"
+[fall.erwartet]
+geschrieben = true
+
+[[fall]]
+id = "einnahmen.erechnung.nicht_steuerbar_cii"
+titel = "Nicht steuerbare Leistung an einen Unternehmer im Drittland als XRechnung (CII)"
+klasse = "Category O in CII with Steuernummer and USt-IdNr. given: the file drops BT-31 and carries the Steuernummer in BT-32 and BT-29 (catalog re-code-005 nr 2)."
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#3.2 Befreiungsgründe: Text und VATEX-Code (nicht steuerbare sonstige Leistung an einen Unternehmer im Drittland)"
+norm = "§ 3a Abs. 2 UStG; EN 16931 BR-O-02, BR-O-05, BR-O-10, BR-CO-26"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+[fall.gegeben]
+syntax = "xrechnung_cii"
+datei = "xrechnung-nicht-steuerbar-cii.xml"
+[fall.gegeben.beleg]
+typ = "380"
+nummer = "RE-2026-0006"
+rechnungsdatum = "2026-11-24"
+faellig_am = "2026-12-08"
+leistungsdatum = "2026-11-20"
+[fall.gegeben.beleg.absender]
+name = "Muster GmbH"
+strasse = "Musterstraße 1"
+plz = "12345"
+ort = "Musterstadt"
+land = "DE"
+email = "rechnung@example.com"
+telefon = "+49 30 0000000"
+iban = "DE79000000001234567890"  # leakguard: allow
+steuernummer = "12/345/67890"  # leakguard: allow
+ust_idnr = "DE123456789"  # leakguard: allow
+[fall.gegeben.beleg.kaeufer]
+name = "Beispiel AG"
+strasse = "Beispielgasse 3"
+plz = "8000"
+ort = "Zürich"
+land = "CH"
+email = "rechnungen@example.org"
+referenz = "KD-0051"
+[[fall.gegeben.beleg.zeilen]]
+bezeichnung = "Beratung Projekt Expansion"
+menge = "8"
+einheit = "Stunde"
+preis_netto = "120.00"
+steuerschluessel = "NSTB_AUSLAND"
+steuersatz = "0"
+[fall.erwartet]
+geschrieben = true

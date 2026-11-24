@@ -9,8 +9,20 @@ at the commit of tests/cases/katalog/QUELLE); `abweichungen.toml` files are kept
 """
 import json, os, subprocess, sys, tomllib
 
-KATALOGE = {"umsatzsteuer-voranmeldung": "katalog", "fristen": "katalog-fristen", "offene-posten": "katalog-offene-posten", "lohn": "katalog-lohn"}
+KATALOGE = {
+    "umsatzsteuer-voranmeldung": "katalog",
+    "fristen": "katalog-fristen",
+    "offene-posten": "katalog-offene-posten",
+    "lohn": "katalog-lohn",
+    "rechnungen": "katalog-rechnungen",
+    "kategorien": "katalog/kategorien",
+}
 PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "kalender", "hinweis", "beschreibung"}
+# The category catalog keeps its class sentence and reasons (its runner reads them); help texts,
+# questions, remarks and conditions are prose (a condition is kept as the marker "ja").
+PROSA_KATEGORIEN = {"anmerkung", "kandidaten", "fragen", "nicht_anbieten", "offen"}
+# In the invoice catalog `beschreibung` names a listed draft, recipient or issuer: a given fact.
+PROSA_RECHNUNGEN = PROSA - {"beschreibung"}
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
@@ -18,12 +30,22 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
 
 
-def ohne_prosa(v):
+def ohne_prosa(v, prosa=PROSA):
     if isinstance(v, dict):
-        return {k: ohne_prosa(x) for k, x in v.items() if k not in PROSA}
+        return {k: ohne_prosa(x, prosa) for k, x in v.items() if k not in prosa}
     if isinstance(v, list):
-        return [ohne_prosa(x) for x in v]
+        return [ohne_prosa(x, prosa) for x in v]
     return v
+
+
+def kategorie_fall(f):
+    f = ohne_prosa(f, PROSA_KATEGORIEN)
+    if "bezeichnung" in f:
+        f["bezeichnung"] = {k: x for k, x in f["bezeichnung"].items() if k in ("urteil", "vorschlag")}
+    for kz in f.get("erwartet", {}).get("kennzahlen", []):
+        if "bedingung" in kz:
+            kz["bedingung"] = "ja"
+    return f
 
 
 def schluessel(k):
@@ -66,50 +88,29 @@ def main():
         dateien = git(repo, "ls-tree", "--name-only", commit, f"testfaelle/{name}/").decode().split()
         n = 0
         for pfad in sorted(p for p in dateien if p.endswith(".toml")):
-            daten = tomllib.loads(git(repo, "show", f"{commit}:{pfad}").decode())
+            text = git(repo, "show", f"{commit}:{pfad}").decode()
+            daten = tomllib.loads(text)
+            # Synthetic patterns the catalog marks for the leak check keep the marker.
+            erlaubt = {w for z in text.splitlines() if "leakguard: allow" in z for w in z.split('"')[1::2] if len(w) > 3}
             out = [f"# Ported by scripts/katalog-port.py from `{pfad}` of the knowledge base (commit in", "# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is", "# not ported, read it in the catalog by id.", ""]
             for fall in daten["fall"]:
                 n += 1
                 out.append("[[fall]]")
-                for k, v in ohne_prosa(fall).items():
-                    out.append(f"{k} = {toml_wert(True if k == 'erwartet_ablehnung' else v)}")
+                for k, v in (
+                    kategorie_fall(fall)
+                    if name == "kategorien"
+                    else ohne_prosa(fall, PROSA_RECHNUNGEN if name == "rechnungen" else PROSA)
+                ).items():
+                    zeile = f"{k} = {toml_wert(True if k == 'erwartet_ablehnung' else v)}"
+                    if any(f'"{w}"' in zeile for w in erlaubt):
+                        zeile += "  # leakguard: allow"
+                    out.append(zeile)
                 out.append("")
             with open(os.path.join(dst, os.path.basename(pfad)), "w") as f:
                 f.write("\n".join(out))
         with open(os.path.join(dst, "QUELLE"), "w") as f:
             f.write(commit + "  # git commit of the knowledge base, not a tax id (leakguard: allow)\n")
         print(f"{name}: {n} cases -> tests/cases/{ziel}")
-    if "kategorien" in nur or not sys.argv[3:]:
-        kategorien(repo, commit)
-
-
-KAT_PROSA = {"anmerkung", "nicht_anbieten", "fragen", "offen", "kandidaten", "hinweis", "konto_folgt_der_antwort"}
-
-
-def kat_ohne_prosa(v, schluessel=None):
-    """The category catalog keeps its class sentence; help texts, questions, remarks, the reasons of
-    a naming verdict and the wording of a condition (kept as "ja") are prose."""
-    if isinstance(v, dict):
-        weg = KAT_PROSA | ({"grund", "quelle"} if schluessel == "bezeichnung" else set())
-        return {k: ("ja" if k == "bedingung" else kat_ohne_prosa(x, k)) for k, x in v.items() if k not in weg}
-    if isinstance(v, list):
-        return [kat_ohne_prosa(x) for x in v]
-    return v
-
-
-def kategorien(repo, commit):
-    dst = os.path.join(ROOT, "tests/cases/katalog/kategorien")
-    for name in ("ausgaben", "einnahmen"):
-        daten = tomllib.loads(git(repo, "show", f"{commit}:testfaelle/kategorien/{name}.toml").decode())
-        out = [f"# Ported by scripts/katalog-port.py from the category catalog `testfaelle/kategorien/{name}.toml` of the", "# knowledge base (commit in tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged;", "# help texts, questions, conditions and remarks left out. Runner: crates/decuma-meldung/tests/cases/kategorien.rs.", ""]
-        for fall in daten["fall"]:
-            out.append("[[fall]]")
-            for k, v in kat_ohne_prosa(fall).items():
-                out.append(f"{k} = {toml_wert(v)}")
-            out.append("")
-        with open(os.path.join(dst, f"{name}.toml"), "w") as f:
-            f.write("\n".join(out))
-        print(f"kategorien/{name}: {len(daten['fall'])} cases")
 
 
 main()

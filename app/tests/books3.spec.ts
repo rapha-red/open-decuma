@@ -137,7 +137,7 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   const { h } = await mandant(page)
   await kunde(page, h)
   // Different amounts: the same Rechnung twice would be a duplicate of the content, not of the number.
-  const hoch = async (nummer: string, netto: string, brutto: string) => {
+  const speichern = async (nummer: string, netto: string) => {
     await page.goto('/#/einnahmen/rechnungen/hochladen')
     const s = page.getByRole('dialog', { name: 'Rechnung hochladen' })
     await s.getByTestId('re-dokument').setInputFiles({ name: `${nummer}.pdf`, mimeType: 'application/pdf', buffer: pdf() })
@@ -146,6 +146,10 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
     await s.getByLabel('Nummer').fill(nummer)
     await s.getByLabel('Netto').fill(netto)
     await s.getByRole('button', { name: 'Speichern' }).click()
+    return s
+  }
+  const hoch = async (nummer: string, netto: string, brutto: string) => {
+    await speichern(nummer, netto)
     const re = page.getByRole('dialog', { name: nummer })
     await expect(re.getByTestId('brutto')).toHaveText(brutto)
     return re
@@ -153,13 +157,14 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   const erste = await hoch('ALT-0001', '200,00', '238,00 €')
   await expect(erste.locator('.warnungen')).toHaveCount(0)
   await pruefen(page, isMobile)
-  const zweite = await hoch('ALT-0001', '300,00', '357,00 €')
-  await expect(zweite.locator('[data-code="nummer_schon_vorhanden"]')).toBeVisible()
+  // The same number again is refused (§ 14 Abs. 4 Satz 1 Nr. 4 UStG); nothing is saved.
+  const zweite = await speichern('ALT-0001', '300,00')
+  await expect(zweite.locator('[data-code="conflict"]')).toContainText('schon vergeben')
   const dritte = await hoch('ALT-0004', '400,00', '476,00 €')
   const luecke = dritte.locator('[data-code="luecke_in_der_nummernfolge"]')
   await expect(luecke).toContainText('ALT-0002')
   await expect(luecke).toContainText('ALT-0003')
-  expect((await api(page.request, 'queries', 'rechnung.liste', { text: 'ALT-' }, h)).body.gesamt).toBe(3)
+  expect((await api(page.request, 'queries', 'rechnung.liste', { text: 'ALT-' }, h)).body.gesamt).toBe(2)
 
   // A Stornorechnung asks why; issuing it closes the Offener Posten, both keep their numbers.
   const original = page.url().split('/').at(-1)!

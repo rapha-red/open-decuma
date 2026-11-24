@@ -144,3 +144,81 @@ format = "zugferd"
 datei = "target/orakel/zugferd-standard.pdf"
 [fall.erwartet]
 gueltig = true
+
+[[fall]]
+id = "einnahmen.format.kleinunternehmer_cii"
+titel = "Kleinunternehmer CII: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 19 UStG; EN 16931 BR-E-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-kleinunternehmer-cii.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.ohne_bt29_cii"
+titel = "Mutation ohne BT-29: abgewiesen mit BR-CO-26"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "EN 16931 BR-CO-26"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-ohne-bt29-cii.xml"
+[fall.erwartet]
+regel = "BR-CO-26"
+
+[[fall]]
+id = "einnahmen.format.reverse_charge_cii"
+titel = "Steuerschuldnerschaft des Leistungsempfängers CII: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14a Abs. 5 UStG; EN 16931 BR-AE-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-reverse-charge-cii.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.ausfuhr_ohne_ustid"
+titel = "Ausfuhr ohne USt-IdNr. des Unternehmens (Kategorie E): vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 8 UStG; EN 16931 BR-E-02, BR-E-10"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-ausfuhr-ohne-ustid-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.nicht_steuerbar_ubl"
+titel = "Nicht steuerbar (Kategorie O) UBL: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 3a Abs. 2 UStG; EN 16931 BR-O-02, BR-CO-26"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-nicht-steuerbar-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.nicht_steuerbar_cii"
+titel = "Nicht steuerbar (Kategorie O) CII: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 3a Abs. 2 UStG; EN 16931 BR-O-02, BR-CO-26"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-nicht-steuerbar-cii.xml"
+[fall.erwartet]
+gueltig = true

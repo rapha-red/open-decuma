@@ -1,0 +1,1107 @@
+//! Runner of the ported invoice catalog (`tests/cases/katalog-rechnungen`): each case against the
+//! pure rules of Books 3 (content check, notes, the day of § 14a UStG, § 27 Abs. 38 UStG, the
+//! Nummernkreis, the e-invoice writers, the USt-IdNr. format) and, for the named oracle, the
+//! validator's verdict on the files the writers produce. A case the product cannot take is listed
+//! with our derivation in the catalog's `abweichungen.toml`, never counted as passed.
+
+use chrono::NaiveDate;
+use decuma_buchhaltung::partner::{self, Geschaeftspartner};
+use decuma_buchhaltung::regeln::KategorieRegel;
+use decuma_buchhaltung::{erechnung, rechnung};
+use decuma_core::Betrag;
+use decuma_regelwerk::Art;
+use serde_json::json;
+use toml::Value;
+
+use crate::regeln::Regeln;
+
+/// The oracle did not run (no `DECUMA_ORAKEL=1`): counted as skipped, never as passed.
+pub const OHNE_ORAKEL: &str = "skipped: oracle not configured";
+
+/// Synthetic identifiers of the kb's example.
+const EU_UST: &str = "FR12345678901"; // leakguard: allow
+const STNR: &str = "12/345/67890"; // leakguard: allow
+
+fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    v.get(k).and_then(Value::as_str)
+}
+
+fn liste<'a>(v: &'a Value, k: &str) -> &'a [Value] {
+    v.get(k).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+fn tag(v: &Value, k: &str) -> Result<NaiveDate, String> {
+    s(v, k)
+        .and_then(|x| x.parse().ok())
+        .ok_or_else(|| format!("{k}: no date"))
+}
+
+fn betrag(x: &str) -> Betrag {
+    x.parse().expect("amount")
+}
+
+/// The expectation of item `n` of `erwartet.ergebnis`.
+fn nr(e: &Value, n: i64) -> Result<&Value, String> {
+    liste(e, "ergebnis")
+        .iter()
+        .find(|x| x.get("nr").and_then(Value::as_integer) == Some(n))
+        .ok_or_else(|| format!("no expectation for nr {n}"))
+}
+
+fn soll<T: PartialEq + std::fmt::Debug>(was: &str, ist: T, soll: T) -> Result<(), String> {
+    if ist == soll {
+        Ok(())
+    } else {
+        Err(format!("{was}: engine {ist:?}, expected {soll:?}"))
+    }
+}
+
+/// The catalog's tax case -> the Kategorie of the rule data.
+fn kategorie_von(steuerfall: &str) -> Result<&'static str, String> {
+    Ok(match steuerfall {
+        "steuerpflichtige Inlandsleistung" | "Regelsatz" => "erloes_inland_19",
+        "ermäßigter Satz" => "erloes_inland_7",
+        "sonstige Leistung an EU-Unternehmer, Leistungsort dort" => "erloes_eu_unternehmer",
+        "innergemeinschaftliche Lieferung" => "erloes_igl",
+        "nicht steuerbar, Leistungsort im Ausland" | "nicht steuerbar" => "erloes_drittland_unternehmer",
+        "Ausfuhrlieferung" | "steuerfrei mit Vorsteuerabzug (Ausfuhrlieferung)" => "erloes_ausfuhr",
+        "steuerfrei als Kleinunternehmer" | "Kleinunternehmer" => "erloes_kleinunternehmer",
+        "Inlandsumsatz mit Steuerschuld des Leistungsempfängers" | "Steuerschuldnerschaft des Leistungsempfängers" => {
+            "erloes_kunde_schuldet_steuer"
+        }
+        x => return Err(format!("tax case {x:?} not mapped")),
+    })
+}
+
+fn kategorien() -> Vec<KategorieRegel> {
+    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let v = alle.into_iter().find(|v| v.0 == Art::Kategorie).expect("kategorie");
+    serde_json::from_value(v.3).expect("entries parse")
+}
+
+/// The Steuerschlüssel of a Kategorie at its only rate.
+fn schluessel_von(kat: &str) -> Result<String, String> {
+    let k = kategorien()
+        .into_iter()
+        .find(|k| k.schluessel == kat)
+        .ok_or_else(|| format!("no Kategorie {kat}"))?;
+    match k.steuerschluessel.values().collect::<Vec<_>>().as_slice() {
+        [one] => Ok((*one).clone()),
+        x => Err(format!("{kat}: keys {x:?}")),
+    }
+}
+
+/// No key of the Kategorie carries a tax: a tax shown on such a Rechnung cannot be entered.
+fn ohne_steuer(r: &Regeln, kat: &str) -> Result<(), String> {
+    let k = kategorien()
+        .into_iter()
+        .find(|k| k.schluessel == kat)
+        .ok_or_else(|| format!("no Kategorie {kat}"))?;
+    for v in k.steuerschluessel.values() {
+        let x = r.schluessel.iter().find(|x| &x.schluessel == v).ok_or("key")?;
+        if x.satz.is_some_and(|s| !s.is_zero()) {
+            return Err(format!("{kat}: key {v} carries a tax"));
+        }
+    }
+    Ok(())
+}
+
+fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartner {
+    let land = match sitz {
+        "inland" => "DE",
+        "eu" => "FR",
+        _ => "CH",
+    };
+    serde_json::from_value(json!({
+        "geschaeftspartner_id": "00000000-0000-0000-0000-000000000001",
+        "rollen": ["kunde"], "name": "Beispiel Kunde GmbH", "strasse": "Beispielweg 2", "plz": "54321",
+        "ort": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
+        "erstellt_am": "2026-01-01T00:00:00Z"
+    }))
+    .expect("Geschaeftspartner")
+}
+
+fn absender(ust_idnr: bool, steuernummer: bool) -> rechnung::Absender {
+    rechnung::Absender {
+        name: Some("Muster GmbH".into()),
+        strasse: Some("Musterstraße 1".into()),
+        plz: Some("12345".into()),
+        ort: Some("Musterstadt".into()),
+        land: Some("DE".into()),
+        email: Some("rechnung@example.com".into()),
+        telefon: Some("+49 30 0000000".into()),
+        iban: Some("DE79000000001234567890".into()), // leakguard: allow
+        steuernummer: steuernummer.then(|| STNR.into()),
+        ust_idnr: ust_idnr.then(|| "DE123456789".into()), // leakguard: allow
+        ..Default::default()
+    }
+}
+
+fn position(kat: &str, schluessel: &str, satz: &str) -> rechnung::Position {
+    serde_json::from_value(json!({
+        "pos": 1, "produkt_id": null, "bezeichnung": "Beratung", "menge": "10", "einheit": "Stunde",
+        "preis_netto": "100.00", "netto": "1000.00", "kategorie": kat, "steuersatz": satz,
+        "steuerschluessel": schluessel, "behandlung": ""
+    }))
+    .expect("Position")
+}
+
+/// What the content check names for a Rechnung of one Kategorie (the fields, in order).
+fn fehlt(a: &rechnung::Absender, k: &Geschaeftspartner, kat: &str, leistung: bool, ku: bool) -> Vec<String> {
+    let p = position(kat, &schluessel_von(kat).unwrap_or_default(), "0");
+    rechnung::fehlend(a, k, &[p], leistung, ku, false)
+        .into_iter()
+        .map(|f| f.feld)
+        .collect()
+}
+
+fn hinweis(kat: &str) -> Option<String> {
+    rechnung::hinweis_der_kategorie(kat).map(|h| h.text)
+}
+
+// ---------- the e-invoice writers ----------
+
+struct Verkaeufer {
+    ust_idnr: bool,
+    steuernummer: bool,
+    handelsregister: bool,
+}
+
+const MIT_UST: Verkaeufer = Verkaeufer {
+    ust_idnr: true,
+    steuernummer: true,
+    handelsregister: false,
+};
+
+/// A Beleg of the given lines (quantity, net price, Steuerschlüssel, rate).
+fn beleg(zeilen: &[(&str, &str, &str, &str)], v: &Verkaeufer, land: &str, kaeufer_ust: bool) -> erechnung::Beleg {
+    let mut a = absender(v.ust_idnr, v.steuernummer);
+    a.handelsregister = v.handelsregister.then(|| "HRB 12345".into());
+    let zeilen: Vec<_> = zeilen
+        .iter()
+        .map(|(m, p, k, s)| {
+            json!({"bezeichnung": "Beratung", "menge": m, "einheit": "Stunde", "preis_netto": p,
+                   "steuerschluessel": k, "steuersatz": s})
+        })
+        .collect();
+    serde_json::from_value(json!({
+        "typ": "380", "nummer": "RE-2026-0001", "rechnungsdatum": "2026-11-24", "faellig_am": "2026-12-08",
+        "leistungsdatum": "2026-11-20", "absender": a,
+        "kaeufer": {"name": "Beispiel AG", "strasse": "Beispielgasse 3", "plz": "8000", "ort": "Beispielort",
+                    "land": land, "email": "rechnungen@example.org", "referenz": "KD-0051",
+                    "ust_idnr": if kaeufer_ust { Some(EU_UST) } else { None }},
+        "zeilen": zeilen
+    }))
+    .expect("Beleg")
+}
+
+/// The CII file (profile EN 16931) of a Beleg.
+fn cii(r: &Regeln, b: &erechnung::Beleg) -> Result<String, String> {
+    erechnung::schreiben(b, &crate::einnahmen::formate(r), erechnung::Syntax::Zugferd)
+        .map_err(|e| e.message_de.unwrap_or(e.message))
+}
+
+/// The texts between `a` and `b`, every occurrence.
+fn zwischen<'a>(x: &'a str, a: &str, b: &str) -> Vec<&'a str> {
+    x.split(a).skip(1).filter_map(|t| t.split(b).next()).collect()
+}
+
+fn feld<'a>(x: &'a str, tag: &str) -> Option<&'a str> {
+    zwischen(x, &format!("<{tag}>"), &format!("</{tag}>")).first().copied()
+}
+
+/// One VAT breakdown of the header (BG-23).
+#[derive(Debug, PartialEq)]
+struct Gruppe {
+    kategorie: String,
+    satz: String,
+    bt116: String,
+    bt117: String,
+    bt120: Option<String>,
+    bt121: Option<String>,
+}
+
+fn gruppen(x: &str) -> Vec<Gruppe> {
+    zwischen(
+        x,
+        "<ram:ApplicableTradeTax><ram:CalculatedAmount>",
+        "</ram:ApplicableTradeTax>",
+    )
+    .into_iter()
+    .map(|g| {
+        let g = format!("<ram:CalculatedAmount>{g}");
+        Gruppe {
+            kategorie: feld(&g, "ram:CategoryCode").unwrap_or_default().into(),
+            satz: feld(&g, "ram:RateApplicablePercent").unwrap_or_default().into(),
+            bt116: feld(&g, "ram:BasisAmount").unwrap_or_default().into(),
+            bt117: feld(&g, "ram:CalculatedAmount").unwrap_or_default().into(),
+            bt120: feld(&g, "ram:ExemptionReason").map(String::from),
+            bt121: feld(&g, "ram:ExemptionReasonCode").map(String::from),
+        }
+    })
+    .collect()
+}
+
+/// The seller's identifiers: BT-29, BT-30, BT-31, BT-32; and the buyer's BT-48.
+fn kennungen(x: &str) -> [Option<String>; 5] {
+    let seller = zwischen(x, "<ram:SellerTradeParty>", "</ram:SellerTradeParty>")
+        .first()
+        .copied()
+        .unwrap_or_default();
+    let buyer = zwischen(x, "<ram:BuyerTradeParty>", "</ram:BuyerTradeParty>")
+        .first()
+        .copied()
+        .unwrap_or_default();
+    let reg = |p: &str, schema: &str| {
+        zwischen(p, &format!("<ram:ID schemeID=\"{schema}\">"), "</ram:ID>")
+            .first()
+            .map(|v| v.to_string())
+    };
+    [
+        seller
+            .strip_prefix("<ram:ID>")
+            .and_then(|t| t.split("</ram:ID>").next())
+            .map(String::from),
+        zwischen(seller, "<ram:SpecifiedLegalOrganization><ram:ID>", "</ram:ID>")
+            .first()
+            .map(|v| v.to_string()),
+        reg(seller, "VA"),
+        reg(seller, "FC"),
+        reg(buyer, "VA"),
+    ]
+}
+
+fn summen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
+    let basis = s(g, "basis").is_some();
+    let key = match s(g, "steuerfall") {
+        Some(f) => Some(schluessel_von(kategorie_von(f)?)?),
+        None => None,
+    };
+    let pos: Vec<(String, String, String, String)> = if basis {
+        // "Positionen wie re-summe-001".
+        vec![
+            ("10".into(), "100.00".into(), "S".into(), "19".into()),
+            ("3".into(), "33.33".into(), "S".into(), "19".into()),
+        ]
+    } else {
+        liste(g, "positionen")
+            .iter()
+            .map(|p| {
+                (
+                    s(p, "menge").unwrap_or_default().into(),
+                    s(p, "nettopreis").unwrap_or_default().into(),
+                    s(p, "kategorie").unwrap_or_default().into(),
+                    s(p, "steuersatz").unwrap_or("0").into(),
+                )
+            })
+            .collect()
+    };
+    let zeilen: Vec<(String, String, String, String)> = pos
+        .into_iter()
+        .map(|(m, p, k, satz)| {
+            let schl = match (&key, k.as_str(), satz.as_str()) {
+                (Some(x), _, _) => x.clone(),
+                (None, "S", "19") => "UST_19".into(),
+                (None, "S", "7") => "UST_7".into(),
+                (None, "O", _) => "NSTB_AUSLAND".into(),
+                (None, k, s) => format!("{k}/{s}"),
+            };
+            (m, p, schl, if key.is_some() { "0".into() } else { satz })
+        })
+        .collect();
+    let z: Vec<(&str, &str, &str, &str)> = zeilen
+        .iter()
+        .map(|(a, b, c, d)| (a.as_str(), b.as_str(), c.as_str(), d.as_str()))
+        .collect();
+    let o = z.iter().any(|x| x.2 == "NSTB_AUSLAND");
+    let v = Verkaeufer {
+        ust_idnr: !o,
+        ..MIT_UST
+    };
+    let x = cii(
+        r,
+        &beleg(
+            &z,
+            &v,
+            if o { "CH" } else { "DE" },
+            key.as_deref() == Some("UST_13B_AUSGANG"),
+        ),
+    )?;
+    if let Some(soll) = e.get("bt131").and_then(Value::as_array) {
+        let ist: Vec<&str> = zwischen(
+            &x,
+            "<ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>",
+            "<",
+        );
+        let soll: Vec<&str> = soll.iter().filter_map(Value::as_str).collect();
+        self::soll("BT-131", ist, soll)?;
+    }
+    let kopf = zwischen(
+        &x,
+        "<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+        "</ram:Specified",
+    )
+    .first()
+    .copied()
+    .unwrap_or_default()
+    .to_string();
+    for (bt, t) in [
+        ("bt106", "ram:LineTotalAmount"),
+        ("bt109", "ram:TaxBasisTotalAmount"),
+        ("bt112", "ram:GrandTotalAmount"),
+        ("bt115", "ram:DuePayableAmount"),
+    ] {
+        if let Some(w) = s(e, bt) {
+            soll(bt, feld(&kopf, t), Some(w))?;
+        }
+    }
+    if let Some(w) = s(e, "bt110") {
+        let ist = zwischen(&kopf, "<ram:TaxTotalAmount currencyID=\"EUR\">", "<");
+        soll("bt110", ist.first().copied(), Some(w))?;
+    }
+    let ist: Vec<(String, String, String, String)> = gruppen(&x)
+        .into_iter()
+        .map(|g| (g.kategorie, g.satz, g.bt116, g.bt117))
+        .collect();
+    let soll_g: Vec<(String, String, String, String)> = liste(e, "aufschluesselung")
+        .iter()
+        .map(|a| {
+            (
+                s(a, "kategorie").unwrap_or_default().into(),
+                s(a, "steuersatz").unwrap_or_default().into(),
+                s(a, "bt116").unwrap_or_default().into(),
+                s(a, "bt117").unwrap_or_default().into(),
+            )
+        })
+        .collect();
+    soll("VAT breakdown", ist, soll_g)
+}
+
+/// Category, rate, text and code of a one-line file per tax case; the text where the case names
+/// one (the catalog compares the text only for presence where it allows a variant).
+fn kategorie_fall(r: &Regeln, steuerfall: &str, v: &Verkaeufer) -> Result<Gruppe, String> {
+    let k = kategorie_von(steuerfall)?;
+    let key = schluessel_von(k)?;
+    let satz = if k == "erloes_inland_7" { "7" } else { "19" };
+    let (land, ust) = match k {
+        "erloes_igl" => ("FR", true),
+        "erloes_eu_unternehmer" | "erloes_kunde_schuldet_steuer" => ("FR", true),
+        "erloes_drittland_unternehmer" | "erloes_ausfuhr" => ("CH", false),
+        _ => ("DE", false),
+    };
+    let ust = ust || k == "erloes_kunde_schuldet_steuer";
+    let x = cii(r, &beleg(&[("1", "100.00", &key, satz)], v, land, ust))?;
+    let mut g = gruppen(&x).into_iter().next().ok_or("no VAT breakdown")?;
+    // The rate as the position carries it (BT-152; none in category O, BR-O-05).
+    let zeile = zwischen(
+        &x,
+        "<ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax>",
+        "</ram:ApplicableTradeTax>",
+    );
+    g.satz = zeile
+        .first()
+        .and_then(|z| feld(z, "ram:RateApplicablePercent"))
+        .unwrap_or_default()
+        .into();
+    Ok(g)
+}
+
+fn code_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    let ohne_ust = Verkaeufer {
+        ust_idnr: false,
+        ..MIT_UST
+    };
+    match id {
+        "re-code-001" => {
+            for z in liste(e, "zuordnung") {
+                let fall = s(z, "steuerfall").unwrap_or_default();
+                let v = if fall == "nicht steuerbar" { &ohne_ust } else { &MIT_UST };
+                let ist = kategorie_fall(r, fall, v)?;
+                let satz = match s(z, "satz") {
+                    Some("kein Satz auf der Position") => "",
+                    x => x.unwrap_or_default(),
+                };
+                soll(
+                    &format!("{fall}: category"),
+                    ist.kategorie.as_str(),
+                    s(z, "bt118").unwrap_or_default(),
+                )?;
+                soll(&format!("{fall}: rate"), ist.satz.as_str(), satz)?;
+                let code = s(z, "bt121").filter(|c| *c != "keiner");
+                soll(&format!("{fall}: BT-121"), ist.bt121.as_deref(), code)?;
+                soll(
+                    &format!("{fall}: BT-120 present"),
+                    ist.bt120.is_some(),
+                    s(z, "bt120") != Some("keiner"),
+                )?;
+            }
+            Ok(())
+        }
+        "re-code-002" => {
+            let k = schluessel_von("erloes_eu_unternehmer")?;
+            let x = cii(r, &beleg(&[("1", "100.00", &k, "0")], &MIT_UST, "FR", true))?;
+            let gr = gruppen(&x);
+            soll(
+                "category, code",
+                (gr[0].kategorie.as_str(), gr[0].bt121.as_deref()),
+                ("AE", Some("VATEX-EU-AE")),
+            )?;
+            let [_, _, bt31, _, bt48] = kennungen(&x);
+            soll(
+                "BT-31 and BT-48 present",
+                (bt31.is_some(), bt48.is_some()),
+                (true, true),
+            )
+        }
+        "re-code-003" => {
+            let k = schluessel_von("erloes_igl")?;
+            for d in liste(g, "entwuerfe") {
+                let n = d.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let mut b = beleg(
+                    &[("1", "100.00", &k, "0")],
+                    &MIT_UST,
+                    if s(d, "bestimmungsland") == Some("fehlt") {
+                        ""
+                    } else {
+                        "FR"
+                    },
+                    d.get("ust_idnr_erwerber").and_then(Value::as_bool) == Some(true),
+                );
+                if s(d, "lieferdatum") == Some("fehlt") {
+                    b.leistungsdatum = None;
+                }
+                let ist = cii(r, &b).is_ok();
+                soll(
+                    &format!("nr {n}: issued"),
+                    ist,
+                    nr(e, n)?.get("ausgestellt").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            Ok(())
+        }
+        "re-code-004" => {
+            // The product sets category, text and code from the Steuerschlüssel itself: E and AE
+            // always carry their text, S never one, AE never a tax. The drafts cannot arise.
+            let ku = kategorie_fall(r, "Kleinunternehmer", &MIT_UST)?;
+            let ae = kategorie_fall(r, "Steuerschuldnerschaft des Leistungsempfängers", &MIT_UST)?;
+            let st = kategorie_fall(r, "Regelsatz", &MIT_UST)?;
+            soll(
+                "E text, AE text, S without text, AE tax",
+                (
+                    ku.bt120.is_some(),
+                    ae.bt120.is_some(),
+                    st.bt120.is_none(),
+                    ae.bt117.as_str(),
+                ),
+                (true, true, true, "0.00"),
+            )
+        }
+        "re-code-005" => {
+            let k = schluessel_von("erloes_drittland_unternehmer")?;
+            let k_pos = position("erloes_drittland_unternehmer", &k, "0");
+            let pflicht = rechnung::e_pflicht(
+                &crate::einnahmen::uebergang(r),
+                &kunde("drittland", "unternehmer", None),
+                &[k_pos],
+                NaiveDate::from_ymd_opt(2026, 11, 20).expect("date"),
+                Betrag::from(1000),
+                false,
+            );
+            soll("e_rechnung_pflicht", pflicht, false)?;
+            let eingaben = [
+                Verkaeufer {
+                    ust_idnr: false,
+                    steuernummer: true,
+                    handelsregister: true,
+                },
+                MIT_UST,
+                Verkaeufer {
+                    ust_idnr: true,
+                    steuernummer: false,
+                    handelsregister: false,
+                },
+            ];
+            for (i, v) in eingaben.iter().enumerate() {
+                let n = i as i64 + 1;
+                let soll_n = nr(e, n)?;
+                match cii(r, &beleg(&[("1", "100.00", &k, "0")], v, "CH", false)) {
+                    Ok(x) => {
+                        if s(soll_n, "datei") == Some("nicht erzeugt") {
+                            return Err(format!("nr {n}: a file of category O was written"));
+                        }
+                        let gr = gruppen(&x);
+                        soll(
+                            &format!("nr {n}: BT-118, BT-121, BT-120"),
+                            (gr[0].kategorie.as_str(), gr[0].bt121.as_deref(), gr[0].bt120.as_deref()),
+                            (s(e, "bt118").unwrap_or_default(), s(e, "bt121"), s(e, "bt120")),
+                        )?;
+                        let [bt29, bt30, bt31, bt32, bt48] = kennungen(&x);
+                        soll(&format!("nr {n}: BT-31, BT-48 empty"), (&bt31, &bt48), (&None, &None))?;
+                        soll(&format!("nr {n}: BT-32"), bt32.as_deref(), Some(STNR))?;
+                        if s(soll_n, "bt30").is_some() {
+                            soll(&format!("nr {n}: BT-30"), bt30.as_deref(), Some("HRB 12345"))?;
+                        }
+                        // BR-CO-26: BT-29 or BT-30.
+                        soll(
+                            &format!("nr {n}: BT-29 or BT-30"),
+                            bt29.is_some() || bt30.is_some(),
+                            true,
+                        )?;
+                    }
+                    Err(m) => {
+                        if s(soll_n, "datei") != Some("nicht erzeugt") {
+                            return Err(format!("nr {n}: refused: {m}"));
+                        }
+                        // The offer: the Steuernummer, or an ordinary Rechnung (PDF).
+                        if !(m.contains("Steuernummer") && m.contains("PDF")) {
+                            return Err(format!("nr {n}: the refusal does not offer Steuernummer or PDF: {m}"));
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        "re-code-007" => {
+            let k = schluessel_von("erloes_ausfuhr")?;
+            for (n, v) in [(1, &MIT_UST), (2, &ohne_ust)] {
+                let x = cii(r, &beleg(&[("1", "100.00", &k, "0")], v, "CH", false))?;
+                let gr = gruppen(&x);
+                let soll_n = nr(e, n)?;
+                let [_, _, bt31, bt32, _] = kennungen(&x);
+                soll(
+                    &format!("nr {n}: BT-118, BT-120, BT-121"),
+                    (gr[0].kategorie.as_str(), gr[0].bt120.as_deref(), gr[0].bt121.as_deref()),
+                    (
+                        s(soll_n, "bt118").unwrap_or_default(),
+                        s(soll_n, "bt120"),
+                        s(soll_n, "bt121").filter(|c| *c != "keiner"),
+                    ),
+                )?;
+                if s(soll_n, "bt31").is_some() {
+                    soll(&format!("nr {n}: BT-31"), bt31.is_some(), true)?;
+                }
+                if s(soll_n, "bt32").is_some() {
+                    soll(
+                        &format!("nr {n}: BT-32, no BT-31"),
+                        (bt32.is_some(), bt31.is_none()),
+                        (true, true),
+                    )?;
+                }
+            }
+            Ok(())
+        }
+        "re-typ-002" => {
+            let mut b = beleg(
+                &[("-10", "100.00", "UST_19", "19"), ("-3", "33.33", "UST_19", "19")],
+                &MIT_UST,
+                "DE",
+                false,
+            );
+            b.typ = "384".into();
+            for (n, bezug) in [(1, true), (2, false)] {
+                b.bezug = bezug.then(|| {
+                    (
+                        "RE-2026-0001".to_string(),
+                        NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
+                    )
+                });
+                let ist = cii(r, &b);
+                if let Ok(x) = &ist {
+                    soll("BT-112", feld(x, "ram:GrandTotalAmount"), Some("-1308.99"))?;
+                }
+                soll(
+                    &format!("nr {n}: issued"),
+                    ist.is_ok(),
+                    nr(e, n)?.get("ausgestellt").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            Ok(())
+        }
+        "re-nummer-001" | "re-nummer-004" => nummer_fall(id, g, e),
+        x => Err(format!("not expressible: no rule for {x}")),
+    }
+}
+
+fn nummer_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    let vergeben: Vec<String> = liste(g, "vergeben")
+        .iter()
+        .filter_map(Value::as_str)
+        .map(String::from)
+        .collect();
+    if id == "re-nummer-001" {
+        let neu = g.get("neue_rechnung").and_then(|n| s(n, "nummer")).ok_or("nummer")?;
+        return match rechnung::nummer_pruefen(&vergeben, neu) {
+            Err(_) => Ok(()),
+            Ok(_) => Err(format!("{neu} is issued a second time")),
+        };
+    }
+    // nr 1: RE-2026-0005 with RE-2026-0003 missing: issued, the notice names the gap.
+    let re: Vec<String> = vergeben.iter().filter(|n| n.starts_with("RE-")).cloned().collect();
+    let fehlen = rechnung::nummer_pruefen(&re, "RE-2026-0005").map_err(|x| format!("nr 1 refused: {}", x.message))?;
+    soll("nr 1: missing numbers", fehlen, vec!["RE-2026-0003".to_string()])?;
+    soll(
+        "nr 1: issued",
+        true,
+        nr(e, 1)?.get("ausgestellt").and_then(Value::as_bool) == Some(true),
+    )?;
+    // nr 2: a series GS- beside RE-; nr 3: a second series RE-{jahr}-{nummer:4}.
+    let andere = vec!["RE-{jahr}-{nummer:4}".to_string()];
+    soll(
+        "nr 2: GS- allowed",
+        rechnung::muster_unterscheidbar("GS-{jahr}-{nummer:4}", &andere),
+        true,
+    )?;
+    soll(
+        "nr 3: indistinguishable series refused",
+        rechnung::muster_unterscheidbar("RE-{jahr}-{nummer:4}", &andere),
+        false,
+    )
+}
+
+fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    let voll = absender(true, true);
+    let inland = kunde("inland", "unternehmer", None);
+    let eu = kunde("eu", "unternehmer", Some(EU_UST)); // leakguard: allow
+    match id {
+        "re-ausgang-001" => {
+            soll(
+                "missing",
+                fehlt(&voll, &inland, "erloes_inland_19", true, false),
+                vec![],
+            )?;
+            soll("note", hinweis("erloes_inland_19"), None)
+        }
+        "re-ausgang-002" => {
+            // 1, 2, 5: the content check names the field; 3 and 6: number and rate are set by the
+            // product on issuing and cannot be missing; 4: a vague description warns and the
+            // Rechnung is complete; 7: an empty description is refused.
+            let ohne_anschrift = serde_json::from_value::<Geschaeftspartner>({
+                let mut k = serde_json::to_value(&inland).unwrap();
+                k["strasse"] = json!(null);
+                k
+            })
+            .unwrap();
+            soll(
+                "nr 1",
+                fehlt(&voll, &ohne_anschrift, "erloes_inland_19", true, false),
+                vec!["kunde.strasse".to_string()],
+            )?;
+            soll(
+                "nr 2",
+                fehlt(&absender(false, false), &inland, "erloes_inland_19", true, false),
+                vec!["absender.steuernummer".to_string()],
+            )?;
+            soll(
+                "nr 5",
+                fehlt(&voll, &inland, "erloes_inland_19", false, false),
+                vec!["leistungsdatum".to_string()],
+            )?;
+            soll(
+                "nr 4: warned, complete",
+                (
+                    rechnung::beschreibung_vage("Leistungen laut Vereinbarung"),
+                    fehlt(&voll, &inland, "erloes_inland_19", true, false),
+                ),
+                (true, vec![]),
+            )?;
+            soll(
+                "nr 7: empty refused",
+                rechnung::bezeichnung_von(1, Some("  "), None).is_err(),
+                true,
+            )?;
+            soll(
+                "nr 4 not refused",
+                nr(e, 4)?.get("vollstaendig").and_then(Value::as_bool),
+                Some(true),
+            )
+        }
+        "re-ausgang-003" => {
+            soll(
+                "missing",
+                fehlt(&voll, &eu, "erloes_eu_unternehmer", true, false),
+                vec![],
+            )?;
+            soll(
+                "note",
+                hinweis("erloes_eu_unternehmer").as_deref(),
+                s(e, "pflichthinweis"),
+            )?;
+            ohne_steuer(r, "erloes_eu_unternehmer")?;
+            soll(
+                "§ 14a day",
+                rechnung::frist_14a(tag(g, "leistung_ausgefuehrt")?),
+                tag(e, "rechnung_spaetestens")?,
+            )
+        }
+        "re-ausgang-004" => {
+            // nr 1: the buyer's USt-IdNr.; nr 2: the note is set by the Kategorie and cannot be
+            // left out; nr 3: the Kategorie has no key with a tax.
+            let ohne = kunde("eu", "unternehmer", None);
+            soll(
+                "nr 1",
+                fehlt(&voll, &ohne, "erloes_eu_unternehmer", true, false),
+                vec!["kunde.ust_idnr".to_string()],
+            )?;
+            soll("nr 2", hinweis("erloes_eu_unternehmer").is_some(), true)?;
+            ohne_steuer(r, "erloes_eu_unternehmer")
+        }
+        "re-ausgang-005" => {
+            soll("nr 1", fehlt(&voll, &eu, "erloes_igl", true, false), vec![])?;
+            soll(
+                "nr 1: § 14a day",
+                rechnung::frist_14a(tag(g, "lieferung_ausgefuehrt")?),
+                tag(nr(e, 1)?, "rechnung_spaetestens")?,
+            )?;
+            soll("nr 2: note set", hinweis("erloes_igl").is_some(), true)?;
+            soll(
+                "nr 3",
+                fehlt(
+                    &absender(false, true),
+                    &kunde("eu", "unternehmer", None),
+                    "erloes_igl",
+                    true,
+                    false,
+                ),
+                vec!["kunde.ust_idnr".to_string(), "absender.ust_idnr".to_string()],
+            )
+        }
+        "re-ausgang-006" => {
+            ohne_steuer(r, "erloes_drittland_unternehmer")?;
+            let h = hinweis("erloes_drittland_unternehmer");
+            soll("note", h.as_deref(), s(e, "gesetzter_hinweis"))?;
+            let h = h.unwrap_or_default();
+            soll(
+                "no \"steuerfrei\", no reverse-charge note",
+                h.to_lowercase().contains("steuerfrei") || h.contains("Steuerschuldnerschaft"),
+                false,
+            )
+        }
+        "re-ausgang-007" => {
+            ohne_steuer(r, "erloes_ausfuhr")?;
+            soll(
+                "nr 2: exemption note set",
+                rechnung::hinweis_der_kategorie("erloes_ausfuhr").map(|h| h.code),
+                Some("steuerbefreiung".into()),
+            )
+        }
+        "re-ausgang-008" => {
+            // § 34a UStDV: neither a number nor the time of the service is required.
+            let nur_stnr = absender(false, true);
+            soll(
+                "missing without a date of service",
+                fehlt(&nur_stnr, &inland, "erloes_kleinunternehmer", false, true),
+                vec![],
+            )?;
+            ohne_steuer(r, "erloes_kleinunternehmer")?;
+            soll("note", hinweis("erloes_kleinunternehmer").is_some(), true)
+        }
+        "re-ausgang-010" => {
+            ohne_steuer(r, "erloes_kunde_schuldet_steuer")?;
+            soll(
+                "nr 2: note set",
+                hinweis("erloes_kunde_schuldet_steuer").as_deref(),
+                Some("Steuerschuldnerschaft des Leistungsempfängers"),
+            )
+        }
+        "re-ausgang-011" => {
+            for f in liste(g, "steuerfaelle").iter().filter_map(Value::as_str) {
+                let k = kategorie_von(f)?;
+                if k != "erloes_inland_19" && hinweis(k).is_none() {
+                    return Err(format!("{f}: no note from the Kategorie"));
+                }
+            }
+            Ok(())
+        }
+        "re-ausgang-014" => {
+            let leistung = tag(g, "leistung_ausgefuehrt")?;
+            soll(
+                "§ 14a day",
+                rechnung::frist_14a(leistung),
+                tag(e, "rechnung_spaetestens")?,
+            )?;
+            let (_, de) = rechnung::frist_14a_warnung(leistung, tag(g, "rechnung_ausgestellt")?)
+                .ok_or("no notice for the late Rechnung")?;
+            // Shown unshifted with its mark, no offence, no later day named.
+            for t in ["15.08.2026", "Wochenende", "keine Ordnungswidrigkeit"] {
+                if !de.contains(t) {
+                    return Err(format!("notice without \"{t}\": {de}"));
+                }
+            }
+            if de.contains("17.08.2026") {
+                return Err(format!("notice names a later day: {de}"));
+            }
+            Ok(())
+        }
+        x => Err(format!("not expressible: no rule for {x}")),
+    }
+}
+
+fn pflicht_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    let leistung = tag(g, "leistung_ausgefuehrt")?;
+    match id {
+        "re-pflicht-001" | "re-pflicht-005" | "re-pflicht-006" | "re-pflicht-007" => {
+            let am = tag(g, "rechnung_uebermittelt")?;
+            let papier = rechnung::e_rechnung_lage(&crate::einnahmen::uebergang(r), leistung, am, false);
+            let pflicht = papier == rechnung::ERechnungLage::Pflicht;
+            soll(
+                "e_rechnung_pflicht",
+                pflicht,
+                e.get("e_rechnung_pflicht").and_then(Value::as_bool) == Some(true),
+            )?;
+            if !pflicht {
+                // Paper allowed, another electronic format with consent.
+                soll(
+                    "paper, electronic",
+                    (
+                        papier,
+                        rechnung::e_rechnung_lage(&crate::einnahmen::uebergang(r), leistung, am, true),
+                    ),
+                    (rechnung::ERechnungLage::Zulaessig, rechnung::ERechnungLage::Zustimmung),
+                )?;
+            }
+            Ok(())
+        }
+        "re-pflicht-002" | "re-pflicht-003" => {
+            // Nr. 2 with the recorded turnover: within the limit paper, or another electronic
+            // format with consent; above it only the e-invoice.
+            let u = crate::einnahmen::uebergang(r);
+            let am = tag(g, "rechnung_uebermittelt")?;
+            let vorjahr = s(g, "gesamtumsatz_vorjahr").map(betrag);
+            let lage = rechnung::e_rechnung_lage(&u, leistung, am, true);
+            let pdf = rechnung::pdf_pruefen(&u, &lage, vorjahr, true).is_ok();
+            soll(
+                "e_rechnung_pflicht",
+                !pdf,
+                e.get("e_rechnung_pflicht").and_then(Value::as_bool) == Some(true),
+            )?;
+            let ohne_zustimmung = rechnung::pdf_pruefen(&u, &lage, vorjahr, false).is_err();
+            soll("consent needed", ohne_zustimmung, true)
+        }
+        "re-pflicht-009" => {
+            // No Gesamtumsatz recorded: the PDF is refused, the next step names both ways.
+            let lage = rechnung::e_rechnung_lage(&crate::einnahmen::uebergang(r), leistung, leistung, true);
+            match rechnung::pdf_pruefen(&crate::einnahmen::uebergang(r), &lage, None, true) {
+                Err(x)
+                    if x.next_step_de
+                        .as_deref()
+                        .is_some_and(|n| n.contains("Vorjahresumsatz erfassen")) =>
+                {
+                    Ok(())
+                }
+                x => Err(format!(
+                    "PDF without the previous year's turnover: {:?}",
+                    x.map_err(|e| e.message)
+                )),
+            }
+        }
+        "re-pflicht-010" => {
+            for x in liste(g, "empfaenger") {
+                let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let (k, kat) = match n {
+                    1 => (kunde("inland", "unternehmer", None), "erloes_inland_19"),
+                    2 => (kunde("eu", "unternehmer", Some(EU_UST)), "erloes_eu_unternehmer"), // leakguard: allow
+                    3 => (kunde("drittland", "unternehmer", None), "erloes_drittland_unternehmer"),
+                    4 => (kunde("inland", "verbraucher", None), "erloes_inland_19"),
+                    _ => (kunde("inland", "unternehmer", None), "erloes_steuerfrei"),
+                };
+                let p = position(kat, "", "0");
+                let ist = rechnung::e_pflicht(
+                    &crate::einnahmen::uebergang(r),
+                    &k,
+                    &[p],
+                    leistung,
+                    Betrag::from(1190),
+                    false,
+                );
+                soll(
+                    &format!("nr {n}"),
+                    ist,
+                    nr(e, n)?.get("e_rechnung_pflicht").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            Ok(())
+        }
+        "re-pflicht-011" => {
+            for x in liste(g, "rechnungen") {
+                let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let p = position("erloes_inland_19", "UST_19", "19");
+                let ist = rechnung::e_pflicht(
+                    &crate::einnahmen::uebergang(r),
+                    &kunde("inland", "unternehmer", None),
+                    &[p],
+                    leistung,
+                    betrag(s(x, "gesamtbetrag_brutto").unwrap_or_default()),
+                    false,
+                );
+                soll(
+                    &format!("nr {n}"),
+                    ist,
+                    nr(e, n)?.get("e_rechnung_pflicht").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            Ok(())
+        }
+        x => Err(format!("not expressible: no rule for {x}")),
+    }
+}
+
+fn idnr_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    let formate = crate::einnahmen::ustid_formate(r);
+    let ein: Vec<&str> = liste(g, "eingaben").iter().filter_map(Value::as_str).collect();
+    if let Some(soll_f) = e.get("format_in_ordnung").and_then(Value::as_array) {
+        let ist: Vec<bool> = ein.iter().map(|n| partner::format_gueltig(n, &formate)).collect();
+        let soll_f: Vec<bool> = soll_f.iter().filter_map(Value::as_bool).collect();
+        soll("format", ist, soll_f)?;
+    }
+    if let Some(n) = e.get("normalisiert").and_then(Value::as_array) {
+        let ist: Vec<String> = ein.iter().map(|x| partner::normalisieren(x)).collect();
+        let n: Vec<String> = n.iter().filter_map(Value::as_str).map(String::from).collect();
+        soll("normalised", ist, n)?;
+    }
+    if let Some(n) = e.get("anzahl_kennzeichen").and_then(Value::as_integer) {
+        soll("country codes", formate.len() as i64, n)?;
+    }
+    match id {
+        "re-idnr-004" => {
+            for x in liste(e, "stellen_nur_ziffern") {
+                let k = s(x, "kennzeichen").unwrap_or_default();
+                let n = x.get("stellen").and_then(Value::as_integer).unwrap_or_default() as usize;
+                // Digits only, the given length; SE ends with 01; BE starts with 0 or 1.
+                let mut z = "1".repeat(n);
+                if k == "SE" {
+                    z.replace_range(n - 2.., "01");
+                }
+                let gut = format!("{k}{z}");
+                let kurz = format!("{k}{}", &z[1..]);
+                soll(&gut, partner::format_gueltig(&gut, &formate), true)?;
+                soll(&kurz, partner::format_gueltig(&kurz, &formate), false)?;
+            }
+            Ok(())
+        }
+        "re-idnr-010" => {
+            let n = s(g, "eingabe").unwrap_or_default();
+            soll("as typed", partner::format_gueltig(n, &formate), false)?;
+            // Not completed by the product (open in the kb).
+            soll("not completed", partner::normalisieren(n), n.to_string())
+        }
+        "re-idnr-001" | "re-idnr-002" | "re-idnr-003" | "re-idnr-005" | "re-idnr-006" | "re-idnr-007" => Ok(()),
+        "re-idnr-008" => Ok(()),
+        x => Err(format!("not expressible: no rule for {x}")),
+    }
+}
+
+fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::regeln::{steuer_aus_brutto, steuer_aus_netto};
+    match id {
+        "re-eingang-005" => {
+            for x in liste(g, "belege") {
+                let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let (mut vst, mut entgelt) = (Betrag::ZERO, Betrag::ZERO);
+                for t in liste(x, "teilbetraege") {
+                    let brutto = betrag(s(t, "brutto").unwrap_or_default());
+                    let st = steuer_aus_brutto(brutto, betrag(s(t, "steuersatz").unwrap_or_default()));
+                    vst += st;
+                    entgelt += brutto - st;
+                }
+                let soll_n = nr(e, n)?;
+                soll(
+                    &format!("nr {n}"),
+                    (vst, entgelt),
+                    (
+                        betrag(s(soll_n, "vorsteuer").unwrap_or_default()),
+                        betrag(s(soll_n, "entgelt").unwrap_or_default()),
+                    ),
+                )?;
+            }
+            Ok(())
+        }
+        "re-eingang-010" => {
+            let netto = betrag(g.get("rechnung").and_then(|x| s(x, "netto")).unwrap_or_default());
+            let st = steuer_aus_netto(netto, Betrag::from(19));
+            soll(
+                "§ 13b tax and Vorsteuer",
+                (st, st),
+                (
+                    betrag(s(e, "steuer_13b").unwrap_or_default()),
+                    betrag(s(e, "vorsteuer").unwrap_or_default()),
+                ),
+            )
+        }
+        x => Err(format!("not expressible: no rule for {x}")),
+    }
+}
+
+/// The catalog's oracle cases against the files the writer cases of `tests/cases/einnahmen/`
+/// produce (`target/orakel/`), each with its verdict from the validator.
+fn format_fall(id: &str, e: &Value) -> Result<(), String> {
+    let dateien: &[(&str, Option<&str>)] = match id {
+        "re-format-001" => &[("xrechnung-standard-ubl.xml", None)],
+        "re-format-002" => &[("xrechnung-standard-cii.xml", None), ("zugferd-standard.xml", None)],
+        "re-format-003" => &[("xrechnung-steuer-falsch-cii.xml", Some("BR-CO-17"))],
+        "re-format-004" => &[
+            ("xrechnung-kleinunternehmer-ubl.xml", None),
+            ("xrechnung-kleinunternehmer-cii.xml", None),
+        ],
+        "re-format-005" => &[("xrechnung-ohne-bt29-cii.xml", Some("BR-CO-26"))],
+        // Owner decision 2026-11-24: the hybrid invoice the product writes, through Mustang and veraPDF.
+        "re-format-008" => &[("zugferd-standard.pdf", None)],
+        "re-format-006" => &[
+            ("xrechnung-reverse-charge-ubl.xml", None),
+            ("xrechnung-reverse-charge-cii.xml", None),
+        ],
+        x => return Err(format!("not expressible: no oracle run for {x}")),
+    };
+    let regeln: Vec<&str> = liste(e, "regeln").iter().filter_map(Value::as_str).collect();
+    for (d, regel) in dateien {
+        let pfad = format!("target/orakel/{d}");
+        let Some(urteil) = crate::orakel_urteil(&pfad) else {
+            return Err(OHNE_ORAKEL.into());
+        };
+        match (urteil.split_once(": "), regel) {
+            (None, None) => {}
+            (Some((_, ist)), Some(_)) => {
+                // Rejected: every rule the catalog names is in the report.
+                for r in &regeln {
+                    if !ist.split(", ").any(|x| x == *r) {
+                        return Err(format!("{d}: rejected with {ist}, {r} missing"));
+                    }
+                }
+            }
+            (ist, _) => return Err(format!("{d}: validator {ist:?}, expected {regel:?}")),
+        }
+    }
+    Ok(())
+}
+
+pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    let id = s(f, "id").unwrap_or_default();
+    let g = f.get("gegeben").cloned().unwrap_or(Value::Table(Default::default()));
+    let leer = Value::Table(Default::default());
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let gruppe = id.split('-').nth(1).unwrap_or_default();
+    match gruppe {
+        "ausgang" => ausgang_fall(r, id, &g, e),
+        "pflicht" => pflicht_fall(r, id, &g, e),
+        "summe" if id == "re-summe-011" => {
+            let x = cii(
+                r,
+                &beleg(
+                    &[("1", "100.00", "NSTB_AUSLAND", "0"), ("1", "100.00", "UST_19", "19")],
+                    &Verkaeufer {
+                        ust_idnr: false,
+                        ..MIT_UST
+                    },
+                    "CH",
+                    false,
+                ),
+            );
+            soll("O mixed with S refused", x.is_err(), true)
+        }
+        "summe" if f.get("erwartet").is_some() => summen_fall(r, &g, e),
+        "code" | "typ" | "nummer" => code_fall(r, id, &g, e),
+        "idnr" => idnr_fall(r, id, &g, e),
+        "eingang" => eingang_fall(id, &g, e),
+        "format" => format_fall(id, e),
+        _ => Err(format!("not expressible: no rule for {id}")),
+    }
+}

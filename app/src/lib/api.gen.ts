@@ -1968,7 +1968,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. Numbers are judged per source: a repeated number and a gap warn, never block. */
+        /** An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns. */
         post: operations["rechnung.einliefern"];
         delete?: never;
         options?: never;
@@ -4514,6 +4514,13 @@ export interface components {
              */
             finanzamt_land?: components["schemas"]["Land"] | null;
             /**
+             * @description The Gesamtumsatz (§ 19 Abs. 2 UStG) of the previous calendar year in Euro, with `gueltig_ab`
+             *     1 January of the year it decides: the transition of § 27 Abs. 38 Nr. 2 UStG for e-invoices
+             *     and the Kleinunternehmer limit of the previous year (instead of the sum of the books).
+             * @default null
+             */
+            gesamtumsatz_vorjahr?: string | number | null;
+            /**
              * @description How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung
              *     (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
              * @default null
@@ -4650,6 +4657,11 @@ export interface components {
             bic?: string | null;
             /** @default null */
             email?: string | null;
+            /**
+             * @description Register court and number ("Amtsgericht Musterstadt HRB 12345"): BT-30 of an e-invoice.
+             * @default null
+             */
+            handelsregister?: string | null;
             /** @default null */
             iban?: string | null;
             /** @default null */
@@ -7489,11 +7501,11 @@ export interface components {
             abgerufen_am: string;
             konto: string;
             /**
-             * @description Rate to Konto where the answer decides the Konto too (a taxable § 13b fee on the § 13b
-             *     Konto, an exempt payment service on 6855); other rates book on `konto`.
+             * @description A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
+             *     a tax-free payment service books like a bank fee).
              * @default {}
              */
-            konto_je_satz?: {
+            konto_je_schluessel?: {
                 [key: string]: string;
             };
             /**
@@ -9969,6 +9981,7 @@ export interface components {
             datum: string;
             dauerfristverlaengerung?: boolean | null;
             finanzamt_land?: components["schemas"]["Land"] | null;
+            gesamtumsatz_vorjahr?: string | number | null;
             gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;

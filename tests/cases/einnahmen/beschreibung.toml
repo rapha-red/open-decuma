@@ -1,0 +1,53 @@
+# The description of a position (§ 14 Abs. 4 Satz 1 Nr. 5 UStG: Menge und Art der Lieferung oder
+# Umfang und Art der sonstigen Leistung; kb rechnungsanforderungen-vorsteuer.md): an empty one is
+# refused (no Produkt, no bezeichnung); one that says nothing about the kind and scope warns, never
+# refuses (owner decision 2026-11-24, catalog re-ausgang-002 nr 4); a clear reference to another
+# document is enough (rechnung::beschreibung_vage).
+
+[[fall]]
+id = "einnahmen.beschreibung.laut_vereinbarung"
+titel = "Nur „Leistungen laut Vereinbarung“"
+klasse = "A generic phrase without a reference: warned."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+bezeichnung = "Leistungen laut Vereinbarung"
+[fall.erwartet]
+vage = true
+
+[[fall]]
+id = "einnahmen.beschreibung.nur_strich"
+titel = "Nur ein Strich"
+klasse = "Empty-like (no letter): warned."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+bezeichnung = " - "
+[fall.erwartet]
+vage = true
+
+[[fall]]
+id = "einnahmen.beschreibung.verweis_angebot"
+titel = "Verweis auf ein bestimmtes Angebot"
+klasse = "A clear reference to another document (with its number): no warning."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+bezeichnung = "Leistung laut Angebot AN-2026-0003"
+[fall.erwartet]
+vage = false
+
+[[fall]]
+id = "einnahmen.beschreibung.konkret"
+titel = "Konkrete Leistungsbeschreibung"
+klasse = "Kind and scope named: no warning."
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+bezeichnung = "Beratung Einführung Buchhaltungssoftware"
+[fall.erwartet]
+vage = false

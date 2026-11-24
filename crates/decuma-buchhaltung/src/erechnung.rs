@@ -97,9 +97,28 @@ fn kategorie(key: &str) -> Option<(&'static str, Option<&'static str>, Option<&'
             Some("Steuerfreie innergemeinschaftliche Lieferung"),
             Some("VATEX-EU-IC"),
         ),
-        "FREI_MIT_VST" => ("G", Some("Steuerfreie Ausfuhr"), Some("VATEX-EU-G")),
+        "FREI_MIT_VST" => ("G", Some(AUSFUHR), Some("VATEX-EU-G")),
+        // Not taxable at home, a business abroad (kb 3.2: O with VATEX-EU-O, no VAT identifiers).
+        "NSTB_AUSLAND" => ("O", Some("nicht steuerbar"), Some("VATEX-EU-O")),
         _ => return None,
     })
+}
+
+/// The fixed text of an export (kb 3.2).
+const AUSFUHR: &str = "Steuerfreie Ausfuhrlieferung";
+
+/// The category of a line of this Beleg: an export without the seller's USt-IdNr. is E with the
+/// same text and no code (BR-G-02 asks for BT-31; kb 3.2, "Ausfuhrlieferung, G oder E").
+fn kategorie_der_zeile(b: &Beleg, z: &Zeile) -> Option<(&'static str, Option<&'static str>, Option<&'static str>)> {
+    match kategorie(&z.steuerschluessel)? {
+        ("G", _, _) if leer(&b.absender.ust_idnr) => Some(("E", Some(AUSFUHR), None)),
+        k => Some(k),
+    }
+}
+
+/// A line of category O carries no rate (BR-O-05); the VAT breakdown keeps its rate 0 (BR-DE-14).
+fn mit_satz(kat: &str) -> bool {
+    kat != "O"
 }
 
 struct Gruppe {
@@ -133,7 +152,7 @@ fn fehlt(was: &[&str]) -> Error {
 fn gruppen(b: &Beleg, x: bool) -> Result<Vec<Gruppe>, Error> {
     let mut g: Vec<Gruppe> = vec![];
     for z in &b.zeilen {
-        let Some((kat, grund, code)) = kategorie(&z.steuerschluessel) else {
+        let Some((kat, grund, code)) = kategorie_der_zeile(b, z) else {
             return Err(validation(
                 format!("no e-invoice for the treatment {}", z.steuerschluessel),
                 "Für diese Behandlung erstellt Decuma keine E-Rechnung.".to_string(),
@@ -168,19 +187,45 @@ fn gruppen(b: &Beleg, x: bool) -> Result<Vec<Gruppe>, Error> {
         f.push("Anschrift des Kunden");
     }
     let kats: Vec<&str> = g.iter().map(|x| x.kat).collect();
+    // BR-O-11 to 14: a non-taxable line makes the whole Rechnung category O.
+    if kats.contains(&"O") && kats.len() > 1 {
+        return Err(validation(
+            "a non-taxable position (category O) cannot share an e-invoice with other categories (BR-O-11)",
+            "Eine nicht steuerbare Position (Kategorie O) kann nicht mit anderen Positionen in einer E-Rechnung stehen.",
+        )
+        .next("Issue two Rechnungen: one for the non-taxable positions, one for the others.")
+        .next_de("Zwei Rechnungen ausstellen: eine für die nicht steuerbaren Positionen, eine für die übrigen"));
+    }
+    // BR-O-02: no VAT identifier in category O; the Steuernummer in BT-32 and BT-29 (BR-CO-26).
+    if kats.contains(&"O") && leer(&a.steuernummer) {
+        return Err(validation(
+            "an e-invoice for a service not taxable at home (category O) carries no USt-IdNr. and needs the company's Steuernummer",
+            "Eine E-Rechnung über eine im Inland nicht steuerbare Leistung (Kategorie O) enthält keine USt-IdNr. und braucht die Steuernummer des Unternehmens; trage die Steuernummer ein oder stelle die Rechnung als PDF aus (für einen Kunden im Ausland besteht keine Pflicht zur E-Rechnung).",
+        )
+        .next("Enter the company's Steuernummer, or issue this Rechnung as PDF.")
+        .next_de("Steuernummer des Unternehmens eintragen oder diese Rechnung als PDF ausstellen"));
+    }
     // BR-CO-26: without a VAT identifier the Steuernummer stands in BT-29 (kb 7.4).
     if leer(&a.ust_idnr) && leer(&a.steuernummer) {
         f.push("Steuernummer oder USt-IdNr. des Unternehmens");
     }
-    // BR-IC-2, BR-G-2: the seller's VAT identifier; BR-AE-2, BR-IC-2: the buyer's.
-    if kats.iter().any(|k| matches!(*k, "K" | "G")) && leer(&a.ust_idnr) {
+    // BR-IC-2: the seller's VAT identifier; BR-AE-2, BR-IC-2: the buyer's.
+    if kats.contains(&"K") && leer(&a.ust_idnr) {
         f.push("USt-IdNr. des Unternehmens");
     }
     if kats.iter().any(|k| matches!(*k, "K" | "AE")) && leer(&k.ust_idnr) {
         f.push("USt-IdNr. des Kunden");
     }
+    // BR-IC-11, BR-IC-12: date of the supply and the country of destination.
     if kats.contains(&"K") && b.leistungsdatum.is_none() && b.leistungszeitraum.is_none() {
         f.push("Leistungsdatum");
+    }
+    if kats.contains(&"K") && k.land.trim().is_empty() {
+        f.push("Land des Kunden (Bestimmungsland)");
+    }
+    // kb 4.4: a 384 names the Rechnung it corrects (BG-3).
+    if b.typ == "384" && b.bezug.is_none() {
+        f.push("Bezug auf die ursprüngliche Rechnung (Nummer und Datum)");
     }
     if x {
         // XRechnung: BR-DE-15, BR-DE-2 to 9, BR-DE-1, PEPPOL R010 and R020 (kb 2.2).
@@ -281,8 +326,18 @@ fn zahlungsbedingung(b: &Beleg) -> String {
 }
 
 /// XRechnung in UBL 2.1: Invoice for 380 and 384, CreditNote for 381 (kb 4.4, 7.3).
+/// The Beleg as written: in category O without the seller's VAT identifier (BR-O-02).
+fn fuer_datei(b: &Beleg, g: &[Gruppe]) -> Beleg {
+    let mut b = b.clone();
+    if g.iter().any(|x| x.kat == "O") {
+        b.absender.ust_idnr = None;
+    }
+    b
+}
+
 pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
     let g = gruppen(b, true)?;
+    let b = &fuer_datei(b, &g);
     let s = summen(&g);
     let gut = b.typ == "381";
     let (root, ns) = if gut {
@@ -388,6 +443,9 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
         }
         w.auf("cac:PartyLegalEntity");
         w.el("cbc:RegistrationName", &name);
+        if let Some(h) = a.handelsregister.as_deref().filter(|s| !s.trim().is_empty()) {
+            w.el("cbc:CompanyID", h);
+        }
         if ku {
             w.el(
                 "cbc:CompanyLegalForm",
@@ -457,7 +515,9 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
     let kat_xml = |w: &mut W, tag: &str, x: &Gruppe, mit_grund: bool| {
         w.auf(tag);
         w.el("cbc:ID", x.kat);
-        w.el("cbc:Percent", &zahl(x.satz));
+        if mit_grund || mit_satz(x.kat) {
+            w.el("cbc:Percent", &zahl(x.satz));
+        }
         if mit_grund {
             if let Some(c) = x.code {
                 w.el("cbc:TaxExemptionReasonCode", c);
@@ -496,7 +556,7 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
         let (code, bez) = einheit(z);
         let x = g
             .iter()
-            .find(|x| kategorie(&z.steuerschluessel).is_some_and(|k| k.0 == x.kat))
+            .find(|x| kategorie_der_zeile(b, z).is_some_and(|k| k.0 == x.kat))
             .expect("group");
         w.auf(zeile);
         w.el("cbc:ID", &(i + 1).to_string());
@@ -538,6 +598,7 @@ fn datum102(w: &mut W, tag: &str, d: NaiveDate) {
 pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     let x = syntax == Syntax::XrechnungCii;
     let g = gruppen(b, x)?;
+    let b = &fuer_datei(b, &g);
     let s = summen(&g);
     let a = &b.absender;
     let k = &b.kaeufer;
@@ -565,7 +626,7 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     w.auf("rsm:SupplyChainTradeTransaction");
     for (i, z) in b.zeilen.iter().enumerate() {
         let (code, bez) = einheit(z);
-        let kat = kategorie(&z.steuerschluessel).expect("checked").0;
+        let kat = kategorie_der_zeile(b, z).expect("checked").0;
         w.auf("ram:IncludedSupplyChainTradeLineItem");
         w.auf("ram:AssociatedDocumentLineDocument");
         w.el("ram:LineID", &(i + 1).to_string());
@@ -585,10 +646,12 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
         w.auf("ram:ApplicableTradeTax");
         w.el("ram:TypeCode", "VAT");
         w.el("ram:CategoryCode", kat);
-        w.el(
-            "ram:RateApplicablePercent",
-            &zahl(if kat == "S" { z.steuersatz } else { Betrag::ZERO }),
-        );
+        if mit_satz(kat) {
+            w.el(
+                "ram:RateApplicablePercent",
+                &zahl(if kat == "S" { z.steuersatz } else { Betrag::ZERO }),
+            );
+        }
         w.zu("ram:ApplicableTradeTax");
         w.auf("ram:SpecifiedTradeSettlementLineMonetarySummation");
         w.el("ram:LineTotalAmount", &betrag(z.menge * z.preis_netto));
@@ -624,6 +687,11 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
             "ram:Description",
             "Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG",
         );
+    }
+    if let Some(h) = a.handelsregister.as_deref().filter(|s| !s.trim().is_empty()) {
+        w.auf("ram:SpecifiedLegalOrganization");
+        w.el("ram:ID", h);
+        w.zu("ram:SpecifiedLegalOrganization");
     }
     if x {
         w.auf("ram:DefinedTradeContact");

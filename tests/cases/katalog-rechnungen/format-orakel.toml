@@ -1,0 +1,66 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/format-orakel.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-format-001"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „7.2 Alle Informationselemente der Standardrechnung“ und „7.3 UBL-Datei der Standardrechnung“ (Prüfvermerk)"
+norm = "XRechnung 3.0.2; EN 16931"
+orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31, Szenario „EN16931 XRechnung (UBL Invoice)“"
+gegeben = { beispiel = "Standardrechnung nach Abschnitt 7.2 der kb", syntax = "UBL", kennung_bt24 = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0", kernwerte = { bt3 = "380", bt5 = "EUR", bt106 = "1099.99", bt110 = "209.00", bt112 = "1308.99", bt115 = "1308.99", bt118 = "S", bt119 = "19" } }
+erwartet = { ergebnis = "angenommen", meldungen = 0 }
+
+[[fall]]
+id = "re-format-002"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „1.4 Vorgabe für ein kleines inländisches B2B-Unternehmen“ (letzter Punkt) und „7.3“ (Prüfvermerk)"
+norm = "XRechnung 3.0.2; EN 16931"
+orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31"
+gegeben = { beispiel = "Standardrechnung nach Abschnitt 7.2 der kb", dateien = [{ nr = 1, syntax = "CII", kennung_bt24 = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0", szenario = "EN16931 XRechnung (CII)" }, { nr = 2, syntax = "CII", kennung_bt24 = "urn:cen.eu:en16931:2017", szenario = "EN16931 (CII)" }] }
+erwartet = { ergebnis = [{ nr = 1, ergebnis = "angenommen" }, { nr = 2, ergebnis = "angenommen" }] }
+
+[[fall]]
+id = "re-format-003"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.3 UBL-Datei der Standardrechnung“ (Gegenprobe)"
+norm = "EN 16931: BR-CO-17, BR-S-09"
+orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31"
+gegeben = { beispiel = "Standardrechnung nach Abschnitt 7.2 der kb", mutation = { feld = "Steuerbetrag", statt = "209.00", geschrieben = "210.50" } }
+erwartet = { ergebnis = "zurückgewiesen", regeln = ["BR-CO-17", "BR-S-09"] }
+
+[[fall]]
+id = "re-format-004"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.4 Abwandlung Kleinunternehmer“"
+norm = "XRechnung 3.0.2; EN 16931: BR-E-2, BR-E-10, BR-CO-26"
+orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31"
+gegeben = { beispiel = "Abwandlung nach Abschnitt 7.4 der kb", abweichungen = ["BT-31 entfällt", "BT-32 und BT-29 tragen die Steuernummer", "BT-33 und BT-120 mit dem Text zur Kleinunternehmerregelung", "BT-118 und BT-151 E, Satz 0", "BT-117 und BT-110 0.00, BT-112 und BT-115 1099.99"], syntaxen = ["UBL", "CII"] }
+erwartet = { ergebnis = "angenommen" }
+
+[[fall]]
+id = "re-format-005"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.4 Abwandlung Kleinunternehmer“ (letzter Absatz)"
+norm = "EN 16931: BR-CO-26"
+orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31"
+gegeben = { beispiel = "Abwandlung nach Abschnitt 7.4 der kb", mutation = { feld = "BT-29 Seller identifier", geschrieben = "entfällt" } }
+erwartet = { ergebnis = "zurückgewiesen", regeln = ["BR-CO-26"] }
+
+[[fall]]
+id = "re-format-006"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.5 Abwandlung Steuerschuldnerschaft des Leistungsempfängers“"
+norm = "XRechnung 3.0.2; EN 16931: BR-AE-2, BR-AE-10"
+orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31"
+gegeben = { beispiel = "Abwandlung nach Abschnitt 7.5 der kb", abweichungen = ["BT-48 mit der USt-IdNr. des Erwerbers", "BT-118 und BT-151 AE, Satz 0", "BT-120 Steuerschuldnerschaft des Leistungsempfängers", "BT-121 VATEX-EU-AE", "BT-117 und BT-110 0.00, BT-112 und BT-115 1099.99"], syntaxen = ["UBL", "CII"], reihenfolge = ["UBL: cbc:TaxExemptionReasonCode vor cbc:TaxExemptionReason", "CII: ram:ExemptionReason vor ram:BasisAmount, ram:ExemptionReasonCode nach ram:CategoryCode"] }
+erwartet = { ergebnis = "angenommen" }
+
+[[fall]]
+id = "re-format-007"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „6 Validierung“ (Rn. 35a) und „Folgen für die Software“ (prüft, Nr. 7; lehnt ab, Nr. 1)"
+norm = "BMF vom 15.10.2025, Rn. 35a"
+gegeben = { laeufe = [{ nr = 1, ergebnis_des_validators = "angenommen" }, { nr = 2, ergebnis_des_validators = "zurückgewiesen" }] }
+erwartet = { ergebnis = [{ nr = 1, ausgestellt = true, pruefbericht_gespeichert = true }, { nr = 2, ausgestellt = false }] }
+
+[[fall]]
+id = "re-format-008"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „6.3 PDF/A“, „7 Beispiel Muster GmbH“ und „Offene Punkte“"
+norm = "ZUGFeRD 2.5.2 / Factur-X 1.09.2"
+orakel = "scripts/orakel/e-rechnung-pruefen.sh: Mustang CLI 2.26.0 (PDF/A-3 über das enthaltene veraPDF, eingebetteter Datensatz gegen Schema und Schematron seines Profils), lokal ausgeführt"
+gegeben = { datei = "vom Produkt erzeugte hybride Rechnung, ZUGFeRD 2.5.2, Profil EN 16931, aus der Standardrechnung des Beispiels in Abschnitt 7 der kb", aufruf = "scripts/orakel/e-rechnung-pruefen.sh <datei.pdf>" }
+erwartet = { ergebnis = "angenommen", ausgabe = "OK <datei.pdf>", rueckgabewert = 0, nicht_gedeckt = ["Gleichheit der Beträge in Sichtkomponente und Datensatz (eigene Prüfung des Produkts)", "amtliche Bestätigung der Trägerdatei"] }

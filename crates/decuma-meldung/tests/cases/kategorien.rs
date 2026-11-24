@@ -57,15 +57,9 @@ struct Erwartet {
     zusammenfassende_meldung: bool,
     guv_posten: toml::Value,
     konto_skr04: toml::Value,
-    /// The Konto follows the answer: an exempt payment service (§ 4 Nr. 8 UStG) books elsewhere.
+    /// The answer "tax-free payment service" of a platform fee: its Konto and position.
     #[serde(default)]
-    bei_steuerfreier_zahlungsleistung: Option<Steuerfrei>,
-}
-
-#[derive(Deserialize)]
-struct Steuerfrei {
-    guv_posten: String,
-    konto_skr04: String,
+    bei_steuerfreier_zahlungsleistung: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -238,6 +232,43 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
     if !k.steuerschluessel.values().any(|v| v == soll) {
         return Err(format!("{s}: keys {:?}, expected {soll}", k.steuerschluessel));
     }
+    // § 13b only under a condition (the fee is taxable): the Kategorie asks, preselects nothing and
+    // offers the answer without an entry (kat-aus-022, 023).
+    if e.behandlung.starts_with("§ 13b") && e.kennzahlen.iter().any(|kz| kz.bedingung.is_some()) {
+        let ohne = k.steuerschluessel.values().any(|v| v == "VST_KEINE");
+        if k.nachfrage.is_none() || k.vorschlag.is_some() || !ohne {
+            return Err(format!(
+                "{s}: § 13b only if the fee is taxable: the Kategorie must ask, preselect nothing and offer VST_KEINE"
+            ));
+        }
+        // The tax-free payment service books on its own Konto and position (kat-aus-022, 023).
+        let frei = e
+            .bei_steuerfreier_zahlungsleistung
+            .as_ref()
+            .ok_or("bei_steuerfreier_zahlungsleistung")?;
+        let nr = frei
+            .get("konto_skr04")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let konto = konten
+            .iter()
+            .find(|x| x.nummer == k.konto_fuer("VST_KEINE"))
+            .ok_or("Konto")?;
+        let posten: String = konto.posten.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let soll_p: String = format!(
+            "GuV{}",
+            frei.get("guv_posten").and_then(toml::Value::as_str).unwrap_or_default()
+        )
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+        if konto.nummer != nr || posten != soll_p {
+            return Err(format!(
+                "{s}: VST_KEINE on {} ({}), catalog {nr} ({soll_p})",
+                konto.nummer, konto.posten
+            ));
+        }
+    }
     let regel = r.schluessel.iter().find(|x| x.schluessel == soll).ok_or("key")?;
     if regel.zusammenfassende_meldung != e.zusammenfassende_meldung {
         return Err(format!(
@@ -281,26 +312,6 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
     if e.konto_skr04.as_str().is_none() && !konto.nummer_geprueft && konto.steuerschluessel.is_none() {
         return Err(format!("{s}: Konto {} not checked against the SKR04 list", k.konto));
     }
-    if let Some(f) = &e.bei_steuerfreier_zahlungsleistung {
-        let nr = k
-            .steuerschluessel
-            .get("0")
-            .filter(|v| *v == "VST_KEINE")
-            .map(|v| k.konto_fuer(v));
-        if nr != Some(f.konto_skr04.as_str()) {
-            return Err(format!("{s}: exempt fee on Konto {nr:?}, catalog {}", f.konto_skr04));
-        }
-        let posten = konten
-            .iter()
-            .find(|x| x.nummer == f.konto_skr04)
-            .map(|x| x.posten.replace(['.', ')', ' '], ""));
-        if posten.as_deref() != Some(format!("GuV{}", f.guv_posten.replace(' ', "")).as_str()) {
-            return Err(format!(
-                "{s}: exempt fee GuV position {posten:?}, catalog {}",
-                f.guv_posten
-            ));
-        }
-    }
     if let Some(p) = e.guv_posten.as_str() {
         let ist: String = konto.posten.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
         let soll: String = format!("GuV{p}")
@@ -319,7 +330,11 @@ pub fn alle(r: &Regeln) -> (usize, usize, Vec<String>) {
     let kats: Vec<KategorieRegel> = eintraege(Art::Kategorie);
     let konten: Vec<KontoRegel> = eintraege(Art::Kontenrahmen);
     let dir = crate::wurzel().join("tests/cases/katalog/kategorien");
-    let mut dateien: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|x| x.unwrap().path()).collect();
+    let mut dateien: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|x| x.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .collect();
     dateien.sort();
     let (mut n, mut ok, mut fehler) = (0, 0, vec![]);
     let mut ids = BTreeMap::new();

@@ -19,6 +19,8 @@ pub struct Ergebnis {
     pub abweichend: Vec<String>,
     /// Disagreements because the product has no rule or input for the case.
     pub nicht_abbildbar: usize,
+    /// Cases whose oracle did not run (no `DECUMA_ORAKEL=1`).
+    pub uebersprungen: usize,
     pub fehler: Vec<String>,
     /// Coverage items of passing cases (the payroll rule data a case read).
     pub gedeckt: BTreeMap<String, Vec<String>>,
@@ -337,6 +339,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
     let lauf: fn(&Regeln, &Value) -> Result<(), String> = match verzeichnis {
         "katalog-fristen" => fristen_fall,
         "katalog-lohn" => crate::katalog_lohn::fall,
+        "katalog-rechnungen" => crate::katalog_rechnungen::fall,
         _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
@@ -366,6 +369,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         bestanden: 0,
         abweichend: vec![],
         nicht_abbildbar: 0,
+        uebersprungen: 0,
         fehler: urteil_fehler,
         gedeckt: BTreeMap::new(),
     };
@@ -394,6 +398,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                 res = Err("duplicate id".into());
             }
             match (res, bekannt.get(&id)) {
+                (Err(x), None) if x == crate::katalog_rechnungen::OHNE_ORAKEL => e.uebersprungen += 1,
                 (Ok(()), None) => {
                     e.bestanden += 1;
                     for k in gelesen {

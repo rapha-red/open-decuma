@@ -1,0 +1,178 @@
+# Cases of the ported invoice catalog the engine disagrees with or cannot take: verdict and our
+# derivation. The expectation stays as the catalog states it (ADR 0038). An entry whose case passes
+# fails the run.
+
+[[abweichung]]
+id = "re-ausgang-009"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the refusal of a position with tax on a Kleinunternehmer's Rechnung runs in rechnung.ausstellen (validation, next step \"Position ohne Steuer (Kleinunternehmer) anlegen\"), proved by crates/decuma-server/tests/books3.rs."
+
+[[abweichung]]
+id = "re-ausgang-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product issues no Gutschrift in the sense of § 14 Abs. 2 Satz 5 UStG (a Rechnung written by the recipient)."
+
+[[abweichung]]
+id = "re-ausgang-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a Mahnung is a document of the Mahnwesen, not a Rechnung, and carries no tax; claim, interest and costs are shown apart (mahnung module, books3.rs)."
+
+[[abweichung]]
+id = "re-code-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built: no e-invoice for turnovers tax-free under § 4 Nr. 8 ff. UStG; the writer refuses and the person issues a PDF (ADR 0029). The catalog expects category E with a text naming the provision; the Kategorie erloes_steuerfrei does not know the provision."
+
+[[abweichung]]
+id = "re-eingang-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-008"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-009"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-011"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-013"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-eingang-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+
+[[abweichung]]
+id = "re-format-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the validator runs in the local test suite on the writers' files (format cases), not at issuing, and no validation report is stored; before issuing the product checks the file by its own rules (erechnung::gruppen)."
+
+[[abweichung]]
+id = "re-idnr-009"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the USt-IdNr. port never blocks and keeps the state (einnahmen.ustidnr cases and books3.rs)."
+
+[[abweichung]]
+id = "re-idnr-011"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a German USt-IdNr. gets the format check only, no query (partner module, books3.rs)."
+
+[[abweichung]]
+id = "re-nummer-002"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: every document gets a number of the Nummernkreis; the specific reference to the original (BG-3) is checked in re-typ-002."
+
+[[abweichung]]
+id = "re-nummer-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: the product numbers every Rechnung, also of a Kleinunternehmer (the kb: it sets one anyway); whether a number is required is not an output of the product."
+
+[[abweichung]]
+id = "re-pflicht-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built: no EDI procedure (§ 27 Abs. 38 Nr. 3 UStG)."
+
+[[abweichung]]
+id = "re-pflicht-008"
+urteil = "nicht_gebaut"
+herleitung = "Not built: no Organschaft; the Gesamtumsatz of an Organkreis is not held."
+
+[[abweichung]]
+id = "re-pflicht-012"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: nr 1 (a Kleinunternehmer) has no e-invoice duty in the product (rechnung::e_pflicht); nr 2, a Fahrausweis, is no Rechnung the product issues."
+
+[[abweichung]]
+id = "re-pflicht-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: the duty to receive e-invoices is the recipient's; the Eingang takes any file and keeps it unchanged."
+
+[[abweichung]]
+id = "re-pflicht-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built: no Anzahlungsrechnung and Schlussrechnung, and no Gesamtumsatz of the previous year."
+
+[[abweichung]]
+id = "re-pflicht-015"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: classifying files received is not built; the writer produces only XRechnung (UBL, CII) and ZUGFeRD profile EN 16931 (rule data e_rechnung formate), never MINIMUM or BASIC WL."
+
+[[abweichung]]
+id = "re-summe-009"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: no input takes a tax amount; the writer computes BT-117 from BT-116 by BR-CO-17 and writes nothing else."
+
+[[abweichung]]
+id = "re-summe-010"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: no input for document-level allowances, BT-113, a foreign currency or gross prices; such files cannot be produced."
+
+[[abweichung]]
+id = "re-typ-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product issues 380 and 384 (and writes 381 without using it); no Teilrechnung 326, Anzahlungsrechnung 386 or Gutschrift 389."
+
+[[abweichung]]
+id = "re-typ-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible: no Command issues type 381 (ADR 0029: written and validated, not used), so the open sign question does not arise."
+
+[[abweichung]]
+id = "re-typ-004"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: an issued Rechnung never changes (trigger, conflict with next step Stornorechnung or Korrekturrechnung); a Berichtigung keeps the format and refers to the number (books3.rs)."
+
+[[abweichung]]
+id = "re-typ-005"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible here: Skonto is a change of the base in the period of the reduced payment (catalog offene-posten, Voranmeldung); no correction document is written."

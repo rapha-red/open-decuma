@@ -162,8 +162,12 @@ fn every_konto_key_and_kategorie_has_a_source_and_resolves() {
     }
     for k in &kategorien {
         assert!(nummern.contains(k.konto.as_str()), "{}: {}", k.schluessel, k.konto);
-        for (satz, konto) in &k.konto_je_satz {
-            assert!(k.steuerschluessel.contains_key(satz), "{}: rate {satz}", k.schluessel);
+        for (key, konto) in &k.konto_je_schluessel {
+            assert!(
+                k.steuerschluessel.values().any(|v| v == key),
+                "{}: key {key}",
+                k.schluessel
+            );
             assert!(nummern.contains(konto.as_str()), "{}: {konto}", k.schluessel);
         }
         assert!(!k.kb.is_empty(), "{} names its knowledge", k.schluessel);

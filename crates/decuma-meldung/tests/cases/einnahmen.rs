@@ -33,7 +33,7 @@ pub fn golden_datei(name: &str, inhalt: &[u8]) -> Result<(), String> {
     )
 }
 
-fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
+pub(crate) fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
     let (_, _, v) = r
         .roh
         .iter()
@@ -51,7 +51,16 @@ fn ustid_formate(r: &Regeln) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-fn formate(r: &Regeln) -> Vec<erechnung::Format> {
+pub(crate) fn uebergang(r: &Regeln) -> rechnung::Uebergang {
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == Art::ERechnung && k == "uebergang")
+        .expect("e_rechnung uebergang");
+    rechnung::Uebergang::aus(v.as_array().unwrap()).unwrap()
+}
+
+pub(crate) fn formate(r: &Regeln) -> Vec<erechnung::Format> {
     let (_, _, v) = r
         .roh
         .iter()
@@ -196,6 +205,21 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 (e.abschnitte, e.betrag),
             )
         }
+        "beschreibung" => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                bezeichnung: String,
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                vage: bool,
+            }
+            let g: G = gegeben(f)?;
+            let e: E = erwartet(f)?;
+            gleich(rechnung::beschreibung_vage(&g.bezeichnung), e.vage)
+        }
         "frist14a" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -321,6 +345,37 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 e.format,
             )
         }
+        "e_rechnung" if f.id.contains(".nur_pdf_") => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct G {
+                leistung: NaiveDate,
+                uebermittelt: NaiveDate,
+                #[serde(default)]
+                vorjahr: Option<Betrag>,
+                zustimmung: bool,
+            }
+            #[derive(Deserialize, PartialEq, Debug)]
+            #[serde(deny_unknown_fields)]
+            struct E {
+                erlaubt: bool,
+                #[serde(default)]
+                naechster_schritt: Option<String>,
+            }
+            let g: G = gegeben(f)?;
+            let lage = rechnung::e_rechnung_lage(&uebergang(r), g.leistung, g.uebermittelt, true);
+            let ist = match rechnung::pdf_pruefen(&uebergang(r), &lage, g.vorjahr, g.zustimmung) {
+                Ok(()) => E {
+                    erlaubt: true,
+                    naechster_schritt: None,
+                },
+                Err(x) => E {
+                    erlaubt: false,
+                    naechster_schritt: x.next_step_de,
+                },
+            };
+            gleich(ist, erwartet(f)?)
+        }
         "e_rechnung" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -336,7 +391,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             let g: G = gegeben(f)?;
             let e: E = erwartet(f)?;
             gleich(
-                rechnung::e_rechnung_lage(g.leistung, g.uebermittelt, g.elektronisch).code(),
+                rechnung::e_rechnung_lage(&uebergang(r), g.leistung, g.uebermittelt, g.elektronisch).code(),
                 e.lage.as_str(),
             )
         }

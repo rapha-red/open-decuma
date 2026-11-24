@@ -47,7 +47,7 @@ The case run prints its own summary lines (`domain cases: ...`, `oracle cases: .
 |---|---|---|---|---|
 | Umsatzsteuer-Voranmeldung, values | None public; the official form, its instructions and the administrative guidance, as case catalogs | Kennzahl and period per rule, by two derivations | That the tax office's systems accept the result | every change |
 | Voranmeldung record | Own structure check from the documented field formats (level 1); the official schema and rule list, fetched in a local run and never committed (level 2); the official ELSTER library's validation without sending, then a test transmission (level 3) | Structure; plausibility rules; acceptance | Level 1 alone does not prove the plausibility rules or acceptance | level 1 every change; level 2 locally; level 3 release gate |
-| E-Rechnung (XRechnung, ZUGFeRD) | KoSIT validator with the XRechnung configuration; Mustang with veraPDF (`scripts/orakel/e-rechnung-pruefen.sh`) | Schema and business rules of the standard; PDF/A conformance and the embedded XML | The tax treatment; acceptance by the buyer's system | locally (`DECUMA_ORAKEL=1`, set by the gate when java or docker is there); today on a worked example and one mutation, as no writer exists yet |
+| E-Rechnung (XRechnung, ZUGFeRD) | KoSIT validator with the XRechnung configuration; Mustang with veraPDF (`scripts/orakel/e-rechnung-pruefen.sh`) | Schema and business rules of the standard; PDF/A conformance and the embedded XML | The tax treatment; acceptance by the buyer's system | locally (`DECUMA_ORAKEL=1`, set by the gate when java or docker is there), on every file the writers produce in the case suite (record below) |
 | E-Bilanz | An open-source XBRL validator with the official taxonomy, plus own checks (required fields, Aktiva = Passiva) | Schema, XBRL calculation | The official plausibility rules (only the ELSTER library) | locally, once a writer exists |
 | USt-IdNr. | The official confirmation services, with synthetic or own numbers only | Validity at the time of the query | Anything about the business | by hand |
 | Fristen | The holiday laws of the Länder and the Fristen rules of the AO, as cases | Dates by derivation | Holidays of single municipalities and one-off holidays (not applied; leaving one out can only make the shown Frist earlier, which an invariant proves) | every change |
@@ -58,6 +58,8 @@ Release gate for every Meldungsart: validation by the official library without s
 
 How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 cargo test -p decuma-meldung --test cases` runs the case suite with them.
 
+Recorded run, E-Rechnung (2026-11-24, branch books3r2, synthetic data of the kb's worked example; files written by the case suite to `target/orakel/`, golden hashes in `tests/cases/golden/`): KoSIT validator 1.6.3 with the XRechnung 3.0.2 validator configuration 2026-08-31, run in the container eclipse-temurin 21 JRE without network; Mustang CLI 2.26.0 with its veraPDF for the PDF. Result: 16 XML files accepted (standard invoice UBL and CII, ZUGFeRD EN 16931 XML, Kleinunternehmer UBL and CII, reverse charge UBL and CII, innergemeinschaftliche Lieferung, export G, export without the seller's USt-IdNr. as E, not taxable abroad as category O in UBL and CII, Gutschrift 381, Storno 384), 2 mutations rejected as expected (tax amount 210.50: BR-CO-14, BR-CO-17, BR-S-09; BT-29 removed: BR-CO-26); the ZUGFeRD PDF/A-3 (`zugferd-standard.pdf`) accepted by Mustang with veraPDF. The validator's first run of category O found BR-DE-14 (the VAT breakdown needs a rate); the writer now gives it rate 0 while the positions carry none (BR-O-05).
+
 ## Not externally verified yet
 
 - **No Meldung has passed the official check.** Validation by the official library and test transmission need the registration as software publisher, which is pending. Filing by hand in the official portal does not depend on it.
@@ -65,7 +67,7 @@ How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 car
 - **Record order and formats** are checked by our own reading of the documentation (level 1); the official schema check runs only in local runs so far.
 - **Events the product does not take yet**, refused rather than guessed: changes of the base under § 17 UStG (Skonto, repayment, uncollectibility), Anzahlungen, tax shown without right (§ 14c), partly deductible input tax, Einfuhrumsatzsteuer, and the form lines listed in `docs/ustva-2026-nicht-unterstuetzt.md`. Their cases are in the catalog and listed as disagreements.
 - **Periods the sources leave open** (for example whether a payment before the performance moves a Kennzahl 60 turnover, or the date of Kennzahl 70 when supply and receipt of the crossing turnover differ): the Buchung is refused or the Meldung is blocked, with the next step.
-- **E-Bilanz, E-Rechnung, payroll**: no writer in this repository yet, so no oracle has run on one.
+- **E-Bilanz, payroll**: no writer in this repository yet, so no oracle has run on one. E-Rechnung: see the recorded run above; acceptance by a buyer's system is not tested.
 
 The current list of disagreements between the independent catalog and the engine, with our derivation for each, is `tests/cases/katalog/abweichungen.toml`; the coverage gaps with reasons are in `docs/testing/coverage.md`.
 

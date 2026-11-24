@@ -261,10 +261,6 @@ pub struct KategorieRegel {
     pub konto: String,
     /// Rate ("19", "7", "0" without tax) to Steuerschlüssel.
     pub steuerschluessel: BTreeMap<String, String>,
-    /// Rate to Konto where the answer decides the Konto too (a taxable § 13b fee on the § 13b
-    /// Konto, an exempt payment service on 6855); other rates book on `konto`.
-    #[serde(default)]
-    pub konto_je_satz: BTreeMap<String, String>,
     /// The question a capture must answer before it books (whether and what tax the Beleg
     /// shows): no rate is taken by default, not even the only one.
     #[serde(default)]
@@ -272,6 +268,10 @@ pub struct KategorieRegel {
     /// The rate a capture form preselects for such a Kategorie (never booked without the answer).
     #[serde(default)]
     pub vorschlag: Option<String>,
+    /// A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
+    /// a tax-free payment service books like a bank fee).
+    #[serde(default)]
+    pub konto_je_schluessel: BTreeMap<String, String>,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]
@@ -281,13 +281,9 @@ pub struct KategorieRegel {
 }
 
 impl KategorieRegel {
-    /// The Konto a line with Steuerschlüssel `key` books on.
-    pub fn konto_fuer(&self, key: &str) -> &str {
-        self.steuerschluessel
-            .iter()
-            .find(|(_, k)| *k == key)
-            .and_then(|(satz, _)| self.konto_je_satz.get(satz))
-            .unwrap_or(&self.konto)
+    /// The Konto of a line booked with this Steuerschlüssel.
+    pub fn konto_fuer(&self, schluessel: &str) -> &str {
+        self.konto_je_schluessel.get(schluessel).unwrap_or(&self.konto)
     }
 }
 

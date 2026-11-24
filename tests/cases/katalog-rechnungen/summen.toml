@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/summen.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-summe-001"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.3 Rechenregeln der EN 16931“ und „7.1 Sachverhalt und Rechnung“"
+norm = "EN 16931: PEPPOL-EN16931-R120, BR-CO-10, BR-CO-13, BR-S-08, BR-CO-17, BR-CO-14, BR-CO-15, BR-CO-16"
+gegeben = { positionen = [{ nr = 1, menge = "10", nettopreis = "100.00", kategorie = "S", steuersatz = "19" }, { nr = 2, menge = "3", nettopreis = "33.33", kategorie = "S", steuersatz = "19" }] }
+erwartet = { bt131 = ["1000.00", "99.99"], bt106 = "1099.99", bt109 = "1099.99", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "1099.99", bt117 = "209.00" }], bt110 = "209.00", bt112 = "1308.99", bt115 = "1308.99" }
+
+[[fall]]
+id = "re-summe-002"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.3 Rechenregeln der EN 16931“ (letzter Satz) und „3.4 Verhältnis zur Rundung einer deutschen Rechnung“"
+norm = "EN 16931: BR-CO-17, BR-S-08"
+gegeben = { positionen = [{ nr = 1, menge = "1", nettopreis = "33.33", kategorie = "S", steuersatz = "19" }, { nr = 2, menge = "1", nettopreis = "33.33", kategorie = "S", steuersatz = "19" }, { nr = 3, menge = "1", nettopreis = "33.33", kategorie = "S", steuersatz = "19" }] }
+erwartet = { bt106 = "99.99", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "99.99", bt117 = "19.00" }], bt110 = "19.00", bt112 = "118.99", bt115 = "118.99", falsch_waere = "Steuer je Position: 3 mal 6,33 = 18,99", sichtkomponente = "zeigt dieselben Beträge wie der Datensatz" }
+
+[[fall]]
+id = "re-summe-003"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „3.4 Verhältnis zur Rundung einer deutschen Rechnung“ (zweiter Punkt)"
+norm = "EN 16931: BR-CO-17; BMF vom 15.10.2026, Rn. 17; Abschnitt 14.5 Abs. 20 UStAE"
+gegeben = { positionen = [{ nr = 1, menge = "1", nettopreis = "50.50", kategorie = "S", steuersatz = "19" }] }
+erwartet = { aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "50.50", bt117 = "9.60" }], bt112 = "60.10", falsch_waere = "9,59 (abgeschnitten oder Gleitkommarechnung)" }
+
+[[fall]]
+id = "re-summe-004"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.3 Rechenregeln der EN 16931“ (BR-DEC-23) und „Folgen für die Software“ (rechnet, Nr. 1)"
+norm = "EN 16931: PEPPOL-EN16931-R120, BR-DEC-23"
+gegeben = { positionen = [{ nr = 1, menge = "3", nettopreis = "0.335", kategorie = "S", steuersatz = "19" }, { nr = 2, menge = "1.5", nettopreis = "33.33", kategorie = "S", steuersatz = "19" }] }
+erwartet = { bt131 = ["1.01", "50.00"], bt106 = "51.01", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "51.01", bt117 = "9.69" }], bt112 = "60.70" }
+
+[[fall]]
+id = "re-summe-005"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.1 Kategorien“ (BR-S-8) und „3.3 Rechenregeln der EN 16931“"
+norm = "EN 16931: BR-S-08, BR-CO-17, BR-CO-14, BR-CO-15"
+gegeben = { positionen = [{ nr = 1, menge = "1", nettopreis = "100.00", kategorie = "S", steuersatz = "19" }, { nr = 2, menge = "2", nettopreis = "25.00", kategorie = "S", steuersatz = "7" }] }
+erwartet = { bt106 = "150.00", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "100.00", bt117 = "19.00" }, { kategorie = "S", steuersatz = "7", bt116 = "50.00", bt117 = "3.50" }], bt110 = "22.50", bt112 = "172.50", bt115 = "172.50" }
+
+[[fall]]
+id = "re-summe-006"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.4 Abwandlung Kleinunternehmer“"
+norm = "EN 16931: BR-E-5, BR-E-8, BR-E-9; § 19 UStG"
+gegeben = { basis = "Positionen wie re-summe-001", steuerfall = "steuerfrei als Kleinunternehmer" }
+erwartet = { aufschluesselung = [{ kategorie = "E", steuersatz = "0", bt116 = "1099.99", bt117 = "0.00" }], bt110 = "0.00", bt112 = "1099.99", bt115 = "1099.99" }
+
+[[fall]]
+id = "re-summe-007"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.5 Abwandlung Steuerschuldnerschaft des Leistungsempfängers“"
+norm = "EN 16931: BR-AE-5, BR-AE-8, BR-AE-9; § 14a Abs. 5 UStG"
+gegeben = { basis = "Positionen wie re-summe-001", steuerfall = "Inlandsumsatz mit Steuerschuld des Leistungsempfängers" }
+erwartet = { aufschluesselung = [{ kategorie = "AE", steuersatz = "0", bt116 = "1099.99", bt117 = "0.00" }], bt110 = "0.00", bt112 = "1099.99", bt115 = "1099.99" }
+
+[[fall]]
+id = "re-summe-008"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.4“ (halbe Cent vom Nullpunkt weg) und „4.4 Rechnungstypen BT-3“ (384 mit negativen Mengen und Beträgen)"
+norm = "EN 16931: BR-CO-10 bis BR-CO-17"
+gegeben = { positionen = [{ nr = 1, menge = "-10", nettopreis = "100.00", kategorie = "S", steuersatz = "19" }, { nr = 2, menge = "-3", nettopreis = "33.33", kategorie = "S", steuersatz = "19" }] }
+erwartet = { bt131 = ["-1000.00", "-99.99"], bt106 = "-1099.99", aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "-1099.99", bt117 = "-209.00" }], bt112 = "-1308.99", bt115 = "-1308.99" }
+
+[[fall]]
+id = "re-summe-009"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.4“ (Toleranz des Prüfwerkzeugs) und „Folgen für die Software“ (prüft, Nr. 3; lehnt ab, Nr. 1)"
+norm = "EN 16931: BR-CO-17, BR-S-09"
+erwartet_ablehnung = true
+gegeben = { aufschluesselung = [{ kategorie = "S", steuersatz = "19", bt116 = "1099.99", bt117 = "209.01" }] }
+
+[[fall]]
+id = "re-summe-010"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „Folgen für die Software“ (lehnt ab, Nr. 6 und 7)"
+norm = "EN 16931: BR-CO-11 bis BR-CO-13, BR-CO-16; BMF vom 15.10.2026, Rn. 17 bis 19"
+erwartet_ablehnung = true
+gegeben = { entwuerfe = ["Rechnung mit Nachlass auf Dokumentenebene", "Endrechnung mit abgesetzter Anzahlung (BT-113)", "Rechnung in US-Dollar mit Steuerbetrag in Euro", "Rechnung mit Bruttopreisen je Position"] }
+
+[[fall]]
+id = "re-summe-011"
+quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitte „3.1 Kategorien“ (Zeile O) und „Folgen für die Software“ (lehnt ab, Nr. 5)"
+norm = "EN 16931: BR-O-11 bis BR-O-14"
+erwartet_ablehnung = true
+gegeben = { positionen = [{ nr = 1, menge = "1", nettopreis = "100.00", kategorie = "O" }, { nr = 2, menge = "1", nettopreis = "100.00", kategorie = "S", steuersatz = "19" }] }
