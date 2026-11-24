@@ -351,6 +351,8 @@ fn fremdwaehrung(c: &str) -> Error {
         format!("the file has amounts in {c}; only EUR accounts are read in this version"),
         format!("Die Datei enthält Beträge in {c}; eingelesen werden in dieser Version nur Konten in EUR."),
     )
+    .next("Record the payments of this account by hand (zahlung.erfassen) at the euro amount of the bank's statement; a Beleg in a foreign currency is converted with the BMF monthly rate when it is captured.")
+    .next_de("Erfasse die Zahlungen dieses Kontos von Hand (zahlung.erfassen) mit dem Euro-Betrag laut Abrechnung der Bank; ein Beleg in fremder Währung wird bei der Erfassung mit dem Monatskurs des BMF umgerechnet.")
 }
 
 fn datum_xml(k: &Knoten, p: &str, wo: &str) -> Result<Option<NaiveDate>, Error> {

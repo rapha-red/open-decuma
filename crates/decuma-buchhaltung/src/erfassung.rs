@@ -596,9 +596,8 @@ pub(crate) async fn erfassen(
             .next("Book it without Vorsteuer (VST_KEINE), or ask the supplier for the invoice.")
             .next_de("Buche ohne Vorsteuer (VST_KEINE) oder fordere die Rechnung beim Lieferanten an."));
         }
-        if crate::rechnungspruefung::angaben_erfasst(&felder)
-            && let Some((en, de)) =
-                crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe))
+        if let Some((en, de)) =
+            crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe))
         {
             ctx.warn("rechnungsangabe_fehlt", &en, &de);
         }

@@ -136,12 +136,6 @@ pub fn pruefen(f: &Felder, brutto: Betrag) -> Ergebnis {
     }
 }
 
-/// Whether the Belegdaten state invoice data at all (a capture of Books 1 states none; such a
-/// capture is not judged, ADR 0031 open point 1).
-pub fn angaben_erfasst(f: &Felder) -> bool {
-    da(&f.aussteller_anschrift) || da(&f.empfaenger) || da(&f.aussteller_steuernummer) || da(&f.leistung)
-}
-
 /// The warning text of the missing data.
 pub fn warnung(e: &Ergebnis) -> Option<(String, String)> {
     let f = e.fehlend();
