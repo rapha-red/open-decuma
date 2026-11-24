@@ -619,7 +619,9 @@ impl Ctx {
     /// the policy (with the capabilities of a team member) is asked, "human Inhaber only" is
     /// refused, and the inner Command gets its own log entry before the outer one. Its Events go
     /// out with the outer Command's.
-    pub async fn ausfuehren(&mut self, name: &str, payload: Value) -> Result<Value, Error> {
+    /// `begruendung` replaces the outer Begründung for the inner entry (the origin of a confirmed
+    /// Command).
+    pub async fn ausfuehren(&mut self, name: &str, payload: Value, begruendung: Option<&str>) -> Result<Value, Error> {
         let registry = self.registry.clone();
         let entry = registry
             .get(name)
@@ -653,7 +655,7 @@ impl Ctx {
                 payload: &logged,
                 result: &redact(&out, entry.secret),
                 freigabeklasse: entry.freigabeklasse,
-                begruendung: self.begruendung.as_deref(),
+                begruendung: begruendung.or(self.begruendung.as_deref()),
             },
             None,
         )

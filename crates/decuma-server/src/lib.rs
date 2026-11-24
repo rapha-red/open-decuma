@@ -44,6 +44,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_regelwerk::commands());
     entries.extend(decuma_buchhaltung::commands());
     entries.extend(decuma_meldung::commands());
+    entries.extend(decuma_arbeit::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
     entries
@@ -549,8 +550,11 @@ pub async fn serve(
         .await
         .with_context(|| format!("cannot listen on {listen}"))?;
     ready(listener.local_addr()?);
-    // ponytail: no consumers yet; the Regel engine, webhooks and notifications register here.
-    let dispatcher = decuma_commands::outbox::Dispatcher::new(app.exec.pool.clone(), app.exec.clock.clone(), vec![]);
+    let dispatcher = decuma_commands::outbox::Dispatcher::new(
+        app.exec.pool.clone(),
+        app.exec.clock.clone(),
+        decuma_arbeit::consumers(&app.exec),
+    );
     let worker = tokio::spawn(dispatcher.run(std::time::Duration::from_millis(500)));
     let jobs: Vec<_> = jobs.into_iter().map(tokio::spawn).collect();
     let served = axum::serve(listener, router).with_graceful_shutdown(shutdown()).await;
