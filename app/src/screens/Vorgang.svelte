@@ -191,6 +191,18 @@
       await laden()
     })
 
+  // kurs_fehlt: the official monthly rate as the publication states it, with its source.
+  const kurs = $state({ kurs: '', am: '', fundstelle: '' })
+  const kursEintragen = (e: SubmitEvent) => (
+    e.preventDefault(),
+    tun(async () => {
+      const r = await command('kurs.erfassen', { waehrung: offen!.waehrung!, monat: offen!.monat!, kurs: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), rueckfrage_id: offen!.rueckfrage_id })
+      zaehlen()
+      if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
+      await laden()
+    })
+  )
+
   let korrekturFrage = $state(false)
   const speichern = (buchenAuch = false) =>
     tun(async () => {
@@ -236,6 +248,17 @@
             <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
             {#if offen.art === 'bankumsatz_ohne_beleg'}
               {#if umsatz}<a class="btn" href={dorthin(`/ausgaben/zahlungen/${umsatz}`)}>{t('vorgang.im_abgleich')}</a>{/if}
+            {:else if offen.art === 'kurs_fehlt'}
+              <!-- R3 (D-280): no euros without the official monthly rate; the person types it with its source. -->
+              <form class="kurs" onsubmit={kursEintragen}>
+                <p class="quiet small">{t('fxq.line')}</p>
+                <div class="satz zwei">
+                  <label class="field"><span>{t('fxq.kurs', { cur: offen.waehrung ?? '' })}</span><input inputmode="decimal" bind:value={kurs.kurs} required /></label>
+                  <label class="field"><span>{t('fxq.am')}</span><input type="date" bind:value={kurs.am} required /></label>
+                </div>
+                <label class="field"><span>{t('fxq.quelle')}</span><input bind:value={kurs.fundstelle} placeholder={t('fxq.quelle.ph')} required /></label>
+                <div class="actions left"><button class="btn primary" disabled={busy}>{t('fxq.do')}</button></div>
+              </form>
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">

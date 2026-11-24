@@ -10803,8 +10803,14 @@ export interface components {
             antworten: components["schemas"]["Schritt"][];
             art: string;
             frage: string;
+            monat?: string | null;
             /** Format: uuid */
             rueckfrage_id: string;
+            /**
+             * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
+             *     kurs.erfassen and this rueckfrage_id.
+             */
+            waehrung?: string | null;
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };

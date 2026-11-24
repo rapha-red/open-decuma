@@ -377,7 +377,7 @@ export const EINNAHMEN = {
   'ma.bestaetigen': { de: 'Vor dem Senden bestätigen', en: 'Confirm before sending' },
   'ma.agent': { de: 'Der Agent fragt immer, bevor eine Mahnung rausgeht.', en: 'The Agent always asks before a Mahnung goes out.' },
   // Books 3 completion: e-invoice formats, reasons of a Storno, Mahnwesen conventions
-  're.format.pdf': { de: 'PDF', en: 'PDF' },
+  're.format.pdf': { de: 'PDF ohne Daten', en: 'PDF without data' },
   're.format.zugferd': { de: 'ZUGFeRD (PDF mit Daten)', en: 'ZUGFeRD (PDF with data)' },
   're.format.xrechnung': { de: 'XRechnung', en: 'XRechnung' },
   're.dateien': { de: 'Dateien herunterladen', en: 'Download files' },

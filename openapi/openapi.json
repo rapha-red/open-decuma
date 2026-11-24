@@ -19201,9 +19201,22 @@
           "frage": {
             "type": "string"
           },
+          "monat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rueckfrage_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "waehrung": {
+            "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nkurs.erfassen and this rueckfrage_id.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "zustand": {
             "description": "offen, beantwortet or zurueckgezogen.",

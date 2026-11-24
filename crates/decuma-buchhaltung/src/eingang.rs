@@ -1148,6 +1148,10 @@ pub struct Rueckfrage {
     pub zustand: String,
     pub antwort: Option<String>,
     pub andere_beleg_id: Option<Uuid>,
+    /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
+    /// kurs.erfassen and this rueckfrage_id.
+    pub waehrung: Option<String>,
+    pub monat: Option<String>,
 }
 
 fn antwort_text(code: &str, s: Sprache) -> String {
@@ -1321,6 +1325,8 @@ impl Command for VorgangLesen {
                 zustand,
                 antwort,
                 andere_beleg_id: andere,
+                waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
+                monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
