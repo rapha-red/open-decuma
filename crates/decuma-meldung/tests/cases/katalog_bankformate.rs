@@ -40,8 +40,14 @@ fn zeichen(v: &Value, k: &str) -> Option<char> {
 }
 
 /// The catalog's CSV profile as a mapping profile of the product: columns by their headings.
+/// The headings are named (`ueberschriften`), stated absent (`keine_kopfzeile`, columns in
+/// `spalten`) or, in a profile that says nothing, neither.
 fn profil(p: &Value) -> Result<Profil, String> {
-    let k: Vec<&str> = liste(p, "ueberschriften").iter().filter_map(Value::as_str).collect();
+    let kopf = p.get("ueberschriften").is_some();
+    let k: Vec<&str> = liste(p, if kopf { "ueberschriften" } else { "spalten" })
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     let spalte = |n: &str| k.iter().position(|x| *x == n).map(|i| i + 1);
     let vor = p
         .get("zeilen_vor_den_ueberschriften")
@@ -50,8 +56,9 @@ fn profil(p: &Value) -> Result<Profil, String> {
     let j = serde_json::json!({
         "trennzeichen": s(p, "trennzeichen").unwrap_or(";"),
         "kodierung": s(p, "kodierung").unwrap_or("UTF-8").to_lowercase(),
-        "kopfzeilen": vor + 1,
-        "ueberschriften": k,
+        "kopfzeilen": vor + i64::from(kopf),
+        "ueberschriften": kopf.then_some(&k),
+        "ohne_ueberschriften": p.get("keine_kopfzeile").and_then(Value::as_bool).unwrap_or(false),
         "datumsformat": s(p, "datumsformat"),
         "dezimaltrenner": s(p, "dezimalzeichen"),
         "tausendertrenner": zeichen(p, "tausenderzeichen"),
@@ -72,7 +79,7 @@ fn bytes(format: &str, datei: &str) -> Vec<u8> {
     }
 }
 
-fn umsatz(ist: &Zeile, e: &Value, i: usize) -> Result<(), String> {
+fn umsatz(ist: &Zeile, e: &Value, i: usize, alle: &[Zeile]) -> Result<(), String> {
     let mut d = vec![];
     let mut pruef = |r: Result<(), String>| {
         if let Err(x) = r {
@@ -85,12 +92,29 @@ fn umsatz(ist: &Zeile, e: &Value, i: usize) -> Result<(), String> {
         let ist_text = |x: Option<&str>| x.map(String::from);
         pruef(match k.as_str() {
             "bankreferenz" => soll(k, ist.bankreferenz.clone(), v),
-            "buchungsdatum" => soll(k, Some(ist.buchungstag.to_string()), v),
+            "buchungsdatum" => soll(k, (!ist.buchungstag_offen).then(|| ist.buchungstag.to_string()), v),
             "valuta" => soll(k, ist.valuta.map(|x| x.to_string()), v),
             "betrag" => soll(k, ist.betrag, betrag(&v.unwrap_or_default())),
             "storno" => soll(k, ist.storno, e.get(k).and_then(Value::as_bool).unwrap_or_default()),
-            // One line per Ntry; a batch of several details is compared by the number of lines.
-            "details" => Ok(()),
+            // The items of the entry: the lines carrying its bank reference (one line per item).
+            "details" => soll(
+                k,
+                alle.iter().filter(|z| z.bankreferenz == ist.bankreferenz).count() as i64,
+                e.get(k).and_then(Value::as_integer).unwrap_or_default(),
+            ),
+            "buchungsdatum_herkunft" => soll(k, ist.buchungstag_abgeleitet, true),
+            "gehalten" => soll(
+                k,
+                ist.buchungstag_offen,
+                e.get(k).and_then(Value::as_bool).unwrap_or_default(),
+            ),
+            "gebucht" => soll(
+                k,
+                !ist.buchungstag_offen,
+                e.get(k).and_then(Value::as_bool).unwrap_or_default(),
+            ),
+            // The wording of the Rückfrage the held line gets (its booking day stays open).
+            "rueckfrage" => soll(k, ist.buchungstag_offen, true),
             "verwendungszweck" => soll(k, Some(ist.verwendungszweck.clone()), v),
             "freitext" => soll(k, m.is_none().then(|| ist.verwendungszweck.clone()), v),
             "name_gegenpartei" | "gegenpartei" => soll(k, ist.name.clone(), v),
@@ -111,12 +135,17 @@ fn umsaetze(ist: &[Zeile], soll_: &[Value]) -> Result<(), String> {
         .iter()
         .zip(soll_)
         .enumerate()
-        .filter_map(|(i, (z, e))| umsatz(z, e, i).err())
+        .filter_map(|(i, (z, e))| umsatz(z, e, i, ist).err())
         .collect();
     if d.is_empty() { Ok(()) } else { Err(d.join("; ")) }
 }
 
 fn auszug(a: &Auszug, e: &Value) -> Result<(), String> {
+    auszug_kopf(a, e)?;
+    umsaetze(&a.zeilen, liste(e, "umsaetze"))
+}
+
+fn auszug_kopf(a: &Auszug, e: &Value) -> Result<(), String> {
     soll("konto", a.konto.as_deref(), s(e, "konto"))?;
     soll(
         "nummer",
@@ -138,8 +167,7 @@ fn auszug(a: &Auszug, e: &Value) -> Result<(), String> {
         "saldenprobe",
         bankformat::saldenprobe(a).is_ok(),
         e.get("saldenprobe").and_then(Value::as_bool).unwrap_or(true),
-    )?;
-    umsaetze(&a.zeilen, liste(e, "umsaetze"))
+    )
 }
 
 /// The lines a predecessor statement left in the Bankkonto, and its opening balance.
@@ -173,6 +201,115 @@ fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
     )
 }
 
+/// A CSV file without balances with the closing balance the person states: accepted when the
+/// balance before the file plus its lines gives it, else refused naming the balance before it.
+fn angaben(g: &Value, e: &Value, format: &str) -> Result<(), String> {
+    let pr = g.get("profil").map(profil).transpose()?;
+    let lies = || -> Result<Auszug, String> {
+        bankformat::ein_auszug(
+            bankformat::lesen(&bytes(format, s(g, "datei").unwrap_or_default()), pr.as_ref(), None)
+                .map_err(|e| format!("refused: {}", e.message))?,
+        )
+        .map_err(|e| e.message)
+    };
+    let a = lies()?;
+    soll(
+        "sum of the file",
+        a.zeilen.iter().map(|z| z.betrag).sum::<Betrag>(),
+        betrag(s(e, "summe_der_datei").unwrap_or("0")),
+    )?;
+    let vor = betrag(s(g, "bankbestand_vor_der_datei").unwrap_or("0"));
+    let ab = a.zeilen.iter().map(|z| z.buchungstag).min().ok_or("no lines")?;
+    for (x, soll_) in liste(g, "angaben").iter().zip(liste(e, "ergebnisse")) {
+        let mut b = lies()?;
+        let ende = betrag(s(x, "schlusssaldo").unwrap_or("0"));
+        bankformat::mit_endsaldo(&mut b, ende);
+        let r = bank::einordnen(vor, ab, &[], &b);
+        soll(
+            "import",
+            if r.is_ok() { "angenommen" } else { "angehalten" },
+            s(soll_, "import").unwrap_or_default(),
+        )?;
+        if let Some(d) = s(soll_, "differenz") {
+            // The refusal names the opening the stated balance implies (5,200.00 less the lines) and the held one.
+            let msg = r.err().map(|e| e.message).unwrap_or_default();
+            let gefolgert = vor + betrag(d);
+            if !msg.contains(&gefolgert.to_string()) || !msg.contains(&vor.to_string()) {
+                return Err(format!("the refusal does not show the difference {d}: {msg}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A batch entry stored as one Bankumsatz per item: the entry counts once with its total, every
+/// item carries its reference and day, the items are the matchable ones, and a repeated import is
+/// recognised at the entry (the storage form is the product's choice).
+fn sammler(g: &Value, e: &Value, format: &str) -> Result<(), String> {
+    let a = importieren(g, format, s(g, "datei").unwrap_or_default(), None)?.remove(0);
+    auszug_kopf(&a, e.get("auszug").ok_or("auszug")?)?;
+    let p = e.get("auszugsposten").ok_or("auszugsposten")?;
+    let summe: Betrag = a.zeilen.iter().map(|z| z.betrag).sum();
+    soll("entry amount", summe, betrag(s(p, "betrag").unwrap_or("0")))?;
+    soll(
+        "bank balance",
+        summe,
+        betrag(s(e.get("saldo").ok_or("saldo")?, "bankbestand_veraendert_um").unwrap_or("0")),
+    )?;
+    let jeder = e.get("jeder_posten_traegt").ok_or("jeder_posten_traegt")?;
+    for z in &a.zeilen {
+        soll("item reference", z.bankreferenz.as_deref(), s(jeder, "bankreferenz"))?;
+        soll(
+            "item day",
+            Some(z.buchungstag.to_string()).as_deref(),
+            s(jeder, "buchungsdatum"),
+        )?;
+        soll(
+            "item value date",
+            z.valuta.map(|x| x.to_string()).as_deref(),
+            s(jeder, "valuta"),
+        )?;
+        soll(
+            "item storno",
+            z.storno,
+            p.get("storno").and_then(Value::as_bool).unwrap_or_default(),
+        )?;
+    }
+    let posten: Vec<(Option<&str>, Betrag)> = liste(e, "abgleichbare_posten")
+        .iter()
+        .map(|x| (s(x, "referenz"), betrag(s(x, "betrag").unwrap_or("0"))))
+        .collect();
+    soll(
+        "matchable items",
+        a.zeilen
+            .iter()
+            .map(|z| (z.ende_zu_ende_referenz.as_deref(), z.betrag))
+            .collect::<Vec<_>>(),
+        posten,
+    )?;
+    let sa = a.salden.ok_or("no balances")?;
+    let gehalten: Vec<bank::Gehalten> = a
+        .zeilen
+        .iter()
+        .zip(bank::kennungen(&a.zeilen))
+        .map(|(z, kennung)| bank::Gehalten {
+            buchungstag: z.buchungstag,
+            betrag: z.betrag,
+            kennung,
+            bankreferenz: z.bankreferenz.clone(),
+        })
+        .collect();
+    let erst = bank::einordnen(sa.anfang.betrag, sa.anfang.datum, &[], &a).map_err(|e| e.message)?;
+    soll("first import", erst.neu.len(), a.zeilen.len())?;
+    let wieder = bank::einordnen(sa.anfang.betrag, sa.anfang.datum, &gehalten, &a).map_err(|e| e.message)?;
+    let d = e.get("doppelimport").ok_or("doppelimport")?;
+    soll(
+        "repeated import changes the bank balance by",
+        wieder.neu.iter().map(|&i| a.zeilen[i].betrag).sum::<Betrag>(),
+        betrag(s(d, "erneuter_import_veraendert_bankbestand_um").unwrap_or("0")),
+    )
+}
+
 /// Files read one after the other into an empty Bankkonto: per file the lines read and the lines
 /// held back, and the change of the bank balance.
 fn nacheinander(g: &Value, e: &Value, format: &str) -> Result<(), String> {
@@ -194,6 +331,12 @@ fn nacheinander(g: &Value, e: &Value, format: &str) -> Result<(), String> {
             &format!("file {n:?} held back"),
             Some(ein.vorgelegt.len()),
             int("vorgelegt"),
+        )?;
+        // The held-back lines of an import go into one Rückfrage (bank::einspielen).
+        soll(
+            &format!("file {n:?} Rückfragen"),
+            Some(usize::from(!ein.vorgelegt.is_empty())),
+            int("rueckfragen"),
         )?;
         let dazu: Betrag = ein.neu.iter().map(|&i| a.zeilen[i].betrag).sum();
         soll("sum read", dazu, betrag(s(soll_, "summe_eingelesen").unwrap_or("0")))?;
@@ -373,6 +516,36 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
     if e.get("nach_datei").is_some() {
         return nacheinander(g, e, format);
     }
+    if g.get("angaben").is_some() {
+        return angaben(g, e, format);
+    }
+    if e.get("auszugsposten").is_some() {
+        return sammler(g, e, format);
+    }
+    if let Some(erg) = e.get("ergebnisse").and_then(Value::as_array) {
+        for (x, soll_) in liste(g, "dateien").iter().zip(erg) {
+            let v = importieren(g, format, s(x, "datei").unwrap_or_default(), None)?;
+            let a = v.first().ok_or("no statement")?;
+            soll(
+                "saldenprobe",
+                bankformat::saldenprobe(a).is_ok(),
+                soll_.get("saldenprobe").and_then(Value::as_bool).unwrap_or(true),
+            )?;
+            umsaetze(&a.zeilen, liste(soll_, "umsaetze"))?;
+            // A line waiting for its booking day is not booked: not among the new lines of the import.
+            let anfang = a.salden.ok_or("no balances")?.anfang;
+            let ein =
+                bank::einordnen(anfang.betrag, anfang.datum, &[], a).map_err(|e| format!("refused: {}", e.message))?;
+            let offen: Vec<bool> = a.zeilen.iter().map(|z| z.buchungstag_offen).collect();
+            soll(
+                "held lines",
+                ein.datum_offen.len(),
+                offen.iter().filter(|x| **x).count(),
+            )?;
+            soll("held lines not new", ein.neu.iter().any(|&i| offen[i]), false)?;
+        }
+        return Ok(());
+    }
     let (datei, p) = dateien.first().ok_or("datei")?;
     let v = importieren(g, format, datei, *p)?;
     if let Some(soll_) = e.get("auszuege").and_then(Value::as_array) {
@@ -388,9 +561,9 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
             Some(t.into()),
         )?;
     }
-    // A file without balances is read without a balance check (the import marks it).
-    if let Some(st) = e.get("saldenprobe").and_then(|x| s(x, "status")) {
-        soll("balance check", v[0].salden.is_none(), st == "nicht_berechenbar")?;
+    // A file without balances is read without a balance check, with the warning of the import.
+    if s(e, "saldenprobe") == Some("nicht geprüft") || s(e, "warnung").is_some() {
+        soll("balance not checked", v[0].salden.is_none(), true)?;
     }
     if let Some(u) = e.get("umsaetze").and_then(Value::as_array) {
         umsaetze(&v[0].zeilen, u)?;

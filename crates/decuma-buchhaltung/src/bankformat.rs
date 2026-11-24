@@ -34,6 +34,13 @@ pub struct Zeile {
     pub bankreferenz: Option<String>,
     /// A reversal (camt `RvslInd`): the sign stays that of the credit or debit mark.
     pub storno: bool,
+    /// camt `Refs/EndToEndId` of the transaction (not `NOTPROVIDED`); read, not stored.
+    pub ende_zu_ende_referenz: Option<String>,
+    /// MT940 without booking date: the date of the closing balance of a one-day statement.
+    pub buchungstag_abgeleitet: bool,
+    /// MT940 without booking date over several days: `buchungstag` is unknown (it holds the value
+    /// date as a hint only); the line waits for a Rückfrage and is neither booked nor counted.
+    pub buchungstag_offen: bool,
     /// The structured field `:86:` of MT940 beyond reference text, name and IBAN; read, not stored.
     pub mt86: Option<Mt86>,
 }
@@ -386,6 +393,28 @@ pub fn ein_auszug(v: Vec<Auszug>) -> Result<Auszug, Error> {
 }
 
 /// The opening balance plus the lines is the closing balance.
+/// The closing balance a person states for a file without balances: the opening balance is the
+/// closing balance less the lines, so that the continuity checks of the import complete the check.
+pub fn mit_endsaldo(a: &mut Auszug, endsaldo: Betrag) {
+    let (Some(von), Some(bis)) = (
+        a.zeilen.iter().map(|z| z.buchungstag).min(),
+        a.zeilen.iter().map(|z| z.buchungstag).max(),
+    ) else {
+        return;
+    };
+    let summe: Betrag = a.zeilen.iter().map(|z| z.betrag).sum();
+    a.salden = Some(Salden {
+        anfang: Saldo {
+            betrag: endsaldo - summe,
+            datum: von,
+        },
+        ende: Saldo {
+            betrag: endsaldo,
+            datum: bis,
+        },
+    });
+}
+
 /// Without balances there is nothing to check here (the import marks it).
 pub fn saldenprobe(a: &Auszug) -> Result<(), Error> {
     let Some(Salden { anfang, ende }) = a.salden else {
@@ -818,6 +847,10 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                 verwendungszweck: zweck.join(" "),
                 bankreferenz: bankreferenz.clone(),
                 storno: ntry.text(&["RvslInd"]) == Some("true"),
+                ende_zu_ende_referenz: tx
+                    .and_then(|t| t.text(&["Refs", "EndToEndId"]))
+                    .filter(|r| *r != "NOTPROVIDED")
+                    .map(String::from),
                 ..Default::default()
             }
         };
@@ -1096,6 +1129,16 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
         };
         let mut zeilen = vec![];
         for (mut z, mmtt) in t.zeilen {
+            // Without booking date the value date is not taken for it: a statement of one booking
+            // day gives the date of its closing balance, else the line waits for the person.
+            if mmtt.is_none() {
+                if (ende.datum - anfang.datum).num_days() <= 1 && anfang.datum <= ende.datum {
+                    z.buchungstag = ende.datum;
+                    z.buchungstag_abgeleitet = true;
+                } else {
+                    z.buchungstag_offen = true;
+                }
+            }
             if let Some((m, d)) = mmtt {
                 z.buchungstag = buchungstag(m, d, anfang.datum, ende.datum).ok_or_else(|| {
                     kaputt(

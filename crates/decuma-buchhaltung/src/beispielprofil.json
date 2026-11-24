@@ -2,7 +2,7 @@
   "trennzeichen": ";",
   "kodierung": "utf-8",
   "kopfzeilen": 1,
-  "ueberschriften": ["Buchungstag", "Valuta", "Name", "IBAN", "Verwendungszweck", "Betrag", "Saldo", "Bankreferenz", "Hinweis"],
+  "ueberschriften": ["Buchungstag", "Valuta", "Name", "IBAN", "Verwendungszweck", "Betrag", "Saldo", "Bankreferenz"],
   "fusszeilen": 0,
   "datumsformat": "TT.MM.JJJJ",
   "dezimaltrenner": ",",

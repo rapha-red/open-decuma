@@ -1,7 +1,0 @@
-# Cases of the ported catalog the engine disagrees with or cannot take: verdict and our derivation.
-# The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
-
-[[abweichung]]
-id = "bank-camt-004"
-urteil = "produktentscheidung"
-herleitung = "Decided 2026-11-24 (requirements session): a batch resolved in the statement stays one Bankumsatz per TxDtls (ADR 0027), three lines of 100.00, 200.00 and 300.00 with the entry's bank reference. The catalog wants one Bankumsatz of 600.00 holding three items. The invariants the decision keeps: the entry counts once with its total, the items add up to it (bank-camt-005), every item carries the entry's one reference, a repeated import is recognised at that reference (unit test bank::tests::batch_items_count_once_and_are_known_by_the_entry_reference)."

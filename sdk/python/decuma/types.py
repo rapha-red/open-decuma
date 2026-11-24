@@ -926,6 +926,11 @@ class BuchungVerweis(TypedDict):
     storno_id: NotRequired[str | None]
 
 
+class BuchungstagFestlegung(TypedDict):
+    rueckfrage_id: str
+    zeilen: list[Datierung]
+
+
 class Buchungszeile(TypedDict):
     bei_zahlung: bool
     betrag: Decimal | str
@@ -993,6 +998,7 @@ class Datei(TypedDict):
 
 class DateiImport(TypedDict):
     bankkonto_id: str
+    endsaldo: NotRequired[Decimal | str | None]
     inhalt: str
     kodierung: NotRequired[Kodierung | None]
     profil_id: NotRequired[str | None]
@@ -1011,6 +1017,11 @@ class Dateien(TypedDict):
 class DatenPayload(TypedDict):
     anzeigename: NotRequired[str | None]
     sprache: NotRequired[Sprache | None]
+
+
+class Datierung(TypedDict):
+    buchungstag: str
+    nr: int
 
 
 class Datum(TypedDict):
@@ -3447,7 +3458,7 @@ class OffenePostenKurz(TypedDict):
 
 class OffeneSaldenpruefung(TypedDict):
     bis: NotRequired[str | None]
-    rueckfrage_id: str
+    einlieferung_id: str
     von: NotRequired[str | None]
 
 
@@ -4029,16 +4040,10 @@ class Saldo(TypedDict):
     datum: str
 
 
-class SaldoGeprueft(TypedDict):
-    bankkonto_id: str
-    bis: NotRequired[str | None]
-    endsaldo: Decimal | str
-    rueckfrage_id: str
-
-
 class SaldoPruefung(TypedDict):
+    bankkonto_id: str
+    einlieferung_id: str
     endsaldo: Decimal | str
-    rueckfrage_id: str
 
 
 class Schaetzung(TypedDict):
@@ -4748,10 +4753,10 @@ class VorgelegtEntschieden(TypedDict):
 
 
 class VorgelegteZeile(TypedDict):
-    "A line of a file without balances held back because it equals a line held already."
+    "A line held back by an import: equal to a line held already (a file without balances), or\nwithout booking day (MT940 over several days)."
     bankreferenz: NotRequired[str | None]
     betrag: Decimal | str
-    buchungstag: str
+    buchungstag: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     nr: int
@@ -5446,8 +5451,8 @@ class Methods:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def bankimport_saldo_pruefen(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SaldoGeprueft:
-        "Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused."
+    def bankimport_saldo_pruefen(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
+        "Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused."
         return self.command("bankimport.saldo_pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankkonto_aendern(self, payload: BankkontoAenderung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankkonto:
@@ -5469,6 +5474,10 @@ class Methods:
     def bankprofil_anlegen(self, payload: ProfilNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bankprofil:
         "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data."
         return self.command("bankprofil.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def bankumsaetze_buchungstag_festlegen(self, payload: BuchungstagFestlegung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgelegtEntschieden:
+        "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then."
+        return self.command("bankumsaetze.buchungstag_festlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankumsaetze_einliefern(self, payload: Lieferung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key."

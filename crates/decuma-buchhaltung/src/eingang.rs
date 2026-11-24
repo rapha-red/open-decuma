@@ -1845,9 +1845,9 @@ impl Command for RueckfrageBeantworten {
                     )),
             );
         }
-        if art == "saldo_nicht_geprueft" || art == "bankumsaetze_vorgelegt" {
-            let c = if art == "saldo_nicht_geprueft" {
-                "bankimport.saldo_pruefen with the closing balance of the statement"
+        if art == "buchungstag_fehlt" || art == "bankumsaetze_vorgelegt" {
+            let c = if art == "buchungstag_fehlt" {
+                "bankumsaetze.buchungstag_festlegen with a booking day per line"
             } else {
                 "bankumsaetze.vorgelegt_entscheiden with an answer per line"
             };

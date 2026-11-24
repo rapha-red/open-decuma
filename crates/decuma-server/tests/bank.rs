@@ -731,10 +731,11 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     i.ende().await;
 }
 
-/// A CSV file without a balance column (requirements answers 2 and 4 of 2026-11-24): a profile
-/// names its headings or says it has none; a saved profile without them takes them from the file
-/// once, confirmed. The file is read with the warning saldo_nicht_geprueft, shown on the Bankkonto
-/// until the closing balance completes the check (a wrong one is refused). An overlapping second
+/// A CSV file without a balance column (requirements answers 2 and 4 of 2026-11-24, catalog
+/// bank-csv-005 to -009): a profile names its headings or says it has none; a saved profile
+/// without them takes them from the file once, confirmed. A stated closing balance the file does
+/// not lead to refuses it; without one the file is read with the warning saldo_nicht_geprueft,
+/// shown on the Bankkonto until the closing balance completes the check. An overlapping second
 /// file holds its repeated lines back in one Rückfrage, neither booked nor counted until decided;
 /// two equal lines in one file stay two.
 #[tokio::test]
@@ -782,41 +783,31 @@ async fn csv_without_balance_column() {
         r["detail"].as_str().unwrap().contains("Gegenpartei"),
         "the file's headings are shown: {r}"
     );
-    let r = i
-        .ok(
-            &t,
-            &m,
-            "bankdatei.importieren",
-            json!({ "bankkonto_id": k, "inhalt": b64(&datei("ohne-saldo-1.csv")), "profil_id": p, "ueberschriften_uebernehmen": true }),
-        )
-        .await;
+    let datei1 = json!({ "bankkonto_id": k, "inhalt": b64(&datei("ohne-saldo-1.csv")), "profil_id": p, "ueberschriften_uebernehmen": true });
+    let mut mit = datei1.clone();
+    mit["endsaldo"] = json!("9990.00");
+    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", mit).await;
+    assert_eq!(
+        s, 409,
+        "a stated closing balance the file does not lead to refuses it: {r}"
+    );
+    let r = i.ok(&t, &m, "bankdatei.importieren", datei1).await;
     assert_eq!(r["zeilen_neu"], 2, "two equal lines in one file are two: {r}");
     assert_eq!(codes(&r), ["ueberschriften_uebernommen", "saldo_nicht_geprueft"]);
-    assert!(r["endsaldo"].is_null());
+    assert_eq!(
+        (r["endsaldo"].clone(), r["rueckfrage_ids"].clone()),
+        (Value::Null, json!([])),
+        "a warning, no Rückfrage"
+    );
     let konto = |l: Value| l["bankkonten"][0].clone();
     let offen = konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo_nicht_geprueft"].clone();
     assert_eq!(offen.as_array().unwrap().len(), 1);
-    let rf = offen[0]["rueckfrage_id"].clone();
-    let (s, r) = i
-        .cmd(
-            &t,
-            &m,
-            "bankimport.saldo_pruefen",
-            json!({ "rueckfrage_id": rf, "endsaldo": "9990.00" }),
-        )
-        .await;
+    let pruefung =
+        |e: &str| json!({ "bankkonto_id": k, "einlieferung_id": offen[0]["einlieferung_id"], "endsaldo": e });
+    let (s, r) = i.cmd(&t, &m, "bankimport.saldo_pruefen", pruefung("9990.00")).await;
     assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
-    i.ok(
-        &t,
-        &m,
-        "bankimport.saldo_pruefen",
-        json!({ "rueckfrage_id": rf, "endsaldo": "9992.00" }),
-    )
-    .await;
-    assert_eq!(
-        konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo_nicht_geprueft"],
-        json!([])
-    );
+    let r = i.ok(&t, &m, "bankimport.saldo_pruefen", pruefung("9992.00")).await;
+    assert_eq!(r["saldo_nicht_geprueft"], json!([]), "the warning is gone");
 
     let r = i.import(&t, &m, &k, "ohne-saldo-2.csv", Some(&p)).await.1;
     assert_eq!(
@@ -825,6 +816,11 @@ async fn csv_without_balance_column() {
         "{r}"
     );
     assert_eq!(r["saldo"]["betrag"], "10587.00", "held-back lines are not counted");
+    assert_eq!(
+        r["rueckfrage_ids"].as_array().unwrap().len(),
+        1,
+        "one Rückfrage per import"
+    );
     let vorgelegt = r["rueckfrage_ids"][0].clone();
     let (s, _) = i
         .cmd(
@@ -857,6 +853,40 @@ async fn csv_without_balance_column() {
     assert_eq!(
         konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo"]["betrag"],
         "10583.00"
+    );
+    i.ende().await;
+}
+
+/// An MT940 line without booking day in a statement over several days waits for the person
+/// (catalog bank-mt940-010 Nr. 2): not booked, the value date only a hint; the answer must be a
+/// day of the statement.
+#[tokio::test]
+async fn mt940_line_without_booking_day_waits_for_it() {
+    let i = start().await;
+    let (t, m) = i.gmbh("buchungstag@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let r = i.import(&t, &m, &k, "ohne-buchungstag.mt940.txt", None).await.1;
+    assert_eq!(
+        (r["zeilen_neu"].as_u64(), codes(&r)),
+        (Some(1), vec!["buchungstag_fehlt".to_string()]),
+        "{r}"
+    );
+    assert_eq!(r["saldo"]["betrag"], "10100.00", "the undated line is not counted yet");
+    let rf = r["rueckfrage_ids"][0].clone();
+    let tag = |d: &str| json!({ "rueckfrage_id": rf, "zeilen": [{ "nr": 1, "buchungstag": d }] });
+    let (s, _) = i
+        .cmd(&t, &m, "bankumsaetze.buchungstag_festlegen", tag("2026-01-15"))
+        .await;
+    assert_eq!(s, 422, "the day of the opening balance is no day of the statement");
+    i.ok(&t, &m, "bankumsaetze.buchungstag_festlegen", tag("2026-01-17"))
+        .await;
+    let u = i.umsaetze(&t, &m).await;
+    assert!(
+        u.as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["buchungstag"] == "2026-01-17" && z["valuta"] == "2026-01-16"),
+        "{u}"
     );
     i.ende().await;
 }

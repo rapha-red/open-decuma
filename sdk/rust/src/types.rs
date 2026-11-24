@@ -1550,6 +1550,14 @@ pub struct BuchungVerweis {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BuchungstagFestlegung {
+    /// The Rückfrage `buchungstag_fehlt` of the import.
+    pub rueckfrage_id: uuid::Uuid,
+    /// One booking day per line of the Rückfrage.
+    pub zeilen: Vec<Datierung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Buchungszeile {
     /// Posted at payment under Istversteuerung (Books 2).
     pub bei_zahlung: bool,
@@ -1646,6 +1654,10 @@ pub struct Datei {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DateiImport {
     pub bankkonto_id: uuid::Uuid,
+    /// For a CSV file without a balance column: the closing balance of the statement, which
+    /// completes the balance check at once (a file that does not lead to it is refused).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endsaldo: Option<rust_decimal::Decimal>,
     /// The file, base64. Not written to the Command-Log.
     pub inhalt: String,
     /// The encoding of an MT940 file, which the format does not fix (default: UTF-8 if valid, else ISO 8859-1).
@@ -1679,6 +1691,13 @@ pub struct DatenPayload {
     /// de or en.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sprache: Option<Sprache>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Datierung {
+    /// A day of the statement, from the day after its opening balance to its closing balance.
+    pub buchungstag: chrono::NaiveDate,
+    pub nr: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5527,7 +5546,7 @@ pub struct OffenePostenKurz {
 pub struct OffeneSaldenpruefung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bis: Option<chrono::NaiveDate>,
-    pub rueckfrage_id: uuid::Uuid,
+    pub einlieferung_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von: Option<chrono::NaiveDate>,
 }
@@ -6451,20 +6470,12 @@ pub struct Saldo {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SaldoGeprueft {
-    pub bankkonto_id: uuid::Uuid,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bis: Option<chrono::NaiveDate>,
-    pub endsaldo: rust_decimal::Decimal,
-    pub rueckfrage_id: uuid::Uuid,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SaldoPruefung {
+    pub bankkonto_id: uuid::Uuid,
+    /// The import without balances (`saldo_nicht_geprueft` of the Bankkonto).
+    pub einlieferung_id: uuid::Uuid,
     /// The closing balance the bank statement states for the file's last booking day.
     pub endsaldo: rust_decimal::Decimal,
-    /// The Rückfrage `saldo_nicht_geprueft` of the import.
-    pub rueckfrage_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7561,13 +7572,16 @@ pub struct VorgelegtEntschieden {
     pub umsatz_ids: Vec<uuid::Uuid>,
 }
 
-/// A line of a file without balances held back because it equals a line held already.
+/// A line held back by an import: equal to a line held already (a file without balances), or
+/// without booking day (MT940 over several days).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorgelegteZeile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bankreferenz: Option<String>,
     pub betrag: rust_decimal::Decimal,
-    pub buchungstag: chrono::NaiveDate,
+    /// None: the file names none (the value date is a hint only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchungstag: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8572,12 +8586,12 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Import>, crate::Error> {
         self.command("bankdatei.importieren", payload, opts).await
     }
-    /// Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
+    /// Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
     pub async fn bankimport_saldo_pruefen(
         &self,
         payload: &SaldoPruefung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<SaldoGeprueft>, crate::Error> {
+    ) -> Result<crate::Ergebnis<Bankkonto>, crate::Error> {
         self.command("bankimport.saldo_pruefen", payload, opts).await
     }
     /// Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
@@ -8619,6 +8633,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Bankprofil>, crate::Error> {
         self.command("bankprofil.anlegen", payload, opts).await
+    }
+    /// Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
+    pub async fn bankumsaetze_buchungstag_festlegen(
+        &self,
+        payload: &BuchungstagFestlegung,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<VorgelegtEntschieden>, crate::Error> {
+        self.command("bankumsaetze.buchungstag_festlegen", payload, opts).await
     }
     /// Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.
     pub async fn bankumsaetze_einliefern(

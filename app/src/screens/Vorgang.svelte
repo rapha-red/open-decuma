@@ -9,7 +9,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, dezimal, eingabe, fragtErhalten, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, BEZAHLT, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { wer } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -185,16 +185,16 @@
   // An import without balances: per held-back line new payment or read already; or the closing
   // balance of the statement.
   let wahl = $state<Record<number, boolean>>({})
-  let schluss = $state('')
+  let tage = $state<Record<number, string>>({})
   const entscheiden = () =>
     tun(async () => {
       await command('bankumsaetze.vorgelegt_entscheiden', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, uebernehmen: wahl[z.nr] })) })
       zaehlen()
       await laden()
     })
-  const saldoPruefen = () =>
+  const datieren = () =>
     tun(async () => {
-      await command('bankimport.saldo_pruefen', { rueckfrage_id: offen!.rueckfrage_id, endsaldo: dezimal(cent(schluss) ?? 0) })
+      await command('bankumsaetze.buchungstag_festlegen', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
       zaehlen()
       await laden()
     })
@@ -256,7 +256,7 @@
                 {#each offen.zeilen ?? [] as z (z.nr)}
                   <li>
                     <fieldset>
-                      <legend>{datum(z.buchungstag)} · {z.name ?? ''} · {z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span></legend>
+                      <legend>{datum(z.buchungstag ?? '')} · {z.name ?? ''} · {z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span></legend>
                       <label class="check"><input type="radio" name={`vl-${z.nr}`} checked={wahl[z.nr] === true} onchange={() => (wahl[z.nr] = true)} /><span>{t('vorgang.vorgelegt.neu')}</span></label>
                       <label class="check"><input type="radio" name={`vl-${z.nr}`} checked={wahl[z.nr] === false} onchange={() => (wahl[z.nr] = false)} /><span>{t('vorgang.vorgelegt.doppelt')}</span></label>
                     </fieldset>
@@ -264,10 +264,16 @@
                 {/each}
               </ul>
               <button type="button" class="btn primary" disabled={busy || (offen.zeilen ?? []).some((z) => wahl[z.nr] === undefined)} onclick={entscheiden}>{t('vorgang.entscheiden')}</button>
-            {:else if offen.art === 'saldo_nicht_geprueft'}
-              <form class="actions left" onsubmit={(e) => (e.preventDefault(), saldoPruefen())}>
-                <label class="field"><span>{t('vorgang.endsaldo')}</span><input bind:value={schluss} inputmode="decimal" required /></label>
-                <button class="btn primary" disabled={busy}>{t('bank.pruefen')}</button>
+            {:else if offen.art === 'buchungstag_fehlt'}
+              <form onsubmit={(e) => (e.preventDefault(), datieren())}>
+                <ul class="plain" data-testid="ohne-buchungstag">
+                  {#each offen.zeilen ?? [] as z (z.nr)}
+                    <li>
+                      <label class="field"><span>{z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span> · {t('vorgang.valuta', { datum: datum(z.valuta ?? '') })}</span><input type="date" bind:value={tage[z.nr]} required /></label>
+                    </li>
+                  {/each}
+                </ul>
+                <button class="btn primary" disabled={busy}>{t('vorgang.datieren')}</button>
               </form>
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}

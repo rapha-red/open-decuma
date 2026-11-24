@@ -7,7 +7,7 @@
   import { zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { tip } from '../lib/tip'
-  import { geld, zurueck } from '../lib/buch'
+  import { cent, dezimal, geld, zurueck } from '../lib/buch'
   import type { Bankkonto, Bankprofil } from '../lib/bank'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -43,6 +43,9 @@
   let busy = $state(false)
   /** The chosen profile names no headings yet (saved before they were required): confirmed here once. */
   let uebernehmen = $state(false)
+  /** For a CSV profile without a balance column: the closing balance of the statement, if known. */
+  let endsaldo = $state('')
+  const ohneSaldo = $derived(art === 'csv' && profile.find((x) => x.profil_id === profilId)?.profil.spalten.saldo == null)
   const ohneKopf = $derived.by(() => {
     const p = profile.find((x) => x.profil_id === profilId)?.profil
     return art === 'csv' && !!p && !p.ueberschriften && !p.ohne_ueberschriften
@@ -73,7 +76,7 @@
     if (error) schluessel = crypto.randomUUID()
     error = null
     try {
-      ergebnis = await command('bankdatei.importieren', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined }, { idempotencyKey: schluessel })
+      ergebnis = await command('bankdatei.importieren', { bankkonto_id: kontoId, inhalt: await base64(datei), profil_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
       zaehlen()
     } catch (e) {
       error = e
@@ -138,6 +141,9 @@
           </select>
           <a class="small" href="#/eingang/einstellungen">{t('import.profil.bearbeiten')}</a>
         </div>
+        {#if ohneSaldo}
+          <label class="field"><span use:tip={t('import.endsaldo_angeben.tip')}>{t('import.endsaldo_angeben')}</span><input bind:value={endsaldo} inputmode="decimal" data-testid="endsaldo" /></label>
+        {/if}
         {#if ohneKopf}
           <label class="check"><input type="checkbox" bind:checked={uebernehmen} data-testid="ueberschriften-uebernehmen" /><span use:tip={t('import.ueberschriften_uebernehmen.tip')}>{t('import.ueberschriften_uebernehmen')}</span></label>
         {/if}

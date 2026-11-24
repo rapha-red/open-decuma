@@ -4627,6 +4627,28 @@
         ],
         "type": "object"
       },
+      "BuchungstagFestlegung": {
+        "additionalProperties": false,
+        "properties": {
+          "rueckfrage_id": {
+            "description": "The Rückfrage `buchungstag_fehlt` of the import.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeilen": {
+            "description": "One booking day per line of the Rückfrage.",
+            "items": {
+              "$ref": "#/components/schemas/Datierung"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "zeilen"
+        ],
+        "type": "object"
+      },
       "Buchungszeile": {
         "properties": {
           "bei_zahlung": {
@@ -4940,6 +4962,16 @@
             "format": "uuid",
             "type": "string"
           },
+          "endsaldo": {
+            "default": null,
+            "description": "For a CSV file without a balance column: the closing balance of the statement, which\ncompletes the balance check at once (a file that does not lead to it is refused).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "inhalt": {
             "contentEncoding": "base64",
             "description": "The file, base64. Not written to the Command-Log.",
@@ -5033,6 +5065,26 @@
             "description": "de or en."
           }
         },
+        "type": "object"
+      },
+      "Datierung": {
+        "additionalProperties": false,
+        "properties": {
+          "buchungstag": {
+            "description": "A day of the statement, from the day after its opening balance to its closing balance.",
+            "format": "date",
+            "type": "string"
+          },
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nr",
+          "buchungstag"
+        ],
         "type": "object"
       },
       "Datum": {
@@ -16649,7 +16701,7 @@
               "null"
             ]
           },
-          "rueckfrage_id": {
+          "einlieferung_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -16662,7 +16714,7 @@
           }
         },
         "required": [
-          "rueckfrage_id"
+          "einlieferung_id"
         ],
         "type": "object"
       },
@@ -19470,41 +19522,18 @@
         ],
         "type": "object"
       },
-      "SaldoGeprueft": {
+      "SaldoPruefung": {
+        "additionalProperties": false,
         "properties": {
           "bankkonto_id": {
             "format": "uuid",
             "type": "string"
           },
-          "bis": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "endsaldo": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "rueckfrage_id": {
+          "einlieferung_id": {
+            "description": "The import without balances (`saldo_nicht_geprueft` of the Bankkonto).",
             "format": "uuid",
             "type": "string"
-          }
-        },
-        "required": [
-          "rueckfrage_id",
-          "bankkonto_id",
-          "endsaldo"
-        ],
-        "type": "object"
-      },
-      "SaldoPruefung": {
-        "additionalProperties": false,
-        "properties": {
+          },
           "endsaldo": {
             "description": "The closing balance the bank statement states for the file's last booking day.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -19512,15 +19541,11 @@
               "string",
               "number"
             ]
-          },
-          "rueckfrage_id": {
-            "description": "The Rückfrage `saldo_nicht_geprueft` of the import.",
-            "format": "uuid",
-            "type": "string"
           }
         },
         "required": [
-          "rueckfrage_id",
+          "bankkonto_id",
+          "einlieferung_id",
           "endsaldo"
         ],
         "type": "object"
@@ -22883,7 +22908,7 @@
         "type": "object"
       },
       "VorgelegteZeile": {
-        "description": "A line of a file without balances held back because it equals a line held already.",
+        "description": "A line held back by an import: equal to a line held already (a file without balances), or\nwithout booking day (MT940 over several days).",
         "properties": {
           "bankreferenz": {
             "type": [
@@ -22899,8 +22924,12 @@
             ]
           },
           "buchungstag": {
+            "description": "None: the file names none (the value date is a hint only).",
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iban": {
             "type": [
@@ -22938,7 +22967,6 @@
         "required": [
           "nr",
           "position",
-          "buchungstag",
           "betrag",
           "verwendungszweck"
         ],
@@ -27383,7 +27411,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SaldoGeprueft"
+                  "$ref": "#/components/schemas/Bankkonto"
                 }
               }
             },
@@ -27408,7 +27436,7 @@
             "cookie": []
           }
         ],
-        "summary": "Complete the balance check of a file imported without balances (Rückfrage saldo_nicht_geprueft): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.",
+        "summary": "Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.",
         "tags": [
           "bankimport"
         ],
@@ -27815,6 +27843,86 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bankumsaetze.buchungstag_festlegen": {
+      "post": {
+        "operationId": "bankumsaetze.buchungstag_festlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BuchungstagFestlegung"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VorgelegtEntschieden"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.",
+        "tags": [
+          "bankumsaetze"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
