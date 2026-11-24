@@ -1,0 +1,94 @@
+# Ported from the independent case catalog `testfaelle/offene-posten/ist-und-waehrung.toml` of the knowledge
+# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
+# reasons, steps) is not ported, read it in the catalog by id.
+
+[[fall]]
+id = "op-ist-001"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Istversteuerung: was die Voranmeldung aus einer Zahlung braucht“ und „Anwendung“ (Variante Istversteuerung); kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0001", partner = "Beispiel AG", datum = "2027-01-05", leistungsdatum = "2027-01-05", netto = "2000.00", steuer = "380.00", brutto = "2380.00", offen = "2380.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-01-15", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }, { nr = 2, art = "Zahlungseingang", datum = "2027-02-01", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "teilweise ausgeglichen" }], umsatzsteuer = [{ zeitraum = "2027-01", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }] }
+
+[[fall]]
+id = "op-ist-002"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitte „Istversteuerung: was die Voranmeldung aus einer Zahlung braucht“ (Aufteilung bei Teilzahlungen), „Anwendung“ (Variante Istversteuerung) und „Offene Punkte“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; § 10 Abs. 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0001", partner = "Beispiel AG", datum = "2027-01-05", leistungsdatum = "2027-01-05", netto = "2000.00", steuer = "380.00", brutto = "2380.00", offen = "2380.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-01-15", betrag = "1000.00", zuordnung = [{ posten = 1, betrag = "1000.00" }] }, { nr = 2, art = "Zahlungseingang", datum = "2027-02-01", betrag = "1380.00", zuordnung = [{ posten = 1, betrag = "1380.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1380.00", status = "teilweise ausgeglichen" }], zeitraum = "2027-01", aufteilung = { status = "nicht_berechenbar" } }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], zeitraum = "2027-02", aufteilung = { status = "nicht_berechenbar" }, summe_ueber_alle_zeitraeume = { bemessungsgrundlage = "2000.00", steuer = "380.00" } }] }
+
+[[fall]]
+id = "op-ist-003"
+quelle_kb = "kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Istversteuerung: was die Voranmeldung aus einer Zahlung braucht“ (Datum der Gutschrift); kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „Folgen für die Software“ (Datum für die Istversteuerung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0002", partner = "Beispiel AG", datum = "2027-01-08", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-01", buchungsdatum = "2027-02-01", valuta = "2027-01-29", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }] }
+
+[[fall]]
+id = "op-ist-004"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“ (Überzahlung und Rückzahlung); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Überzahlung, Rückzahlung)"
+norm = "Abschnitt 10.1 Abs. 3 Satz 6, Abschnitt 17.1 Abs. 2 Satz 3 UStAE; § 17 Abs. 1 Satz 8 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0015", partner = "Beispiel AG", datum = "2027-02-25", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-03-10", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }, { nr = 2, art = "Zahlungseingang", datum = "2027-03-11", betrag = "1190.00", verwendungszweck = "RE-2027-0015 (versehentlich doppelt)" }, { nr = 3, art = "Zahlungsausgang", datum = "2027-04-08", betrag = "1190.00", verwendungszweck = "Rückzahlung Doppelzahlung" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], guthaben_des_kunden = "0.00", umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], guthaben_des_kunden = "1190.00", umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }, { ereignis = 3, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], guthaben_des_kunden = "0.00", umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" }] }] }
+
+[[fall]]
+id = "op-ist-005"
+quelle_kb = "kb/umsatzsteuer/saas-erloese-und-stripe.md (Vereinnahmung bei Istversteuerung); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Buchungssätze nach Kontenbezeichnung“ (Regel Verrechnungskonto)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 3 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0016", partner = "Kunde über Zahlungsdienstleister", datum = "2027-03-28", netto = "100.00", steuer = "19.00", brutto = "119.00", offen = "119.00" }], ereignisse = [{ nr = 1, art = "Zahlung des Kunden an den Zahlungsdienstleister", datum = "2027-03-30", betrag = "119.00" }, { nr = 2, art = "Auszahlung des Zahlungsdienstleisters auf das Bankkonto", datum = "2027-04-02", betrag = "116.00" }] }
+
+[[fall]]
+id = "op-ist-006"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis“ (Vorsteuer 2025 bis 2027)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 Satz 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Eingangsrechnung", datum = "2027-01-14", leistungsdatum = "2027-01-14", rechnung_erhalten = "2027-01-14", beleg = "Eingangsrechnung", partner = "Muster Software GmbH", netto = "1000.00", steuer = "190.00", brutto = "1190.00", erzeugt_posten = 1 }, { nr = 2, art = "Zahlungsausgang", datum = "2027-03-01", betrag = "1190.00", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "1190.00", status = "offen" }], umsatzsteuer = [{ zeitraum = "2027-01", kennzahl = "66", vorsteuer = "190.00" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "0.00", status = "ausgeglichen" }], umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-waehrung-001"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Ergebnis“ (Kurstabelle und Beispiel)"
+norm = "§ 16 Abs. 6 Satz 1 UStG; Abschnitt 16.4 Abs. 1 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10" }, kurs = { monat = "2026-10", ein_euro_in_usd = "1.1202", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" } }
+erwartet = { kursmonat = "2026-10", bemessungsgrundlage_eur = "89.27", rechnung = "100,00 / 1,1202 = 89,2698" }
+
+[[fall]]
+id = "op-waehrung-002"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Kursänderungen) und „Anwendung“ (belasteter Betrag); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Offene Punkte“ (Fremdwährungszahlungen nicht behandelt)"
+norm = "§ 16 Abs. 6 Satz 1 und 3 UStG; Abschnitt 16.4 Abs. 1 Satz 2 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", gestattung_tageskurs = false }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10" }, kurs = { monat = "2026-10", ein_euro_in_usd = "1.1202", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" }, zahlung = { datum = "2026-11-12", belastung_eur = "91.50", art = "Kartenzahlung, Kurs und Entgelt der Bank enthalten" } }
+erwartet = { kursmonat = "2026-10", bemessungsgrundlage_eur = "89.27", aenderung_durch_zahlung = false, differenz_zum_belasteten_betrag = "2.23", behandlung_der_differenz = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "op-waehrung-003"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (erster Punkt), „Rechtsgrundlagen“ (Abschnitt 13.5 Abs. 7 UStAE) und „Anwendung“"
+norm = "§ 16 Abs. 6 Satz 1 UStG; Abschnitt 13.5 Abs. 7 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG, Abo im Voraus bezahlt", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", zahlungsmonat = "2026-09" }, kurs = { monat = "2026-09", ein_euro_in_usd = "1.1513", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" } }
+erwartet = { kursmonat = "2026-09", bemessungsgrundlage_eur = "86.86", rechnung = "100,00 / 1,1513 = 86,8583" }
+
+[[fall]]
+id = "op-waehrung-004"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (zweiter Punkt) und „Rechtsgrundlagen“ (§ 16 Abs. 6 Satz 1 und 2 UStG)"
+norm = "§ 16 Abs. 6 Satz 1 und 2 UStG"
+gegeben = { beleg = { art = "Ausgangsrechnung, steuerpflichtige Inlandsleistung", waehrung = "USD", entgelt = "1000.00", leistungsmonat = "2026-06", monat_der_vereinnahmung = "2026-08" }, kurse = [{ monat = "2026-06", ein_euro_in_usd = "1.1518" }, { monat = "2026-08", ein_euro_in_usd = "1.1593" }] }
+erwartet = { istversteuerung = { kursmonat = "2026-08", zeitraum = "2026-08", entgelt_eur = "862.59", rechnung = "1.000,00 / 1,1593 = 862,5895" }, sollversteuerung = { kursmonat = "2026-06", zeitraum = "2026-06", entgelt_eur = "868.21", rechnung = "1.000,00 / 1,1518 = 868,2063" } }
+
+[[fall]]
+id = "op-waehrung-005"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Tageskurs) und „Anwendung“"
+norm = "§ 16 Abs. 6 Satz 3 UStG; Abschnitt 16.4 Abs. 2 Satz 1 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", gestattung_tageskurs = false }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10" }, zahlung = { datum = "2026-10-20", belastung_eur = "91.50" }, gewuenschte_bemessungsgrundlage_eur = "91.50" }
+
+[[fall]]
+id = "op-waehrung-006"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (Fundstelle der Kurse) und „Offene Punkte“ (Kurs November und Dezember 2026)"
+norm = "§ 16 Abs. 6 Satz 1 UStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-11" }, stand_der_kursdaten = "2026-11-24" }
+
+[[fall]]
+id = "op-waehrung-007"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (zweiter Punkt) und „Offene Punkte“"
+norm = "§ 16 Abs. 6 Satz 1 und 2 UStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", zahlungsmonat = "2026-11" } }

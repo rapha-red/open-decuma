@@ -1,0 +1,143 @@
+# Ported from the independent case catalog `testfaelle/fristen/jahr-und-abschluss.toml` of the knowledge
+# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
+# reasons, steps) is not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-jahr-001"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Anwendung“ (Zeitstrahl)"
+norm = "§ 149 Abs. 2 Satz 1 AO; § 108 Abs. 3 AO"
+gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2026, beraten = false, land = "NW" }
+erwartet = { datum = "2027-08-02" }
+
+[[fall]]
+id = "fristen-jahr-002"
+quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Jährlich“ (Absatz zu den Übergangsjahren)"
+norm = "§ 149 Abs. 2 Satz 1 AO"
+gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2025, beraten = false, land = "NW" }
+erwartet = { datum = "2026-07-31" }
+
+[[fall]]
+id = "fristen-jahr-003"
+quelle_kb = "kb/fristen/jahreskalender.md, Abschnitte „Jährlich“ und „Nächste Stichtage“"
+norm = "§ 149 Abs. 3 AO; § 108 Abs. 3 AO"
+gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2025, beraten = true, land = "NW" }
+erwartet = { datum = "2027-03-01" }
+
+[[fall]]
+id = "fristen-jahr-004"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Anwendung“ (Zeitstrahl, letzte Zeile); kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Regeln für die Software“"
+norm = "§ 149 Abs. 3 AO"
+gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2026, beraten = true, land = "NW" }
+erwartet = { datum = "2028-02-29", kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-jahr-005"
+quelle_kb = "kb/fristen/jahreskalender.md, Abschnitt „Jährlich“ (Absatz zu den Übergangsjahren)"
+norm = "Art. 97 § 36 Abs. 3 EGAO; § 149 Abs. 3 AO"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "Jahreserklärung", besteuerungszeitraum = 2024, beraten = true, land = "NW" }
+
+[[fall]]
+id = "fristen-jahr-006"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Ergebnis“ (Wirkung) und „Folgen für die Software“ (Fristenkalender)"
+norm = "§ 46 Satz 1 UStDV; § 149 Abs. 2 Satz 1 AO; § 108 Abs. 3 AO"
+gegeben = { regel = "Jahreserklärung", steuerart = "Umsatzsteuer", besteuerungszeitraum = 2026, beraten = false, dauerfristverlaengerung = true, land = "NW" }
+erwartet = { datum = "2027-08-02" }
+
+[[fall]]
+id = "fristen-jahr-007"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitte „Verhältnis zur Steuerbilanz und zur E-Bilanz“ und „Offene Punkte“"
+norm = "§ 5b EStG; § 60 Abs. 1 EStDV"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "E-Bilanz", wirtschaftsjahr = 2026, beraten = false }
+
+[[fall]]
+id = "fristen-abschluss-001"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitte „Ablauf und Zuständigkeit“ und „Anwendung“ (Zeitstrahl)"
+norm = "§ 264 Abs. 1 Satz 3 und 4 HGB"
+gegeben = { regel = "Jahresabschluss, Aufstellung", groessenklasse = "klein", abschlussstichtag = "2026-12-31" }
+erwartet = { regelfrist = "2027-03-31", spaetestens = "2027-06-30" }
+
+[[fall]]
+id = "fristen-abschluss-002"
+quelle_kb = "kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitte „Was sich ändert“ (Aufstellung) und „Anwendung“ (Zeitstrahl)"
+norm = "§ 264 Abs. 1 Satz 3 HGB"
+gegeben = { regel = "Jahresabschluss, Aufstellung", groessenklasse = "mittelgroß", abschlussstichtag = "2026-12-31" }
+erwartet = { datum = "2027-03-31" }
+
+[[fall]]
+id = "fristen-abschluss-003"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Anwendung“ (Zeitstrahl); kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitt „Ergebnis“ (Schritt 2)"
+norm = "§ 42a Abs. 2 Satz 1 GmbHG"
+gegeben = { regel = "Jahresabschluss, Feststellung", groessenklasse = "klein", abschlussstichtag = "2026-12-31" }
+erwartet = { datum = "2027-11-30" }
+
+[[fall]]
+id = "fristen-abschluss-004"
+quelle_kb = "kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitte „Was sich ändert“ (Feststellung) und „Anwendung“ (Zeitstrahl)"
+norm = "§ 42a Abs. 2 Satz 1 GmbHG"
+gegeben = { regel = "Jahresabschluss, Feststellung", groessenklasse = "groß", abschlussstichtag = "2026-12-31" }
+erwartet = { datum = "2027-08-31" }
+
+[[fall]]
+id = "fristen-abschluss-005"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Anwendung“ (Zeitstrahl); kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitt „Was sich ändert“ (Offenlegung, Frist)"
+norm = "§ 325 Abs. 1a Satz 1, § 326 Abs. 2 HGB"
+gegeben = { regel = "Jahresabschluss, Offenlegung", groessenklasse = "kleinst", kapitalmarktorientiert = false, abschlussstichtag = "2026-12-31" }
+erwartet = { datum = "2027-12-31" }
+
+[[fall]]
+id = "fristen-abschluss-006"
+quelle_kb = "kb/jahresabschluss/mittelgrosse-und-grosse-kapitalgesellschaft.md, Abschnitt „Was sich ändert“ (Offenlegung, Frist) und Abschnitt „Rechtsgrundlagen“ (§ 325 Abs. 4 HGB)"
+norm = "§ 325 Abs. 4 Satz 1 HGB"
+gegeben = { regel = "Jahresabschluss, Offenlegung", groessenklasse = "groß", kapitalmarktorientiert = true, abschlussstichtag = "2026-12-31" }
+erwartet = { datum = "2027-04-30" }
+
+[[fall]]
+id = "fristen-abschluss-007"
+quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Offene Punkte“; kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitt „Offene Punkte“"
+norm = "§ 325 Abs. 1a Satz 1 HGB; § 193 BGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "Jahresabschluss, Offenlegung", groessenklasse = "klein", kapitalmarktorientiert = false, abschlussstichtag = "2027-12-31" }
+
+[[fall]]
+id = "fristen-abschluss-008"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitt „Folgen für die Software“ (Stichtag plus elf oder acht Monate, Stichtag plus ein Jahr); kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Ablauf und Zuständigkeit“"
+norm = "§ 264 Abs. 1 Satz 3 und 4, § 325 Abs. 1a Satz 1 HGB; § 42a Abs. 2 Satz 1 GmbHG"
+gegeben = { regel = "Jahresabschluss, alle Schritte", groessenklasse = "klein", kapitalmarktorientiert = false, abschlussstichtag = "2026-09-30" }
+erwartet = { aufstellung_regelfrist = "2026-12-31", aufstellung_spaetestens = "2027-03-31", feststellung = "2027-08-31", offenlegung = "2027-09-30" }
+
+[[fall]]
+id = "fristen-zahlung-001"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Fälligkeit je Steuer“ und „Anwendung“ (Termine 2027)"
+norm = "§ 31 Abs. 1 Satz 1 KStG; § 37 Abs. 1 Satz 1 EStG"
+gegeben = { regel = "Körperschaftsteuer-Vorauszahlung", termin = "2027-06-10", land = "NW" }
+erwartet = { datum = "2027-06-10" }
+
+[[fall]]
+id = "fristen-zahlung-002"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Kein Fall für 2026 und 2027)"
+norm = "§ 19 Abs. 1 Satz 1 GewStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Gewerbesteuer-Vorauszahlung", termin = "2026-08-15", land = "BY" }
+erwartet = { datum = "2026-08-17" }
+
+[[fall]]
+id = "fristen-zahlung-003"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Anwendung“ (Termine 2027, Gewerbesteuer-Vorauszahlung II); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Daten 2026 und 2027“ und „Folgen für die Software“ (Mehrfachverschiebung)"
+norm = "§ 19 Abs. 1 Satz 1 GewStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Gewerbesteuer-Vorauszahlung", termin = "2027-05-15", land = "HE" }
+erwartet = { datum = "2027-05-18" }
+
+[[fall]]
+id = "fristen-zahlung-004"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Fälligkeit je Steuer“; kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Rechenweg)"
+norm = "§ 36 Abs. 4 Satz 1 EStG über § 31 Abs. 1 Satz 1 KStG; § 108 Abs. 1 AO mit §§ 187 Abs. 1, 188 Abs. 2 BGB"
+gegeben = { regel = "Abschlusszahlung, ein Monat nach Bekanntgabe", bekanntgabe = "2027-03-05", land = "NW" }
+erwartet = { datum = "2027-04-05" }
+
+[[fall]]
+id = "fristen-zahlung-005"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Fälligkeit je Steuer“ und „Rechtsgrundlagen“"
+norm = "§ 18 Abs. 4 Satz 1 UStG"
+gegeben = { regel = "Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung", eingang_der_erklaerung = "2027-06-14", land = "NW" }
+erwartet = { datum = "2027-07-14" }
