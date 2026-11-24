@@ -20,8 +20,9 @@ export const app = $state({
   profi: false,
 })
 
-/** A Mandant "Privat" (no Betrieb) collects Belege and has no Journal. */
-export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person' && !app.info.betriebe.length
+/** A Mandant "Privat" (a household, natürliche Person) collects Belege, prepares its
+ * Einkommensteuererklärung and has no Journal; the books of its Betriebe are the year-end ticket. */
+export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person'
 
 export function setProfi(on: boolean) {
   app.profi = on

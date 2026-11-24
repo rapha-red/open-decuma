@@ -22,6 +22,11 @@
   import Steuern from './screens/Steuern.svelte'
   import Freigabe from './screens/Freigabe.svelte'
   import Druck from './screens/Druck.svelte'
+  import PrivatEst from './screens/PrivatEst.svelte'
+  import PrivatErgebnis from './screens/PrivatErgebnis.svelte'
+  import PrivatAnlagen from './screens/PrivatAnlagen.svelte'
+  import PrivatBelege from './screens/PrivatBelege.svelte'
+  import EstFreigabe from './screens/EstFreigabe.svelte'
 
   const s = $derived(seg())
   const bare = $derived(BARE.includes(s[0]) || vollbild(s))
@@ -54,18 +59,23 @@
     installation()
   })
   $effect(() => {
-    if (REDIRECTS[route.path]) go(REDIRECTS[route.path])
+    // A household's Belege are the expected Belege of its Erklärung, not the Belegarchiv.
+    if (REDIRECTS[route.path] && !(route.path === '/belege' && privat())) go(REDIRECTS[route.path])
   })
   // A route that needs a session loads the Account once; the public routes do not.
   $effect(() => {
-    if (!offen && !bereit && !REDIRECTS[route.path]) start()
+    if (!offen && !bereit && (!REDIRECTS[route.path] || route.path === '/belege')) start()
   })
 
   // The Zahlungen (`/ausgaben/zahlungen`) are a tab of the Eingang.
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/') || (h === '/eingang' && route.path.startsWith('/ausgaben/'))
   const nav = $derived(
     (privat()
-      ? [['/startseite', 'start', t('nav.startseite'), t('nav.startseite')], ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')]]
+      ? [
+          ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
+          ['/privat/est/ergebnis', 'steuern', t('nav.est'), t('nav.est.tip')],
+          ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
+        ]
       : [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
@@ -109,7 +119,7 @@
 {#if bare}
   <div class="bare">
     {#if vollbild(s)}
-      {#if bereit}{#key route.path}{#if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
+      {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
     {:else}
@@ -160,7 +170,10 @@
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />
         {:else if s[0] === 'ausgaben'}<Zahlungen />
+        {:else if s[0] === 'belege' && privat() && !['alle', 'ohne-buchung'].includes(s[1])}<PrivatBelege />
         {:else if s[0] === 'belege'}<Belege />
+        {:else if s[0] === 'privat' && s[2] === 'anlagen'}<PrivatAnlagen />
+        {:else if s[0] === 'privat'}<PrivatErgebnis />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'steuern'}<Steuern />
         {:else if s[0] === 'konto'}<Konto />
@@ -177,7 +190,7 @@
         <a href="#/eingang" aria-current={isActive('/eingang') ? 'page' : undefined}><span class="badge-wrap"><Icon name="eingang" />{#if zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}</span>{/if}</span><span>{t('nav.eingang')}</span></a>
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
-      {#if !privat()}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
+      {#if privat()}<a href="#/privat/est/ergebnis" aria-current={isActive('/privat') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.est')}</span></a>{:else}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
       <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/belege') || isActive('/auswertungen') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>

@@ -1004,6 +1004,8 @@ pub struct Erklaerung {
     pub offene_punkte: Vec<Punkt>,
     /// A case outside the scope was answered yes: the estimate is incomplete.
     pub unvollstaendig: bool,
+    /// The keys of `ausserhalb_fragen` answered with yes.
+    pub ausserhalb: Vec<String>,
     pub ausserhalb_fragen: Vec<Frage>,
     pub belege: Vec<BelegErwartet>,
     pub meldungen: Vec<MeldungName>,
@@ -1141,6 +1143,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             })
             .collect(),
         unvollstaendig: !g.haushalt.ausserhalb.is_empty(),
+        ausserhalb: g.haushalt.ausserhalb.clone(),
         ausserhalb_fragen: v::AUSSERHALB
             .iter()
             .map(|(k, f)| Frage {

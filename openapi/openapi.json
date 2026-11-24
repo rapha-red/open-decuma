@@ -3071,6 +3071,13 @@
             },
             "type": "array"
           },
+          "ausserhalb": {
+            "description": "The keys of `ausserhalb_fragen` answered with yes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "ausserhalb_fragen": {
             "items": {
               "$ref": "#/components/schemas/EstFrage"
@@ -3172,6 +3179,7 @@
           "hinweise",
           "offene_punkte",
           "unvollstaendig",
+          "ausserhalb",
           "ausserhalb_fragen",
           "belege",
           "meldungen",

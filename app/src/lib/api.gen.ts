@@ -3021,6 +3021,8 @@ export interface components {
         Erklaerung: {
             abschnitte: components["schemas"]["AbschnittStand"][];
             angaben: components["schemas"]["AngabeInfo"][];
+            /** @description The keys of `ausserhalb_fragen` answered with yes. */
+            ausserhalb: string[];
             ausserhalb_fragen: components["schemas"]["EstFrage"][];
             belege: components["schemas"]["BelegErwartet"][];
             /** @description Belege are kept and handed in only on request. */

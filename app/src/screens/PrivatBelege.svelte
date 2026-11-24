@@ -1,0 +1,178 @@
+<script lang="ts">
+  // Belege of a household: the drop zone first, then what the Erklärung expects by kind with
+  // "n von m da", each with the Angabe it supports. An upload is filed and linked to that Angabe;
+  // the values are typed in the interview. Belege are kept and handed in only on request.
+  import { command, hochladen } from '../lib/api'
+  import { t } from '../lib/i18n.svelte'
+  import { seg } from '../lib/router.svelte'
+  import { tip } from '../lib/tip'
+  import type { Key } from '../lib/strings'
+  import { ARTEN as TYPEN } from '../lib/belege.svelte'
+  import { est, laden, setze, eur, vorname, pfad, type Erklaerung } from '../lib/est.svelte'
+  import Icon from '../lib/Icon.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Sheet from '../lib/Sheet.svelte'
+
+  laden()
+  const e = $derived(est.e)
+  type B = Erklaerung['belege'][number]
+  const ARTEN = ['lohnsteuerbescheinigung', 'versicherungsbescheinigung', 'spendenquittung', 'handwerkerrechnung', 'mietunterlage', 'rentenbescheinigung', 'betriebsunterlage', 'sonstiges'] as const
+  const gruppen = $derived(ARTEN.map((a) => [a, e?.belege.filter((b) => b.belegart === a) ?? []] as const).filter(([, l]) => l.length))
+  const fehlt = $derived(e?.belege.filter((b) => !b.da) ?? [])
+  const angabe = (b: B) => e?.angaben.find((a) => a.id === b.angabe_id)
+  /** The interview step of an Angabe, and for whom it is. */
+  const SCHRITT: Record<string, string> = { lohnsteuerbescheinigung: 'arbeit', aufwand: 'haushalt', mietobjekt_jahr: '', rente_jahr: '', gewinn: '' }
+  function schritt(b: B): string {
+    const a = angabe(b)
+    if (!a) return '#/privat/est'
+    const art = (a.werte as { art?: string }).art
+    if (a.art === 'aufwand') return pfad(art === 'spende' ? 'spenden' : art === 'kinderbetreuung' ? 'kinder' : art === 'krankheitskosten' ? 'agb' : art === 'sonstige_vorsorge' ? 'vorsorge' : 'haushalt')
+    return SCHRITT[a.art] ? pfad(SCHRITT[a.art]) : '#/privat/est/anlagen'
+  }
+  const wer = (b: B) => {
+    const p = e?.personen.find((x) => x.id === angabe(b)?.bezug)
+    return p ? vorname(p.name) : ''
+  }
+  const wert = (b: B) => {
+    const w = angabe(b)?.werte as Record<string, string> | undefined
+    return w?.betrag ?? w?.bruttoarbeitslohn ?? w?.gewinn ?? w?.jahresbetrag ?? null
+  }
+
+  let ziel = $state('')
+  let busy = $state(false)
+  async function ablegen(files: FileList | null, b?: B) {
+    const z = b ?? fehlt.find((x) => x.angabe_id === ziel) ?? fehlt[0]
+    if (!files?.length) return
+    busy = true
+    est.error = null
+    try {
+      const seiten = []
+      for (const f of files) seiten.push((await hochladen(f)).hash)
+      const r = await command('beleg.einliefern', { seiten, kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+      const a = z && angabe(z)
+      if (a) await setze(a.art, a.bezug ?? null, {}, a.art === 'aufwand' ? (a.werte as { art: string }).art : undefined, r.beleg_id)
+      else await laden()
+    } catch (x) {
+      est.error = x
+    } finally {
+      busy = false
+    }
+  }
+  const offen = $derived(seg()[1] && !['alle', 'ohne-buchung'].includes(seg()[1]) ? seg()[1] : null)
+  const gezeigt = $derived(offen ? e?.belege.find((b) => b.beleg_ids.includes(offen)) : undefined)
+</script>
+
+<section class="page">
+  <header class="page-head">
+    <h1>{t('eb.title')}</h1>
+    {#if e}<span class="small">{t('eb.stand', { n: e.belege.length - fehlt.length, m: e.belege.length })}</span>{/if}
+  </header>
+  <p class="quiet lead">{t('eb.line')}</p>
+  <Refusal error={est.error} />
+
+  <div class="drop">
+    <Icon name="hochladen" size={24} />
+    <p><strong>{t('eb.drop')}</strong><br /><span class="small">{t('eb.drop.line')}</span></p>
+    {#if fehlt.length}
+      <label class="field" for="eb-ziel"><span>{t('eb.gehoert')}</span>
+        <select id="eb-ziel" bind:value={ziel}>{#each fehlt as b (b.angabe_id)}<option value={b.angabe_id}>{b.art}{wer(b) ? ', ' + wer(b) : ''}</option>{/each}</select>
+      </label>
+    {/if}
+    <label class="btn primary">{t('eb.hoch')}<input class="sr" type="file" accept={TYPEN} multiple disabled={busy} data-testid="eb-datei" onchange={(ev) => ablegen(ev.currentTarget.files)} /></label>
+  </div>
+
+  {#if e}
+    {#each gruppen as [art, list] (art)}
+      <section class="block" data-art={art}>
+        <h2 class="label"><span class="term" use:tip={t(`eb.art.${art}.tip` as Key)}>{t(`eb.art.${art}` as Key)}</span><span>{t('eb.stand', { n: list.filter((b) => b.da).length, m: list.length })}</span></h2>
+        <ul class="plain docs">
+          {#each list as b (b.angabe_id)}
+            <li>
+              <span>{#if b.da}<a href={'#/belege/' + b.beleg_ids[0]}><strong>{b.art}</strong></a>{:else}<strong>{b.art}</strong>{/if}{#if wer(b)}<span class="quiet">, {wer(b)}</span>{/if}<br /><a class="small" href={schritt(b)}>{t('eb.zum.schritt')}</a></span>
+              <span class="num">{wert(b) ? eur(wert(b)) : ''}</span>
+              <span class="status {b.da ? 'an' : 'attn'}">{t(b.da ? 'eb.s.abgelegt' : 'eb.s.fehlt')}</span>
+              <span class="do">{#if !b.da}<label class="btn"><Icon name="hochladen" size={16} />{t('eb.hoch')}<span class="sr"> {b.art}</span><input class="sr" type="file" accept={TYPEN} disabled={busy} onchange={(ev) => ablegen(ev.currentTarget.files, b)} /></label>{:else}<a class="btn" href={'#/belege/' + b.beleg_ids[0]}>{t('es.ansehen')}</a>{/if}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/each}
+    {#if !e.belege.length}<p class="quiet">{t('eb.leer')}</p>{/if}
+    <p class="small foot">{e.belege_hinweis} <a href="#/belege/alle">{t('eb.archiv')}</a></p>
+  {/if}
+</section>
+
+{#if offen}
+  <Sheet title={gezeigt?.art ?? t('eb.title')} close="#/belege" trail={[[t('eb.title'), '#/belege']]}>
+    {#if gezeigt}
+      <p class="status an">{t('eb.s.abgelegt')}</p>
+      <p class="note">{t('eb.os')}</p>
+      <dl class="facts">
+        <div class="fact"><dt>{t('eb.art')}</dt><dd>{t(`eb.art.${gezeigt.belegart}` as Key)}</dd></div>
+        {#if wer(gezeigt)}<div class="fact"><dt>{t('eb.person')}</dt><dd>{wer(gezeigt)}</dd></div>{/if}
+        {#if wert(gezeigt)}<div class="fact"><dt>{t('eb.wert')}</dt><dd>{eur(wert(gezeigt))}</dd></div>{/if}
+        {#if gezeigt.belegart === 'handwerkerrechnung' || angabe(gezeigt)?.werte?.['art' as never] === 'kinderbetreuung'}
+          <div class="fact"><dt><span class="term" use:tip={t('eb.zahlung.tip')}>{t('eb.zahlung')}</span></dt><dd>{t((angabe(gezeigt)?.werte as { ueberweisung?: boolean }).ueberweisung === false ? 'eb.zahlung.bar' : 'eb.zahlung.ueberweisung')}</dd></div>
+        {/if}
+        <div class="fact"><dt>{t('eb.schritt')}</dt><dd><a href={schritt(gezeigt)}>{t('eb.zum.schritt')}</a></dd></div>
+      </dl>
+      <p><a href={'#/belege/alle/' + offen}>{t('eb.original')}</a></p>
+      <p class="small">{e?.belege_hinweis}</p>
+    {:else}
+      <p>{t('eb.nicht_zugeordnet')} <a href={'#/belege/alle/' + offen}>{t('eb.original')}</a></p>
+    {/if}
+  </Sheet>
+{/if}
+
+<style>
+  .lead {
+    max-width: 70ch;
+  }
+  .drop {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3) var(--s4);
+    align-items: center;
+    padding: var(--s4);
+    border: 1px dashed var(--line-strong, var(--line));
+    border-radius: 8px;
+  }
+  .drop p {
+    margin: 0;
+    flex: 1 1 220px;
+  }
+  .block {
+    margin-top: var(--s5);
+  }
+  .label {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+    font-size: var(--fs-md);
+    margin: 0 0 var(--s2);
+  }
+  .plain {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .docs li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px 110px auto;
+    gap: var(--s2) var(--s4);
+    align-items: center;
+    padding: var(--s2) 0;
+    border-bottom: var(--hairline);
+  }
+  .foot {
+    margin-top: var(--s5);
+  }
+  @media (max-width: 760px) {
+    .docs li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .docs .num:empty {
+      display: none;
+    }
+  }
+</style>

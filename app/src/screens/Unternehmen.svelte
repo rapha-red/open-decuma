@@ -14,6 +14,7 @@
   import ThemaSheet from './Thema.svelte'
   import Mandanten from './Mandanten.svelte'
   import Daten from './Daten.svelte'
+  import Haushalt from './Haushalt.svelte'
   import Bank from './Bank.svelte'
   import Klein from '../lib/Klein.svelte'
 
@@ -126,6 +127,9 @@
               </a>
             </li>
           {/each}
+          {#if info.mandantenart === 'natuerliche_person'}
+            <li><a class="row" href="#/konto/unternehmen/haushalt"><span class="row-label">{t('hh.titel')}</span><span class="row-value">{t('hh.wert', { p: info.personen.length, b: info.betriebe.length })}</span><Icon name="right" size={16} /></a></li>
+          {/if}
           {#if flag('eric')}
             <li data-flag="eric">
               <div class="row static">
@@ -157,6 +161,8 @@
   <Bank />
 {:else if s[2] === 'daten' && info}
   <Daten {info} />
+{:else if s[2] === 'haushalt' && info}
+  <Haushalt {info} />
 {:else if info && stand && isThema(s[2])}
   <!-- the sheet starts from the values as they are, so it waits for them -->
   {#key s[2]}<ThemaSheet thema={s[2]} {info} {stand} gruppe={g} {geaendert} />{/key}
