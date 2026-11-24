@@ -69,6 +69,21 @@ hinweis = "Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersat
 url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
 abgerufen_am = 2026-11-23
 
+[[eintrag]]
+schluessel = "kz70_folgemeldungen"
+typ = "parameter"
+# Values: nicht_wiederholen (Kennzahl 70 only in the Meldung of the period with the change) or
+# wiederholen (also in every later Meldung of that calendar year). A named setting, never a block
+# (owner decision 2026-11-24; kb kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 6).
+wert = "nicht_wiederholen"
+verifiziert = false
+fundstelle = "Vordruck USt 1 A 2026, Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12"
+# internal (ADR 0039, not shown): Ob spätere Voranmeldungen desselben Kalenderjahres das Datum wiederholen, sagen Vordruck, Anleitung und UStAE nicht [nicht verifiziert]; das kb verlangt dafür eine Einstellung.
+hinweis = "Kennzahl 70 steht in der Voranmeldung des Zeitraums, in dem der Wechsel liegt."
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
+abgerufen_am = 2026-11-24
+
 # ---------- Fields, in the order of the form ----------
 
 [[eintrag]]
@@ -95,7 +110,7 @@ label = "ustva.kz70"
 bezeichnung = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung"
 quelle_wert = "datum_wechsel"
 fundstelle = "Vordruck USt 1 A 2026, Zeile 12; Anleitung USt 1 E 2026 zu Zeile 12 (das Datum des Umsatzes, mit dem die Grenze überschritten wurde; bei Verzicht der 1. Januar; kein Datum, wenn schon der Vorjahresumsatz die Grenze überschritt)"
-# internal (ADR 0039, not shown): Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; ob auch spätere Meldungen des Jahres ihn tragen, sagt das kb nicht [nicht verifiziert].
+# internal (ADR 0039, not shown): Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; spätere Meldungen des Jahres nach dem Parameter kz70_folgemeldungen.
 hinweis = "Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält."
 [eintrag.quelle]
 url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"

@@ -343,16 +343,18 @@ pub(crate) async fn berechnen(
 ) -> Result<Berechnet, Error> {
     let (version, def) = definition(ctx, z.von).await?;
     let zeilen = zeilen(ctx, z, ist_fest).await?;
-    // Kennzahl 70: a change from the Kleinunternehmer status by the limit or the Verzicht in this
-    // period (Anleitung USt 1 E 2026 zu Zeile 12; none when the previous year decided).
-    let datum_wechsel: Option<NaiveDate> = sqlx::query_scalar(
+    // Kennzahl 70: the first change from the Kleinunternehmer status by the limit or the Verzicht
+    // of the year up to this period (Anleitung USt 1 E 2026 zu Zeile 12; none when the previous
+    // year decided); a later period of the year by the setting kz70_folgemeldungen.
+    let wechsel: Option<NaiveDate> = sqlx::query_scalar(
         "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
            and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab between $1 and $2",
     )
-    .bind(z.von)
+    .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)
     .bind(z.bis)
     .fetch_one(ctx.db())
     .await?;
+    let datum_wechsel = formular::kz70(&def, z.von, z.bis, wechsel);
     let ergebnis = formular::berechnen(
         &def,
         &formular::Eingabe {
@@ -394,33 +396,6 @@ pub(crate) async fn berechnen(
         if let Some(l) = leistung.and_then(|v| v.parse::<NaiveDate>().ok()).filter(|l| *l != w) {
             ergebnis.pruefungen.push(formular::kz70_datum_offen(ctx.sprache, l, w));
         }
-    }
-    // Kennzahl 70 in a later Meldung of the year of the change: whether it is entered again no
-    // source settles (kb umsatzsteuer/kleinunternehmer-19-ustg.md, open point). It decides whether a
-    // value is declared, so it is gated (ADR 0039): such a Meldung is filed by hand.
-    let wechsel_frueher: Option<NaiveDate> = sqlx::query_scalar(
-        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
-           and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab >= $1 and gueltig_ab < $2",
-    )
-    .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)
-    .bind(z.von)
-    .fetch_one(ctx.db())
-    .await?;
-    if let Some(d) = wechsel_frueher {
-        ergebnis.pruefungen.push(formular::Pruefung {
-            code: "kz70_folgemeldung".into(),
-            kennzahl: Some("70".into()),
-            ok: false,
-            text: match ctx.sprache {
-                Sprache::De => format!(
-                    "Am {} hast du von der Kleinunternehmer-Regelung zur Regelbesteuerung gewechselt (Kennzahl 70). Ob eine spätere Voranmeldung desselben Jahres das Datum erneut trägt, bestimmt Decuma nicht; deshalb ist hier keine Freigabe möglich. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.",
-                    d.format("%d.%m.%Y")
-                ),
-                Sprache::En => format!(
-                    "On {d} you changed from the Kleinunternehmer scheme to regular taxation (Kennzahl 70). Whether a later Voranmeldung of the same year carries the date again, Decuma does not determine, so no Freigabe is possible here. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere."
-                ),
-            },
-        });
     }
     let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
     let stand = stand_json(&def, steuernummer, z, nummer, &werte);

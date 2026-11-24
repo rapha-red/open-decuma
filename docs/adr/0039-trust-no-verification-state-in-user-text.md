@@ -18,7 +18,7 @@ Screens, API, CLI and MCP answers carried the internal verification state of rul
 ## Applied (2026-11-24)
 
 - Meldung: Hinweis `rundung_nicht_verifiziert` removed; `ohne_buchungen` and `rundung_13b_vorsteuer` / `rundung_erwerb_vorsteuer` reworded; Prüfung `zeitraum_nicht_belegt` renamed `zeitraum_offen` (Steuerschlüssel `meldezeitraum = "offen"`, warning `meldezeitraum_offen`) with a neutral text and next step.
-- Kennzahl 70: a later Meldung of the year of a change from the Kleinunternehmer status carries the failed Prüfung `kz70_folgemeldung` (whether the date is entered again is open in the kb); the Meldung of the change itself is unchanged.
+- Kennzahl 70: a later Meldung of the year of a change from the Kleinunternehmer status carries the failed Prüfung `kz70_folgemeldung` (whether the date is entered again is open in the kb); the Meldung of the change itself is unchanged. Replaced 2026-11-24 (owner, kb kleinunternehmer-19-ustg.md "Folgen für die Software" Nr. 6): the repetition is the parameter `kz70_folgemeldungen` of the Formulardefinition (`nicht_wiederholen` in 2026, reservation list), the later Meldung is computed and never blocked.
 - Kennzahl 61: the period of the Vorsteuer from an innergemeinschaftlicher Erwerb is documented (Abschnitt 15.10 Abs. 3 UStAE, kb `umsatzsteuer/steuerschluessel-und-kennzahlen.md`, 2026-11-24): reworded only, not gated.
 - Freigabe screen: the block "Verifikationsstatus der Regeln" became "Regeln dieser Meldung" with their sources.
 - Responses: `formular.verifikation`, `regeln[].verifikation`, `rundung[].verifiziert`, `rundung[].hinweis`, `kontenrahmen.verifikation`, `regelwerk.*` `verifikation` and the entry fields `verifiziert` and `kb` are no longer serialised.

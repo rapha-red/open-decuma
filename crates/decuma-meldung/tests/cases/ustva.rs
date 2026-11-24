@@ -319,10 +319,13 @@ pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec
 }
 
 pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergebnis {
-    let datum_wechsel = g
-        .regelbesteuerung_ab
-        .filter(|d| *d >= z.von && *d <= z.bis)
-        .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht")));
+    let datum_wechsel = formular::kz70(
+        &r.def,
+        z.von,
+        z.bis,
+        g.regelbesteuerung_ab
+            .filter(|_| matches!(g.wechsel.as_deref(), Some("grenze" | "verzicht"))),
+    );
     // The crossing turnover: a Buchung with a payment on the day of the change by the limit.
     let kreuzend = datum_wechsel
         .filter(|_| g.wechsel.as_deref() == Some("grenze"))

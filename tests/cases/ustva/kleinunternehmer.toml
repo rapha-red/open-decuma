@@ -177,6 +177,27 @@ tag = "2026-01-20"
 werte = { "70" = "2026-01-01", "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
 
 [[fall]]
+id = "ustva.kleinunternehmer.verzicht_folgemeldung"
+titel = "Spätere Voranmeldung im Jahr des Verzichts: berechnet, Kennzahl 70 nach der Einstellung (nicht wiederholt)"
+klasse = "a later Meldung of the year of a change: computed, Kennzahl 70 by the named setting kz70_folgemeldungen, never a block"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Folgen für die Software (Nr. 6: ob spätere Voranmeldungen desselben Jahres die Kennzahl wiederholen, als Einstellung führen)"
+norm = "Anleitung USt 1 E 2026 zu Zeile 12"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "Revenue of 1,000.00 chosen; 190.00 tax. The setting of the 2026 rule data is nicht_wiederholen, so April carries no date (catalog ustva-ku-008 leaves the field open)."
+deckt = ["parameter.kz70_folgemeldungen"]
+[fall.gegeben]
+zeitraum = "2026-04"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-01-01"
+wechsel = "verzicht"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "1000.00"
+tag = "2026-04-20"
+[fall.erwartet]
+werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
 id = "ustva.kleinunternehmer.vorjahr_ohne_datum"
 titel = "Regelbesteuerung wegen des Vorjahresumsatzes: kein Datum in Kennzahl 70"
 klasse = "no Kennzahl 70 when the previous year decided"

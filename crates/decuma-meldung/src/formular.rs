@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::Sprache;
 use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
@@ -184,6 +184,7 @@ impl Definition {
         }
         d.param("bemessungsgrundlage")?;
         d.param("steuer_basis")?;
+        d.param("kz70_folgemeldungen")?;
         Ok(d)
     }
 
@@ -195,7 +196,8 @@ impl Definition {
             .ok_or(format!("no parameter {name}"))?;
         match (name, p.wert.as_str()) {
             ("bemessungsgrundlage", "kaufmaennisch" | "abschneiden")
-            | ("steuer_basis", "exakte_summe" | "gerundete_bmg") => Ok(&p.wert),
+            | ("steuer_basis", "exakte_summe" | "gerundete_bmg")
+            | ("kz70_folgemeldungen", "nicht_wiederholen" | "wiederholen") => Ok(&p.wert),
             _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
         }
     }
@@ -494,6 +496,16 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         }
     }
     Ergebnis { werte, pruefungen }
+}
+
+/// The date of Kennzahl 70 for the period `von..=bis`, given the first change from the
+/// Kleinunternehmer status (by the limit or the Verzicht) of that calendar year: the period that
+/// contains it carries it; a later period of the year only when the setting
+/// `kz70_folgemeldungen` says `wiederholen` (kb kleinunternehmer-19-ustg.md, "Folgen für die
+/// Software" Nr. 6: a setting, never a block).
+pub fn kz70(d: &Definition, von: NaiveDate, bis: NaiveDate, wechsel: Option<NaiveDate>) -> Option<NaiveDate> {
+    let w = wechsel.filter(|w| *w <= bis && w.year() == von.year())?;
+    (w >= von || d.param("kz70_folgemeldungen") == Ok("wiederholen")).then_some(w)
 }
 
 /// Kennzahl 70 after a change by the limit whose crossing turnover was performed on another day
