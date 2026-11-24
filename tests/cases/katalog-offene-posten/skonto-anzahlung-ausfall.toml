@@ -1,0 +1,129 @@
+# Ported from the independent case catalog `testfaelle/offene-posten/skonto-anzahlung-ausfall.toml` of the knowledge
+# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
+# reasons, steps) is not ported, read it in the catalog by id.
+
+[[fall]]
+id = "op-skonto-001"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „1. Gewährtes Skonto über die Monatsgrenze“"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1, Abschnitt 17.1 Abs. 3a UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Ausgangsrechnung", datum = "2027-02-24", leistungsdatum = "2027-02-24", beleg = "RE-2027-0010", partner = "Beispiel AG", netto = "10000.00", steuer = "1900.00", brutto = "11900.00", skonto = { satz = "2", frist_tage = 10, basis = "brutto" }, erzeugt_posten = 1 }, { nr = 2, art = "Zahlungseingang", datum = "2027-03-03", betrag = "11662.00", verwendungszweck = "RE-2027-0010 abzgl. 2 % Skonto", zuordnung = [{ posten = 1, betrag = "11900.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "11900.00", status = "offen" }], buchung = { soll = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "11900.00", posten = 1 }], haben = [{ konto = "Umsatzerlöse", betrag = "10000.00" }, { konto = "Umsatzsteuer", betrag = "1900.00" }] }, umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "10000.00", steuer = "1900.00" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], skonto = { brutto = "238.00", entgeltanteil = "200.00", steueranteil = "38.00" }, buchung = { soll = [{ konto = "Bank", betrag = "11662.00" }, { konto = "Gewährte Skonti", betrag = "200.00" }, { konto = "Umsatzsteuer", betrag = "38.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "11900.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "-200.00", steuer = "-38.00" }] }] }
+
+[[fall]]
+id = "op-skonto-002"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „2. Erhaltenes Skonto“"
+norm = "§ 17 Abs. 1 Satz 2 und 8 UStG; Abschnitt 10.3 Abs. 1 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Eingangsrechnung", datum = "2027-03-10", leistungsdatum = "2027-03-10", rechnung_erhalten = "2027-03-10", beleg = "Eingangsrechnung Muster Software GmbH", partner = "Muster Software GmbH", netto = "1000.00", steuer = "190.00", brutto = "1190.00", skonto = { satz = "3", basis = "brutto" }, erzeugt_posten = 1 }, { nr = 2, art = "Zahlungsausgang", datum = "2027-03-17", betrag = "1154.30", verwendungszweck = "Rechnung abzgl. 3 % Skonto", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "1190.00", status = "offen" }], buchung = { soll = [{ konto = "Aufwand", betrag = "1000.00" }, { konto = "Vorsteuer", betrag = "190.00" }], haben = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "66", vorsteuer = "190.00" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "0.00", status = "ausgeglichen" }], skonto = { brutto = "35.70", entgeltanteil = "30.00", steueranteil = "5.70" }, buchung = { soll = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }], haben = [{ konto = "Bank", betrag = "1154.30" }, { konto = "Erhaltene Skonti", betrag = "30.00" }, { konto = "Vorsteuer", betrag = "5.70" }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "66", vorsteuer = "-5.70" }], vorsteuer_des_zeitraums = "184.30" }] }
+
+[[fall]]
+id = "op-skonto-003"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Folgen für die Software“ (unberechtigter Skontoabzug) und „Überzahlung, Kleindifferenz, Bankentgelt“ (Verzicht wie Skonto)"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2027-0010", partner = "Beispiel AG", datum = "2027-02-24", netto = "10000.00", steuer = "1900.00", brutto = "11900.00", offen = "11900.00", skonto = { satz = "2", frist_tage = 10, basis = "brutto" } }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-03-22", betrag = "11662.00", verwendungszweck = "RE-2027-0010 abzgl. 2 % Skonto", zuordnung = [{ posten = 1, betrag = "11662.00" }] }, { nr = 2, art = "Verzicht des Gläubigers auf den Rest", datum = "2027-04-12", betrag = "238.00" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "238.00", status = "teilweise ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "11662.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "11662.00", posten = 1 }] }, umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Erlösminderung", betrag = "200.00" }, { konto = "Umsatzsteuer", betrag = "38.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "238.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-200.00", steuer = "-38.00" }] }] }
+
+[[fall]]
+id = "op-skonto-004"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Skonto“ (§ 255 Abs. 1 Satz 3 HGB) und „Buchungszeilen nach Kontenbezeichnung“ (Eigene Zahlung mit Skonto)"
+norm = "§ 255 Abs. 1 Satz 3 HGB; § 17 Abs. 1 Satz 2 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Verbindlichkeit", beleg = "Eingangsrechnung über ein Anlagegut", partner = "Muster Technik GmbH", datum = "2027-03-10", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00", gegenstand = "Anlagegut", skonto = { satz = "3", basis = "brutto" } }], ereignisse = [{ nr = 1, art = "Zahlungsausgang", datum = "2027-03-17", betrag = "1154.30", verwendungszweck = "Rechnung abzgl. 3 % Skonto", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Verbindlichkeit", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Verbindlichkeiten aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }], haben = [{ konto = "Bank", betrag = "1154.30" }, { konto = "Anschaffungskosten des Anlageguts", betrag = "30.00" }, { konto = "Vorsteuer", betrag = "5.70" }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "66", vorsteuer = "-5.70" }] }] }
+
+[[fall]]
+id = "op-skonto-005"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „2. Erhaltenes Skonto“ (Rundung) und „Offene Punkte“ (letzter Punkt)"
+norm = "Abschnitt 10.3 Abs. 1 Satz 2 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Verbindlichkeit", beleg = "Eingangsrechnung", partner = "Muster Software GmbH", datum = "2027-03-10", netto = "100.84", steuer = "19.16", brutto = "120.00", offen = "120.00", skonto = { satz = "2", basis = "brutto" } }], ereignisse = [{ nr = 1, art = "Zahlungsausgang", datum = "2027-03-17", betrag = "117.60", verwendungszweck = "Rechnung abzgl. 2 % Skonto" }] }
+
+[[fall]]
+id = "op-anzahlung-001"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „3. Anzahlung und Schlussrechnung“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 14 Abs. 5 UStG; Abschnitt 14.8 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Anzahlungsrechnung", datum = "2027-03-15", beleg = "AR-2027-0001", partner = "Beispiel AG", text = "Anzahlung, Leistung voraussichtlich Mai 2027", netto = "2000.00", steuer = "380.00", brutto = "2380.00", erzeugt_posten = 1 }, { nr = 2, art = "Zahlungseingang", datum = "2027-03-22", betrag = "2380.00", verwendungszweck = "AR-2027-0001", zuordnung = [{ posten = 1, betrag = "2380.00" }] }, { nr = 3, art = "Schlussrechnung", datum = "2027-05-31", leistungsdatum = "2027-05-31", beleg = "RE-2027-0020", partner = "Beispiel AG", netto = "6000.00", steuer = "1140.00", brutto = "7140.00", abgesetzte_anzahlungen = [{ beleg = "AR-2027-0001", netto = "2000.00", steuer = "380.00", brutto = "2380.00" }], erzeugt_posten = 2 }, { nr = 4, art = "Zahlungseingang", datum = "2027-06-14", betrag = "4760.00", verwendungszweck = "RE-2027-0020", zuordnung = [{ posten = 2, betrag = "4760.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "angeforderte Anzahlung", offen = "2380.00", status = "offen" }], umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 1, art = "angeforderte Anzahlung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "2380.00" }], haben = [{ konto = "Erhaltene Anzahlungen", betrag = "2000.00" }, { konto = "Umsatzsteuer", betrag = "380.00" }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "2000.00", steuer = "380.00" }] }, { ereignis = 3, posten = [{ nr = 2, art = "Forderung", offen = "4760.00", status = "teilweise ausgeglichen" }], buchungen = [{ soll = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "7140.00", posten = 2 }], haben = [{ konto = "Umsatzerlöse", betrag = "6000.00" }, { konto = "Umsatzsteuer", betrag = "1140.00" }] }, { soll = [{ konto = "Erhaltene Anzahlungen", betrag = "2000.00" }, { konto = "Umsatzsteuer", betrag = "380.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "2380.00", posten = 2 }] }], umsatzsteuer = [{ zeitraum = "2027-05", kennzahl = "81", bemessungsgrundlage = "4000.00", steuer = "760.00" }] }, { ereignis = 4, posten = [{ nr = 2, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "4760.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "4760.00", posten = 2 }] }, umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-anzahlung-002"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Anzahlung, Abschlag, Schlussrechnung“ (Abschnitt 14.8 Abs. 2 und 5 UStAE) und „Folgen für die Software“ (Schlussrechnung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 2 und 5 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Anzahlungsrechnung", datum = "2027-03-15", beleg = "AR-2027-0002", partner = "Beispiel AG", netto = "2000.00", steuer = "380.00", brutto = "2380.00", erzeugt_posten = 1 }, { nr = 2, art = "Schlussrechnung", datum = "2027-05-31", leistungsdatum = "2027-05-31", beleg = "RE-2027-0021", partner = "Beispiel AG", netto = "6000.00", steuer = "1140.00", brutto = "7140.00", abgesetzte_anzahlungen = [], erzeugt_posten = 2 }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 2, art = "Forderung", offen = "7140.00", status = "offen" }], umsatzsteuer = [{ zeitraum = "2027-05", kennzahl = "81", bemessungsgrundlage = "6000.00", steuer = "1140.00" }] }] }
+
+[[fall]]
+id = "op-anzahlung-003"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „3. Anzahlung und Schlussrechnung“ (erster Punkt nach der Voranmeldung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "angeforderte Anzahlung", beleg = "AR-2027-0001", partner = "Beispiel AG", datum = "2027-03-15", netto = "2000.00", steuer = "380.00", brutto = "2380.00", offen = "2380.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-04-01", betrag = "2380.00", verwendungszweck = "AR-2027-0001", zuordnung = [{ posten = 1, betrag = "2380.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "angeforderte Anzahlung", offen = "0.00", status = "ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "2380.00" }], haben = [{ konto = "Erhaltene Anzahlungen", betrag = "2000.00" }, { konto = "Umsatzsteuer", betrag = "380.00" }] }, umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "2000.00", steuer = "380.00" }] }] }
+
+[[fall]]
+id = "op-anzahlung-004"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anzahlung, Abschlag, Schlussrechnung“ (Abschnitt 14.8 Abs. 2 und Abs. 5 Satz 3 bis 5 UStAE)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG; Abschnitt 14.8 Abs. 5 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "angeforderte Anzahlung", beleg = "AR-2027-0001", partner = "Beispiel AG", datum = "2027-03-15", netto = "2000.00", steuer = "380.00", brutto = "2380.00", offen = "2380.00" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-03-22", betrag = "1190.00", verwendungszweck = "AR-2027-0001 Teilbetrag", zuordnung = [{ posten = 1, betrag = "1190.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "angeforderte Anzahlung", offen = "1190.00", status = "teilweise ausgeglichen" }], buchung = { soll = [{ konto = "Bank", betrag = "1190.00" }], haben = [{ konto = "Erhaltene Anzahlungen", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }] }
+
+[[fall]]
+id = "op-anzahlung-005"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Ergebnis“ (Schlussrechnung) und „Folgen für die Software“ (Schlussrechnung ohne Absetzung wird abgelehnt)"
+norm = "§ 14 Abs. 5 Satz 2, § 14c Abs. 1 UStG; Abschnitt 14.8 Abs. 10 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "angeforderte Anzahlung", beleg = "AR-2027-0001", partner = "Beispiel AG", datum = "2027-03-15", netto = "2000.00", steuer = "380.00", brutto = "2380.00", offen = "0.00", bezahlt_am = "2027-03-22" }], ereignisse = [{ nr = 1, art = "Schlussrechnung", datum = "2027-05-31", leistungsdatum = "2027-05-31", beleg = "RE-2027-0020", partner = "Beispiel AG", netto = "6000.00", steuer = "1140.00", brutto = "7140.00", abgesetzte_anzahlungen = [] }] }
+
+[[fall]]
+id = "op-anzahlung-006"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Ergebnis“ (Anzahlung) und „Anzahlung, Abschlag, Schlussrechnung“ (Abschnitt 13.5 Abs. 1 und 3 UStAE); kb/banking/zahlungsabgleich-und-offene-posten.md, Abschnitt „Istversteuerung: was die Voranmeldung aus einer Zahlung braucht“ (Art der Zahlung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG; Abschnitt 13.5 Abs. 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-02-10", betrag = "1190.00", verwendungszweck = "Vorauszahlung Workshop April", art_der_zahlung = "Anzahlung für eine bestimmte, vereinbarte steuerpflichtige Leistung im April 2027 (vom Nutzer bestätigt)" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, buchung = { soll = [{ konto = "Bank", betrag = "1190.00" }], haben = [{ konto = "Erhaltene Anzahlungen", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }] }, umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }] }] }
+
+[[fall]]
+id = "op-anzahlung-007"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Anzahlung, Abschlag, Schlussrechnung“ (Vorsteuer) und „Buchungszeilen nach Kontenbezeichnung“ (Eigene Anzahlung an Lieferanten)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; Abschnitt 15.3 Abs. 1 Satz 2 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Zahlungsausgang", datum = "2027-03-22", betrag = "2380.00", verwendungszweck = "Anzahlung auf Bestellung", art_der_zahlung = "Anzahlung vor Ausführung der Leistung" }, { nr = 2, art = "Anzahlungsrechnung des Lieferanten erhalten", datum = "2027-04-02", netto = "2000.00", steuer = "380.00", brutto = "2380.00" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, umsatzsteuer = [] }, { ereignis = 2, umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "66", vorsteuer = "380.00" }], stand_nach_buchung = { soll = [{ konto = "Geleistete Anzahlungen", betrag = "2000.00" }, { konto = "Vorsteuer", betrag = "380.00" }], haben = [{ konto = "Bank", betrag = "2380.00" }] } }] }
+
+[[fall]]
+id = "op-anzahlung-008"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „3. Anzahlung und Schlussrechnung“ (letzter Punkt) und „Folgen für die Software“; kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Voranmeldung und Rechnung“ (Anleitung USt 1 E)"
+norm = "§ 18b Satz 3 UStG; Anleitung USt 1 E 2026 zu Zeile 35"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2027-03-22", betrag = "2000.00", verwendungszweck = "Anzahlung Beratung Mai", art_der_zahlung = "Anzahlung für eine sonstige Leistung nach § 3a Abs. 2 UStG an einen Unternehmer in einem anderen Mitgliedstaat" }, { nr = 2, art = "Ausgangsrechnung", datum = "2027-05-31", leistungsdatum = "2027-05-31", beleg = "RE-2027-0030", partner = "Kunde in einem anderen Mitgliedstaat", netto = "6000.00", steuer = "0.00", brutto = "6000.00" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, umsatzsteuer = [] }, { ereignis = 2, umsatzsteuer = [{ zeitraum = "2027-05", kennzahl = "21", bemessungsgrundlage = "6000.00" }] }] }
+
+[[fall]]
+id = "op-ausfall-001"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „4. Forderungsausfall“ und „Forderungsausfall“ (Abschnitt 17.1 Abs. 16 UStAE)"
+norm = "§ 17 Abs. 2 Nr. 1 Satz 1, Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 16 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0100", partner = "Kunde in der Krise", datum = "2026-09-15", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00", einzelwertberichtigung_netto = "1000.00" }], ereignisse = [{ nr = 1, art = "Eröffnung des Insolvenzverfahrens über das Vermögen des Schuldners", datum = "2027-04-12" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], buchung = { soll = [{ konto = "Einzelwertberichtigung", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" }], zusatzangabe = { status = "nicht_berechenbar" } }] }
+
+[[fall]]
+id = "op-ausfall-002"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „4. Forderungsausfall“ (Variante Quote)"
+norm = "§ 17 Abs. 2 Nr. 1 Satz 2 UStG; Abschnitt 17.1 Abs. 16 Satz 4 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0100", partner = "Kunde in der Krise", datum = "2026-09-15", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "0.00", ausgebucht_am = "2027-04-12" }], ereignisse = [{ nr = 1, art = "Zahlungseingang", datum = "2028-03-10", betrag = "119.00", verwendungszweck = "Quote Insolvenzverfahren RE-2026-0100" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], buchung = { soll = [{ konto = "Bank", betrag = "119.00" }], haben = [{ konto = "Erträge aus abgeschriebenen Forderungen", betrag = "100.00" }, { konto = "Umsatzsteuer", betrag = "19.00" }] }, umsatzsteuer = [{ zeitraum = "2028-03", kennzahl = "81", bemessungsgrundlage = "100.00", steuer = "19.00" }] }] }
+
+[[fall]]
+id = "op-ausfall-003"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „4. Forderungsausfall“ (letzter Absatz) und „Offene Punkte“; kb/buchfuehrung/mahnung-und-verzug.md, Abschnitt „Umsatzsteuer“"
+norm = "§ 17 Abs. 2 Nr. 1 UStG; Abschnitt 17.1 Abs. 5 Satz 2 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0101", partner = "säumiger Kunde", datum = "2026-09-15", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "dritte erfolglose Mahnung", datum = "2027-02-15" }] }
+
+[[fall]]
+id = "op-ausfall-004"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Ergebnis“ (letzter Punkt) und „Folgen für die Software“ (Pauschale Wertberichtigung)"
+norm = "Abschnitt 17.1 Abs. 5 Satz 9 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0102", partner = "Beispiel AG", datum = "2026-12-10", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "pauschale Wertberichtigung im Jahresabschluss", datum = "2026-12-31", betrag = "10.00" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "offen" }], umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausfall-005"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Forderungsausfall“ (Abschnitt 17.1 Abs. 5 Satz 6 UStAE)"
+norm = "Abschnitt 17.1 Abs. 5 Satz 6 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0103", partner = "Beispiel AG", datum = "2026-10-01", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Vereinbarung einer Ratenzahlung", datum = "2027-01-20" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "offen" }], umsatzsteuer = [] }] }

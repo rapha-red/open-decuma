@@ -11,6 +11,7 @@ mod fristen;
 mod grenze;
 mod invarianten;
 mod katalog;
+mod katalog_fristen;
 mod regeln;
 mod struktur;
 mod ustva;
@@ -367,12 +368,27 @@ fn main() {
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }
+    let weitere: Vec<(&str, katalog_fristen::Ergebnis)> = ["katalog-fristen", "katalog-offene-posten"]
+        .into_iter()
+        .map(|d| (d, katalog_fristen::alle(&r, d)))
+        .collect();
+    for (d, k) in &weitere {
+        bestanden += k.bestanden;
+        durchgefallen += k.fehler.len();
+        fehler.extend(k.fehler.iter().cloned());
+        je_domaene.push(format!("{d}: {}", k.n));
+    }
     for e in &fehler {
         println!("FAILED {e}");
     }
     println!(
         "domain cases: {bestanden} passed, {durchgefallen} failed, {} known deviations ({})",
-        abweichend.len() + kat.abweichend.len(),
+        abweichend.len()
+            + kat.abweichend.len()
+            + weitere
+                .iter()
+                .map(|(_, k)| k.abweichend.len() + k.nicht_abbildbar)
+                .sum::<usize>(),
         je_domaene.join(", ")
     );
     if !abweichend.is_empty() {
@@ -395,6 +411,16 @@ fn main() {
         kat.abweichend.len(),
         kat.abweichend.join(", ")
     );
+    for (d, k) in &weitere {
+        println!(
+            "oracle cases ({d}): {} ported, {} pass, {} disagree, of them {} without a rule or input in the product (others: {})",
+            k.n,
+            k.bestanden,
+            k.abweichend.len() + k.nicht_abbildbar,
+            k.nicht_abbildbar,
+            k.abweichend.join(", ")
+        );
+    }
     let (inv_ok, inv_fehler) = invarianten::alle(&r);
     for e in &inv_fehler {
         println!("FAILED invariant {e}");

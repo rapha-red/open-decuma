@@ -1,0 +1,108 @@
+# Ported from the independent case catalog `testfaelle/fristen/einspruch.toml` of the knowledge
+# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
+# reasons, steps) is not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-einspruch-001"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Fall A)"
+norm = "§ 122 Abs. 2 Nr. 1, § 355 Abs. 1 Satz 1 AO; § 108 Abs. 1 AO mit §§ 187 Abs. 1, 188 Abs. 2 BGB"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-03-01", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-03-05", bekanntgabe = "2027-03-05", datum = "2027-04-05" }
+
+[[fall]]
+id = "fristen-einspruch-002"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Fall B)"
+norm = "§ 122 Abs. 2 Nr. 1, § 108 Abs. 3, § 355 Abs. 1 Satz 1 AO; AEAO zu § 108"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Bereitstellung zum Datenabruf", bereitstellung = "2027-03-03", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-03-07", bekanntgabe = "2027-03-08", datum = "2027-04-08" }
+
+[[fall]]
+id = "fristen-einspruch-003"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Ergebnis“ (Schritt 2) und „Bekanntgabe, §§ 122, 122a AO“"
+norm = "§ 122 Abs. 2a, § 108 Abs. 3, § 355 Abs. 1 Satz 1 AO; AEAO zu § 108"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "elektronisch übermittelt", absendung = "2027-03-02", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-03-06", bekanntgabe = "2027-03-08", datum = "2027-04-08" }
+
+[[fall]]
+id = "fristen-einspruch-004"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Bekanntgabe, §§ 122, 122a AO“ (AEAO zu § 108); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Daten 2026 und 2027“"
+norm = "§ 122 Abs. 2 Nr. 1, § 108 Abs. 3, § 355 Abs. 1 Satz 1 AO"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-03-25", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-03-29", bekanntgabe = "2027-03-30", datum = "2027-04-30" }
+
+[[fall]]
+id = "fristen-einspruch-005"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Rechenweg)"
+norm = "§ 355 Abs. 1 Satz 1, § 108 Abs. 3 AO"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-06-07", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-06-11", bekanntgabe = "2027-06-11", datum = "2027-07-12" }
+
+[[fall]]
+id = "fristen-einspruch-006"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Rechenweg); kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Folgen für die Software“ (Mehrfachverschiebung)"
+norm = "§ 355 Abs. 1 Satz 1, § 108 Abs. 3 AO"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-04-12", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-04-16", bekanntgabe = "2027-04-16", datum = "2027-05-18" }
+
+[[fall]]
+id = "fristen-einspruch-007"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Ergebnis“ (Welcher Ort zählt) und „Welcher Ort zählt“ (Einspruchseinlegung: Behördensitz)"
+norm = "§ 355 Abs. 1 Satz 1, § 108 Abs. 3 AO; § 193 BGB; Feiertagsgesetz Bayern Art. 1"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-09-27", land_finanzamt = "BY", land_empfaenger = "BY" }
+erwartet = { vierter_tag = "2027-10-01", bekanntgabe = "2027-10-01", datum = "2027-11-02" }
+
+[[fall]]
+id = "fristen-einspruch-008"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Ergebnis“ (Welcher Ort zählt) und „Feiertage der Länder“"
+norm = "§ 355 Abs. 1 Satz 1, § 108 Abs. 3 AO; § 193 BGB"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-09-27", land_finanzamt = "HH", land_empfaenger = "HH" }
+erwartet = { vierter_tag = "2027-10-01", bekanntgabe = "2027-10-01", datum = "2027-11-01" }
+
+[[fall]]
+id = "fristen-einspruch-009"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Welcher Ort zählt“ (Bekanntgabe: Ort des Empfängers; Programme der Verwaltung: Behördensitz); kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Folgen für die Software“ (Feiertagskalender des Finanzamts)"
+norm = "§ 122 Abs. 2 Nr. 1, § 108 Abs. 3 AO; § 193 BGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-10-28", land_finanzamt = "BY", land_empfaenger = "HH" }
+
+[[fall]]
+id = "fristen-einspruch-010"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Welcher Ort zählt“; kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Bekanntgabe, §§ 122, 122a AO“"
+norm = "§ 122 Abs. 2 Nr. 1, § 108 Abs. 3, § 355 Abs. 1 Satz 1 AO"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-10-28", land_finanzamt = "BY", land_empfaenger = "BY" }
+erwartet = { vierter_tag = "2027-11-01", bekanntgabe = "2027-11-02", datum = "2027-12-02" }
+
+[[fall]]
+id = "fristen-einspruch-011"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Ergebnis“ (Schritt 3) und „Quellen“ (BGB §§ 187, 188)"
+norm = "§ 355 Abs. 1 Satz 1, § 108 Abs. 1 und 3 AO; § 188 Abs. 3 BGB („Fehlt bei einer nach Monaten bestimmten Frist in dem letzten Monat der für ihren Ablauf maßgebende Tag, so endigt die Frist mit dem Ablauf des letzten Tages dieses Monats.“, https://www.gesetze-im-internet.de/bgb/__188.html, abgerufen am 2026-11-24)"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-01-25", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-01-29", bekanntgabe = "2027-01-29", datum = "2027-03-01" }
+
+[[fall]]
+id = "fristen-einspruch-012"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Ergebnis“ (Kernregeln) und „Einspruch, §§ 347 bis 367 AO“"
+norm = "§ 355 Abs. 1 Satz 2 AO"
+gegeben = { regel = "Einspruchsfrist, Steueranmeldung", eingang_der_anmeldung = "2027-02-10", land_finanzamt = "NW" }
+erwartet = { datum = "2027-03-10" }
+
+[[fall]]
+id = "fristen-einspruch-013"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Einspruch, §§ 347 bis 367 AO“ (§ 356 AO)"
+norm = "§ 356 Abs. 2 AO; § 108 Abs. 1 AO mit §§ 187 Abs. 1, 188 Abs. 2 BGB"
+gegeben = { regel = "Einspruchsfrist, ohne Rechtsbehelfsbelehrung", bekanntgabe = "2027-03-08", land_finanzamt = "NW" }
+erwartet = { datum = "2028-03-08", kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-einspruch-014"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Anwendung“ (Tag der Aufgabe) und „Folgen für die Software“"
+norm = "§ 122 Abs. 2 Nr. 1, § 355 Abs. 1 Satz 1 AO"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", bescheiddatum = "2027-03-01", land_finanzamt = "NW", land_empfaenger = "NW" }
+erwartet = { vierter_tag = "2027-03-05", bekanntgabe = "2027-03-05", datum = "2027-04-05", kennzeichnung = "Annahme: Aufgabe zur Post am Datum des Bescheids" }
+
+[[fall]]
+id = "fristen-einspruch-015"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Tag der Aufgabe, späterer Zugang)"
+norm = "§ 122 Abs. 2 AO am Ende"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "Einspruchsfrist", bekanntgabeweg = "Post im Inland", aufgabe_zur_post = "2027-03-01", zugang_laut_empfaenger = "2027-03-12", land_finanzamt = "NW", land_empfaenger = "NW" }

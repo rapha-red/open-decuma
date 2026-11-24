@@ -1,0 +1,108 @@
+# Ported from the independent case catalog `testfaelle/fristen/feiertage.toml` of the knowledge
+# base: ids, given facts and expected values unchanged; the prose of the catalog (class sentence,
+# reasons, steps) is not ported, read it in the catalog by id.
+
+[[fall]]
+id = "fristen-feiertag-001"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Daten 2026 und 2027“"
+norm = "Feiertagsgesetze der Länder (Fundstellen in der kb)"
+gegeben = { regel = "bewegliche Feiertage", jahr = 2026, ostersonntag = "2026-04-05" }
+erwartet = { karfreitag = "2026-04-03", ostermontag = "2026-04-06", christi_himmelfahrt = "2026-05-14", pfingstmontag = "2026-05-25", fronleichnam = "2026-06-04" }
+
+[[fall]]
+id = "fristen-feiertag-002"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Daten 2026 und 2027“"
+norm = "Feiertagsgesetze der Länder (Fundstellen in der kb)"
+gegeben = { regel = "bewegliche Feiertage", jahr = 2027, ostersonntag = "2027-03-28" }
+erwartet = { karfreitag = "2027-03-26", ostermontag = "2027-03-29", christi_himmelfahrt = "2027-05-06", pfingstmontag = "2027-05-17", fronleichnam = "2027-05-27" }
+
+[[fall]]
+id = "fristen-feiertag-003"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Daten 2026 und 2027“ (Buß- und Bettag) und Anmerkung zu Sachsen"
+norm = "Gesetz über Sonn- und Feiertage im Freistaat Sachsen § 1 Abs. 1"
+erwartet_status = "nicht_berechenbar"
+gegeben = { regel = "Buß- und Bettag", jahre = [2026, 2027], land = "SN" }
+
+[[fall]]
+id = "fristen-feiertag-004"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Beispiel bundesweiter Feiertag)"
+norm = "§ 108 Abs. 3 AO"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2026-05-25", land = "BE" }
+erwartet = { datum = "2026-05-26" }
+
+[[fall]]
+id = "fristen-feiertag-005"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Beispiel Landesfeiertag)"
+norm = "§ 108 Abs. 3 AO; § 193 BGB; Feiertagsgesetz Bayern Art. 1"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2027-10-31", land = "BY" }
+erwartet = { datum = "2027-11-02" }
+
+[[fall]]
+id = "fristen-feiertag-006"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Anwendung“ (Beispiel Landesfeiertag)"
+norm = "§ 108 Abs. 3 AO; § 193 BGB"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2027-10-31", land = "HH" }
+erwartet = { datum = "2027-11-01" }
+
+[[fall]]
+id = "fristen-feiertag-007"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Feiertage der Länder“ und „Daten 2026 und 2027“"
+norm = "§ 108 Abs. 3 AO; § 193 BGB; Feiertagsgesetz Baden-Württemberg § 1"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2026-01-06", land = "BW" }
+erwartet = { datum = "2026-01-07" }
+
+[[fall]]
+id = "fristen-feiertag-008"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Feiertage der Länder“ und „Daten 2026 und 2027“"
+norm = "§ 108 Abs. 3 AO; § 193 BGB"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2026-01-06", land = "NW" }
+erwartet = { datum = "2026-01-06" }
+
+[[fall]]
+id = "fristen-feiertag-009"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Ergebnis“ (Welcher Ort zählt); kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Regeln für die Software“"
+norm = "§ 108 Abs. 1 und 3 AO; § 193 BGB („am Erklärungs- oder Leistungsort“)"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2027-11-01", land = "HH", sitz_des_unternehmens = "BY" }
+erwartet = { datum = "2027-11-01" }
+
+[[fall]]
+id = "fristen-feiertag-010"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Anwendung“ (Beispiel Gemeindefeiertag) und „Folgen für die Software“ (Gemeindefeiertage)"
+norm = "§ 108 Abs. 3 AO; Gesetz über Sonn- und Feiertage im Freistaat Sachsen § 1 Abs. 1"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2027-05-27", land = "SN", gemeinde_des_finanzamts = "Geltung von Fronleichnam nicht belegt" }
+erwartet = { datum = "2027-05-27", kennzeichnung = "ohne Gemeindefeiertag gerechnet" }
+
+[[fall]]
+id = "fristen-feiertag-011"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitte „Ergebnis“ (Sonnabend) und „Folgen für die Software“ (Mehrfachverschiebung)"
+norm = "§ 108 Abs. 3 AO"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2026-04-03", land = "NI" }
+erwartet = { datum = "2026-04-07" }
+
+[[fall]]
+id = "fristen-feiertag-012"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Ergebnis“ (Sonnabend: Freitag Feiertag, dann Montag)"
+norm = "§ 108 Abs. 3 AO"
+gegeben = { regel = "Fristende einer Erklärungsfrist", fristende = "2027-01-01", land = "NW" }
+erwartet = { datum = "2027-01-04" }
+
+[[fall]]
+id = "fristen-feiertag-013"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Fristende“ (§ 108 Abs. 5 AO)"
+norm = "§ 108 Abs. 5 AO"
+gegeben = { regel = "behördlicher Termin", termin = "2026-10-10", land = "NW" }
+erwartet = { datum = "2026-10-10" }
+
+[[fall]]
+id = "fristen-feiertag-014"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Folgen für die Software“ (vorsichtige Richtung); kb/umsatzsteuer/voranmeldungszeitraum-und-fristen.md, Abschnitt „Regeln für die Software“"
+norm = "§ 108 Abs. 3 AO"
+gegeben = { regel = "Fristende einer Erklärungsfrist", eigenschaft = "für jeden Rohtermin, jedes Land und jeden Feiertag F: Fristende(Kalender ohne F) <= Fristende(Kalender mit F)", beispiel = { fristende = "2026-05-25", land = "NW", entfernter_feiertag = "Pfingstmontag" } }
+erwartet = { gilt = true, beispiel = { mit_feiertag = "2026-05-26", ohne_feiertag = "2026-05-25" } }
+
+[[fall]]
+id = "fristen-feiertag-015"
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitt „Termine 2027“ (Anmerkung zum Mai); kb/lohn/sozialversicherung-beitraege.md, Abschnitt „Folgen für die Software“ (Kalender der Bankarbeitstage)"
+norm = "§ 23 Abs. 1 Satz 2 SGB IV"
+gegeben = { regel = "Sozialversicherungsbeiträge", monat = "2027-05", sitz_einzugsstelle = "NW", entfernter_feiertag = "Fronleichnam" }
+erwartet = { mit_feiertag = "2027-05-26", ohne_feiertag = "2027-05-27" }
