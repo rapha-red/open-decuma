@@ -1,4 +1,6 @@
 titel = "Umsatzsteuer, Vorsteuer and Vorauszahlungen of one Finanzamt and year are one amount"
+# The fourth field of a line is its Besteuerungszeitraum: the year of the Meldung that declares a
+# tax line, or that a payment settles (decision of the requirements session, 2026-11-24).
 kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 2 und Beispiel"
 norm = "§ 16 Abs. 2 Satz 1, § 18 Abs. 3 und 4 UStG; § 266 Abs. 2 B. II. 4. HGB"
 bericht = "bilanz"
@@ -9,13 +11,13 @@ datum = "2026-01-05"
 zeilen = [["1800", "s", "20000.00"], ["2900", "h", "20000.00"]]
 [[buchung]]
 datum = "2026-03-10"
-zeilen = [["1800", "s", "23800.00"], ["4400", "h", "20000.00"], ["3806", "h", "3800.00"]]
+zeilen = [["1800", "s", "23800.00"], ["4400", "h", "20000.00"], ["3806", "h", "3800.00", "2026"]]
 [[buchung]]
 datum = "2026-04-10"
-zeilen = [["6300", "s", "6842.11"], ["1406", "s", "1300.00"], ["1800", "h", "8142.11"]]
+zeilen = [["6300", "s", "6842.11"], ["1406", "s", "1300.00", "2026"], ["1800", "h", "8142.11"]]
 [[buchung]]
 datum = "2026-06-10"
-zeilen = [["3820", "s", "2900.00"], ["1800", "h", "2900.00"]]
+zeilen = [["3820", "s", "2900.00", "2026"], ["1800", "h", "2900.00"]]
 [erwartet]
 # 3800.00 - 1300.00 - 2900.00 = -400.00: a refund, sonstiger Vermögensgegenstand; per Konto it
 # would be 3800.00 under C. 8. and 4200.00 under B. II. 4.

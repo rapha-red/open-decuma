@@ -1,0 +1,19 @@
+titel = "Umsatzsteuer of two years: a debt for 2025 and a refund for 2026 stay two items"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 2 und 3; decision of the requirements session 2026-11-24 (every tax line belongs to the Besteuerungszeitraum of its Meldung, a payment to the Meldung it settles)"
+norm = "§ 16 Abs. 1 und 2, § 18 Abs. 3 und 4 UStG; § 246 Abs. 2 Satz 1 HGB"
+bericht = "bilanz"
+von = "2026-01-01"
+bis = "2026-12-31"
+[[buchung]]
+datum = "2026-01-05"
+zeilen = [["1800", "s", "20000.00"], ["2900", "h", "20000.00"]]
+[[buchung]]
+datum = "2026-01-08"
+zeilen = [["1800", "s", "1190.00"], ["4400", "h", "1000.00"], ["3806", "h", "190.00", "2025"]]
+[[buchung]]
+datum = "2026-03-10"
+zeilen = [["6300", "s", "1000.00"], ["1406", "s", "190.00", "2026"], ["1800", "h", "1190.00"]]
+[erwartet]
+# 2025: 190.00 owed (C. 8.); 2026: 190.00 to receive (B. II. 4.). Netted over both years they would vanish.
+werte = { "passiva.C.8" = "190.00", "aktiva.B.II.4" = "190.00" }
+geprueft = true

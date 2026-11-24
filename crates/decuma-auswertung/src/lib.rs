@@ -358,6 +358,9 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
             .collect()
     };
     let (je_posten, je_bank) = (wechsel("je_posten"), wechsel("je_bankkonto"));
+    // The tax Konten of one Finanzamt: a line's claim is the year of the Meldezeitraum it is
+    // declared in (its meldedatum); a payment without one is assigned to no year.
+    let finanzamt = wechsel("saldiert_finanzamt");
     type Row = (
         NaiveDate,
         String,
@@ -371,6 +374,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
         bool,
         bool,
         Option<Uuid>,
+        Option<String>,
     );
     let rows: Vec<Row> = sqlx::query_as(
         "select b.datum, l.konto, l.seite, l.betrag, l.kostenstelle_id,
@@ -389,7 +393,8 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
                   (select u.bankkonto_id from zuordnung zo join bankumsatz u on u.id = zo.umsatz_id
                     join bankkonto k on k.id = u.bankkonto_id where zo.buchung_id = o.id and k.konto = l.konto limit 1),
                   (select (array_agg(k.id))[1] from bankkonto k where k.konto = l.konto and k.betrieb_id = b.betrieb_id
-                    having count(*) = 1)) end
+                    having count(*) = 1)) end,
+                case when l.konto = any($6) then extract(year from l.meldedatum)::int::text end
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
          where b.betrieb_id = $1 and b.datum <= $2",
@@ -399,6 +404,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
     .bind(&vortrag)
     .bind(&je_posten)
     .bind(&je_bank)
+    .bind(&finanzamt)
     .fetch_all(ctx.db())
     .await?;
     let posten_seite = |konto: &str| match b.plan.konten.get(konto).and_then(|k| k.rolle.as_deref()) {
@@ -409,7 +415,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
     let zeilen = rows
         .into_iter()
         .map(
-            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank)| {
+            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr)| {
                 let (soll, haben) = if seite == "soll" {
                     (betrag, Betrag::ZERO)
                 } else {
@@ -423,7 +429,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
                         Some("haben") => o_haben,
                         _ => false,
                     };
-                let posten = bezahlt.or(eigen.then_some(o)).or(bank).map(|u| u.to_string());
+                let posten = jahr.or(bezahlt.or(eigen.then_some(o)).or(bank).map(|u| u.to_string()));
                 Zeile {
                     datum,
                     konto,
@@ -1057,12 +1063,30 @@ fn bilanz_spalte(
     let (mut ergebnis, mut vortrag) = (Betrag::ZERO, Betrag::ZERO);
     let salden = b.salden_bis(stichtag);
     let wechsel = |nr: &str| b.konto(nr).and_then(|k| k.seitenwechsel.as_deref());
-    // The tax of one Finanzamt and year is one amount (§ 16 Abs. 2, § 18 Abs. 3 and 4 UStG).
-    let finanzamt: Betrag = salden
+    // The tax of one Finanzamt and Besteuerungszeitraum is one amount (§ 16 Abs. 2, § 18 Abs. 3
+    // and 4 UStG): a line belongs to the year of the Meldung that declares it or that it settles
+    // (its claim key); different years stay apart. A line without one is never assigned by its
+    // date: it stands by the balance of its own Konto.
+    let mut jahre: BTreeMap<&str, Betrag> = BTreeMap::new();
+    for z in b
+        .zeilen
         .iter()
-        .filter(|(nr, _)| wechsel(nr) == Some("saldiert_finanzamt"))
-        .map(|(_, s)| *s)
-        .sum();
+        .filter(|z| z.datum <= stichtag && wechsel(&z.konto) == Some("saldiert_finanzamt"))
+    {
+        if let Some(j) = z.posten.as_deref() {
+            *jahre.entry(j).or_insert(Betrag::ZERO) += z.saldo();
+        }
+    }
+    let finanzamt = |nr: &str| -> Vec<(Betrag, Betrag)> {
+        let mut m: BTreeMap<Option<&str>, Betrag> = BTreeMap::new();
+        for z in b.zeilen.iter().filter(|z| z.konto == nr && z.datum <= stichtag) {
+            *m.entry(z.posten.as_deref()).or_insert(Betrag::ZERO) += z.saldo();
+        }
+        m.into_iter()
+            .filter(|(_, s)| !s.is_zero())
+            .map(|(j, s)| (s, j.map_or(s, |j| jahre[j])))
+            .collect()
+    };
     for (nr, saldo) in salden {
         if b.erfolg(&nr) {
             continue;
@@ -1081,7 +1105,7 @@ fn bilanz_spalte(
         let aktiv = pos.starts_with("aktiva.");
         // (amount, the balance that decides its side)
         let teile: Vec<(Betrag, Betrag)> = match wechsel(&nr) {
-            Some("saldiert_finanzamt") => vec![(saldo, finanzamt)],
+            Some("saldiert_finanzamt") => finanzamt(&nr),
             Some(_) => je_posten(b, &nr, stichtag).unwrap_or_else(|| vec![(saldo, saldo)]),
             None => vec![(saldo, saldo)],
         };
@@ -1303,6 +1327,30 @@ impl Command for Bilanz {
         ohne.sort();
         ohne.dedup();
         kopf.hinweise.extend(ohne_position(ctx, &ohne));
+        // A payment to or from the Finanzamt that no Meldung is assigned to is never placed in a
+        // year by its date; the report says so (the assignment is a Rückfrage of the payment).
+        let n = b
+            .zeilen
+            .iter()
+            .filter(|z| {
+                z.datum <= b.z.bis
+                    && z.posten.is_none()
+                    && b.konto(&z.konto).and_then(|k| k.seitenwechsel.as_deref()) == Some("saldiert_finanzamt")
+            })
+            .count();
+        if n > 0 {
+            kopf.hinweise.push(Hinweis {
+                code: "steuerzahlung_ohne_meldung".into(),
+                text: tx(
+                    ctx,
+                    format!("{n} lines on the Umsatzsteuer Konten belong to no Meldung; they stand by their own balance until a Meldung is assigned."),
+                    format!("{n} Zeilen auf den Umsatzsteuerkonten gehören zu keiner Meldung; sie stehen mit ihrem eigenen Saldo da, bis eine Meldung zugeordnet ist."),
+                ),
+                anzahl: Some(n as i64),
+                betrag: None,
+                datum: None,
+            });
+        }
         let ek: Betrag = passiva
             .iter()
             .filter(|n| n.position == "passiva.A")
