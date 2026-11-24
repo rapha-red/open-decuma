@@ -379,6 +379,10 @@ pub trait Command: Send + Sync + 'static {
     /// A System Command that records a pending confirmation when the Freigaberichtlinie asks for
     /// this one (`needs_human`): it gets `{ "actor", "payload" }` and returns `bestaetigung_id`.
     const BEI_NACHFRAGE: Option<&'static str> = None;
+    /// A stop action: it only ends or pauses something that runs (a Regel, a Serie, a Mahnfall,
+    /// a Zugriff, an employment) and never starts, resumes or creates anything. An installation
+    /// that limits functions keeps these open, so a function can always be halted.
+    const ANHALTEN: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -413,6 +417,8 @@ pub struct Entry {
     pub betrag: fn(&Value) -> Option<Betrag>,
     pub freigabe_ort: Option<&'static str>,
     pub bei_nachfrage: Option<&'static str>,
+    /// `Command::ANHALTEN`.
+    pub anhalten: bool,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -464,6 +470,7 @@ pub fn entry<C: Command>() -> Entry {
         betrag: betrag::<C>,
         freigabe_ort: C::FREIGABE_ORT,
         bei_nachfrage: C::BEI_NACHFRAGE,
+        anhalten: C::ANHALTEN,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -675,6 +682,14 @@ impl Ctx {
                 Error::new(Code::NotAllowed, format!("{name} cannot run inside another Command"))
                     .de(format!("{name} kann nicht innerhalb eines anderen Befehls laufen.")),
             );
+        }
+        // A confirmation (bestaetigung.annehmen) or a repeated Regel run is the person's call too.
+        if entry.zweiter_faktor
+            && let Actor::Human { account_id } = self.actor
+            && self.session.is_some()
+            && !zweiter_faktor_an(&self.pool, account_id).await?
+        {
+            return Err(zweiter_faktor_fehlt(entry));
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
@@ -1045,14 +1060,7 @@ impl Executor {
             && call.session.is_some()
             && !zweiter_faktor_an(&self.pool, account_id).await?
         {
-            return Err(Error::new(
-                Code::SecondFactorRequired,
-                format!("{} needs the second factor, and it is not set up", entry.name),
-            )
-            .de(format!(
-                "{} braucht den zweiten Faktor, und er ist nicht eingerichtet.",
-                entry.name
-            )));
+            return Err(zweiter_faktor_fehlt(entry));
         }
         if self
             .policy
@@ -1306,6 +1314,17 @@ fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
 /// Whether the Account has its second factor on. Reads the Account table of the open layer
 /// (decuma-mandant) in a transaction of its own, as the Account.
+fn zweiter_faktor_fehlt(entry: &Entry) -> Error {
+    Error::new(
+        Code::SecondFactorRequired,
+        format!("{} needs the second factor, and it is not set up", entry.name),
+    )
+    .de(format!(
+        "{} braucht den zweiten Faktor, und er ist nicht eingerichtet.",
+        entry.name
+    ))
+}
+
 pub async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
     let mut tx = begin(pool, Target::Account(account)).await?;
     let an: Option<bool> = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")

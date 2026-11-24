@@ -1470,3 +1470,28 @@ async fn pdf_for_2027_needs_the_recorded_turnover() {
     assert_eq!(r["format"], "pdf", "{r}");
     i.ende().await;
 }
+
+/// The stop action of the Mahnwesen: automatic drafts off, the levels stay.
+#[tokio::test]
+async fn mahnwesen_ausschalten_stops_the_automatic_drafts_and_keeps_the_levels() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let (t, m) = i.mandant("mahnung-aus@example.com", false).await;
+    i.ok(
+        &t,
+        &m,
+        "mahnwesen.einstellen",
+        json!({ "stufen": [{ "tage": 7, "betreff": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
+          "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": true }),
+    )
+    .await;
+    let r = i.ok(&t, &m, "mahnwesen.ausschalten", json!({})).await;
+    assert_eq!(
+        (
+            r["automatisch_erstellen"].as_bool(),
+            r["stufen"].as_array().map(Vec::len)
+        ),
+        (Some(false), Some(1)),
+        "{r}"
+    );
+    i.ende().await;
+}

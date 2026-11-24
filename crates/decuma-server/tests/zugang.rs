@@ -214,9 +214,10 @@ impl I {
         .await
     }
     async fn key(&self, token: &str, mandant: &str, klassen: Value, bis: Option<&str>) -> (String, String) {
-        decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT)
-            .await
-            .unwrap();
+        // On from an earlier key of the same Account: set-up refuses while the factor is on.
+        if let Err(e) = decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT).await {
+            assert!(e.to_string().contains("is on already"), "{e}");
+        }
         let (s, r) = self
             .cmd(
                 "api_schluessel.anlegen",
@@ -2120,4 +2121,128 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
         .await;
     assert_eq!(s, 200, "{r}");
     i.db.drop().await.unwrap();
+}
+
+/// architecture.md section 12, D-256: removing or replacing the second factor needs the factor.
+/// Setting it up again while it is on would switch it off with the password alone.
+#[tokio::test]
+async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenting_it() {
+    let i = start().await;
+    let (_, t) = i.account("faktor@example.com").await;
+    let (_, f) = i
+        .cmd(
+            "account.zweiter_faktor.einrichten",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    let geheimnis = f["geheimnis"].as_str().unwrap().to_string();
+    let code = decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap();
+    assert_eq!(
+        i.cmd(
+            "account.zweiter_faktor.bestaetigen",
+            Some(&t),
+            None,
+            json!({ "code": code })
+        )
+        .await
+        .0,
+        200
+    );
+    let (s, r) = i
+        .cmd(
+            "account.zweiter_faktor.einrichten",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("account.zweiter_faktor.ausschalten"),
+        "{r}"
+    );
+    let ohne_code = json!({ "email": "faktor@example.com", "passwort": PASSWORT });
+    assert_eq!(
+        i.cmd("sitzung.anmelden", None, None, ohne_code).await.0,
+        422,
+        "the factor is still on"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// architecture.md section 12: a session that has not presented the second factor does not pass a
+/// marked Command. Switching the factor on ends every other session of the Account.
+#[tokio::test]
+async fn a_session_from_before_the_second_factor_cannot_pass_a_marked_command() {
+    let i = start().await;
+    let (_, t) = i.account("vorher@example.com").await;
+    let anmelden = json!({ "email": "vorher@example.com", "passwort": PASSWORT });
+    let (_, r) = i.cmd("sitzung.anmelden", None, None, anmelden).await;
+    let vorher = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let neu = json!({ "passwort": PASSWORT, "neues_passwort": "Anderes-Passwort-0815" });
+    assert_eq!(
+        i.cmd("account.passwort_aendern", Some(&vorher), None, neu.clone())
+            .await
+            .0,
+        401,
+        "the session from before is ended"
+    );
+    assert_eq!(
+        i.query("account.lesen", Some(&t), None, json!({})).await.0,
+        200,
+        "the session that switched it on stays"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// D-256: new recovery codes stand in for the second factor, so creating them carries the mark.
+#[tokio::test]
+async fn recovery_codes_need_the_second_factor() {
+    let i = start().await;
+    let (_, t) = i.account("codes@example.com").await;
+    let (s, r) = i
+        .cmd(
+            "account.wiederherstellungscodes_erzeugen",
+            Some(&t),
+            None,
+            json!({ "passwort": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// architecture.md section 12 (D-256): the Commands that carry the second-factor mark, and the
+/// planned ones that must carry it once built (change of the e-mail address, transfer of
+/// ownership). A newly marked or unmarked Command changes this list on purpose.
+#[test]
+fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
+    const MARKIERT: &[&str] = &[
+        "account.loeschen",
+        "account.passwort_aendern",
+        "account.wiederherstellungscodes_erzeugen",
+        "account.zweiter_faktor.ausschalten",
+        "api_schluessel.anlegen",
+        "est.freigeben",
+        "lohnsteuer_anmeldung.freigeben",
+        "mandant.loeschen",
+        "meldung.freigeben",
+    ];
+    // ponytail: matched by name fragment; a planned Command named otherwise needs adding here.
+    const GEPLANT: &[&str] = &["email_aendern", "email_wechseln", "uebertragen", "inhaber_wechseln"];
+    let entries = decuma_server::entries();
+    let mut markiert: Vec<&str> = entries.iter().filter(|e| e.zweiter_faktor).map(|e| e.name).collect();
+    markiert.sort();
+    assert_eq!(markiert, MARKIERT);
+    for e in entries.iter().filter(|e| GEPLANT.iter().any(|g| e.name.contains(g))) {
+        assert!(e.zweiter_faktor, "{} must carry the second-factor mark", e.name);
+    }
 }

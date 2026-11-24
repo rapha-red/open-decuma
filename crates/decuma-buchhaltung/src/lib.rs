@@ -138,6 +138,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<serie::EinnahmenFaellig>(),
         entry::<mahnung::EinstellungenLesen>(),
         entry::<mahnung::Einstellen>(),
+        entry::<mahnung::Ausschalten>(),
         entry::<mahnung::ListeAbfrage>(),
         entry::<mahnung::FallLesen>(),
         entry::<mahnung::Erstellen>(),

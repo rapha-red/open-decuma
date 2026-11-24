@@ -918,11 +918,13 @@ async fn shutdown() {
 /// the base32 secret.
 pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) -> Result<String> {
     let account: Uuid = token.split('.').nth(1).context("no session token")?.parse()?;
+    let sitzung: Uuid = token.split('.').nth(2).context("no session token")?.parse()?;
     let call = |name: &str, payload: serde_json::Value| Call {
         actor: Actor::Human {
             account_id: AccountId(account),
         },
-        session: None,
+        // The session of the token stays; the confirmation ends every other one.
+        session: Some(sitzung),
         address: None,
         sprache: Default::default(),
         target: Target::Account(AccountId(account)),

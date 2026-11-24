@@ -83,6 +83,8 @@ Commands:
           A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.
   arbeitnehmer.anlegen
           Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.
+  arbeitnehmer.austritt_erfassen
+          Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankkonto.aendern
@@ -379,6 +381,8 @@ Commands:
           Send a Mahnung by e-mail with its PDF. A rejected mail leaves it nicht_zugestellt (no delivered level); bank data older than the due date needs bankdaten_alt_bestaetigt.
   mahnung.verwerfen
           Drop the draft of a Mahnung.
+  mahnwesen.ausschalten
+          Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay.
   mahnwesen.einstellen
           Set the Mahnwesen: 1 to 4 levels (days after the due date, subject, text with placeholders, optional fee), optional interest, sender, confirmation before sending, automatic drafts.
   mahnwesen.einstellungen

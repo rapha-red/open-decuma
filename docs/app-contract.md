@@ -69,8 +69,8 @@ Links in the mails: `<public url>/#/registrieren/bestaetigen?token=...` and `<pu
 | `account.lesen` (query) | `{}` | `{account_id, email, anzeigename, sprache, email_bestaetigt, zweiter_faktor_aktiv}`; `sprache` is `de`, `en` or null (not chosen: the browser decides) |
 | `account.daten_setzen` | `{anzeigename?, sprache?}` | as `account.lesen` |
 | `account.passwort_aendern` | `{passwort, neues_passwort}` | `{ok}`. `not_allowed`: wrong current password |
-| `account.zweiter_faktor.einrichten` | `{passwort}` | `{geheimnis, otpauth_url}` |
-| `account.zweiter_faktor.bestaetigen` | `{code}` | `{ok}`. `validation`: code does not match |
+| `account.zweiter_faktor.einrichten` | `{passwort}` | `{geheimnis, otpauth_url}`. `conflict` while the second factor is on: replacing it goes through `account.zweiter_faktor.ausschalten` |
+| `account.zweiter_faktor.bestaetigen` | `{code}` | `{ok}`; ends every other session of the Account. `validation`: code does not match |
 | `account.wiederherstellungscodes_erzeugen` | `{passwort}` | `{codes: [8 strings]}`, shown once; new codes invalidate the old. `conflict` while the second factor is off |
 | `account.zweiter_faktor.ausschalten` | `{passwort}` | `{ok}`; removes the recovery codes. `not_allowed`: wrong password |
 | `sitzung.liste` (query) | `Listenabfrage` | `Liste` of `{sitzung_id, erstellt_am, laeuft_ab_am, adresse, diese}` |
@@ -870,7 +870,7 @@ ADR 0036. Every refusal carries `code`, `detail` and `next_step` in German and E
 | `account.zugang_zuruecksetzen` | `{email}` | `{link, gueltig_bis}`; only the installation (`decuma zugang-zuruecksetzen <e-mail>`); `not_found` for an unknown address |
 
 - Screens: `#/einrichtung?code=` (states from `einrichtungscode_lesen`: form, `abgelaufen` and `unbekannt` with the command to copy, `benutzt` with "Anmelden"; without a code the command), then `#/einrichtung/zweiter-faktor` (the Sicherheit flow, "Später einrichten"), then `#/start`. Sign-in under `geschlossen`: no "Registrieren", the line about invitations; while `eingerichtet` is false, the command for the link. `#/registrieren` under `geschlossen`: "Registrierung ist geschlossen". Forgotten password under `protokoll`: e-mail, recovery code and new password, or the operator's command; nothing says whether an Account exists. Under `dev_post` the mail screens link to `/dev/post`.
-- Second factor for critical actions: Commands marked `ZWEITER_FAKTOR` (`meldung.freigeben`, `est.freigeben`, `account.passwort_aendern`, `api_schluessel.anlegen`, `mandant.loeschen`, `account.loeschen`, `account.zweiter_faktor.ausschalten`) refuse a person without a second factor with `second_factor_required` (403, CLI exit 11). `x-decuma.secondFactor` in the OpenAPI document marks them. The app opens the set-up in a dialog and repeats the Command once.
+- Second factor for critical actions: Commands marked `ZWEITER_FAKTOR` (`meldung.freigeben`, `est.freigeben`, `account.passwort_aendern`, `api_schluessel.anlegen`, `mandant.loeschen`, `account.loeschen`, `account.zweiter_faktor.ausschalten`, `account.wiederherstellungscodes_erzeugen`) refuse a person without a second factor with `second_factor_required` (403, CLI exit 11). `x-decuma.secondFactor` in the OpenAPI document marks them. The app opens the set-up in a dialog and repeats the Command once.
 
 ## Books 3: Einnahmen
 

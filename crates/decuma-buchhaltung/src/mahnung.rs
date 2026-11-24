@@ -261,6 +261,30 @@ impl Command for Einstellen {
     }
 }
 
+/// The stop action of the Mahnwesen: no more automatic drafts; the levels, open Mahnfälle and
+/// drafts stay as they are.
+pub struct Ausschalten;
+
+impl Command for Ausschalten {
+    const NAME: &'static str = "mahnwesen.ausschalten";
+    const ANHALTEN: bool = true;
+    const DESCRIPTION: &'static str =
+        "Switch the automatic Mahnung drafts off; the settings, open Mahnfälle and drafts stay.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Leer;
+    type Output = Mahnwesen;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
+        sqlx::query(
+            "update mahnwesen set einstellungen = jsonb_set(einstellungen, '{automatisch_erstellen}', 'false')
+             where mandant_id = $1",
+        )
+        .bind(ctx.target.id())
+        .execute(ctx.db())
+        .await?;
+        mahnwesen(ctx).await
+    }
+}
+
 // ---------- interest ----------
 
 /// The Basiszinssatz entries of the rule data (art `zins`, kennung `basiszins`).
@@ -1454,6 +1478,7 @@ pub struct Verwerfen;
 
 impl Command for Verwerfen {
     const NAME: &'static str = "mahnung.verwerfen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Drop the draft of a Mahnung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MahnungId;
@@ -1487,6 +1512,7 @@ pub struct Aussetzen;
 
 impl Command for Aussetzen {
     const NAME: &'static str = "mahnfall.aussetzen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Suspend the Mahnung case of a Rechnung, with a required reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AussetzenPayload;

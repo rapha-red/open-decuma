@@ -16,11 +16,12 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 18] = [
+pub const NAMEN: [&str; 19] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
     "arbeitnehmer.aendern",
+    "arbeitnehmer.austritt_erfassen",
     "lohn.einstellungen_setzen",
     "lohnlauf.vorschau",
     "lohnlauf.abrechnen",
@@ -48,6 +49,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<KrankenkasseAnlegen>(),
         entry::<ArbeitnehmerAnlegen>(),
         entry::<ArbeitnehmerAendern>(),
+        entry::<AustrittErfassen>(),
         entry::<EinstellungenSetzen>(),
         entry::<Vorschau>(),
         entry::<Abrechnen>(),
@@ -419,6 +421,72 @@ impl Command for ArbeitnehmerAendern {
         })?;
         stand_pruefen(ctx, &p.stand)?;
         stand_eintragen(ctx, p.arbeitnehmer_id, p.gueltig_ab, &p.stand).await?;
+        Ok(ArbeitnehmerId {
+            arbeitnehmer_id: p.arbeitnehmer_id,
+            personalnummer: nr,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Austritt {
+    pub arbeitnehmer_id: Uuid,
+    /// The last day of the employment.
+    pub ende: NaiveDate,
+}
+
+/// The stop action of the Lohnabrechnung: the employment ends; nothing else of the state changes.
+pub struct AustrittErfassen;
+
+impl Command for AustrittErfassen {
+    const NAME: &'static str = "arbeitnehmer.austritt_erfassen";
+    const ANHALTEN: bool = true;
+    const DESCRIPTION: &'static str = "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.";
+    type Payload = Austritt;
+    type Output = ArbeitnehmerId;
+    async fn handle(p: Austritt, ctx: &mut Ctx) -> Result<ArbeitnehmerId, Error> {
+        let row: Option<(i32, NaiveDate, Value)> = sqlx::query_as(
+            "select a.personalnummer, s.gueltig_ab, s.daten from arbeitnehmer a
+               join lateral (select gueltig_ab, daten from arbeitnehmer_stand where arbeitnehmer_id = a.id
+                             order by gueltig_ab desc limit 1) s on true
+             where a.id = $1",
+        )
+        .bind(p.arbeitnehmer_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let (nr, ab, daten) = row.ok_or_else(|| {
+            Error::new(Code::NotFound, "no such Arbeitnehmer").de("Diesen Arbeitnehmer gibt es nicht.")
+        })?;
+        let mut stand: Stand = serde_json::from_value(daten).map_err(internal)?;
+        if p.ende < stand.beginn || ab > p.ende {
+            return Err(Error::new(
+                Code::Conflict,
+                "the Austritt lies before the beginning or before the latest state of the Arbeitnehmer",
+            )
+            .de("Der Austritt liegt vor dem Beginn oder vor dem letzten Stand des Arbeitnehmers.")
+            .next("Give the last day of the employment, on or after the latest state.")
+            .next_de("letzten Tag der Beschäftigung angeben, frühestens am Tag des letzten Stands"));
+        }
+        // A stop action never extends: moving a recorded end later is arbeitnehmer.aendern.
+        if stand.ende.is_some_and(|e| p.ende > e) {
+            return Err(Error::new(
+                Code::Conflict,
+                "the Austritt lies after the recorded end of the employment",
+            )
+            .de("Der Austritt liegt nach dem schon erfassten Ende der Beschäftigung.")
+            .next("To move the end later, change the Arbeitnehmer (arbeitnehmer.aendern).")
+            .next_de("Arbeitnehmer ändern, um das Ende später zu legen"));
+        }
+        stand.ende = Some(p.ende);
+        // Payroll reads the state of the month end: valid from the month of the Austritt.
+        let monat = p.ende.with_day(1).unwrap_or(p.ende);
+        let gueltig_ab = if ab >= monat {
+            ab.succ_opt().unwrap_or(ab)
+        } else {
+            monat
+        };
+        stand_eintragen(ctx, p.arbeitnehmer_id, gueltig_ab, &stand).await?;
         Ok(ArbeitnehmerId {
             arbeitnehmer_id: p.arbeitnehmer_id,
             personalnummer: nr,

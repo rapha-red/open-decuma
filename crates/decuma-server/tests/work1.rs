@@ -3125,3 +3125,58 @@ async fn payroll_regeln_and_tools_stay_hidden_without_lohn() {
     }
     i.ende().await;
 }
+
+/// Audit (D-256): a Command marked for the second factor does not pass through a confirmation. A
+/// Regel whose action creates an API-Schlüssel asks; a member without the factor who confirms it
+/// is refused like the direct call.
+#[tokio::test]
+async fn a_confirmation_does_not_pass_a_second_factor_command_without_the_factor() {
+    let i = start().await;
+    let (t, m) = i.gmbh("inhaber-bf@example.com").await;
+    let (tm, _) = i.mitglied(&t, &m, "ohne-faktor@example.com", Value::Null).await;
+    let regel = |name: &str, command: &str, payload: Value| {
+        json!({ "regel": { "name": name, "art": "automatisierung", "ausloeser": "regel.pausiert",
+            "aktion": { "command": command, "payload": payload } } })
+    };
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "regel.anlegen",
+            regel(
+                "Schlüssel",
+                "api_schluessel.anlegen",
+                json!({ "bezeichnung": "x", "freigabeklassen": [] }),
+            ),
+        )
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": a["regel_id"] }))
+        .await;
+    let b = i
+        .ok(&t, &m, "regel.anlegen", regel("Anstoß", "webhook.senden", json!({})))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": b["regel_id"] }))
+        .await;
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": b["regel_id"] }))
+        .await;
+    i.zustellen().await;
+    let offen = i
+        .q(
+            &tm,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    assert_eq!(offen["gesamt"], 1, "{offen}");
+    let (s, r) = i
+        .cmd(
+            &tm,
+            &m,
+            "bestaetigung.annehmen",
+            json!({ "bestaetigung_id": offen["zeilen"][0]["bestaetigung_id"] }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
+    i.ende().await;
+}
