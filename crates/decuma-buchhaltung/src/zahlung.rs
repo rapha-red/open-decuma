@@ -671,6 +671,10 @@ pub struct ZahlungEingabe {
     pub bankkonto_id: Option<Uuid>,
     #[serde(default)]
     pub text: Option<String>,
+    /// `skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,
+    /// paid within their period; the Posten is settled and the Skonto booked with its tax.
+    #[serde(default)]
+    pub differenz: Option<crate::abgleich::Differenz>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -736,7 +740,7 @@ impl Command for ZahlungErfassen {
                 "Nenne mindestens einen Offenen Posten.",
             ));
         }
-        let mut posten = Vec::new();
+        let mut posten: Vec<(OffenerPosten, Betrag)> = Vec::new();
         for pb in &p.posten {
             let op = einer(ctx, pb.posten_id).await?;
             if op.rest <= Betrag::ZERO {
@@ -775,12 +779,31 @@ impl Command for ZahlungErfassen {
             }
             Weg::PrivatAusgelegt => (privat_konto(ctx).await?.to_string(), None),
         };
+        let mut extra = vec![];
+        match (p.differenz, posten.as_mut_slice()) {
+            (None, [(o, b)]) if *b < o.rest => {
+                let (o, b) = (o.clone(), *b);
+                crate::skonto::ausserhalb(ctx, &o, b, p.datum).await?;
+            }
+            (None, _) => {}
+            (Some(crate::abgleich::Differenz::Skonto), [(o, b)]) => {
+                let o2 = o.clone();
+                extra = crate::skonto::pruefen_und_zeilen(ctx, &o2, *b, p.datum).await?;
+                *b = o.rest;
+            }
+            (Some(_), _) => {
+                return Err(validation(
+                    "a payment by hand takes differenz skonto on one Posten only",
+                    "Eine Zahlung von Hand nimmt differenz skonto nur für einen Posten.",
+                ));
+            }
+        }
         let teile: Vec<Teil> = posten.iter().map(|(o, b)| Teil { posten: o, betrag: *b }).collect();
         let text = p.text.clone().unwrap_or_else(|| {
             let t: Vec<_> = posten.iter().map(|(o, _)| o.text.clone()).collect();
             format!("Zahlung {}", t.join(", "))
         });
-        let g = buchen(ctx, &teile, p.datum, p.weg, &konto, bankkonto, vec![], vec![], text).await?;
+        let g = buchen(ctx, &teile, p.datum, p.weg, &konto, bankkonto, extra, vec![], text).await?;
         let ids: Vec<Uuid> = posten.iter().map(|(o, _)| o.posten_id).collect();
         let mut st = staende(ctx, &ids).await?;
         for (s, (_, b)) in st.iter_mut().zip(&posten) {

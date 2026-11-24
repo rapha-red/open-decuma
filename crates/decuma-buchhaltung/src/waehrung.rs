@@ -88,7 +88,10 @@ pub(crate) async fn finden(ctx: &mut Ctx, waehrung: &str, monat: NaiveDate) -> R
     {
         return Ok(Some(k));
     }
-    Ok(eingaben(ctx).await?.into_iter().find(|k| k.waehrung == waehrung && k.monat == m))
+    Ok(eingaben(ctx)
+        .await?
+        .into_iter()
+        .find(|k| k.waehrung == waehrung && k.monat == m))
 }
 
 /// A currency code of the form ISO 4217 uses (three capitals); EUR needs no rate.
@@ -173,14 +176,17 @@ impl Command for KursErfassen {
     type Output = KursErfasst;
     async fn handle(p: KursEingabe, ctx: &mut Ctx) -> Result<KursErfasst, Error> {
         waehrung_pruefen(&p.waehrung)?;
-        let monat: NaiveDate = format!("{}-01", p.monat).parse().map_err(|_| {
-            validation("monat is YYYY-MM", "monat hat die Form JJJJ-MM.")
-        })?;
+        let monat: NaiveDate = format!("{}-01", p.monat)
+            .parse()
+            .map_err(|_| validation("monat is YYYY-MM", "monat hat die Form JJJJ-MM."))?;
         if p.waehrung == "EUR" {
             return Err(validation("EUR needs no rate", "Für EUR gibt es keinen Kurs."));
         }
         if p.kurs <= Betrag::ZERO {
-            return Err(validation("the rate must be above zero", "Der Kurs muss über null liegen."));
+            return Err(validation(
+                "the rate must be above zero",
+                "Der Kurs muss über null liegen.",
+            ));
         }
         if monat > crate::ausgaben::monat(ctx.heute()) || p.veroeffentlicht_am > ctx.heute() {
             return Err(validation(
@@ -196,7 +202,10 @@ impl Command for KursErfassen {
         if let Some(k) = finden(ctx, &p.waehrung, monat).await? {
             return Err(Error::new(
                 Code::Conflict,
-                format!("a rate for {} {} exists already ({}, {})", p.waehrung, p.monat, k.kurs, k.fundstelle),
+                format!(
+                    "a rate for {} {} exists already ({}, {})",
+                    p.waehrung, p.monat, k.kurs, k.fundstelle
+                ),
             )
             .de(format!(
                 "Für {} {} gibt es schon einen Kurs ({}, {}).",
@@ -245,7 +254,8 @@ pub struct KursListe;
 
 impl Command for KursListe {
     const NAME: &'static str = "kurs.liste";
-    const DESCRIPTION: &'static str = "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.";
+    const DESCRIPTION: &'static str =
+        "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.";
     const KIND: Kind = Kind::Query;
     type Payload = KursListePayload;
     type Output = Vec<Kurs>;

@@ -231,6 +231,9 @@ pub struct Felder {
     /// ISO 4217 code of the amounts; absent is EUR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waehrung: Option<Feld<String>>,
+    /// The agreed cash discount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
 }
@@ -732,6 +735,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 rechnung_erhalten_am: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
                 waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
+                skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
                 zeilen,
             },
             erstattung: false,
@@ -1753,10 +1757,18 @@ impl Command for RueckfrageBeantworten {
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
         if art == "kurs_fehlt" {
-            return Err(Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
-                .de("Diese Rückfrage beantwortest du, indem du den Kurs erfasst.")
-                .next(format!("kurs.erfassen with the rate of the official publication and rueckfrage_id {}", p.rueckfrage_id))
-                .next_de(format!("kurs.erfassen mit dem Kurs der amtlichen Veröffentlichung und rueckfrage_id {}", p.rueckfrage_id)));
+            return Err(
+                Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
+                    .de("Diese Rückfrage beantwortest du, indem du den Kurs erfasst.")
+                    .next(format!(
+                        "kurs.erfassen with the rate of the official publication and rueckfrage_id {}",
+                        p.rueckfrage_id
+                    ))
+                    .next_de(format!(
+                        "kurs.erfassen mit dem Kurs der amtlichen Veröffentlichung und rueckfrage_id {}",
+                        p.rueckfrage_id
+                    )),
+            );
         }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
@@ -1956,11 +1968,13 @@ pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Resu
             "Diese Rückfrage fragt nicht nach einem Kurs.",
         ));
     }
-    sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = 'kurs_erfasst', beantwortet_am = $2 where id = $1")
-        .bind(id)
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?;
+    sqlx::query(
+        "update rueckfrage set zustand = 'beantwortet', antwort = 'kurs_erfasst', beantwortet_am = $2 where id = $1",
+    )
+    .bind(id)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
     let z = ruhezustand(ctx, vorgang).await?;
     zustand_setzen(ctx, vorgang, z).await?;
     let vorschlag: Option<Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")

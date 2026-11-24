@@ -7,7 +7,7 @@ alter table regelwerk_version add constraint regelwerk_version_art_check
 
 -- A monthly rate entered by a person from the official publication (insert-only).
 create table kurs_eingabe (
-  mandant_id uuid not null references mandant(id) on delete cascade,
+  mandant_id uuid not null references mandant,
   id uuid not null,
   waehrung text not null check (waehrung ~ '^[A-Z]{3}$' and waehrung <> 'EUR'),
   monat date not null check (extract(day from monat) = 1),
@@ -25,7 +25,7 @@ select decuma_insert_only('kurs_eingabe');
 
 -- The conversion a Buchung was booked with (insert-only, with the immutable Buchung).
 create table umrechnung (
-  mandant_id uuid not null references mandant(id) on delete cascade,
+  mandant_id uuid not null references mandant,
   buchung_id uuid not null,
   waehrung text not null,
   monat date not null,

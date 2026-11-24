@@ -21,6 +21,7 @@ pub mod pdf;
 pub mod rechnung;
 pub mod regeln;
 pub mod serie;
+pub mod skonto;
 pub mod waehrung;
 pub mod zahlung;
 

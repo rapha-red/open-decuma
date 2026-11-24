@@ -252,9 +252,11 @@ impl I {
             .map(|x| x.as_str().unwrap().to_string())
             .collect()
     }
+    #[allow(dead_code)]
     async fn posten(&self, t: &str, m: &str, id: &Value) -> Value {
         self.q(t, m, "offener_posten.lesen", json!({ "posten_id": id })).await
     }
+    #[allow(dead_code)]
     async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Value {
         let l = self.q(t, m, "meldung.lesen", json!({ "meldung": meldung })).await;
         l["kennzahlen"]
@@ -290,7 +292,9 @@ fn codes(r: &Value) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread")]
 async fn foreign_currency_at_the_monthly_rate() {
     let i = start("2026-12-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("waehrung@example.org", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("waehrung@example.org", "juristische_person", "soll", false)
+        .await;
     let usd = |nr: &str, tag: &str| {
         json!({ "belegart": "rechnung", "aussteller": format!("Muster Cloud Inc. {nr}"), "belegdatum": tag,
                 "leistungsdatum": tag, "rechnungsnummer": nr, "waehrung": "USD",
@@ -300,31 +304,61 @@ async fn foreign_currency_at_the_monthly_rate() {
     for (nr, tag) in [("US-1", "2026-10-15"), ("US-2", "2026-09-30")] {
         let bel = i.beleg(&t, &m, nr).await;
         let r = i
-            .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": usd(nr, tag) }))
+            .ok(
+                &t,
+                &m,
+                "buchung.erfassen",
+                json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": usd(nr, tag) }),
+            )
             .await;
-        let bu = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] })).await;
-        let basis = bu["zeilen"].as_array().unwrap().iter().find(|z| z["rolle"] == "basis").unwrap().clone();
+        let bu = i
+            .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+            .await;
+        let basis = bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["rolle"] == "basis")
+            .unwrap()
+            .clone();
         netto.push(dec(&basis["betrag"]));
-        let v = i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": r["vorgang_id"] })).await;
+        let v = i
+            .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": r["vorgang_id"] }))
+            .await;
         assert_eq!(v["umrechnung"]["waehrung"], "USD", "{v}");
         assert_eq!(v["umrechnung"]["quelle"], "regelwerk");
         let beleg = i.q(&t, &m, "beleg.lesen", json!({ "beleg_id": bel["beleg_id"] })).await;
-        assert_eq!(beleg["belegdaten"]["felder"]["zeilen"][0]["netto"]["wert"], "100.00", "kept in USD");
+        assert_eq!(
+            beleg["belegdaten"]["felder"]["zeilen"][0]["netto"]["wert"], "100.00",
+            "kept in USD"
+        );
     }
     // 100.00 / 1.1202 and 100.00 / 1.1513 (BMF, October and September 2026).
     assert_eq!(netto, vec![b("89.27"), b("86.86")]);
 
     let bel = i.beleg(&t, &m, "US-3").await;
     let r = i
-        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": usd("US-3", "2026-11-10") }))
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": usd("US-3", "2026-11-10") }),
+        )
         .await;
     assert!(r["buchung_id"].is_null(), "{r}");
     let rf = r["rueckfrage_id"].clone();
-    let v = i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": r["vorgang_id"] })).await;
+    let v = i
+        .q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": r["vorgang_id"] }))
+        .await;
     assert_eq!(v["zustand"], "rueckfrage");
     assert_eq!(v["rueckfragen"][0]["art"], "kurs_fehlt");
     let (s, e) = i
-        .cmd(&t, &m, "rueckfrage.beantworten", json!({ "rueckfrage_id": rf, "antwort": "kurs_erfasst" }))
+        .cmd(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": rf, "antwort": "kurs_erfasst" }),
+        )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
     assert!(e["next_step"].as_str().unwrap().contains("kurs.erfassen"), "{e}");
@@ -334,8 +368,16 @@ async fn foreign_currency_at_the_monthly_rate() {
         .await;
     assert!(k["buchung_id"].is_string(), "{k}");
     assert!(codes(&k).contains(&"kurs_von_hand".to_string()), "{k}");
-    let bu = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] })).await;
-    let basis = bu["zeilen"].as_array().unwrap().iter().find(|z| z["rolle"] == "basis").unwrap().clone();
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] }))
+        .await;
+    let basis = bu["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["rolle"] == "basis")
+        .unwrap()
+        .clone();
     assert_eq!(dec(&basis["betrag"]), b("90.91"), "100.00 / 1.1000");
     i.ende().await;
 }
@@ -348,34 +390,169 @@ async fn foreign_currency_at_the_monthly_rate() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bank_line_in_another_amount_than_the_beleg() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("kursdifferenz@example.org", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("kursdifferenz@example.org", "juristische_person", "soll", false)
+        .await;
     let konto = i.bankkonto(&t, &m).await;
     let u = i
-        .liefern(&t, &m, &konto, &[("2026-11-12", "-91.50", "Muster Cloud Inc.", "Card US-9"), ("2026-11-13", "-125.00", "Muster Büro GmbH", "RE-7")])
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-11-12", "-91.50", "Muster Cloud Inc.", "Card US-9"),
+                ("2026-11-13", "-125.00", "Muster Büro GmbH", "RE-7"),
+            ],
+        )
         .await;
     let bel = i.beleg(&t, &m, "US-9").await;
     let erf = json!({ "beleg_id": bel["beleg_id"], "belegdaten": {
         "belegart": "rechnung", "aussteller": "Muster Cloud Inc.", "belegdatum": "2026-10-15", "leistungsdatum": "2026-10-15",
         "rechnungsnummer": "US-9", "waehrung": "USD", "zeilen": [{ "kategorie": "software_drittland", "netto": "100.00" }] } });
-    let (s, e) = i.cmd(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "erfassung": erf })).await;
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "erfassung": erf }),
+        )
+        .await;
     assert_eq!(s, 422, "{e}");
     assert!(e["next_step"].as_str().unwrap().contains("kursdifferenz"), "{e}");
     let r = i
-        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[0], "erfassung": erf, "differenz": "kursdifferenz" }))
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "erfassung": erf, "differenz": "kursdifferenz" }),
+        )
         .await;
-    let bu = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] })).await;
-    let z = |k: &str| bu["zeilen"].as_array().unwrap().iter().find(|z| z["konto"] == k).map(|z| (z["seite"].clone(), dec(&z["betrag"])));
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    let z = |k: &str| {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["konto"] == k)
+            .map(|z| (z["seite"].clone(), dec(&z["betrag"])))
+    };
     assert_eq!(z("6880"), Some((json!("soll"), b("2.23"))), "{bu}");
     assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
     // A euro Posten of 120.00 paid with a debit of 125.00: the bank's fee.
-    let (_, p) = i.erfassen(&t, &m, "RE-7", "2026-11-02", "buerobedarf", "100.84", None, "noch_offen").await;
+    let (s, p) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-7",
+            "2026-11-02",
+            "buerobedarf",
+            "100.84",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    assert_eq!(s, 200, "{p}");
     let r = i
-        .ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "differenz": "bankgebuehr" }))
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "differenz": "bankgebuehr" }),
+        )
         .await;
     assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
     let (s, e) = i
-        .cmd(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "differenz": "kursdifferenz" }))
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "posten": [p["buchung_id"]], "differenz": "kursdifferenz" }),
+        )
         .await;
     assert!(s >= 400, "{e}");
+    i.ende().await;
+}
+
+/// Skonto on both sides (catalog op-skonto-001 and op-skonto-002, moved to 2026): a payment by
+/// hand inside the terms books the Skonto with the correction of the Umsatzsteuer in the month of
+/// payment (Kz 81 minus 200.00, tax minus 38.00); a debit at the Abgleich inside the terms reduces
+/// the Vorsteuer by 5.70; the same difference after the period warns
+/// `skonto_ausserhalb_der_frist`, is refused as Skonto, and leaves the rest open.
+#[tokio::test(flavor = "multi_thread")]
+async fn skonto_on_both_sides() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("skonto@example.org", "juristische_person", "soll", false)
+        .await;
+    let erfasse = |nr: &'static str, tag: &'static str, kat: &'static str, netto: &'static str, tage: i64| {
+        json!({ "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Partner {nr}"), "belegdatum": tag, "leistungsdatum": tag,
+            "rechnungsnummer": nr, "rechnung_erhalten_am": tag, "skonto": { "prozent": if kat.starts_with("erloes") { "2" } else { "3" }, "tage": tage },
+            "zeilen": [{ "kategorie": kat, "netto": netto, "steuersatz": "19" }] } })
+    };
+    let mut ids = vec![];
+    for (nr, tag, kat, netto) in [
+        ("RE-1", "2026-09-24", "erloes_inland_19", "10000.00"),
+        ("ER-1", "2026-10-10", "buerobedarf", "1000.00"),
+        ("RE-2", "2026-09-01", "erloes_inland_19", "10000.00"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let mut e = erfasse(nr, tag, kat, netto, 10);
+        e["beleg_id"] = bel["beleg_id"].clone();
+        let r = i.ok(&t, &m, "buchung.erfassen", e).await;
+        ids.push(r["buchung_id"].clone());
+    }
+    let r = i
+        .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": ids[0], "betrag": "11662.00" }], "datum": "2026-10-03", "weg": "bank", "differenz": "skonto" }))
+        .await;
+    assert_eq!(r["posten"][0]["rest"], "0.00", "{r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "81").await["exakt"]), b("-200.00"));
+    assert_eq!(
+        dec(&i.kz(&t, &m, "ustva-2026-09", "81").await["exakt"]),
+        b("20000.00"),
+        "the Rechnung's month is untouched"
+    );
+    let konto = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-10-17", "-1154.30", "Muster Partner ER-1", "ER-1"),
+                ("2026-10-20", "11662.00", "Muster Partner RE-2", "RE-2"),
+            ],
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bankumsatz.zuordnen",
+        json!({ "umsatz_id": u[0], "posten": [ids[1]], "differenz": "skonto" }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "66").await["exakt"]), b("184.30"));
+    // RE-2 is paid on day 49: after the period.
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "posten": [ids[2]], "differenz": "skonto" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{e}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "posten": [ids[2]] }),
+        )
+        .await;
+    assert!(codes(&r).contains(&"skonto_ausserhalb_der_frist".to_string()), "{r}");
+    assert_eq!(r["posten"][0]["rest"], "238.00", "{r}");
     i.ende().await;
 }

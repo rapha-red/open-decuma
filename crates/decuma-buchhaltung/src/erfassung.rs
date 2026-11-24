@@ -63,6 +63,9 @@ pub struct BelegdatenEingabe {
     /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
     #[serde(default)]
     pub waehrung: Option<String>,
+    /// The agreed cash discount of the invoice (Zahlungsbedingung).
+    #[serde(default)]
+    pub skonto: Option<crate::skonto::Skonto>,
     #[serde(default)]
     pub zeilen: Vec<ZeileErfassung>,
 }
@@ -87,6 +90,7 @@ impl BelegdatenEingabe {
             rechnungsnummer: feld(&self.rechnungsnummer),
             brutto: feld(&self.brutto),
             waehrung: feld(&self.waehrung),
+            skonto: feld(&self.skonto),
             zeilen: self
                 .zeilen
                 .iter()
@@ -610,8 +614,14 @@ pub(crate) async fn erfassen(
         if k.quelle == "person" {
             ctx.warn(
                 "kurs_von_hand",
-                &format!("Converted at the rate {} for {} {} entered by a person ({}).", k.kurs, k.waehrung, k.monat, k.fundstelle),
-                &format!("Umgerechnet mit dem von Hand erfassten Kurs {} für {} {} ({}).", k.kurs, k.waehrung, k.monat, k.fundstelle),
+                &format!(
+                    "Converted at the rate {} for {} {} entered by a person ({}).",
+                    k.kurs, k.waehrung, k.monat, k.fundstelle
+                ),
+                &format!(
+                    "Umgerechnet mit dem von Hand erfassten Kurs {} für {} {} ({}).",
+                    k.kurs, k.waehrung, k.monat, k.fundstelle
+                ),
             );
         }
     }
@@ -931,7 +941,13 @@ async fn umrechnen(
 
 /// A Beleg in a currency and month without a rate: the capture becomes the Vorschlag and the
 /// Vorgang waits with the Rückfrage `kurs_fehlt`, answered by `kurs.erfassen`.
-async fn kurs_fehlt(ctx: &mut Ctx, e: &Erfassung, betrieb: Uuid, w: &str, monat: chrono::NaiveDate) -> Result<Erfasst, Error> {
+async fn kurs_fehlt(
+    ctx: &mut Ctx,
+    e: &Erfassung,
+    betrieb: Uuid,
+    w: &str,
+    monat: chrono::NaiveDate,
+) -> Result<Erfasst, Error> {
     let beleg = e.beleg_id.ok_or_else(journal::ohne_beleg)?;
     let v: Option<Option<Uuid>> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
         .bind(beleg)
@@ -942,7 +958,11 @@ async fn kurs_fehlt(ctx: &mut Ctx, e: &Erfassung, betrieb: Uuid, w: &str, monat:
         Some(x) => x,
         None => eingang::vorgang_anlegen(ctx, betrieb).await?,
     };
-    let monat_text = format!("{:02}.{}", chrono::Datelike::month(&monat), chrono::Datelike::year(&monat));
+    let monat_text = format!(
+        "{:02}.{}",
+        chrono::Datelike::month(&monat),
+        chrono::Datelike::year(&monat)
+    );
     let offen: Option<Uuid> = sqlx::query_scalar(
         "select id from rueckfrage where vorgang_id = $1 and art = 'kurs_fehlt' and zustand = 'offen'",
     )
@@ -950,10 +970,19 @@ async fn kurs_fehlt(ctx: &mut Ctx, e: &Erfassung, betrieb: Uuid, w: &str, monat:
     .fetch_optional(ctx.db())
     .await?;
     if let Some(r) = offen {
-        return Err(Error::new(Code::Conflict, format!("no rate for {w} {monat_text}; the Vorgang waits for it"))
-            .de(format!("Für {w} {monat_text} fehlt der Kurs; der Vorgang wartet darauf."))
-            .next(format!("Enter the rate of the official publication with kurs.erfassen (rueckfrage_id {r})."))
-            .next_de(format!("Erfasse den Kurs der amtlichen Veröffentlichung mit kurs.erfassen (rueckfrage_id {r}).")));
+        return Err(Error::new(
+            Code::Conflict,
+            format!("no rate for {w} {monat_text}; the Vorgang waits for it"),
+        )
+        .de(format!(
+            "Für {w} {monat_text} fehlt der Kurs; der Vorgang wartet darauf."
+        ))
+        .next(format!(
+            "Enter the rate of the official publication with kurs.erfassen (rueckfrage_id {r})."
+        ))
+        .next_de(format!(
+            "Erfasse den Kurs der amtlichen Veröffentlichung mit kurs.erfassen (rueckfrage_id {r})."
+        )));
     }
     let begruendung = ctx.begruendung().map(str::to_owned);
     let belegdaten_id =

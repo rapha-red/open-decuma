@@ -597,6 +597,8 @@ pub enum Differenz {
     /// an exchange difference of the payment (Erträge or Aufwendungen aus der Währungsumrechnung);
     /// the tax of the Rechnung stays as converted (Abschnitt 16.4 Abs. 1 Satz 2 UStAE).
     Kursdifferenz,
+    /// The difference is the Skonto the Beleg's terms allow, paid within their period.
+    Skonto,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -733,7 +735,10 @@ async fn an_posten(
         let mut t = Vec::new();
         for (i, p) in posten.iter().enumerate() {
             let x = if i + 1 == n {
-                if matches!(differenz, Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz)) {
+                if matches!(
+                    differenz,
+                    Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz | Differenz::Skonto)
+                ) {
                     p.rest
                 } else {
                     rest
@@ -746,6 +751,18 @@ async fn an_posten(
         }
         let diff = gesamt - betrag;
         match differenz {
+            Some(Differenz::Skonto) => {
+                let [p] = posten.as_slice() else {
+                    return Err(validation(
+                        "a Skonto applies to one Posten",
+                        "Ein Skonto gilt für einen Posten.",
+                    ));
+                };
+                extra = crate::skonto::pruefen_und_zeilen(ctx, p, betrag, u.buchungstag).await?;
+            }
+            _ if !diff.is_zero()
+                && posten.len() == 1
+                && crate::skonto::ausserhalb(ctx, &posten[0], betrag, u.buchungstag).await? => {}
             Some(Differenz::Kursdifferenz) => {
                 if diff.is_zero() {
                     return Err(validation("there is no difference", "Es gibt keine Differenz."));
