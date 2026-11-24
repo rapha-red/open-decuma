@@ -808,7 +808,8 @@ const MELDUNGEN: Spalten = Spalten {
 };
 
 /// Query: every Meldung of the Mandant.
-/// Tax that a Meldung makes due: the one seam every reader of tax payments uses (Liquidität).
+/// Tax that a Meldung makes due, as every reader of tax payments sees it (Liquidität): the
+/// Voranmeldungen here, the Lohnsteuer-Anmeldungen in `decuma_lohn::anmeldung::steuerzahlungen`.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Steuerzahlung {
     pub meldung: String,

@@ -1,0 +1,136 @@
+# Formulardefinition of the Lohnsteuer-Anmeldung for the Anmeldungszeiträume of 2026 (Vordruckmuster
+# "Lohnsteuer-Anmeldung 2026", Kennung 6.25 - LStA, BMF 21.08.2025, "für Lohnsteuer-
+# Anmeldungszeiträume ab Januar 2026"), read by crate decuma-lohn (`anmeldung`, ADR 0037 and 0040).
+# Lines, Kennzahlen and wording as kb lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, section
+# "Kennzahlen der Lohnsteuer-Anmeldung 2026", reads them from the form. The values come from the
+# settled Abrechnungen of the period (`decuma_lohn::monat`), summed over its months.
+#
+# Entries by `typ`:
+# - feld: a Kennzahl the product fills, in the order of the form; `zeile` (absent where the kb finds
+#   the line number of the layout and the form's notes disagree, lines 13 to 16: the Kennzahl is
+#   what counts for the data set), `bezeichnung` (official wording).
+# - zeitraum: the code of the Anmeldungszeitraum in the head of the form (`monat`: "26" and the
+#   month, `vierteljahr`: "26 41" to "26 44", `jahr`: "26 19").
+# - nicht_unterstuetzt: a Kennzahl of the form the product leaves empty, with the reason; listed by
+#   `lohnsteuer_anmeldung.lesen` as the generated list of unsupported cases.
+art = "formulardefinition"
+kennung = "lsta"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Lohnsteuer/2025-08-14-Muster-Lohnsteuer-Anmeldung-2026.pdf?__blob=publicationFile&v=6"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # the kb's worked example (Muster GmbH, January 2026) agrees
+golden_tests = true
+
+[[eintrag]]
+schluessel = "zeitraum"
+typ = "zeitraum"
+monat = "26 {mm}"
+vierteljahr = "26 4{q}"
+jahr = "26 19"
+
+[[eintrag]]
+schluessel = "10"
+typ = "feld"
+bezeichnung = "Berichtigte Anmeldung"
+
+[[eintrag]]
+schluessel = "86"
+typ = "feld"
+bezeichnung = "Zahl der Arbeitnehmer (einschl. Aushilfs- und Teilzeitkräfte)"
+
+[[eintrag]]
+schluessel = "42"
+typ = "feld"
+zeile = 18
+bezeichnung = "Summe der einzubehaltenden Lohnsteuer"
+
+[[eintrag]]
+schluessel = "48"
+typ = "feld"
+zeile = 23
+bezeichnung = "Verbleiben"
+
+[[eintrag]]
+schluessel = "49"
+typ = "feld"
+zeile = 24
+bezeichnung = "Solidaritätszuschlag"
+
+[[eintrag]]
+schluessel = "61"
+typ = "feld"
+zeile = 26
+bezeichnung = "Evangelische Kirchensteuer - ev"
+
+[[eintrag]]
+schluessel = "62"
+typ = "feld"
+zeile = 27
+bezeichnung = "Römisch-Katholische Kirchensteuer - rk"
+
+[[eintrag]]
+schluessel = "83"
+typ = "feld"
+zeile = 33
+bezeichnung = "Gesamtbetrag"
+
+[[eintrag]]
+schluessel = "90"
+typ = "nicht_unterstuetzt"
+grund = "BAV-Förderbetrag (§ 100 EStG) wird nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "92"
+typ = "nicht_unterstuetzt"
+grund = "Lohnsteuer-Jahresausgleich durch den Arbeitgeber wird nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "41"
+typ = "nicht_unterstuetzt"
+grund = "pauschale Lohnsteuer (§§ 37a, 40 bis 40b EStG) wird nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "44"
+typ = "nicht_unterstuetzt"
+grund = "pauschale Lohnsteuer nach § 37b EStG wird nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "33"
+typ = "nicht_unterstuetzt"
+grund = "Kürzungsbetrag für Besatzungsmitglieder von Handelsschiffen"
+
+[[eintrag]]
+schluessel = "45"
+typ = "nicht_unterstuetzt"
+grund = "BAV-Förderbetrag (§ 100 EStG) wird nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "47"
+typ = "nicht_unterstuetzt"
+grund = "pauschale Kirchensteuer im vereinfachten Verfahren wird nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "laenderwerte"
+typ = "nicht_unterstuetzt"
+grund = "Kirchensteuer weiterer Religionsgemeinschaften und länderunterschiedliche Werte (Zeilen 28 bis 32) werden nicht abgerechnet"
+
+[[eintrag]]
+schluessel = "29"
+typ = "nicht_unterstuetzt"
+grund = "Verrechnung oder Abtretung eines Erstattungsbetrags trägst du im Portal ein"
+
+[[eintrag]]
+schluessel = "26"
+typ = "nicht_unterstuetzt"
+grund = "Widerruf eines SEPA-Lastschriftmandats trägst du im Portal ein"
+
+[[eintrag]]
+schluessel = "23"
+typ = "nicht_unterstuetzt"
+grund = "Ergänzende Angaben zur Steueranmeldung trägst du im Portal ein"
