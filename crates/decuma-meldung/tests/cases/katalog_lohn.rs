@@ -270,6 +270,7 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
                         ))
                     })
                     .collect(),
+                    gelesen: Default::default(),
                 };
                 let p = sv::einmalzahlung_vorjahr(
                     &vj,
@@ -716,9 +717,14 @@ fn s_of(v: &Value, k: &str) -> Option<NaiveDate> {
 }
 
 /// The Frist of the Lohnsteuer-Anmeldung of a month (rule data `frist lohnsteuer_anmeldung`).
-pub fn lsta_frist(r: &Regeln, monat: &str) -> Result<NaiveDate, String> {
-    let von = tag(monat);
-    let bis = (von + chrono::Months::new(1)).pred_opt().unwrap();
+/// The Anmeldungszeitraum is a month (`2026-01`), a quarter (`2026-Q3`) or a year (`2026`).
+pub fn lsta_frist(r: &Regeln, zeitraum: &str) -> Result<NaiveDate, String> {
+    let (von, monate) = match zeitraum.split_once("-Q") {
+        Some((j, q)) => (tag(&format!("{j}-{:02}", (q.parse::<u32>().unwrap() - 1) * 3 + 1)), 3),
+        None if zeitraum.len() == 4 => (tag(&format!("{zeitraum}-01")), 12),
+        None => (tag(zeitraum), 1),
+    };
+    let bis = (von + chrono::Months::new(monate)).pred_opt().unwrap();
     fristen::berechnen(
         "lohnsteuer_anmeldung",
         fristen::Zeitraum { von, bis },
@@ -802,4 +808,28 @@ pub fn lohn_werte(jahr: i32) -> Option<Werte> {
         .map(|v| &v.3)
         .collect();
     (!saetze.is_empty()).then(|| Werte::aus(jahr, &saetze).unwrap())
+}
+
+/// The own payroll cases of `tests/cases/lohn` (domain `lohn`): Kirchensteuer per Land.
+pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
+    let g = &f.gegeben;
+    let e = f.erwartet.as_ref().ok_or("erwartet")?;
+    let bk = dz(g, "bemessungsgrundlage").ok_or("bemessungsgrundlage")?;
+    let soll = dz(e, "kirchensteuer").ok_or("kirchensteuer")?;
+    let mut gedeckt = crate::Gedeckt::new();
+    for l in g.get("laender").and_then(Value::as_array).ok_or("laender")? {
+        let l = l.as_str().unwrap();
+        let ist = lohnsteuer::kirchensteuer(
+            &r.lohn,
+            bk,
+            lohnsteuer::kirchensteuersatz(&r.lohn, l).map_err(|x| x.message)?,
+        )
+        .map_err(|x| x.message)?;
+        if ist != soll {
+            return Err(format!("{l}: expected {soll}, engine {ist}"));
+        }
+        gedeckt.insert(format!("lohn.kirchensteuer.satz.{l}"));
+    }
+    gedeckt.insert("lohn.kirchensteuer.rundung".into());
+    Ok(gedeckt)
 }

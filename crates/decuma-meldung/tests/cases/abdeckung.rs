@@ -77,6 +77,10 @@ pub fn items(r: &Regeln) -> Vec<(String, String)> {
             out.push((format!("{prefix}.{s}"), text.to_string()));
         }
     }
+    // Payroll: every value, open point and parameter of the catalog's year (2026).
+    for e in r.lohn.eintraege.values() {
+        out.push((format!("lohn.{}", e.schluessel), e.norm.clone().unwrap_or_default()));
+    }
     out
 }
 

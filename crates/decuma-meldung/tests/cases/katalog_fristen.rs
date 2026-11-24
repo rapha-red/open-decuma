@@ -20,6 +20,8 @@ pub struct Ergebnis {
     /// Disagreements because the product has no rule or input for the case.
     pub nicht_abbildbar: usize,
     pub fehler: Vec<String>,
+    /// Coverage items of passing cases (the payroll rule data a case read).
+    pub gedeckt: BTreeMap<String, Vec<String>>,
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -206,7 +208,7 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             Ok(())
         }
-        "Lohnsteuer-Anmeldung" if s(g, "anmeldungszeitraum").is_some_and(|z| z.len() == 7 && !z.contains('Q')) => {
+        "Lohnsteuer-Anmeldung" => {
             // A Dauerfristverlängerung of the Umsatzsteuer does not move it (rule data monate = 0).
             let ist = crate::katalog_lohn::lsta_frist(r, s(g, "anmeldungszeitraum").unwrap())?;
             if Some(ist) != datum(e) {
@@ -361,6 +363,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         abweichend: vec![],
         nicht_abbildbar: 0,
         fehler: urteil_fehler,
+        gedeckt: BTreeMap::new(),
     };
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -380,12 +383,19 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         for f in d.get("fall").and_then(Value::as_array).into_iter().flatten() {
             e.n += 1;
             let id = s(f, "id").unwrap_or_default().to_string();
+            r.lohn.nehmen();
             let mut res = lauf(r, f);
+            let gelesen = r.lohn.nehmen();
             if !ids.insert(id.clone()) {
                 res = Err("duplicate id".into());
             }
             match (res, bekannt.get(&id)) {
-                (Ok(()), None) => e.bestanden += 1,
+                (Ok(()), None) => {
+                    e.bestanden += 1;
+                    for k in gelesen {
+                        e.gedeckt.entry(format!("lohn.{k}")).or_default().push(id.clone());
+                    }
+                }
                 (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {
                     e.nicht_abbildbar += 1
                 }

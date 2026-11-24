@@ -282,7 +282,8 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
 
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
-const DOMAENEN: [(&str, Runner); 3] = [
+const DOMAENEN: [(&str, Runner); 4] = [
+    ("lohn", katalog_lohn::eigener_fall),
     ("ustva", ustva::fall),
     ("fristen", fristen::fall),
     ("kleinunternehmer", grenze::fall),
@@ -389,6 +390,11 @@ fn main() {
         .into_iter()
         .map(|d| (d, katalog_fristen::alle(&r, d)))
         .collect();
+    for (_, k) in &weitere {
+        for (i, f) in &k.gedeckt {
+            gedeckt.entry(i.clone()).or_default().extend(f.iter().cloned());
+        }
+    }
     for (d, k) in &weitere {
         bestanden += k.bestanden;
         durchgefallen += k.fehler.len();

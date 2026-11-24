@@ -292,16 +292,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
 
 [[abweichung]]
-id = "fristen-lsta-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
-
-[[abweichung]]
-id = "fristen-lsta-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Lohnsteuer-Anmeldung\"."
-
-[[abweichung]]
 id = "fristen-lsta-005"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Lohnsteuerbescheinigung\"."

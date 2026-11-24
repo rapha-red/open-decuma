@@ -470,3 +470,33 @@ Warnings: `kleinunternehmer_grenze_nah`, and on the payment above the limit `kle
 ### Export and isolation
 
 The export of the Mandant contains the new tables (`zahlung`, `zuordnung`, `zuordnung_loesung`, `bankumsatz_vorgang`, `umsatz_ausnahme`) with Bankkonten, Bankumsätze and mapping profiles; the isolation suite covers them.
+
+## Lohn 1
+
+Payroll of a Betrieb month by month (issue #133, ADR 0040), backend first; screens follow. Every name is Mandant-scoped and a payroll capability (`decuma_lohn::befehle::NAMEN`): with Work 1 a team member needs the right "Sieht Lohn" (D-267); until then the Inhaber and his API-Schlüssel only. Amounts are decimal strings in euro, dates `YYYY-MM-DD`, months `YYYY-MM`. Rule data: `regelwerk/lohn-*.toml` (art `lohn`, status per value); a month whose year has no final value it needs is refused with `conflict`, `next_step` "Regelwerk aktualisieren".
+
+### Master data
+
+- `krankenkasse.anlegen` `{ krankenkasse_id?, gueltig_ab, name, betriebsnummer, sitz_land, zusatzbeitragssatz, umlagesatz_u1, umlagesatz_u2 }` → `{ krankenkasse_id }`. A later state of the same id replaces it from its day. `sitz_land` is the Land of the Hauptverwaltung (two letters); it decides the Bankarbeitstage of the due day.
+- `lohn.einstellungen_setzen` `{ betrieb_id?, gueltig_ab, einstellungen: { land, u1_pflichtig } }` → `{ ok }`. `land`: Land of the Betriebsstätte (Finanzamt, Kirchensteuer rate, Fristen). `u1_pflichtig`: asked yearly, not determined.
+- `arbeitnehmer.anlegen` `{ betrieb_id?, name, gueltig_ab, stand }` → `{ arbeitnehmer_id, personalnummer }`; `arbeitnehmer.aendern` `{ arbeitnehmer_id, gueltig_ab, stand }`. `stand`: `art` (`angestellte`, `geschaeftsfuehrer`), `beginn`, `ende?`, `arbeitslohn` (fixed monthly), `lohnsteuer` (`steuerklasse`, `faktor?`, `kinderfreibetraege`, `konfession?` `ev`/`rk`, `freibetrag_monat`, `hinzurechnungsbetrag_monat`, `private_basisbeitraege_monat`), `elstam_abgerufen_am`, `sv` (`krankenversicherung` `pflicht`/`freiwillig_firmenzahler`/`freiwillig_selbstzahler`/`privat`/`keine`, `rentenversicherung`, `arbeitslosenversicherung`, `kinderlos_ueber_23`, `kinder_unter_25`, `sachsen`), `krankenkasse_id` (required when `pflicht`), `geburtsdatum?`, `status_herkunft` (`eigene_angabe`/`bescheid`, required for a Geschäftsführer, nothing preselected), `wohnsitz_land?`. A state whose `gueltig_ab` lies in a settled month: `conflict`, `next_step` "Lauf korrigieren". Warning `status_eigene_angabe`.
+
+### Queries
+
+- `lohnsteuer.berechnen` `{ monat, arbeitslohn, lohnsteuer, sv, geburtsdatum?, land? }` → `{ lohnsteuer, solidaritaetszuschlag, bemessungsgrundlage_kirchensteuer, kirchensteuer?, eingaben, rechenweg }`: "Eingaben und Rechenweg" (the PAP inputs in cent under their official names; ZRE4J, VSP, ZTABFB, ZVE, LSTJAHR, JBMG in euro).
+- `lohnlauf.vorschau` `{ betrieb_id?, monat }` → `{ monat, personen, ergebnis, konten }`: `ergebnis.abrechnungen[]` per person (`brutto`, `lohnsteuer`, `solidaritaetszuschlag`, `kirchensteuer`, `beitraege.zeilen[]` per branch with `satz`, `bemessungsgrundlage`, `gekappt`, both shares, `beitragsgruppe`; `arbeitnehmeranteil`, `arbeitgeberanteil`, `umlagen`, `nettolohn`, `gesamtkosten`), `beitragsnachweise` per Einzugsstelle (field, amount, Gesamtsumme), `lohnsteuer_anmeldung` (Kennzahl, value), `buchungen` (lines by `funktion`); `konten` the Konto per Funktion. Everything in the way is a refusal naming it.
+- `lohnlauf.lesen` `{ betrieb_id?, monat }` → the runs of the month as stored, `ersetzt` for a corrected one.
+- `lohnsteuer_anmeldung.lesen` `{ betrieb_id?, monat }` → `{ monat, kennzahlen[{ kz, wert, abrechnungen[[personalnummer, betrag]] }], frist, journal_stimmt }`: Kennzahlen 86, 42, 48, 49, 61, 62, 83 from the settled Abrechnungen; `journal_stimmt` compares Kennzahl 83 with what the run posted to the liability Konto of the Lohnsteuer.
+
+### Commands
+
+- `lohnlauf.abrechnen` `{ betrieb_id?, monat, lohnzahlung }` (Freigabeklasse `ledger_write`) → `{ lohnlauf_id, beleg_id, buchungen, ergebnis }`: stores every Abrechnung with its inputs, posts Buchung 1 (gross against Lohnsteuer, soziale Sicherheit, Lohn und Gehalt) and 2 (employer's shares and Umlagen) on `lohnzahlung` with the Lohnjournal as Eigenbeleg. One run per Betrieb and month (`conflict`, "Lauf korrigieren"); `lohnzahlung` outside the month: `validation`.
+- `lohnlauf.korrigieren` `{ betrieb_id?, monat }` → `{ lohnlauf_id, storno }`: Storno of the run's Buchungen; the run stays, marked replaced. Another calendar year than the current one: `conflict`.
+
+### Refusals and warnings
+
+`validation`: the checks of the PAP's calling program (Faktor only in class IV and not with a Freibetrag, no Hinzurechnungsbetrag in class VI, no Kinderfreibeträge in V and VI), another denomination than ev or rk, entry or exit inside the month, a Midijob in Sachsen or with Beitragsabschlägen, a voluntarily or privately insured Angestellte in a run, a Kirchensteuer rate of the Land of residence other than the Betriebsstätte's (a Rückfrage), missing settings or rates. `conflict`: a year without final rule data, a second run, a state into a settled month, a Kontenrahmen without the Konto of a payroll Kategorie (names it). Warnings: `status_eigene_angabe`, `kirchensteuer_ohne_kappung`, `versicherungspflichtgrenze_ueberschritten`.
+
+### Not yet in this contract
+
+The Freigabe, input sheet and Übermittlung of the Lohnsteuer-Anmeldung through the Filing engine (after ADR 0037 is on main), Entgeltbescheinigung and Lohnkonto as PDF, payments with Offene Posten and SEPA, ELStAM, the prepared reports for the SV-Meldeportal, Minijob and Midijob runs (the engines exist; the run refuses them), screens.

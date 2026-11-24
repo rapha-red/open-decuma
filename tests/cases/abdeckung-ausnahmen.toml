@@ -4,3 +4,27 @@
 [[ausnahme]]
 item = "feiertage.bund"
 grund = "3 October falls on a Saturday in 2026 and a Sunday in 2027: the weekend moves the day first, so the entry cannot change a Frist within the range of the holiday data"
+
+[[ausnahme]]
+item = "lohn.konto.lohn.gehaelter"
+grund = "the Konto of a payroll Kategorie is read by the run against the Kontenplan of the database: proven by crates/decuma-server/tests/lohn.rs (muster_januar_end_to_end, balances per Konto)"
+
+[[ausnahme]]
+item = "lohn.konto.lohn.geschaeftsfuehrergehalt"
+grund = "the Konto of a payroll Kategorie is read by the run against the Kontenplan of the database: proven by crates/decuma-server/tests/lohn.rs (muster_januar_end_to_end, balances per Konto)"
+
+[[ausnahme]]
+item = "lohn.konto.lohn.soziale_aufwendungen"
+grund = "the Konto of a payroll Kategorie is read by the run against the Kontenplan of the database: proven by crates/decuma-server/tests/lohn.rs (muster_januar_end_to_end, balances per Konto)"
+
+[[ausnahme]]
+item = "lohn.konto.lohn.verbindlichkeiten_lohn_gehalt"
+grund = "the Konto of a payroll Kategorie is read by the run against the Kontenplan of the database: proven by crates/decuma-server/tests/lohn.rs (muster_januar_end_to_end, balances per Konto)"
+
+[[ausnahme]]
+item = "lohn.konto.lohn.verbindlichkeiten_lohnsteuer"
+grund = "the Konto of a payroll Kategorie is read by the run against the Kontenplan of the database: proven by crates/decuma-server/tests/lohn.rs (muster_januar_end_to_end, balances per Konto)"
+
+[[ausnahme]]
+item = "lohn.konto.lohn.verbindlichkeiten_soziale_sicherheit"
+grund = "the Konto of a payroll Kategorie is read by the run against the Kontenplan of the database: proven by crates/decuma-server/tests/lohn.rs (muster_januar_end_to_end, balances per Konto)"

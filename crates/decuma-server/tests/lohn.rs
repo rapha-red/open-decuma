@@ -262,7 +262,6 @@ async fn muster_januar_end_to_end() {
             Some("6190.00")
         )
     );
-    assert!(codes(&v).contains(&"kirchensteuer_ohne_kappung".to_string()));
 
     // Two callers settle the same month at once: one run.
     let p = json!({ "monat": "2026-01", "lohnzahlung": "2026-01-30" });
@@ -273,7 +272,11 @@ async fn muster_januar_end_to_end() {
     let mut stati = [x.0, y.0];
     stati.sort();
     assert_eq!(stati, [200, 409], "{x:?} {y:?}");
-    let zweiter = if x.0 == 409 { x.1 } else { y.1 };
+    let (erster, zweiter) = if x.0 == 409 { (y.1, x.1) } else { (x.1, y.1) };
+    assert!(
+        codes(&erster).contains(&"kirchensteuer_ohne_kappung".to_string()),
+        "{erster}"
+    );
     assert_eq!(zweiter["next_step"], "Lauf korrigieren", "{zweiter}");
 
     // The Buchungen: 3730 Haben 2154.32, 3740 Haben 1087.50 + 1190.00, 3720 Haben 7758.18.
@@ -285,11 +288,11 @@ async fn muster_januar_end_to_end() {
     ] {
         let (s, b) = i.q(&t, &m, "konto.blatt", json!({ "konto": konto })).await;
         assert_eq!(s, 200, "{b}");
-        let summe: rust_decimal::Decimal = b["zeilen"]
+        let summe: decuma_core::Betrag = b["zeilen"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|z| z["haben"].as_str().unwrap().parse::<rust_decimal::Decimal>().unwrap())
+            .map(|z| z["haben"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
             .sum();
         assert_eq!(summe, haben.parse().unwrap(), "{konto}: {b}");
     }
@@ -391,7 +394,7 @@ async fn ablehnungen() {
                     "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true } }),
         )
         .await;
-    assert_eq!((s, r["code"].as_str()), (400, Some("validation")), "{r}");
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let (s, r) = i
         .cmd(
             &t,
@@ -403,7 +406,7 @@ async fn ablehnungen() {
                 "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false } } }),
         )
         .await;
-    assert_eq!(s, 400, "{r}");
+    assert_eq!(s, 422, "{r}");
     i.ok(
         &t,
         &m,
@@ -416,7 +419,7 @@ async fn ablehnungen() {
     )
     .await;
     let (s, r) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-03" })).await;
-    assert_eq!((s, r["code"].as_str()), (400, Some("validation")), "{r}");
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     assert!(r["detail"].as_str().unwrap_or_default().contains("Teilmonat"), "{r}");
     let (s, r) = i
         .cmd(
@@ -426,6 +429,6 @@ async fn ablehnungen() {
             json!({ "monat": "2026-02", "lohnzahlung": "2026-03-02" }),
         )
         .await;
-    assert_eq!(s, 400, "{r}");
+    assert_eq!(s, 422, "{r}");
     i.ende().await;
 }

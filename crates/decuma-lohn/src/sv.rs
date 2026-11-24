@@ -259,8 +259,12 @@ pub fn auf_basis(
         Krankenversicherung::Pflicht => {
             let kv = halbe(kv_basis, kv_satz);
             zeilen.push(zeile(Zweig::Krankenversicherung, kv_satz, kv_basis, kv_gekappt, kv, kv));
-            // Parameter `sv.rundung_kv_zusatzbeitrag` (reservation list): rounded on its own.
-            let zb = halbe(kv_basis, m.zusatzbeitragssatz);
+            // Parameter `sv.rundung_kv_zusatzbeitrag` (reservation list): rounded on its own, or
+            // the joint rate rounded once and the Zusatzbeitrag the rest.
+            let zb = match w.s("sv.rundung_kv_zusatzbeitrag")?.as_str() {
+                "gemeinsam" => halbe(kv_basis, kv_satz + m.zusatzbeitragssatz) - kv,
+                _ => halbe(kv_basis, m.zusatzbeitragssatz),
+            };
             zeilen.push(zeile(
                 Zweig::Zusatzbeitrag,
                 m.zusatzbeitragssatz,
@@ -293,7 +297,11 @@ pub fn auf_basis(
             ));
         }
         Krankenversicherung::FreiwilligFirmenzahler | Krankenversicherung::FreiwilligSelbstzahler => {
-            // § 257 Abs. 1 SGB V, § 61 Abs. 1 SGB XI: what the employer would bear under duty.
+            // § 257 Abs. 1 SGB V, § 61 Abs. 1 SGB XI: what the employer would bear under duty,
+            // halves rounded as under § 2 Abs. 1 BVV (parameter `sv.rundung_freiwillig`).
+            if w.s("sv.rundung_freiwillig")? != "verdoppeln" {
+                return Err(crate::werte::fehlt(w.jahr, "sv.rundung_freiwillig"));
+            }
             let k = halbe(kv_basis, kv_satz);
             let zb = halbe(kv_basis, m.zusatzbeitragssatz);
             let pv = runden(kv_basis * pz(pv_ag));

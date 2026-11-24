@@ -121,11 +121,23 @@ pub struct Monat {
     /// Lohnsteuer-Anmeldung: Kennzahl and value.
     pub lohnsteuer_anmeldung: Vec<(String, Decimal)>,
     pub buchungen: Vec<Zeile>,
+    /// Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
+    /// gesetzlich pflichtversichert (warning; the status is not changed).
+    pub ueber_versicherungspflichtgrenze: Vec<u32>,
 }
 
 /// Settles one month for every person. `land` is the Land of the Betriebsstätte (its Kirchensteuer
 /// rate: parameter `kirchensteuer.land` of the reservation list).
 pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Error> {
+    if w.s("kirchensteuer.land")? != "betriebsstaette" {
+        return Err(crate::werte::fehlt(w.jahr, "kirchensteuer.land"));
+    }
+    let vpg = w.d("sv.versicherungspflichtgrenze_jahr")?;
+    let ueber_versicherungspflichtgrenze = personen
+        .iter()
+        .filter(|p| p.sv.krankenversicherung == Krankenversicherung::Pflicht && p.arbeitslohn * Decimal::from(12) > vpg)
+        .map(|p| p.nr)
+        .collect();
     let mut abrechnungen = Vec::new();
     for p in personen {
         lohnsteuer::pruefen(&p.lohnsteuer)?;
@@ -299,6 +311,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         beitragsnachweise,
         lohnsteuer_anmeldung,
         buchungen,
+        ueber_versicherungspflichtgrenze,
     })
 }
 

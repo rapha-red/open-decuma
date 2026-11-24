@@ -1,0 +1,29 @@
+# Kirchensteuer rate per Land on the Bemessungsgrundlage BK of the PAP, fractions of a cent dropped
+# (kb lohn/lohnsteuer-berechnung.md, "Kirchensteuer": rates read from the BMF calculator 2026 per Land).
+# BK 782,41 (Muster GmbH, Anna Beispiel): 8 % = 62.5928, 9 % = 70.4169.
+
+[[fall]]
+id = "lohn.kirchensteuer.acht_prozent"
+titel = "Kirchensteuer in Baden-Württemberg und Bayern"
+klasse = "Länder mit 8 Prozent"
+quelle_kb = "lohn/lohnsteuer-berechnung.md#Kirchensteuer"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+norm_url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+[fall.gegeben]
+bemessungsgrundlage = "782.41"
+laender = ["BW", "BY"]
+[fall.erwartet]
+kirchensteuer = "62.59"
+
+[[fall]]
+id = "lohn.kirchensteuer.neun_prozent"
+titel = "Kirchensteuer in den übrigen Ländern"
+klasse = "Länder mit 9 Prozent"
+quelle_kb = "lohn/lohnsteuer-berechnung.md#Kirchensteuer"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+norm_url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+[fall.gegeben]
+bemessungsgrundlage = "782.41"
+laender = ["BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
+[fall.erwartet]
+kirchensteuer = "70.41"

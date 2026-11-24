@@ -37,10 +37,22 @@ pub struct Eintrag {
 }
 
 /// The payroll values valid for one year, merged from the rule sets of that year.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Werte {
     pub jahr: i32,
     pub eintraege: BTreeMap<String, Eintrag>,
+    /// The keys a calculation read, for the coverage matrix of the case suite.
+    pub gelesen: std::sync::Mutex<std::collections::BTreeSet<String>>,
+}
+
+impl Clone for Werte {
+    fn clone(&self) -> Self {
+        Werte {
+            jahr: self.jahr,
+            eintraege: self.eintraege.clone(),
+            gelesen: Default::default(),
+        }
+    }
 }
 
 pub fn fehlt(jahr: i32, schluessel: &str) -> Error {
@@ -67,11 +79,30 @@ impl Werte {
                 }
             }
         }
-        Ok(Werte { jahr, eintraege })
+        Ok(Werte {
+            jahr,
+            eintraege,
+            gelesen: Default::default(),
+        })
     }
 
     /// A value for a calculation: final, or a parameter of the reservation list.
+    fn merken(&self, schluessel: &str) {
+        if let Ok(mut g) = self.gelesen.lock() {
+            g.insert(schluessel.to_string());
+        }
+    }
+
+    /// The keys read since the last call, emptied.
+    pub fn nehmen(&self) -> std::collections::BTreeSet<String> {
+        self.gelesen
+            .lock()
+            .map(|mut g| std::mem::take(&mut *g))
+            .unwrap_or_default()
+    }
+
     pub fn d(&self, schluessel: &str) -> Result<Decimal, Error> {
+        self.merken(schluessel);
         match self.eintraege.get(schluessel) {
             Some(e) if matches!(e.status, Status::Endgueltig | Status::Vorbehalt) => e
                 .wert
@@ -84,6 +115,7 @@ impl Werte {
 
     /// A text value (a key or a choice), with the same rule as [`Werte::d`].
     pub fn s(&self, schluessel: &str) -> Result<String, Error> {
+        self.merken(schluessel);
         match self.eintraege.get(schluessel) {
             Some(e) if matches!(e.status, Status::Endgueltig | Status::Vorbehalt) => {
                 e.wert.clone().ok_or_else(|| fehlt(self.jahr, schluessel))
@@ -94,6 +126,7 @@ impl Werte {
 
     /// True when the point is an open point of the rule data (the caller refuses).
     pub fn ist_offen(&self, schluessel: &str) -> bool {
+        self.merken(schluessel);
         self.eintraege.get(schluessel).is_none_or(|e| e.status == Status::Offen)
     }
 

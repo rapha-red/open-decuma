@@ -594,14 +594,17 @@ fn rechnen(ctx: &mut Ctx, d: &Daten) -> Result<Monat, Error> {
         kirchensteuer_warnung(ctx);
     }
     let vpg = d.werte.d("sv.versicherungspflichtgrenze_jahr")?;
-    for (_, name, s, _) in &d.personen {
-        if s.sv.krankenversicherung == sv::Krankenversicherung::Pflicht && s.arbeitslohn * Decimal::from(12) > vpg {
-            ctx.warn(
-                "versicherungspflichtgrenze_ueberschritten",
-                &format!("{name}: the regular yearly pay lies above the Versicherungspflichtgrenze of {vpg} euro; the duty may end with the year (§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V). The status is not changed."),
-                &format!("{name}: Das regelmäßige Jahresarbeitsentgelt liegt über der Versicherungspflichtgrenze von {vpg} Euro; die Pflicht kann mit Ablauf des Jahres enden (§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V). Der Status wird nicht geändert."),
-            );
-        }
+    for (_, name, _, p) in d
+        .personen
+        .iter()
+        .filter(|p| m.ueber_versicherungspflichtgrenze.contains(&p.3.nr))
+    {
+        let _ = p;
+        ctx.warn(
+            "versicherungspflichtgrenze_ueberschritten",
+            &format!("{name}: the regular yearly pay lies above the Versicherungspflichtgrenze of {vpg} euro; the duty may end with the year (§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V). The status is not changed."),
+            &format!("{name}: Das regelmäßige Jahresarbeitsentgelt liegt über der Versicherungspflichtgrenze von {vpg} Euro; die Pflicht kann mit Ablauf des Jahres enden (§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V). Der Status wird nicht geändert."),
+        );
     }
     Ok(m)
 }
