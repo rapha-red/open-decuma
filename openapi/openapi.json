@@ -3742,15 +3742,13 @@
               "$ref": "#/components/schemas/Rundungsparameter"
             },
             "type": "array"
-          },
-          "verifikation": true
+          }
         },
         "required": [
           "kennung",
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
-          "verifikation",
           "rundung"
         ],
         "type": "object"
@@ -3795,15 +3793,13 @@
               "$ref": "#/components/schemas/Rundungsparameter"
             },
             "type": "array"
-          },
-          "verifikation": true
+          }
         },
         "required": [
           "kennung",
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
-          "verifikation",
           "rundung",
           "kennzahlen",
           "nicht_unterstuetzt"
@@ -4375,7 +4371,7 @@
         "type": "object"
       },
       "GueltigeVersion": {
-        "description": "A loaded version with its source and Verifikationsstatus.",
+        "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -4401,16 +4397,13 @@
             ]
           },
           "inhalt": {
-            "description": "The entries, each with its `schluessel`."
+            "description": "The entries, each with its `schluessel`; internal fields removed (ADR 0039)."
           },
           "kennung": {
             "type": "string"
           },
           "quelle_url": {
             "type": "string"
-          },
-          "verifikation": {
-            "$ref": "#/components/schemas/Verifikation"
           }
         },
         "required": [
@@ -4419,7 +4412,6 @@
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
-          "verifikation",
           "geladen_am",
           "inhalt"
         ],
@@ -4897,10 +4889,6 @@
             "format": "date",
             "type": "string"
           },
-          "kb": {
-            "description": "The knowledge base document the tax treatment rests on.",
-            "type": "string"
-          },
           "konto": {
             "type": "string"
           },
@@ -4942,7 +4930,6 @@
           "richtung",
           "konto",
           "steuerschluessel",
-          "kb",
           "quelle_url",
           "abgerufen_am"
         ],
@@ -7768,16 +7755,14 @@
           },
           "quelle_url": {
             "type": "string"
-          },
-          "verifikation": true
+          }
         },
         "required": [
           "art",
           "kennung",
           "gueltig_ab",
           "quelle_url",
-          "abgerufen_am",
-          "verifikation"
+          "abgerufen_am"
         ],
         "type": "object"
       },
@@ -7925,17 +7910,11 @@
       },
       "Rundungsparameter": {
         "properties": {
-          "hinweis": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
           "quelle": {
             "$ref": "#/components/schemas/Fundstelle"
-          },
-          "verifiziert": {
-            "type": "boolean"
           },
           "wert": {
             "type": "string"
@@ -7944,9 +7923,7 @@
         "required": [
           "name",
           "wert",
-          "quelle",
-          "verifiziert",
-          "hinweis"
+          "quelle"
         ],
         "type": "object"
       },
@@ -8440,7 +8417,7 @@
             ]
           },
           "meldezeitraum": {
-            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
+            "description": "leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
           "norm": {
@@ -9283,30 +9260,6 @@
         ],
         "type": "object"
       },
-      "Verifikation": {
-        "additionalProperties": false,
-        "description": "Verifikationsstatus of a version.",
-        "properties": {
-          "golden_tests": {
-            "description": "Golden tests cover the content.",
-            "type": "boolean"
-          },
-          "quelle": {
-            "description": "The primary source was checked against the content.",
-            "type": "boolean"
-          },
-          "zweite_ableitung": {
-            "description": "A second, independent derivation agrees.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "quelle",
-          "zweite_ableitung",
-          "golden_tests"
-        ],
-        "type": "object"
-      },
       "VerlaufEintrag": {
         "properties": {
           "at": {
@@ -9438,15 +9391,13 @@
           },
           "quelle_url": {
             "type": "string"
-          },
-          "verifikation": true
+          }
         },
         "required": [
           "kennung",
           "gueltig_ab",
           "quelle_url",
-          "abgerufen_am",
-          "verifikation"
+          "abgerufen_am"
         ],
         "type": "object"
       },
@@ -9494,7 +9445,7 @@
         "type": "object"
       },
       "VersionInfo": {
-        "description": "A loaded version with its source and Verifikationsstatus.",
+        "description": "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039).",
         "properties": {
           "abgerufen_am": {
             "format": "date",
@@ -9524,9 +9475,6 @@
           },
           "quelle_url": {
             "type": "string"
-          },
-          "verifikation": {
-            "$ref": "#/components/schemas/Verifikation"
           }
         },
         "required": [
@@ -9535,7 +9483,6 @@
           "gueltig_ab",
           "quelle_url",
           "abgerufen_am",
-          "verifikation",
           "geladen_am"
         ],
         "type": "object"
@@ -12809,7 +12756,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking).",
+        "summary": "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).",
         "tags": [
           "bankumsatz"
         ],
@@ -20477,7 +20424,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover.",
+        "summary": "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover.",
         "tags": [
           "formulardefinition"
         ],
@@ -21085,7 +21032,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base.",
+        "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.",
         "tags": [
           "kleinunternehmer"
         ],
@@ -22485,7 +22432,7 @@
             "cookie": []
           }
         ],
-        "summary": "The version of a rule set valid on a date, with its content, source and Verifikationsstatus.",
+        "summary": "The version of a rule set valid on a date, with its content and source.",
         "tags": [
           "regelwerk"
         ],
@@ -22557,7 +22504,7 @@
             "cookie": []
           }
         ],
-        "summary": "List the loaded Regelwerk versions with source and Verifikationsstatus.",
+        "summary": "List the loaded Regelwerk versions with their source.",
         "tags": [
           "regelwerk"
         ],

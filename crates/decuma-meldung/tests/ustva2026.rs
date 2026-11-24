@@ -114,11 +114,7 @@ impl Fix {
             betrag: b(betrag),
             steuerschluessel: Some(key.into()),
             rolle: Some(rolle.into()),
-            meldedatum: if r.meldezeitraum == "nicht_belegt" {
-                None
-            } else {
-                Some(tag)
-            },
+            meldedatum: if r.meldezeitraum == "offen" { None } else { Some(tag) },
             betrieb_id: Uuid::nil(),
             beleg_ids: vec![],
             bei_zahlung: false,
@@ -250,10 +246,7 @@ fn golden_per_kennzahl() {
         .filter(|p| !p.ok)
         .map(|p| (p.code.as_str(), p.kennzahl.as_deref().unwrap()))
         .collect();
-    assert_eq!(
-        offen,
-        [("zeitraum_nicht_belegt", "60"), ("zeitraum_nicht_belegt", "45")]
-    );
+    assert_eq!(offen, [("zeitraum_offen", "60"), ("zeitraum_offen", "45")]);
 
     // Kennzahl 10 on a Berichtigung.
     assert_eq!(
@@ -317,4 +310,50 @@ fn muster_gmbh_2026_of_the_knowledge_base() {
         (wert(&r, "z48"), wert(&r, "39"), wert(&r, "83")),
         ("3492.00|3492.00".into(), "3000|3000".into(), "492.00|492.00".into())
     );
+}
+
+/// Kennzahl 67 and 61 are the deductible part of the declared tax (§ 15 Abs. 1 Satz 1 Nr. 3, 4
+/// UStG; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md), decided per declared field:
+/// a non-deductible line reversed in its own period (Korrektur) does not block the proof, a
+/// non-deductible EU service does not take the proof from a Bauleistung, and a Kleinunternehmer
+/// (every line not deductible) reports 0.
+#[test]
+fn vorsteuer_of_13b_and_erwerb_from_the_declared_tax() {
+    let tag = "2026-03-10";
+    let nicht_abziehbar = |f: &mut Fix, key: &str, netto: &str, storno: bool| {
+        let (s, h) = if storno { ("haben", "soll") } else { ("soll", "haben") };
+        f.zeile(key, "basis", s, netto, tag)
+            .zeile(key, "steuer", h, "19.00", tag)
+            .zeile(key, "nicht_abziehbar", s, "19.00", tag);
+    };
+    let kz = |f: &Fix, k: &str| wert(&f.rechnen("2026-03-01", "2026-03-31", None, false), k);
+    let mut f = Fix::new();
+    for _ in 0..3 {
+        f.umsatz("RC_EU_19", "333.33", tag).umsatz("IGE_19", "333.33", tag);
+    }
+    nicht_abziehbar(&mut f, "RC_EU_19", "100.00", false);
+    nicht_abziehbar(&mut f, "RC_EU_19", "100.00", true);
+    assert_eq!(
+        (kz(&f, "47"), kz(&f, "67"), kz(&f, "z25.steuer"), kz(&f, "61")),
+        (
+            "189.99|190.00".into(),
+            "189.99|190.00".into(),
+            "189.99|190.00".into(),
+            "189.99|190.00".into()
+        )
+    );
+
+    let mut g = Fix::new();
+    for _ in 0..3 {
+        g.umsatz("RC_INLAND_SONST", "333.33", tag);
+    }
+    nicht_abziehbar(&mut g, "RC_EU_19", "100.00", false);
+    assert_eq!(
+        (kz(&g, "47"), kz(&g, "85"), kz(&g, "67")),
+        ("19.00|19.00".into(), "189.99|190.00".into(), "189.99|190.00".into())
+    );
+
+    let mut k = Fix::new();
+    nicht_abziehbar(&mut k, "RC_EU_19", "100.00", false);
+    assert_eq!((kz(&k, "47"), kz(&k, "67")), ("19.00|19.00".into(), "0|0".into()));
 }

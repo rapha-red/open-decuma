@@ -1177,7 +1177,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "zeilen": [{ "kategorie": "erloes_drittland_unternehmer", "netto": "100.00" }] } }),
         )
         .await;
-    assert_eq!(codes(&r), ["meldezeitraum_nicht_belegt"]);
+    assert_eq!(codes(&r), ["meldezeitraum_offen"]);
     i.ok(
         &t,
         &m,

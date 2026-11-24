@@ -108,7 +108,7 @@
         {#each GRUPPEN as g (g)}
         {#if sichtbar.some((z) => gruppe(z) === g)}
         <tbody>
-          <tr class="gruppe"><th scope="rowgroup" colspan="3"><span class="term" use:tip={t(`meldung.g.${g}.tip` as Key)}>{t(`meldung.g.${g}` as Key)}</span></th></tr>
+          <tr class="gruppe"><th scope="rowgroup" colspan="3"><span use:tip={t(`meldung.g.${g}.tip` as Key)}>{t(`meldung.g.${g}` as Key)}</span></th></tr>
           {#each sichtbar.filter((z) => gruppe(z) === g) as z (z.zeile)}
             {@const n = beitraege(z).length}
             <tr class:summe={z.lead.art === 'summe'}>
@@ -174,7 +174,7 @@
           <li><span>{t(`meldung.regel.${r.art}` as Key)} {r.kennung}, {datum(r.gueltig_ab)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
         {#each m.formular.rundung as r}
-          <li><span use:tip={`${r.hinweis ?? ''} ${r.quelle.text}`.trim()}>{rundung(r)}</span><span class="mark" class:attn={!r.verifiziert}>{t(r.verifiziert ? 'meldung.verifiziert' : 'meldung.nicht_verifiziert')}</span></li>
+          <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
       </ul>
     </details>
@@ -223,6 +223,12 @@
   }
   .mehr {
     font-size: var(--fs-xs);
+    font-weight: var(--fw-regular);
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .mehr:hover {
+    text-decoration: underline;
   }
   tr.unter td {
     background: var(--chrome);
@@ -231,11 +237,6 @@
   .datum {
     display: inline-block;
     min-width: 7ch;
-  }
-  tr.gruppe th {
-    padding-top: var(--s5);
-    text-align: left;
-    font-weight: var(--fw-bold);
   }
   tr.summe td {
     font-weight: var(--fw-semibold);

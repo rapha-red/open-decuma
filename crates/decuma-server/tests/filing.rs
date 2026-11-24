@@ -1237,8 +1237,19 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
             .starts_with("The Frist has passed"),
         "{l}"
     );
-    assert_eq!(l["hinweise"][0]["code"], "rundung_nicht_verifiziert");
-    assert!(l["hinweise"][0]["text"].as_str().unwrap().starts_with("The rounding"));
+    // No internal verification state in the answer (ADR 0039).
+    let alles = l.to_string().to_lowercase();
+    for w in [
+        "verifi",
+        "vorläufig",
+        "provisional",
+        "[nicht",
+        "kb ",
+        "wissensbasis",
+        "knowledge base",
+    ] {
+        assert!(!alles.contains(w), "{w}: {l}");
+    }
     let liste = i.q_en(&t, &m, "meldung.liste", json!({})).await;
     assert!(
         liste["naechster_schritt"]["text"].as_str().unwrap().contains(": "),
@@ -1294,12 +1305,12 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     i.ende().await;
 }
 
-/// Integration of #114: § 13b tax computed as rate times the exact sum and the booked Vorsteuer
-/// differ by a cent (3 x 333.33 at 19 %: Kz 47 190.00, Kz 67 189.99); no rule is guessed, the
-/// Meldung names both Kennzahlen and the difference (kb rundung-und-berechnung-voranmeldung.md,
-/// example of three invoices of 333.33).
+/// § 13b: Kz 67 is the deductible part of the declared tax (§ 15 Abs. 1 Satz 1 Nr. 4 UStG, kb
+/// rundung-und-berechnung-voranmeldung.md). 3 x 333.33 at 19 %: Kz 47 190.00 on the exact sum,
+/// booked Vorsteuer 189.99. Full deduction: Kz 67 reports 190.00, Zahllast 0.00, the booked sum
+/// and the lines stay visible. One line not deductible: the booked Vorsteuer and the Hinweis.
 #[tokio::test]
-async fn a_cent_between_13b_tax_and_its_vorsteuer_is_shown() {
+async fn a_cent_between_13b_tax_and_its_vorsteuer() {
     let i = start("2026-12-05T09:00:00Z", None).await;
     let (t, m) = i.gmbh("rundung@example.com").await;
     for n in ["ER-1", "ER-2", "ER-3"] {
@@ -1308,15 +1319,58 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer_is_shown() {
     let l = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-11" }))
         .await;
+    let k67 = kz(&l, "67");
     assert_eq!(
         (
             &kz(&l, "46")["gemeldet"],
             &kz(&l, "47")["gemeldet"],
-            &kz(&l, "67")["gemeldet"]
+            &k67["gemeldet"],
+            &k67["exakt"]
         ),
-        (&json!("1000"), &json!("190.00"), &json!("189.99"))
+        (&json!("1000"), &json!("190.00"), &json!("190.00"), &json!("189.99"))
     );
-    assert_eq!(l["ergebnis"]["gemeldet"], "0.01");
+    assert_eq!(k67["buchungen"].as_array().unwrap().len(), 3);
+    // Zahllast zero (the JSON decimal carries no scale for zero).
+    assert!(
+        matches!(l["ergebnis"]["gemeldet"].as_str(), Some("0" | "0.00")),
+        "{}",
+        l["ergebnis"]
+    );
+    let codes = |l: &Value| {
+        l["hinweise"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["code"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        !codes(&l).contains(&json!("rundung_13b_vorsteuer")),
+        "{}",
+        l["hinweise"]
+    );
+
+    for n in ["ER-4", "ER-5"] {
+        i.rechnung(&t, &m, n, "2026-10-10", "software_eu", "333.33").await;
+    }
+    i.ok(
+        &t,
+        &m,
+        "buchung.buchen",
+        json!({ "datum": "2026-10-10", "text": "Cloud, nicht abziehbar", "leistungsdatum": "2026-10-10",
+            "eigenbeleg": { "begruendung": "Rechnung fehlt", "empfaenger": "Cloud Muster SARL", "zweck": "Cloud" },
+            "zeilen": [
+                { "konto": "5923", "seite": "soll", "betrag": "333.33", "steuerschluessel": "RC_EU_19", "vorsteuer_abziehbar": false },
+                { "konto": "1800", "seite": "haben", "betrag": "333.33" } ] }),
+    )
+    .await;
+    let l = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-10" }))
+        .await;
+    assert_eq!(
+        (&kz(&l, "47")["gemeldet"], &kz(&l, "67")["gemeldet"]),
+        (&json!("190.00"), &json!("126.66"))
+    );
     let h = l["hinweise"]
         .as_array()
         .unwrap()
@@ -1325,7 +1379,7 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer_is_shown() {
         .unwrap_or_else(|| panic!("{}", l["hinweise"]));
     let text = h["text"].as_str().unwrap();
     assert!(
-        text.contains("Kennzahl 67") && text.contains("0,01 €") && text.contains("nicht verifiziert"),
+        text.contains("Kennzahl 67") && text.contains("63,34 €") && !text.contains("verifiziert"),
         "{text}"
     );
     i.ende().await;

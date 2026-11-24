@@ -404,7 +404,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (only where the knowledge base documents the booking). */
+        /** Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bankumsatz.klaeren"];
         delete?: never;
         options?: never;
@@ -2070,7 +2070,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters with their Verifikationsstatus, and the lines of the official form it does not cover. */
+        /** The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover. */
         post: operations["formulardefinition.lesen"];
         delete?: never;
         options?: never;
@@ -2206,7 +2206,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and the consequences from the knowledge base. */
+        /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences. */
         post: operations["kleinunternehmer.status"];
         delete?: never;
         options?: never;
@@ -2512,7 +2512,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The version of a rule set valid on a date, with its content, source and Verifikationsstatus. */
+        /** The version of a rule set valid on a date, with its content and source. */
         post: operations["regelwerk.gueltig"];
         delete?: never;
         options?: never;
@@ -2529,7 +2529,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List the loaded Regelwerk versions with source and Verifikationsstatus. */
+        /** List the loaded Regelwerk versions with their source. */
         post: operations["regelwerk.versionen"];
         delete?: never;
         options?: never;
@@ -3914,7 +3914,6 @@ export interface components {
             kennung: string;
             quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            verifikation: unknown;
         };
         FormularAusgabe: {
             /** Format: date */
@@ -3928,7 +3927,6 @@ export interface components {
             nicht_unterstuetzt: components["schemas"]["NichtUnterstuetzt"][];
             quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            verifikation: unknown;
         };
         FormularKennzahl: {
             art: string;
@@ -4107,7 +4105,7 @@ export interface components {
             datum: string;
             kennung: string;
         };
-        /** @description A loaded version with its source and Verifikationsstatus. */
+        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
@@ -4121,11 +4119,10 @@ export interface components {
              * @description Inclusive; none means open-ended.
              */
             gueltig_bis?: string | null;
-            /** @description The entries, each with its `schluessel`. */
+            /** @description The entries, each with its `schluessel`; internal fields removed (ADR 0039). */
             inhalt: unknown;
             kennung: string;
             quelle_url: string;
-            verifikation: components["schemas"]["Verifikation"];
         };
         HashPayload: {
             /** @description SHA-256 of the content, hex. */
@@ -4272,8 +4269,6 @@ export interface components {
         Kategorie: {
             /** Format: date */
             abgerufen_am: string;
-            /** @description The knowledge base document the tax treatment rests on. */
-            kb: string;
             konto: string;
             quelle?: components["schemas"]["Quelle"] | null;
             quelle_url: string;
@@ -5226,7 +5221,6 @@ export interface components {
             gueltig_ab: string;
             kennung: string;
             quelle_url: string;
-            verifikation: unknown;
         };
         RegistrierenPayload: {
             /** @default null */
@@ -5274,10 +5268,8 @@ export interface components {
             rueckfrage_id: string;
         };
         Rundungsparameter: {
-            hinweis: string;
             name: string;
             quelle: components["schemas"]["Fundstelle"];
-            verifiziert: boolean;
             wert: string;
         };
         Saldo: {
@@ -5444,7 +5436,7 @@ export interface components {
              */
             konto_vorsteuer?: string | null;
             /**
-             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or nicht_belegt
+             * @description leistung, leistung_und_rechnung, rechnung_spaetestens_folgemonat, keine, or offen
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
@@ -5700,15 +5692,6 @@ export interface components {
             /** @description The first broken link, if any. */
             fault?: components["schemas"]["Fault"] | null;
         };
-        /** @description Verifikationsstatus of a version. */
-        Verifikation: {
-            /** @description Golden tests cover the content. */
-            golden_tests: boolean;
-            /** @description The primary source was checked against the content. */
-            quelle: boolean;
-            /** @description A second, independent derivation agrees. */
-            zweite_ableitung: boolean;
-        };
         VerlaufEintrag: {
             /** Format: date-time */
             at: string;
@@ -5755,7 +5738,6 @@ export interface components {
             gueltig_ab: string;
             kennung: string;
             quelle_url: string;
-            verifikation: unknown;
         };
         Version2: {
             protokoll?: string | null;
@@ -5771,7 +5753,7 @@ export interface components {
             /** @description uebermittelt or berichtigt. */
             zustand: string;
         };
-        /** @description A loaded version with its source and Verifikationsstatus. */
+        /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
@@ -5787,7 +5769,6 @@ export interface components {
             gueltig_bis?: string | null;
             kennung: string;
             quelle_url: string;
-            verifikation: components["schemas"]["Verifikation"];
         };
         VersionenPayload: {
             /** @default null */
