@@ -9,4 +9,6 @@ backups
 # Not needed to build: a change to the guide or the setup does not rebuild the binary
 docs
 deploy
-sdk
+# The Rust SDK is a workspace member: cargo needs its manifest and sources
+sdk/*
+!sdk/rust
