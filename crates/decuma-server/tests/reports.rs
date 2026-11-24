@@ -909,6 +909,16 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
         (Some("forderung"), Some("119.00")),
         "{op}"
     );
+    // Cash goes through a Kasse (Books 4, D-279); without a Konto it takes the Kasse of SKR03.
+    let kasse = i
+        .ok(
+            &t,
+            &m3,
+            "kasse.anlegen",
+            json!({ "name": "Kasse", "anfangsbestand": "0.00", "eroeffnet_am": "2026-01-01" }),
+        )
+        .await;
+    assert_eq!(kasse["konto"], "1000", "{kasse}");
     let (s, r) = i
         .cmd(
             &t,
