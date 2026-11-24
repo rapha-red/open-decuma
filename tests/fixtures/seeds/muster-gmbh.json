@@ -105,6 +105,18 @@
     {
       "als": "account",
       "auf": "mandant",
+      "command": "kostenstelle.anlegen",
+      "payload": {
+        "nummer": "100",
+        "bezeichnung": "Beratung"
+      },
+      "merke": {
+        "ks": "kostenstelle_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "mandant",
       "command": "datei.ablegen",
       "payload": {
         "medientyp": "application/pdf",
@@ -1141,7 +1153,8 @@
             "konto": "5900",
             "seite": "soll",
             "betrag": "1000.00",
-            "steuerschluessel": "RC_INLAND_SONST"
+            "steuerschluessel": "RC_INLAND_SONST",
+            "kostenstelle_id": "$ks"
           },
           {
             "konto": "3300",

@@ -214,6 +214,13 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
                         .value_parser(["json", "text"])
                         .help("json for scripts, text for people (default: text on a terminal)"),
                 );
+            if e.kind == Kind::Query {
+                cmd = cmd.arg(
+                    Arg::new("ausgabe")
+                        .long("ausgabe")
+                        .help("With --format csv, xlsx or pdf: write the exported file to this path"),
+                );
+            }
             if e.kind == Kind::Command {
                 cmd = cmd.arg(
                     Arg::new("begruendung")
@@ -317,6 +324,24 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
     let key = m.try_get_one::<String>("idempotency-key").ok().flatten().cloned();
     match client.call(entry.kind, name, payload, begruendung, key).await {
         Ok(mut v) => {
+            if let Some(pfad) = m.try_get_one::<String>("ausgabe").ok().flatten() {
+                use base64::Engine;
+                let Some(bytes) = v["datei"]["inhalt"]
+                    .as_str()
+                    .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+                else {
+                    eprintln!("no file in the result: give --format csv, xlsx or pdf");
+                    return 2;
+                };
+                if let Err(e) = std::fs::write(pfad, bytes) {
+                    eprintln!("{pfad}: {e}");
+                    return 1;
+                }
+                if let Some(o) = v.as_object_mut() {
+                    o.remove("datei");
+                    o.remove("csv");
+                }
+            }
             if json_out {
                 println!("{v}");
             } else {
