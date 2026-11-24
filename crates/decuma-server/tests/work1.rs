@@ -748,19 +748,25 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
     i.ende().await;
 }
 
-/// No Command of the registry reverses several Buchungen of a Regel at once.
+/// Exactly one Command reverses several Buchungen of a Regel at once (the Rücknahme, its own row
+/// of the Freigaberichtlinie), and no Regel can issue it.
 #[test]
-fn no_command_reverses_several_buchungen() {
+fn one_command_reverses_several_buchungen_and_no_regel_issues_it() {
     let reg = decuma_server::registry("").unwrap();
     let mut g = schemars::SchemaGenerator::default();
-    for e in reg.iter() {
-        let s = serde_json::to_string(&(e.payload_schema)(&mut g)).unwrap();
-        assert!(
-            !s.contains("buchung_ids") && !e.name.contains("alle_rueckgaengig"),
-            "{}",
-            e.name
-        );
-    }
+    let viele: Vec<&str> = reg
+        .iter()
+        .filter(|e| {
+            let s = serde_json::to_string(&(e.payload_schema)(&mut g)).unwrap();
+            s.contains("buchung_ids") || e.freigabeklasse == Some(decuma_commands::Freigabeklasse::Sammelkorrektur)
+        })
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(viele, ["regel.zuruecknehmen"]);
+    let r: decuma_arbeit::regel::RegelDaten = serde_json::from_value(json!({ "name": "x", "art": "automatisierung",
+        "ausloeser": "regel.pausiert", "aktion": { "command": "regel.zuruecknehmen", "payload": {} } }))
+    .unwrap();
+    assert!(matches!(r.pruefen(&reg), Err(e) if e.code == decuma_commands::Code::Validation));
 }
 
 /// A Regel whose action triggers itself stops at the depth limit and is paused; switching it on
@@ -2381,5 +2387,280 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .await
         .unwrap();
     assert_eq!(jetzt, gesendet, "the transmitted Meldungsstand is unchanged");
+    i.ende().await;
+}
+
+/// rn-10: a payment the Regel matched is released (Storno, the Offener Posten reopens, the
+/// Bankumsatz is open again). rn-27 to rn-29: what a Folgeregel did on an Event of the Regel holds
+/// the Buchung back unless the chain is included; an active Folgeregel is named; with both paused
+/// the Folgeregel's Buchung is reversed first.
+#[tokio::test]
+async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
+    let i = start().await;
+    let (t, m) = i.gmbh("kette@example.com").await;
+    let b0 = i.beleg(&t, &m, "K-0", "119.00").await;
+    let mut e0 = erfassung(&b0, "K-0", "119.00");
+    e0["bezahlt"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.erfassen", e0).await;
+    i.zustellen().await;
+    // rn-10: the shipped Regel matches the bank payment of the open Posten.
+    let vorlage = i.q(&t, &m, "regel.vorlagen", json!({})).await;
+    let bank = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": vorlage[0]["regel"] }))
+        .await["regel_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": bank })).await;
+    let konto = i.ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" })).await;
+    let u = i.ok(&t, &m, "bankumsaetze.einliefern", json!({ "bankkonto_id": konto["bankkonto_id"],
+        "anfangssaldo": { "betrag": "1000.00", "datum": "2026-04-02" }, "endsaldo": { "betrag": "881.00", "datum": "2026-04-02" },
+        "umsaetze": [{ "buchungstag": "2026-04-02", "betrag": "-119.00", "name": "Energie Muster AG", "verwendungszweck": "K-0" }] })).await;
+    i.zustellen().await;
+    let mut db = i.admin().await;
+    let posten = regel_buchung(&mut db, &b0["vorgang_id"]).await;
+    assert_eq!(
+        i.q(&t, &m, "offener_posten.lesen", json!({ "posten_id": posten }))
+            .await["zustand"],
+        "ausgeglichen"
+    );
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": bank })).await;
+    let v = i.vorschau(&t, &m, &bank, json!({})).await;
+    assert_eq!(
+        (
+            v["anzahl"].as_u64(),
+            v["abgleiche"].as_u64(),
+            v["faelle"][0]["ergebnis"].as_str()
+        ),
+        (Some(1), Some(1), Some("loesen")),
+        "{v}"
+    );
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": bank, "vorschau_hash": v["vorschau_hash"], "begruendung": "falscher Posten" }),
+        )
+        .await;
+    assert!(codes(&r).contains(&"posten_wieder_offen".into()), "{r}");
+    assert_eq!(
+        i.q(&t, &m, "offener_posten.lesen", json!({ "posten_id": posten }))
+            .await["zustand"],
+        "offen"
+    );
+    let lebend: i64 = sqlx::query_scalar("select count(*) from zuordnung o where o.umsatz_id::text = $1 and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)")
+        .bind(u["umsatz_ids"][0].as_str().unwrap()).fetch_one(&mut db).await.unwrap();
+    assert_eq!(lebend, 0, "the Bankumsatz is open again");
+    // rn-27: a Folgeregel pays every Posten the Kontierungsregel books.
+    let e = i
+        .q(
+            &t,
+            &m,
+            "regel.entwurf_aus_vorgang",
+            json!({ "vorgang_id": b0["vorgang_id"] }),
+        )
+        .await;
+    let id = i.ok(&t, &m, "regel.anlegen", json!({ "regel": e["regel"] })).await["regel_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": id })).await;
+    let f = i.ok(&t, &m, "regel.anlegen", json!({ "regel": { "name": "Bar bezahlt", "art": "automatisierung", "ausloeser": "buchung.gebucht",
+        "aktion": { "command": "zahlung.erfassen", "payload": { "posten": [{ "posten_id": "{{buchung_id}}" }], "datum": "2026-04-02", "weg": "bar" } } } })).await["regel_id"].as_str().unwrap().to_string();
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": f })).await;
+    let b1 = i.beleg(&t, &m, "K-1", "121.00").await;
+    i.zustellen().await;
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": id })).await;
+    let r1 = regel_buchung(&mut db, &b1["vorgang_id"]).await;
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    assert_eq!(
+        (v["faelle"][0]["grund"].as_str(), v["faelle"][0]["bezug"].as_str()),
+        (Some("folgeregel"), Some("Bar bezahlt")),
+        "{v}"
+    );
+    assert_eq!(v["folgeregeln"][0]["buchungen"], 1);
+    // rn-28: the chain with an active Folgeregel.
+    let ketten = json!({ "mit_folgeregeln": true });
+    let vk = i.vorschau(&t, &m, &id, ketten.clone()).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "auswahl": ketten, "vorschau_hash": vk["vorschau_hash"], "begruendung": "falsch" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Folgeregel „Bar bezahlt“ pausieren")),
+        "{r}"
+    );
+    // rn-29: both paused: the payment first, then the Buchung it rests on.
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": f })).await;
+    let vk = i.vorschau(&t, &m, &id, ketten.clone()).await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "auswahl": ketten, "vorschau_hash": vk["vorschau_hash"], "begruendung": "falsch" }),
+        )
+        .await;
+    let reihe: Vec<&str> = r["stornos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["buchung_id"].as_str().unwrap())
+        .collect();
+    assert_eq!((reihe.len(), reihe[1]), (2, r1.as_str()), "{r}");
+    i.ende().await;
+}
+
+/// rn-39, rn-40: an API-Schlüssel under the default policy gets needs_human and one pending
+/// confirmation with the preview, stale after a change, accepted by a person afterwards.
+/// rn-33: a fault in the middle leaves nothing posted and the chain verifies. The row
+/// Sammelkorrektur: the cell Regel is fixed.
+#[tokio::test]
+async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
+    let i = start().await;
+    let (t, m) = i.gmbh("schluessel-rn@example.com").await;
+    let id = kontierungsregel(&i, &t, &m).await;
+    for (n, brutto) in [("S-1", "100.00"), ("S-2", "110.00"), ("S-3", "120.00")] {
+        i.beleg(&t, &m, n, brutto).await;
+    }
+    i.zustellen().await;
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": id })).await;
+    let tab = i.q(&t, &m, "freigaberichtlinie.tabelle", json!({})).await;
+    let zeile = tab["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["freigabeklasse"] == "sammelkorrektur")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (
+            zeile["zellen"]["regel"]["fest"].as_bool(),
+            zeile["zellen"]["regel"]["text"].as_str()
+        ),
+        (Some(true), Some("nie"))
+    );
+    assert_eq!(
+        (
+            zeile["zellen"]["api_schluessel"]["entscheidung"].as_str(),
+            zeile["zellen"]["teammitglied"]["entscheidung"].as_str()
+        ),
+        (Some("fragt_nach"), Some("darf_allein"))
+    );
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "freigaberichtlinie.zelle_setzen",
+            json!({ "freigabeklasse": "sammelkorrektur", "spalte": "regel", "entscheidung": "darf_allein" }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    // rn-33: the second of three Stornos fails.
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    let zweite = v["faelle"][1]["buchung_id"].as_str().unwrap().to_string();
+    let mut db = i.admin().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "create function rn_fehler() returns trigger language plpgsql as $$ begin
+           if new.storno_von = '{zweite}' then raise exception 'injected'; end if; return new; end $$;
+         create trigger rn_fehler before insert on buchung for each row execute function rn_fehler();"
+    )))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let p = json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "falsch" });
+    let (s, _) = i.cmd(&t, &m, "regel.zuruecknehmen", p.clone()).await;
+    assert_eq!(s, 500);
+    let (stornos, eintraege): (i64, i64) = sqlx::query_as("select (select count(*) from buchung where storno_von is not null), (select count(*) from command_log where command in ('regel.zuruecknehmen', 'buchung.stornieren'))")
+        .fetch_one(&mut db).await.unwrap();
+    assert_eq!((stornos, eintraege), (0, 0), "nothing posted, no entry");
+    sqlx::raw_sql("drop trigger rn_fehler on buchung; drop function rn_fehler();")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let k = i.q(&t, &m, "verlauf.pruefen", json!({})).await;
+    assert!(k["fault"].is_null(), "the chain verifies: {k}");
+    // rn-39, rn-40.
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Skript", "freigabeklassen": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, r) = i.cmd(&key, &m, "regel.zuruecknehmen", p.clone()).await;
+    assert_eq!(r["code"], "needs_human", "{r}");
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    assert_eq!(
+        (offen["gesamt"].as_u64(), offen["zeilen"][0]["command"].as_str()),
+        (Some(1), Some("regel.zuruecknehmen")),
+        "{offen}"
+    );
+    let alt = offen["zeilen"][0]["bestaetigung_id"].clone();
+    assert!(
+        r["next_step"].as_str().unwrap().contains(alt.as_str().unwrap()),
+        "names the pending confirmation"
+    );
+    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": zweite }))
+        .await;
+    let (s, r) = i
+        .cmd(&t, &m, "bestaetigung.annehmen", json!({ "bestaetigung_id": alt }))
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Vorschau erneut ansehen")),
+        "rn-40: {r}"
+    );
+    let v = i.vorschau(&t, &m, &id, json!({})).await;
+    let (_, r) = i
+        .cmd(
+            &key,
+            &m,
+            "regel.zuruecknehmen",
+            json!({ "regel_id": id, "vorschau_hash": v["vorschau_hash"], "begruendung": "falsch" }),
+        )
+        .await;
+    assert_eq!(r["code"], "needs_human");
+    let offen = i
+        .q(
+            &t,
+            &m,
+            "bestaetigung.liste",
+            json!({ "filter": { "zustand": ["offen"] } }),
+        )
+        .await;
+    let neu = offen["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["bestaetigung_id"] != alt)
+        .unwrap()["bestaetigung_id"]
+        .clone();
+    let a = i
+        .ok(&t, &m, "bestaetigung.annehmen", json!({ "bestaetigung_id": neu }))
+        .await;
+    assert_eq!(a["ergebnis"]["anzahl"], 2, "{a}");
+    let actor: Value = sqlx::query_scalar("select actor from command_log where command = 'regel.zuruecknehmen'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(actor["kind"], "human", "the person who confirmed runs it");
     i.ende().await;
 }

@@ -438,6 +438,8 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
            and (b.vorgang_id = a.vorgang_id or exists (select 1 from buchung_beleg x join buchung_beleg y on y.beleg_id = x.beleg_id
                   where x.buchung_id = a.id and y.buchung_id = b.id))
            and not exists (select 1 from buchung s where s.storno_von = b.id)
+           and not exists (select 1 from zahlung z where (z.buchung_id = a.id and z.posten_id = b.id)
+                             or (z.buchung_id = b.id and z.posten_id = a.id))
          where a.id = any($1)",
     )
     .bind(&ids)
@@ -548,13 +550,6 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 && !(einbeziehen && a.festgeschrieben.contains(&m))
             {
                 Some(("zeitraum_festgeschrieben", m))
-            } else if let Some(z) = zahlungen.iter().find(|z| z.0 == f.buchung_id && !rein.contains(&z.1)) {
-                Some((
-                    if z.3 { "posten_ausgeglichen" } else { "folgebuchung" },
-                    format!("Buchung {}", z.2),
-                ))
-            } else if let Some(k) = korrekturen.iter().find(|k| k.0 == f.buchung_id && !rein.contains(&k.1)) {
-                Some(("folgebuchung", format!("Buchung {}", k.2)))
             } else if let Some(r2) = (!a.mit_folgeregeln)
                 .then(|| posted_by.get(&f.buchung_id).and_then(|s| eigene.get(s)))
                 .flatten()
@@ -564,6 +559,13 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                     "folgeregel",
                     alle_regeln.get(r2).map_or(r2.to_string(), |x| x.0.clone()),
                 ))
+            } else if let Some(z) = zahlungen.iter().find(|z| z.0 == f.buchung_id && !rein.contains(&z.1)) {
+                Some((
+                    if z.3 { "posten_ausgeglichen" } else { "folgebuchung" },
+                    format!("Buchung {}", z.2),
+                ))
+            } else if let Some(k) = korrekturen.iter().find(|k| k.0 == f.buchung_id && !rein.contains(&k.1)) {
+                Some(("folgebuchung", format!("Buchung {}", k.2)))
             } else if let Some(g) = geschwister.iter().find(|g| g.0 == f.buchung_id && !rein.contains(&g.1)) {
                 Some(("beleg_geteilt", format!("Buchung {}", g.2)))
             } else {
