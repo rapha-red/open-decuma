@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Sprache, Warnung};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Warnung};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -42,118 +42,6 @@ pub struct Verlaufseintrag {
     pub begruendung: Option<String>,
     pub warnungen: Vec<Warnung>,
 }
-
-/// One sentence per Command, German and English; others name the Command.
-const SAETZE: &[(&str, &str, &str)] = &[
-    ("mandant.anlegen", "Mandant created", "Mandant angelegt"),
-    ("stammdaten.setzen", "Master data changed", "Stammdaten geändert"),
-    (
-        "stammdaten.ab_setzen",
-        "Master data changed from a date",
-        "Stammdaten ab einem Datum geändert",
-    ),
-    ("person.anlegen", "Person added", "Person hinzugefügt"),
-    ("betrieb.anlegen", "Betrieb added", "Betrieb hinzugefügt"),
-    (
-        "api_schluessel.anlegen",
-        "API-Schlüssel created",
-        "API-Schlüssel erstellt",
-    ),
-    (
-        "api_schluessel.widerrufen",
-        "API-Schlüssel revoked",
-        "API-Schlüssel widerrufen",
-    ),
-    ("mandant.exportieren", "Data exported", "Daten exportiert"),
-    ("datei.ablegen", "File stored", "Datei abgelegt"),
-    ("beleg.einliefern", "Beleg received", "Beleg eingeliefert"),
-    (
-        "eingang.einstellungen_setzen",
-        "Eingang settings changed",
-        "Einstellungen des Eingangs geändert",
-    ),
-    (
-        "belegdaten.korrigieren",
-        "Belegdaten corrected",
-        "Belegdaten korrigiert",
-    ),
-    (
-        "vorgang.ohne_buchung_erledigen",
-        "Vorgang closed without Buchung",
-        "Vorgang ohne Buchung erledigt",
-    ),
-    (
-        "beleg.zuordnen",
-        "Beleg added to a Buchung",
-        "Beleg einer Buchung zugeordnet",
-    ),
-    ("beleg.zusammenfuehren", "Belege joined", "Belege zusammengeführt"),
-    ("rueckfrage.beantworten", "Rückfrage answered", "Rückfrage beantwortet"),
-    (
-        "rueckfrage.zurueckziehen",
-        "Rückfrage withdrawn",
-        "Rückfrage zurückgezogen",
-    ),
-    ("buchung.erfassen", "Beleg booked", "Beleg gebucht"),
-    ("buchung.buchen", "Buchung posted", "Buchung gebucht"),
-    ("buchung.stornieren", "Buchung reversed", "Buchung storniert"),
-    ("buchung.korrigieren", "Buchung corrected", "Buchung korrigiert"),
-    ("konto.anlegen", "Own Konto added", "Eigenes Konto angelegt"),
-    ("bankkonto.anlegen", "Bankkonto added", "Bankkonto angelegt"),
-    ("bankkonto.aendern", "Bankkonto changed", "Bankkonto geändert"),
-    ("bankkonto.schliessen", "Bankkonto closed", "Bankkonto geschlossen"),
-    ("bankprofil.anlegen", "Bank profile created", "Bankprofil angelegt"),
-    ("bankprofil.aendern", "Bank profile changed", "Bankprofil geändert"),
-    (
-        "bankdatei.importieren",
-        "Bank statement imported",
-        "Kontoauszug importiert",
-    ),
-    (
-        "bankumsaetze.einliefern",
-        "Bank lines delivered",
-        "Bankumsätze eingeliefert",
-    ),
-    ("bankumsatz.zuordnen", "Bankumsatz linked", "Bankumsatz zugeordnet"),
-    (
-        "bankumsaetze.passende_zuordnen",
-        "Matching Bankumsätze linked",
-        "Passende Bankumsätze zugeordnet",
-    ),
-    ("bankumsatz.loesen", "Link of a Bankumsatz ended", "Zuordnung gelöst"),
-    ("bankumsatz.klaeren", "Bankumsatz clarified", "Bankumsatz geklärt"),
-    ("zahlung.erfassen", "Payment recorded", "Zahlung erfasst"),
-    ("meldung.freigeben", "Meldung released", "Meldung freigegeben"),
-    ("meldung.uebermitteln", "Übermittlung begun", "Übermittlung begonnen"),
-    (
-        "meldung.als_uebermittelt_vermerken",
-        "Meldung recorded as transmitted",
-        "Meldung als übermittelt vermerkt",
-    ),
-    (
-        "meldung.extern_erfassen",
-        "Meldung filed elsewhere recorded",
-        "Extern abgegebene Meldung erfasst",
-    ),
-    (
-        "organkreis.beantworten",
-        "Organkreis answered",
-        "Organkreis beantwortet",
-    ),
-    (
-        "sondervorauszahlung.erfassen",
-        "Sondervorauszahlung recorded",
-        "Sondervorauszahlung erfasst",
-    ),
-    ("kostenstelle.anlegen", "Kostenstelle created", "Kostenstelle angelegt"),
-    (
-        "kostenstelle.archivieren",
-        "Kostenstelle archived",
-        "Kostenstelle archiviert",
-    ),
-    ("kostenstelle.loeschen", "Kostenstelle deleted", "Kostenstelle gelöscht"),
-    ("kontenrahmen.waehlen", "Kontenrahmen chosen", "Kontenrahmen gewählt"),
-];
 
 /// Keys that name an object, in the order the first one becomes the entry's object.
 const OBJEKTE: &[(&str, &str)] = &[
@@ -253,20 +141,11 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
             ),
             Actor::Regel { id } => (Some(id.to_string()), format!("{} {id}", sp.pick("Rule", "Regel"))),
             Actor::Agent { id } => (Some(id.to_string()), format!("Agent {id}")),
-            Actor::System { name } => (None, format!("System ({name})")),
+            // The internal name of the system task stays in the log, not in the sentence.
+            Actor::System { .. } => (None, "System".to_string()),
             Actor::Anonymous => (None, sp.pick("anonymous", "anonym").to_string()),
         };
-        let satz = SAETZE
-            .iter()
-            .find(|(c, _, _)| *c == command)
-            .map(|(_, en, de)| {
-                if sp == Sprache::De {
-                    de.to_string()
-                } else {
-                    en.to_string()
-                }
-            })
-            .unwrap_or_else(|| command.clone());
+        let satz = decuma_commands::bezeichnung::bezeichnung_oder_aktion(&command, sp).to_string();
         let (objekt, objekt_id) = objekte(&command, &payload, &result);
         let warnungen: Vec<Warnung> =
             serde_json::from_value(result.get("warnungen").cloned().unwrap_or(Value::Array(vec![])))
@@ -363,7 +242,7 @@ impl Command for VerlaufLesen {
             Error::new(Code::NotFound, "no such entry of the Verlauf")
                 .de("Diesen Eintrag des Verlaufs gibt es nicht.")
                 .next("List the Verlauf first (verlauf.liste).")
-                .next_de("Lies zuerst den Verlauf (verlauf.liste).")
+                .next_de("Lies zuerst den Verlauf.")
         })?;
         // Payload and result of a payroll entry are payroll ("Sieht Lohn").
         if decuma_mandant::richtlinie::ist_lohn(&eintrag.command)

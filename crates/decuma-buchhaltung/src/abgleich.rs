@@ -18,7 +18,7 @@ use crate::erfassung::{self, BelegdatenEingabe, Bezahlt, Erfassung, ZeileErfassu
 use crate::journal::{self, Basis, EigenbelegEingabe, ManuelleBuchung, Neu, Seite, ZeileEingabe};
 use crate::regeln::{self, Tage};
 use crate::zahlung::{self, Art, OffenerPosten, PostenStand, Teil, Weg};
-use crate::{betrieb, not_found, validation};
+use crate::{DE, betrieb, not_found, validation};
 
 /// Days a payment recorded before, or the other side of a transfer, may lie from a Bankumsatz.
 const TAGE: i64 = 5;
@@ -311,7 +311,7 @@ impl Lage {
                     0,
                     Grund {
                         code: "betrag".into(),
-                        text: format!("Betrag {betrag} wie eine Zahlung dieses Postens"),
+                        text: format!("Betrag {} wie eine Zahlung dieses Postens", DE.eur(betrag)),
                     },
                 );
                 if g.len() > 1 {
@@ -342,11 +342,11 @@ impl Lage {
                     gruende: vec![
                         Grund {
                             code: "betrag".into(),
-                            text: format!("Betrag {betrag} wie die erfasste Zahlung"),
+                            text: format!("Betrag {} wie die erfasste Zahlung", DE.eur(betrag)),
                         },
                         Grund {
                             code: "datum".into(),
-                            text: format!("Datum {} höchstens {TAGE} Tage entfernt", f.datum),
+                            text: format!("Datum {} höchstens {TAGE} Tage entfernt", DE.tag(f.datum)),
                         },
                     ],
                     passt: true,
@@ -434,8 +434,8 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             json!({
                 "umsatz_id": u.umsatz_id,
                 "betrag": u.betrag.to_string(),
-                "zeile": format!("{wer}, {} vom {}", u.betrag, u.buchungstag),
-                "frage_de": format!("Zu diesem Bankumsatz ({wer}, {} vom {}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?", u.betrag, u.buchungstag),
+                "zeile": format!("{wer}, {} vom {}", DE.eur(u.betrag), DE.tag(u.buchungstag)),
+                "frage_de": format!("Zu diesem Bankumsatz ({wer}, {} vom {}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?", DE.eur(u.betrag), DE.tag(u.buchungstag)),
                 "frage_en": format!("This Bankumsatz ({wer}, {} of {}) has no Beleg and no Offener Posten. What is it?", u.betrag, u.buchungstag),
             }),
         )
@@ -756,7 +756,7 @@ async fn an_posten(
                     p.nummer
                 ),
                 format!(
-                    "Ein{} für eine {} setzt eine Zahlung voraus, die zurückgeht; der Posten {} hat keine über {betrag}.",
+                    "Ein{} für eine {} setzt eine Zahlung voraus, die zurückgeht; der Posten {} hat keine über {}.",
                     if u.betrag > Betrag::ZERO {
                         "e Gutschrift"
                     } else {
@@ -767,7 +767,8 @@ async fn an_posten(
                     } else {
                         "Verbindlichkeit"
                     },
-                    p.nummer
+                    p.nummer,
+                    DE.eur(betrag)
                 ),
             ));
         }
@@ -905,22 +906,22 @@ async fn an_posten(
                     // Up to the Kleindifferenz parameter the waiver of the rest is offered; it is
                     // never booked by itself (posten.rest_erlassen).
                     let angebot = crate::ausfall::kleindifferenz_grenze(ctx, u.buchungstag).await?;
-                    let (klein_en, klein_de) = if posten.len() == 1
-                        && crate::ausgaben::rest_erlassen_anbieten(diff, angebot)
-                    {
-                        (
-                            ", or Rest erlassen (posten.rest_erlassen) when the rest is waived for good",
-                            ", oder Rest erlassen (posten.rest_erlassen), wenn auf den Rest endgültig verzichtet wird",
-                        )
-                    } else {
-                        ("", "")
-                    };
+                    let (klein_en, klein_de) =
+                        if posten.len() == 1 && crate::ausgaben::rest_erlassen_anbieten(diff, angebot) {
+                            (
+                                ", or Rest erlassen (posten.rest_erlassen) when the rest is waived for good",
+                                ", oder Rest erlassen, wenn auf den Rest endgültig verzichtet wird",
+                            )
+                        } else {
+                            ("", "")
+                        };
                     (
                         format!(
                             "The Bankumsatz is {diff} less than the remainder; the rest stays open. Answers: rest_offen, or bankgebuehr when the bank kept a fee{klein_en}."
                         ),
                         format!(
-                            "Der Bankumsatz ist {diff} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt{klein_de}."
+                            "Der Bankumsatz ist {} kleiner als der Rest; der Rest bleibt offen. Antworten: Rest bleibt offen, oder Bankgebühr, wenn die Bank ein Entgelt einbehielt{klein_de}.",
+                            DE.eur(diff)
                         ),
                     )
                 } else {
@@ -931,7 +932,7 @@ async fn an_posten(
                         ),
                         format!(
                             "Der Bankumsatz ist {} größer als der Rest; der Mehrbetrag bleibt als Guthaben am Posten, mit einer Rückfrage.",
-                            -diff
+                            DE.eur(-diff)
                         ),
                     )
                 };
@@ -984,8 +985,8 @@ async fn an_posten(
                 "betrag": mehr.to_string(),
                 // The excess of own tax is computed; only another line blocks the Meldung.
                 "sperrt": sperrt,
-                "zeile": format!("Überzahlung {mehr} vom {}", u.buchungstag),
-                "frage_de": format!("{mehr} mehr als offen: Wird der Mehrbetrag erstattet oder verrechnet?"),
+                "zeile": format!("Überzahlung {} vom {}", DE.eur(mehr), DE.tag(u.buchungstag)),
+                "frage_de": format!("{} mehr als offen: Wird der Mehrbetrag erstattet oder verrechnet?", DE.eur(mehr)),
                 "frage_en": format!("{mehr} more than open: is the excess paid back or set off?"),
             }),
         )
@@ -1056,7 +1057,9 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
                 ),
                 format!(
                     "Die Zahlung {} auf Konto {} ist nicht der Bankumsatz {} auf Konto {konto}.",
-                    f.betrag, f.konto, u.betrag
+                    DE.eur(f.betrag),
+                    f.konto,
+                    DE.eur(u.betrag)
                 ),
             ));
         }
@@ -1173,10 +1176,10 @@ async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: Strin
     if bank != u.betrag {
         return Err(validation(
             format!("the capture moves {bank} on the bank Konto, the Bankumsatz {}", u.betrag),
-            format!("Die Erfassung bewegt {bank} auf dem Bankkonto, der Bankumsatz {}.", u.betrag),
+            format!("Die Erfassung bewegt {} auf dem Bankkonto, der Bankumsatz {}.", DE.eur(bank), DE.eur(u.betrag)),
         )
         .next("Correct the amounts, or send differenz: kursdifferenz (a Beleg in a foreign currency) or bankgebuehr (a fee of the bank).")
-        .next_de("Korrigiere die Beträge, oder schick differenz: kursdifferenz (Beleg in fremder Währung) oder bankgebuehr (Entgelt der Bank)."));
+        .next_de("Korrigiere die Beträge, oder wähle als Differenz Kursdifferenz (Beleg in fremder Währung) oder Bankgebühr (Entgelt der Bank)."));
     }
     verknuepfen(ctx, u, id, true).await?;
     Ok(id)
@@ -1427,7 +1430,7 @@ impl Command for Klaeren {
                 let kategorie = p.kategorie.clone().ok_or_else(|| {
                     validation("kein_beleg needs a kategorie", "Kein Beleg braucht eine Kategorie.")
                         .next("Choose a Kategorie from kategorie.liste.")
-                        .next_de("Wähle eine Kategorie aus kategorie.liste.")
+                        .next_de("Wähle eine Kategorie aus der Liste.")
                 })?;
                 let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
                 let k = kats.iter().find(|k| k.schluessel == kategorie);

@@ -175,7 +175,7 @@ async fn erteilter(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
         return Err(Error::new(Code::Conflict, "this Zugriff was revoked")
             .de("Dieser Zugriff wurde entzogen.")
             .next("Invite the person again (zugriff.einladen).")
-            .next_de("Lade die Person neu ein (zugriff.einladen)."));
+            .next_de("Lade die Person neu ein."));
     }
     Ok(z)
 }

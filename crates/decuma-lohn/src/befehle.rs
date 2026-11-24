@@ -326,7 +326,7 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
         )
         .de("Für eine gesetzlich versicherte Person ist krankenkasse_id nötig.")
         .next("Record the Krankenkasse first (krankenkasse.anlegen).")
-        .next_de("Zuerst die Krankenkasse anlegen (krankenkasse.anlegen)"));
+        .next_de("Zuerst die Krankenkasse anlegen"));
     }
     Ok(())
 }

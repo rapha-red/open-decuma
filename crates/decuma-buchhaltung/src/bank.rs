@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::bankformat::{self, Auszug, Profil, Saldo, Zeile};
 use crate::eingang::{Belegart, Feld, Felder, Leer, Zustand, belegdaten_schreiben};
 use crate::journal::{neuer_beleg, plan};
-use crate::{betrieb, internal, json, not_found, sha256, validation};
+use crate::{DE, betrieb, internal, json, not_found, sha256, validation};
 
 /// The id of the example profile shipped with the build (no row of `bankprofil`).
 pub const BEISPIEL_ID: Uuid = Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_b001);
@@ -643,7 +643,7 @@ impl Command for BankprofilAendern {
                 "Das Beispielprofil wird nicht geändert.",
             )
             .next("Copy it (bankprofil.anlegen with its data) and change the copy.")
-            .next_de("Kopiere es (bankprofil.anlegen mit seinen Daten) und ändere die Kopie."));
+            .next_de("Kopiere es in ein neues Profil und ändere die Kopie."));
         }
         profil(ctx, p.profil_id).await?;
         if let Some(x) = &p.profil {
@@ -822,6 +822,17 @@ pub fn einordnen(
         } else {
             " (the opening balance of the Bankkonto)"
         };
+        let (fb_de, fd_de, gb_de, gd_de, summe_de, berechnet_de, schluss_de, d_de, erster_de) = (
+            DE.eur(fb),
+            DE.tag(fd),
+            DE.eur(gb),
+            DE.tag(gd),
+            DE.eur(summe),
+            DE.eur(berechnet),
+            DE.eur(schluss),
+            DE.eur(d),
+            DE.tag(erster),
+        );
         let erst_de = if vorher_am.is_some() {
             ""
         } else {
@@ -832,11 +843,11 @@ pub fn einordnen(
                 "the opening balance of the file, {fb} on {fd}, does not continue the balance of the lines held, {gb} on {gd}{erst}, {d} apart: the balance held plus the lines of the file ({summe}) gives {berechnet}, the file closes with {schluss}; nothing of the file is imported. Statements must follow without a gap: a rule of this product, so that a missing statement is noticed"
             ),
             format!(
-                "Der Anfangssaldo der Datei, {fb} zum {fd}, schließt nicht an den Saldo der vorhandenen Umsätze an, {gb} zum {gd}{erst_de}: Bestand vor der Datei {gb} zuzüglich der Umsätze der Datei {summe} ergibt {berechnet}, die Datei schließt mit {schluss}, Differenz {d}; nichts aus der Datei wird importiert. Kontoauszüge müssen lückenlos aufeinander folgen: eine Regel dieses Produkts, damit ein fehlender Auszug auffällt."
+                "Der Anfangssaldo der Datei, {fb_de} zum {fd_de}, schließt nicht an den Saldo der vorhandenen Umsätze an, {gb_de} zum {gd_de}{erst_de}: Bestand vor der Datei {gb_de} zuzüglich der Umsätze der Datei {summe_de} ergibt {berechnet_de}, die Datei schließt mit {schluss_de}, Differenz {d_de}; nichts aus der Datei wird importiert. Kontoauszüge müssen lückenlos aufeinander folgen: eine Regel dieses Produkts, damit ein fehlender Auszug auffällt."
             ),
         )
         .next(format!("Import the missing statement first (the lines after {gd} and before {erster}), then this file again."))
-        .next_de(format!("Fehlenden Kontoauszug zuerst importieren (die Umsätze nach dem {gd} und vor dem {erster}), dann diese Datei erneut.")));
+        .next_de(format!("Fehlenden Kontoauszug zuerst importieren (die Umsätze nach dem {gd_de} und vor dem {erster_de}), dann diese Datei erneut.")));
     }
     let neu: Vec<usize> = (0..ids.len())
         .filter(|&i| !a.zeilen[i].buchungstag_offen && !referenz[i] && !kennung(i))
@@ -863,18 +874,21 @@ pub fn einordnen(
             if r.is_empty() { "-".to_string() } else { r.join(", ") }
         };
         let (alt, frisch) = (refs(false), refs(true));
+        let (erster_de, letzter_de) = (DE.tag(erster), DE.tag(letzter));
         return Err(konflikt(
             format!(
                 "the lines held from {erster} to {letzter} lead to {danach}, the file closes with {} on {}; nothing of the file is imported. Lines held already: {alt}; new: {frisch}",
                 s.ende.betrag, s.ende.datum
             ),
             format!(
-                "Die vorhandenen Umsätze vom {erster} bis {letzter} führen zu {danach}, die Datei schließt mit {} zum {}; nichts aus der Datei wird importiert. Schon eingelesen: {alt}; neu: {frisch}.",
-                s.ende.betrag, s.ende.datum
+                "Die vorhandenen Umsätze vom {erster_de} bis {letzter_de} führen zu {}, die Datei schließt mit {} zum {}; nichts aus der Datei wird importiert. Schon eingelesen: {alt}; neu: {frisch}.",
+                DE.eur(danach),
+                DE.eur(s.ende.betrag),
+                DE.tag(s.ende.datum)
             ),
         )
         .next(format!("Compare the Bankumsätze from {erster} to {letzter} with the statement (bankumsatz.liste)."))
-        .next_de(format!("Vergleiche die Bankumsätze vom {erster} bis {letzter} mit dem Auszug (bankumsatz.liste).")));
+        .next_de(format!("Vergleiche die Bankumsätze vom {erster_de} bis {letzter_de} mit dem Kontoauszug unter Bank.")));
     }
     Ok(Einordnung {
         neu,
@@ -1001,7 +1015,9 @@ async fn buchungstag_rueckfrage(
     bezug["bis"] = serde_json::json!(bis);
     bezug["zeile"] = serde_json::json!(format!("{n} Umsätze ohne Buchungstag, {}", k.name));
     bezug["frage_de"] = serde_json::json!(format!(
-        "{n} Umsätze dieser Datei nennen keinen Buchungstag; der Auszug umfasst den {von} bis {bis}. An welchem Tag ist jeder gebucht? Die Valuta steht als Hinweis dabei; im Kontostand zählen sie schon, gebucht werden sie nach deiner Antwort."
+        "{n} Umsätze dieser Datei nennen keinen Buchungstag; der Auszug umfasst den {} bis {}. An welchem Tag ist jeder gebucht? Die Valuta steht als Hinweis dabei; im Kontostand zählen sie schon, gebucht werden sie nach deiner Antwort.",
+        DE.tag(von),
+        DE.tag(bis)
     ));
     bezug["frage_en"] = serde_json::json!(format!(
         "{n} lines of this file name no booking day; the statement covers {von} to {bis}. On which day is each booked? The value date is shown as a hint; they count in the balance already and are booked after your answer."
@@ -1011,7 +1027,7 @@ async fn buchungstag_rueckfrage(
     ctx.warn(
         "buchungstag_fehlt",
         &format!("{n} lines name no booking day: they count in the balance, their booking day and Buchung wait for you (bankumsaetze.buchungstag_festlegen)."),
-        &format!("{n} Umsätze nennen keinen Buchungstag: Sie zählen im Kontostand, ihr Buchungstag und ihre Buchung warten auf dich (bankumsaetze.buchungstag_festlegen)."),
+        &format!("{n} Umsätze nennen keinen Buchungstag: Sie zählen im Kontostand, ihr Buchungstag und ihre Buchung warten auf dich, in der Rückfrage im Eingang."),
     );
     Ok(id)
 }
@@ -1030,7 +1046,8 @@ async fn anfangsdatum_rueckfrage(
     bezug["bis"] = serde_json::json!(bis);
     bezug["zeile"] = serde_json::json!(format!("Datum des Anfangssaldos fehlt, {}", k.name));
     bezug["frage_de"] = serde_json::json!(format!(
-        "Das Datum des Anfangssaldos fehlt (000000). Ab welchem Tag läuft dieser Auszug? Der Schlusssaldo trägt den {bis}. Die {n} Umsätze zählen im Kontostand schon, gebucht werden sie nach deiner Antwort."
+        "Das Datum des Anfangssaldos fehlt (000000). Ab welchem Tag läuft dieser Auszug? Der Schlusssaldo trägt den {}. Die {n} Umsätze zählen im Kontostand schon, gebucht werden sie nach deiner Antwort.",
+        DE.tag(bis)
     ));
     bezug["frage_en"] = serde_json::json!(format!(
         "The date of the opening balance is missing (000000). From which day does this statement run? The closing balance is dated {bis}. The {n} lines count in the balance already and are booked after your answer."
@@ -1040,7 +1057,7 @@ async fn anfangsdatum_rueckfrage(
     ctx.warn(
         "anfangsdatum_fehlt",
         "The opening balance names no date: the lines count in the balance, their booking days wait for the day the statement runs from (bankimport.anfangsdatum_festlegen).",
-        "Der Anfangssaldo nennt kein Datum: Die Umsätze zählen im Kontostand, ihre Buchungstage warten auf den Tag, ab dem der Auszug läuft (bankimport.anfangsdatum_festlegen).",
+        "Der Anfangssaldo nennt kein Datum: Die Umsätze zählen im Kontostand, ihre Buchungstage warten auf den Tag, ab dem der Auszug läuft; beantworte die Rückfrage im Eingang.",
     );
     Ok(id)
 }
@@ -1072,7 +1089,11 @@ async fn einspielen(
     {
         return Err(validation(
             format!("a line is booked on {}, before the opening balance of the Bankkonto on {}", z.buchungstag, k.eroeffnet_am),
-            format!("Ein Umsatz ist am {} gebucht, vor dem Anfangssaldo des Bankkontos zum {}.", z.buchungstag, k.eroeffnet_am),
+            format!(
+                "Ein Umsatz ist am {} gebucht, vor dem Anfangssaldo des Bankkontos zum {}.",
+                DE.tag(z.buchungstag),
+                DE.tag(k.eroeffnet_am)
+            ),
         )
         .next("Set the opening balance of the Bankkonto to an earlier day (bankkonto.aendern, while it has no lines), or import from that day on.")
         .next_de("Setze den Anfangssaldo des Bankkontos auf einen früheren Tag (solange es keine Umsätze hat) oder importiere ab diesem Tag."));
@@ -1086,8 +1107,9 @@ async fn einspielen(
         return Err(konflikt(
             format!("the Bankkonto is closed on {zu}; a line is booked on {}", z.buchungstag),
             format!(
-                "Das Bankkonto ist zum {zu} geschlossen; ein Umsatz ist am {} gebucht.",
-                z.buchungstag
+                "Das Bankkonto ist zum {} geschlossen; ein Umsatz ist am {} gebucht.",
+                DE.tag(zu),
+                DE.tag(z.buchungstag)
             ),
         ));
     }
@@ -1188,7 +1210,7 @@ async fn einspielen(
         ctx.warn(
             "zeilen_vorgelegt",
             &format!("{vorgelegt} lines equal lines read already and wait for your decision (bankumsaetze.vorgelegt_entscheiden)."),
-            &format!("{vorgelegt} Umsätze gleichen schon eingelesenen und warten auf deine Entscheidung (bankumsaetze.vorgelegt_entscheiden)."),
+            &format!("{vorgelegt} Umsätze gleichen schon eingelesenen und warten auf deine Entscheidung in der Rückfrage im Eingang."),
         );
     }
     let offen = einordnung.datum_offen.len();
@@ -1219,7 +1241,7 @@ async fn einspielen(
         ctx.warn(
             "saldo_nicht_geprueft",
             "The file names no balance: its lines are read without a balance check. Enter the closing balance of the statement to complete the check (bankimport.saldo_pruefen).",
-            "Die Datei nennt keinen Saldo: Ihre Umsätze sind ohne Saldenprobe eingelesen. Trag den Schlusssaldo des Kontoauszugs ein, damit die Prüfung abgeschlossen wird (bankimport.saldo_pruefen).",
+            "Die Datei nennt keinen Saldo: Die Umsätze daraus sind ohne Saldenprobe eingelesen. Trag den Schlusssaldo des Kontoauszugs ein, damit die Prüfung abgeschlossen wird.",
         );
     }
     let bekannt_n = a.zeilen.len() - neu.len() - vorgelegt - offen;
@@ -1524,14 +1546,20 @@ impl Command for BankimportSaldoPruefen {
             .sum();
         let gehalten = k.anfangssaldo + summe.unwrap_or_default() + warten;
         let tag = bis.map(|b| b.to_string()).unwrap_or_default();
+        let tag_de = bis.map(|b| DE.tag(b)).unwrap_or_default();
         if gehalten != p.endsaldo {
             let d = p.endsaldo - gehalten;
             return Err(konflikt(
                 format!("the lines held up to {tag} lead to {gehalten}, the statement closes with {}, {d} apart; the balance check is not complete", p.endsaldo),
-                format!("Die vorhandenen Umsätze bis zum {tag} führen zu {gehalten}, der Kontoauszug schließt mit {}, {d} Abstand; die Saldenprobe ist nicht abgeschlossen.", p.endsaldo),
+                format!(
+                    "Die vorhandenen Umsätze bis zum {tag_de} führen zu {}, der Kontoauszug schließt mit {}, {} Abstand; die Saldenprobe ist nicht abgeschlossen.",
+                    DE.eur(gehalten),
+                    DE.eur(p.endsaldo),
+                    DE.eur(d)
+                ),
             )
             .next(format!("Compare the Bankumsätze up to {tag} with the statement (bankumsatz.liste): a line is missing or too many."))
-            .next_de(format!("Vergleiche die Bankumsätze bis zum {tag} mit dem Kontoauszug (bankumsatz.liste): ein Umsatz fehlt oder ist zu viel.")));
+            .next_de(format!("Vergleiche die Bankumsätze bis zum {tag_de} mit dem Kontoauszug: ein Umsatz fehlt oder ist zu viel.")));
         }
         sqlx::query(
             "update bankkonto set saldo_offen = coalesce((select jsonb_agg(e) from jsonb_array_elements(saldo_offen) e
@@ -1589,7 +1617,12 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
             );
             return Err(validation(
                 format!("{} is no day of the statement ({v} to {s})", d.buchungstag),
-                format!("{} ist kein Tag des Auszugs ({v} bis {s}).", d.buchungstag),
+                format!(
+                    "{} ist kein Tag des Auszugs ({} bis {}).",
+                    DE.tag(d.buchungstag),
+                    von.map(|x| DE.tag(x)).unwrap_or_default(),
+                    bis.map(|x| DE.tag(x)).unwrap_or_default()
+                ),
             ));
         }
         let mut neu = vec![];
@@ -1636,7 +1669,10 @@ impl Command for BankimportAnfangsdatumFestlegen {
         if p.datum > bis {
             return Err(validation(
                 format!("the opening balance lies on or before the closing balance of {bis}"),
-                format!("Der Anfangssaldo liegt am oder vor dem Schlusssaldo vom {bis}."),
+                format!(
+                    "Der Anfangssaldo liegt am oder vor dem Schlusssaldo vom {}.",
+                    DE.tag(bis)
+                ),
             ));
         }
         // Closed first: its lines leave the balance as they are booked or held anew.

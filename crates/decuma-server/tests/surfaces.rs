@@ -530,3 +530,15 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
         json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
     );
 }
+
+/// D-262: a person never reads a Command name; the Verlauf names every write Command in words.
+#[test]
+fn every_write_command_has_a_label() {
+    let fehlt: Vec<&str> = decuma_server::entries()
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command)
+        .map(|e| e.name)
+        .filter(|n| decuma_commands::bezeichnung::bezeichnung(n, decuma_commands::Sprache::De).is_none())
+        .collect();
+    assert!(fehlt.is_empty(), "write Commands without a label: {fehlt:?}");
+}

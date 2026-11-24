@@ -187,7 +187,7 @@ pub(crate) async fn privatkonto(
             "Eine Privatbuchung einer Personengesellschaft nennt den Gesellschafter.",
         )
         .next("Name the Gesellschafter (gesellschafter.liste for gesellschafter_id, or gesellschafter.anlegen first).")
-        .next_de("Nenne den Gesellschafter (gesellschafter.liste für gesellschafter_id, oder zuerst gesellschafter.anlegen).")
+        .next_de("Wähle den Gesellschafter, oder lege ihn zuerst an.")
     })?;
     let k: Option<(String, String)> =
         sqlx::query_as("select entnahme_konto, einlage_konto from gesellschafter where id = $1")

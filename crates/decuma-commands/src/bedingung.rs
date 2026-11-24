@@ -190,9 +190,22 @@ impl Bedingung {
                     Op::BeginntMit => ("begins with", "beginnt mit"),
                     Op::EinesVon => ("is one of", "ist eines von"),
                 };
+                // A number or day in German form; the stored condition keeps the canonical value.
+                let w = if sp == crate::Sprache::De { de_wert(&w) } else { w };
                 format!("{} {} \"{w}\"", feld(f), sp.pick(en, de))
             }
         }
+    }
+}
+
+/// "119.00" as "119,00", "2026-05-20" as "20.05.2026"; any other text unchanged.
+fn de_wert(w: &str) -> String {
+    if let Ok(d) = w.parse::<chrono::NaiveDate>() {
+        return crate::Sprache::De.tag(d);
+    }
+    match w.parse::<decuma_core::Betrag>() {
+        Ok(_) if w.contains('.') => w.replace('.', ","),
+        _ => w.to_string(),
     }
 }
 

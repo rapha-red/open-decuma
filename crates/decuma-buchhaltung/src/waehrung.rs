@@ -217,8 +217,11 @@ impl Command for KursErfassen {
                 ),
             )
             .de(format!(
-                "Für {} {} gibt es schon einen Kurs ({}, {}).",
-                p.waehrung, p.monat, k.kurs, k.fundstelle
+                "Für {} im {} gibt es schon einen Kurs ({}, {}).",
+                p.waehrung,
+                crate::DE.monat(monat),
+                k.kurs.to_string().replace('.', ","),
+                k.fundstelle
             ))
             .next("Use the rate that is there (kurs.liste).")
             .next_de("Nimm den vorhandenen Kurs (kurs.liste)."));

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::erfassung::{self, Bezahlt, Erfassung};
 use crate::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile};
-use crate::{actor_json, betrieb, not_found, validation, zahlung};
+use crate::{DE, actor_json, betrieb, not_found, validation, zahlung};
 
 /// The fixed kinds of an entry (kb, "Feste Vorgangsarten").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -96,12 +96,10 @@ pub(crate) async fn fuer_bar(ctx: &mut Ctx, konto: Option<&str>) -> Result<Kasse
             "„Bar“ braucht eine Kasse; dieser Mandant hat keine.",
         )
         .next("Add a Kasse with its opening balance (kasse.anlegen), then record cash in its Kassenbuch.")
-        .next_de(
-            "Lege eine Kasse mit ihrem Anfangsbestand an (kasse.anlegen) und erfasse Bargeld dann in ihrem Kassenbuch.",
-        )),
+        .next_de("Lege eine Kasse mit ihrem Anfangsbestand an und erfasse Bargeld dann in ihrem Kassenbuch.")),
         _ => Err(validation(
             "this Mandant has several Kassen; record cash with kassenbuch.eintragen and its kasse_id",
-            "Dieser Mandant hat mehrere Kassen; erfasse Bargeld mit kassenbuch.eintragen und der kasse_id.",
+            "Dieser Mandant hat mehrere Kassen; erfasse Bargeld im Kassenbuch der passenden Kasse.",
         )),
     }
 }
@@ -141,8 +139,9 @@ pub(crate) async fn eintragen(
                 k.eroeffnet_am
             ),
             format!(
-                "Die Kasse beginnt am {}; ein Eintrag vom {datum} liegt davor.",
-                k.eroeffnet_am
+                "Die Kasse beginnt am {}; ein Eintrag vom {} liegt davor.",
+                DE.tag(k.eroeffnet_am),
+                DE.tag(datum)
             ),
         ));
     }
@@ -186,7 +185,10 @@ pub(crate) async fn eintragen(
                 format!("the Kasse would end {tag} at {bestand}; cash cannot go below zero (entry of {betrag})"),
             )
             .de(format!(
-                "Die Kasse stünde am {tag} bei {bestand}; Bargeld kann nicht unter null sinken (Eintrag über {betrag})."
+                "Die Kasse stünde am {} bei {}; Bargeld kann nicht unter null sinken (Eintrag über {}).",
+                DE.tag(tag),
+                DE.eur(bestand),
+                DE.eur(betrag)
             ))
             .next("Record the missing receipt first, for example a Privateinlage or cash taken from the bank (Geldtransit), or check the day of the entry.")
             .next_de("Trag zuerst die fehlende Einnahme ein, etwa eine Privateinlage oder eine Abhebung vom Bankkonto (Geldtransit), oder prüfe das Datum des Eintrags."));
@@ -196,7 +198,7 @@ pub(crate) async fn eintragen(
         ctx.warn(
             "kasse_spaet_erfasst",
             &format!("The cash event of {datum} is recorded more than one business day later; cash receipts and payments are recorded daily (§ 146 Abs. 1 Satz 2 AO)."),
-            &format!("Der Barvorgang vom {datum} wird mehr als einen Geschäftstag später erfasst; Kasseneinnahmen und Kassenausgaben sind täglich festzuhalten (§ 146 Abs. 1 Satz 2 AO)."),
+            &format!("Der Barvorgang vom {} wird mehr als einen Geschäftstag später erfasst; Kasseneinnahmen und Kassenausgaben sind täglich festzuhalten (§ 146 Abs. 1 Satz 2 AO).", DE.tag(datum)),
         );
     }
     Ok((id, nummer))
@@ -318,7 +320,7 @@ impl Command for KasseAnlegen {
             Some("23505") => Error::new(Code::Conflict, "a Kasse with this Konto exists")
                 .de("Eine Kasse mit diesem Konto gibt es schon.")
                 .next("Give the new Kasse an own Konto (konto.anlegen).")
-                .next_de("Gib der neuen Kasse ein eigenes Konto (konto.anlegen)."),
+                .next_de("Gib der neuen Kasse ein eigenes Konto."),
             _ => e.into(),
         })?;
         kasse_von(ctx, id).await
@@ -731,7 +733,12 @@ impl Command for KassensturzErfassen {
         let mut eintrag = None;
         if p.buchen && !differenz.is_zero() {
             let eb = EigenbelegEingabe {
-                begruendung: format!("Kassensturz am {}: gezählt {}, Sollbestand {soll}", p.datum, p.gezaehlt),
+                begruendung: format!(
+                    "Kassensturz am {}: gezählt {}, Sollbestand {}",
+                    DE.tag(p.datum),
+                    DE.eur(p.gezaehlt),
+                    DE.eur(soll)
+                ),
                 empfaenger: k.name.clone(),
                 zweck: if differenz < Betrag::ZERO {
                     "Kassenfehlbetrag".into()

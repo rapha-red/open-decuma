@@ -417,7 +417,7 @@ pub(crate) async fn behandeln(
                     format!("Position {n}: {kname:?} ist am {tag} keine Kategorie für Einnahmen."),
                 )
                 .next("Choose a Kategorie from kategorie.liste with richtung einnahme.")
-                .next_de("Wähle eine Kategorie aus kategorie.liste mit richtung einnahme.")
+                .next_de("Wähle eine Kategorie für Einnahmen.")
             })?;
         let satz_key = if k.steuerschluessel.len() == 1 {
             k.steuerschluessel.keys().next().cloned().unwrap_or_default()
@@ -947,7 +947,9 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     // What the e-invoice of the Entwurf would still need (refused on issuing otherwise).
     if r.ausgestellt_am.is_none() && format != EFormat::Pdf {
         let heute = ctx.heute();
-        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, None);
+        // A Storno or Korrektur names the Rechnung it corrects (BG-3) from its original.
+        let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
+        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, bezug);
         let syntax = if format == EFormat::Zugferd {
             crate::erechnung::Syntax::Zugferd
         } else {
@@ -2903,7 +2905,10 @@ impl Command for ZustimmungErfassen {
                     "the Rechnung showed {gezeigt} tax, {frueher} of it corrected already; the consent cannot correct {betrag} more"
                 ),
                 format!(
-                    "Die Rechnung wies {gezeigt} Steuer aus, davon sind {frueher} schon berichtigt; die Zustimmung kann nicht weitere {betrag} berichtigen."
+                    "Die Rechnung wies {} Steuer aus, davon sind {} schon berichtigt; die Zustimmung kann nicht weitere {} berichtigen.",
+                    crate::DE.eur(gezeigt),
+                    crate::DE.eur(frueher),
+                    crate::DE.eur(betrag)
                 ),
             ));
         }
@@ -2943,7 +2948,7 @@ impl Command for ZustimmungErfassen {
             .await?;
         let text = format!(
             "§ 14c Abs. 2 UStG: Zustimmung des Finanzamts vom {} zu {}",
-            p.mitgeteilt_am,
+            crate::DE.tag(p.mitgeteilt_am),
             o.nummer.clone().unwrap_or_default()
         );
         neu_buchen(ctx, &plan, &o, datum, text, vec![soll, haben], beleg).await?;

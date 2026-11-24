@@ -1254,7 +1254,7 @@ async fn produkt_speichern(ctx: &mut Ctx, e: ProduktEingabe) -> Result<Produkt, 
             ),
         )
         .next("Choose a Kategorie from kategorie.liste with richtung einnahme.")
-        .next_de("Wähle eine Kategorie aus kategorie.liste mit richtung einnahme."));
+        .next_de("Wähle eine Kategorie für Einnahmen."));
     };
     let saetze = k.steuerschluessel.keys().cloned().collect::<Vec<_>>().join(", ");
     if k.steuerschluessel.len() == 1 {

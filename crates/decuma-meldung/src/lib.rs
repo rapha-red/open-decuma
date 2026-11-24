@@ -185,7 +185,7 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
     let v = regeln::version(ctx, "formulardefinition", FORMULAR, tag).await.map_err(|_| {
         validation(
             format!("no Formulardefinition of the Umsatzsteuer-Voranmeldung is loaded for {tag}"),
-            format!("Für den {tag} ist keine Formulardefinition der Umsatzsteuer-Voranmeldung geladen."),
+            format!("Für den {} ist keine Formulardefinition der Umsatzsteuer-Voranmeldung geladen.", Sprache::De.tag(tag)),
         )
         .next("The form of that year is not published or not yet in the Regelwerk; file in Mein ELSTER directly.")
         .next_de("Das Formular dieses Jahres ist nicht veröffentlicht oder noch nicht im Regelwerk; gib die Meldung direkt in Mein ELSTER ab.")

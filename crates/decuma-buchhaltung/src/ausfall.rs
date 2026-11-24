@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::journal::{self, Neu, Seite, Zeile};
 use crate::skonto::korrektur;
 use crate::zahlung::{self, Art, OffenerPosten, Weg};
-use crate::{betrieb, validation};
+use crate::{DE, betrieb, validation};
 
 /// Why the remainder is written off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -156,7 +156,7 @@ impl Command for ForderungAusbuchen {
             return Err(Error::new(Code::Conflict, "this Forderung is written off already")
                 .de("Diese Forderung ist schon ausgebucht.")
                 .next("A payment received later posts the reversal (zahlung.erfassen).")
-                .next_de("Eine spätere Zahlung bucht die Gegenberichtigung (zahlung.erfassen)."));
+                .next_de("Eine spätere Zahlung bucht die Gegenberichtigung."));
         }
         if op.rest <= Betrag::ZERO {
             return Err(zahlung::schon_ausgeglichen(&op));
@@ -164,7 +164,10 @@ impl Command for ForderungAusbuchen {
         if p.datum > ctx.heute() || p.datum < op.datum {
             return Err(validation(
                 format!("the day of the write-off lies between {} and today", op.datum),
-                format!("Der Tag der Ausbuchung liegt zwischen dem {} und heute.", op.datum),
+                format!(
+                    "Der Tag der Ausbuchung liegt zwischen dem {} und heute.",
+                    DE.tag(op.datum)
+                ),
             ));
         }
         if crate::regeln::status(ctx, p.datum).await?.ist {
@@ -374,7 +377,10 @@ impl Command for RestErlassen {
         if p.datum > ctx.heute() || p.datum < op.datum {
             return Err(validation(
                 format!("the day of the waiver lies between {} and today", op.datum),
-                format!("Der Tag des Erlasses liegt zwischen dem {} und heute.", op.datum),
+                format!(
+                    "Der Tag des Erlasses liegt zwischen dem {} und heute.",
+                    DE.tag(op.datum)
+                ),
             ));
         }
         if op.art == Art::Forderung && crate::regeln::status(ctx, p.datum).await?.ist {
@@ -555,7 +561,10 @@ impl Command for VerbindlichkeitAusbuchen {
         if p.datum > ctx.heute() || p.datum < op.datum {
             return Err(validation(
                 format!("the day of the decision lies between {} and today", op.datum),
-                format!("Der Tag der Entscheidung liegt zwischen dem {} und heute.", op.datum),
+                format!(
+                    "Der Tag der Entscheidung liegt zwischen dem {} und heute.",
+                    DE.tag(op.datum)
+                ),
             ));
         }
         let zeilen = vorsteuer_zeilen(ctx, &op, op.rest, p.datum, Seite::Haben).await?;

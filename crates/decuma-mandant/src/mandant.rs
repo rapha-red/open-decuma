@@ -650,7 +650,7 @@ impl Command for StammdatenAbSetzen {
                     Code::Conflict,
                     format!("the Verzicht from {v} binds five calendar years (§ 19 Abs. 3 Satz 3 UStG); the status can return from 1 January {} at the earliest", v.year() + 5),
                 )
-                .de(format!("Der Verzicht ab {v} bindet fünf Kalenderjahre (§ 19 Abs. 3 Satz 3 UStG); der Status ist frühestens ab dem 1. Januar {} wieder möglich.", v.year() + 5))
+                .de(format!("Der Verzicht ab {} bindet fünf Kalenderjahre (§ 19 Abs. 3 Satz 3 UStG); der Status ist frühestens ab dem 1. Januar {} wieder möglich.", decuma_commands::Sprache::De.tag(v), v.year() + 5))
                 .next(format!("Set gueltig_ab to {}-01-01 or later.", v.year() + 5))
                 .next_de(format!("Setze gueltig_ab auf den 1. Januar {} oder später.", v.year() + 5)));
             }

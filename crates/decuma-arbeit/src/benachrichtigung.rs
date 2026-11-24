@@ -78,6 +78,8 @@ fn anlass(e: &Event) -> Option<Anlass> {
                 "Die Frist der Meldung {} endet am {}.",
                 s(p, "meldung"),
                 s(p, "abgabe_bis")
+                    .parse()
+                    .map_or_else(|_| s(p, "abgabe_bis"), |d| decuma_commands::Sprache::De.tag(d))
             ),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Einer(p.get("account_id")?.as_str()?.parse().ok()?),

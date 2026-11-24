@@ -15,6 +15,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 pub mod bedingung;
+pub mod bezeichnung;
 pub mod chain;
 pub mod export;
 pub mod liste;
@@ -261,6 +262,31 @@ impl Sprache {
         match self {
             Sprache::De => d.format("%d.%m.%Y").to_string(),
             Sprache::En => d.format("%-d %b %Y").to_string(),
+        }
+    }
+    /// A month as text: "November 2026" in German, "November 2026" in English.
+    pub fn monat(self, d: chrono::NaiveDate) -> String {
+        const MONATE: [&str; 12] = [
+            "Januar",
+            "Februar",
+            "März",
+            "April",
+            "Mai",
+            "Juni",
+            "Juli",
+            "August",
+            "September",
+            "Oktober",
+            "November",
+            "Dezember",
+        ];
+        match self {
+            Sprache::De => format!(
+                "{} {}",
+                MONATE[chrono::Datelike::month0(&d) as usize],
+                chrono::Datelike::year(&d)
+            ),
+            Sprache::En => d.format("%B %Y").to_string(),
         }
     }
     pub fn pick<'a>(self, en: &'a str, de: &'a str) -> &'a str {

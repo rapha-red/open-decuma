@@ -544,7 +544,8 @@ async fn regel(ctx: &mut Ctx, meldungsart: &str, d: NaiveDate) -> Result<Regel, 
             format!("no Fristen rule data of {meldungsart} for a period ending {d}"),
         )
         .de(format!(
-            "Keine Fristenregel für {meldungsart} und einen Zeitraum bis {d}."
+            "Keine Fristenregel für {meldungsart} und einen Zeitraum bis {}.",
+            Sprache::De.tag(d)
         ))
         .next("Fristen exist from 2026; take the Frist from the official tax calendar.")
         .next_de("Fristen gibt es ab 2026; entnimm die Frist dem Steuerkalender der Verwaltung.")

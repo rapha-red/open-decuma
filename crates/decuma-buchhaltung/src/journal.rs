@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::regeln::{self, KONTENRAHMEN, SchluesselRegel, Status, Tage, Version};
-use crate::{actor_json, betrieb, not_found, sha256, validation};
+use crate::{DE, actor_json, betrieb, not_found, sha256, validation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -147,7 +147,7 @@ impl Plan {
                     format!("Dein Kontenplan ({}) hat kein Konto für {de}.", self.version.kennung),
                 )
                 .next("Book this by hand on the Konto you use for it (buchung.buchen).")
-                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt.")
             })
     }
 
@@ -173,7 +173,7 @@ impl Plan {
                     ),
                 )
                 .next("Book this by hand on the Konto you use for it (buchung.buchen).")
-                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt.")
             })
     }
 
@@ -362,7 +362,7 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
     if b.betrag <= Betrag::ZERO {
         return Err(validation(
             format!("the amount of a line must be positive, not {}", b.betrag),
-            format!("Der Betrag einer Zeile muss positiv sein, nicht {}.", b.betrag),
+            format!("Der Betrag einer Zeile muss positiv sein, nicht {}.", DE.eur(b.betrag)),
         )
         .next("For money back from the issuer, mark the capture as erstattung.")
         .next_de("Für Geld zurück vom Aussteller markiere die Erfassung als Erstattung."));
@@ -374,8 +374,8 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
             return Err(validation(
                 format!("{}: the amount is the tax itself; leave steuer out", regel.schluessel),
                 format!(
-                    "{}: Der Betrag ist die Steuer selbst; lass den Steuerbetrag weg.",
-                    regel.schluessel
+                    "„{}“: Der Betrag ist die Steuer selbst; lass den Steuerbetrag weg.",
+                    regel.bezeichnung
                 ),
             ));
         }
@@ -402,10 +402,7 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
             if b.steuer.is_some_and(|s| !s.is_zero()) {
                 return Err(validation(
                     format!("Steuerschlüssel {} has no tax; leave steuer out", regel.schluessel),
-                    format!(
-                        "Der Steuerschlüssel {} hat keine Steuer; lass den Steuerbetrag weg.",
-                        regel.schluessel
-                    ),
+                    format!("„{}“ hat keine Steuer; lass den Steuerbetrag weg.", regel.bezeichnung),
                 ));
             }
             (b.betrag, Betrag::ZERO)
@@ -510,26 +507,41 @@ pub fn je_rechnung(plan: &Plan, teile: &mut [Teil]) -> Result<(), Error> {
 
 fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
     let key = &regel.schluessel;
+    let bez = &regel.bezeichnung;
     if feld == "rechnung_erhalten_am" {
         let tag = |d: Option<NaiveDate>| d.map_or("-".to_string(), |d| d.to_string());
+        let tag_de = |d: Option<NaiveDate>| d.map_or("-".to_string(), |d| DE.tag(d));
         let (r, g) = (tag(t.rechnung), tag(t.eingang));
+        let (r_de, g_de) = (tag_de(t.rechnung), tag_de(t.eingang));
         return validation(
             format!(
                 "{key}: the Vorsteuer belongs to the period in which the performance is done and the invoice is in your possession (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); the invoice date ({r}) and the Eingang in Decuma ({g}) do not settle the month, or rechnung_erhalten_am lies outside them"
             ),
             format!(
-                "{key}: Die Vorsteuer gehört in den Zeitraum, in dem die Leistung ausgeführt ist und du die Rechnung besitzt (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); Rechnungsdatum ({r}) und Eingang in Decuma ({g}) legen den Monat nicht fest, oder rechnung_erhalten_am liegt außerhalb davon."
+                "Die Vorsteuer gehört in den Zeitraum, in dem die Leistung ausgeführt ist und du die Rechnung besitzt (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); Rechnungsdatum ({r_de}) und Eingang in Decuma ({g_de}) legen den Monat nicht fest, oder der Tag des Rechnungseingangs liegt außerhalb davon."
             ),
         )
         .next("Enter rechnung_erhalten_am: the day the invoice reached you, between the invoice date and the Eingang.")
-        .next_de("Trag rechnung_erhalten_am ein: den Tag, an dem die Rechnung bei dir einging, zwischen Rechnungsdatum und Eingang.");
+        .next_de("Trag den Tag des Rechnungseingangs ein: den Tag, an dem die Rechnung bei dir einging, zwischen Rechnungsdatum und Eingang.");
     }
+    let name = feld_name(feld);
     validation(
         format!("the {feld} is missing; it decides the Meldezeitraum of {key}"),
-        format!("Das {feld} fehlt; es bestimmt den Meldezeitraum für {key}."),
+        format!("Das {name} fehlt; es bestimmt den Meldezeitraum für „{bez}“."),
     )
     .next(format!("Enter the {feld} from the Beleg."))
-    .next_de(format!("Trag das {feld} vom Beleg ein."))
+    .next_de(format!("Trag das {name} vom Beleg ein."))
+}
+
+/// The German name of a day field of the Beleg, for a text a person reads.
+pub(crate) fn feld_name(feld: &str) -> &str {
+    match feld {
+        "leistungsdatum" => "Leistungsdatum",
+        "belegdatum" => "Belegdatum",
+        "rechnung_erhalten_am" => "Datum des Rechnungseingangs",
+        "meldezeitraum" => "Datum für den Meldezeitraum",
+        x => x,
+    }
 }
 
 /// A tax amount typed from the invoice, against the rate on the net amount (§ 12 Abs. 1 and 2
@@ -546,9 +558,10 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
         // amount or the amount paid no source settles (kb reverse-charge-eingangsleistungen.md,
         // open points); it changes the tax due, so it is gated (ADR 0039).
         let key = &regel.schluessel;
+        let (bez, typed_de) = (&regel.bezeichnung, DE.eur(typed));
         return Err(validation(
             format!("{key}: this invoice shows {typed} tax although you owe the tax as the recipient; with tax shown on the invoice Decuma does not determine the base"),
-            format!("{key}: Diese Rechnung weist {typed} Steuer aus, obwohl du als Leistungsempfänger die Steuer schuldest; bei ausgewiesener Steuer bestimmt Decuma die Bemessungsgrundlage nicht."),
+            format!("„{bez}“: Diese Rechnung weist {typed_de} Steuer aus, obwohl du als Leistungsempfänger die Steuer schuldest; bei ausgewiesener Steuer bestimmt Decuma die Bemessungsgrundlage nicht."),
         )
         .next("If the invoice shows no tax, leave the tax out; it is computed. Otherwise file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
         .next_de("Weist die Rechnung keine Steuer aus, lass den Steuerbetrag weg; er wird berechnet. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
@@ -559,10 +572,12 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
     }
     let key = &regel.schluessel;
     let p = regeln::satz_text(Some(satz));
+    let bez = &regel.bezeichnung;
+    let (netto_de, soll_de, typed_de) = (DE.eur(netto), DE.eur(soll), DE.eur(typed));
     let (en, de, next_en, next_de) = if regel.richtung == "ausgang" {
         (
             format!("{key}: the tax on {netto} is {soll} ({p}%, § 12 UStG), not {typed}"),
-            format!("{key}: Die Steuer auf {netto} beträgt {soll} ({p} %, § 12 UStG), nicht {typed}."),
+            format!("„{bez}“: Die Steuer auf {netto_de} beträgt {soll_de} ({p} %, § 12 UStG), nicht {typed_de}."),
             "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice and clear it with your Steuerberater.",
             "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung und kläre das mit deinem Steuerberater.",
         )
@@ -570,7 +585,7 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
         (
             format!("{key}: you compute this tax yourself from the net amount: {soll} ({p}% of {netto}), not {typed}"),
             format!(
-                "{key}: Diese Steuer berechnest du selbst vom Nettobetrag: {soll} ({p} % von {netto}), nicht {typed}."
+                "„{bez}“: Diese Steuer berechnest du selbst vom Nettobetrag: {soll_de} ({p} % von {netto_de}), nicht {typed_de}."
             ),
             "Leave the tax out; it is computed (Abschnitt 13b.13 Abs. 1 Satz 2 UStAE).",
             "Lass den Steuerbetrag weg; er wird berechnet (Abschnitt 13b.13 Abs. 1 Satz 2 UStAE).",
@@ -581,7 +596,7 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
                 "{key}: {typed} is more than the tax owed by law on {netto} ({soll}, {p}%); only that is deductible (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)"
             ),
             format!(
-                "{key}: {typed} ist mehr als die gesetzlich geschuldete Steuer auf {netto} ({soll}, {p} %); abziehbar ist nur diese (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)."
+                "„{bez}“: {typed_de} ist mehr als die gesetzlich geschuldete Steuer auf {netto_de} ({soll_de}, {p} %); abziehbar ist nur diese (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)."
             ),
             "Check the amounts. If the invoice states more, ask the issuer for a corrected invoice and book the tax owed by law.",
             "Prüfe die Beträge. Weist die Rechnung mehr aus, fordere eine berichtigte Rechnung an und buche die gesetzlich geschuldete Steuer.",
@@ -602,6 +617,7 @@ pub const KLEINUNTERNEHMER: &str = "KLEINUNTERNEHMER";
 /// documented period under Ist (the kb names none), so it is refused rather than guessed.
 pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -> Result<bool, Error> {
     let key = &regel.schluessel;
+    let bez = &regel.bezeichnung;
     let liste = |f: &dyn Fn(&SchluesselRegel) -> bool| {
         alle.iter()
             .filter(|r| f(r))
@@ -620,28 +636,30 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
                     "as a Kleinunternehmer you have no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} does not fit"
                 ),
                 format!(
-                    "Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); {key} passt nicht."
+                    "Als Kleinunternehmer hast du keinen Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG); „{bez}“ passt nicht."
                 ),
             )
         } else {
             (
                 format!("your turnover as a Kleinunternehmer is tax-free under § 19 Abs. 1 UStG; {key} does not fit"),
-                format!("Deine Umsätze als Kleinunternehmer sind nach § 19 Abs. 1 UStG steuerfrei; {key} passt nicht."),
+                format!(
+                    "Deine Umsätze als Kleinunternehmer sind nach § 19 Abs. 1 UStG steuerfrei; „{bez}“ passt nicht."
+                ),
             )
         };
         let ok = liste(&erlaubt_ku);
         return Err(validation(en, de)
             .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): clear that with your Steuerberater."))
-            .next_de(format!("Nimm einen von: {ok} (für Einnahmen die Kategorie erloes_kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater.")));
+            .next_de("Wähle eine Kategorie ohne Vorsteuer (für Einnahmen die Kategorie für Kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater."));
     }
     if !st.kleinunternehmer && key == KLEINUNTERNEHMER {
         let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
         return Err(validation(
             format!("{key} is only for a Kleinunternehmer (§ 19 Abs. 1 UStG); the master data say this Mandant is none on that day"),
-            format!("{key} gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten ist dieser Mandant an dem Tag keiner."),
+            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten ist dieser Mandant an dem Tag keiner."),
         )
         .next(format!("Use a revenue key: {ok}; or correct the Kleinunternehmer status in Steuern > Einstellungen."))
-        .next_de(format!("Nimm einen Umsatzschlüssel: {ok}; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen.")));
+        .next_de("Wähle eine Kategorie mit Umsatzsteuer; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen."));
     }
     if st.ist
         && !st.kleinunternehmer
@@ -653,7 +671,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
     {
         return Err(validation(
             format!("under Istversteuerung Decuma does not determine the period for {key} (tax-free or not taxable own turnover)"),
-            format!("Bei Istversteuerung bestimmt Decuma den Zeitraum für {key} nicht (steuerfreier oder nicht steuerbarer eigener Umsatz)."),
+            format!("Bei Istversteuerung bestimmt Decuma den Zeitraum für „{bez}“ nicht (steuerfreier oder nicht steuerbarer eigener Umsatz)."),
         )
         .next("Enter this turnover in Mein ELSTER directly and record that Meldung here as filed elsewhere.")
         .next_de("Gib diesen Umsatz direkt in Mein ELSTER an und erfasse die Meldung hier als extern abgegeben."));
@@ -732,7 +750,7 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
             "Clarify with your Steuerberater how the private use or the payment is booked."
         })
         .next_de(if art == "personengesellschaft" {
-            "Buche private Vorgänge auf den Konten des Gesellschafters (gesellschafter.anlegen)."
+            "Buche private Vorgänge auf den Konten des Gesellschafters."
         } else {
             "Kläre mit deinem Steuerberater, wie die private Nutzung oder die Zahlung gebucht wird."
         })),
@@ -767,7 +785,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
                 format!("Die Kostenstelle {k} gibt es nicht oder sie ist archiviert."),
             )
             .next("Choose an active Kostenstelle (kostenstelle.liste).")
-            .next_de("Wähle eine aktive Kostenstelle (kostenstelle.liste)."));
+            .next_de("Wähle eine aktive Kostenstelle."));
         }
     }
     for z in &neu.zeilen {
@@ -777,7 +795,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
                 format!("Das Konto {} steht nicht im Kontenplan.", z.konto),
             )
             .next("Choose a Konto from kontenplan.lesen, or add an own one with konto.anlegen.")
-            .next_de("Wähle ein Konto aus dem Kontenplan oder lege ein eigenes an (konto.anlegen)."));
+            .next_de("Wähle ein Konto aus dem Kontenplan oder lege ein eigenes an."));
         }
         if z.betrag <= Betrag::ZERO || z.betrag.scale() > 2 {
             return Err(validation(
@@ -800,11 +818,14 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
             format!("Soll and Haben differ by {}; the {kurz_en} side is short", d.abs()),
             format!(
                 "Soll und Haben weichen um {} ab; im {kurz_de} fehlt der Betrag.",
-                d.abs()
+                DE.eur(d.abs())
             ),
         )
         .next(format!("Add {} on the {kurz_en} side or correct a line.", d.abs()))
-        .next_de(format!("Ergänze {} im {kurz_de} oder korrigiere eine Zeile.", d.abs())));
+        .next_de(format!(
+            "Ergänze {} im {kurz_de} oder korrigiere eine Zeile.",
+            DE.eur(d.abs())
+        )));
     }
     // ja-wechsel-017 nr 3: a Saldenvortrag (9000 ff., no position) is the counter Konto of a
     // complete opening, never the balance of one Bankkonto alone (kb jahresabschluss/
