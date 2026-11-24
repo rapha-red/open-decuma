@@ -126,6 +126,10 @@ pub struct OffenerPosten {
     pub zahlungen: Vec<Zahlung>,
     /// The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null.
     pub ausfall: Option<serde_json::Value>,
+    /// A Verbindlichkeit: the debtor's correction of the Vorsteuer for uncollectability
+    /// (verbindlichkeit.ausbuchen; the debt stays open): {buchung_id, datum, grund, betrag}.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vorsteuer_berichtigt: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buchung: Option<Buchung>,
     /// The issuer of its Beleg, for matching by name.
@@ -235,6 +239,12 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             .collect();
         let gezahlt: Betrag = zs.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum();
         let ausfall = ausfaelle.iter().find(|a| a.0 == id && a.2 <= stichtag);
+        // On a Verbindlichkeit the row is the debtor's Vorsteuer correction: the debt stays.
+        let (ausfall, berichtigt) = if art == Art::Forderung {
+            (ausfall, None)
+        } else {
+            (None, ausfall)
+        };
         // Written off: closed; a later payment is recorded but reopens nothing.
         let rest = if ausfall.is_some() {
             Betrag::new(0, 2)
@@ -258,6 +268,8 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             gezahlt,
             rest,
             ausfall: ausfall
+                .map(|a| serde_json::json!({ "buchung_id": a.1, "datum": a.2, "grund": a.3, "betrag": a.4 })),
+            vorsteuer_berichtigt: berichtigt
                 .map(|a| serde_json::json!({ "buchung_id": a.1, "datum": a.2, "grund": a.3, "betrag": a.4 })),
             zustand: if ausfall.is_some() {
                 "ausgebucht"
@@ -673,6 +685,11 @@ pub(crate) async fn buchen(
         }
         if p.art == Art::Verbindlichkeit {
             ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);
+            // Paid after the debtor's correction: the Vorsteuer of the share paid again (§ 17
+            // Abs. 2 Nr. 1 Satz 2 UStG; Abschnitt 17.1 Abs. 5 Satz 14 UStAE), on the payment day.
+            if p.vorsteuer_berichtigt.is_some() && t.betrag > Betrag::ZERO {
+                ist.extend(crate::ausfall::vorsteuer_zeilen(ctx, p, t.betrag, datum, Seite::Soll).await?);
+            }
         }
         if p.art == Art::Forderung {
             ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);

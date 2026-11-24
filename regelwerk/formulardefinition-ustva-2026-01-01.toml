@@ -524,6 +524,42 @@ plus = ["z48"]
 minus = ["39"]
 fundstelle = "Vordruck USt 1 A 2026, Zeile 50 (Bitte in jedem Fall ausfüllen)"
 
+# Ergänzende Angaben zu Minderungen nach § 17 Abs. 1 Satz 1 und 2 in Verbindung mit Abs. 2 Nr. 1
+# Satz 1 UStG (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Forderungsausfall",
+# Voranmeldung): the reduction is already contained in Kennzahl 81 / 86 (Zeilen 13 bis 18) or 66;
+# these lines repeat it as a positive amount (the electronic record allows no minus sign, kb
+# umsatzsteuer/rundung-und-berechnung-voranmeldung.md). Only the lines of a write-off for
+# uncollectability count (`uneinbringlich`), not a Skonto or a later reversal.
+[[eintrag]]
+schluessel = "50"
+typ = "feld"
+kennzahl = "50"
+zeile = 51
+art = "angabe"
+einheit = "euro"
+label = "ustva.kz50"
+bezeichnung = "Minderung der Bemessungsgrundlage (in den Zeilen 13 bis 18 enthalten)"
+auswahl = [{ schluessel = ["UST_19", "UST_7"], rolle = "basis", plus = "soll", uneinbringlich = true }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 51; Anleitung USt 1 E 2026 zu Zeile 51"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "37"
+typ = "feld"
+kennzahl = "37"
+zeile = 52
+art = "angabe"
+einheit = "cent"
+label = "ustva.kz37"
+bezeichnung = "Minderung der abziehbaren Vorsteuerbeträge (in den Zeilen 38 und 42 bis 43 enthalten)"
+auswahl = [{ schluessel = ["VST_19", "VST_7"], rolle = "vorsteuer", plus = "haben", uneinbringlich = true }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 52; Anleitung USt 1 E 2026 zu Zeile 52"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+abgerufen_am = 2026-11-24
+
 # ---------- Checks ----------
 
 [[eintrag]]
@@ -628,10 +664,8 @@ kennzahlen = [
   { kennzahl = "69", zeilen = "47" },
   { kennzahl = "39", zeilen = "49" },
   { kennzahl = "83", zeilen = "50" },
-# internal (ADR 0039, not shown): { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
-  { kennzahl = "50", zeilen = "51", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt" },
-# internal (ADR 0039, not shown): { kennzahl = "37", zeilen = "52", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): kein kb-Dokument" },
-  { kennzahl = "37", zeilen = "52", grund = "Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG): nicht unterstützt" },
+  { kennzahl = "50", zeilen = "51" },
+  { kennzahl = "37", zeilen = "52" },
   { kennzahl = "29", zeilen = "53", grund = "Angabe der Person (Verrechnung, Abtretung), in diesem Block nicht angeboten" },
   { kennzahl = "26", zeilen = "54", grund = "Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten" },
   { kennzahl = "500", zeilen = "55", grund = "Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten" },

@@ -27,6 +27,10 @@ pub struct Auswahl {
     pub schluessel: Vec<String>,
     pub rolle: String,
     pub plus: String,
+    /// Only lines of a change of the base because the Entgelt became uncollectable (§ 17 Abs. 2
+    /// Nr. 1 Satz 1 UStG; Kennzahl 50 and 37).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uneinbringlich: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -246,6 +250,10 @@ pub struct Zeile {
     /// the Rechnung it settles). A transmitted period keeps the Besteuerungsart it was sent with.
     #[serde(skip)]
     pub ist: bool,
+    /// The line belongs to a write-off for uncollectability (a Forderungsausfall, or the debtor's
+    /// correction of the Vorsteuer), not to its later reversal.
+    #[serde(skip)]
+    pub uneinbringlich: bool,
 }
 
 /// What a computation needs besides the lines.
@@ -299,6 +307,7 @@ fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
     z.steuerschluessel.as_ref().is_some_and(|k| a.schluessel.contains(k))
         && z.rolle.as_deref() == Some(a.rolle.as_str())
         && z.meldedatum.is_some_and(|d| d >= e.von && d <= e.bis)
+        && (!a.uneinbringlich || z.uneinbringlich)
         // Own output tax whose Soll deciding day lies under Ist counts by the lines Books 2 posts at
         // payment, under Soll by the Rechnung (ADR 0028); every other key never by a payment line.
         && if z.ist_bei_zahlung { z.bei_zahlung == z.ist } else { !z.bei_zahlung }
@@ -735,6 +744,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             satz: Some(b("19")),
             ist_bei_zahlung: key == "A",
             ist: false,
+            uneinbringlich: false,
         }
     }
 

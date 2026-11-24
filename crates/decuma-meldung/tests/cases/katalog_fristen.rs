@@ -534,7 +534,105 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         }
         return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
     }
-    if matches!(id, "op-ausfall-001" | "op-ausfall-002") {
+    // Insolvency of the debtor (Abschnitt 17.1 Abs. 12, 13 and 16 UStAE): the first event that
+    // makes the Entgelt uncollectable writes the Posten off in its month (Kennzahl 81 reduced,
+    // Kennzahl 50 the reduction as a positive amount); later events book nothing.
+    if matches!(id, "op-ausfall-001" | "op-ausfall-006" | "op-ausfall-007") {
+        use decuma_buchhaltung::ausfall::{Befugnis, Insolvenzereignis as I, macht_uneinbringlich};
+        let p = erste_rechnung(g)?;
+        let (netto, steuer, offen) = (b(&p, "netto")?, b(&p, "steuer")?, b(&p, "offen")?);
+        let mut ausgebucht = false;
+        let mut diff = vec![];
+        for n in e?.get("nach_ereignis")?.as_array()? {
+            let nr = n.get("ereignis")?.as_integer()?;
+            let ev = g
+                .get("ereignisse")?
+                .as_array()?
+                .iter()
+                .find(|x| x.get("nr").and_then(Value::as_integer) == Some(nr))?;
+            let art = s(ev, "art")?;
+            let ereignis = if art.contains("vorläufigen Insolvenzverwalters") {
+                I::VorlaeufigerVerwalter(if art.contains("Zustimmungsvorbehalt") {
+                    Befugnis::Zustimmungsvorbehalt
+                } else {
+                    Befugnis::Keine
+                })
+            } else if art.starts_with("Eröffnung") {
+                I::Eroeffnung
+            } else if art.starts_with("Abweisung") {
+                I::AbweisungMangelsMasse
+            } else {
+                I::Antrag
+            };
+            let monat = s(ev, "datum")?.get(..7)?.to_string();
+            let jetzt = !ausgebucht && macht_uneinbringlich(ereignis);
+            ausgebucht |= jetzt;
+            let ist_offen = if ausgebucht { decuma_core::Betrag::ZERO } else { offen };
+            let ust = n.get("umsatzsteuer")?.as_array()?;
+            let (en, st) = split(offen, netto, steuer);
+            let soll_ust = if jetzt {
+                format!(
+                    r#"x = [{{ zeitraum = "{monat}", kennzahl = "81", bemessungsgrundlage = "{}", steuer = "{}" }}]"#,
+                    -en, -st
+                )
+            } else {
+                "x = []".into()
+            };
+            let soll_ust = toml::from_str::<toml::Table>(&soll_ust).ok()?["x"].clone();
+            let kz50 = n.get("zusatzangabe").map(|z| {
+                (
+                    s(z, "zeitraum").map(str::to_string),
+                    b(z, "minderung_der_bemessungsgrundlage"),
+                )
+            });
+            let soll50 = jetzt.then(|| (Some(monat.clone()), Some(en.round())));
+            if b(n.get("posten")?.as_array()?.first()?, "offen") != Some(ist_offen)
+                || Value::Array(ust.clone()) != soll_ust
+                || kz50 != soll50
+            {
+                diff.push(format!(
+                    "event {nr}: engine open {ist_offen}, {soll_ust}, Kz 50 {soll50:?}"
+                ));
+            }
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
+    // Skonto on a Rechnung with two rates: the deduction split over the rates in proportion to
+    // their gross amounts, each into Entgelt and tax (kb, "Folgen für die Software").
+    if id == "op-skonto-006" {
+        let r = g.get("ereignisse")?.as_array()?.first()?.clone();
+        let zeilen: Vec<(decuma_core::Betrag, decuma_core::Betrag, decuma_core::Betrag)> = r
+            .get("zeilen")?
+            .as_array()?
+            .iter()
+            .map(|z| Some((b(z, "steuersatz")?, b(z, "netto")?, b(z, "steuer")?)))
+            .collect::<Option<_>>()?;
+        let abzug = a::skonto(b(&r, "brutto")?, b(r.get("skonto")?, "satz")?);
+        let teile = a::aufteilen(
+            abzug,
+            &zeilen
+                .iter()
+                .map(|(satz, n, st)| a::Anteil {
+                    brutto: *n + *st,
+                    satz: Some(*satz),
+                })
+                .collect::<Vec<_>>(),
+        );
+        let nach = e?.get("nach_ereignis")?.as_array()?;
+        let sk = nach.iter().find_map(|n| n.get("skonto"))?;
+        let mut diff = vec![];
+        if b(sk, "brutto") != Some(abzug) {
+            diff.push(format!("Skonto {abzug}"));
+        }
+        for (((satz, _, _), (en, st)), j) in zeilen.iter().zip(&teile).zip(sk.get("je_satz")?.as_array()?) {
+            if (b(j, "steuersatz"), b(j, "entgeltanteil"), b(j, "steueranteil")) != (Some(*satz), Some(*en), Some(*st))
+            {
+                diff.push(format!("{satz} %: engine {en} {st}, expected {j}"));
+            }
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
+    if id == "op-ausfall-002" {
         let p = erste_rechnung(g)?;
         let (netto, steuer) = (b(&p, "netto")?, b(&p, "steuer")?);
         let betrag = if id == "op-ausfall-001" {

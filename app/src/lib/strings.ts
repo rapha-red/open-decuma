@@ -1110,6 +1110,8 @@ export const S = {
   'ustva.kz69': { de: 'Zu hoch oder unberechtigt in Rechnungen ausgewiesene Steuer', en: 'VAT shown too high or without right on invoices' },
   'ustva.z48': { de: 'Vorauszahlung oder Überschuss', en: 'Advance payment or surplus' },
   'ustva.kz39': { de: 'Abzug der Sondervorauszahlung', en: 'Deduction of the Sondervorauszahlung' },
+  'ustva.kz50': { de: 'Minderung wegen Uneinbringlichkeit (in Kennzahl 81 und 86 enthalten)', en: 'Reduction for uncollectability (contained in Kennzahl 81 and 86)' },
+  'ustva.kz37': { de: 'Minderung der Vorsteuer wegen Uneinbringlichkeit (in Kennzahl 66 enthalten)', en: 'Reduction of Vorsteuer for uncollectability (contained in Kennzahl 66)' },
   'ustva.kz83': { de: 'Zahllast', en: 'VAT payable' },
   // Books 2: bank import, Zahlungen, Abgleich, Offene Posten, Bank, profiles, Kleinunternehmer
   'eingang.tab.vorgaenge': { de: 'Vorgänge', en: 'Vorgänge' },

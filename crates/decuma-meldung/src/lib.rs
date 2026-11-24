@@ -221,6 +221,12 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<V
     .bind(z.bis)
     .fetch_all(ctx.db())
     .await?;
+    // Write-offs for uncollectability (and their Storno): their lines count for Kennzahl 50 and 37.
+    let uneinbringlich: Vec<Uuid> = sqlx::query_scalar(
+        "select b.id from buchung b join forderungsausfall a on a.buchung_id = coalesce(b.storno_von, b.id)",
+    )
+    .fetch_all(ctx.db())
+    .await?;
     let mut regeln_ab: BTreeMap<NaiveDate, Vec<regeln::SchluesselRegel>> = BTreeMap::new();
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
@@ -249,6 +255,7 @@ async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<V
             satz: None,
             ist_bei_zahlung: false,
             ist: false,
+            uneinbringlich: uneinbringlich.contains(&r.0),
         };
         einordnen(&mut zeile, regel, r.15, z, ist_fest, |d| {
             v.am::<String>("besteuerungsart", d).as_deref() == Some("ist")

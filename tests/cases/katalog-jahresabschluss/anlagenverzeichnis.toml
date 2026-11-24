@@ -295,3 +295,24 @@ quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Konten 
 norm = "§ 6 Abs. 2a Satz 1, 2 und 5 EStG; R 6.13 Abs. 5 Satz 1 und Abs. 6 EStR; Kontenrahmenlisten 2026 SKR04 Seiten 1 und 22, SKR03 Seiten 2 und 24"
 gegeben = { wahl_des_jahres = { 2026 = "Sammelposten", 2027 = "Sammelposten" }, zugaenge = [{ jahr = 2026, anschaffungskosten = "900.00", lieferung = "2026-12-15" }, { jahr = 2027, anschaffungskosten = "500.00", lieferung = "2027-03-01" }] }
 erwartet = { konten = { bestand_skr04 = "0675", bestand_skr03 = "0485", aufwand_skr04 = "6264", aufwand_skr03 = "4862", guv_posten = "7 a", bilanzposten = "Aktiva A.II.3" }, aufloesung = [{ jahr = 2026, aus_2026 = "180.00", aus_2027 = "0.00", summe = "180.00", buchwert_ende = "720.00" }, { jahr = 2027, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "940.00" }, { jahr = 2028, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "660.00" }, { jahr = 2029, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "380.00" }, { jahr = 2030, aus_2026 = "180.00", aus_2027 = "100.00", summe = "280.00", buchwert_ende = "100.00" }, { jahr = 2031, aus_2026 = "0.00", aus_2027 = "100.00", summe = "100.00", buchwert_ende = "0.00" }] }
+
+[[fall]]
+id = "ja-anlage-043"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Folgen für die Software“ (Wahl je Wirtschaftsjahr einheitlich)"
+norm = "§ 6 Abs. 2a Satz 1, 4 und 5 EStG („250 Euro, aber nicht 1 000 Euro übersteigen“)"
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "250.01", lieferung = "2026-03-02" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { behandlung = "Sammelposten", sofortabzug = false, jahre = [2026, 2027, 2028, 2029, 2030] }
+
+[[fall]]
+id = "ja-anlage-044"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Geringwertige Wirtschaftsgüter und Sammelposten“ und „Folgen für die Software“ (Wahl je Wirtschaftsjahr einheitlich; Rückfrage, solange sie nicht getroffen ist)"
+norm = "§ 6 Abs. 2 Satz 1, Abs. 2a Satz 1 und 5 EStG"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { art = "abnutzbar, beweglich, selbständig nutzbar", anschaffungskosten = "600.00", lieferung = "2026-04-14" }, wahl_des_jahres = "noch nicht getroffen", vorhanden = [] }
+
+[[fall]]
+id = "ja-anlage-045"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Folgen für die Software“ (Auflösung des Sammelpostens, Rundung des Fünftels)"
+norm = "§ 6 Abs. 2a Satz 2 EStG; R 6.13 Abs. 5 und 6 EStR (keine Rundungsvorgabe)"
+gegeben = { sammelposten = { jahr = 2026, wirtschaftsgueter = [{ anschaffungskosten = "333.33", lieferung = "2026-02-10" }, { anschaffungskosten = "400.00", lieferung = "2026-09-01" }], summe = "733.33" } }
+erwartet = { variante_kaufmaennisch = { aufloesung_2026 = "146.67", aufloesung_2027 = "146.67", aufloesung_2028 = "146.67", aufloesung_2029 = "146.67", aufloesung_2030 = "146.65", summe_aufloesung = "733.33" }, variante_abgeschnitten = { aufloesung_2026 = "146.66", aufloesung_2027 = "146.66", aufloesung_2028 = "146.66", aufloesung_2029 = "146.66", aufloesung_2030 = "146.69", summe_aufloesung = "733.33" } }

@@ -23,3 +23,9 @@ alter table zahlung add constraint zahlung_weg_check check (weg in ('bank', 'bar
 -- The Anschrift of the Mandant as master data (§ 14 Abs. 4 Satz 1 Nr. 1 UStG: on outgoing invoices,
 -- and compared with the recipient of incoming ones).
 alter table mandant add column strasse text, add column plz text, add column ort text;
+
+-- Books 4 block 3: the insolvency events of Abschnitt 17.1 Abs. 12, 13 and 16 UStAE as grounds of a
+-- write-off; a row on a Verbindlichkeit is the debtor's Vorsteuer correction.
+alter table forderungsausfall drop constraint forderungsausfall_grund_check;
+alter table forderungsausfall add constraint forderungsausfall_grund_check
+  check (grund in ('insolvenz', 'vorlaeufiger_verwalter', 'abweisung_mangels_masse', 'uneinbringlich'));

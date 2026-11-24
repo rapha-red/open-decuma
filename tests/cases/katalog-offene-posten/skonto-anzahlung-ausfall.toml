@@ -1,5 +1,5 @@
 # Ported by scripts/katalog-port.py from `testfaelle/offene-posten/skonto-anzahlung-ausfall.toml` of the knowledge base (commit in
-# tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -96,9 +96,9 @@ erwartet = { nach_ereignis = [{ ereignis = 1, umsatzsteuer = [] }, { ereignis = 
 [[fall]]
 id = "op-ausfall-001"
 quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „4. Forderungsausfall“ und „Forderungsausfall“ (Abschnitt 17.1 Abs. 16 UStAE)"
-norm = "§ 17 Abs. 2 Nr. 1 Satz 1, Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 16 UStAE"
+norm = "§ 17 Abs. 2 Nr. 1 Satz 1, Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 16 UStAE; Vordruck USt 1 A 2026 Zeile 51 (Kennzahl 50) und Anleitung USt 1 E 2026 zu Zeile 51"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0100", partner = "Kunde in der Krise", datum = "2026-09-15", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00", einzelwertberichtigung_netto = "1000.00" }], ereignisse = [{ nr = 1, art = "Eröffnung des Insolvenzverfahrens über das Vermögen des Schuldners", datum = "2027-04-12" }] }
-erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], buchung = { soll = [{ konto = "Einzelwertberichtigung", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" }], zusatzangabe = { status = "nicht_berechenbar" } }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], buchung = { soll = [{ konto = "Einzelwertberichtigung", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-04", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" }], zusatzangabe = { zeitraum = "2027-04", kennzahl = "50", zeile = 51, minderung_der_bemessungsgrundlage = "1000" } }] }
 
 [[fall]]
 id = "op-ausfall-002"
@@ -127,3 +127,24 @@ quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt �
 norm = "Abschnitt 17.1 Abs. 5 Satz 6 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0103", partner = "Beispiel AG", datum = "2026-10-01", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Vereinbarung einer Ratenzahlung", datum = "2027-01-20" }] }
 erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "offen" }], umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausfall-006"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Forderungsausfall“ (Abschnitt 17.1 Abs. 12, 13 und 16 UStAE)"
+norm = "§ 17 Abs. 2 Nr. 1 Satz 1, Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 13 Satz 2, Abs. 16 Satz 1 und 2 UStAE; Vordruck USt 1 A 2026 Zeile 51"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0200", partner = "Kunde in der Krise", datum = "2026-09-15", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Bestellung eines vorläufigen Insolvenzverwalters mit allgemeinem Zustimmungsvorbehalt über das Vermögen des Schuldners", datum = "2027-02-10" }, { nr = 2, art = "Eröffnung des Insolvenzverfahrens über das Vermögen des Schuldners", datum = "2027-04-12" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], buchung = { soll = [{ konto = "Forderungsverluste", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" }], zusatzangabe = { zeitraum = "2027-02", kennzahl = "50", zeile = 51, minderung_der_bemessungsgrundlage = "1000" } }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], umsatzsteuer = [] }] }
+
+[[fall]]
+id = "op-ausfall-007"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Forderungsausfall“ (Abschnitt 17.1 Abs. 16 Satz 3 UStAE)"
+norm = "§ 17 Abs. 2 Nr. 1 Satz 1, Abs. 1 Satz 8 UStG; Abschnitt 17.1 Abs. 16 Satz 1 bis 3 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "RE-2026-0300", partner = "Kunde in der Krise", datum = "2026-09-15", netto = "1000.00", steuer = "190.00", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Insolvenzantrag über das Vermögen des Schuldners, kein vorläufiger Insolvenzverwalter bestellt", datum = "2027-01-20" }, { nr = 2, art = "Abweisung des Antrags auf Eröffnung des Insolvenzverfahrens mangels Masse", datum = "2027-03-05" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1190.00", status = "offen" }], umsatzsteuer = [] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgebucht" }], buchung = { soll = [{ konto = "Forderungsverluste", betrag = "1000.00" }, { konto = "Umsatzsteuer", betrag = "190.00" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1190.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "-1000.00", steuer = "-190.00" }], zusatzangabe = { zeitraum = "2027-03", kennzahl = "50", zeile = 51, minderung_der_bemessungsgrundlage = "1000" } }] }
+
+[[fall]]
+id = "op-skonto-006"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitte „Skonto“ und „Folgen für die Software“ (Aufteilung jedes Abzugs, bei mehreren Sätzen anteilig je Satz)"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 10.3 Abs. 1 Satz 1 und 2 UStAE; § 22 Abs. 2 Nr. 1 Satz 2 UStG; Abschnitt 22.6 Abs. 20 und 21 UStAE (Umkehrschluss)"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, ereignisse = [{ nr = 1, art = "Ausgangsrechnung", datum = "2027-02-24", leistungsdatum = "2027-02-24", beleg = "RE-2027-0020", partner = "Beispiel AG", zeilen = [{ steuersatz = "19", netto = "1000.00", steuer = "190.00" }, { steuersatz = "7", netto = "500.00", steuer = "35.00" }], brutto = "1725.00", skonto = { satz = "2", frist_tage = 10, basis = "brutto" }, erzeugt_posten = 1 }, { nr = 2, art = "Zahlungseingang", datum = "2027-03-03", betrag = "1690.50", verwendungszweck = "RE-2027-0020 abzgl. 2 % Skonto", zuordnung = [{ posten = 1, betrag = "1725.00" }] }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1725.00", status = "offen" }], umsatzsteuer = [{ zeitraum = "2027-02", kennzahl = "81", bemessungsgrundlage = "1000.00", steuer = "190.00" }, { zeitraum = "2027-02", kennzahl = "86", bemessungsgrundlage = "500.00", steuer = "35.00" }] }, { ereignis = 2, posten = [{ nr = 1, art = "Forderung", offen = "0.00", status = "ausgeglichen" }], skonto = { brutto = "34.50", je_satz = [{ steuersatz = "19", brutto = "23.80", entgeltanteil = "20.00", steueranteil = "3.80" }, { steuersatz = "7", brutto = "10.70", entgeltanteil = "10.00", steueranteil = "0.70" }] }, buchung = { soll = [{ konto = "Bank", betrag = "1690.50" }, { konto = "Gewährte Skonti", betrag = "30.00" }, { konto = "Umsatzsteuer", betrag = "4.50" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1725.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2027-03", kennzahl = "81", bemessungsgrundlage = "-20.00", steuer = "-3.80" }, { zeitraum = "2027-03", kennzahl = "86", bemessungsgrundlage = "-10.00", steuer = "-0.70" }] }] }

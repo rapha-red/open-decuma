@@ -71,6 +71,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<gesellschafter::GesellschafterAnlegen>(),
         entry::<gesellschafter::GesellschafterListe>(),
         entry::<ausfall::RestErlassen>(),
+        entry::<ausfall::VerbindlichkeitAusbuchen>(),
         entry::<kasse::Stornieren>(),
         entry::<kasse::KassensturzErfassen>(),
         entry::<kasse::Lesen>(),

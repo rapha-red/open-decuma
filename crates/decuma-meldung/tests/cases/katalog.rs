@@ -170,6 +170,10 @@ struct Vorgang {
     steuer_gesetzlich: Option<Betrag>,
     #[serde(default)]
     steuer_ausgewiesen: Option<Betrag>,
+    /// A net amount the invoice shows at a wrong rate (§ 14c cases); the base follows from brutto.
+    #[serde(default)]
+    #[allow(dead_code)]
+    netto_ausgewiesen: Option<Betrag>,
     // The correction of a § 14c amount: Abs. 1 receipt and repayment, Abs. 2 the period named.
     #[serde(default)]
     berichtigte_rechnung_zugegangen_am: Option<NaiveDate>,
@@ -447,12 +451,16 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         // Only the changes the product books are expressed: a Skonto (zahlung.erfassen and
         // bankumsatz.zuordnen with differenz skonto) and a Forderungsausfall (forderung.ausbuchen
         // and the later payment). A refund or a credit note is no such event yet.
-        const SKONTO_ODER_AUSFALL: [&str; 4] = [
+        const SKONTO_ODER_AUSFALL: [&str; 5] = [
             "ustva-kor-skonto-001",
             "ustva-kor-uneinbringlich-001",
+            "ustva-kor-uneinbringlich-003",
             "ustva-vst-008",
             "ustva-rund-006",
         ];
+        // The write-off for uncollectability (forderung.ausbuchen, verbindlichkeit.ausbuchen) marks
+        // its lines for Kennzahl 50 and 37; the later payment does not.
+        const UNEINBRINGLICH: [&str; 2] = ["ustva-kor-uneinbringlich-001", "ustva-kor-uneinbringlich-003"];
         if let (true, Some(zu), Some(am), Some("Änderung der Bemessungsgrundlage (§ 17 UStG)")) = (
             SKONTO_ODER_AUSFALL.contains(&k.id.as_str()),
             v.zu_vorgang,
@@ -470,6 +478,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                 steuer: v.steuer.map(|x| x.abs()),
                 tag: Some(am),
                 minderung: n < Betrag::ZERO,
+                uneinbringlich: n < Betrag::ZERO && UNEINBRINGLICH.contains(&k.id.as_str()),
                 ..Default::default()
             });
             continue;
@@ -488,7 +497,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             });
             continue;
         }
-        if v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some() {
+        // A second invoice for the same performance (§ 14c Abs. 1 UStG): only the shown tax, on its
+        // own date; the performance itself is not declared again.
+        let zweite_rechnung = b == "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" && v.wirksam_am.is_none();
+        if !zweite_rechnung && (v.zu_vorgang.is_some() || v.wirksam_am.is_some() && v.behandlung.is_some()) {
             return Err(nicht_abbildbar(
                 "a change of the base (§ 17 UStG) is no event of the product",
             ));
