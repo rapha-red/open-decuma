@@ -140,10 +140,11 @@ pub struct DevDatabase {
 /// `decuma_dev_` database and seeded template older than six hours and every migration template older
 /// than seven days that nobody is connected to. A database kept with `decuma dev --keep` is renamed and never swept.
 async fn sweep(conn: &mut PgConnection) -> Result<()> {
+    // missing_ok: a database being created or dropped right now has no PG_VERSION yet or any more.
     let old: Vec<String> = sqlx::query_scalar(
         "select d.datname from pg_database d
-         where (((d.datname like 'decuma\\_dev\\_%' or d.datname like 'decuma\\_seed\\_%') and (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '6 hours')
-             or (d.datname like 'decuma\\_tpl\\_%' and (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '7 days'))
+         where (((d.datname like 'decuma\\_dev\\_%' or d.datname like 'decuma\\_seed\\_%') and (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - interval '6 hours')
+             or (d.datname like 'decuma\\_tpl\\_%' and (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - interval '7 days'))
            and not exists (select 1 from pg_stat_activity a where a.datid = d.oid)",
     )
     .fetch_all(&mut *conn)

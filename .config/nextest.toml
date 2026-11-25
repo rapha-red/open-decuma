@@ -5,3 +5,8 @@
 default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))"
 fail-fast = false
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# 100 parallel requests on one pool of 10 connections: give it room so a busy host does not time out the pool.
+[[profile.default.overrides]]
+filter = "test(parallel_issuing_is_gapless)"
+threads-required = 4
