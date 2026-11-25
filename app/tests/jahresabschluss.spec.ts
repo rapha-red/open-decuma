@@ -74,7 +74,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
 
   // Abschlussbuchungen: the taxes wait until the rest is posted; the asked amounts are given.
   await page.goto('/#/steuern/jahresabschluss/2026/buchungen')
-  await expect(page.getByTestId('ab-koerperschaftsteuer')).toContainText('vorläufig')
+  await expect(page.getByTestId('ab-koerperschaftsteuer')).toContainText('ändert sich noch')
   await page.getByLabel('Betrag').fill('1.500,00')
   await page.getByRole('button', { name: 'Angeben' }).first().click()
   await expect(page.getByTestId('ab-rueckstellung_abschlusskosten')).toContainText('1.500,00 €')
