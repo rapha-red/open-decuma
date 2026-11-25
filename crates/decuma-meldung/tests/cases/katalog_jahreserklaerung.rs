@@ -7,9 +7,9 @@
 use chrono::NaiveDate;
 use decuma_abschluss::afa::Linear;
 use decuma_abschluss::steuern::{Finanzierungsentgelte, Saetze};
+use decuma_abschluss::verzeichnis::Anlage;
 use decuma_commands::Sprache;
 use decuma_core::Betrag;
-use decuma_abschluss::verzeichnis::Anlage;
 use decuma_erklaerung::ebilanz_teile::{
     Anlagenspiegel, Bvv, BvvEingabe, MUSS, Sofortart, WURZEL, abgleich, anlagen_zeilen, anlagenspiegel, bvv,
 };
@@ -1639,7 +1639,6 @@ fn mutiert(xml: &str, alt: &str, neu: &str) -> String {
 const AKTIVA: &str =
     r#"<de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">116950.32</de-gaap-ci:bs.ass>"#;
 
-
 /// A Betriebsvermögensvergleich value as the catalog writes it.
 fn bvv_text(v: Option<Betrag>) -> String {
     v.map_or("NIL".into(), |b| format!("{b:.2}"))
@@ -1691,7 +1690,12 @@ fn zeilen_vergleichen(sp: &Anlagenspiegel, soll: &[Value], diff: &mut Vec<String
             diff.push(format!("{p}: row missing"));
             continue;
         };
-        for (k, v) in z.as_table().unwrap().iter().filter(|(k, v)| v.is_str() && *k != "zeile") {
+        for (k, v) in z
+            .as_table()
+            .unwrap()
+            .iter()
+            .filter(|(k, v)| v.is_str() && *k != "zeile")
+        {
             let v = v.as_str().unwrap();
             let ok = match ist.spalten.get(k.as_str()) {
                 Some(None) => v == "NIL",
@@ -1699,7 +1703,10 @@ fn zeilen_vergleichen(sp: &Anlagenspiegel, soll: &[Value], diff: &mut Vec<String
                 None => false,
             };
             if !ok {
-                diff.push(format!("{p} {k}: engine {:?}, expected {v}", ist.spalten.get(k.as_str())));
+                diff.push(format!(
+                    "{p} {k}: engine {:?}, expected {v}",
+                    ist.spalten.get(k.as_str())
+                ));
             }
         }
     }
@@ -1877,7 +1884,10 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     .split(' ')
                     .next()
                     .unwrap();
-                if !namen.contains(n) && !n.starts_with("BVV.") && !decuma_erklaerung::ebilanz_teile::spalten().any(|c| c == n) {
+                if !namen.contains(n)
+                    && !n.starts_with("BVV.")
+                    && !decuma_erklaerung::ebilanz_teile::spalten().any(|c| c == n)
+                {
                     diff.push(format!("{n}: not a position of the rule data"));
                 }
             }
@@ -1901,7 +1911,10 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 (
                     4,
                     befund(
-                        &xml.replace(r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/>"#, ""),
+                        &xml.replace(
+                            r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/>"#,
+                            "",
+                        ),
                         "BVV fehlt",
                     ),
                 ),
@@ -1912,7 +1925,10 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 }
             }
             // Nr 1: table facts of an Anlagenspiegel that is not announced.
-            let ohne_bal = xml.replace(r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/>"#, "");
+            let ohne_bal = xml.replace(
+                r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/>"#,
+                "",
+            );
             if !befund(&ohne_bal, "BAL nicht angekündigt, aber übermittelt") {
                 diff.push("nr 1: not found by the pre-check".into());
             }
@@ -1952,7 +1968,9 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         "ja-ebilanz-021" => {
             let l = muster_lauf(false);
             let w = |k: &str| l.werte.get(k).copied().unwrap_or_default();
-            if b(g, "eigenkapital_ende") != Some(w("bs.eqLiab.equity")) || b(g, "jahresueberschuss_guv") != Some(w("is.netIncome")) {
+            if b(g, "eigenkapital_ende") != Some(w("bs.eqLiab.equity"))
+                || b(g, "jahresueberschuss_guv") != Some(w("is.netIncome"))
+            {
                 diff.push("the books do not give the equity or the result of the case".into());
             }
             let v = muster_bvv(&l);
@@ -2007,7 +2025,10 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             }
         }
         "ja-ebilanz-023" => {
-            let ohne = xml.replace(r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/>"#, "");
+            let ohne = xml.replace(
+                r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/>"#,
+                "",
+            );
             if !xml.contains("reportElements.BVV ") || !befund(&ohne, "BVV") {
                 diff.push("the Betriebsvermögensvergleich is not announced with the GuV".into());
             }
@@ -2017,7 +2038,9 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 }
             }
             // A Mussfeld without a value is NIL, never 0,00.
-            if bvv_zeile(&xml, "BVV.profitLoss.contribution").is_none_or(|z| z.contains("0.00") || !z.contains("xsi:nil")) {
+            if bvv_zeile(&xml, "BVV.profitLoss.contribution")
+                .is_none_or(|z| z.contains("0.00") || !z.contains("xsi:nil"))
+            {
                 diff.push("a Mussfeld without a value is not NIL".into());
             }
             if !vorabpruefung(&xml).is_empty() {
@@ -2029,7 +2052,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let ohne = |n: &str| mutiert(&xml, &rest(&xml, n), "");
             let nur_nil = arr_bvv_namen().iter().fold(xml.clone(), |x, n| {
                 let z = rest(&x, n);
-                mutiert(&x, &z, &format!(r#"<de-gaap-ci:{n} contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>"#))
+                mutiert(
+                    &x,
+                    &z,
+                    &format!(r#"<de-gaap-ci:{n} contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>"#),
+                )
             });
             let mit_6b = mutiert(
                 &xml,
@@ -2047,9 +2074,17 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             };
             let abw = wert(&xml, "BVV.profitLoss", "42000.00");
             let ende = wert(&abw, "BVV.profitLoss.assetsCurrentYear", "77000.00");
-            let vor = wert(&wert(&xml, "BVV.profitLoss.assetsPreviousYear.assets", "30000.00"), "BVV.profitLoss.assetsPreviousYear", "30000.00");
+            let vor = wert(
+                &wert(&xml, "BVV.profitLoss.assetsPreviousYear.assets", "30000.00"),
+                "BVV.profitLoss.assetsPreviousYear",
+                "30000.00",
+            );
             let faelle = [
-                (ohne("BVV.profitLoss.assetsPreviousYear.assets"), "BVV.profitLoss.assetsPreviousYear.assets: Mussfeld fehlt", None),
+                (
+                    ohne("BVV.profitLoss.assetsPreviousYear.assets"),
+                    "BVV.profitLoss.assetsPreviousYear.assets: Mussfeld fehlt",
+                    None,
+                ),
                 (nur_nil, "BVV angekündigt ohne werthaltige Position", None),
                 (mit_6b, "EStG6b", None),
                 (abw, "ungleich Jahresüberschuss der GuV", Some(true)),
@@ -2058,7 +2093,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             ];
             for (i, (x, teil, erkannt)) in faelle.iter().enumerate() {
                 if !befund(x, teil) {
-                    diff.push(format!("nr {}: the pre-check does not find '{teil}': {:?}", i + 1, vorabpruefung(x)));
+                    diff.push(format!(
+                        "nr {}: the pre-check does not find '{teil}': {:?}",
+                        i + 1,
+                        vorabpruefung(x)
+                    ));
                 }
                 if let (Some(a), Some(soll)) = (arelle(&format!("024-{}", i + 1), x), erkannt)
                     && a.starts_with("ABGELEHNT") != *soll
@@ -2082,7 +2121,12 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         "ja-ebilanz-025" => {
             let sp = spiegel_von(r, &muster_anlagen(), Sofortart::Regular, false);
             zeilen_vergleichen(&sp, arr(e, "zeilen"), &mut diff);
-            let z = |p: &str, k: &str| sp.zeilen.iter().find(|z| z.position == p).and_then(|z| z.spalten.get(k).copied().flatten());
+            let z = |p: &str, k: &str| {
+                sp.zeilen
+                    .iter()
+                    .find(|z| z.position == p)
+                    .and_then(|z| z.spalten.get(k).copied().flatten())
+            };
             let o = e["ohne_abgang_im_jahr_des_sofortabzugs"].clone();
             let gwg = "bs.ass.fixAss.tan.otherEquipm.gwg";
             if z(gwg, "gross") != b(&o, "gross_gwg")
@@ -2092,7 +2136,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             {
                 diff.push("rows without the disposal of the GWG".into());
             }
-            if sp.zeilen.iter().any(|z| MUSS.iter().any(|k| !z.spalten.contains_key(k))) {
+            if sp
+                .zeilen
+                .iter()
+                .any(|z| MUSS.iter().any(|k| !z.spalten.contains_key(k)))
+            {
                 diff.push("a row without its 17 Pflichtfelder".into());
             }
             let l = muster_lauf(false);
@@ -2112,7 +2160,12 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let bb = anlage("B", "0690", "anlage", 4000, "2026-07-01", Some(4));
             let sp = spiegel_von(r, &[a, bb], Sofortart::Regular, false);
             let office = "bs.ass.fixAss.tan.otherEquipm.office";
-            let ist = |k: &str| sp.zeilen.iter().find(|z| z.position == office).and_then(|z| z.spalten.get(k).copied().flatten());
+            let ist = |k: &str| {
+                sp.zeilen
+                    .iter()
+                    .find(|z| z.position == office)
+                    .and_then(|z| z.spalten.get(k).copied().flatten())
+            };
             for (k, _) in e.as_table().unwrap().iter().filter(|(_, v)| v.is_str()) {
                 if let Some(soll) = b(e, k)
                     && ist(k) != Some(soll)
@@ -2121,10 +2174,15 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     diff.push(format!("{k}: engine {:?}, expected {soll}", ist(k)));
                 }
             }
-            if ist("gross.release").zip(ist("accDepr.release")).map(|(x, y)| x - y) != b(e, "restbuchwert_des_abgangs") {
+            if ist("gross.release").zip(ist("accDepr.release")).map(|(x, y)| x - y) != b(e, "restbuchwert_des_abgangs")
+            {
                 diff.push("book value of the disposal".into());
             }
-            if sp.zeilen.iter().any(|z| z.spalten.contains_key("restbuchwert") || z.spalten.contains_key("proceeds")) {
+            if sp
+                .zeilen
+                .iter()
+                .any(|z| z.spalten.contains_key("restbuchwert") || z.spalten.contains_key("proceeds"))
+            {
                 diff.push("the residual book value or the proceeds are a column".into());
             }
         }
@@ -2137,7 +2195,12 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let l = muster_lauf(false);
             let mut bilanz = l.werte.clone();
             bilanz.retain(|k, _| !k.starts_with("bs.ass.fixAss"));
-            for p in ["bs.ass.fixAss", "bs.ass.fixAss.tan", "bs.ass.fixAss.tan.otherEquipm", "bs.ass.fixAss.tan.otherEquipm.gwgsammelposten"] {
+            for p in [
+                "bs.ass.fixAss",
+                "bs.ass.fixAss.tan",
+                "bs.ass.fixAss.tan.otherEquipm",
+                "bs.ass.fixAss.tan.otherEquipm.gwgsammelposten",
+            ] {
                 bilanz.insert(p.into(), Betrag::from(720));
             }
             for (x, soll) in [(1, &arr(e, "ergebnis")[0]), (2, &arr(e, "ergebnis")[1])] {
@@ -2168,7 +2231,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             }
             // The two open fields are settings of the rule data; both variants write a data set that
             // the pre-check and the oracle accept.
-            for (nr, art, abgang) in [(1, Sofortart::Regular, false), (2, Sofortart::Misc, false), (3, Sofortart::Regular, true)] {
+            for (nr, art, abgang) in [
+                (1, Sofortart::Regular, false),
+                (2, Sofortart::Misc, false),
+                (3, Sofortart::Regular, true),
+            ] {
                 let x = muster_instanz_mit(r, erzeugt(), false, art, abgang);
                 if !vorabpruefung(&x).is_empty() {
                     diff.push(format!("variant {nr}: {:?}", vorabpruefung(&x)));
@@ -2180,7 +2247,9 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 }
             }
             let misc = muster_instanz_mit(r, erzeugt(), false, Sofortart::Misc, false);
-            if !misc.contains("accDepr.DeprPeriod.misc contextRef") || misc.contains("accDepr.DeprPeriod.regular contextRef=\"ANL-3\" unitRef=\"EUR\" decimals") {
+            if !misc.contains("accDepr.DeprPeriod.misc contextRef")
+                || misc.contains("accDepr.DeprPeriod.regular contextRef=\"ANL-3\" unitRef=\"EUR\" decimals")
+            {
                 diff.push("the Abschreibungsart setting does not move the amount".into());
             }
         }
@@ -2191,7 +2260,12 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             if z.len() as i64 != e["anzahl_zeilen"].as_integer().unwrap() || z[0].position != s(e, "zeile").unwrap() {
                 diff.push(format!("{} rows", z.len()));
             }
-            let nil: Vec<&str> = z[0].spalten.iter().filter(|(_, v)| v.is_none()).map(|(k, _)| *k).collect();
+            let nil: Vec<&str> = z[0]
+                .spalten
+                .iter()
+                .filter(|(_, v)| v.is_none())
+                .map(|(k, _)| *k)
+                .collect();
             let mut soll: Vec<&str> = arr(e, "als_nil").iter().filter_map(Value::as_str).collect();
             soll.sort();
             let mut ist = nil.clone();
@@ -2209,8 +2283,18 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             }
             // Other outputs: all NIL although announced; NIL without the announcement.
             let wert = zeilen_fakt(&ohne, WURZEL, "all");
-            let nur_nil = mutiert(&ohne, &wert, &format!(r#"<de-gaap-ci:all contextRef="{}" unitRef="EUR" xsi:nil="true"/>"#, zeilen_kontext(&ohne, WURZEL)));
-            let ohne_ankuendigung = ohne.replace(r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/>"#, "");
+            let nur_nil = mutiert(
+                &ohne,
+                &wert,
+                &format!(
+                    r#"<de-gaap-ci:all contextRef="{}" unitRef="EUR" xsi:nil="true"/>"#,
+                    zeilen_kontext(&ohne, WURZEL)
+                ),
+            );
+            let ohne_ankuendigung = ohne.replace(
+                r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/>"#,
+                "",
+            );
             if !befund(&nur_nil, "BAL angekündigt ohne werthaltige Position") {
                 diff.push("nr 1: not found by the pre-check".into());
             }
@@ -2239,7 +2323,10 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 (zeile_setzen(&xml, office, "all", "3400.00"), "Spalte all"),
                 (nr2, "Summe der Unterzeilen"),
                 (bil, "Spalte all"),
-                (zeile_setzen(&xml, office, "all_Prev_period", "1500.00"), "Spalte all_Prev_period"),
+                (
+                    zeile_setzen(&xml, office, "all_Prev_period", "1500.00"),
+                    "Spalte all_Prev_period",
+                ),
             ];
             for (i, ((x, teil), soll)) in faelle.iter().zip(arr(g, "datensaetze")).enumerate() {
                 let neu: Vec<String> = vorabpruefung(x).into_iter().filter(|f| !basis.contains(f)).collect();
@@ -2260,7 +2347,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         "ja-ebilanz-030" => {
             let office = "bs.ass.fixAss.tan.otherEquipm.office";
             let k = zeilen_kontext(&xml, office);
-            let zeile = xml.lines().find(|l| l.contains(&format!(r#"<xbrli:context id="{k}""#))).unwrap().to_string();
+            let zeile = xml
+                .lines()
+                .find(|l| l.contains(&format!(r#"<xbrli:context id="{k}""#)))
+                .unwrap()
+                .to_string();
             let aendern = |alt: &str, neu: &str| {
                 assert!(zeile.contains(alt), "{alt}");
                 mutiert(&xml, &zeile, &zeile.replacen(alt, neu, 1))
@@ -2271,9 +2362,15 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 (xml.clone(), ""),
                 (segment, "im segment"),
                 (aendern(taxtrans, ""), "Überleitung fehlt"),
-                (aendern(&format!("de-gaap-ci:{office}<"), "de-gaap-ci:bs.ass.currAss<"), "Anlagevermögen"),
                 (
-                    aendern("<xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate>", "<xbrli:instant>2026-12-31</xbrli:instant>"),
+                    aendern(&format!("de-gaap-ci:{office}<"), "de-gaap-ci:bs.ass.currAss<"),
+                    "Anlagevermögen",
+                ),
+                (
+                    aendern(
+                        "<xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate>",
+                        "<xbrli:instant>2026-12-31</xbrli:instant>",
+                    ),
                     "Stichtagskontext",
                 ),
                 (aendern("dim_taxBal<", "dim_comBal<"), "nur Steuerbilanzwerte"),

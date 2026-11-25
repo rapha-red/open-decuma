@@ -123,7 +123,11 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             "buchfuehrung" => Vorzeichen::Buchfuehrung,
             _ => Vorzeichen::Position,
         };
-    let param = |k: &str| typ("parameter").find(|x| x["schluessel"] == k)?["wert"].as_str().map(String::from);
+    let param = |k: &str| {
+        typ("parameter").find(|x| x["schluessel"] == k)?["wert"]
+            .as_str()
+            .map(String::from)
+    };
     Some(Regeldaten {
         versionen,
         zuordnung,

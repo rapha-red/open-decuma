@@ -57,16 +57,19 @@ impl Bvv {
             ("BVV.profitLoss.assetsCurrentYear", Some(self.ende)),
             ("BVV.profitLoss.assetsPreviousYear", self.vorjahr_summe),
             ("BVV.profitLoss.assetsPreviousYear.assets", self.vorjahr),
-            ("BVV.profitLoss.assetsPreviousYear.capAdjustments", self.kapitalanpassung),
+            (
+                "BVV.profitLoss.assetsPreviousYear.capAdjustments",
+                self.kapitalanpassung,
+            ),
             ("BVV.profitLoss.withdrawalDistrib", self.ausschuettung),
             ("BVV.profitLoss.contribution", self.einlage),
         ]
     }
 }
 
-/// The result by the rule of the taxonomy (end - (previous year + Kapitalanpassung) + distributions
-/// - contributions). Err: the difference to the Jahresüberschuss of the GuV; no amount is set to
-/// balance it.
+/// The result by the rule of the taxonomy: end, less previous year and Kapitalanpassung, plus
+/// distributions, less contributions. Err: the difference to the Jahresüberschuss of the GuV; no
+/// amount is set to balance it.
 pub fn bvv(e: &BvvEingabe) -> Result<Bvv, Betrag> {
     let ergebnis = e.ende - (e.vorjahr + e.kapitalanpassung) + e.ausschuettung - e.einlage;
     if ergebnis != e.jahresueberschuss {

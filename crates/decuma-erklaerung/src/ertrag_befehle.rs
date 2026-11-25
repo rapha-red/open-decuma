@@ -62,7 +62,11 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
                 "verdeckte_gewinnausschuettung_einlage",
             ],
             // Judgments only a person of the Mandant states (the Kapitalanpassung is never proposed).
-            &["kapitalanpassung", "betriebsvermoegen_vorjahr", "verdeckte_gewinnausschuettung_einlage"],
+            &[
+                "kapitalanpassung",
+                "betriebsvermoegen_vorjahr",
+                "verdeckte_gewinnausschuettung_einlage",
+            ],
         )),
         // The line of a Konto (`zeile.<Konto>`) and the group of an asset (`gruppe.<Anlage>`).
         crate::jahr_meldung::EUER => Some((&[], &[])),
@@ -134,8 +138,10 @@ impl Command for AngabeSetzen {
         if (matches!(p.zeile.as_str(), "kapitalanpassung" | "betriebsvermoegen_vorjahr") && !betrag(&p.wert))
             || (p.zeile == "verdeckte_gewinnausschuettung_einlage" && !p.wert.is_boolean())
         {
-            return Err(Error::new(Code::Validation, "state an amount (or true or false for a question)")
-                .de("Gib einen Betrag an (bei einer Ja-Nein-Frage true oder false)."));
+            return Err(
+                Error::new(Code::Validation, "state an amount (or true or false for a question)")
+                    .de("Gib einen Betrag an (bei einer Ja-Nein-Frage true oder false)."),
+            );
         }
         if p.zeile == "hebesatz" {
             let h: Betrag = p.wert.as_str().and_then(|x| x.parse().ok()).ok_or_else(|| {

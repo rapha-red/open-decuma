@@ -143,7 +143,10 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2025 }))
         .await;
     assert_eq!(s, 409, "{r}");
-    assert!(r["detail"].as_str().is_some_and(|m| m.contains("noch kein Formular")), "{r}");
+    assert!(
+        r["detail"].as_str().is_some_and(|m| m.contains("noch kein Formular")),
+        "{r}"
+    );
     assert!(!r.to_string().contains("ab 2026"), "{r}");
 
     let (s, l) = i
@@ -241,9 +244,13 @@ async fn adviser_engaged_moves_the_abgabefrist() {
     for art in ["umsatzsteuererklaerung", "gewerbesteuererklaerung"] {
         assert_eq!(frist(&i, &t, &m, art).await.as_deref(), Some("2028-02-29"), "{art}");
     }
-    let (_, g) = i.query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-12-31" })).await;
+    let (_, g) = i
+        .query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-12-31" }))
+        .await;
     assert_eq!(g["berater_fuer_erklaerungen"], true, "{g}");
-    let (_, g) = i.query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-05-31" })).await;
+    let (_, g) = i
+        .query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-05-31" }))
+        .await;
     assert!(g["berater_fuer_erklaerungen"].is_null(), "{g}");
 }
 
@@ -490,7 +497,8 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // The vGA trigger: a Buchung with a Geschäftspartner who is Gesellschafter is listed on the flag
     // (never an amount); a partner without beziehung is not.
     let partner = |name: &str, extra: Value| {
-        let mut p = json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" });
+        let mut p =
+            json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" });
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
@@ -512,7 +520,9 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         )
         .await;
     }
-    let (_, k3) = i.query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone()).await;
+    let (_, k3) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
     let vga = k3["markierungen"]
         .as_array()
         .unwrap()
@@ -530,8 +540,16 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         .find(|x| x["name"] == "Erika Muster")
         .unwrap()["geschaeftspartner_id"]
         .clone();
-    i.ok(&t, &m, "geschaeftspartner.aendern", json!({ "geschaeftspartner_id": id, "beziehung": "keine" })).await;
-    let (_, k4) = i.query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "geschaeftspartner.aendern",
+        json!({ "geschaeftspartner_id": id, "beziehung": "keine" }),
+    )
+    .await;
+    let (_, k4) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
     assert!(!k4["markierungen"].to_string().contains("Erika Muster"), "{k4}");
 
     let f = json!({ "jahr": 2026, "hash": k2["stand_hash"], "geprueft": true, "markierungen_gesehen": true });
@@ -596,10 +614,20 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
     // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
     // figure of the previous year (first year in Decuma), the Kapitalanpassung, hidden distributions.
-    let fragen: Vec<&str> = eb["rueckfragen"].as_array().unwrap().iter().filter_map(|f| f["schluessel"].as_str()).collect();
+    let fragen: Vec<&str> = eb["rueckfragen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["schluessel"].as_str())
+        .collect();
     assert_eq!(
         fragen,
-        ["steuerbilanz_abweichend", "betriebsvermoegen_vorjahr", "kapitalanpassung", "verdeckte_gewinnausschuettung_einlage"],
+        [
+            "steuerbilanz_abweichend",
+            "betriebsvermoegen_vorjahr",
+            "kapitalanpassung",
+            "verdeckte_gewinnausschuettung_einlage"
+        ],
         "{eb}"
     );
     assert!(!eb["bericht"]["kontennachweis"].as_array().unwrap().is_empty());
@@ -607,9 +635,16 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     assert!(r["detail"].as_str().unwrap().contains("kapitalanpassung"), "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("meldung.angabe_setzen"), "{r}");
+    assert!(
+        r["next_step"].as_str().unwrap().contains("meldung.angabe_setzen"),
+        "{r}"
+    );
     for (zeile, wert, grund) in [
-        ("betriebsvermoegen_vorjahr", json!("0.00"), "Neugründung 2026, kein Vorjahr"),
+        (
+            "betriebsvermoegen_vorjahr",
+            json!("0.00"),
+            "Neugründung 2026, kein Vorjahr",
+        ),
         ("kapitalanpassung", json!("0.00"), "keine Betriebsprüfung"),
         ("verdeckte_gewinnausschuettung_einlage", json!(false), "keine"),
     ] {
@@ -669,7 +704,10 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!(s, 200, "{r}");
     let xml = r["inhalt"].as_str().unwrap();
-    assert!(xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "), "{xml}");
+    assert!(
+        xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),
+        "{xml}"
+    );
     assert!(
         xml.contains(&format!(
             r#"<de-gaap-ci:BVV.profitLoss contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">{}<"#,
@@ -678,20 +716,31 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         "{xml}"
     );
     // Founded in 2026: no previous year (NIL), the paid-in capital is the contribution of the year.
-    assert!(xml.contains(r#"BVV.profitLoss.assetsPreviousYear.assets contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#));
-    assert!(xml.contains(r#"<de-gaap-ci:BVV.profitLoss.contribution contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">25000.00<"#));
-    assert!(xml.contains(r#"BVV.profitLoss.assetsPreviousYear.capAdjustments contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#));
+    assert!(
+        xml.contains(r#"BVV.profitLoss.assetsPreviousYear.assets contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#)
+    );
+    assert!(xml.contains(
+        r#"<de-gaap-ci:BVV.profitLoss.contribution contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">25000.00<"#
+    ));
+    assert!(xml.contains(
+        r#"BVV.profitLoss.assetsPreviousYear.capAdjustments contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#
+    ));
     assert!(!xml.contains("BVV.profitLoss.EStG6b"));
     assert!(xml.contains(&nummer), "the Steuernummer of the Mandant");
-    assert_eq!(decuma_erklaerung::ebilanz_xbrl::vorabpruefung(xml), Vec::<String>::new());
+    assert_eq!(
+        decuma_erklaerung::ebilanz_xbrl::vorabpruefung(xml),
+        Vec::<String>::new()
+    );
     if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
         let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ebilanz/muster-gmbh-command.xml");
         std::fs::create_dir_all(f.parent().unwrap()).unwrap();
         std::fs::write(&f, xml).unwrap();
-        let o = std::process::Command::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/orakel/ebilanz-pruefen.sh"))
-            .arg(&f)
-            .output()
-            .unwrap();
+        let o = std::process::Command::new(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/orakel/ebilanz-pruefen.sh"),
+        )
+        .arg(&f)
+        .output()
+        .unwrap();
         let text = String::from_utf8_lossy(&o.stdout);
         println!("e-bilanz oracle (command): {text}");
         assert!(text.lines().any(|l| l.starts_with("OK ")), "{text}");
@@ -703,11 +752,20 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (s, r) = i
         .query(&t, &m, "gewerbesteuererklaerung.lesen", json!({ "jahr": 2025 }))
         .await;
-    assert_eq!((s, r["zustand"].as_str()), (200, Some("wartet_auf_jahresabschluss")), "{r}");
+    assert_eq!(
+        (s, r["zustand"].as_str()),
+        (200, Some("wartet_auf_jahresabschluss")),
+        "{r}"
+    );
     for jahr in [2025, 2028] {
         let (s, r) = i.query(&t, &m, "jahresabschluss.lesen", json!({ "jahr": jahr })).await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
-        assert!(r["detail"].as_str().is_some_and(|m| m.contains("nicht geladen") || m.contains("außerhalb von Decuma")), "{jahr}: {r}");
+        assert!(
+            r["detail"]
+                .as_str()
+                .is_some_and(|m| m.contains("nicht geladen") || m.contains("außerhalb von Decuma")),
+            "{jahr}: {r}"
+        );
     }
     i.ok(
         &t,

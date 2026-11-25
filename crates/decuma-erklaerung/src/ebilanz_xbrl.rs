@@ -227,7 +227,10 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
             );
         }
         None => {
-            let _ = writeln!(w, r#"  <de-gaap-ci:{n} contextRef="{c}" unitRef="EUR" xsi:nil="true"/>"#);
+            let _ = writeln!(
+                w,
+                r#"  <de-gaap-ci:{n} contextRef="{c}" unitRef="EUR" xsi:nil="true"/>"#
+            );
         }
     };
     for (n, v) in i.bvv.fakten() {
@@ -343,7 +346,11 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
                 if let (Some(d), Some(c)) = (dim.take(), &aktuell) {
                     let k = ktx.entry(c.clone()).or_default();
                     let paar = (d, t.trim().to_string());
-                    if modus == 2 { k.segment.push(paar) } else { k.scenario.push(paar) }
+                    if modus == 2 {
+                        k.segment.push(paar)
+                    } else {
+                        k.scenario.push(paar)
+                    }
                 }
                 if let Some((n, c)) = &letzter {
                     werte.insert(n.clone(), t.trim().to_string());
@@ -540,7 +547,9 @@ fn bvv_pruefen(
     if let Some(j) = b("is.netIncome")
         && j != ergebnis
     {
-        befunde.insert(format!("BVV.profitLoss {ergebnis} ungleich Jahresüberschuss der GuV {j}"));
+        befunde.insert(format!(
+            "BVV.profitLoss {ergebnis} ungleich Jahresüberschuss der GuV {j}"
+        ));
     }
     if let Some(eigen) = b("bs.eqLiab.equity") {
         let soll = eigen - b("bs.ass.deficitNotCoveredByCapital").unwrap_or_default();
@@ -571,14 +580,21 @@ fn anlagenspiegel_pruefen(
     // The contexts of the table: a dimension of it in scenario or in segment.
     let tabelle: BTreeMap<&String, &Kontext> = ktx
         .iter()
-        .filter(|(_, k)| k.scenario.iter().chain(&k.segment).any(|(d, _)| d == DIM_ZEILE || d == DIM_UEBERLEITUNG))
+        .filter(|(_, k)| {
+            k.scenario
+                .iter()
+                .chain(&k.segment)
+                .any(|(d, _)| d == DIM_ZEILE || d == DIM_UEBERLEITUNG)
+        })
         .collect();
     let einheitsbilanz = namen.contains("genInfo.report.id.accountingStandard.accountingStandard.HAOE")
         || namen.contains("genInfo.report.id.accountingStandard.accountingStandard.AO");
     let mut zeilen: BTreeMap<String, BTreeMap<String, Option<Betrag>>> = BTreeMap::new();
     for (id, k) in &tabelle {
         if !k.segment.is_empty() {
-            befunde.insert(format!("Kontext {id}: Dimensionen der Tabelle im segment statt im scenario"));
+            befunde.insert(format!(
+                "Kontext {id}: Dimensionen der Tabelle im segment statt im scenario"
+            ));
         }
         let Some(z) = zeile_von(k) else {
             befunde.insert(format!("Kontext {id}: Dimension der Zeile fehlt"));
@@ -631,25 +647,24 @@ fn anlagenspiegel_pruefen(
                 befunde.insert(format!("Zeile {z}, Spalte {spalte}: {ist} ungleich {soll}"));
             }
         };
-        let gross = v(m, "grossCost.beginning") + v(m, "gross.addition") - v(m, "gross.release") + v(m, "gross.movements");
+        let gross =
+            v(m, "grossCost.beginning") + v(m, "gross.addition") - v(m, "gross.release") + v(m, "gross.movements");
         let abschr = v(m, "accDepr.beginning") + v(m, "accDepr.DeprPeriod") + v(m, "accDepr.addition")
             - v(m, "accDepr.release")
             + v(m, "accDepr.movements");
-        let jahr: Betrag = [
-            "regular",
-            "extraordinary",
-            "impairment",
-            "EStG7g_2",
-            "EStG6b_3",
-            "misc",
-        ]
-        .iter()
-        .map(|a| v(m, &format!("accDepr.DeprPeriod.{a}")))
-        .sum();
+        let jahr: Betrag = ["regular", "extraordinary", "impairment", "EStG7g_2", "EStG6b_3", "misc"]
+            .iter()
+            .map(|a| v(m, &format!("accDepr.DeprPeriod.{a}")))
+            .sum();
         gleich(befunde, "gross", v(m, "gross"), gross);
         gleich(befunde, "accDepr.DeprPeriod", v(m, "accDepr.DeprPeriod"), jahr);
         gleich(befunde, "accDepr", v(m, "accDepr"), abschr);
-        gleich(befunde, "all", v(m, "all"), v(m, "gross") - v(m, "accDepr") + v(m, "revaluation"));
+        gleich(
+            befunde,
+            "all",
+            v(m, "all"),
+            v(m, "gross") - v(m, "accDepr") + v(m, "revaluation"),
+        );
         if let Some(Some(vor)) = m.get("all_Prev_period") {
             gleich(
                 befunde,

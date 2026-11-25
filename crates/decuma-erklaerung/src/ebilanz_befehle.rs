@@ -118,7 +118,12 @@ async fn bvv_rechnen(
         frage: tx(sp, en, de),
         norm: "§ 5b Abs. 1 EStG; § 4 Abs. 1 Satz 1 EStG".into(),
     };
-    let betrag = |k: &str| angaben.get(k).and_then(Value::as_str).and_then(|x| x.parse::<Betrag>().ok());
+    let betrag = |k: &str| {
+        angaben
+            .get(k)
+            .and_then(Value::as_str)
+            .and_then(|x| x.parse::<Betrag>().ok())
+    };
     let mut fragen = vec![];
     let mut nicht = None;
     // The previous year: the person's figure (first year in Decuma, or the figure of an assessment
@@ -134,10 +139,7 @@ async fn bvv_rechnen(
             .fetch_optional(ctx.db())
             .await?;
             w.and_then(|w| {
-                w["passiva"]
-                    .as_array()?
-                    .iter()
-                    .find(|n| n["position"] == "passiva.A")?["wert"]
+                w["passiva"].as_array()?.iter().find(|n| n["position"] == "passiva.A")?["wert"]
                     .as_str()?
                     .parse::<Betrag>()
                     .ok()
@@ -175,7 +177,10 @@ async fn bvv_rechnen(
         }
         Some(false) => {}
     }
-    let (von, bis) = (NaiveDate::from_ymd_opt(jahr, 1, 1), NaiveDate::from_ymd_opt(jahr, 12, 31));
+    let (von, bis) = (
+        NaiveDate::from_ymd_opt(jahr, 1, 1),
+        NaiveDate::from_ymd_opt(jahr, 12, 31),
+    );
     // Open distributions resolved in the year, from the posted Gewinnausschüttungen.
     let rows: Vec<Value> = sqlx::query_scalar("select angaben from ausschuettung where beschluss_am between $1 and $2")
         .bind(von)
@@ -191,10 +196,17 @@ async fn bvv_rechnen(
     let konten: Vec<&str> = rd
         .zuordnung
         .iter()
-        .filter(|z| z.haben.starts_with("bs.eqLiab.equity.subscribed") || z.haben.starts_with("bs.eqLiab.equity.capRes"))
+        .filter(|z| {
+            z.haben.starts_with("bs.eqLiab.equity.subscribed") || z.haben.starts_with("bs.eqLiab.equity.capRes")
+        })
         .map(|z| z.konto.as_str())
         .collect();
-    let vortrag: Vec<String> = plan.konten.values().filter(|k| k.art == "vortrag").map(|k| k.nummer.clone()).collect();
+    let vortrag: Vec<String> = plan
+        .konten
+        .values()
+        .filter(|k| k.art == "vortrag")
+        .map(|k| k.nummer.clone())
+        .collect();
     let einlage: Betrag = sqlx::query_scalar(
         "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
            from buchungszeile l join buchung b on b.id = l.buchung_id
@@ -336,8 +348,14 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
         Err(konten) => {
             nicht_unterstuetzt.get_or_insert_with(|| {
                 conflict(
-                    format!("the Konten {} of the fixed assets have no position of the taxonomy", konten.join(", ")),
-                    format!("Die Anlagekonten {} haben keine Position der Taxonomie.", konten.join(", ")),
+                    format!(
+                        "the Konten {} of the fixed assets have no position of the taxonomy",
+                        konten.join(", ")
+                    ),
+                    format!(
+                        "Die Anlagekonten {} haben keine Position der Taxonomie.",
+                        konten.join(", ")
+                    ),
                     "Konto zuordnen",
                     "Konto zuordnen",
                 )
@@ -408,7 +426,12 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
                 schluessel: n.into(),
                 nr: None,
                 bezeichnung: n.into(),
-                herkunft: if n.ends_with("capAdjustments") { "angabe" } else { "berechnet" }.into(),
+                herkunft: if n.ends_with("capAdjustments") {
+                    "angabe"
+                } else {
+                    "berechnet"
+                }
+                .into(),
                 wert: w,
             });
         }
@@ -505,12 +528,18 @@ impl decuma_commands::Command for DateiLesen {
         let (Some(bvv), Some(anlagen)) = (&e.bvv, &e.anlagen) else {
             return Err(Error::new(Code::Internal, "E-Bilanz parts missing without a question"));
         };
-        type Mandant = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
-        let (name, strasse, plz, ort, steuernummer, rechtsform): Mandant = sqlx::query_as(
-            "select anzeigename, strasse, plz, ort, steuernummer, rechtsform from mandant",
-        )
-        .fetch_one(ctx.db())
-        .await?;
+        type Mandant = (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let (name, strasse, plz, ort, steuernummer, rechtsform): Mandant =
+            sqlx::query_as("select anzeigename, strasse, plz, ort, steuernummer, rechtsform from mandant")
+                .fetch_one(ctx.db())
+                .await?;
         let Some(rechtsform) = rechtsform.as_deref().and_then(|r| match r {
             "gmbh" => Some("GMBH"),
             "ug" => Some("UG"),
@@ -523,7 +552,11 @@ impl decuma_commands::Command for DateiLesen {
                 "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
             ));
         };
-        let nummer: String = steuernummer.unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
+        let nummer: String = steuernummer
+            .unwrap_or_default()
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
         let (beginn, ende) = (
             NaiveDate::from_ymd_opt(p.jahr, 1, 1).expect("date"),
             NaiveDate::from_ymd_opt(p.jahr, 12, 31).expect("date"),
@@ -557,7 +590,10 @@ impl decuma_commands::Command for DateiLesen {
         // The own pre-check stands between the writer and the person: nothing it finds is handed out.
         let befunde = crate::ebilanz_xbrl::vorabpruefung(&xml);
         if !befunde.is_empty() {
-            return Err(Error::new(Code::Internal, format!("E-Bilanz pre-check: {}", befunde.join("; "))));
+            return Err(Error::new(
+                Code::Internal,
+                format!("E-Bilanz pre-check: {}", befunde.join("; ")),
+            ));
         }
         Ok(Datei { inhalt: xml })
     }
