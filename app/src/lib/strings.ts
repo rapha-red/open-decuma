@@ -42,6 +42,8 @@ export const S = {
   'notfound.titel': { de: 'Diese Seite gibt es nicht', en: 'This page does not exist' },
   'notfound.text': { de: 'Der Link führt zu keiner Seite von Decuma.', en: 'The link leads to no page of Decuma.' },
   'notfound.aktion': { de: 'Zur Startseite', en: 'To the Startseite' },
+  'fehler.kein_mandant': { de: 'Wähle zuerst dein Unternehmen oder leg es an.', en: 'Choose your company first or create it.' },
+  'fehler.intern': { de: 'Bei uns ist etwas schiefgelaufen. Bitte versuche es später noch einmal.', en: 'Something went wrong on our side. Please try again later.' },
   'fehler.offline': { de: 'Keine Verbindung zur Instanz. Prüf deine Verbindung und versuch es noch einmal.', en: 'No connection to the instance. Check your connection and try again.' },
   'impressum': { de: 'Impressum', en: 'Legal notice' },
   'sprache.label': { de: 'Sprache', en: 'Language' },

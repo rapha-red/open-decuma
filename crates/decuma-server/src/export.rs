@@ -128,25 +128,25 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
     let now = app.exec.clock.now();
     let caller = match app.auth.authenticate(&headers, Scope::Mandant, false).await {
         Ok(c) => c,
-        Err(e) => return decuma_api::problem(&e, sprache),
+        Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
     };
     let sprache = decuma_api::accept_language(&headers)
         .or(caller.sprache)
         .unwrap_or_default();
     let Target::Mandant(mandant) = caller.target else {
-        return decuma_api::problem(&unbekannt(), sprache);
+        return decuma_api::problem(&unbekannt(), sprache, decuma_api::is_web(&headers));
     };
     let gefunden = match datei(&app.exec.pool, mandant, &r, &caller.actor, caller.session, now).await {
         Ok(g) => g,
-        Err(e) => return decuma_api::problem(&e, sprache),
+        Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
     };
     let Some(inhalt) = gefunden else {
-        return decuma_api::problem(&unbekannt(), sprache);
+        return decuma_api::problem(&unbekannt(), sprache, decuma_api::is_web(&headers));
     };
     let originale_zip = inhalt == BELEGE;
     let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
         Ok(a) => a,
-        Err(e) => return decuma_api::problem(&e, sprache),
+        Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
     };
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let pool = app.exec.pool.clone();

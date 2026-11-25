@@ -617,7 +617,7 @@ async fn dev_email(
     let raw = if matches!(erlaubt, Ok(Some(false))) { None } else { raw };
     match decuma_arbeit::eingang::zustellen(&app.exec, &q.an, &q.von, raw, zu_gross).await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => decuma_api::problem(&e, Default::default()),
+        Err(e) => decuma_api::problem(&e, Default::default(), false),
     }
 }
 

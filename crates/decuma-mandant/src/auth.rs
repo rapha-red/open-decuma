@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
-use decuma_api::{Authenticate, Caller, MANDANT_HEADER, session_cookie};
+use decuma_api::{Authenticate, Caller, MANDANT_HEADER, is_web, session_cookie};
 use decuma_commands::{Actor, BoxFuture, Code, Error, Scope, Sprache, Target};
 use decuma_core::{AccountId, Clock, MandantId, Uuid};
 use sqlx::PgPool;
@@ -131,8 +131,16 @@ impl Authenticate for Zugang {
                             .and_then(|v| v.to_str().ok())
                             .and_then(|v| v.parse().ok())
                             .ok_or_else(|| {
-                                Error::new(Code::Validation, "name the Mandant in the Decuma-Mandant header")
-                                    .de("Nenne den Mandanten im Header Decuma-Mandant.")
+                                if is_web(headers) {
+                                    // The app sends the header once a Mandant is chosen.
+                                    Error::new(Code::Validation, "no company chosen yet")
+                                        .de("Noch kein Unternehmen gewählt.")
+                                        .next("Choose your company first or create it.")
+                                        .next_de("Wähle zuerst dein Unternehmen oder leg es an.")
+                                } else {
+                                    Error::new(Code::Validation, "name the Mandant in the Decuma-Mandant header")
+                                        .de("Nenne den Mandanten im Header Decuma-Mandant.")
+                                }
                             })?;
                         Target::Mandant(MandantId(m))
                     }

@@ -1575,6 +1575,26 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     let cookie = set.split(';').next().unwrap().to_string();
     let lesen = "/v1/queries/account.lesen";
     assert_eq!(raw(&i, lesen, &[web, ("cookie", &cookie)], json!({})).await.0, 200);
+    // A person in the app without a chosen Mandant reads the next step in plain words, never
+    // the header an API caller needs; a refusal of an invalid payload neither names the schema.
+    let de = ("accept-language", "de");
+    for (path, payload) in [
+        ("/v1/queries/mandant.lesen", json!({})),
+        ("/v1/commands/sitzung.anmelden", json!({ "falsch": 1 })),
+    ] {
+        let (s, _, p) = raw(&i, path, &[web, de, ("cookie", &cookie)], payload).await;
+        assert_eq!(s, 422, "{p}");
+        let text = format!("{} {}", p["detail"], p["next_step"]);
+        assert!(!decuma_commands::technisch(&text), "{text}");
+    }
+    let (_, _, p) = raw(
+        &i,
+        "/v1/queries/mandant.lesen",
+        &[web, de, ("cookie", &cookie)],
+        json!({}),
+    )
+    .await;
+    assert_eq!(p["next_step"], "Wähle zuerst dein Unternehmen oder leg es an.");
     assert_eq!(
         raw(&i, lesen, &[("cookie", &cookie)], json!({})).await.0,
         401,
