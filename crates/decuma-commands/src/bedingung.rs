@@ -46,7 +46,7 @@ fn invalid(en: String, de: String) -> Error {
     Error::new(Code::Validation, en)
         .de(de)
         .next("Use a field and an operator that ereignis.typen lists for this event type.")
-        .next_de("Nimm ein Feld und einen Vergleich, die ereignis.typen für diesen Ereignistyp nennt.")
+        .next_de("Nimm ein Feld und einen Vergleich, die die Liste der Ereignistypen (ereignis.typen) für diesen Ereignistyp nennt.")
 }
 
 fn as_text(v: &Value) -> Option<String> {

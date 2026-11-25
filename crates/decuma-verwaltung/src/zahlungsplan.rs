@@ -44,6 +44,8 @@ pub struct Zeile {
     pub bankumsatz_id: Option<Uuid>,
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     pub kandidat: Option<Uuid>,
+    /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    pub kandidat_datum: Option<NaiveDate>,
     pub naechster_schritt: Option<String>,
 }
 
@@ -158,6 +160,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         buchung_id: None,
         bankumsatz_id: None,
         kandidat: None,
+        kandidat_datum: None,
         naechster_schritt: None,
     };
 
@@ -328,13 +331,14 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         if z.bankumsatz_id.is_some() || (z.zustand == "bezahlt" && z.buchung_id.is_none()) {
             continue;
         }
-        let passend: Vec<Uuid> = offen
+        let passend: Vec<(Uuid, NaiveDate)> = offen
             .iter()
             .filter(|u| Some(-u.betrag) == z.betrag && !nr.is_empty() && norm(&u.verwendungszweck).contains(&nr))
-            .map(|u| u.umsatz_id)
+            .map(|u| (u.umsatz_id, u.buchungstag))
             .collect();
-        if let [u] = passend[..] {
+        if let [(u, tag)] = passend[..] {
             z.kandidat = Some(u);
+            z.kandidat_datum = Some(tag);
         }
     }
     zeilen.sort_by_key(|z| z.faellig);

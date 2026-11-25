@@ -3511,7 +3511,7 @@ impl Command for Ausgeben {
             return Err(Error::new(Code::Conflict, "an Entwurf has no files yet")
                 .de("Ein Entwurf hat noch keine Dateien.")
                 .next("Issue it first, or use rechnung.vorschau.")
-                .next_de("Erst ausstellen, oder rechnung.vorschau nutzen."));
+                .next_de("Erst ausstellen, oder die Vorschau nutzen (rechnung.vorschau)."));
         }
         Ok(Dateien { dateien: r.dateien })
     }

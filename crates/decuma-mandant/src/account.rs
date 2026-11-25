@@ -54,8 +54,10 @@ pub(crate) fn normalise_email(e: &str) -> String {
 fn wrong() -> Error {
     Error::new(Code::NotAuthenticated, "e-mail or password wrong")
         .de("E-Mail oder Passwort stimmt nicht.")
-        .next("Check both and try again, or set a new password with account.passwort_vergessen.")
-        .next_de("Prüfe beides und versuche es noch einmal, oder setze über \"Passwort vergessen\" ein neues.")
+        .next("Check both and try again, or set a new password (account.passwort_vergessen).")
+        .next_de(
+            "Prüfe beides und versuche es noch einmal, oder setze ein neues Passwort (account.passwort_vergessen).",
+        )
 }
 
 fn code_wrong() -> Error {

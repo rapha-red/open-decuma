@@ -5694,6 +5694,13 @@
           "steuerart": {
             "type": "string"
           },
+          "verglichen": {
+            "description": "Every line compared, also where it agrees: the figures behind \"no difference\".",
+            "items": {
+              "$ref": "#/components/schemas/Zeile2"
+            },
+            "type": "array"
+          },
           "wege": {
             "description": "Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.",
             "items": {
@@ -5718,6 +5725,7 @@
           "bekanntgabeweg",
           "angaben",
           "abweichungen",
+          "verglichen",
           "erklaert_herkunft",
           "zahlungen",
           "wege",
@@ -31914,6 +31922,14 @@
           "kandidat": {
             "description": "An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.",
             "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kandidat_datum": {
+            "description": "The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.",
+            "format": "date",
             "type": [
               "string",
               "null"

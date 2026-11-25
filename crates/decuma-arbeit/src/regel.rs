@@ -62,7 +62,7 @@ fn ungueltig(en: String, de: String) -> Error {
     Error::new(Code::Validation, en)
         .de(de)
         .next("Use the event types and fields of ereignis.typen and a Command of the registry.")
-        .next_de("Nimm Ereignistypen und Felder aus ereignis.typen und einen Befehl aus der Liste der Befehle.")
+        .next_de("Nimm Ereignistypen und Felder aus der Liste der Ereignistypen (ereignis.typen) und einen Befehl aus der Liste der Befehle.")
 }
 
 fn platzhalter(v: &Value, out: &mut Vec<String>) {

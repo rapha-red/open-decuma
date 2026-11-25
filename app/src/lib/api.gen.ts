@@ -8737,6 +8737,8 @@ export interface components {
             jahr: number;
             naechster_schritt: string;
             steuerart: string;
+            /** @description Every line compared, also where it agrees: the figures behind "no difference". */
+            verglichen: components["schemas"]["Zeile2"][];
             /** @description Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen. */
             wege: string[];
             /** @description The payments it asks for, into the payment plan once confirmed. */
@@ -17034,6 +17036,11 @@ export interface components {
              * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
              */
             kandidat?: string | null;
+            /**
+             * Format: date
+             * @description The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+             */
+            kandidat_datum?: string | null;
             naechster_schritt?: string | null;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;

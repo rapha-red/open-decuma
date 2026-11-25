@@ -229,7 +229,7 @@
                 {#if q.art === 'bu' || q.art === 'konto_steuer'}
                   <select aria-label={t('um.c.schluessel')} bind:value={x.k}><option value="">{t('um.c.ohne')}</option>{#each schluessel as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}</select>
                 {:else if q.art === 'konto'}
-                  <select aria-label={t('um.c.art')} bind:value={x.art}>{#each ARTEN as k (k)}<option value={k}>{k}</option>{/each}</select>
+                  <select aria-label={t('um.c.art')} bind:value={x.art}>{#each ARTEN as k (k)}<option value={k}>{t(`um.ka.${k}` as Key)}</option>{/each}</select>
                   <input class="input" aria-label={t('um.c.bezeichnung')} placeholder={t('um.c.bezeichnung')} bind:value={x.bez} />
                 {:else}
                   <input class="input" aria-label={t('um.c.nettokonto')} placeholder={t('um.c.nettokonto')} bind:value={x.netto} />
@@ -256,9 +256,9 @@
         {#each a.salden as z (z.konto)}
           <div class="tr" class:abw={z.zustand !== 'gleich'} role="row">
             <span role="cell"><span class="mono">{z.konto}</span> {z.bezeichnung ?? ''}</span>
-            <span role="cell" class="num">{z.alt === null ? '–' : geld(z.alt)}</span>
-            <span role="cell" class="num">{geld(z.neu)}</span>
-            <span role="cell" class="num">{z.zustand === 'gleich' ? '–' : geld(z.differenz)}</span>
+            <span role="cell" class="num" data-label={t('um.d.alt')}>{z.alt === null ? '–' : geld(z.alt)}</span>
+            <span role="cell" class="num" data-label={t('um.d.neu')}>{geld(z.neu)}</span>
+            <span role="cell" class="num" data-label={t('um.d.diff')}>{z.zustand === 'gleich' ? '–' : geld(z.differenz)}</span>
             <span role="cell">
               {#if z.zustand === 'gleich'}<span class="state">{t('um.d.stimmt')}</span>
               {:else if z.zustand === 'akzeptiert'}<span class="state">{t('um.d.akzeptiert')}: {z.begruendung}</span>
@@ -338,7 +338,7 @@
     <section>
       <h3>{t('um.g.h')}</h3>
       <p class="quiet">{t('um.g.line')}</p>
-      <ul class="rows">
+      <ul class="rows checkliste">
         {#each a.checkliste as p (p.punkt)}
           <li>
             <span><strong>{t(`um.g.${p.punkt}` as Key)}</strong></span>
@@ -346,7 +346,7 @@
             <span class="antwort">
               <a class="btn" href={p.link}>{t('um.g.oeffnen')}</a>
               {#if p.zustand !== 'erledigt'}<button class="btn" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'erledigt' }))}>{t('um.g.erledigt.do')}</button>{/if}
-              {#if p.zustand === 'offen'}<button class="link" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'spaeter' }))}>{t('um.g.spaeter')}</button>{/if}
+              {#if p.zustand === 'offen'}<button class="btn" disabled={busy} onclick={() => tun(() => command('umstieg.checkliste_setzen', { umstieg_id: id!, punkt: p.punkt, zustand: 'spaeter' }))}>{t('um.g.spaeter')}</button>{/if}
             </span>
           </li>
         {/each}
@@ -458,6 +458,11 @@
     border-bottom: 1px solid var(--line, #eee);
     padding-bottom: 8px;
   }
+  .checkliste li {
+    display: grid;
+    grid-template-columns: 1fr 5rem auto;
+    align-items: center;
+  }
   .sr {
     position: absolute;
     width: 1px;
@@ -472,6 +477,20 @@
     .tbl .tr > :first-child,
     .tbl .tr > :last-child {
       grid-column: 1 / -1;
+    }
+    .checkliste li {
+      grid-template-columns: 1fr auto;
+    }
+    .checkliste li .antwort {
+      grid-column: 1 / -1;
+    }
+    .tbl .th {
+      display: none;
+    }
+    .tbl .tr > [data-label]::before {
+      content: attr(data-label) ': ';
+      font-weight: 400;
+      color: var(--ink-2, #555);
     }
   }
 </style>

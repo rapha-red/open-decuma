@@ -104,7 +104,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await page.goto('/#/steuern/jahresabschluss/2026/feststellen')
   await page.getByLabel('Tag des Beschlusses').fill('2027-02-15')
   await page.getByRole('button', { name: 'Feststellung vermerken' }).click()
-  await expect(page.getByTestId('festgestellt')).toContainText('15. Feb. 2027')
+  await expect(page.getByTestId('festgestellt')).toContainText('15.02.2027')
   await page.goto('/#/steuern/jahresabschluss/2026/uebermitteln')
   await page.getByLabel('Hinterlegung').check()
   await page.getByLabel('Tag der Übermittlung').fill('2027-02-15')

@@ -32,13 +32,13 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   ok(b)
 
   await page.goto('/#/steuern/verwaltung')
-  await expect(page.getByText('1 Bescheide zu prüfen')).toBeVisible()
+  await expect(page.getByText('1 Bescheid zu prüfen')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
 
   await page.getByRole('link', { name: 'Post vom Finanzamt' }).first().click()
   await page.getByRole('link', { name: /Körperschaftsteuer 2026/ }).click()
-  await expect(page.getByText('Einspruchsfrist endet am 5. Apr. 2027')).toBeVisible()
+  await expect(page.getByText('Einspruchsfrist endet am 05.04.2027')).toBeVisible()
   await expect(page.getByRole('table', { name: 'Vergleich mit deinen Werten' })).toContainText('300,00')
   await a11y(page)
   await keinQuerscrollen(page)
@@ -54,7 +54,7 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await keinQuerscrollen(page)
 
   await page.goto('/#/steuern/verwaltung/zahlungen')
-  await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('18. Mai 2027')
+  await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('18.05.2027')
   await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('Betrag folgt mit dem Vorauszahlungsbescheid')
   await keinQuerscrollen(page)
 
@@ -92,7 +92,7 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   ok(await api(page.request, 'commands', 'pflichten.angaben_setzen', { versicherte_beschaeftigte_vorjahr: true }, h))
   await page.goto('/#/steuern/verwaltung')
   const ln = page.getByTestId('pflicht-lohnnachweis')
-  await expect(ln).toContainText('16. Feb. 2027')
+  await expect(ln).toContainText('16.02.2027')
   await ln.getByRole('button', { name: 'Betrifft mich nicht' }).click()
   await ln.getByLabel('Warum nicht?').fill('Keine Beschäftigten mehr')
   await ln.getByRole('button', { name: 'Speichern' }).click()
@@ -161,7 +161,7 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   await page.getByLabel('Beginn der Tätigkeit').fill('2027-02-01')
   await page.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByTestId('gruendung-schritte')).toContainText('erste Voranmeldung für Februar 2027')
-  await expect(page.getByTestId('gruendung-schritte')).toContainText('4. Feb. 2027')
+  await expect(page.getByTestId('gruendung-schritte')).toContainText('04.02.2027')
   await a11y(page)
   await keinQuerscrollen(page)
 })

@@ -205,7 +205,7 @@
     <h1 tabindex="-1" bind:this={heading}>{t('anmelden.titel')}</h1>
     {#if route.query.bestaetigt}<p class="note" role="status">{t('anmelden.bestaetigt')}</p>{/if}
     <form bind:this={form} onsubmit={anmelden} novalidate>
-      <Refusal {error} id="auth-error" />
+      <Refusal {error} id="auth-error" href={(error as { code?: string } | null)?.code === 'not_authenticated' ? '#/anmelden/passwort' : undefined} />
       <div class="field">
         <label for="email">{t('feld.email')}</label>
         <input id="email" type="email" autocomplete="username" bind:value={email} required aria-invalid={!!error || undefined} aria-describedby={error ? 'auth-error' : undefined} />

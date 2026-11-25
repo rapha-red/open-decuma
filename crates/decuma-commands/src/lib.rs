@@ -15,6 +15,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 pub mod bedingung;
+pub mod betrag;
 pub mod bezeichnung;
 pub mod chain;
 pub mod export;
@@ -744,10 +745,11 @@ impl Ctx {
             .ok_or_else(|| Error::new(Code::UnknownCommand, format!("unknown command: {name}")))?;
         (entry.validate)(&payload)?;
         if entry.human_inhaber_only {
-            return Err(
-                Error::new(Code::NotAllowed, format!("{name} cannot run inside another Command"))
-                    .de(format!("{name} kann nicht innerhalb eines anderen Befehls laufen.")),
-            );
+            return Err(Error::new(
+                Code::NotAllowed,
+                format!("This cannot run inside another Command ({name})"),
+            )
+            .de("Das kann nicht innerhalb eines anderen Befehls laufen."));
         }
         // A confirmation (bestaetigung.annehmen) or a repeated Regel run is the person's call too.
         if entry.zweiter_faktor
@@ -1021,8 +1023,9 @@ impl Executor {
 
     /// Executes a Command: admit, lock the chain, idempotency, validate, policy, handler,
     /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
-    pub async fn execute(&self, call: Call) -> Result<Value, Error> {
+    pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
+        betrag::normalisieren(entry.payload_schema, &mut call.payload);
         let now = truncate(self.clock.now());
         let mut result = self.try_execute(entry, &call, now).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
@@ -1046,9 +1049,9 @@ impl Executor {
                 let id = v["bestaetigung_id"].as_str().unwrap_or_default().to_string();
                 Err(Error::new(
                     Code::NeedsHuman,
-                    format!("{} needs the confirmation of a human", entry.name),
+                    format!("This needs the confirmation of a human ({})", entry.name),
                 )
-                .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name))
+                .de("Das braucht die Bestätigung eines Menschen.")
                 .next(format!(
                     "A person confirms the pending confirmation {id} (bestaetigung.annehmen)."
                 ))
@@ -1216,8 +1219,9 @@ impl Executor {
     }
 
     /// Runs a query: admit, validate, handler, in a read-only transaction; nothing is logged.
-    pub async fn query(&self, call: Call) -> Result<Value, Error> {
+    pub async fn query(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Query)?;
+        betrag::normalisieren(entry.payload_schema, &mut call.payload);
         let mut tx = begin(&self.pool, call.target).await?;
         sqlx::query("set transaction read only").execute(&mut *tx).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
@@ -1358,9 +1362,9 @@ async fn datei_anfuegen(
 fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
     let e = Error::new(
         Code::NeedsHuman,
-        format!("{} needs the confirmation of a human", entry.name),
+        format!("This needs the confirmation of a human ({})", entry.name),
     )
-    .de(format!("{} braucht die Bestätigung eines Menschen.", entry.name));
+    .de("Das braucht die Bestätigung eines Menschen.");
     let Some(ort) = entry.freigabe_ort else { return e };
     // `{field}` in the screen is replaced by that payload field.
     let mut ort = ort.to_string();
@@ -1384,12 +1388,9 @@ fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
 fn zweiter_faktor_fehlt(entry: &Entry) -> Error {
     Error::new(
         Code::SecondFactorRequired,
-        format!("{} needs the second factor, and it is not set up", entry.name),
+        format!("This needs the second factor, and it is not set up ({})", entry.name),
     )
-    .de(format!(
-        "{} braucht den zweiten Faktor, und er ist nicht eingerichtet.",
-        entry.name
-    ))
+    .de("Das braucht den zweiten Faktor, und er ist nicht eingerichtet.")
 }
 
 pub async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
@@ -1412,15 +1413,12 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
         return Error::new(
             Code::NeedsHuman,
             format!(
-                "{} needs the Inhaber or a team member allowed to give a Freigabe",
+                "This needs the Inhaber or a team member allowed to give a Freigabe ({})",
                 entry.name
             ),
         )
-        .de(format!(
-            "{} braucht den Inhaber oder eine Person mit dem Recht zur Freigabe.",
-            entry.name
-        ))
-        .next(format!("Ask the Inhaber for the Freigabe: freigabe.anfragen{wo}."))
+        .de("Das braucht den Inhaber oder eine Person mit dem Recht zur Freigabe.")
+        .next(format!("Ask the Inhaber for the Freigabe (freigabe.anfragen){wo}."))
         .next_de(format!("Freigabe anfragen{wo}"));
     }
     // The Freigabe of a filing by an API-Schlüssel, a Regel or the Agent: a human must do it,
@@ -1428,17 +1426,18 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
     let (code, en, de) = if matches!(actor, Actor::Human { .. }) || !filing {
         (
             Code::NotAllowed,
-            "is for the human Inhaber only",
-            "darf nur der Inhaber selbst ausführen",
+            "This is for the human Inhaber only",
+            "Das darf nur der Inhaber selbst ausführen",
         )
     } else {
         (
             Code::NeedsHuman,
-            "needs the human Inhaber in person",
-            "braucht den Inhaber selbst",
+            "This needs the human Inhaber in person",
+            "Das braucht den Inhaber selbst",
         )
     };
-    let mut e = Error::new(code, format!("{} {en}", entry.name)).de(format!("{} {de}.", entry.name));
+    // A person never reads the Command name (D-262): it stands in brackets for agents only.
+    let mut e = Error::new(code, format!("{en} ({})", entry.name)).de(format!("{de}."));
     // The team, the Tarif, deleting and transferring the Mandant stay with the Inhaber (D-267).
     if entry.nur_inhaber && matches!(access, Access::Zugriff { .. }) {
         e = e

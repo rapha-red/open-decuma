@@ -217,6 +217,11 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     // A Saldenvortrag of the bank alone is refused: opening values are derived, not typed.
     assert_eq!(i.buchen(&t, &m, "2027-01-01", "1800", "9000", "100.00").await.0, 422);
 
+    // While the size class is open the Feststellung shows the earlier day (31.08.), as the Verwaltung does.
+    let offen = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    assert_eq!(offen["groessenklasse"]["klasse"], Value::Null);
+    assert_eq!(offen["termine"]["feststellung"], "2027-08-31", "{offen}");
+
     // The questions of the closing.
     for (s, w) in [
         ("arbeitnehmer", json!({ "anzahl": "1" })),
@@ -250,6 +255,10 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     .await;
     let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
     assert_eq!(w["groessenklasse"]["klasse"], "kleinst", "{}", w["groessenklasse"]);
+    assert_eq!(
+        w["termine"]["feststellung"], "2027-11-30",
+        "a small company has eleven months"
+    );
     assert_eq!(w["naechster_schritt"], "buchungen", "{}", w["schritte"]);
     assert_eq!(vorschlag(&w, "abschreibung")["zeilen"][0]["betrag"], "500.00");
     assert_eq!(vorschlag(&w, "gewerbesteuer")["vorlaeufig"], true);

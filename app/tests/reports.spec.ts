@@ -48,7 +48,7 @@ test('Drill-down: Übersicht, Kennzahl Umsatz, GuV-Position, Konto, Buchung, Bel
   await expect(page).toHaveURL(new RegExp(`#/auswertungen/guv\\?.*${JAHR}`))
   await page.getByRole('navigation', { name: 'Auswertungen' }).getByRole('link', { name: 'Übersicht' }).click()
   await expect(page).toHaveURL(new RegExp(`#/auswertungen/uebersicht\\?.*${JAHR}`))
-  await expect(page.getByTestId('zeitraum')).toContainText('1. Jan. 2026')
+  await expect(page.getByTestId('zeitraum')).toContainText('01.01.2026')
 })
 
 test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BWA, Kostenstellen, Liquidität und Offene Posten ohne Querscrollen', async ({ page }) => {

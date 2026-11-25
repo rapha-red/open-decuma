@@ -307,10 +307,13 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
                 .to_string(),
             );
             if steuerart == "gewerbesteuer" {
-                hinweise.push(sp.pick(
-                    "The Vorauszahlungen of the Gewerbesteuer are set by the Gemeinde: check with the Finanzamt and the Gemeinde who receives this Antrag.",
-                    "Die Vorauszahlungen der Gewerbesteuer setzt die Gemeinde fest: kläre mit Finanzamt und Gemeinde, wer diesen Antrag erhält.",
-                ).to_string());
+                hinweise.push(
+                    sp.pick(
+                        "The Vorauszahlungen of the Gewerbesteuer are set by the Gemeinde.",
+                        "Die Vorauszahlungen der Gewerbesteuer setzt die Gemeinde fest.",
+                    )
+                    .to_string(),
+                );
             }
         }
         Antrag::Bankverbindung { bankkonto_id } => {
@@ -344,10 +347,13 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
             );
             bezug = json!({ "ereignis_am": ereignis_am, "sitzverlegung": sitzverlegung });
             if *sitzverlegung {
-                hinweise.push(sp.pick(
-                    "A move of the seat or the management is notified within one month (§ 137 AO): confirm with the Finanzamt that this form fulfils the notification.",
-                    "Die Verlegung von Sitz oder Geschäftsleitung zeigst du binnen eines Monats an (§ 137 AO): kläre mit dem Finanzamt, dass dieses Formular die Anzeige erfüllt.",
-                ).to_string());
+                hinweise.push(
+                    sp.pick(
+                        "A move of the seat or the management is notified within one month (§ 137 AO).",
+                        "Die Verlegung von Sitz oder Geschäftsleitung zeigst du binnen eines Monats an (§ 137 AO).",
+                    )
+                    .to_string(),
+                );
             }
         }
         Antrag::SonstigeNachricht { betreff, text: t } => {

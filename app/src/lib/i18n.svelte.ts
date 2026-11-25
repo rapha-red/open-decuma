@@ -38,15 +38,17 @@ export const hat = (key: string) => key in S
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
   const e = S[key] as { de: string; en: string } | undefined
   if (!e) console.warn('missing text', key)
-  return (e?.[state.lang] ?? e?.de ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
+  return (e?.[state.lang] ?? e?.de ?? '')
+    .replace(/\{(\w+)\?([^|{}]*)\|([^{}]*)\}/g, (_, k, one, many) => (Number(vars[k]) === 1 ? one : many)) // plural: {n?Tag|Tagen}
+    .replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
 }
 
 export function datum(iso: string | null | undefined, withTime = false): string {
   if (!iso) return ''
   const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso)
   return new Intl.DateTimeFormat(state.lang === 'de' ? 'de-DE' : 'en-GB', {
-    day: 'numeric',
-    month: 'short',
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
   }).format(d)

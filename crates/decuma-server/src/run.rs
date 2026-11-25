@@ -108,7 +108,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 );
                 if let Some(name) = &seed {
                     crate::seed(&app, name).await?;
-                    println!("seed {name}: sign in as erika.muster@example.com with password muster-passwort-2026");
+                    let (email, passwort) = crate::seed_zugang(name)?;
+                    println!("seed {name}: sign in as {email} with password {passwort}");
                 }
                 let name = db.name.clone();
                 let router = dev_router(app.clone(), clock).merge(extra);
