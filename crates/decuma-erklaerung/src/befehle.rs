@@ -44,36 +44,6 @@ fn internal(e: impl std::fmt::Display) -> Error {
     Error::new(Code::Internal, e.to_string())
 }
 
-/// The first year Decuma keeps the books of: the first year of the rule data of the year-end. An
-/// earlier yearly return is made outside Decuma and recorded as filed elsewhere, as the
-/// Jahresabschluss of that year (same refusal, same next step).
-async fn erstes_jahr(ctx: &mut Ctx) -> Result<Option<i32>, Error> {
-    let d: Option<NaiveDate> = sqlx::query_scalar(
-        "select min(gueltig_ab) from regelwerk_version where art = 'abschluss' and kennung = 'jahresabschluss'",
-    )
-    .fetch_one(ctx.db())
-    .await?;
-    Ok(d.map(|d| d.year()))
-}
-
-pub fn vor_dem_ersten_jahr(jahr: i32, ab: i32) -> Error {
-    conflict(
-        format!("Decuma keeps the books from {ab}; the Umsatzsteuererklärung {jahr} is made outside Decuma"),
-        format!("Decuma führt die Bücher ab {ab}. Die Umsatzsteuererklärung {jahr} erstellst du außerhalb von Decuma."),
-        format!(
-            "Enter the opening values for {ab} and record the Meldungen of {jahr} as filed elsewhere (umsatzsteuererklaerung.extern_erfassen)."
-        ),
-        format!("Eröffnungswerte für {ab} eintragen; die Meldungen {jahr} als extern abgegeben vermerken."),
-    )
-}
-
-pub(crate) async fn pruefe_jahr(ctx: &mut Ctx, jahr: i32) -> Result<(), Error> {
-    if let Some(ab) = erstes_jahr(ctx).await?.filter(|ab| jahr < *ab) {
-        return Err(vor_dem_ersten_jahr(jahr, ab));
-    }
-    Ok(())
-}
-
 /// The fields compared to decide whether the values changed since the last transmitted version:
 /// every Kennzahl except the mark of a Berichtigung and the final line.
 fn vergleich(w: &BTreeMap<String, String>) -> BTreeMap<String, String> {
@@ -209,7 +179,6 @@ async fn steuerkonten(ctx: &mut Ctx, zeilen: &[formular::Zeile], z: &Zeitraum) -
 }
 
 async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
-    pruefe_jahr(ctx, jahr).await?;
     let (von, bis) = match (
         NaiveDate::from_ymd_opt(jahr, 1, 1),
         NaiveDate::from_ymd_opt(jahr, 12, 31),
@@ -795,7 +764,7 @@ pub struct ExternPayload {
     pub jahr: i32,
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
-    /// The values as filed, by field of the form (a year before Decuma keeps the books); default
+    /// The values as filed, by field of the form (a year without rule data); default
     /// the values computed now.
     #[serde(default)]
     pub werte: Option<BTreeMap<String, String>>,
@@ -812,7 +781,7 @@ pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
     const NAME: &'static str = "umsatzsteuererklaerung.extern_erfassen";
-    const DESCRIPTION: &'static str = "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.";
+    const DESCRIPTION: &'static str = "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
     type Output = ExternErfasst;
@@ -825,19 +794,12 @@ impl Command for ExternErfassen {
             ));
         }
         let meldung = name(p.jahr);
-        let vorher = erstes_jahr(ctx).await?.is_some_and(|ab| p.jahr < ab);
-        let (werte, version) = match (&p.werte, vorher) {
-            (Some(w), _) => {
+        let (werte, version) = match &p.werte {
+            Some(w) => {
                 let g = angaben::gesendet(ctx, &meldung).await?;
                 (w.clone(), g.last().map_or(1, |g| g.version + 1))
             }
-            (None, true) => {
-                return Err(validation(
-                    "for a year before Decuma keeps the books give the values as filed (werte)",
-                    "Für ein Jahr, bevor Decuma die Bücher führt, gib die abgegebenen Werte an.",
-                ));
-            }
-            (None, false) => {
+            None => {
                 let s = stand(ctx, p.jahr).await?;
                 if s.f.bereits_uebermittelt() {
                     return Err(schon_uebermittelt());

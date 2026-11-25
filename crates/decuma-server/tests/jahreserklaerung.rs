@@ -130,8 +130,8 @@ impl I {
     }
 }
 
-/// A year before Decuma keeps the books is refused like its Jahresabschluss (the product offers
-/// no 2025 return); the Freigabe is refused while Voranmeldungen are open, naming them; with all
+/// No year is refused as such (D-286): 2025 has no form of the Umsatzsteuererklärung and answers
+/// neutrally like 2028; the Freigabe is refused while Voranmeldungen are open, naming them; with all
 /// twelve recorded as filed elsewhere the return goes through Freigabe, input sheet and
 /// Transferticket and is locked.
 #[tokio::test]
@@ -143,7 +143,8 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2025 }))
         .await;
     assert_eq!(s, 409, "{r}");
-    assert!(r.to_string().contains("ab 2026"), "{r}");
+    assert!(r["detail"].as_str().is_some_and(|m| m.contains("noch kein Formular")), "{r}");
+    assert!(!r.to_string().contains("ab 2026"), "{r}");
 
     let (s, l) = i
         .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2026 }))
@@ -213,6 +214,37 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2026 }))
         .await;
     assert_eq!(l["zustand"], "uebermittelt");
+}
+
+/// The setting "adviser engaged" (stammdaten.ab_setzen, § 149 Abs. 3 AO) moves the Abgabefrist of
+/// the yearly returns of its year: 31.07.2027 (a Saturday, so Monday 02.08.) becomes the end of
+/// February 2028; the Steuern > Einstellungen read is stammdaten.gueltig.
+#[tokio::test]
+async fn adviser_engaged_moves_the_abgabefrist() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    async fn frist(i: &I, t: &str, m: &str, art: &str) -> Option<String> {
+        let (s, r) = i.query(t, m, &format!("{art}.lesen"), json!({ "jahr": 2026 })).await;
+        assert_eq!(s, 200, "{r}");
+        r["frist"].as_str().map(str::to_owned)
+    }
+    for art in ["umsatzsteuererklaerung", "gewerbesteuererklaerung"] {
+        assert_eq!(frist(&i, &t, &m, art).await.as_deref(), Some("2027-08-02"), "{art}");
+    }
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-06-01", "berater_fuer_erklaerungen": true }),
+    )
+    .await;
+    for art in ["umsatzsteuererklaerung", "gewerbesteuererklaerung"] {
+        assert_eq!(frist(&i, &t, &m, art).await.as_deref(), Some("2028-02-29"), "{art}");
+    }
+    let (_, g) = i.query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-12-31" })).await;
+    assert_eq!(g["berater_fuer_erklaerungen"], true, "{g}");
+    let (_, g) = i.query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-05-31" })).await;
+    assert!(g["berater_fuer_erklaerungen"].is_null(), "{g}");
 }
 
 /// Körperschaftsteuer and Gewerbesteuer before the Jahresabschluss is aufgestellt wait for it; an
@@ -285,8 +317,8 @@ fn golden(name: &str, inhalt: &str) {
 /// equals Steuerrückstellungen plus Vorauszahlungen of the Jahresabschluss; a missing Angabe blocks
 /// the Freigabe with its question, the Angabe changes the hash; Freigabe, input sheet without the
 /// form's line numbers, Transferticket and lock; the E-Bilanz asks once for the tax balance sheet
-/// and is recorded as handed in elsewhere; 2025 is refused like its Jahresabschluss and recorded
-/// as filed elsewhere with its values.
+/// and is recorded as handed in elsewhere; 2025 is not refused as a year (no rule data of
+/// the Jahresabschluss: neutral answer like 2028) and is recorded as filed elsewhere with its values.
 #[tokio::test]
 async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let i = start("2027-03-01T09:00:00Z").await;
@@ -455,6 +487,42 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         ),
     );
 
+    // The vGA trigger: a Buchung with a Geschäftspartner who is Gesellschafter is listed on the flag
+    // (never an amount); a partner without beziehung is not.
+    let partner = |name: &str, extra: Value| {
+        let mut p = json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" });
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    for (name, extra, nr) in [
+        ("Muster Fremdlieferant", json!({}), 1),
+        ("Erika Muster", json!({ "beziehung": "gesellschafter" }), 2),
+    ] {
+        let g = i.ok(&t, &m, "geschaeftspartner.anlegen", partner(name, extra)).await["geschaeftspartner_id"].clone();
+        i.ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "geschaeftspartner_id": g, "bezahlt": "noch_offen", "text": format!("Leistung {nr}"),
+                "eigenbeleg": { "begruendung": "Beleg fehlt", "empfaenger": name, "zweck": "Leistung" },
+                "belegdaten": { "belegdatum": "2026-12-20", "zeilen": [
+                    { "kategorie": "buerobedarf", "brutto": "119.00", "steuersatz": "19", "steuerschluessel": "VST_KEINE" } ] } }),
+        )
+        .await;
+    }
+    let (_, k3) = i.query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone()).await;
+    let vga = k3["markierungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["schluessel"] == "verdeckte_gewinnausschuettung")
+        .unwrap_or_else(|| panic!("{k3}"));
+    let ausloeser = vga["ausloeser"].to_string();
+    assert!(ausloeser.contains("Erika Muster, gesellschafter"), "{vga}");
+    assert!(!ausloeser.contains("Fremdlieferant"), "{vga}");
+
     let f = json!({ "jahr": 2026, "hash": k2["stand_hash"], "geprueft": true, "markierungen_gesehen": true });
     i.ok(&t, &m, "koerperschaftsteuererklaerung.freigeben", f.clone()).await;
     let b = i
@@ -546,11 +614,18 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     assert!(r["next_step"].as_str().unwrap().contains("extern abgegeben"), "{r}");
 
-    // 2025: refused like its Jahresabschluss; recorded as filed elsewhere with its values.
+    // 2025 (D-286): not refused as a year. The scheme answers 200 and waits for a Jahresabschluss
+    // that Decuma cannot set up (its rule data starts 2026: neutral conflict, like 2028); a return
+    // filed elsewhere is recorded with its values.
     let (s, r) = i
         .query(&t, &m, "gewerbesteuererklaerung.lesen", json!({ "jahr": 2025 }))
         .await;
-    assert_eq!(s, 409, "{r}");
+    assert_eq!((s, r["zustand"].as_str()), (200, Some("wartet_auf_jahresabschluss")), "{r}");
+    for jahr in [2025, 2028] {
+        let (s, r) = i.query(&t, &m, "jahresabschluss.lesen", json!({ "jahr": jahr })).await;
+        assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
+        assert!(r["detail"].as_str().is_some_and(|m| m.contains("nicht geladen")), "{jahr}: {r}");
+    }
     i.ok(
         &t,
         &m,

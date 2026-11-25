@@ -279,7 +279,6 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
     let p = JahrPayload { jahr };
     {
         let sp = ctx.sprache;
-        crate::befehle::pruefe_jahr(ctx, p.jahr).await?;
         let art: String = sqlx::query_scalar("select mandantenart from mandant")
             .fetch_one(ctx.db())
             .await?;

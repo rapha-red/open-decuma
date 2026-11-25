@@ -1016,6 +1016,7 @@ pub struct StammdatenAmTag {
     pub kleinunternehmer_verzicht: Option<bool>,
     pub taetigkeit_beginn: Option<bool>,
     pub gewinnermittlung: Option<Gewinnermittlung>,
+    pub berater_fuer_erklaerungen: Option<bool>,
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
 }
@@ -1057,6 +1058,7 @@ impl Command for StammdatenGueltig {
                 .filter(|b| *b <= p.datum)
                 .map(|_| true),
             gewinnermittlung: gewinnermittlung(ctx, p.datum).await?,
+            berater_fuer_erklaerungen: serde_json::from_value(get("berater_fuer_erklaerungen")).map_err(internal)?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
             gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
         })

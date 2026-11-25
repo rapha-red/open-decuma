@@ -4,7 +4,7 @@
 //! the Mandant releases exactly that hash with the second factor; the input sheet goes to the
 //! portal in the order of the scheme and the Transferticket locks the version; "extern abgegeben"
 //! records a return filed elsewhere; a change after the Übermittlung is the next version (a
-//! Berichtigung). A year before Decuma keeps the books is refused like its Jahresabschluss.
+//! Berichtigung). No year is refused as such: a year without rule data answers neutrally.
 //!
 //! The E-Bilanz has no portal form (kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Einbettung"): it
 //! is released here and recorded with its day and Transferticket once handed in with a program
@@ -230,7 +230,6 @@ pub(crate) async fn angaben_lesen(ctx: &mut Ctx, art: &str, jahr: i32) -> Result
 }
 
 async fn stand(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Stand, Error> {
-    crate::befehle::pruefe_jahr(ctx, jahr).await?;
     zeitraum(jahr)?;
     let b = berechnen(ctx, art, jahr).await?;
     let werte: BTreeMap<String, String> = b
@@ -719,7 +718,7 @@ pub struct ExternPayload {
     pub jahr: i32,
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
-    /// The values as filed, by line of the scheme (a year before Decuma keeps the books); default
+    /// The values as filed, by line of the scheme (a year without rule data); default
     /// the values computed now.
     #[serde(default)]
     pub werte: Option<BTreeMap<String, String>>,
@@ -741,7 +740,7 @@ impl<const A: usize> Command for ExternErfassen<A> {
         "euer.extern_erfassen",
         "ebilanz.extern_erfassen",
     ][A];
-    const DESCRIPTION: &'static str = "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.";
+    const DESCRIPTION: &'static str = "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
     type Output = ExternErfasst;
@@ -756,9 +755,8 @@ impl<const A: usize> Command for ExternErfassen<A> {
         }
         let meldung = a.name(p.jahr);
         let (von, bis) = zeitraum(p.jahr)?;
-        let vorher = crate::befehle::pruefe_jahr(ctx, p.jahr).await.is_err();
-        let (stand, hash, version) = match (&p.werte, vorher) {
-            (Some(w), _) => {
+        let (stand, hash, version) = match &p.werte {
+            Some(w) => {
                 let g = angaben::gesendet(ctx, &meldung).await?;
                 let version = g.last().map_or(1, |g| g.version + 1);
                 let stand =
@@ -766,13 +764,7 @@ impl<const A: usize> Command for ExternErfassen<A> {
                 let hash = decuma_meldung::hash(&stand);
                 (stand, hash, version)
             }
-            (None, true) => {
-                return Err(validation(
-                    "for a year before Decuma keeps the books give the values as filed (werte)",
-                    "Für ein Jahr, bevor Decuma die Bücher führt, gib die abgegebenen Werte an.",
-                ));
-            }
-            (None, false) => {
+            None => {
                 let s = stand(ctx, a, p.jahr).await?;
                 if s.f.bereits_uebermittelt() {
                     return Err(gesperrt(a));
