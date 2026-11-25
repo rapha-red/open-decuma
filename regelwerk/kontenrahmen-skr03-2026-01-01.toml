@@ -1956,3 +1956,32 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-25
+
+# Verwaltung 1 (#134): the Konten of an open distribution (SKR04 3519 and 3760; ranges 1736-1759 for "davon aus Steuern").
+[[eintrag]]
+schluessel = "0755"
+bezeichnung = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen"
+klasse = 0
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 29 GmbHG"
+skr04 = "3519"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "1746"
+bezeichnung = "Verbindlichkeiten aus Einbehaltungen für offene Ausschüttungen"
+klasse = 1
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+norm = "§ 266 Abs. 3 C. 8. HGB (davon aus Steuern); § 44 Abs. 1 EStG"
+skr04 = "3760"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24

@@ -16,6 +16,7 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
         Freigabeklasse::Money => "money",
         Freigabeklasse::ExternalCommunication => "external_communication",
         Freigabeklasse::Sammelkorrektur => "sammelkorrektur",
+        Freigabeklasse::Einreichung => "einreichung",
     }
 }
 
@@ -92,6 +93,7 @@ impl Command for Anlegen {
                     Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
                     Freigabeklasse::ExternalCommunication | Freigabeklasse::Sammelkorrektur => r.hat("bearbeiten"),
                     Freigabeklasse::Filing => false,
+                    Freigabeklasse::Einreichung => r.hat("freigabe"),
                 };
                 if !ok {
                     return Err(Error::new(

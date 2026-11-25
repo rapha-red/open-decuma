@@ -112,7 +112,7 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
         return r;
     }
     match entry.freigabeklasse {
-        Some(Freigabeklasse::Filing) => r.push("freigabe"),
+        Some(Freigabeklasse::Filing | Freigabeklasse::Einreichung) => r.push("freigabe"),
         Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
         None if entry.name.contains("export") => r.push("bearbeiten"),
@@ -432,6 +432,11 @@ impl Policy for Richtlinie {
                 return Err(Error::new(Code::NotAllowed, "a Regel never runs a Sammelkorrektur")
                     .de("Eine Regel führt nie eine Sammelkorrektur aus."));
             }
+            // Nor does a Regel ever release or file an Einreichung (D-255).
+            if kind == "regel" && klasse == Freigabeklasse::Einreichung {
+                return Err(Error::new(Code::NotAllowed, "a Regel never releases an Einreichung")
+                    .de("Eine Regel gibt nie eine Einreichung frei."));
+            }
             if kind == "api_schluessel" {
                 let klassen = key_klassen(db, id).await?.unwrap_or_default();
                 // A Sammelkorrektur is a ledger write in scope; its own row decides below.
@@ -593,9 +598,9 @@ fn fest() -> Error {
 fn nie() -> Error {
     Error::new(
         Code::Validation,
-        "the cell Regel of Sammelkorrektur is fixed: a Regel never takes back Regeln",
+        "the cell Regel of Sammelkorrektur and Einreichung is fixed: a Regel never takes back Regeln and never releases an Einreichung",
     )
-    .de("Die Zelle Regel der Sammelkorrektur ist fest: eine Regel nimmt nie Regeln zurück.")
+    .de("Die Zelle Regel der Sammelkorrektur und der Einreichung ist fest: eine Regel nimmt nie Regeln zurück und gibt nie eine Einreichung frei.")
     .next("Leave this cell out; it cannot be changed.")
     .next_de("Lass diese Zelle weg; sie lässt sich nicht ändern.")
 }
@@ -607,7 +612,12 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
             "actor_kind is api_schluessel, regel, agent or teammitglied",
         ));
     }
-    if r.actor_kind == "regel" && r.freigabeklasse == Freigabeklasse::Sammelkorrektur {
+    if r.actor_kind == "regel"
+        && matches!(
+            r.freigabeklasse,
+            Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung
+        )
+    {
         return Err(nie());
     }
     if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
@@ -737,11 +747,12 @@ pub struct Tabelle {
     pub zeilen: Vec<Tabellenzeile>,
 }
 
-const KLASSEN: [Freigabeklasse; 5] = [
+const KLASSEN: [Freigabeklasse; 6] = [
     Freigabeklasse::LedgerWrite,
     Freigabeklasse::Money,
     Freigabeklasse::ExternalCommunication,
     Freigabeklasse::Sammelkorrektur,
+    Freigabeklasse::Einreichung,
     Freigabeklasse::Filing,
 ];
 
@@ -779,7 +790,9 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                                     .into(),
                             ),
                         }
-                    } else if *k == Freigabeklasse::Sammelkorrektur && *s == Spalte::Regel {
+                    } else if matches!(k, Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung)
+                        && *s == Spalte::Regel
+                    {
                         Zelle {
                             entscheidung: Entscheidung::FragtNach,
                             bis_betrag: None,
@@ -815,7 +828,7 @@ pub struct TabelleLesen;
 
 impl Command for TabelleLesen {
     const NAME: &'static str = "freigaberichtlinie.tabelle";
-    const DESCRIPTION: &'static str = "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.";
+    const DESCRIPTION: &'static str = "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Tabelle;
@@ -847,7 +860,11 @@ impl Command for ZelleSetzen {
         if p.freigabeklasse == Freigabeklasse::Filing {
             return Err(fest());
         }
-        if p.freigabeklasse == Freigabeklasse::Sammelkorrektur && p.spalte == Spalte::Regel {
+        if matches!(
+            p.freigabeklasse,
+            Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung
+        ) && p.spalte == Spalte::Regel
+        {
             return Err(nie());
         }
         let mut rows: Vec<Regel> = zeilen(ctx)

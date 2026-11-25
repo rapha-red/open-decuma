@@ -2,86 +2,6 @@
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
 
 [[abweichung]]
-id = "fristen-einspruch-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-009"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-010"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-016"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-011"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-012"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist, Steueranmeldung\"."
-
-[[abweichung]]
-id = "fristen-einspruch-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist, ohne Rechtsbehelfsbelehrung\"."
-
-[[abweichung]]
-id = "fristen-einspruch-014"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
-id = "fristen-einspruch-015"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Einspruchsfrist\"."
-
-[[abweichung]]
 id = "fristen-feiertag-003"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Buß- und Bettag\"."
@@ -140,31 +60,6 @@ herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
 id = "fristen-jahr-007"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"E-Bilanz\"."
-
-[[abweichung]]
-id = "fristen-zahlung-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Körperschaftsteuer-Vorauszahlung\"."
-
-[[abweichung]]
-id = "fristen-zahlung-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Gewerbesteuer-Vorauszahlung\"."
-
-[[abweichung]]
-id = "fristen-zahlung-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Gewerbesteuer-Vorauszahlung\"."
-
-[[abweichung]]
-id = "fristen-zahlung-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Abschlusszahlung, ein Monat nach Bekanntgabe\"."
-
-[[abweichung]]
-id = "fristen-zahlung-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung\"."
 
 [[abweichung]]
 id = "fristen-lsta-005"

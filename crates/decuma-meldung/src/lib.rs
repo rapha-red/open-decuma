@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 pub mod angaben;
 pub mod befehle;
+pub mod dauerfrist;
 pub mod formular;
 pub mod pruefvermerk;
 pub mod zeitraum;
@@ -67,6 +68,12 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::ExternErfassen>(),
         entry::<befehle::Organkreis>(),
         entry::<befehle::Sondervorauszahlung>(),
+        entry::<dauerfrist::Lesen>(),
+        entry::<dauerfrist::Freigeben>(),
+        entry::<dauerfrist::Uebermitteln>(),
+        entry::<dauerfrist::Vermerken>(),
+        entry::<dauerfrist::ExternErfassen>(),
+        entry::<dauerfrist::Beenden>(),
         entry::<zeitraum::Pruefen>(),
         entry::<pruefvermerk::Festhalten>(),
         entry::<pruefvermerk::Liste>(),

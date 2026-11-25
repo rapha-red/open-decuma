@@ -1,0 +1,64 @@
+// Verwaltung 1 (#134) in the browser: the tab Verwaltung of Steuern with one next step per group,
+// a Bescheid with its Einspruchsfrist and comparison confirmed with "Passt", the payment plan with
+// the Vorauszahlungen without amounts, the Antrag auf Dauerfristverlängerung with Kennzahl 38.
+// The instance runs with its clock set to 10 March 2027. Every test runs at 390 px and at 1280 px.
+import { test as basis, expect, a11y, api, konto, keinQuerscrollen } from './hilfe'
+import { starte } from './instanz'
+
+const UHR = '2027-03-10T09:00:00Z'
+
+const test = basis.extend<object, { instanz: string }>({
+  instanz: [
+    async ({}, use) => {
+      const i = await starte(['--clock', UHR])
+      await use(i.url)
+      await i.stop()
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instanz }, use) => use(instanz),
+})
+test.beforeEach(async ({ page }) => page.clock.setFixedTime(new Date(UHR)))
+
+test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Verwaltung Muster GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
+  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  const b = await api(page.request, 'commands', 'bescheid.erfassen', {
+    steuerart: 'koerperschaftsteuer', jahr: 2026, art: 'jahresbescheid', datum: '2027-03-01', bekanntgabeweg: 'post',
+    angaben: { zeilen: { koerperschaftsteuer: '9318.00' }, erklaert: { koerperschaftsteuer: '9018.00' } },
+  }, h)
+  ok(b)
+
+  await page.goto('/#/steuern/verwaltung')
+  await expect(page.getByText('1 Bescheide zu prüfen')).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
+
+  await page.getByRole('link', { name: 'Post vom Finanzamt' }).first().click()
+  await page.getByRole('link', { name: /Körperschaftsteuer 2026/ }).click()
+  await expect(page.getByText('Einspruchsfrist endet am 5. Apr. 2027')).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Vergleich mit deinen Werten' })).toContainText('300,00')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByRole('button', { name: 'Passt' }).click()
+  await expect(page.getByRole('button', { name: 'Passt' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Einspruch vorbereiten' })).toBeVisible()
+  expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung/)
+
+  await page.goto('/#/steuern/verwaltung/zahlungen')
+  await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('18. Mai 2027')
+  await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('Betrag folgt mit dem Vorauszahlungsbescheid')
+  await keinQuerscrollen(page)
+
+  for (let m = 1; m <= 12; m++) {
+    ok(await api(page.request, 'commands', 'meldung.extern_erfassen', { meldung: `ustva-2026-${String(m).padStart(2, '0')}`, uebermittelt_am: '2027-01-11', transferticket: `et-${m}`, werte: { '83': m === 3 ? '35416.00' : '0.00' } }, h))
+  }
+  await page.goto('/#/steuern/verwaltung/antraege/dfv')
+  await expect(page.getByRole('heading', { name: 'Antrag auf Dauerfristverlängerung 2027' })).toBeVisible()
+  // On 10.03.2027 January is due already: it holds from February, filed by today.
+  await expect(page.getByTestId('kz38')).toContainText('3.220')
+  await a11y(page)
+  await keinQuerscrollen(page)
+})

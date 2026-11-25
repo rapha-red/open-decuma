@@ -61,6 +61,14 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "rounding: the eleventh of Kennzahl 38 in full euros, commercial by default (owner decision 2026-11-24, kb variant B); one euro moves between February and December, never shown",
     ),
     (
+        "verwaltung-ausschuettung-2026-01-01/kirchensteuer_rundung",
+        "rounding: Kapitalertragsteuer and Kirchensteuer to the cent, kaufmaennisch (default, the BMF example) or abgeschnitten; one cent; both variants run against vw-aus-006",
+    ),
+    (
+        "verwaltung-ausschuettung-2026-01-01/volle_euro",
+        "rounding: full euros of § 44 Abs. 1 Satz 6 EStG, einbehalt_abgerundet (default) or nur_abfuehrung_abgerundet; below one euro per amount; both run against vw-aus-008",
+    ),
+    (
         "kategorie-ausgaben-2026-01-01",
         "suggestion: the list awaits the owner's approval (Books 4: Bewirtung, Einfuhrumsatzsteuer)",
     ),

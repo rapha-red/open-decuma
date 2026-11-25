@@ -1,0 +1,71 @@
+# Gewinnausschüttung of a GmbH (Verwaltung 1, #134; kb verwaltung/gewinnausschuettung-gmbh.md): the
+# Steuerabzug, the deadline of the resolution, the side of a Kapitalgesellschaft as Gesellschafterin.
+# Read by decuma-verwaltung::ausschuettung, checked by the cases vw-aus-*. The two rounding
+# parameters are on the reservation list of ADR 0039 (a cent, and at most one euro per amount).
+art = "verwaltung"
+kennung = "ausschuettung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__44.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kapitalertragsteuer_satz"
+wert = "25"
+norm = "§ 43a Abs. 1 Satz 1 Nr. 1 EStG; mit Kirchensteuer Kapitalertrag / (4 + k), § 43a Abs. 1 Satz 2 und 3, § 32d Abs. 1 Satz 4 und 5 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__43a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "solidaritaetszuschlag_satz"
+wert = "5.5"
+norm = "§ 3 Abs. 1 Nr. 5, § 4 Satz 1 und 3 SolzG (Bruchteile eines Cents bleiben außer Ansatz)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__4.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "beschlussfrist_monate_klein"
+wert = "11"
+norm = "§ 42a Abs. 2 Satz 1 GmbHG (kleine Gesellschaft, § 267 Abs. 1 HGB; die Kleinstgesellschaft ist eine kleine)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "beschlussfrist_monate"
+wert = "8"
+norm = "§ 42a Abs. 2 Satz 1 GmbHG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "8b_nicht_abziehbar_prozent"
+wert = "5"
+norm = "§ 8b Abs. 1 und 5 KStG: Bezüge außer Ansatz, 5 Prozent gelten als nicht abziehbare Betriebsausgaben"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__8b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kirchensteuer_rundung"
+wert = "kaufmaennisch"
+verifiziert = false
+norm = "Kapitalertragsteuer und Kirchensteuer auf den Cent: kaufmaennisch (wie das Beispiel des BMF vom 14.05.2025, Rn. 183a) oder abgeschnitten; keine ausdrückliche Regel"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "volle_euro"
+wert = "einbehalt_abgerundet"
+verifiziert = false
+norm = "§ 44 Abs. 1 Satz 6 EStG: die abzuführende Kapitalertragsteuer auf volle Euro abgerundet; Lesart einbehalt_abgerundet (der Einbehalt selbst, nichts bleibt einbehalten und nicht abgeführt) oder nur_abfuehrung_abgerundet"

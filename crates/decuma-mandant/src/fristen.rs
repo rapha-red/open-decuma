@@ -528,7 +528,7 @@ fn pruefung(
     }
 }
 
-fn lage_am(heute: NaiveDate, d: NaiveDate) -> Lage {
+pub fn lage_am(heute: NaiveDate, d: NaiveDate) -> Lage {
     match heute.cmp(&d) {
         std::cmp::Ordering::Less => Lage::Offen,
         std::cmp::Ordering::Equal => Lage::Heute,
@@ -723,7 +723,7 @@ async fn regel(ctx: &mut Ctx, meldungsart: &str, d: NaiveDate) -> Result<Regel, 
     })
 }
 
-async fn kalender(ctx: &mut Ctx) -> Result<Vec<Kalender>, Error> {
+pub async fn kalender(ctx: &mut Ctx) -> Result<Vec<Kalender>, Error> {
     let rows: Vec<(NaiveDate, Option<NaiveDate>, Value)> = sqlx::query_as(
         "select gueltig_ab, gueltig_bis, inhalt from regelwerk_version where art = 'frist' and kennung = 'feiertage'",
     )

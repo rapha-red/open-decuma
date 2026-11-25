@@ -1,68 +1,17 @@
 # Cases of the ported administration catalog the engine cannot take: verdict and our derivation.
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
-# Ported so far: sondervorauszahlung.toml and gruendung-und-kalender.toml.
 
 [[abweichung]]
-id = "vw-svz-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: an activity during part of the previous year (§ 47 Abs. 2 UStDV, conversion to a full year). sondervorauszahlung.erfassen computes Kz 38 only from a previous year whose every Voranmeldung is recorded and otherwise refuses with the next step to enter the amount."
-
-[[abweichung]]
-id = "vw-svz-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: a business starting in the current year (§ 47 Abs. 3 UStDV, the person's estimate). The person enters the amount in sondervorauszahlung.erfassen."
-
-[[abweichung]]
-id = "vw-svz-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: a business starting during the current year (§ 47 Abs. 3 UStDV, average month of the estimate). The person enters the amount in sondervorauszahlung.erfassen."
-
-[[abweichung]]
-id = "vw-svz-008"
+id = "vw-bescheid-004"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: whether a Sondervorauszahlung exists follows from the Voranmeldungszeitraum of the year (sondervorauszahlung.erfassen refuses a quarterly filer, crates/decuma-server/tests/filing.rs); the base counts every recorded Voranmeldung of the previous year, monthly or quarterly."
+herleitung = "Not expressible without the database: the product has no retrieval of Bescheiddaten (flag eric); every Bescheid is recorded by hand or from its document (bescheid.erfassen), which is the complete way the case names."
 
 [[abweichung]]
-id = "vw-svz-009"
+id = "vw-bescheid-005"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: sondervorauszahlung.erfassen has no input that lowers the computed eleventh; an amount the Finanzamt set differently is entered as betrag."
+herleitung = "Not expressible without the database: the joined determinations and the new Vorauszahlungen are returned by bescheid.lesen and put into steuerzahlungen.plan; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
 
 [[abweichung]]
-id = "vw-gruend-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the founding duties as calendar entries (Verwaltung)."
-
-[[abweichung]]
-id = "vw-gruend-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Eröffnungsbilanz as a duty of the founding."
-
-[[abweichung]]
-id = "vw-gruend-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Betriebsnummer as a duty before the first social security notice."
-
-[[abweichung]]
-id = "vw-kal-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the calendar of further duties (Verwaltung)."
-
-[[abweichung]]
-id = "vw-kal-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: triggers of further duties from the books."
-
-[[abweichung]]
-id = "vw-kal-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the dates of further duties as rules."
-
-[[abweichung]]
-id = "vw-kal-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Künstlersozialabgabe."
-
-[[abweichung]]
-id = "vw-kal-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Künstlersozialabgabe."
+id = "vw-bescheid-006"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: einspruch.vorbereiten creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."

@@ -51,6 +51,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_abschluss::commands());
     entries.extend(decuma_privat::commands());
     entries.extend(decuma_lohn::befehle::commands());
+    entries.extend(decuma_verwaltung::commands());
     entries.extend(decuma_arbeit::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
@@ -996,15 +997,16 @@ impl decuma_ports::UstId for Evatr {
     }
 }
 
-/// The Fristen `fristen.liste` adds to those of the Voranmeldung: the Einkommensteuererklärung and
-/// the Zusammenfassende Meldung, whose rules live in crates the Fristen part cannot depend on.
+/// The Fristen of crates the Fristen part cannot depend on: the Einkommensteuererklärung, the
+/// Zusammenfassende Meldung and the Einspruchsfristen of open Bescheide (Verwaltung 1).
 fn weitere_fristen(
     ctx: &mut decuma_commands::Ctx,
     jahr: i32,
 ) -> decuma_commands::BoxFuture<'_, Result<Vec<decuma_mandant::fristen::Frist>, decuma_commands::Error>> {
     Box::pin(async move {
-        let mut f = decuma_privat::weitere_fristen(ctx, jahr).await?;
-        f.extend(decuma_meldung::zm::fristen(ctx, jahr).await?);
-        Ok(f)
+        let mut v = decuma_privat::weitere_fristen(ctx, jahr).await?;
+        v.extend(decuma_meldung::zm::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::bescheide::fristen(ctx, jahr).await?);
+        Ok(v)
     })
 }

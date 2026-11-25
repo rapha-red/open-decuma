@@ -1,0 +1,108 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/gewinnausschuettung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-aus-001"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitt „Anwendung: Muster GmbH schüttet 40.000,00 Euro aus“"
+norm = "§ 43 Abs. 1 Satz 1 Nr. 1, § 43a Abs. 1 Satz 1 Nr. 1, § 44 Abs. 1 Satz 3 und 5, § 45a Abs. 1 Satz 1 EStG; § 3 Abs. 1 Nr. 5, § 4 Satz 1 SolzG"
+gegeben = { beschluss = { datum = "2027-06-14", ausschuettung = "40000.00", auszahlungstag = "2027-06-30" }, gesellschafter = { art = "natürliche Person, Anteil im Privatvermögen", anteil_prozent = "100", kirchensteuerabzugsmerkmal = "nicht kirchensteuerpflichtig" }, steuerliches_einlagekonto = "0.00" }
+erwartet = { kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00", kirchensteuer = "0.00", summe_abzug = "10550.00", auszahlung = "29450.00", zufluss = "2027-06-30", anmeldung_zum = "2027-06-30", abfuehrung_am = "2027-06-30", aufwand_bei_der_gmbh = "0.00", aufgaben = ["Tagesanmeldung", "Zahlung an das Finanzamt der GmbH", "Abschrift des Beschlusses", "Steuerbescheinigung erst nach der Zahlung"] }
+
+[[fall]]
+id = "vw-aus-002"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitt „Anwendung“ (Buchungen und Proben)"
+norm = "§ 29 Abs. 1 GmbHG; § 44 Abs. 1 Satz 1 und 3 EStG"
+gegeben = { basis = "Eingaben wie vw-aus-001", gewinnvortrag_vor_beschluss = "52194.01" }
+erwartet = { buchungen = [{ datum = "2027-06-14", vorgang = "Beschluss", soll = "Gewinnvortrag", haben = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen", betrag = "40000.00" }, { datum = "2027-06-30", vorgang = "Einbehalt Kapitalertragsteuer", soll = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen", haben = "Verbindlichkeiten aus einbehaltener Kapitalertragsteuer", betrag = "10000.00" }, { datum = "2027-06-30", vorgang = "Einbehalt Solidaritätszuschlag", soll = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen", haben = "Verbindlichkeiten aus einbehaltenem Solidaritätszuschlag", betrag = "550.00" }, { datum = "2027-06-30", vorgang = "Auszahlung", soll = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen", haben = "Bank", betrag = "29450.00" }, { datum = "2027-06-30", vorgang = "Abführung an das Finanzamt", soll = "Verbindlichkeiten aus einbehaltener Kapitalertragsteuer und aus einbehaltenem Solidaritätszuschlag", haben = "Bank", betrag = "10550.00" }], verbindlichkeit_gegenueber_gesellschafter_danach = "0.00", abfluss_bank = "40000.00", gewinnvortrag_nach_beschluss = "12194.01", gewinn_und_verlustrechnung_2027_beruehrt = false }
+
+[[fall]]
+id = "vw-aus-003"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Anwendung“ (Prüfungen vor dem Beschluss) und „Folgen für die Software“ (deterministisch, erster Punkt)"
+norm = "§ 29 Abs. 1, § 30 Abs. 1, § 42a Abs. 2 GmbHG; § 27 Abs. 1 Satz 5 KStG"
+gegeben = { jahresueberschuss = "42194.01", gewinnvortrag = "10000.00", eigenkapital = "77194.01", stammkapital = "25000.00", steuerliches_einlagekonto = "0.00", geplante_ausschuettung = "40000.00", geschaeftsjahr = 2026, groessenklasse = "kleinst", beschluss_am = "2027-06-14" }
+erwartet = { verfuegbarer_betrag = "52194.01", gedeckt = true, eigenkapital_nach_ausschuettung = "37194.01", stammkapital_erhalten = true, ausschuettbarer_gewinn = "52194.01", einlagenrueckgewaehr = false, frist_des_beschlusses = "2027-11-30", frist_eingehalten = true, liquiditaet = "Eingabe: aus der Buchführung im Monat der Ausschüttung zu prüfen" }
+
+[[fall]]
+id = "vw-aus-004"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Ergebnis“ (Schritt 2) und „Folgen für die Software“ (Prüfungen vor dem Beschluss)"
+norm = "§ 29 Abs. 1, § 30 Abs. 1 GmbHG"
+erwartet_ablehnung = true
+gegeben = { jahresueberschuss = "42194.01", gewinnvortrag = "10000.00", eigenkapital = "77194.01", stammkapital = "25000.00", geplante_ausschuettung = "60000.00" }
+
+[[fall]]
+id = "vw-aus-005"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Ergebnis“ (Schritt 4) und „Folgen für die Software“ (Beschlussvorlage)"
+norm = "§ 44 Abs. 2 EStG"
+gegeben = { beschluss = { datum = "2027-06-14", ausschuettung = "40000.00", auszahlungstag = "nicht bestimmt" } }
+erwartet = { zufluss = "2027-06-15", anmeldung_zum = "2027-06-15", abfuehrung_am = "2027-06-15", beschlussvorlage_des_produkts = "Auszahlungstag ist Pflichtfeld" }
+
+[[fall]]
+id = "vw-aus-006"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Kirchensteuer“ (Pflicht und Bemessung, Rundung) und „Abwandlungen mit Kirchensteuer“ (Abwandlung A, Proben)"
+norm = "§ 43a Abs. 1 Satz 2 und 3, § 32d Abs. 1 Satz 4 und 5, § 51a Abs. 2b und 2c EStG; § 3 Abs. 1 Nr. 5, § 4 Satz 3 SolzG"
+gegeben = { beschluss = { datum = "2027-06-14", ausschuettung = "40000.00", auszahlungstag = "2027-06-30" }, gesellschafter = { art = "natürliche Person, Anteil im Privatvermögen", kirchensteuerabzugsmerkmal = { satz = "9", gilt_fuer_jahr = 2027 } } }
+erwartet = { variante_kaufmaennisch = { kapitalertragsteuer = "9779.95", solidaritaetszuschlag = "537.89", kirchensteuer = "880.20", summe_abzug = "11198.04", auszahlung = "28801.96" }, variante_abgeschnitten = { kapitalertragsteuer = "9779.95", solidaritaetszuschlag = "537.89", kirchensteuer = "880.19", summe_abzug = "11198.03", auszahlung = "28801.97" } }
+
+[[fall]]
+id = "vw-aus-007"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitt „Abwandlungen mit Kirchensteuer“ (Abwandlung B, Proben)"
+norm = "§ 43a Abs. 1 Satz 2 und 3, § 32d Abs. 1 Satz 4 und 5 EStG; § 4 Satz 3 SolzG"
+gegeben = { beschluss = { datum = "2027-06-14", ausschuettung = "40000.00", auszahlungstag = "2027-06-30" }, gesellschafter = { art = "natürliche Person, Anteil im Privatvermögen", kirchensteuerabzugsmerkmal = { satz = "8", gilt_fuer_jahr = 2027 } } }
+erwartet = { kapitalertragsteuer = "9803.92", solidaritaetszuschlag = "539.21", kirchensteuer = "784.31", summe_abzug = "11127.44", auszahlung = "28872.56", buchung_zusaetzlich = { soll = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen", haben = "Verbindlichkeiten aus einbehaltener Kirchensteuer", betrag = "784.31" }, anmeldung = "Kirchensteuer als Summe je Religionsgemeinschaft", steuerbescheinigung = "Religionsgemeinschaft im Klartext", falsch_waere = "Solidaritätszuschlag 539,22 (kaufmännisch gerundet)" }
+
+[[fall]]
+id = "vw-aus-008"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Kirchensteuer“ (Rundung: Abrundung auf volle Euro, was die Quellen entscheiden) und „Abwandlungen mit Kirchensteuer“ (Tabelle beider Lesarten)"
+norm = "§ 44 Abs. 1 Satz 6, § 51a Abs. 2b EStG; § 3 Abs. 1 Nr. 5, § 4 Satz 3 SolzG"
+gegeben = { beschluss = { datum = "2027-06-14", ausschuettung = "40000.00", auszahlungstag = "2027-06-30" }, rundung_kirchensteuer = "kaufmännisch", gesellschafter = [{ nr = 1, art = "natürliche Person, Anteil im Privatvermögen", kirchensteuerabzugsmerkmal = { satz = "9", gilt_fuer_jahr = 2027 } }, { nr = 2, art = "natürliche Person, Anteil im Privatvermögen", kirchensteuerabzugsmerkmal = { satz = "8", gilt_fuer_jahr = 2027 } }], falsch_waere = "abzuführende Kapitalertragsteuer 9.779,95 oder 9.803,92" }
+erwartet = { variante_nur_abfuehrung_abgerundet = { rechnungen = [{ nr = 1, kapitalertragsteuer = "9779.95", kapitalertragsteuer_abzufuehren = "9779.00", solidaritaetszuschlag = "537.89", kirchensteuer = "880.20", summe_abzug = "11198.04", auszahlung = "28801.96", einbehalten_nicht_abgefuehrt = "0.95" }, { nr = 2, kapitalertragsteuer = "9803.92", kapitalertragsteuer_abzufuehren = "9803.00", solidaritaetszuschlag = "539.21", kirchensteuer = "784.31", summe_abzug = "11127.44", auszahlung = "28872.56", einbehalten_nicht_abgefuehrt = "0.92" }] }, variante_einbehalt_abgerundet = { rechnungen = [{ nr = 1, kapitalertragsteuer = "9779.00", kapitalertragsteuer_abzufuehren = "9779.00", solidaritaetszuschlag = "537.84", kirchensteuer = "880.11", summe_abzug = "11196.95", auszahlung = "28803.05", einbehalten_nicht_abgefuehrt = "0.00" }, { nr = 2, kapitalertragsteuer = "9803.00", kapitalertragsteuer_abzufuehren = "9803.00", solidaritaetszuschlag = "539.16", kirchensteuer = "784.24", summe_abzug = "11126.40", auszahlung = "28873.60", einbehalten_nicht_abgefuehrt = "0.00" }] } }
+
+[[fall]]
+id = "vw-aus-009"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Kirchensteuer“ (Abfrage, Nullwert, Ausnahmen) und „Folgen für die Software“ (Aufgaben)"
+norm = "§ 51a Abs. 2c Satz 1 Nr. 3 und 4 EStG"
+gegeben = { ausschuettung = "40000.00", zufluss = "2027-06-30", gesellschafter = [{ nr = 1, lage = "Abfrage beantwortet mit Nullwert" }, { nr = 2, lage = "keine Abfrage, die Konfession ist der GmbH bekannt" }, { nr = 3, lage = "Merkmal mit Satz 9 liegt nur für das Jahr 2026 vor" }] }
+erwartet = { ergebnis = [{ nr = 1, kirchensteuer = "0.00", kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00" }, { nr = 2, kirchensteuer = "0.00", kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00" }, { nr = 3, kirchensteuer = "0.00", kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00" }] }
+
+[[fall]]
+id = "vw-aus-010"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Ergebnis“ (Kernregeln, zweiter Punkt) und „Kirchensteuer“ (Kirchensteuersatz, letzter Punkt)"
+norm = "§ 51a Abs. 2c EStG"
+gegeben = { sitz_der_gmbh = "Bayern", gesellschafter = { kirchensteuerabzugsmerkmal = { satz = "9", gilt_fuer_jahr = 2027 } }, ausschuettung = "40000.00" }
+erwartet = { angewandter_satz = "9", nenner = "4.09", kapitalertragsteuer = "9779.95" }
+
+[[fall]]
+id = "vw-aus-011"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Kapitalgesellschaft als Gesellschafterin“ und „Anwendung“ (Variante Kapitalgesellschaft als Gesellschafterin)"
+norm = "§ 43 Abs. 1 Satz 3 EStG; § 8b Abs. 1 und 5 KStG; § 36 Abs. 2 Nr. 2 Satz 1 Buchst. b EStG"
+gegeben = { ausschuettung = "40000.00", gesellschafterin = { art = "inländische GmbH", anteil_prozent = "100", beteiligung_seit_jahren = true, bescheinigung_zur_abstandnahme = false } }
+erwartet = { bei_der_ausschuettenden_gmbh = { kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00", kirchensteuer = "0.00", auszahlung = "29450.00", abfrage_kirchensteuermerkmal = false }, bei_der_gesellschafterin = { beteiligungsertrag = "40000.00", ausser_ansatz = "38000.00", nicht_abziehbare_betriebsausgaben = "2000.00", anrechnung = "10550.00", voraussetzung_der_anrechnung = "Steuerbescheinigung" } }
+
+[[fall]]
+id = "vw-aus-012"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitt „Kapitalgesellschaft als Gesellschafterin“ (letzter Punkt)"
+norm = "§ 44a Abs. 5, § 43b, § 50c Abs. 2 EStG; § 8b Abs. 4 KStG"
+erwartet_ablehnung = true
+gegeben = { ausschuettung = "40000.00", gesellschafterin = { art = "Kapitalgesellschaft in einem anderen EU-Staat", anteil_prozent = "100", freistellungsbescheinigung = "nicht vorgelegt" } }
+
+[[fall]]
+id = "vw-aus-013"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitt „Folgen für die Software“ (Beschlussvorlage mit Betrag je Gesellschafter nach Geschäftsanteilen); kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Ergebnisverwendung und Gewinnvortrag der GmbH“"
+norm = "§ 29 Abs. 3 GmbHG; § 43a Abs. 1 Satz 1 Nr. 1 EStG; § 4 Satz 1 SolzG"
+gegeben = { ausschuettung = "40000.00", gesellschafter = [{ nr = 1, anteil_prozent = "60", kirchensteuerabzugsmerkmal = "Nullwert" }, { nr = 2, anteil_prozent = "40", kirchensteuerabzugsmerkmal = "Nullwert" }], abweichende_gewinnverteilung = false }
+erwartet = { je_gesellschafter = [{ nr = 1, brutto = "24000.00", kapitalertragsteuer = "6000.00", solidaritaetszuschlag = "330.00", auszahlung = "17670.00" }, { nr = 2, brutto = "16000.00", kapitalertragsteuer = "4000.00", solidaritaetszuschlag = "220.00", auszahlung = "11780.00" }], summe_abzug = "10550.00" }
+
+[[fall]]
+id = "vw-aus-014"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Anwendung“ (Prüfung steuerliches Einlagekonto) und „Folgen für die Software“ (nur Hinweis)"
+norm = "§ 27 Abs. 1 Satz 3 bis 5 KStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { eigenkapital = "77194.01", stammkapital = "25000.00", steuerliches_einlagekonto = "20000.00", ausschuettung = "40000.00" }
+
+[[fall]]
+id = "vw-aus-015"
+quelle_kb = "kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitte „Ergebnis“ (Schritt 8) und „Anwendung“ (Steuerbescheinigung)"
+norm = "§ 45a Abs. 2 Satz 1 Nr. 1 EStG"
+gegeben = { basis = "Eingaben wie vw-aus-001", abfuehrung_am = "2027-06-30" }
+erwartet = { ausstellbar_ab = "2027-06-30", inhalt = { art = "Einzelsteuerbescheinigung", beschluss_vom = "2027-06-14", zahlungstag = "2027-06-30", zeitraum = "2026", kapitalertraege = "40000.00", kapitalertragsteuer = "10000.00", solidaritaetszuschlag = "550.00", kirchensteuer = "0.00", leistungen_aus_dem_einlagekonto = "0.00" }, vor_der_zahlung = "nicht ausstellbar" }

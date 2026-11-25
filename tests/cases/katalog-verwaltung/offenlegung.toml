@@ -1,0 +1,45 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/offenlegung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-offen-001"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Ergebnis“ (Kernregeln) und „Offenlegung und Hinterlegung“; kb/playbooks/offenlegung-unternehmensregister.md, Abschnitte „Veröffentlichen oder Hinterlegen“ und „Inhalt bei kleiner Kapitalgesellschaft“"
+norm = "§ 325 Abs. 1 Satz 1 Nr. 1, § 326 Abs. 1 und 2 HGB"
+gegeben = { groessenklassen = ["kleinst", "klein"] }
+erwartet = { umfang = [{ groessenklasse = "kleinst", bestandteile = ["Bilanz"], hinterlegung_waehlbar = true, voraussetzung_der_hinterlegung = "Mitteilung, dass zwei der drei Merkmale des § 267a Abs. 1 HGB an den maßgeblichen Stichtagen nicht überschritten sind", gewinn_und_verlustrechnung = false }, { groessenklasse = "klein", bestandteile = ["Bilanz", "Anhang ohne die Angaben zur Gewinn- und Verlustrechnung"], hinterlegung_waehlbar = false, gewinn_und_verlustrechnung = false, lagebericht = false, bestaetigungsvermerk = false }], sichtbarkeit = { veroeffentlichung = "frei abrufbar", hinterlegung = "nur auf gesonderten, kostenpflichtigen Antrag" } }
+
+[[fall]]
+id = "vw-offen-002"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Ergebnis“ (erste Kernregel) und „Folgen für die Software“ (zweiter Punkt)"
+norm = "§ 325 Abs. 1 Satz 1 Nr. 1 HGB; § 46 Nr. 1, § 48 Abs. 3 GmbHG"
+erwartet_ablehnung = true
+gegeben = { jahresabschluss_2026 = { aufgestellt_am = "2027-05-20", feststellungsbeschluss = "nicht erfasst" }, gewuenscht = "Bilanz hinterlegen" }
+
+[[fall]]
+id = "vw-offen-003"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Ordnungsgeldverfahren, § 335 HGB“ und „Anwendung“ (zwei Verläufe); kb/legal/groessenklassen-hgb.md, Abschnitt „Rechtsfolgen im Vergleich“"
+norm = "§ 335 Abs. 1 Satz 4, Abs. 3 und Abs. 4 HGB; Nr. 1210 der Anlage zum JVKostG; Nr. 9002 der Anlage 1 zum GKG"
+gegeben = { angedrohtes_ordnungsgeld = "2500.00", verlaeufe = [{ nr = 1, gesellschaft = "kleinst", erfuellt = "Hinterlegung innerhalb von sechs Wochen nach Zugang" }, { nr = 2, gesellschaft = "kleinst", erfuellt = "Hinterlegung nach Ablauf der sechs Wochen, vor der Entscheidung über die Festsetzung" }, { nr = 3, gesellschaft = "klein", erfuellt = "Offenlegung nach Ablauf der sechs Wochen" }, { nr = 4, gesellschaft = "mittelgroß", erfuellt = "Offenlegung nach Ablauf der sechs Wochen" }, { nr = 5, gesellschaft = "klein", erfuellt = "nicht erfüllt, kein Einspruch" }] }
+erwartet = { ergebnis = [{ nr = 1, ordnungsgeld = "0.00", verfahrenskosten = true }, { nr = 2, ordnungsgeld = "500.00", verfahrenskosten = true }, { nr = 3, ordnungsgeld = "1000.00", verfahrenskosten = true }, { nr = 4, ordnungsgeld = "2500.00", verfahrenskosten = true }, { nr = 5, ordnungsgeld = "2500.00", verfahrenskosten = true, folge = "Festsetzung und erneute Androhung, bis offengelegt ist" }], rahmen = { mindestens = "2500.00", hoechstens = "25000.00" }, hoehe_der_verfahrenskosten = { gebuehr = "100.00", zustellauslagen = "3.50", summe = "103.50", mahngebuehr_bei_nicht_fristgemaesser_zahlung = "5.00", summe_nach_mahnung = "108.50", quelle = "Nr. 1210 der Anlage zum JVKostG; Vorbemerkung 2 dieser Anlage mit Nr. 9002 der Anlage 1 zum GKG; Bundesamt für Justiz, Seite zum Verfahren und Fragen und Antworten zur Vollstreckung, gelesen am 24.11.2026" } }
+
+[[fall]]
+id = "vw-offen-004"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitt „Ordnungsgeldverfahren, § 335 HGB“ (Tabelle zu Abs. 4 Satz 2 und Punkt „Kleinstkapitalgesellschaft, die veröffentlicht statt zu hinterlegen“)"
+norm = "§ 335 Abs. 4 Satz 2 Nr. 1 und 2, § 267a Abs. 1 Satz 1 HGB"
+gegeben = { angedrohtes_ordnungsgeld = "2500.00", gesellschaft = "kleinst", erfuellt = "Veröffentlichung der Bilanz nach Ablauf der sechs Wochen, keine Hinterlegung" }
+erwartet = { ordnungsgeld = "1000.00" }
+
+[[fall]]
+id = "vw-offen-005"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Ordnungsgeldverfahren, § 335 HGB“ (Abs. 1 Satz 3, Abs. 3) und „Folgen für die Software“ (letzter deterministischer Punkt)"
+norm = "§ 335 Abs. 1 Satz 3, Abs. 3 Satz 1 und 4 HGB"
+gegeben = { zugang_der_androhung = "2028-02-01", jahresabschluss_aufgestellt = false }
+erwartet = { frist_ende = "2028-03-14", fehlender_abschluss_entschuldigt = false, einspruch_hat_aufschiebende_wirkung = false }
+
+[[fall]]
+id = "vw-offen-006"
+quelle_kb = "kb/verwaltung/offenlegung-feststellung-transparenzregister.md, Abschnitte „Ergebnis“ (Schritt 4, Kernregeln), „Anwendung“ und „Folgen für die Software“ (Transparenzregister)"
+norm = "§ 20 Abs. 1 Satz 1, § 19 Abs. 1 GwG"
+gegeben = { gesellschaften = [{ nr = 1, anteile = [{ person = "A", prozent = "100" }] }, { nr = 2, anteile = [{ person = "A", prozent = "75" }, { person = "B", prozent = "25" }] }, { nr = 3, anteile = [{ person = "A", prozent = "74" }, { person = "B", prozent = "26" }] }] }
+erwartet = { wirtschaftlich_berechtigte = [{ nr = 1, personen = ["A"] }, { nr = 2, personen = ["A"] }, { nr = 3, personen = ["A", "B"] }], erinnerung = ["bei jeder Änderung der Gesellschafter oder ihrer Daten", "einmal jährlich mit der Feststellung"], jahresgebuehr = "19.80", mitteilung_ueber_verweis_auf_das_handelsregister = false, nur_hinweis = "mittelbare Beteiligungen, Stimmbindungen, Treuhand, fiktiver wirtschaftlich Berechtigter" }

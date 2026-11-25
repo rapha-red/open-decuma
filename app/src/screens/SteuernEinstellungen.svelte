@@ -58,14 +58,6 @@
   }
   const land = (v: string) => setzen({ gueltig_ab: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
 
-  let dfvAuf = $state(false)
-  let dfv = $state<'ja' | 'nein'>('nein')
-  let dfvJahr = $state(String(new Date().getFullYear()))
-  async function dfvSpeichern(ev: SubmitEvent) {
-    ev.preventDefault()
-    if (await setzen({ gueltig_ab: `${dfvJahr}-01-01`, dauerfristverlaengerung: dfv === 'ja' })) dfvAuf = false
-  }
-
   let svzAuf = $state(false)
   let svz = $state({ jahr: String(new Date().getFullYear()), betrag: '', angemeldet_am: heute() })
   async function svzSpeichern(ev: SubmitEvent) {
@@ -115,21 +107,8 @@
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.dfv.tip')}>{t('einst.dfv')}</span></span>
       <span class="row-value" data-testid="dfv">{stand?.dauerfristverlaengerung ? t('einst.dfv.ja', { jahr: dfvSeit ?? '' }) : t('einst.dfv.nein')}</span>
-      <button type="button" class="link-btn" aria-expanded={dfvAuf} onclick={() => ((dfv = stand?.dauerfristverlaengerung ? 'ja' : 'nein'), (dfvAuf = !dfvAuf))}>{t('aktion.aendern')}</button>
+      <a class="link-btn" href="#/steuern/verwaltung/antraege/dfv">{t('einst.dfv.antrag')}</a>
     </li>
-    {#if dfvAuf}
-      <li>
-        <form class="inline-form" onsubmit={dfvSpeichern}>
-          <fieldset>
-            <legend>{t('einst.dfv.frage')}</legend>
-            <label class="check"><input type="radio" name="dfv" value="ja" bind:group={dfv} /> {t('organ.ja')}</label>
-            <label class="check"><input type="radio" name="dfv" value="nein" bind:group={dfv} /> {t('organ.nein')}</label>
-          </fieldset>
-          <label class="field"><span>{t('einst.dfv.ab')}</span><input type="number" min="2026" max="2100" bind:value={dfvJahr} required /></label>
-          <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
-        </form>
-      </li>
-    {/if}
     {#if monatlichMitDfv}
       <li class="row">
         <span class="row-label"><span class="term" use:tip={t('einst.svz.tip')}>{t('einst.svz')}</span></span>
@@ -184,13 +163,6 @@
     align-items: flex-end;
     padding: var(--s3) 0 var(--s4);
     border-bottom: var(--hairline);
-  }
-  .inline-form fieldset {
-    display: flex;
-    gap: var(--s4);
-    border: 0;
-    margin: 0;
-    padding: 0;
   }
   .alt {
     margin-top: var(--s5);

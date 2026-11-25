@@ -1,0 +1,284 @@
+//! Steuerzahlungen as pure functions over the rule data `verwaltung zahlungen` (kb
+//! verwaltung/steuerzahlungen-und-vorauszahlungen.md): Vorauszahlungen per Termin, the day a
+//! payment counts as made (§ 224 Abs. 2 AO), Säumniszuschlag (§ 240 AO), interest on a late
+//! assessment (§§ 233a, 238, 239 AO), Verspätungszuschlag of a yearly return (§ 152 AO).
+
+use chrono::{Days, Months, NaiveDate};
+use decuma_commands::{Code, Error};
+use decuma_core::Betrag;
+use rust_decimal::RoundingStrategy;
+use serde::Serialize;
+use serde_json::Value;
+
+/// The entries of a rule set of art `verwaltung`, by key.
+pub struct Werte(Vec<Value>);
+
+impl Werte {
+    pub fn aus(eintraege: &Value) -> Self {
+        Self(eintraege.as_array().cloned().unwrap_or_default())
+    }
+    fn eintrag(&self, k: &str) -> Option<&Value> {
+        self.0.iter().find(|e| e["schluessel"] == k)
+    }
+    pub fn betrag(&self, k: &str) -> Betrag {
+        self.eintrag(k)
+            .and_then(|e| e["wert"].as_str())
+            .and_then(|w| w.parse().ok())
+            .unwrap_or_else(|| panic!("rule data verwaltung lack {k}"))
+    }
+    pub fn text_opt(&self, k: &str) -> Option<String> {
+        self.eintrag(k).and_then(|e| e["wert"].as_str()).map(String::from)
+    }
+    pub fn text(&self, k: &str) -> String {
+        self.eintrag(k)
+            .and_then(|e| e["wert"].as_str())
+            .unwrap_or_else(|| panic!("rule data verwaltung lack {k}"))
+            .to_string()
+    }
+    pub fn ganz(&self, k: &str) -> u32 {
+        use rust_decimal::prelude::ToPrimitive;
+        self.betrag(k)
+            .to_u32()
+            .unwrap_or_else(|| panic!("rule data verwaltung: {k} is no whole number"))
+    }
+    pub fn tage(&self, k: &str) -> Vec<String> {
+        self.eintrag(k)
+            .and_then(|e| e["tage"].as_array())
+            .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+            .unwrap_or_default()
+    }
+}
+
+fn prozent(x: Betrag, satz: Betrag) -> Betrag {
+    x * satz / Betrag::from(100)
+}
+
+fn abrunden_auf(x: Betrag, schritt: Betrag) -> Betrag {
+    (x / schritt).floor() * schritt
+}
+
+fn volle_euro_ab(x: Betrag) -> Betrag {
+    x.floor()
+}
+
+/// Cent fractions of the Solidaritätszuschlag stay out (it is cut, not rounded: vw-aus-007).
+pub fn cent_ab(x: Betrag) -> Betrag {
+    x.round_dp_with_strategy(2, RoundingStrategy::ToZero)
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Vorauszahlung {
+    pub koerperschaftsteuer: Betrag,
+    pub solidaritaetszuschlag: Betrag,
+}
+
+/// The Körperschaftsteuer per Termin from the tax of the last assessment: a quarter in full euros
+/// down (§ 31 Abs. 1 Satz 2 KStG), none below the minimums of § 37 Abs. 5 EStG; the
+/// Solidaritätszuschlag on it (§ 1 Abs. 4 SolzG: without those minimums).
+pub fn vorauszahlung_kst(w: &Werte, jahressteuer: Betrag) -> Vorauszahlung {
+    let termin = volle_euro_ab(jahressteuer / Betrag::from(4));
+    let kst = if jahressteuer < w.betrag("kst_vorauszahlung_mindestens_jahr")
+        || termin < w.betrag("kst_vorauszahlung_mindestens_termin")
+    {
+        Betrag::ZERO
+    } else {
+        termin
+    };
+    Vorauszahlung {
+        koerperschaftsteuer: kst,
+        solidaritaetszuschlag: cent_ab(prozent(kst, w.betrag("solidaritaetszuschlag_satz"))),
+    }
+}
+
+/// The Gewerbesteuer per Termin: a quarter in full euros down, none below the minimum (§ 19 Abs. 2
+/// and 5 GewStG).
+pub fn vorauszahlung_gewst(w: &Werte, jahressteuer: Betrag) -> Betrag {
+    let t = volle_euro_ab(jahressteuer / Betrag::from(4));
+    if t < w.betrag("gewst_vorauszahlung_mindestens_termin") {
+        Betrag::ZERO
+    } else {
+        t
+    }
+}
+
+/// The statutory days of the prepayments of a year: (Steuer, Nr, day).
+pub fn termine(w: &Werte, jahr: i32) -> Vec<(&'static str, usize, NaiveDate)> {
+    let mut out = vec![];
+    for (steuer, k) in [
+        ("gewerbesteuer", "gewst_termine"),
+        ("koerperschaftsteuer", "kst_termine"),
+    ] {
+        for (i, t) in w.tage(k).iter().enumerate() {
+            if let Ok(d) = NaiveDate::parse_from_str(&format!("{jahr}-{t}"), "%Y-%m-%d") {
+                out.push((steuer, i + 1, d));
+            }
+        }
+    }
+    out.sort_by_key(|x| x.2);
+    out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weg {
+    Ueberweisung,
+    Lastschrift,
+    Scheck,
+    Bar,
+}
+
+/// The day a payment counts as made (§ 224 Abs. 2 AO): the credit, the due day with a SEPA
+/// mandate, three days after a cheque arrived.
+pub fn tag_der_zahlung(w: &Werte, weg: Weg, faellig: NaiveDate, datum: NaiveDate) -> NaiveDate {
+    match weg {
+        Weg::Lastschrift => faellig,
+        Weg::Scheck => datum + Days::new(w.ganz("scheck_tage").into()),
+        Weg::Ueberweisung | Weg::Bar => datum,
+    }
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Saeumnis {
+    pub dritter_tag: NaiveDate,
+    /// The end of the three days after the shift of § 108 Abs. 3 AO; none without a Schonfrist
+    /// (cash and cheque).
+    pub ende_der_schonfrist: Option<NaiveDate>,
+    pub angefangene_monate: u32,
+    pub abgerundet: Betrag,
+    pub je_monat: Betrag,
+    pub saeumniszuschlag: Betrag,
+}
+
+/// The first day of month `n` (from 1) of default: the day after the due day, counted by § 188
+/// Abs. 2 and 3 BGB.
+pub fn monatsbeginn(faellig: NaiveDate, n: u32) -> NaiveDate {
+    (faellig + Months::new(n - 1)) + Days::new(1)
+}
+
+/// The Säumniszuschlag on `betrag` due on `faellig` and paid (§ 224 Abs. 2 AO) on `gezahlt`.
+/// `verschieben` moves the end of the Schonfrist past weekends and holidays. A late Anmeldung lets
+/// default begin only after its receipt (`eingang`, AEAO zu § 240).
+pub fn saeumniszuschlag(
+    w: &Werte,
+    betrag: Betrag,
+    faellig: NaiveDate,
+    eingang: Option<NaiveDate>,
+    gezahlt: NaiveDate,
+    weg: Weg,
+    verschieben: impl Fn(NaiveDate) -> NaiveDate,
+) -> Saeumnis {
+    let faellig = eingang.map_or(faellig, |e| e.max(faellig));
+    let dritter_tag = faellig + Days::new(w.ganz("schonfrist_tage").into());
+    let ende = (!matches!(weg, Weg::Scheck | Weg::Bar)).then(|| verschieben(dritter_tag));
+    let abgerundet = abrunden_auf(betrag, w.betrag("saeumniszuschlag_abrundung"));
+    let je_monat = prozent(abgerundet, w.betrag("saeumniszuschlag_satz"));
+    let frei = gezahlt <= faellig || ende.is_some_and(|e| gezahlt <= e);
+    let monate = if frei {
+        0
+    } else {
+        (1..).take_while(|n| monatsbeginn(faellig, *n) <= gezahlt).count() as u32
+    };
+    Saeumnis {
+        dritter_tag,
+        ende_der_schonfrist: ende,
+        angefangene_monate: monate,
+        abgerundet,
+        je_monat,
+        saeumniszuschlag: je_monat * Betrag::from(monate),
+    }
+}
+
+/// The start of the interest run for the tax of `jahr` (§ 233a Abs. 2 Satz 1 AO; the transition
+/// of Art. 97 § 36 Abs. 3 EGAO as rule data).
+pub fn zinslaufbeginn(w: &Werte, jahr: i32) -> Option<NaiveDate> {
+    if let Some(d) = w.tage(&format!("zinslauf_beginn_{jahr}")).first() {
+        return d.parse().ok();
+    }
+    NaiveDate::from_ymd_opt(jahr + 1, 1, 1).map(|d| d + Months::new(w.ganz("zinslauf_karenz_monate")))
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Zinsen {
+    pub zinslaufbeginn: NaiveDate,
+    pub volle_monate: u32,
+    pub abgerundet: Betrag,
+    pub rechnerisch: Betrag,
+    /// Set only from the minimum on, in full euros in the taxpayer's favour (§ 239 Abs. 2 AO).
+    pub zinsen: Betrag,
+}
+
+/// Interest on a back payment of the tax of `jahr` assessed on `bekanntgabe` (§§ 233a, 238 AO).
+pub fn nachzahlungszinsen(w: &Werte, jahr: i32, unterschied: Betrag, bekanntgabe: NaiveDate) -> Option<Zinsen> {
+    let beginn = zinslaufbeginn(w, jahr)?;
+    let monate = (1..)
+        .take_while(|n| bekanntgabe >= beginn + Months::new(*n) - Days::new(1))
+        .count() as u32;
+    let abgerundet = abrunden_auf(unterschied.max(Betrag::ZERO), w.betrag("zinsen_abrundung"));
+    let rechnerisch = prozent(abgerundet, w.betrag("zinsen_satz_monat")) * Betrag::from(monate);
+    let z = volle_euro_ab(rechnerisch);
+    Some(Zinsen {
+        zinslaufbeginn: beginn,
+        volle_monate: monate,
+        abgerundet,
+        rechnerisch,
+        zinsen: if z < w.betrag("zinsen_mindestens") {
+            Betrag::ZERO
+        } else {
+            z
+        },
+    })
+}
+
+/// The Verspätungszuschlag of a yearly return per started month (§ 152 Abs. 5 Satz 2, Abs. 10 AO).
+/// None where the tax does not exceed the prepayments: then it is not mandatory (Abs. 3 Nr. 3) and
+/// the Finanzamt decides.
+pub fn verspaetungszuschlag(
+    w: &Werte,
+    festgesetzt: Betrag,
+    vorauszahlungen: Betrag,
+    monate: u32,
+) -> Option<(Betrag, Betrag)> {
+    let rest = festgesetzt - vorauszahlungen;
+    if rest <= Betrag::ZERO {
+        return None;
+    }
+    let je =
+        prozent(rest, w.betrag("verspaetungszuschlag_satz")).max(w.betrag("verspaetungszuschlag_mindestens_monat"));
+    Some((
+        je,
+        volle_euro_ab(je * Betrag::from(monate)).min(w.betrag("verspaetungszuschlag_hoechstens")),
+    ))
+}
+
+/// Whether a tax can be deferred (§ 222 Satz 3 und 4 AO): a tax a third party withholds never;
+/// any other only in principle, and whether is the person's matter.
+pub fn stundbar(steuer: &str) -> Option<bool> {
+    let s = steuer.to_lowercase();
+    if s.contains("kapitalertragsteuer") || s.contains("lohnsteuer") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// The adjusted Vorauszahlungen of a running year rest on a forecast: the product prepares the
+/// figures the person confirms and never proposes the amount (kb, "Folgen für die Software").
+pub fn anpassung_vorschlagen() -> Error {
+    Error::new(
+        Code::Conflict,
+        "an adjustment of the Vorauszahlungen rests on your forecast of the year; that depends on your case",
+    )
+    .de("Eine Anpassung der Vorauszahlungen beruht auf deiner Erwartung für das Jahr; das hängt von deinem Fall ab.")
+    .next("Enter the tax you expect; the Antrag is prepared from it.")
+    .next_de("Die erwartete Steuer eingeben; daraus wird der Antrag vorbereitet")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monat_endet_am_monatsletzten() {
+        let d = NaiveDate::from_ymd_opt(2027, 1, 31).unwrap();
+        assert_eq!(monatsbeginn(d, 2), NaiveDate::from_ymd_opt(2027, 3, 1).unwrap());
+    }
+}

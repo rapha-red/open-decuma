@@ -34,7 +34,7 @@ fn tag(v: &Value, k: &str) -> Option<NaiveDate> {
     s(v, k).and_then(|x| x.parse().ok())
 }
 
-fn land(x: &str) -> Result<Land, String> {
+pub(crate) fn land(x: &str) -> Result<Land, String> {
     serde_json::from_value(serde_json::Value::String(x.into())).map_err(|e| format!("land {x}: {e}"))
 }
 
@@ -64,7 +64,7 @@ fn ohne(k: &Kalender, name: &str) -> Kalender {
 }
 
 /// The Frist of the Voranmeldung for one period and Land.
-fn voranmeldung(r: &Regeln, z: &str, land: Land, dfv: bool) -> Result<fristen::Frist, String> {
+pub(crate) fn voranmeldung(r: &Regeln, z: &str, land: Land, dfv: bool) -> Result<fristen::Frist, String> {
     let z = crate::ustva::zeitraum(z)?;
     fristen::berechnen(
         fristen::UMSATZSTEUER_VORANMELDUNG,
@@ -92,6 +92,17 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .get("dauerfristverlaengerung")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    if regel.starts_with("Einspruchsfrist")
+        || matches!(
+            regel,
+            "Körperschaftsteuer-Vorauszahlung"
+                | "Gewerbesteuer-Vorauszahlung"
+                | "Abschlusszahlung, ein Monat nach Bekanntgabe"
+                | "Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung"
+        )
+    {
+        return crate::katalog_verwaltung::frist_fall(r, f);
+    }
     let datum = |e: Option<&Value>| e.and_then(|e| tag(e, "datum"));
     if regel == "Zusammenfassende Meldung" {
         return zm_fall(r, g, e.ok_or("erwartet")?);

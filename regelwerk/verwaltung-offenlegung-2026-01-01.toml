@@ -1,0 +1,88 @@
+# Around the Jahresabschluss (Verwaltung 1, #134; kb verwaltung/offenlegung-feststellung-transparenzregister.md,
+# kb playbooks/offenlegung-unternehmensregister.md): the Ordnungsgeld procedure of § 335 HGB, its costs,
+# the Transparenzregister. Read by decuma-verwaltung::offenlegung, checked by the cases vw-offen-*.
+art = "verwaltung"
+kennung = "offenlegung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__335.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "ordnungsgeld_mindestens"
+wert = "2500"
+norm = "§ 335 Abs. 1 Satz 4 HGB"
+
+[[eintrag]]
+schluessel = "ordnungsgeld_hoechstens"
+wert = "25000"
+norm = "§ 335 Abs. 1 Satz 4 HGB"
+
+[[eintrag]]
+schluessel = "nachfrist_wochen"
+wert = "6"
+norm = "§ 335 Abs. 3 Satz 1 HGB, vom Zugang der Androhung an"
+
+[[eintrag]]
+schluessel = "herabgesetzt_kleinst_hinterlegt"
+wert = "500"
+norm = "§ 335 Abs. 4 Satz 2 Nr. 1 HGB"
+
+[[eintrag]]
+schluessel = "herabgesetzt_klein"
+wert = "1000"
+norm = "§ 335 Abs. 4 Satz 2 Nr. 2 HGB; eine Kleinstkapitalgesellschaft, die veröffentlicht statt zu hinterlegen, nach der Darstellung des Bundesamts für Justiz"
+[eintrag.quelle]
+url = "https://www.bundesjustizamt.de/DE/Themen/OrdnungsgeldVollstreckung/Jahresabschluesse/Offenlegung/Verfahren/Verfahren_node.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "herabgesetzt_uebrige"
+wert = "2500"
+norm = "§ 335 Abs. 4 Satz 2 Nr. 3 HGB"
+
+[[eintrag]]
+schluessel = "kosten_gebuehr"
+wert = "100.00"
+norm = "Nr. 1210 der Anlage zum JVKostG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/jvkostg/anlage.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "kosten_zustellung"
+wert = "3.50"
+norm = "Vorbemerkung 2 der Anlage zum JVKostG mit Nr. 9002 der Anlage 1 zum GKG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gkg_2004/anlage_1.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "kosten_mahngebuehr"
+wert = "5.00"
+norm = "Bundesamt für Justiz, Fragen und Antworten zur Vollstreckung"
+[eintrag.quelle]
+url = "https://www.bundesjustizamt.de/DE/Themen/OrdnungsgeldVollstreckung/Jahresabschluesse/Vollstreckung/Fragen/Fragen_node.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "wirtschaftlich_berechtigt_ab_prozent"
+wert = "25"
+norm = "§ 3 Abs. 2 Satz 1 GwG: mehr als 25 Prozent der Kapitalanteile, unmittelbar"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gwg_2017/__3.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "transparenzregister_jahresgebuehr"
+wert = "19.80"
+norm = "§ 24 Abs. 1 GwG mit der Transparenzregistergebührenverordnung, Anlage Nr. 1 (ab Gebührenjahr 2024)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/trgebv_2020/anlage.html"
+abgerufen_am = 2026-11-24
