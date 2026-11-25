@@ -316,6 +316,9 @@ pub struct Installation {
     pub registrierung: Registrierung,
     /// Whether any Account exists; false means the first one needs an Einrichtungslink.
     pub eingerichtet: bool,
+    /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
+    /// commands of a self-hosted installation.
+    pub gehostet: bool,
 }
 
 pub struct InstallationLesen;
@@ -337,11 +340,13 @@ impl Command for InstallationLesen {
         } else {
             Zustellung::Protokoll
         };
+        let gehostet = s.get::<Einstellungen>().is_ok_and(|e| e.gehostet);
         Ok(Installation {
             links: s.get::<Einstellungen>().map(|e| e.links.clone()).unwrap_or_default(),
             zustellung,
             registrierung: s.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r),
             eingerichtet: eingerichtet(ctx).await?,
+            gehostet,
         })
     }
 }

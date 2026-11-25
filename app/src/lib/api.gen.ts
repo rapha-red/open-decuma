@@ -12513,6 +12513,11 @@ export interface components {
             datenschutz?: string | null;
             /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
             eingerichtet: boolean;
+            /**
+             * @description The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
+             *     commands of a self-hosted installation.
+             */
+            gehostet: boolean;
             impressum?: string | null;
             registrierung: components["schemas"]["Registrierung"];
             zustellung: components["schemas"]["Zustellung2"];

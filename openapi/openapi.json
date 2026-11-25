@@ -16334,6 +16334,10 @@
             "description": "Whether any Account exists; false means the first one needs an Einrichtungslink.",
             "type": "boolean"
           },
+          "gehostet": {
+            "description": "The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the\ncommands of a self-hosted installation.",
+            "type": "boolean"
+          },
           "impressum": {
             "type": [
               "string",
@@ -16350,7 +16354,8 @@
         "required": [
           "zustellung",
           "registrierung",
-          "eingerichtet"
+          "eingerichtet",
+          "gehostet"
         ],
         "type": "object"
       },
