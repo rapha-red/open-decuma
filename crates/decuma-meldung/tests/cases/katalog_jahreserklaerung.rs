@@ -5,6 +5,7 @@
 //! every other id.
 
 use chrono::NaiveDate;
+use decuma_abschluss::afa::Linear;
 use decuma_abschluss::steuern::{Finanzierungsentgelte, Saetze};
 use decuma_commands::Sprache;
 use decuma_core::Betrag;
@@ -973,9 +974,403 @@ fn basis_konten(k: &Value) -> (Betrag, Betrag) {
     (x("3806") + x("3837") - x("1406") - x("1407"), x("4336"))
 }
 
+fn tag(v: &Value, k: &str) -> Option<NaiveDate> {
+    s(v, k).and_then(|x| x.parse().ok())
+}
+
+/// The line of an expense of the freelancer by its description (rule data map Konten in the product).
+fn ausgabenzeile(t: &str) -> u32 {
+    let t = t.to_lowercase();
+    if t.contains("miete") {
+        40
+    } else if t.contains("telefon") {
+        44
+    } else if t.contains("fortbildung") {
+        46
+    } else {
+        52
+    }
+}
+
+/// A payment to the Finanzamt for a Voranmeldung `2026-Q4`: line 59, recurring, statutory due date
+/// the 10th after the quarter.
+fn zahlung_fa(z: &Value) -> decuma_erklaerung::euer::Posten {
+    use decuma_erklaerung::euer::{Posten, Wiederkehrend};
+    let va = s(z, "voranmeldung").unwrap();
+    let jahr: i32 = va[..4].parse().unwrap();
+    let q: u32 = va[6..].parse().unwrap();
+    let faellig = tag(z, "gesetzlich_faellig").unwrap_or_else(|| {
+        let (j, m) = if q == 4 { (jahr + 1, 1) } else { (jahr, 3 * q + 1) };
+        NaiveDate::from_ymd_opt(j, m, 10).unwrap()
+    });
+    Posten {
+        zeile: 59,
+        betrag: b(z, "betrag").unwrap(),
+        steuer: Betrag::ZERO,
+        steuerzeile: None,
+        gezahlt: tag(z, "gezahlt").unwrap(),
+        wiederkehrend: Some(Wiederkehrend { faellig, jahr }),
+    }
+}
+
+/// The freelancer of ja-euer-001 as payments, the Anlage AVEÜR and the GWG.
+fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Ergebnis {
+    use decuma_erklaerung::euer::{self as eu, Anlagegut, Posten};
+    let mut p = vec![];
+    for (i, v) in arr(g, "vereinnahmt").iter().enumerate() {
+        p.push(Posten {
+            zeile: 15,
+            betrag: b(v, "netto").unwrap(),
+            steuer: b(v, "umsatzsteuer").unwrap(),
+            steuerzeile: Some(17),
+            gezahlt: NaiveDate::from_ymd_opt(2026, 3 * i as u32 + 2, 15).unwrap(),
+            wiederkehrend: None,
+        });
+    }
+    let mut weitere = vec![(8, Betrag::from(3))];
+    let mut anlagen = vec![];
+    for a in arr(g, "ausgaben_bezahlt") {
+        let t = s(a, "beschreibung").unwrap();
+        let (n, v) = (b(a, "netto").unwrap(), b(a, "vorsteuer").unwrap());
+        let zeile = if t.contains("geringwertig") {
+            37
+        } else if t.contains("Notebook") {
+            anlagen.push(Anlagegut {
+                linear: Linear {
+                    anschaffungskosten: n,
+                    lieferung: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+                    jahre: 3,
+                    voll_im_ersten_jahr: false,
+                },
+                gruppe: None,
+                beweglich: true,
+            });
+            0
+        } else {
+            ausgabenzeile(t)
+        };
+        let gezahlt = NaiveDate::from_ymd_opt(2026, 4, 1).unwrap();
+        if zeile != 0 {
+            p.push(Posten {
+                zeile,
+                betrag: n,
+                steuer: v,
+                steuerzeile: Some(58),
+                gezahlt,
+                wiederkehrend: None,
+            });
+        } else {
+            p.push(Posten {
+                zeile: 58,
+                betrag: v,
+                steuer: Betrag::ZERO,
+                steuerzeile: None,
+                gezahlt,
+                wiederkehrend: None,
+            });
+        }
+    }
+    for z in arr(g, "zahlungen_an_das_finanzamt") {
+        match q4 {
+            Some(x) if s(z, "voranmeldung") == Some("2026-Q4") => p.push(zahlung_fa(x)),
+            _ => p.push(zahlung_fa(z)),
+        }
+    }
+    let av = eu::aveuer(2026, &anlagen, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
+    weitere.push((34, av.zeile_63));
+    eu::berechnen(2026, &p, &weitere)
+}
+
+fn euer_fall(f: &Value) -> Result<(), String> {
+    use decuma_erklaerung::euer::{self as eu, Anlagegut, Posten, Wiederkehrend};
+    let id = s(f, "id").unwrap_or_default();
+    let g = f.get("gegeben").ok_or("gegeben")?;
+    let leer = Value::Table(Default::default());
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let mut diff = vec![];
+    let zeile = |erg: &eu::Ergebnis, z: u32| erg.zeilen.get(&z).copied();
+    let z0 = |erg: &eu::Ergebnis, z: u32| zeile(erg, z).unwrap_or_default();
+    let basis = fall_von_datei("euer", "ja-euer-001");
+    // An expected line "leer" is absent, never 0,00.
+    let leer_oder = |diff: &mut Vec<String>, erg: &eu::Ergebnis, k: &str, z: u32| {
+        let soll = s(e, k).unwrap();
+        let ok = if soll == "leer" {
+            zeile(erg, z).is_none()
+        } else {
+            Some(z0(erg, z)) == soll.parse().ok()
+        };
+        if !ok {
+            diff.push(format!("{k}: engine {:?}", zeile(erg, z)));
+        }
+    };
+    let einzel = |zeile: u32, betrag: Betrag, steuer: Betrag, steuerzeile: Option<u32>, gezahlt: NaiveDate| Posten {
+        zeile,
+        betrag,
+        steuer,
+        steuerzeile,
+        gezahlt,
+        wiederkehrend: None,
+    };
+    let d = |t: &str| t.parse::<NaiveDate>().unwrap();
+    match id {
+        "ja-euer-001" => {
+            let erg = freiberuflerin(g, None);
+            for z in arr(e, "zeilen") {
+                let n = z.get("zeile").and_then(Value::as_integer).unwrap() as u32;
+                let soll = b(z, "betrag").or(b(z, "wert"));
+                if zeile(&erg, n) != soll {
+                    diff.push(format!("Zeile {n}: engine {:?}, expected {soll:?}", zeile(&erg, n)));
+                }
+            }
+            gleich(&mut diff, e, "probe_umsatzsteuer_effekt", erg.umsatzsteuer_effekt);
+        }
+        "ja-euer-002" => {
+            let erg = freiberuflerin(&basis["gegeben"], g.get("zahlung"));
+            gleich(&mut diff, e, "zeile_59", z0(&erg, 59));
+            gleich(&mut diff, e, "zeile_98", z0(&erg, 98));
+            if !erg.zehn_tage.iter().any(|(_, _, j)| *j == 2026) {
+                diff.push("ten-day rule not shown".into());
+            }
+        }
+        "ja-euer-003" => {
+            for (z, soll) in arr(g, "zahlungen").iter().zip(arr(e, "jahr_der_betriebsausgabe")) {
+                let p = zahlung_fa(z);
+                let (j, _) = eu::jahr(p.gezahlt, p.wiederkehrend);
+                if Some(j as i64) != soll.get("jahr").and_then(Value::as_integer) {
+                    diff.push(format!("{:?}: engine {j}", s(z, "voranmeldung")));
+                }
+            }
+        }
+        "ja-euer-004" => {
+            let z = &g["zahlung"];
+            let ab = eu::abfluss_lastschrift(
+                tag(z, "faellig").unwrap(),
+                tag(z, "abgegeben").unwrap(),
+                z["lastschriftmandat"].as_bool() == Some(true),
+                z["konto_gedeckt"].as_bool() == Some(true),
+                tag(z, "belastet").unwrap(),
+            );
+            let (j, _) = eu::jahr(
+                ab,
+                Some(Wiederkehrend {
+                    faellig: tag(z, "faellig").unwrap(),
+                    jahr: 2027,
+                }),
+            );
+            if Some(ab) != tag(e, "abfluss_gilt_als_erfolgt_am")
+                || Some(j as i64) != e["jahr_der_betriebsausgabe"].as_integer()
+            {
+                diff.push(format!("engine {ab} {j}"));
+            }
+        }
+        "ja-euer-005" | "ja-euer-006" | "ja-euer-007" => {
+            let z = &g["zahlung"];
+            let t = s(z, "beschreibung").unwrap();
+            let w = t.contains("regelmäßig wiederkehrend").then(|| Wiederkehrend {
+                faellig: tag(z, "faellig").unwrap(),
+                jahr: if t.contains("Januar 2027") { 2027 } else { 2026 },
+            });
+            let (j, regel) = eu::jahr(tag(z, "gezahlt").unwrap(), w);
+            if Some(j as i64) != e["jahr_der_betriebsausgabe"].as_integer() || (id == "ja-euer-007") != regel {
+                diff.push(format!("engine {j} {regel}"));
+            }
+        }
+        "ja-euer-008" => {
+            let r = &g["rechnung"];
+            let p = [einzel(
+                15,
+                b(r, "netto").unwrap(),
+                b(r, "umsatzsteuer").unwrap(),
+                Some(17),
+                tag(r, "zahlungseingang").unwrap(),
+            )];
+            let (a, c) = (eu::berechnen(2026, &p, &[]), eu::berechnen(2027, &p, &[]));
+            gleich(&mut diff, e, "zeile_15_2026", z0(&a, 15));
+            gleich(&mut diff, e, "zeile_17_2026", z0(&a, 17));
+            gleich(&mut diff, e, "zeile_15_2027", z0(&c, 15));
+            gleich(&mut diff, e, "zeile_17_2027", z0(&c, 17));
+        }
+        "ja-euer-009" => {
+            let w = &g["wirtschaftsgut"];
+            let a = [Anlagegut {
+                linear: Linear {
+                    anschaffungskosten: b(w, "anschaffungskosten").unwrap(),
+                    lieferung: tag(w, "lieferung").unwrap(),
+                    jahre: w["nutzungsdauer_jahre"].as_integer().unwrap() as u32,
+                    voll_im_ersten_jahr: false,
+                },
+                gruppe: None,
+                beweglich: true,
+            }];
+            let r = decuma_buchhaltung::anlage::Rundung::Kaufmaennisch;
+            let (x, y) = (eu::aveuer(2026, &a, r), eu::aveuer(2027, &a, r));
+            let gr = &x.gruppen["offen"];
+            let av = &e["aveuer"];
+            gleich(&mut diff, e, "afa_2026", gr.afa);
+            gleich(&mut diff, av, "zugaenge", gr.zugaenge);
+            gleich(&mut diff, av, "afa", gr.afa);
+            gleich(&mut diff, av, "buchwert_ende", gr.buchwert_ende);
+            gleich(&mut diff, av, "zeile_63", x.zeile_63);
+            gleich(&mut diff, e, "euer_zeile_34", x.zeile_63);
+            gleich(&mut diff, e, "anfangswert_2027", y.gruppen["offen"].buchwert_beginn);
+            if s(&e["gruppe"], "status") != Some("nicht_berechenbar") || x.gruppen.keys().any(|k| k != "offen") {
+                diff.push("group".into());
+            }
+        }
+        "ja-euer-010" => {
+            use decuma_buchhaltung::anlage::Behandlung;
+            let w = &g["wirtschaftsgut"];
+            let erg = eu::berechnen(
+                2026,
+                &[einzel(
+                    37,
+                    b(w, "anschaffungskosten").unwrap(),
+                    Betrag::ZERO,
+                    None,
+                    tag(w, "lieferung").unwrap(),
+                )],
+                &[],
+            );
+            let (bestand, gwg) = decuma_abschluss::verzeichnis::verzeichnisse(Behandlung::Gwg);
+            gleich(&mut diff, e, "euer_zeile_37", z0(&erg, 37));
+            if bestand || !gwg || e["in_anlage_aveuer"].as_bool() != Some(false) {
+                diff.push("registers".into());
+            }
+        }
+        "ja-euer-011" => {
+            let a = &g["ausgabe"];
+            let erg = eu::berechnen(
+                2026,
+                &[einzel(
+                    44,
+                    b(a, "netto").unwrap(),
+                    Betrag::ZERO,
+                    Some(58),
+                    tag(a, "gezahlt").unwrap(),
+                )],
+                &[],
+            );
+            gleich(&mut diff, e, "ausgabenzeile_betrag", z0(&erg, 44));
+            leer_oder(&mut diff, &erg, "zeile_58", 58);
+        }
+        "ja-euer-012" => {
+            let a = &g["ausgabe"];
+            let t = d("2026-05-05");
+            let erg = eu::berechnen(
+                2026,
+                &[
+                    einzel(12, b(&g["einnahme"], "vereinnahmt").unwrap(), Betrag::ZERO, None, t),
+                    einzel(52, b(a, "brutto").unwrap(), Betrag::ZERO, None, t),
+                ],
+                &[],
+            );
+            gleich(&mut diff, e, "zeile_12", z0(&erg, 12));
+            gleich(&mut diff, e, "ausgabenzeile_betrag", z0(&erg, 52));
+            leer_oder(&mut diff, &erg, "zeile_58", 58);
+            if (15..=17).any(|z| zeile(&erg, z).is_some()) {
+                diff.push("15 to 17 filled".into());
+            }
+        }
+        "ja-euer-013" => {
+            let r = &g["rechnung"];
+            let p: Vec<Posten> = arr(g, "zahlungseingaenge")
+                .iter()
+                .map(|z| {
+                    let (n, st) = eu::teilen(
+                        b(r, "netto").unwrap(),
+                        b(r, "umsatzsteuer").unwrap(),
+                        b(z, "betrag").unwrap(),
+                    );
+                    einzel(15, n, st, Some(17), tag(z, "datum").unwrap())
+                })
+                .collect();
+            for (j, k) in [(2026, "jahr_2026"), (2027, "jahr_2027")] {
+                let erg = eu::berechnen(j, &p, &[]);
+                gleich(&mut diff, &e[k], "zeile_15", z0(&erg, 15));
+                gleich(&mut diff, &e[k], "zeile_17", z0(&erg, 17));
+            }
+        }
+        "ja-euer-014" => {
+            for (a, soll) in arr(g, "abgaenge").iter().zip(arr(e, "ergebnis")) {
+                let t = s(a, "beschreibung").unwrap();
+                let rbw = if t.contains("400,00") {
+                    Betrag::from(400)
+                } else {
+                    Betrag::ZERO
+                };
+                let w = eu::abgang(b(a, "erloes_netto").unwrap(), rbw, t.contains("Sammelpostens"));
+                let p: Vec<Posten> = w
+                    .iter()
+                    .map(|(z, x)| einzel(*z, *x, Betrag::ZERO, None, tag(a, "zufluss").unwrap()))
+                    .collect();
+                let erg = eu::berechnen(2026, &p, &[]);
+                gleich(&mut diff, soll, "zeile_19", z0(&erg, 19));
+                let z39 = s(soll, "zeile_39").unwrap();
+                if (z39 == "leer") != zeile(&erg, 39).is_none()
+                    || (z39 != "leer" && Some(z0(&erg, 39)) != z39.parse().ok())
+                {
+                    diff.push(format!("39: {:?}", zeile(&erg, 39)));
+                }
+            }
+        }
+        // A loan: a payment on a Konto without a line is asked, never counted.
+        "ja-euer-015" => {
+            let v = &g["vorgang"];
+            let erg = eu::berechnen(
+                2026,
+                &[einzel(
+                    0,
+                    b(v, "betrag").unwrap(),
+                    Betrag::ZERO,
+                    None,
+                    tag(v, "zufluss").unwrap(),
+                )],
+                &[],
+            );
+            if erg.offen.is_empty() || z0(&erg, 23) != Betrag::ZERO {
+                diff.push("loan counted".into());
+            }
+        }
+        "ja-euer-016" => {
+            for (bt, soll) in arr(g, "betriebe").iter().zip(arr(e, "ergebnis")) {
+                let art = s(bt, "art").unwrap();
+                let m = s(bt, "mitteilung_der_finanzbehoerde").and_then(|t| t.split(' ').next_back()?.parse().ok());
+                let ok: Vec<bool> = (2026..=2028)
+                    .map(|j| eu::zulaessig(art == "GmbH", art.starts_with("Freiberufler"), m, j))
+                    .collect();
+                let erwartet = match s(soll, "euer").unwrap() {
+                    x if x.starts_with("abgelehnt") => vec![false; 3],
+                    "zulässig" => vec![true; 3],
+                    _ => vec![true, true, false],
+                };
+                if ok != erwartet {
+                    diff.push(format!("{art}: engine {ok:?}"));
+                }
+            }
+        }
+        "ja-euer-017" => {
+            for (k, soll) in arr(g, "kaufleute").iter().zip(arr(e, "ergebnis")) {
+                let st: Vec<(Betrag, Betrag)> = arr(k, "stichtage")
+                    .iter()
+                    .map(|x| (b(x, "umsatzerloese").unwrap(), b(x, "jahresueberschuss").unwrap()))
+                    .collect();
+                let ok = eu::befreit_241a(&st, Betrag::from(800000), Betrag::from(80000));
+                if Some(ok) != soll["befreit_nach_241a"].as_bool() {
+                    diff.push(format!("engine {ok}"));
+                }
+            }
+        }
+        _ => return Err("no runner".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 /// The cases of Year-end 2; None for every other id of the catalog.
 pub fn fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
     let id = s(f, "id")?;
+    if id.starts_with("ja-euer-") {
+        return Some(euer_fall(f));
+    }
     if id.starts_with("ja-ust-") {
         return Some(ust_fall(r, f));
     }

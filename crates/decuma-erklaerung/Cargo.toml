@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 chrono = { version = "0.4.45", features = ["serde"] }
 decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
+decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }

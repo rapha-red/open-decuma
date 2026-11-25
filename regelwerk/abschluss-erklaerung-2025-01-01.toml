@@ -3,14 +3,14 @@
 # § 8b KStG, donations, loss deduction and Gewerbeverlust. kb jahresabschluss/
 # koerperschaftsteuer-erklaerung.md ("Nicht abziehbare Aufwendungen", "Beteiligungserträge und
 # Veräußerungsgewinne, § 8b KStG", "Spenden, § 9 Abs. 1 Nr. 2 KStG", "Verlustabzug") and
-# jahresabschluss/gewerbesteuer-erklaerung.md ("Holding", "Gewerbeverlust, § 10a GewStG"). Valid
-# from the Veranlagungszeitraum 2024 (70 percent of § 10d Abs. 2 EStG, § 52 Abs. 18b Satz 3 EStG)
-# to 2027; 2028 has no version (the rate from 2028 is to be re-read at the statute before use), so
-# a loss deduction above the base amount is refused for it. Percentages as decimal strings.
+# jahresabschluss/gewerbesteuer-erklaerung.md ("Holding", "Gewerbeverlust, § 10a GewStG"). Both kb
+# documents state the rules for the Veranlagungs- and Erhebungszeitraum 2025 and compute 2026 with
+# them; valid for 2025 and 2026 only. Every other year has no version and its schemes are refused
+# neutrally (2027 and later wait for a kb document of their year). Percentages as decimal strings.
 art = "abschluss"
 kennung = "erklaerung"
-gueltig_ab = 2024-01-01
-gueltig_bis = 2027-12-31
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
 
 [quelle]
 url = "https://www.gesetze-im-internet.de/estg/__10d.html"
