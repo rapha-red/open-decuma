@@ -4,7 +4,7 @@
 
     DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key> python3 examples/ereignisse.py
 
-It reads the Events of the key's Mandant page by page after a cursor (ereignis.abrufen), each with
+It reads the Events of the key's Mandant page by page after a cursor (ereignis.holen), each with
 the body a webhook receives, and stops when nothing more is waiting. A real harness stores the
 cursor after each page and sleeps instead of stopping."""
 
@@ -21,7 +21,7 @@ d = Decuma.from_env()
 
 cursor, gesehen = 0, []
 while True:
-    antwort = d.ereignis_abrufen({"nach": cursor, "anzahl": 10})
+    antwort = d.ereignis_holen({"nach": cursor, "anzahl": 10})
     for e in antwort["ereignisse"]:
         gesehen.append(e["id"])  # route on e["typ"]; deduplicate on e["id"] (at least once)
     cursor = antwort["cursor"]  # store it here, so a restart goes on where it stopped
@@ -29,6 +29,6 @@ while True:
         break  # a harness sleeps here and asks again
 
 assert gesehen and len(gesehen) == len(set(gesehen)), gesehen
-assert d.ereignis_abrufen({"nach": cursor})["ereignisse"] == [], "nothing new after the cursor"
+assert d.ereignis_holen({"nach": cursor})["ereignisse"] == [], "nothing new after the cursor"
 print(f"{len(gesehen)} Events, cursor {cursor}")
 print("ereignisse example: ok")

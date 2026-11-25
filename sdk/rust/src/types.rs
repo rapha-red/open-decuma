@@ -3658,7 +3658,7 @@ pub struct Ereignis {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct EreignisAbrufenOutput {
+pub struct EreignisHolenOutput {
     /// Pass it as `nach` to the next call; it moves past every Event read, also past those of
     /// other types, and stays as given when there was nothing new.
     pub cursor: i64,
@@ -3669,7 +3669,7 @@ pub struct EreignisAbrufenOutput {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct EreignisAbrufenPayload {
+pub struct EreignisHolenPayload {
     /// At most this many Events per answer, 1 to 500 (default 100).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anzahl: Option<i64>,
@@ -15718,11 +15718,8 @@ impl crate::Client {
         self.query("email_empfang.lesen", payload).await
     }
     /// The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.
-    pub async fn ereignis_abrufen(
-        &self,
-        payload: &EreignisAbrufenPayload,
-    ) -> Result<EreignisAbrufenOutput, crate::Error> {
-        self.query("ereignis.abrufen", payload).await
+    pub async fn ereignis_holen(&self, payload: &EreignisHolenPayload) -> Result<EreignisHolenOutput, crate::Error> {
+        self.query("ereignis.holen", payload).await
     }
     /// The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
     pub async fn ereignis_liste(&self, payload: &Listenabfrage) -> Result<ListeEreigniszeile, crate::Error> {

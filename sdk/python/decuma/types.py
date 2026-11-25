@@ -2233,13 +2233,13 @@ class Ereignis(TypedDict):
     typ: str
 
 
-class EreignisAbrufenOutput(TypedDict):
+class EreignisHolenOutput(TypedDict):
     cursor: int
     ereignisse: list[Ereignis]
     mehr: bool
 
 
-class EreignisAbrufenPayload(TypedDict):
+class EreignisHolenPayload(TypedDict):
     anzahl: NotRequired[int | None]
     nach: NotRequired[int]
     typen: NotRequired[list[str]]
@@ -9914,9 +9914,9 @@ class Methods:
         "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result."
         return self.query("email_empfang.lesen", payload)
 
-    def ereignis_abrufen(self, payload: EreignisAbrufenPayload | None = None) -> EreignisAbrufenOutput:
+    def ereignis_holen(self, payload: EreignisHolenPayload | None = None) -> EreignisHolenOutput:
         "The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks."
-        return self.query("ereignis.abrufen", payload)
+        return self.query("ereignis.holen", payload)
 
     def ereignis_liste(self, payload: Listenabfrage | None = None) -> ListeEreigniszeile:
         "The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time."

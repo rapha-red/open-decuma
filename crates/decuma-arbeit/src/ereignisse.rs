@@ -358,8 +358,8 @@ pub fn typen_pruefen(typen: &[String]) -> Result<(), Error> {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(rename = "EreignisAbrufenPayload")]
-pub struct AbrufenPayload {
+#[schemars(rename = "EreignisHolenPayload")]
+pub struct HolenPayload {
     /// The `cursor` of the previous answer; absent or 0 starts at the first Event of the Mandant.
     #[serde(default)]
     pub nach: i64,
@@ -381,7 +381,7 @@ pub struct Ereignis {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "EreignisAbrufenOutput")]
+#[schemars(rename = "EreignisHolenOutput")]
 pub struct Abgerufen {
     /// Oldest first.
     pub ereignisse: Vec<Ereignis>,
@@ -392,15 +392,15 @@ pub struct Abgerufen {
     pub mehr: bool,
 }
 
-pub struct Abrufen;
+pub struct Holen;
 
-impl Command for Abrufen {
-    const NAME: &'static str = "ereignis.abrufen";
+impl Command for Holen {
+    const NAME: &'static str = "ereignis.holen";
     const DESCRIPTION: &'static str = "The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.";
     const KIND: Kind = Kind::Query;
-    type Payload = AbrufenPayload;
+    type Payload = HolenPayload;
     type Output = Abgerufen;
-    async fn handle(p: AbrufenPayload, ctx: &mut Ctx) -> Result<Abgerufen, Error> {
+    async fn handle(p: HolenPayload, ctx: &mut Ctx) -> Result<Abgerufen, Error> {
         typen_pruefen(&p.typen)?;
         let anzahl = p.anzahl.unwrap_or(100);
         if !(1..=500).contains(&anzahl) || p.nach < 0 {

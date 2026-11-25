@@ -367,11 +367,7 @@ impl App {
         };
         let mut services = services
             .with(einstellungen)
-            .with(match Mcp::from_env().map_err(anyhow::Error::msg)? {
-                // `decuma dev` (127.0.0.1, throwaway) answers /mcp with an API-Schlüssel unless set.
-                Mcp::Aus if dev && std::env::var_os("DECUMA_MCP").is_none() => Mcp::An,
-                m => m,
-            });
+            .with(Mcp::from_env().map_err(anyhow::Error::msg)?);
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));

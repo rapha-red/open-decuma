@@ -10940,7 +10940,7 @@
         ],
         "type": "object"
       },
-      "EreignisAbrufenOutput": {
+      "EreignisHolenOutput": {
         "properties": {
           "cursor": {
             "description": "Pass it as `nach` to the next call; it moves past every Event read, also past those of\nother types, and stays as given when there was nothing new.",
@@ -10966,7 +10966,7 @@
         ],
         "type": "object"
       },
-      "EreignisAbrufenPayload": {
+      "EreignisHolenPayload": {
         "additionalProperties": false,
         "properties": {
           "anzahl": {
@@ -63978,9 +63978,9 @@
         }
       }
     },
-    "/v1/queries/ereignis.abrufen": {
+    "/v1/queries/ereignis.holen": {
       "post": {
-        "operationId": "ereignis.abrufen",
+        "operationId": "ereignis.holen",
         "parameters": [
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
@@ -64004,7 +64004,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/EreignisAbrufenPayload"
+                    "$ref": "#/components/schemas/EreignisHolenPayload"
                   }
                 },
                 "type": "object"
@@ -64018,7 +64018,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EreignisAbrufenOutput"
+                  "$ref": "#/components/schemas/EreignisHolenOutput"
                 }
               }
             },

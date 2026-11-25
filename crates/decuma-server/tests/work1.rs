@@ -4112,13 +4112,13 @@ async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
     i.ende().await;
 }
 
-/// `ereignis.abrufen` (docs/sdk.md, "Polling instead of webhooks"): the Events of the own Mandant
+/// `ereignis.holen` (docs/sdk.md, "Polling instead of webhooks"): the Events of the own Mandant
 /// after a cursor, oldest first, with the body a webhook receives; paging reads each Event once,
 /// a type filter moves the cursor past the other types, another Mandant's Events never show.
 #[tokio::test]
-async fn ereignis_abrufen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() {
+async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() {
     let i = start().await;
-    let (t, m) = i.gmbh("abruf@example.com").await;
+    let (t, m) = i.gmbh("holen@example.com").await;
     let (t2, m2) = i.gmbh("fremd@example.com").await;
     for nr in ["", "12345"] {
         i.ok(&t, &m, "stammdaten.setzen", json!({ "steuernummer": nr })).await;
@@ -4146,7 +4146,7 @@ async fn ereignis_abrufen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor(
     let (mut cursor, mut gelesen) = (0, vec![]);
     loop {
         let a = i
-            .q(&t, &m, "ereignis.abrufen", json!({ "nach": cursor, "anzahl": 1 }))
+            .q(&t, &m, "ereignis.holen", json!({ "nach": cursor, "anzahl": 1 }))
             .await;
         gelesen.extend(a["ereignisse"].as_array().unwrap().iter().map(ohne_at));
         cursor = a["cursor"].as_i64().unwrap();
@@ -4155,17 +4155,17 @@ async fn ereignis_abrufen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor(
         }
     }
     assert_eq!(gelesen, erwartet);
-    let alle = i.q(&t, &m, "ereignis.abrufen", json!({ "anzahl": 500 })).await;
+    let alle = i.q(&t, &m, "ereignis.holen", json!({ "anzahl": 500 })).await;
     assert_eq!(alle["cursor"], cursor);
     assert!(alle["ereignisse"][0]["at"].is_string(), "{alle}");
-    let leer = i.q(&t, &m, "ereignis.abrufen", json!({ "nach": cursor })).await;
+    let leer = i.q(&t, &m, "ereignis.holen", json!({ "nach": cursor })).await;
     assert_eq!(
         (leer["ereignisse"].as_array().unwrap().len(), &leer["cursor"]),
         (0, &json!(cursor))
     );
 
     let nur = i
-        .q(&t, &m, "ereignis.abrufen", json!({ "typen": ["webhook.pausiert"] }))
+        .q(&t, &m, "ereignis.holen", json!({ "typen": ["webhook.pausiert"] }))
         .await;
     assert_eq!(nur["ereignisse"].as_array().unwrap().len(), 0, "{nur}");
     assert_eq!(
@@ -4173,7 +4173,7 @@ async fn ereignis_abrufen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor(
         "the filter moves the cursor past the other types"
     );
 
-    let fremd = i.q(&t2, &m2, "ereignis.abrufen", json!({})).await;
+    let fremd = i.q(&t2, &m2, "ereignis.holen", json!({})).await;
     let fremde_ids: Vec<&Value> = fremd["ereignisse"]
         .as_array()
         .unwrap()
@@ -4184,7 +4184,7 @@ async fn ereignis_abrufen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor(
 
     let (s, r) = i
         .post(
-            "/v1/queries/ereignis.abrufen",
+            "/v1/queries/ereignis.holen",
             &t,
             Some(&m),
             json!({ "payload": { "typen": ["gibt.es_nicht"] } }),

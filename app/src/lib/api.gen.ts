@@ -5716,7 +5716,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queries/ereignis.abrufen": {
+    "/v1/queries/ereignis.holen": {
         parameters: {
             query?: never;
             header?: never;
@@ -5726,7 +5726,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks. */
-        post: operations["ereignis.abrufen"];
+        post: operations["ereignis.holen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11195,7 +11195,7 @@ export interface components {
             id: string;
             typ: string;
         };
-        EreignisAbrufenOutput: {
+        EreignisHolenOutput: {
             /**
              * Format: int64
              * @description Pass it as `nach` to the next call; it moves past every Event read, also past those of
@@ -11207,7 +11207,7 @@ export interface components {
             /** @description More Events are waiting: call again at once instead of waiting. */
             mehr: boolean;
         };
-        EreignisAbrufenPayload: {
+        EreignisHolenPayload: {
             /**
              * Format: int64
              * @description At most this many Events per answer, 1 to 500 (default 100).
@@ -32932,7 +32932,7 @@ export interface operations {
             };
         };
     };
-    "ereignis.abrufen": {
+    "ereignis.holen": {
         parameters: {
             query?: never;
             header?: {
@@ -32947,7 +32947,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["EreignisAbrufenPayload"];
+                    payload?: components["schemas"]["EreignisHolenPayload"];
                 };
             };
         };
@@ -32958,7 +32958,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EreignisAbrufenOutput"];
+                    "application/json": components["schemas"]["EreignisHolenOutput"];
                 };
             };
             /** @description Problem */

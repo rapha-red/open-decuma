@@ -103,14 +103,14 @@ A wrong signature, a changed body and a delivery more than five minutes old (rep
 
 ### Polling instead of webhooks
 
-A harness behind a firewall has no URL to subscribe with. It pulls the same Events with the query `ereignis.abrufen {nach, typen, anzahl}`: the Events of its Mandant after the cursor `nach`, oldest first, each with the body a webhook receives (`{id, typ, at, daten}`), at most `anzahl` (1 to 500, default 100). The answer is `{ereignisse, cursor, mehr}`: keep `cursor` and pass it as `nach` next time (store it, so a restart goes on where it stopped); `mehr` says more are waiting, so call again at once instead of sleeping. `typen` narrows the types (from `ereignis.typen`); the cursor still moves past the other types. Delivery is at least once: a harness that stops between handling an Event and storing the cursor sees it again, so deduplicate on `id`.
+A harness behind a firewall has no URL to subscribe with. It pulls the same Events with the query `ereignis.holen {nach, typen, anzahl}`: the Events of its Mandant after the cursor `nach`, oldest first, each with the body a webhook receives (`{id, typ, at, daten}`), at most `anzahl` (1 to 500, default 100). The answer is `{ereignisse, cursor, mehr}`: keep `cursor` and pass it as `nach` next time (store it, so a restart goes on where it stopped); `mehr` says more are waiting, so call again at once instead of sleeping. `typen` narrows the types (from `ereignis.typen`); the cursor still moves past the other types. Delivery is at least once: a harness that stops between handling an Event and storing the cursor sees it again, so deduplicate on `id`.
 
 Python:
 
 ```python
 cursor = gespeichert() or 0
 while True:
-    antwort = d.ereignis_abrufen({"nach": cursor, "typen": ["buchung.gebucht"]})
+    antwort = d.ereignis_holen({"nach": cursor, "typen": ["buchung.gebucht"]})
     for e in antwort["ereignisse"]:
         verarbeiten(e)                      # route on e["typ"]; dedupe on e["id"]
     cursor = antwort["cursor"]
@@ -124,7 +124,7 @@ TypeScript:
 ```ts
 let cursor = gespeichert() ?? 0
 for (;;) {
-  const antwort = await d.query('ereignis.abrufen', { nach: cursor, typen: ['buchung.gebucht'] })
+  const antwort = await d.query('ereignis.holen', { nach: cursor, typen: ['buchung.gebucht'] })
   for (const e of antwort.ereignisse) await verarbeiten(e)
   cursor = antwort.cursor
   speichern(cursor)
@@ -138,7 +138,7 @@ Rust:
 let mut cursor = gespeichert().unwrap_or(0);
 loop {
     let antwort = client
-        .ereignis_abrufen(&types::EreignisAbrufenPayload { nach: Some(cursor), typen: Some(vec!["buchung.gebucht".into()]), anzahl: None })
+        .ereignis_holen(&types::EreignisHolenPayload { nach: Some(cursor), typen: Some(vec!["buchung.gebucht".into()]), anzahl: None })
         .await?;
     for e in &antwort.ereignisse {
         verarbeiten(e).await?;
@@ -151,7 +151,7 @@ loop {
 }
 ```
 
-`sdk/python/examples/ereignisse.py` runs this loop against `decuma dev --seed muster-gmbh` (part of `scripts/sdk.sh test`). `ereignis.liste` is the list for people (with the state of webhook deliveries, newest first); a program reads `ereignis.abrufen`.
+`sdk/python/examples/ereignisse.py` runs this loop against `decuma dev --seed muster-gmbh` (part of `scripts/sdk.sh test`). `ereignis.liste` is the list for people (with the state of webhook deliveries, newest first); a program reads `ereignis.holen`.
 
 ## The agent loop
 

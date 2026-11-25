@@ -123,7 +123,13 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let clock = Arc::new(SettableClock::new(clock.unwrap_or_else(|| SystemClock.now())));
                 decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now()).await?;
                 let (app, extra) = build.open(pool.clone(), clock.clone(), registry, Ablage::new(&ablage)?, true)?;
-                let app = app.mit_registrierung(
+                // `decuma dev` (127.0.0.1, throwaway) answers /mcp with an API-Schlüssel unless DECUMA_MCP is set.
+            let app = if std::env::var_os("DECUMA_MCP").is_none() {
+                app.mit_mcp(decuma_mandant::Mcp::An)
+            } else {
+                app
+            };
+            let app = app.mit_registrierung(
                     decuma_mandant::Registrierung::from_env(decuma_mandant::Registrierung::Offen)
                         .map_err(anyhow::Error::msg)?,
                 );
