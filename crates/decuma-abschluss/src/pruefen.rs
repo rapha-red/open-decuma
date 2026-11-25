@@ -125,14 +125,17 @@ pub fn beleg(
     }
 }
 
-/// A transmitted Voranmeldung of the year: Kennzahl 83 of its last transmitted version, Kennzahl
-/// 83 by today's books, the day its payment is due.
+/// A Voranmeldung of the year: Kennzahl 83 of its last transmitted version (by today's books when
+/// not transmitted), Kennzahl 83 by today's books, the day its payment is due, and the payment a
+/// steuerzahlung record links to it (booked on the Vorauszahlungen by the Stichtag).
 #[derive(Clone, Debug)]
 pub struct Voranmeldung {
     pub meldung: String,
     pub kz83: Betrag,
     pub kz83_heute: Betrag,
     pub faellig: Option<NaiveDate>,
+    pub uebermittelt: bool,
+    pub gezahlt: Option<Betrag>,
 }
 
 /// The Umsatzsteuer check including the Vorauszahlungen (kb abschlussbuchungen.md, Abschnitt 8,
@@ -151,6 +154,10 @@ pub struct Umsatzsteuer {
     /// Voranmeldungen (or "sondervorauszahlung") due before the Stichtag without a payment booked
     /// in full, with the amount not covered.
     pub ohne_zahlung: Vec<(String, Betrag)>,
+    /// Not transmitted and not yet due on the day of the check: part of the debt, no difference.
+    pub noch_nicht_abgegeben: Vec<(String, Betrag)>,
+    /// Not transmitted and due on the day of the check: a difference until it is transmitted.
+    pub nicht_abgegeben: Vec<(String, Betrag)>,
     /// A Voranmeldung of the year shows a refund: whether it was paid out by the Stichtag is not
     /// checked here (asked).
     pub erstattung: bool,
@@ -159,12 +166,16 @@ pub struct Umsatzsteuer {
 
 /// `steuerkonten`: Soll minus Haben of the Umsatzsteuer and Vorsteuer Konten; `vorauszahlungen`
 /// and `sondervorauszahlung_konto`: of the Konten of the Vorauszahlungen (3820) and of the
-/// Sondervorauszahlung (3830); `sondervorauszahlung`: the one anmeldet for the year. The payments
-/// on 3820 are matched to the Voranmeldungen due before the Stichtag in the order of their due day.
-// ponytail: payments are matched by sum in due order, not to a single Voranmeldung; a link
-// payment-to-Meldung would name the exact one when two are short.
+/// Sondervorauszahlung (3830); `sondervorauszahlung`: the one anmeldet for the year. A payment a
+/// record links to its Voranmeldung covers that one; the rest on 3820 is matched to the
+/// Voranmeldungen due before the Stichtag in the order of their due day. A Voranmeldung not
+/// transmitted counts with its amount by the books while it is not due on `heute`; once due it is
+/// left out of the Soll and listed as a difference.
+// ponytail: payments without a record are matched by sum in due order, not to a single
+// Voranmeldung; steuerzahlung.vermerken names the exact one.
 pub fn umsatzsteuer(
     stichtag: NaiveDate,
+    heute: NaiveDate,
     steuerkonten: Betrag,
     vorauszahlungen: Betrag,
     sondervorauszahlung_konto: Betrag,
@@ -172,12 +183,30 @@ pub fn umsatzsteuer(
     sondervorauszahlung: Option<Betrag>,
 ) -> Umsatzsteuer {
     let svz = sondervorauszahlung.unwrap_or_default();
+    let (meldungen, faellig_offen): (Vec<Voranmeldung>, Vec<Voranmeldung>) = meldungen
+        .iter()
+        .filter(|m| m.uebermittelt || !m.kz83_heute.is_zero())
+        .map(|m| Voranmeldung {
+            kz83: if m.uebermittelt { m.kz83 } else { m.kz83_heute },
+            ..m.clone()
+        })
+        .partition(|m| m.uebermittelt || m.faellig.is_some_and(|f| f > heute));
+    let meldungen = &meldungen[..];
     let summe: Betrag = meldungen.iter().map(|m| m.kz83).sum();
     let mut u = Umsatzsteuer {
         vorauszahlungssoll: summe + svz,
         saldo_steuerkonten: -steuerkonten,
         saldo_vorauszahlungskonten: vorauszahlungen + sondervorauszahlung_konto,
         erstattung: meldungen.iter().any(|m| m.kz83 < Betrag::ZERO),
+        noch_nicht_abgegeben: meldungen
+            .iter()
+            .filter(|m| !m.uebermittelt)
+            .map(|m| (m.meldung.clone(), m.kz83))
+            .collect(),
+        nicht_abgegeben: faellig_offen
+            .iter()
+            .map(|m| (m.meldung.clone(), m.kz83_heute))
+            .collect(),
         ..Default::default()
     };
     u.differenz_angemeldet = u.saldo_steuerkonten - u.vorauszahlungssoll;
@@ -195,10 +224,16 @@ pub fn umsatzsteuer(
         }
     }
     faellig.sort_by_key(|m| m.faellig);
-    let mut gezahlt = vorauszahlungen;
+    let mut gezahlt = vorauszahlungen - meldungen.iter().filter_map(|m| m.gezahlt).sum::<Betrag>();
     for m in faellig.into_iter().filter(|m| m.kz83 > Betrag::ZERO) {
-        let gedeckt = gezahlt.clamp(Betrag::ZERO, m.kz83);
-        gezahlt -= gedeckt;
+        let gedeckt = match m.gezahlt {
+            Some(g) => g.clamp(Betrag::ZERO, m.kz83),
+            None => {
+                let g = gezahlt.clamp(Betrag::ZERO, m.kz83);
+                gezahlt -= g;
+                g
+            }
+        };
         if gedeckt < m.kz83 {
             u.ohne_zahlung.push((m.meldung.clone(), m.kz83 - gedeckt));
         }
@@ -213,6 +248,7 @@ pub fn umsatzsteuer(
     u.stimmt = u.differenz_angemeldet.is_zero()
         && u.schuld_laut_buechern == u.am_stichtag_noch_nicht_faellig
         && u.ohne_zahlung.is_empty()
+        && u.nicht_abgegeben.is_empty()
         && !u.erstattung;
     u
 }
@@ -239,4 +275,48 @@ pub fn abschliessen(offene: usize, bestaetigt: bool, grund: Option<&str>) -> Res
         return Err(Verweigert::OhneGrund);
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Voranmeldung not transmitted: not yet due on the day of the check, it explains the debt;
+    /// overdue, it is a difference (requirements answer 3 of train 14; ja-abschluss-038).
+    #[test]
+    fn nicht_abgegeben_faellig_oder_noch_nicht() {
+        let d = |m, t| NaiveDate::from_ymd_opt(2027, m, t).unwrap();
+        let va = |meldung: &str, faellig| Voranmeldung {
+            meldung: meldung.into(),
+            kz83: Betrag::ZERO,
+            kz83_heute: Betrag::from(100),
+            faellig: Some(faellig),
+            uebermittelt: false,
+            gezahlt: None,
+        };
+        let u = umsatzsteuer(
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            d(1, 20),
+            Betrag::from(-200),
+            Betrag::ZERO,
+            Betrag::ZERO,
+            &[va("2026-11", d(1, 11)), va("2026-12", d(2, 10))],
+            None,
+        );
+        let ids = |v: &[(String, Betrag)]| v.iter().map(|x| x.0.clone()).collect::<Vec<_>>();
+        assert_eq!(
+            (
+                ids(&u.noch_nicht_abgegeben),
+                ids(&u.nicht_abgegeben),
+                u.differenz_angemeldet,
+                u.stimmt
+            ),
+            (
+                vec!["2026-12".to_string()],
+                vec!["2026-11".to_string()],
+                Betrag::from(100),
+                false
+            )
+        );
+    }
 }

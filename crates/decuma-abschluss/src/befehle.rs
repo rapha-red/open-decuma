@@ -75,7 +75,7 @@ pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jah
     let stichtag = afa::stichtag(jahr, wj_monat);
     let beginn = afa::beginn(jahr, wj_monat);
     // A year before the first rule data of the year-end was closed outside Decuma: its books come
-    // in as the opening values of the next year, its Meldungen as filed elsewhere.
+    // in as the opening values of the next year.
     let erstes: Option<NaiveDate> = sqlx::query_scalar(
         "select min(gueltig_ab) from regelwerk_version where art = 'abschluss' and kennung = 'jahresabschluss'",
     )
@@ -88,8 +88,8 @@ pub async fn jahr_laden(ctx: &mut Ctx, jahr: i32, abschluss: bool) -> Result<Jah
             format!("Decuma keeps the books from {ab}; the Jahresabschluss {jahr} is made outside Decuma"),
             format!("Decuma führt die Bücher ab {ab}. Den Jahresabschluss {jahr} erstellst du außerhalb von Decuma."),
         )
-        .next(format!("Enter the opening values for {ab}: the balances of the closing balance sheet {jahr} in one Buchung on the first day of {ab} against the Vortragskonto; record the Meldungen of {jahr} as filed elsewhere (meldung.extern_erfassen)."))
-        .next_de(format!("Eröffnungswerte für {ab} eintragen: die Salden der Schlussbilanz {jahr} in einer Buchung zum ersten Tag von {ab} gegen das Vortragskonto; die Meldungen {jahr} als extern abgegeben vermerken.")));
+        .next(format!("Enter the opening values for {ab}: the balances of the closing balance sheet {jahr} in one Buchung on the first day of {ab} against the Vortragskonto."))
+        .next_de(format!("Eröffnungswerte für {ab} eintragen: die Salden der Schlussbilanz {jahr} in einer Buchung zum ersten Tag von {ab} gegen das Vortragskonto.")));
     }
     if abschluss {
         decuma_auswertung::mit_bilanz(ctx, stichtag).await?;
@@ -1529,19 +1529,42 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         .bind(j.stichtag.year())
         .fetch_optional(ctx.db())
         .await?;
-        let gesendet: Vec<pruefen::Voranmeldung> = ms
+        // The payments steuerzahlung.vermerken linked to their Voranmeldung, on the Vorauszahlungen
+        // by the Stichtag.
+        let erfasst: Vec<(String, Betrag)> = sqlx::query_as(
+            "select z.schluessel, sum(l.betrag) from steuerzahlung z join buchung b on b.id = z.buchung_id
+               join buchungszeile l on l.buchung_id = b.id and l.konto = $2 and l.seite = 'soll'
+             where z.art = 'meldung' and b.betrieb_id = $1 and b.datum between $3 and $4
+               and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+             group by 1",
+        )
+        .bind(j.betrieb)
+        .bind(&va)
+        .bind(j.beginn)
+        .bind(j.stichtag)
+        .fetch_all(ctx.db())
+        .await?;
+        let meldungen: Vec<pruefen::Voranmeldung> = ms
             .iter()
-            .filter_map(|m| {
-                Some(pruefen::Voranmeldung {
-                    meldung: m.bezeichnung.clone(),
-                    kz83: m.uebermittelt?,
-                    kz83_heute: m.heute,
-                    faellig: m.faellig,
-                })
+            .map(|m| pruefen::Voranmeldung {
+                meldung: m.bezeichnung.clone(),
+                kz83: m.uebermittelt.unwrap_or(m.heute),
+                kz83_heute: m.heute,
+                faellig: m.faellig,
+                uebermittelt: m.uebermittelt.is_some(),
+                gezahlt: erfasst.iter().find(|x| x.0 == m.meldung).map(|x| x.1),
             })
             .collect();
         if !(ms.is_empty() && steuerkonten.is_zero() && s(&va).is_zero()) {
-            let u = pruefen::umsatzsteuer(j.stichtag, steuerkonten, s(&va), s(&svz), &gesendet, svz_betrag);
+            let u = pruefen::umsatzsteuer(
+                j.stichtag,
+                ctx.heute(),
+                steuerkonten,
+                s(&va),
+                s(&svz),
+                &meldungen,
+                svz_betrag,
+            );
             let mut p = neu(
                 ctx,
                 "umsatzsteuer",
@@ -1566,19 +1589,27 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 Some(u.differenz_angemeldet),
                 "#/steuern",
             );
-            for m in ms.iter().filter(|m| m.uebermittelt.is_none() && !m.heute.is_zero()) {
+            let faellig = |b: &str| {
+                ms.iter()
+                    .find(|m| m.bezeichnung == b)
+                    .and_then(|m| m.faellig)
+                    .map(|f| (f.to_string(), ctx.sprache.tag(f)))
+                    .unwrap_or_default()
+            };
+            for (m, x) in &u.noch_nicht_abgegeben {
+                let (en, de) = faellig(m);
                 p.posten.push(tx(
                     ctx,
-                    format!(
-                        "{}: not transmitted, Kennzahl 83 by the books {}.",
-                        m.bezeichnung,
-                        euro(m.heute)
-                    ),
-                    format!(
-                        "{}: nicht übermittelt, Kennzahl 83 nach den Büchern {} Euro.",
-                        m.bezeichnung,
-                        euro(m.heute)
-                    ),
+                    format!("{m}: not transmitted yet, due on {en}; Kennzahl 83 by the books {} is part of the debt not yet due.", euro(*x)),
+                    format!("{m}: noch nicht abgegeben, fällig am {de}; Kennzahl 83 nach den Büchern {} Euro gehört zur noch nicht fälligen Schuld.", euro(*x)),
+                ));
+            }
+            for (m, x) in &u.nicht_abgegeben {
+                let (en, de) = faellig(m);
+                p.posten.push(tx(
+                    ctx,
+                    format!("{m}: not transmitted, due since {en}, Kennzahl 83 by the books {}. Transmit the Voranmeldung.", euro(*x)),
+                    format!("{m}: nicht abgegeben, fällig seit {de}, Kennzahl 83 nach den Büchern {} Euro. Gib die Voranmeldung ab.", euro(*x)),
                 ));
             }
             for (m, a, h) in &u.abweichend {

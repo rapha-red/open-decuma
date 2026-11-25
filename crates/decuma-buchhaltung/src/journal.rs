@@ -851,6 +851,39 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
             .next_de("Alle Salden zum Stichtag in einer Buchung gegen das Vortragskonto übernehmen oder das Jahr ab Beginn erfassen"));
         }
     }
+    // The books start at the opening values (kb jahresabschluss/jahreswechsel-eroeffnung-und-
+    // festschreibung.md): nothing is booked before the day of the first opening Buchung against the
+    // Vortragskonto; a Saldenvortrag of a closed year does not count.
+    if neu.storno_von.is_none() {
+        let vk: Vec<String> = plan
+            .konten
+            .values()
+            .filter(|k| k.art == "vortrag")
+            .map(|k| k.nummer.clone())
+            .collect();
+        let eroeffnung: Option<NaiveDate> = sqlx::query_scalar(
+            "select min(b.datum) from buchung b where b.betrieb_id = $1 and b.storno_von is null
+               and (b.erfassung is null or b.erfassung -> 'saldenvortrag' is null)
+               and not exists (select 1 from buchung s where s.storno_von = b.id)
+               and exists (select 1 from buchungszeile l where l.buchung_id = b.id and l.konto = any($2))",
+        )
+        .bind(neu.betrieb)
+        .bind(&vk)
+        .fetch_one(ctx.db())
+        .await?;
+        if let Some(e) = eroeffnung.filter(|e| neu.datum < *e) {
+            return Err(validation(
+                format!("the books start with the opening values on {e}; a Buchung on {} lies before them", neu.datum),
+                format!(
+                    "Die Bücher beginnen mit den Eröffnungswerten am {}; eine Buchung am {} liegt davor.",
+                    DE.tag(e),
+                    DE.tag(neu.datum)
+                ),
+            )
+            .next(format!("Book it on {e} or later; a year before belongs to the books kept outside Decuma, whose balances the opening values carry."))
+            .next_de(format!("Buche zum {} oder später; ein früherer Zeitraum gehört zur Buchführung außerhalb von Decuma, deren Salden die Eröffnungswerte tragen.", DE.tag(e))));
+        }
+    }
     if neu.belege.is_empty() {
         return Err(ohne_beleg());
     }

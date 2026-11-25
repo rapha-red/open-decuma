@@ -471,7 +471,7 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
     if s == 200 {
         assert_eq!(i.buchen(&t, &m, "2026-12-15", "1800", "3760", "0.40").await.0, 200);
     } else {
-        assert_eq!(s, 422, "3760 is a Konto of the Kontenrahmen already: {r}");
+        assert_eq!(s, 409, "3760 is a Konto of the Kontenrahmen already: {r}");
         assert_eq!(i.buchen(&t, &m, "2026-12-15", "1800", "3760", "0.40").await.0, 200);
     }
     for (s, w) in [
@@ -624,8 +624,7 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
 }
 
 /// A year before the rule data of the year-end (2025) was closed outside Decuma: its balances come
-/// in as one opening Buchung of 2026 against the Vortragskonto and its Voranmeldung as filed
-/// elsewhere; the Jahresabschluss 2025 is refused neutrally with the next step, 2026 opens.
+/// in as one opening Buchung of 2026 against the Vortragskonto; the Jahresabschluss 2025 is refused neutrally with the next step, 2026 opens.
 #[tokio::test]
 async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
     let i = start("2027-02-15T10:00:00Z").await;
@@ -662,4 +661,39 @@ async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
     }
     let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
     assert_eq!(w["jahr"], 2026);
+}
+
+/// No Buchung before the day of the opening values (requirements answer 1 of train 14): opening
+/// values taken over on 1 July refuse a Buchung of 30 June with the next step; a Saldenvortrag of a
+/// closed year does not count as opening values.
+#[tokio::test]
+async fn no_buchung_before_the_opening_values() {
+    let i = start("2026-08-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.buchen",
+            json!({ "datum": "2026-07-01", "text": "Eröffnungswerte zum Umstieg", "zeilen": [
+                { "konto": "1800", "seite": "soll", "betrag": "25000.00" },
+                { "konto": "9000", "seite": "haben", "betrag": "25000.00" },
+                { "konto": "9000", "seite": "soll", "betrag": "25000.00" },
+                { "konto": "2900", "seite": "haben", "betrag": "25000.00" }],
+                "eigenbeleg": { "begruendung": "Saldenliste", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i.buchen(&t, &m, "2026-06-30", "6815", "1800", "10.00").await;
+    assert_eq!(
+        (
+            s,
+            r["next_step"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("Buche zum 01.07.2026"))
+        ),
+        (422, true),
+        "{r}"
+    );
+    assert_eq!(i.buchen(&t, &m, "2026-07-01", "6815", "1800", "10.00").await.0, 200);
 }

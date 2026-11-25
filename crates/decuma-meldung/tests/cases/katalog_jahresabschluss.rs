@@ -2213,6 +2213,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         kz83,
                         kz83_heute: kz83,
                         faellig,
+                        uebermittelt: true,
+                        gezahlt: None,
                     });
                 }
             }
@@ -2236,6 +2238,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 svz_konto = Betrag::ZERO;
             }
             let u = pruefen::umsatzsteuer(
+                stichtag,
                 stichtag,
                 sa("3806") + sa("1406"),
                 sa("3820"),
