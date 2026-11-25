@@ -79,6 +79,10 @@ pub struct Berichtsabfrage {
     pub kostenstelle_id: Option<Uuid>,
     #[serde(default)]
     pub format: Format,
+    /// Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
+    /// stand before the closing entries.
+    #[serde(default)]
+    pub ohne_abschlussbuchungen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -243,15 +247,40 @@ impl Basis {
     /// The lines that make the balances on a day: up to it, and from the latest Saldenvortrag of a closed
     /// year on (the opening values replace what they carry; § 252 Abs. 1 Nr. 1 HGB).
     pub fn bis(&self, bis: NaiveDate) -> impl Iterator<Item = &Zeile> {
-        let ab = self
-            .zeilen
-            .iter()
-            .filter(|z| z.sv && z.datum <= bis)
-            .map(|z| z.datum)
-            .max();
+        let ab = self.eroeffnung(bis);
         self.zeilen
             .iter()
             .filter(move |z| z.datum <= bis && ab.is_none_or(|a| z.datum >= a))
+    }
+    /// The day of the latest Saldenvortrag of a closed year up to `bis`.
+    pub fn eroeffnung(&self, bis: NaiveDate) -> Option<NaiveDate> {
+        self.zeilen
+            .iter()
+            .filter(|z| z.sv && z.datum <= bis)
+            .map(|z| z.datum)
+            .max()
+    }
+    /// The claim of each line of Konto `nr` that makes its balance on `stichtag`. The Saldenvortrag
+    /// carries every claim open at the opening in one amount, so its line and every later line of a
+    /// claim that existed before the opening are one item (`VORTRAG`); otherwise a receivable carried
+    /// forward and its payment in January would stand as two items on both sides (scenario runs).
+    fn ansprueche<'a>(&'a self, nr: &'a str, stichtag: NaiveDate) -> impl Iterator<Item = (Option<&'a str>, Betrag)> {
+        let alt: std::collections::BTreeSet<&str> = self.eroeffnung(stichtag).map_or_else(Default::default, |a| {
+            self.zeilen
+                .iter()
+                .filter(|z| z.konto == nr && z.datum < a)
+                .filter_map(|z| z.posten.as_deref())
+                .collect()
+        });
+        self.bis(stichtag).filter(move |z| z.konto == nr).map(move |z| {
+            let p = z.posten.as_deref();
+            let k = if z.sv || p.is_some_and(|p| alt.contains(p)) {
+                Some(VORTRAG)
+            } else {
+                p
+            };
+            (k, z.saldo())
+        })
     }
     /// Soll minus Haben per Konto of every line up to a day.
     pub fn salden_bis(&self, bis: NaiveDate) -> BTreeMap<String, Betrag> {
@@ -427,7 +456,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
                 exists(select 1 from buchung sv where sv.id = o.id and sv.erfassung -> 'saldenvortrag' is not null)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
-         where b.betrieb_id = $1 and b.datum <= $2",
+         where b.betrieb_id = $1 and b.datum <= $2
+           and not ($7 and exists(select 1 from abschlussbuchung a where a.buchung_id = o.id))",
     )
     .bind(betrieb)
     .bind(bis)
@@ -435,6 +465,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
     .bind(&je_posten)
     .bind(&je_bank)
     .bind(&finanzamt)
+    .bind(q.ohne_abschlussbuchungen)
     .fetch_all(ctx.db())
     .await?;
     let posten_seite = |konto: &str| match b.plan.konten.get(konto).and_then(|k| k.rolle.as_deref()) {
@@ -1075,14 +1106,17 @@ pub struct BilanzAusgabe {
     pub ergebnis: Ergebnis,
 }
 
+/// The claim key of the lines carried in one amount by the Saldenvortrag.
+const VORTRAG: &str = "vortrag";
+
 /// The balance per claim or debt of a Konto whose side is decided per claim (kb
 /// jahresabschluss/gliederung-bilanz-und-guv.md, "Konten mit wechselnder Bilanzseite", Regel Nr. 1;
 /// § 246 Abs. 2 Satz 1, § 252 Abs. 1 Nr. 3 HGB), each deciding its own side. None when a line up to
 /// the Stichtag belongs to no claim: then the balance of the Konto decides.
 fn je_posten(b: &Basis, nr: &str, stichtag: NaiveDate) -> Option<Vec<(Betrag, Betrag)>> {
     let mut m: BTreeMap<&str, Betrag> = BTreeMap::new();
-    for z in b.bis(stichtag).filter(|z| z.konto == nr) {
-        *m.entry(z.posten.as_deref()?).or_insert(Betrag::ZERO) += z.saldo();
+    for (p, s) in b.ansprueche(nr, stichtag) {
+        *m.entry(p?).or_insert(Betrag::ZERO) += s;
     }
     let teile: Vec<_> = m.into_values().filter(|s| !s.is_zero()).map(|s| (s, s)).collect();
     (!teile.is_empty()).then_some(teile)
@@ -1123,12 +1157,12 @@ fn bilanz_spalte(
     }
     let finanzamt = |nr: &str| -> Vec<(Betrag, Betrag)> {
         let mut m: BTreeMap<Option<&str>, Betrag> = BTreeMap::new();
-        for z in b.bis(stichtag).filter(|z| z.konto == nr) {
-            *m.entry(z.posten.as_deref()).or_insert(Betrag::ZERO) += z.saldo();
+        for (j, s) in b.ansprueche(nr, stichtag) {
+            *m.entry(j).or_insert(Betrag::ZERO) += s;
         }
         m.into_iter()
             .filter(|(_, s)| !s.is_zero())
-            .map(|(j, s)| (s, j.map_or(s, |j| jahre[j])))
+            .map(|(j, s)| (s, j.filter(|j| *j != VORTRAG).map_or(s, |j| jahre[j])))
             .collect()
     };
     for (nr, saldo) in salden {

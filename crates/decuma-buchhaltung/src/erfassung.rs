@@ -646,6 +646,9 @@ pub(crate) async fn erfassen(
         {
             ctx.warn("rechnungsangabe_fehlt", &en, &de);
         }
+        if let Some((en, de)) = crate::rechnungspruefung::kleinbetrag_ueberschritten(d.belegart, brutto_summe) {
+            ctx.warn("kleinbetrag_ueberschritten", &en, &de);
+        }
     }
     if beleg_ist_eigen(ctx, beleg).await? {
         felder.belegart = Some(Feld {
@@ -676,6 +679,7 @@ pub(crate) async fn erfassen(
             .bind(vorgang)
             .bind(json(&Vorschlag {
                 satz,
+                grund: None,
                 erfassung: e.clone(),
             })?)
             .execute(ctx.db())
@@ -716,6 +720,7 @@ pub(crate) async fn erfassen(
                 sqlx::query("update vorgang set vorschlag = $2 where id = $1")
                     .bind(vorgang)
                     .bind(json(&Vorschlag {
+                        grund: None,
                         satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
                         erfassung: e.clone(),
                     })?)
@@ -1237,6 +1242,7 @@ async fn kurs_fehlt(
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
         .bind(vorgang)
         .bind(json(&Vorschlag {
+            grund: None,
             satz: format!("{}, {w}", e.belegdaten.aussteller.as_deref().unwrap_or("Beleg")),
             erfassung: vs,
         })?)

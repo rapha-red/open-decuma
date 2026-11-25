@@ -129,7 +129,13 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 );
                 if let Some(name) = &seed {
                     if seeded.is_none() {
-                        crate::seed(&app, name).await?;
+                        let vars = crate::seed(&app, name).await?;
+                        // A throwaway database with synthetic data: the key of the seed (Freigabeklasse
+                        // ledger_write) is printed so that an SDK example or a script can use it. A seed
+                        // copied from a template (with --clock) prints none.
+                        if let Some(key) = vars.get("api_schluessel") {
+                            println!("api-key {key}");
+                        }
                     }
                     let (email, passwort) = crate::seed_zugang(name)?;
                     println!("seed {name}: sign in as {email} with password {passwort}");

@@ -30,6 +30,9 @@
   const befehle = $derived([
     ['CLI', `decuma login --url ${location.origin} --email ${app.account?.email ?? ''}`],
     ['MCP', `claude mcp add decuma --env DECUMA_URL=${location.origin} --env DECUMA_API_KEY=<API-Schlüssel> -- decuma mcp`],
+    // The remote endpoint, when the installation offers it (DECUMA_MCP).
+    ...(app.links.mcp === 'oauth' ? [[t('cli.remote'), `${location.origin}/mcp`]] : []),
+    ...(app.links.mcp && app.links.mcp !== 'aus' ? [[t('cli.remote_schluessel'), `claude mcp add --transport http decuma ${location.origin}/mcp --header "Authorization: Bearer <API-Schlüssel>"`]] : []),
   ])
   const kopieren = async (x: string) => {
     await navigator.clipboard.writeText(x).catch(() => {})
@@ -54,6 +57,7 @@
       <li class="row static"><span class="row-label">{was}</span><code class="row-value mono">{cmd}</code><button type="button" class="btn" onclick={() => kopieren(cmd)}>{t('aktion.kopieren')}<span class="sr"> {was}</span></button></li>
     {/each}
   </ul>
+  {#if app.links.mcp === 'oauth'}<p class="quiet">{t('cli.remote.text')}</p>{/if}
   <p class="quiet">{t('cli.schluessel')} <a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a></p>
 {:else}
   <Schluessel />

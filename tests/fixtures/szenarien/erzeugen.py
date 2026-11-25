@@ -309,7 +309,10 @@ def gmbh():
     for k, w in [("arbeitnehmer", {"anzahl": "2"}), ("vorjahr", {"neugruendung": False, "klasse": "kleinst", "merkmale": {
                      "bilanzsumme": "80000.00", "umsatzerloese": "110000.00", "arbeitnehmer": "0"}}),
                  ("holding", {"nur_beteiligungen": False}), ("hebesatz", {"prozent": "400"}),
-                 ("rueckstellung_abschlusskosten", {"betrag": "2500.00"})]:
+                 ("rueckstellung_abschlusskosten", {"betrag": "2500.00"}),
+                 # No loss was ever assessed (§ 10d Abs. 4 EStG, § 10a Satz 6 GewStG): 0, asked all the same.
+                 ("verlustvortrag_koerperschaftsteuer", {"betrag": "0.00"}),
+                 ("verlustvortrag_gewerbesteuer", {"betrag": "0.00"})]:
         s("abschluss.angabe", {"jahr": 2026, "schluessel": k, "wert": w}, zeit="2027-03-02")
     s("abschluss.vorschlaege", {"jahr": 2026}, abfrage=True)
     s("abschlussbuchung.uebernehmen", {"jahr": 2026})
@@ -392,6 +395,16 @@ def ug():
                      ("holding", {"nur_beteiligungen": False}), ("hebesatz", {"prozent": "400"}),
                      ("rueckstellung_abschlusskosten", {"betrag": "800.00"})]:
             s("abschluss.angabe", {"jahr": jahr, "schluessel": k, "wert": w}, zeit=zeit)
+        if jahr == 2027:
+            # The loss carried forward is asked; Decuma proposes the loss of its own 2026 books (a
+            # founding year: no carry-back, nothing earlier), the person confirms it.
+            s("abschluss.vorschlaege", {"jahr": jahr}, abfrage=True, erwartet={
+                "vorschlaege[schluessel=koerperschaftsteuer]/zustand": "frage",
+                "vorschlaege[schluessel=koerperschaftsteuer]/frage/vorschlag": "16895.00",
+                "vorschlaege[schluessel=gewerbesteuer]/frage/schluessel": "verlustvortrag_gewerbesteuer",
+                "vorschlaege[schluessel=gewerbesteuer]/frage/vorschlag": "16895.00"})
+            for k in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]:
+                s("abschluss.angabe", {"jahr": jahr, "schluessel": k, "wert": {"betrag": "16895.00"}}, zeit=zeit)
         s("abschlussbuchung.uebernehmen", {"jahr": jahr})
         s("abschlussbuchung.uebernehmen", {"jahr": jahr, "schluessel": "rueckstellung_abschlusskosten"})
         # A loss year has no tax to book (no entry); then the entries of the UG reserve.
@@ -466,6 +479,14 @@ def ug():
     s("jahresabschluss.feststellung_vermerken", {"jahr": 2027, "hash": "$ja2027", "beschluss_am": "2028-03-15"}, zeit="2028-03-15")
     s("jahr.festschreiben", {"jahr": 2027, "bestaetigt": True, "grund": "Voranmeldungen 2027 von Hand in Mein ELSTER abgegeben"},
       zeit="2028-03-16")
+    # Expected open (not built here): the unpaid Ist tax of F-2026 belongs on a Konto of tax not yet
+    # due and moves to 3806 at the payment (catalog case ja-abschluss-044, kb
+    # umsatzsteuer/soll-und-istversteuerung.md; follow-up ticket ust-ist). Until then the lines on 3806
+    # without a Besteuerungszeitraum show on both sides of the Bilanz at the end.
+    g.d["offen"] = [{"befund": "Bilanz: Konto 3806 shows 570.00 on the aktiva side though its balance is 0",
+                     "verweis": "ja-abschluss-044, ticket ust-ist"},
+                    {"befund": "Bilanz: Konto 3806 shows 570.00 on the passiva side though its balance is 0",
+                     "verweis": "ja-abschluss-044, ticket ust-ist"}]
     g.schreiben("ug")
 
 

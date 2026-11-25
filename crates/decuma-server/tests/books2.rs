@@ -406,6 +406,12 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
         (1, Some(true)),
         "{a}"
     );
+    // The balance after each line: the opening balance 10000.00 and the lines up to it.
+    let nach = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await;
+    assert_eq!(
+        (a["saldo_danach"].as_str(), nach["saldo_danach"].as_str()),
+        (Some("8810.00"), Some("8572.00"))
+    );
     let p = i.ok(&t, &m, "bankumsaetze.passende_zuordnen", json!({})).await;
     assert_eq!(p["anzahl"], 2, "{p}");
     let r = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[1] })).await;

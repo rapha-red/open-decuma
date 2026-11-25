@@ -747,6 +747,9 @@ pub struct Abgleich {
     pub zuordnungen: Vec<Zuordnung>,
     pub rueckfrage: Option<Rueckfrage>,
     pub vorgang_id: Option<Uuid>,
+    /// The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
+    /// to it in the order of the bank (booking day, file, position in the file).
+    pub saldo_danach: Betrag,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -788,7 +791,18 @@ impl Command for BankumsatzLesen {
             None => None,
         };
         let zugeordnet = l.zugeordnet(u.umsatz_id);
+        let saldo_danach: Betrag = sqlx::query_scalar(
+            "select k.anfangssaldo + coalesce((select sum(x.betrag) from bankumsatz x join einlieferung xe on xe.id = x.einlieferung_id
+                where x.bankkonto_id = u.bankkonto_id
+                  and (x.buchungstag, xe.eingegangen_am, x.position) <= (u.buchungstag, ue.eingegangen_am, u.position)), 0)
+               from bankumsatz u join einlieferung ue on ue.id = u.einlieferung_id join bankkonto k on k.id = u.bankkonto_id
+              where u.id = $1",
+        )
+        .bind(u.umsatz_id)
+        .fetch_one(ctx.db())
+        .await?;
         Ok(Abgleich {
+            saldo_danach,
             bankkonto: KontoKurz {
                 bankkonto_id: u.bankkonto_id,
                 name,

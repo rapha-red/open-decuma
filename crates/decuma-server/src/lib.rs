@@ -23,10 +23,14 @@ use sqlx::PgPool;
 mod dateien;
 pub mod einmal;
 pub mod export;
+mod mcp;
+pub mod oauth;
 pub mod ratenbegrenzung;
 mod run;
 mod web;
 pub use run::run;
+
+pub use decuma_mandant::Mcp;
 
 /// The flags the open layer declares.
 pub const ERIC: Flag = Flag {
@@ -57,6 +61,8 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_arbeit::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
+    entries.push(decuma_commands::entry::<oauth::Ansehen>());
+    entries.push(decuma_commands::entry::<oauth::Zustimmen>());
     entries
 }
 
@@ -350,7 +356,9 @@ impl App {
         let richtlinie = decuma_mandant::Richtlinie {
             rechtstexte: einstellungen.rechtstexte.clone(),
         };
-        let mut services = services.with(einstellungen);
+        let mut services = services
+            .with(einstellungen)
+            .with(Mcp::from_env().map_err(anyhow::Error::msg)?);
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
@@ -448,6 +456,17 @@ impl App {
         (self, fake)
     }
 
+    /// The installation with the decision fake as its decision port, at `schwelle` (tests).
+    pub fn mit_entscheidung_fake(mut self, schwelle: f64) -> (Self, Arc<decuma_ports::EntscheidungFake>) {
+        let fake = Arc::new(decuma_ports::EntscheidungFake::default());
+        let services = (*self.exec.services).clone().with(decuma_ports::Entscheidung {
+            port: fake.clone(),
+            schwelle,
+        });
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
     /// The installation with the fake as its port for Hinweise from a reading (tests).
     pub fn mit_hinweisquelle_fake(mut self) -> (Self, Arc<decuma_ports::HinweisquelleFake>) {
         let fake = Arc::new(decuma_ports::HinweisquelleFake::default());
@@ -479,6 +498,12 @@ impl App {
             .unwrap_or_default();
         wege.push(weg);
         self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
+        self
+    }
+
+    /// The installation with the remote MCP endpoint switched as given.
+    pub fn mit_mcp(mut self, m: Mcp) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(m));
         self
     }
 
@@ -532,8 +557,12 @@ fn routes(app: App, secure_cookie: bool) -> Router {
             "/v1/eingang/{mandant}",
             post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
         )
-        .with_state(app)
+        .with_state(app.clone())
         .merge(api)
+        .merge(match app.exec.services.get::<Mcp>().map(|m| *m) {
+            Ok(m) if m != Mcp::Aus => mcp::routes(app, m),
+            _ => Router::new(),
+        })
         .fallback(web::datei)
 }
 
@@ -655,8 +684,10 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
 /// of a recurring expense as `fixkosten.ausfuehren` by the System named after it; and the
 /// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
-/// skipped; the clock never retries in a loop.
+/// skipped; the clock never retries in a loop. It also removes apps that registered for OAuth
+/// and never connected.
 pub async fn takt(app: &App) -> serde_json::Value {
+    oauth::klienten_aufraeumen(app).await;
     let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
         .fetch_all(&app.exec.pool)
         .await
@@ -895,11 +926,18 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
         "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
-        other => bail!(
-            "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
-        ),
+        other => bail!("unknown seed {other}; known: {}", SEEDS.join(", ")),
     })
 }
+
+/// The names of every seed `seed` loads; each is loaded by at least one integration test
+/// (`decuma_server::seed` in crates/decuma-server/tests).
+pub const SEEDS: [&str; 4] = [
+    "muster-gmbh",
+    "muster-haushalt",
+    "muster-gmbh-jahresabschluss",
+    "muster-freiberuflerin",
+];
 
 /// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
 pub fn seed_zugang(name: &str) -> Result<(String, String)> {
@@ -1232,4 +1270,33 @@ fn weitere_fristen(
 fn dev_prints_the_account_of_its_own_seed() {
     assert_eq!(seed_zugang("muster-gmbh").unwrap().0, "erika.muster@example.com");
     assert_eq!(seed_zugang("muster-haushalt").unwrap().0, "max.mustermann@example.com");
+}
+
+#[cfg(test)]
+mod seed_tests {
+    /// Every file of tests/fixtures/seeds is a seed `decuma dev --seed` knows, registers a person to
+    /// sign in with, and is loaded by an integration test (a seed nobody loads breaks unseen).
+    #[test]
+    fn every_seed_file_is_known_and_loaded_by_a_test() {
+        let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let tests: String = std::fs::read_dir(wurzel.join("tests"))
+            .unwrap()
+            .filter_map(|e| std::fs::read_to_string(e.ok()?.path()).ok())
+            .collect();
+        let mut dateien: Vec<String> = std::fs::read_dir(wurzel.join("../../tests/fixtures/seeds"))
+            .unwrap()
+            .map(|e| e.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        dateien.sort();
+        let mut bekannt = super::SEEDS.map(String::from).to_vec();
+        bekannt.sort();
+        assert_eq!(dateien, bekannt);
+        for s in super::SEEDS {
+            super::seed_zugang(s).unwrap();
+            assert!(
+                tests.contains(&format!("seed(&i.app, \"{s}\")")) || tests.contains(&format!("seed(&app, \"{s}\")")),
+                "no test loads the seed {s}"
+            );
+        }
+    }
 }

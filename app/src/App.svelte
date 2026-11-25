@@ -44,6 +44,7 @@
   import { siehtLohn } from './lib/lohn'
   import Kanzlei from './screens/Kanzlei.svelte'
   import KeinMandant from './lib/KeinMandant.svelte'
+  import Verbinden from './screens/Verbinden.svelte'
 
   const s = $derived(seg())
   // A public page of an extension is shown bare and needs no session.
@@ -165,6 +166,8 @@
       {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[1].startsWith('lsta-')}<LstaFreigabe zeitraum={s[1].slice(5)} druck={s[3] === 'druck'} />{:else if s[1].startsWith('zm-')}<ZmFreigabe meldung={s[1]} druck={s[3] === 'druck'} />{:else if jahrMeldung(s[1])}<JahrFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
+    {:else if s[0] === 'verbinden'}
+      {#if bereit}<Verbinden />{/if}
     {:else if oeffentlich}
       <ErweiterungSeite angemeldet={bereit} />
     {:else if s[0] === 'einladung'}

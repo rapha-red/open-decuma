@@ -581,6 +581,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         text.contains("next: Meldung neu ansehen und erneut freigeben"),
         "{text}"
     );
+    // Over MCP even a person's session never reaches the Freigabe (ADR 0046): needs_human.
     let person = Client::new(&i.url, Some(t.clone()), Some(m.clone()));
     let res = decuma_mcp::handle(
         &registry,
@@ -590,7 +591,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     )
     .await
     .unwrap();
-    assert_eq!(res["result"]["structuredContent"]["code"], "conflict", "{res}");
+    assert_eq!(res["result"]["structuredContent"]["code"], "needs_human", "{res}");
 
     // An open Vorgang of the period (an Entwurf, not a Buchung) changes no value.
     let vorher = i.q(&t, &m, "meldung.lesen", mel.clone()).await["stand"]["hash"].clone();

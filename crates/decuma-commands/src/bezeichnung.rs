@@ -548,6 +548,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Payroll settings changed",
         "Einstellungen der Lohnabrechnung geändert",
     ),
+    (
+        "lohn.zahlung_vermerken",
+        "Payroll payment recorded",
+        "Zahlung der Lohnabrechnung vermerkt",
+    ),
+    (
+        "lohn.zahlung_zuruecknehmen",
+        "Payroll payment taken back",
+        "Zahlung der Lohnabrechnung zurückgenommen",
+    ),
     ("lohnlauf.abrechnen", "Payroll run settled", "Lohnlauf abgerechnet"),
     ("lohnlauf.korrigieren", "Payroll run corrected", "Lohnlauf korrigiert"),
     (
@@ -621,6 +631,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("meldung.freigeben", "Meldung released", "Meldung freigegeben"),
     ("meldung.uebermitteln", "Übermittlung begun", "Übermittlung begonnen"),
+    ("oauth.zustimmen", "App connected", "App verbunden"),
     (
         "organkreis.beantworten",
         "Organkreis answered",
@@ -759,6 +770,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Steuerzahlung vermerkt",
     ),
     (
+        "sv_meldung.vermerken",
+        "Report to the Sozialversicherung recorded as sent",
+        "Meldung zur Sozialversicherung als abgegeben vermerkt",
+    ),
+    (
+        "sv_meldung.zuruecknehmen",
+        "Record of a sent report taken back",
+        "Vermerk einer abgegebenen Meldung zurückgenommen",
+    ),
+    (
         "umsatzsteuererklaerung.als_uebermittelt_vermerken",
         "Umsatzsteuererklärung recorded as transmitted",
         "Umsatzsteuererklärung als übermittelt vermerkt",
@@ -788,6 +809,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "voranmeldungszeitraum.pruefen",
         "Voranmeldungszeitraum checked",
         "Voranmeldungszeitraum geprüft",
+    ),
+    (
+        "vorgang.kategorie_vorschlagen",
+        "Kategorie proposed",
+        "Kategorie vorgeschlagen",
     ),
     (
         "vorgang.ohne_buchung_erledigen",
