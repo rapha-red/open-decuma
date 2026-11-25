@@ -453,6 +453,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             lage,
             tage: (bis - heute).num_days(),
             folge: None,
+            folge_ohne_zahllast: None,
             norm: "§ 137 AO".into(),
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
             antrag_id: Some(id),

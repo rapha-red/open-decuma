@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined. */
+        /** Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here. */
         post: operations["abschlussbuchung.uebernehmen"];
         delete?: never;
         options?: never;
@@ -1985,7 +1985,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal. */
+        /** Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal. */
         post: operations["forderung.ausbuchen"];
         delete?: never;
         options?: never;
@@ -2325,7 +2325,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. */
+        /** Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben. */
         post: operations["jahr.berichtigung_abschliessen"];
         delete?: never;
         options?: never;
@@ -2359,7 +2359,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. */
+        /** Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason. */
         post: operations["jahr.festschreiben"];
         delete?: never;
         options?: never;
@@ -2376,7 +2376,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class. */
+        /** Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here. */
         post: operations["jahresabschluss.aufstellen"];
         delete?: never;
         options?: never;
@@ -4705,7 +4705,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted. */
+        /** The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted. */
         post: operations["abschluss.vorschlaege"];
         delete?: never;
         options?: never;
@@ -7473,6 +7473,10 @@ export interface components {
             solidaritaetszuschlag: string | number;
             umlagen: string | number;
         };
+        AbschlussBestaetigung: {
+            grund: string;
+            pruefungen: string[];
+        };
         Abschnitt: {
             aufschlag: string | number;
             basiszins?: string | number | null;
@@ -7775,7 +7779,9 @@ export interface components {
             jahr: number;
             /**
              * @description hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
-             *     rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer.
+             *     rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
+             *     einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
+             *     year takes the posted amount first, forderung.ausbuchen).
              */
             schluessel: string;
             wert: unknown;
@@ -8419,6 +8425,11 @@ export interface components {
             aufbewahrung: components["schemas"]["Aufbewahrung"][];
             /** Format: date */
             beginn: string;
+            /**
+             * @description When the person closed the year with open checks: the reason and the checks as stored with
+             *     the lock.
+             */
+            bestaetigung?: components["schemas"]["AbschlussBestaetigung"] | null;
             /** Format: date */
             feststellung?: string | null;
             groessenklasse: components["schemas"]["Groessenklasse"];
@@ -11390,6 +11401,11 @@ export interface components {
             einstellung_gewinnruecklagen: string | number;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.
+             */
+            ruecklage_buchung?: string | null;
             verwendbar: string | number;
             /** @description Gewinnvortrag (negative: Verlustvortrag) after the resolution. */
             vortrag: string | number;
@@ -11402,6 +11418,18 @@ export interface components {
             /** @description The Meldung, as in its screen (`ustva-2026-03`). */
             meldung: string;
             umfang: components["schemas"]["Umfang"];
+        };
+        FestschreibenPayload: {
+            /**
+             * @description The person closes the year although a check is open (needs `grund`); without an open
+             *     check nothing is asked.
+             * @default false
+             */
+            bestaetigt?: boolean;
+            /** @default null */
+            grund?: string | null;
+            /** Format: int32 */
+            jahr: number;
         };
         FeststellungPayload: {
             /** @default 0 */
@@ -11419,6 +11447,12 @@ export interface components {
             hash: string;
             /** Format: int32 */
             jahr: number;
+            /**
+             * @description With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the
+             *     person chooses it (the Kontenrahmen offers a range).
+             * @default null
+             */
+            ruecklagenkonto?: string | null;
         };
         FixLauf: {
             brutto: string | number;
@@ -11774,6 +11808,11 @@ export interface components {
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
             folge?: string | null;
+            /**
+             * @description The same consequence for a Meldung without an amount to pay (nil or a refund), where the
+             *     rule data word one; else `folge` holds for both.
+             */
+            folge_ohne_zahllast?: string | null;
             /** @description Tooltip of the mark: what was and was not checked, in the caller's language. */
             hinweis: string;
             lage: components["schemas"]["Lage"];
@@ -12024,12 +12063,18 @@ export interface components {
         Gesperrt: {
             /** @description After a Berichtigung: the Meldungen that rest on the year, each needing a Berichtigung. */
             berichtigung_noetig: string[];
+            grund?: string | null;
             /** Format: int32 */
             jahr: number;
             jahresabschluss_hash: string;
             /** Format: int64 */
             letzte_nummer: number;
             meldungen: string[];
+            /**
+             * @description The checks that were open when the person closed the year with confirmation; stored with
+             *     the lock, as are the person, the time and the reason.
+             */
+            offene_pruefungen: components["schemas"]["Pruefung"][];
             /** Format: uuid */
             saldenvortrag_buchung?: string | null;
         };
@@ -15105,8 +15150,12 @@ export interface components {
         Pruefung: {
             betrag?: string | number | null;
             markierung?: components["schemas"]["Markierung"] | null;
+            /** @description What the person does next; none when the check passes. */
+            naechster_schritt?: string | null;
             /** @description Where it is fixed (a route of the app). */
             ort: string;
+            /** @description The differing items, one sentence each (tolerance zero; a check never books). */
+            posten: string[];
             schluessel: string;
             /** @description geprueft, hinweis or offen. */
             stand: string;
@@ -23989,7 +24038,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload"];
+                    payload?: components["schemas"]["FestschreibenPayload"];
                 };
             };
         };
@@ -24069,7 +24118,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload"];
+                    payload?: components["schemas"]["FestschreibenPayload"];
                 };
             };
         };

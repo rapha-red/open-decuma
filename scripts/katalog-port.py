@@ -29,6 +29,8 @@ PROSA_KATEGORIEN = {"anmerkung", "kandidaten", "fragen", "nicht_anbieten", "offe
 # In the invoice catalog `beschreibung` names a listed draft, recipient or issuer, in the year-end
 # catalog the asset or the Beleg (Notebook, Server, Bürostuhl): a given fact.
 PROSA_RECHNUNGEN = PROSA - {"beschreibung"}
+# In the given facts of the year-end catalog `grund` is the reason a person typed (empty or not).
+PROSA_JA_GEGEBEN = PROSA_RECHNUNGEN - {"grund"}
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
@@ -115,6 +117,8 @@ def main():
                     if name == "kategorien"
                     else ohne_prosa(fall, PROSA_RECHNUNGEN if name in ("rechnungen", "jahresabschluss") else PROSA)
                 ).items():
+                    if name == "jahresabschluss" and k == "gegeben":
+                        v = ohne_prosa(fall[k], PROSA_JA_GEGEBEN)
                     zeile = f"{k} = {toml_wert(True if k == 'erwartet_ablehnung' else v)}"
                     if any(f'"{w}"' in zeile for w in erlaubt):
                         zeile += "  # leakguard: allow"

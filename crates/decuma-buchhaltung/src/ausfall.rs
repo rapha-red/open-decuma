@@ -3,12 +3,12 @@
 //! Forderung and corrects the Umsatzsteuer on the day the person names; a later payment posts the
 //! reversal as a Buchung of its own.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::journal::{self, Neu, Seite, Zeile};
+use crate::journal::{self, Neu, Rolle, Seite, Zeile};
 use crate::skonto::korrektur;
 use crate::zahlung::{self, Art, OffenerPosten, Weg};
 use crate::{DE, betrieb, validation};
@@ -80,6 +80,58 @@ impl Grund {
 
 const SCHLUESSEL: [&str; 4] = ["UST_19", "UST_7", "KLEINUNTERNEHMER", "FREI_OHNE_VST"];
 
+/// The final loss of a receivable that carries an Einzelwertberichtigung (kb jahresabschluss/
+/// abschlussbuchungen.md, Abschnitt 5; verdict of 2026-11-25): of the net rest N and the
+/// Wertberichtigung E, V = min(E, N) is taken from the Wertberichtigung, N - V is a
+/// Forderungsverlust, E - V is released in the same step. Returns (V, N - V, E - V).
+pub fn wertberichtigung_teilen(netto: Betrag, wertberichtigung: Betrag) -> (Betrag, Betrag, Betrag) {
+    let v = wertberichtigung.min(netto).max(Betrag::ZERO);
+    (v, netto - v, wertberichtigung - v)
+}
+
+/// The Einzelwertberichtigung posted for a Forderung in an earlier year: the person's answer
+/// naming the Posten (abschluss.angabe einzelwertberichtigung with posten_id) whose closing entry
+/// is posted and not replaced.
+async fn wertberichtigung(ctx: &mut Ctx, betrieb: Uuid, posten: Uuid, vor: i32) -> Result<Betrag, Error> {
+    let e: Option<Option<Betrag>> = sqlx::query_scalar(
+        "select (a.wert->>'betrag')::numeric from abschluss_angabe a
+         where a.betrieb_id = $1 and a.schluessel = 'einzelwertberichtigung' and a.wert->>'posten_id' = $2 and a.jahr < $3
+           and a.nr = (select max(x.nr) from abschluss_angabe x where x.betrieb_id = a.betrieb_id and x.jahr = a.jahr and x.schluessel = a.schluessel)
+           and exists (select 1 from abschlussbuchung b where b.betrieb_id = a.betrieb_id and b.jahr = a.jahr and b.schluessel = 'einzelwertberichtigung'
+                         and not exists (select 1 from abschlussbuchung r where r.ersetzt = b.id))
+         order by a.jahr desc limit 1",
+    )
+    .bind(betrieb)
+    .bind(posten.to_string())
+    .bind(vor)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(e.flatten().unwrap_or_default())
+}
+
+/// The Konten of the Wertberichtigung and of its release from the rule data of the year-end.
+async fn wertberichtigung_konten(
+    ctx: &mut Ctx,
+    plan: &journal::Plan,
+    tag: NaiveDate,
+) -> Result<(String, String), Error> {
+    let v = crate::regeln::version(ctx, "abschluss", "jahresabschluss", tag).await?;
+    let k = v
+        .inhalt
+        .iter()
+        .find(|e| e["schluessel"] == "konten")
+        .ok_or_else(|| Error::new(Code::Internal, "abschluss jahresabschluss konten"))?;
+    let nr = |f: &str| {
+        k[f].as_str()
+            .map(str::to_string)
+            .ok_or_else(|| Error::new(Code::Internal, format!("abschluss konten {f}")))
+    };
+    Ok((
+        plan.konto_der_regel(&nr("einzelwertberichtigung")?)?,
+        plan.konto_der_regel(&nr("einzelwertberichtigung_aufloesung")?)?,
+    ))
+}
+
 /// The write-off of a Posten that is not reversed: (buchung_id, datum, grund, betrag).
 pub(crate) async fn der_posten(
     ctx: &mut Ctx,
@@ -117,7 +169,7 @@ pub struct ForderungAusbuchen;
 
 impl Command for ForderungAusbuchen {
     const NAME: &'static str = "forderung.ausbuchen";
-    const DESCRIPTION: &'static str = "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.";
+    const DESCRIPTION: &'static str = "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = AusbuchenPayload;
@@ -175,8 +227,8 @@ impl Command for ForderungAusbuchen {
                 "a Forderungsausfall under Istversteuerung is not booked by this product",
                 "Einen Forderungsausfall bei Istversteuerung bucht dieses Produkt nicht.",
             )
-            .next("Clarify the booking with your Steuerberater.")
-            .next_de("Kläre die Buchung mit deinem Steuerberater."));
+            .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.buchen).")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche es von Hand."));
         }
         let mut zeilen = korrektur(ctx, &op, op.rest, p.datum, Seite::Soll, &SCHLUESSEL, |key, _| {
             match key {
@@ -188,6 +240,38 @@ impl Command for ForderungAusbuchen {
         })
         .await?;
         let plan = journal::plan(ctx, b, p.datum, true).await?;
+        // With an Einzelwertberichtigung of an earlier year, V of the net rest is taken from it and
+        // only N - V is a Forderungsverlust; the base of the Umsatzsteuer stays N in full (the
+        // part against the Wertberichtigung keeps its key, so Kennzahl 50 shows the whole N).
+        let e = wertberichtigung(ctx, b, op.posten_id, p.datum.year()).await?;
+        if e > Betrag::ZERO {
+            let (ewb, aufloesung) = wertberichtigung_konten(ctx, &plan, p.datum).await?;
+            let netto: Betrag = zeilen
+                .iter()
+                .filter(|z| z.rolle == Some(Rolle::Basis))
+                .map(|z| z.betrag)
+                .sum();
+            let (mut v, _, rest) = wertberichtigung_teilen(netto, e);
+            let mut neu = vec![];
+            for z in zeilen.iter_mut().filter(|z| z.rolle == Some(Rolle::Basis)) {
+                let x = v.min(z.betrag);
+                if x > Betrag::ZERO {
+                    z.betrag -= x;
+                    v -= x;
+                    neu.push(Zeile {
+                        konto: ewb.clone(),
+                        betrag: x,
+                        ..z.clone()
+                    });
+                }
+            }
+            zeilen.retain(|z| z.betrag > Betrag::ZERO);
+            zeilen.extend(neu);
+            if rest > Betrag::ZERO {
+                zeilen.push(geld(&ewb, Seite::Soll, rest));
+                zeilen.push(geld(&aufloesung, Seite::Haben, rest));
+            }
+        }
         zeilen.push(geld(&plan.konto_der_rolle("forderungen")?, Seite::Haben, op.rest));
         let (buchung_id, nummer) = journal::buchen(
             ctx,
@@ -388,8 +472,8 @@ impl Command for RestErlassen {
                 "a waived rest of own revenue under Istversteuerung is not booked by this product",
                 "Einen erlassenen Rest auf eigene Umsätze bei Istversteuerung bucht dieses Produkt nicht.",
             )
-            .next("Leave the rest open and clarify it with your Steuerberater.")
-            .next_de("Lass den Rest offen und kläre ihn mit deinem Steuerberater."));
+            .next("That depends on your case. Decuma does not decide it. Leave the rest open.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Lass den Rest offen."));
         }
         if let Some((meldung, _)) = journal::festgeschrieben(ctx, &[p.datum]).await?.into_iter().next() {
             return Err(Error::new(

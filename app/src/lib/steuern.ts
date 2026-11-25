@@ -2,6 +2,7 @@
 // "Filing 1" and "Filing 1: Fristen"), the calls by name, and how a state reads.
 import { command, query, type QueryName, type Schemas } from './api'
 import { t, hat, monat } from './i18n.svelte'
+import { darfFreigeben } from './app.svelte'
 import type { Key } from './strings'
 
 type S = Schemas
@@ -26,8 +27,14 @@ export const ausfuehren = command
 export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
 export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
 
-/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`. */
-export const meldungVon = (f: Frist) => (f.meldungsart === 'einkommensteuer' ? 'est-' : f.meldungsart === 'zusammenfassende_meldung' ? 'zm-' : 'ustva-') + f.zeitraum.kennung
+/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`; none for a Frist without a Meldung (an Einspruchsfrist). */
+export function meldungVon(f: Frist): string | undefined {
+  if (f.meldungsart === 'einkommensteuer') return 'est-' + f.zeitraum.kennung
+  if (f.meldungsart === 'zusammenfassende_meldung') return 'zm-' + f.zeitraum.kennung
+  if (f.meldungsart === 'umsatzsteuer_voranmeldung') return 'ustva-' + f.zeitraum.kennung
+}
+/** A key unique among the Fristen of every kind. */
+export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.zeitraum.kennung}-${f.abgabe_bis}`
 
 /** The page of a Frist of the Verwaltung; none for a Meldung. */
 export const fristZiel = (f: Frist) =>
@@ -39,13 +46,14 @@ export const fristZiel = (f: Frist) =>
         ? '#/steuern/jahresabschluss'
         : '#/steuern/verwaltung'
 
-/** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
+/** The name of the Meldung of a Frist, for a period that has no Meldung yet; any other kind names itself. */
 export function fristTitel(f: Frist) {
-  if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: f.zeitraum.kennung })
-  if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: f.zeitraum.kennung })
-  // A Frist of the Verwaltung (Einspruchsfrist, Feststellung, Offenlegung, further duties) carries its name.
-  if (f.meldungsart !== 'umsatzsteuer_voranmeldung') return f.zeitraum.kennung
-  const [j, p] = f.zeitraum.kennung.split('-')
+  const k = f.zeitraum.kennung
+  if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: k })
+  if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: k })
+  if (f.meldungsart === 'einspruchsfrist') return t('frist.titel.einspruch', { bescheid: k })
+  const [j, p] = k.split('-')
+  if (f.meldungsart !== 'umsatzsteuer_voranmeldung' || !p) return k
   return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })
 }
 
@@ -54,8 +62,10 @@ export const zustandText = (z: Zustand | undefined, schritt?: string) => (z === 
 /** The colour class of a state: accent when ready for the Freigabe, attention while work waits, none when done. */
 export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'an' : z === 'entwurf' || z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'entfaellt' ? 'hollow' : '')
 
+/** The step is the Freigabe and this person may not give it: no button leads there. */
+export const freigabeFremd = (s: Schritt | null | undefined) => (s?.code === 'freigeben' || s?.code === 'berichtigen') && !darfFreigeben()
 /** The action label of a step code; the text of the step comes from the instance. */
-export const aktion = (s: Schritt | null | undefined) => (s && s.href ? t(`schritt.${s.code}` as Key) : '')
+export const aktion = (s: Schritt | null | undefined) => (s && s.href && !freigabeFremd(s) ? t(`schritt.${s.code}` as Key) : '')
 
 /** A plain label of a Kennzahl (the key the Formulardefinition names), else the official wording. */
 export function labelVon(k: { label: string; bezeichnung: string }) {

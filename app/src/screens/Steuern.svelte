@@ -10,7 +10,7 @@
   import { geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
-  import { fristTitel, fristZiel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
   import Icon from '../lib/Icon.svelte'
   import Klein from '../lib/Klein.svelte'
@@ -111,16 +111,16 @@
 
     {#if tab === 'fristen'}
       <ol class="achse" aria-label={t('steuern.fristen')}>
-        {#each kommende as f, i (meldungVon(f))}
+        {#each kommende as f, i (fristKey(f))}
           {@const z = zeile(f)}
-          <li data-testid="frist-{meldungVon(f)}">
+          <li data-testid="frist-{fristKey(f)}">
             <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
             <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.zustand !== 'uebermittelt' && z.zustand !== 'entfaellt'}></div>
             <div class="was">
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
-                  <span class="status {klasse(z)}">{stand(z)}</span>
+                  {#if meldungVon(f)}<span class="status {klasse(z)}">{stand(z)}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.dauerfristverlaengerung || f.feiertagspruefung === 'ohne_feiertagspruefung'}
@@ -130,19 +130,21 @@
                     {#if f.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={f.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
                   </p>
                 {/if}
-                {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{f.folge}</p>{/if}
+                {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{(z && Number(z.betrag) <= 0 && f.folge_ohne_zahllast) || f.folge}</p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
                 <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>
               {:else if z}
                 <a class="btn" class:primary={i === 0} href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
+              {:else if !meldungVon(f)}
+                <a class="btn" class:primary={i === 0} href="#/steuern/verwaltung">{t('frist.oeffnen')}</a>
               {/if}
             </div>
           </li>
         {/each}
       </ol>
     {:else if tab === 'meldungen'}
-      {#if zuerst && zuerst.code !== 'keiner'}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
+      {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
       <section class="jahres" data-testid="jahreserklaerungen">
         {#each [jahr - 1, jahr] as j (j)}
           <p><span class="term" use:tip={t('je.liste.tip')}>{t('je.liste', { jahr: j })}</span>{#each jahresarten as a (a)}{' · '}<a href={`#/steuern/${a}-${j}`}>{t(`je.titel.${a}` as Key, { jahr: '' }).trim()}</a>{/each}</p>
@@ -195,7 +197,7 @@
                     <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
                     <td class="num amount" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
                     <td class="act">
-                      {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
+                      {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else if freigabeFremd(z.aktion)}<a class="btn" href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
                     </td>
                   </tr>
                 {/each}

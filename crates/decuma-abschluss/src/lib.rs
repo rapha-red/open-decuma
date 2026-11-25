@@ -9,6 +9,7 @@ pub mod befehle;
 pub mod buchungen;
 pub mod fristen;
 pub mod groesse;
+pub mod pruefen;
 pub mod regeln;
 pub mod steuern;
 pub mod verzeichnis;
@@ -41,6 +42,25 @@ pub fn euro(b: Betrag) -> String {
         g.push(c);
     }
     format!("{}{g},{rest}", if b < Betrag::ZERO { "-" } else { "" })
+}
+
+/// A month as German text: Januar 2027.
+pub fn monat(jahr: i32, monat: u32) -> String {
+    const M: [&str; 12] = [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ];
+    format!("{} {jahr}", M[(monat.clamp(1, 12) - 1) as usize])
 }
 
 pub fn commands() -> Vec<Entry> {

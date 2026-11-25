@@ -259,3 +259,22 @@ test('Nur mit der Tastatur: registrieren bis zur Firmenkarte', async ({ page }) 
   }
   await expect(page.locator('.fact dd.missing').first()).toBeVisible()
 })
+
+test('Deep link while signed out: one sign-in in between, then the linked screen (UI check train 12)', async ({ page }) => {
+  const { email } = await konto(page, { mandant: 'Muster GmbH' })
+  await page.context().clearCookies()
+  await page.goto('/#/steuern/fristen')
+  // Several queries are refused at once: the way back names the screen once, never the sign-in.
+  await expect(page).toHaveURL(/#\/anmelden\?zurueck=%2Fsteuern%2Ffristen$/)
+  await page.getByLabel('E-Mail-Adresse').fill(email)
+  await page.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await expect(page).toHaveURL(/#\/steuern\/fristen$/)
+  // A way back that is itself a sign-in screen is not followed.
+  await page.context().clearCookies()
+  await page.goto('/#/anmelden?zurueck=' + encodeURIComponent('/anmelden?zurueck=/steuern'))
+  await page.getByLabel('E-Mail-Adresse').fill(email)
+  await page.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await expect(page).toHaveURL(/#\/startseite$/)
+})

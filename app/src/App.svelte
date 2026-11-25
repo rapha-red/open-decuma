@@ -48,9 +48,11 @@
 
   /** Leads to the sign-in and back to this route afterwards. */
   function zurAnmeldung() {
-    // The sign-in screens handle their own refusals.
-    if (PUBLIC.includes(seg()[0])) return
-    const zurueck = location.hash.slice(1)
+    // The sign-in screens handle their own refusals. The hash, not `route`: a second refusal in
+    // flight arrives before the hashchange and must not nest the sign-in into its own `zurueck`.
+    const ziel = location.hash.slice(1)
+    if (PUBLIC.includes(ziel.split(/[/?]/).filter(Boolean)[0])) return
+    const zurueck = ziel
     abgemeldet()
     bereit = false
     go('/anmelden', { zurueck })

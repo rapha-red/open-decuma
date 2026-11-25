@@ -2669,8 +2669,8 @@ async fn steuer_zu_hoch_buchen(
             "a Korrekturrechnung that lowers the amount for this turnover is not booked by Decuma (Istversteuerung or a turnover without tax)",
         )
         .de("Eine Korrekturrechnung, die den Betrag dieses Umsatzes senkt, bucht Decuma nicht (Istversteuerung oder ein Umsatz ohne Steuer).")
-        .next("Keep the amount of the Rechnung and correct only the tax, or book the correction with your Steuerberater.")
-        .next_de("Den Rechnungsbetrag beibehalten und nur die Steuer berichtigen, oder die Berichtigung mit der Steuerberatung buchen"));
+        .next("That depends on your case. Decuma does not decide it. Keep the amount of the Rechnung and correct only the tax, or book the correction by hand (buchung.buchen).")
+        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Behalte den Rechnungsbetrag bei und berichtige nur die Steuer, oder buche die Berichtigung von Hand."));
     }
     // Korrekturen are refused while payments are linked (ohne_zahlungen): nothing was collected, so
     // nothing is to be repaid and the reduction counts on the day of receipt.

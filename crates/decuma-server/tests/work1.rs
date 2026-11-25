@@ -380,7 +380,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     let (s, r) = i.cmd(&tm, &m, "stammdaten.setzen", json!({ "anzeigename": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     assert!(
-        r["detail"].as_str().unwrap().contains("verwalten") && r["next_step"] == "den Inhaber um das Recht bitten",
+        r["detail"].as_str().unwrap().contains("Verwalten") && r["next_step"] == "Bitte den Inhaber um das Recht.",
         "{r}"
     );
     // A key needs Verwalten to create; losing Verwalten keeps the key with the remaining rights.
@@ -3517,6 +3517,36 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
     .execute(&mut db)
     .await
     .unwrap();
+    // A service to a business in another member state in February: the list of A then carries
+    // the Zusammenfassende Meldung of Q1 too, which takes no Prüfvermerk and must not zero the
+    // counts (UI check train 12, finding 26).
+    i.ok(
+        &ta,
+        &a,
+        "stammdaten.setzen",
+        json!({ "ust_idnr": format!("DE{}", "0".repeat(9)) }),
+    )
+    .await;
+    i.ok(&ta, &a, "rechnungsangaben.setzen", json!({ "absender": { "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt", "email": "rechnung@example.com" } }))
+        .await;
+    let kunde = i
+        .ok(&ta, &a, "geschaeftspartner.anlegen", json!({ "rollen": ["kunde"], "name": "Kunde FR", "strasse": "Beispielweg 2", "plz": "54321",
+            "ort": "Beispielstadt", "kundenart": "unternehmer", "email_rechnung": "buchhaltung@example.com", "land": "FR", "sitz": "eu",
+            "ust_idnr": "FR12345678901" })) // leakguard: allow (format pattern of the kb)
+        .await;
+    let e = i
+        .ok(&ta, &a, "rechnung.entwurf_anlegen", json!({ "kunde_id": kunde["geschaeftspartner_id"], "leistungsdatum": "2026-02-10",
+            "positionen": [{ "bezeichnung": "Leistung", "menge": "1", "einheit": "Stunde", "preis_netto": "100.00", "kategorie": "erloes_eu_unternehmer" }] }))
+        .await;
+    i.ok(
+        &ta,
+        &a,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": e["rechnung_id"] }),
+    )
+    .await;
+    let zeilen = i.q(&ta, &a, "meldung.liste", json!({})).await;
+    assert!(zeilen.to_string().contains("zm-2026-Q1"), "{zeilen}");
     let l = i
         .q(&bt, &a, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
         .await;

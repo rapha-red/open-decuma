@@ -161,23 +161,29 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
         .next("Ask the Inhaber for the export, or for the right Sieht Lohn.")
         .next_de("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.");
     }
+    // Plain words: the right by the name the team screen gives it, never the Command (D-262).
     let (en, de) = match recht {
-        Some(r) => (
-            format!(
-                "{} needs the capability {r}, which your Zugriff does not include",
-                entry.name
-            ),
-            format!("{} braucht das Recht {r}; dein Zugriff enthält es nicht.", entry.name),
-        ),
+        Some(r) => {
+            let (en, de) = match r {
+                "lohn" => ("Sees payroll", "Sieht Lohn"),
+                "freigabe" => ("May give the Freigabe for Meldungen", "Darf Meldungen freigeben"),
+                "verwalten" => ("Manage", "Verwalten"),
+                _ => ("Edit", "Bearbeiten"),
+            };
+            (
+                format!("this needs the right \"{en}\", which your Zugriff does not include"),
+                format!("Dafür braucht dein Zugriff das Recht „{de}“; er enthält es nicht."),
+            )
+        }
         None => (
-            format!("{} is for the Inhaber of the Mandant", entry.name),
-            format!("{} darf nur der Inhaber des Mandanten ausführen.", entry.name),
+            "only the Inhaber of the Mandant may do this".to_string(),
+            "Das darf nur der Inhaber des Mandanten.".to_string(),
         ),
     };
     Error::new(Code::NotAllowed, en)
         .de(de)
-        .next("Ask the Inhaber for the capability.")
-        .next_de("den Inhaber um das Recht bitten")
+        .next("Ask the Inhaber for the right.")
+        .next_de("Bitte den Inhaber um das Recht.")
 }
 
 /// A team member may run the entry with these rights (`not_allowed` naming the capability).

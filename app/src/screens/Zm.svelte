@@ -31,6 +31,8 @@
   const cta = $derived(z?.zustand === 'uebermittelt' ? 'meldung.cta.protokoll' : z?.zustand === 'freigegeben' ? 'meldung.cta.ticket' : z?.zustand === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')
 </script>
 
+<!-- the page frame of a Meldung: side padding like the Voranmeldung -->
+<section class="page">
 <Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen']]} current={z?.bezeichnung ?? id} />
 <Refusal {error} />
 {#if z}
@@ -105,6 +107,7 @@
     {/if}
   </div>
 {/if}
+</section>
 
 {#if s[2] === 'buchung' && s[3]}
   {#key s[3]}<Buchung buchungId={s[3]} close={zurueckZu} trail={[[z?.bezeichnung ?? t('nav.steuern'), zurueckZu]]} />{/key}

@@ -577,6 +577,24 @@
         ],
         "type": "object"
       },
+      "AbschlussBestaetigung": {
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "pruefungen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grund",
+          "pruefungen"
+        ],
+        "type": "object"
+      },
       "Abschnitt": {
         "properties": {
           "aufschlag": {
@@ -1580,7 +1598,7 @@
             "type": "integer"
           },
           "schluessel": {
-            "description": "hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer.",
+            "description": "hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,\neinzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later\nyear takes the posted amount first, forderung.ausbuchen).",
             "type": "string"
           },
           "wert": true
@@ -3383,6 +3401,17 @@
           "beginn": {
             "format": "date",
             "type": "string"
+          },
+          "bestaetigung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AbschlussBestaetigung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the person closed the year with open checks: the reason and the checks as stored with\nthe lock."
           },
           "feststellung": {
             "format": "date",
@@ -12786,6 +12815,14 @@
             "format": "uuid",
             "type": "string"
           },
+          "ruecklage_buchung": {
+            "description": "The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "verwendbar": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -12840,6 +12877,31 @@
         ],
         "type": "object"
       },
+      "FestschreibenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "bestaetigt": {
+            "default": false,
+            "description": "The person closes the year although a check is open (needs `grund`); without an open\ncheck nothing is asked.",
+            "type": "boolean"
+          },
+          "grund": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
       "FeststellungPayload": {
         "additionalProperties": false,
         "properties": {
@@ -12878,6 +12940,14 @@
           "jahr": {
             "format": "int32",
             "type": "integer"
+          },
+          "ruecklagenkonto": {
+            "default": null,
+            "description": "With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the\nperson chooses it (the Kontenrahmen offers a range).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13930,6 +14000,13 @@
               "null"
             ]
           },
+          "folge_ohne_zahllast": {
+            "description": "The same consequence for a Meldung without an amount to pay (nil or a refund), where the\nrule data word one; else `folge` holds for both.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hinweis": {
             "description": "Tooltip of the mark: what was and was not checked, in the caller's language.",
             "type": "string"
@@ -14699,6 +14776,12 @@
             },
             "type": "array"
           },
+          "grund": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "jahr": {
             "format": "int32",
             "type": "integer"
@@ -14716,6 +14799,13 @@
             },
             "type": "array"
           },
+          "offene_pruefungen": {
+            "description": "The checks that were open when the person closed the year with confirmation; stored with\nthe lock, as are the person, the time and the reason.",
+            "items": {
+              "$ref": "#/components/schemas/Pruefung"
+            },
+            "type": "array"
+          },
           "saldenvortrag_buchung": {
             "format": "uuid",
             "type": [
@@ -14729,7 +14819,8 @@
           "letzte_nummer",
           "jahresabschluss_hash",
           "meldungen",
-          "berichtigung_noetig"
+          "berichtigung_noetig",
+          "offene_pruefungen"
         ],
         "type": "object"
       },
@@ -24792,9 +24883,23 @@
               }
             ]
           },
+          "naechster_schritt": {
+            "description": "What the person does next; none when the check passes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "ort": {
             "description": "Where it is fixed (a route of the app).",
             "type": "string"
+          },
+          "posten": {
+            "description": "The differing items, one sentence each (tolerance zero; a check never books).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "schluessel": {
             "type": "string"
@@ -24811,7 +24916,8 @@
           "schluessel",
           "stand",
           "text",
-          "ort"
+          "ort",
+          "posten"
         ],
         "type": "object"
       },
@@ -35725,7 +35831,7 @@
             "cookie": []
           }
         ],
-        "summary": "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.",
+        "summary": "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here.",
         "tags": [
           "abschlussbuchung"
         ],
@@ -44798,7 +44904,7 @@
             "cookie": []
           }
         ],
-        "summary": "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.",
+        "summary": "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal.",
         "tags": [
           "forderung"
         ],
@@ -46357,7 +46463,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload"
+                    "$ref": "#/components/schemas/FestschreibenPayload"
                   }
                 },
                 "type": "object"
@@ -46396,7 +46502,7 @@
             "cookie": []
           }
         ],
-        "summary": "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.",
+        "summary": "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben.",
         "tags": [
           "jahr"
         ],
@@ -46517,7 +46623,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload"
+                    "$ref": "#/components/schemas/FestschreibenPayload"
                   }
                 },
                 "type": "object"
@@ -46556,7 +46662,7 @@
             "cookie": []
           }
         ],
-        "summary": "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.",
+        "summary": "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.",
         "tags": [
           "jahr"
         ],
@@ -46636,7 +46742,7 @@
             "cookie": []
           }
         ],
-        "summary": "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.",
+        "summary": "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here.",
         "tags": [
           "jahresabschluss"
         ],
@@ -57599,7 +57705,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.",
+        "summary": "The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.",
         "tags": [
           "abschluss"
         ],

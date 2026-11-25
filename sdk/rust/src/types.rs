@@ -180,6 +180,12 @@ pub struct Abrechnung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AbschlussBestaetigung {
+    pub grund: String,
+    pub pruefungen: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Abschnitt {
     pub aufschlag: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -501,7 +507,9 @@ pub struct AngabeOut {
 pub struct AngabePayload {
     pub jahr: i32,
     /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
-    /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer.
+    /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
+    /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
+    /// year takes the posted amount first, forderung.ausbuchen).
     pub schluessel: String,
     pub wert: serde_json::Value,
 }
@@ -1083,6 +1091,10 @@ pub struct ArbeitnehmerZeile {
 pub struct Arbeitsmappe {
     pub aufbewahrung: Vec<Aufbewahrung>,
     pub beginn: chrono::NaiveDate,
+    /// When the person closed the year with open checks: the reason and the checks as stored with
+    /// the lock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bestaetigung: Option<AbschlussBestaetigung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feststellung: Option<chrono::NaiveDate>,
     pub groessenklasse: Groessenklasse,
@@ -4209,6 +4221,9 @@ pub struct Festgestellt {
     pub ausschuettung: rust_decimal::Decimal,
     pub einstellung_gewinnruecklagen: rust_decimal::Decimal,
     pub id: uuid::Uuid,
+    /// The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruecklage_buchung: Option<uuid::Uuid>,
     pub verwendbar: rust_decimal::Decimal,
     /// Gewinnvortrag (negative: Verlustvortrag) after the resolution.
     pub vortrag: rust_decimal::Decimal,
@@ -4226,6 +4241,17 @@ pub struct FesthaltenPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FestschreibenPayload {
+    /// The person closes the year although a check is open (needs `grund`); without an open
+    /// check nothing is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bestaetigt: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FeststellungPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ausschuettung: Option<rust_decimal::Decimal>,
@@ -4237,6 +4263,10 @@ pub struct FeststellungPayload {
     /// The hash of the stored Jahresabschluss the resolution refers to.
     pub hash: String,
     pub jahr: i32,
+    /// With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the
+    /// person chooses it (the Kontenrahmen offers a range).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruecklagenkonto: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4599,6 +4629,10 @@ pub struct Frist {
     /// The consequence when the Frist is today or passed, in the caller's language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folge: Option<String>,
+    /// The same consequence for a Meldung without an amount to pay (nil or a refund), where the
+    /// rule data word one; else `folge` holds for both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folge_ohne_zahllast: Option<String>,
     /// Tooltip of the mark: what was and was not checked, in the caller's language.
     pub hinweis: String,
     pub lage: Lage,
@@ -4863,10 +4897,15 @@ pub struct Gespeichert {
 pub struct Gesperrt {
     /// After a Berichtigung: the Meldungen that rest on the year, each needing a Berichtigung.
     pub berichtigung_noetig: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
     pub jahr: i32,
     pub jahresabschluss_hash: String,
     pub letzte_nummer: i64,
     pub meldungen: Vec<String>,
+    /// The checks that were open when the person closed the year with confirmation; stored with
+    /// the lock, as are the person, the time and the reason.
+    pub offene_pruefungen: Vec<Pruefung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saldenvortrag_buchung: Option<uuid::Uuid>,
 }
@@ -8174,8 +8213,13 @@ pub struct Pruefung {
     pub betrag: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub markierung: Option<Markierung>,
+    /// What the person does next; none when the check passes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechster_schritt: Option<String>,
     /// Where it is fixed (a route of the app).
     pub ort: String,
+    /// The differing items, one sentence each (tolerance zero; a check never books).
+    pub posten: Vec<String>,
     pub schluessel: String,
     /// geprueft, hinweis or offen.
     pub stand: String,
@@ -11725,7 +11769,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Uebernommen>, crate::Error> {
         self.command("abschlussbuchung.anpassen", payload, opts).await
     }
-    /// Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.
+    /// Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here.
     pub async fn abschlussbuchung_uebernehmen(
         &self,
         payload: &UebernehmenPayload,
@@ -12645,7 +12689,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Erfuellt>, crate::Error> {
         self.command("fixkosten.bezug_bestaetigen", payload, opts).await
     }
-    /// Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.
+    /// Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal.
     pub async fn forderung_ausbuchen(
         &self,
         payload: &AusbuchenPayload,
@@ -12809,10 +12853,10 @@ impl crate::Client {
         self.command("installation.einrichtungscode_erzeugen", payload, opts)
             .await
     }
-    /// Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
+    /// Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben.
     pub async fn jahr_berichtigung_abschliessen(
         &self,
-        payload: &JahrPayload,
+        payload: &FestschreibenPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Gesperrt>, crate::Error> {
         self.command("jahr.berichtigung_abschliessen", payload, opts).await
@@ -12825,15 +12869,15 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
         self.command("jahr.berichtigung_beginnen", payload, opts).await
     }
-    /// Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.
+    /// Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.
     pub async fn jahr_festschreiben(
         &self,
-        payload: &JahrPayload,
+        payload: &FestschreibenPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Gesperrt>, crate::Error> {
         self.command("jahr.festschreiben", payload, opts).await
     }
-    /// Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.
+    /// Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here.
     pub async fn jahresabschluss_aufstellen(
         &self,
         payload: &JahrPayload,
@@ -13935,7 +13979,7 @@ impl crate::Client {
     pub async fn abschluss_arbeitsmappe(&self, payload: &JahrPayload) -> Result<Arbeitsmappe, crate::Error> {
         self.query("abschluss.arbeitsmappe", payload).await
     }
-    /// The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
+    /// The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
     pub async fn abschluss_vorschlaege(&self, payload: &JahrPayload) -> Result<Vorschlaege, crate::Error> {
         self.query("abschluss.vorschlaege", payload).await
     }

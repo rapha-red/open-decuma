@@ -34,6 +34,7 @@
   const rf = $derived(a?.rueckfrage_zahl_arbeitnehmer ?? null)
   const offen86 = $derived(!!rf && rf.bestaetigt == null)
   let auf = $state<string | null>(null)
+  let andere = $state<number | null>(null)
   const zahl = (kz: string, w: string | number) => (kz === '86' ? (offen86 ? '–' : String(w)) : geld(w))
   const zaehlungen = $derived(rf ? ([['ende', rf.am_ende], ['alle', rf.beschaeftigt], ['lohn', rf.mit_lohn]] as const) : [])
   async function bestaetigen(n: number) {
@@ -69,10 +70,19 @@
     <section class="note" class:attn={offen86} data-testid="kz86">
       <p><strong>{t('lohn.k86.frage')}</strong></p>
       <ul class="zaehlungen">
-        {#each zaehlungen as [k, n] (k)}
-          <li><span>{t(`lohn.k86.z.${k}`)}: <strong>{n}</strong></span><button type="button" class="btn" aria-pressed={rf.bestaetigt === n} onclick={() => bestaetigen(n)}>{t('lohn.k86.nimm', { n })}</button></li>
-        {/each}
+        {#each zaehlungen as [k, n] (k)}<li>{t(`lohn.k86.z.${k}`)}: <strong>{n}</strong></li>{/each}
       </ul>
+      <!-- one button per distinct count, and any other count by hand -->
+      <div class="wahl">
+        {#each [...new Set(zaehlungen.map(([, n]) => n))] as n (n)}
+          <button type="button" class="btn" aria-pressed={rf.bestaetigt === n} onclick={() => bestaetigen(n)}>{t('lohn.k86.nimm', { n })}</button>
+        {/each}
+        <form class="andere" onsubmit={(e) => (e.preventDefault(), andere !== null && bestaetigen(andere))}>
+          <label for="k86-andere">{t('lohn.k86.andere')}</label>
+          <input id="k86-andere" type="number" inputmode="numeric" min="0" step="1" bind:value={andere} required />
+          <button class="btn">{t('lohn.k86.andere.ok')}</button>
+        </form>
+      </div>
       {#if rf.bestaetigt !== null && rf.bestaetigt !== undefined}<p class="small">{t('lohn.k86.bestaetigt', { n: rf.bestaetigt })}</p>{/if}
       <p class="small quiet">{t('lohn.k86.zeile')}</p>
       <Refusal error={fehler} />
@@ -134,12 +144,15 @@
     display: grid;
     gap: var(--s2);
   }
-  .zaehlungen li {
+  .wahl,
+  .andere {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
-    gap: var(--s2) var(--s4);
+    gap: var(--s2) var(--s3);
+  }
+  .andere input {
+    width: 6em;
   }
   td.first {
     display: flex;
