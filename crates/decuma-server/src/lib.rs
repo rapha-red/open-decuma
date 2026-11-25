@@ -369,7 +369,7 @@ impl App {
         let services = services
             .with(Postausgang(post))
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
-            .with(decuma_mandant::fristen::WeitereFristen(decuma_privat::weitere_fristen));
+            .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen));
         // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
         // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
@@ -994,4 +994,17 @@ impl decuma_ports::UstId for Evatr {
             r.json::<serde_json::Value>().await.map_err(|e| e.to_string())
         })
     }
+}
+
+/// The Fristen `fristen.liste` adds to those of the Voranmeldung: the Einkommensteuererklärung and
+/// the Zusammenfassende Meldung, whose rules live in crates the Fristen part cannot depend on.
+fn weitere_fristen(
+    ctx: &mut decuma_commands::Ctx,
+    jahr: i32,
+) -> decuma_commands::BoxFuture<'_, Result<Vec<decuma_mandant::fristen::Frist>, decuma_commands::Error>> {
+    Box::pin(async move {
+        let mut f = decuma_privat::weitere_fristen(ctx, jahr).await?;
+        f.extend(decuma_meldung::zm::fristen(ctx, jahr).await?);
+        Ok(f)
+    })
 }

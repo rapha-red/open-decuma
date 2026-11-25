@@ -21,6 +21,7 @@ pub mod befehle;
 pub mod formular;
 pub mod pruefvermerk;
 pub mod zeitraum;
+pub mod zm;
 
 use formular::{Definition, Ergebnis, Zeile};
 
@@ -70,6 +71,14 @@ pub fn commands() -> Vec<Entry> {
         entry::<pruefvermerk::Festhalten>(),
         entry::<pruefvermerk::Liste>(),
         entry::<pruefvermerk::Kanzlei>(),
+        entry::<befehle::DateiLesen>(),
+        entry::<zm::Lesen>(),
+        entry::<zm::Freigeben>(),
+        entry::<zm::Eingabeblatt>(),
+        entry::<zm::Uebermitteln>(),
+        entry::<zm::Vermerken>(),
+        entry::<zm::ExternErfassen>(),
+        entry::<zm::DateiLesen>(),
     ]
 }
 
@@ -98,7 +107,7 @@ pub fn eur(b: Betrag, sp: Sprache) -> String {
     sp.eur(b)
 }
 
-const MONATE: [&str; 12] = [
+pub(crate) const MONATE: [&str; 12] = [
     "Januar",
     "Februar",
     "März",
@@ -200,7 +209,7 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
 
 /// The Buchungszeilen with a Steuerschlüssel whose deciding day lies in the period, and those
 /// without a deciding day booked in it.
-async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
+pub(crate) async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
     let v = Verlauf::laden(ctx).await?;
     type Row = (
         Uuid,

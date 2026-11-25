@@ -1,0 +1,78 @@
+# Formulardefinition of the Zusammenfassende Meldung (§ 18a UStG), read by
+# decuma-meldung::zm (Filing 2, ADR 0034). kb umsatzsteuer/zusammenfassende-meldung.md, "Ergebnis"
+# (table of the kinds), "Folgen für die Software" Nr. 1 to 9.
+#
+# Entries by `typ`:
+# - art: one kind of a line, `schluessel` its letter in the official data set (L, S, D), with
+#   `kennzahl` (the field of the Voranmeldung the same Buchungszeilen feed, § 18b Satz 1 UStG) and
+#   `auswahl` (Buchungszeilen by Steuerschlüssel, role and the side that counts as plus, as in the
+#   Formulardefinition of the Voranmeldung; a test keeps both equal). `grenze` true: the kind counts
+#   for the limit of the monthly Meldezeitraum (§ 18a Abs. 1 Satz 2 UStG: Warenlieferungen and
+#   Dreiecksgeschäfte). A kind without `auswahl` has no Steuerschlüssel yet.
+# - parameter: `betrag_rundung`, the rounding of a line's sum to full euros.
+# - datei: the upload file of the portal's form (kb foundation/elster-datenarten-und-uebermittlungswege.md,
+#   "Weg 2: Datei-Upload im Portal"); `bestaetigt` false: no confirmed layout, the way is not offered.
+art = "formulardefinition"
+kennung = "zm"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18a.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "L"
+typ = "art"
+kennzahl = "41"
+grenze = true
+bezeichnung = "Innergemeinschaftliche Warenlieferung"
+norm = "§ 18a Abs. 6 Nr. 1 und 2, Abs. 7 Satz 1 Nr. 1 UStG"
+auswahl = [{ schluessel = ["FREI_IGL"], rolle = "basis", plus = "haben" }]
+
+[[eintrag]]
+schluessel = "S"
+typ = "art"
+kennzahl = "21"
+grenze = false
+bezeichnung = "Sonstige Leistung"
+norm = "§ 18a Abs. 2, Abs. 7 Satz 1 Nr. 3 UStG"
+auswahl = [{ schluessel = ["NSTB_EU_B2B"], rolle = "basis", plus = "haben" }]
+
+[[eintrag]]
+schluessel = "D"
+typ = "art"
+kennzahl = "42"
+grenze = true
+bezeichnung = "Dreiecksgeschäft"
+norm = "§ 18a Abs. 1, Abs. 7 Satz 1 Nr. 4 UStG; § 25b Abs. 2 UStG"
+auswahl = []
+
+# internal (ADR 0039, ADR 0034 reservation list, not shown): the data set takes full euros
+# (GeldBetragOhneCent, ZMDO version 5); the direction of rounding is open in the kb. Half a euro
+# away from zero per line, as the Voranmeldung rounds its Bemessungsgrundlagen; a rounding
+# difference only, within the tolerance of the form.
+[[eintrag]]
+schluessel = "betrag_rundung"
+typ = "parameter"
+wert = "kaufmaennisch"
+[eintrag.quelle]
+url = "https://download.elster.de/download/eric/eric_44/ERiC-44.3.6.0-Dokumentation.zip"
+abgerufen_am = 2026-11-24
+
+# internal (ADR 0039, not shown): the layout of the CSV import of the online form (columns,
+# separator) is open in the kb; no file is offered until it is confirmed by a trial in the portal.
+[[eintrag]]
+schluessel = "datei"
+typ = "datei"
+format = "csv"
+bestaetigt = false
+max_zeilen = 1500
+norm = "BZSt, Elektronische Abgabe: höchstens 1.500 Meldezeilen im Online-Formular, Import als CSV-Datei"
+[eintrag.quelle]
+url = "https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/ZusammenfassendeMeldung/ElektronischeAbgabe/elektronischeabgabe_zm_node.html"
+abgerufen_am = 2026-11-22

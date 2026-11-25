@@ -351,8 +351,8 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     Ok(())
 }
 
-const FOLGE_EN: &str = "Without a confirmation by the Bundeszentralamt für Steuern (§ 18e UStG) you may not rely on the USt-IdNr. for a turnover without German tax (Abschnitt 3a.2 Abs. 9 UStAE); confirm it before the first Rechnung.";
-const FOLGE_DE: &str = "Ohne Bestätigung durch das Bundeszentralamt für Steuern (§ 18e UStG) darfst du dich für einen Umsatz ohne deutsche Steuer nicht auf die USt-IdNr. verlassen (Abschnitt 3a.2 Abs. 9 UStAE); lass sie vor der ersten Rechnung bestätigen.";
+pub const FOLGE_EN: &str = "Without a confirmation by the Bundeszentralamt für Steuern (§ 18e UStG) you may not rely on the USt-IdNr. for a turnover without German tax (Abschnitt 3a.2 Abs. 9 UStAE); confirm it before the first Rechnung.";
+pub const FOLGE_DE: &str = "Ohne Bestätigung durch das Bundeszentralamt für Steuern (§ 18e UStG) darfst du dich für einen Umsatz ohne deutsche Steuer nicht auf die USt-IdNr. verlassen (Abschnitt 3a.2 Abs. 9 UStAE); lass sie vor der ersten Rechnung bestätigen.";
 
 /// The USt-IdNr. as typed, normalised (kb ust-idnr-pruefung.md, "Folgen für die Software"):
 /// upper case, without blanks and separators.

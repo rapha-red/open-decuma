@@ -114,6 +114,21 @@ pub struct Vordruck {
     pub quelle: Option<Quelle>,
 }
 
+/// The upload file of the portal's form (Filing 2): its format, whether its layout is confirmed
+/// (otherwise the way is not offered) and the most lines one file takes.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Datei {
+    pub schluessel: String,
+    pub format: String,
+    pub bestaetigt: bool,
+    #[serde(default)]
+    pub max_zeilen: Option<usize>,
+    pub norm: String,
+    #[serde(default)]
+    pub quelle: Option<Quelle>,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "typ", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
@@ -122,6 +137,7 @@ enum Eintrag {
     Feld(Feld),
     Pruefung(PruefRegel),
     Vordruck(Vordruck),
+    Datei(Datei),
 }
 
 /// A loaded Formulardefinition.
@@ -133,18 +149,20 @@ pub struct Definition {
     pub felder: Vec<Feld>,
     pub pruefungen: Vec<PruefRegel>,
     pub vordruck: Vordruck,
+    pub datei: Option<Datei>,
 }
 
 impl Definition {
     /// From the entries of a loaded version; checks the references between fields.
     pub fn aus_eintraegen(kennung: &str, gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
-        let (mut parameter, mut felder, mut pruefungen, mut vordruck) = (vec![], vec![], vec![], None);
+        let (mut parameter, mut felder, mut pruefungen, mut vordruck, mut datei) = (vec![], vec![], vec![], None, None);
         for v in inhalt {
             match serde_json::from_value(v.clone()).map_err(|e| format!("{}: {e}", v["schluessel"]))? {
                 Eintrag::Parameter(p) => parameter.push(p),
                 Eintrag::Feld(f) => felder.push(f),
                 Eintrag::Pruefung(p) => pruefungen.push(p),
                 Eintrag::Vordruck(v) => vordruck = Some(v),
+                Eintrag::Datei(d) => datei = Some(d),
             }
         }
         let d = Definition {
@@ -154,6 +172,7 @@ impl Definition {
             felder,
             pruefungen,
             vordruck: vordruck.ok_or("no entry of typ vordruck")?,
+            datei,
         };
         let namen: BTreeSet<&str> = d.felder.iter().map(|f| f.schluessel.as_str()).collect();
         for f in &d.felder {
@@ -307,7 +326,7 @@ impl Ergebnis {
     }
 }
 
-fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
+pub(crate) fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
     z.steuerschluessel.as_ref().is_some_and(|k| a.schluessel.contains(k))
         && z.rolle.as_deref() == Some(a.rolle.as_str())
         && z.meldedatum.is_some_and(|d| d >= e.von && d <= e.bis)
@@ -317,7 +336,7 @@ fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
         && if z.ist_bei_zahlung { z.bei_zahlung == z.ist } else { !z.bei_zahlung }
 }
 
-fn vorzeichen(z: &Zeile, a: &Auswahl) -> Betrag {
+pub(crate) fn vorzeichen(z: &Zeile, a: &Auswahl) -> Betrag {
     if z.seite == a.plus { z.betrag } else { -z.betrag }
 }
 
