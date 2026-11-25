@@ -173,6 +173,14 @@ Commands:
           Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.
   bericht.uebersicht
           Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.
+  bescheid.bestaetigen
+          Confirms a Bescheid ("Passt"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.
+  bescheid.erfassen
+          Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.
+  bescheid.lesen
+          One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
+  bescheid.liste
+          Every recorded Bescheid, newest first.
   bestaetigung.ablehnen
           Decline a Command of a Regel; nothing runs.
   bestaetigung.annehmen
@@ -255,6 +263,8 @@ Commands:
           Every Einreichung of the Mandant, newest first, with its state.
   einreichung.vorbereiten
           Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.
+  einspruch.vorbereiten
+          Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.
   email.empfangen
           A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
   email_empfang.absender_setzen

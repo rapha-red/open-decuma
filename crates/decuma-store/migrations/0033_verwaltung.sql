@@ -45,3 +45,33 @@ create table einreichung_schritt (
 );
 select decuma_mandant_table('einreichung_schritt');
 select decuma_insert_only('einreichung_schritt');
+
+-- A Bescheid as recorded (typed or from its document in the Belegablage); a correction is a new
+-- record, the Bestätigung ("Passt") a row of its own.
+create table bescheid (
+  mandant_id uuid not null references mandant,
+  id uuid not null,
+  steuerart text not null check (steuerart <> ''),
+  jahr int not null,
+  art text not null check (art in ('jahresbescheid', 'vorauszahlungsbescheid', 'geaendert', 'gemeinde', 'zinsbescheid')),
+  datum date not null,
+  bekanntgabeweg text not null check (bekanntgabeweg in ('post', 'elektronisch', 'datenabruf')),
+  angaben jsonb not null,
+  beleg_id uuid,
+  actor jsonb not null,
+  erfasst_am timestamptz not null,
+  primary key (mandant_id, id)
+);
+select decuma_mandant_table('bescheid');
+select decuma_insert_only('bescheid');
+
+create table bescheid_bestaetigung (
+  mandant_id uuid not null references mandant,
+  bescheid_id uuid not null,
+  actor jsonb not null,
+  am timestamptz not null,
+  primary key (mandant_id, bescheid_id),
+  foreign key (mandant_id, bescheid_id) references bescheid (mandant_id, id)
+);
+select decuma_mandant_table('bescheid_bestaetigung');
+select decuma_insert_only('bescheid_bestaetigung');

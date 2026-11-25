@@ -314,6 +314,25 @@ pub struct Tag {
     pub einbehalten_nicht_abgefuehrt: Betrag,
 }
 
+impl Tag {
+    /// Paid to the Finanzamt on the day: the Kapitalertragsteuer in full euros with the
+    /// Solidaritätszuschlag and the Kirchensteuer of the day.
+    pub fn abfuehrung(&self) -> Betrag {
+        self.kapitalertragsteuer_abzufuehren
+            + self
+                .je_gesellschafter
+                .iter()
+                .map(|a| a.solidaritaetszuschlag + a.kirchensteuer)
+                .sum::<Betrag>()
+    }
+    /// What stays on the liability "Verbindlichkeiten aus einbehaltener Kapitalertragsteuer" after
+    /// the payment: the rest of the statutory rounding. Never booked away by the product, never
+    /// carried into another day's Anmeldung; the year-end check of the clearing Konten lists it.
+    pub fn rest_der_verbindlichkeit(&self) -> Betrag {
+        self.je_gesellschafter.iter().map(|a| a.summe_abzug).sum::<Betrag>() - self.abfuehrung()
+    }
+}
+
 /// The withholding of one day for several Gesellschafter: each to the cent, the full-euro step
 /// once on the sum of the day.
 pub fn tag(w: &Werte, brutto_je: &[(Betrag, Empfaenger)]) -> Tag {

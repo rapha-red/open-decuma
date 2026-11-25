@@ -1100,6 +1100,105 @@
         ],
         "type": "object"
       },
+      "Angaben": {
+        "additionalProperties": false,
+        "description": "What is recorded of a Bescheid besides its head.",
+        "properties": {
+          "aufgabe_am": {
+            "default": null,
+            "description": "The day of posting when it differs from the date of the Bescheid.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "erklaert": {
+            "additionalProperties": {
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "default": {},
+            "description": "The declared values where no transmitted Meldung of the product holds them (typed).",
+            "type": "object"
+          },
+          "erlaeuterungen": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "neue_vorauszahlungen": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Vorauszahlung"
+            },
+            "type": "array"
+          },
+          "rechtsbehelf": {
+            "default": null,
+            "description": "A Bescheid of a Gemeinde: the remedy and its last day from the Rechtsbehelfsbelehrung.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechtsbehelf_bis": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verbunden": {
+            "default": [],
+            "description": "Separate determinations joined to it, each with a deadline of its own.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vorbehalt_der_nachpruefung": {
+            "default": false,
+            "type": "boolean"
+          },
+          "vorlaeufig": {
+            "default": null,
+            "description": "The extent of a Vorläufigkeit as quoted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeilen": {
+            "additionalProperties": {
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "default": {},
+            "description": "The lines with their amounts (keys of the Bescheidzeilen: zu_versteuerndes_einkommen,\nkoerperschaftsteuer, solidaritaetszuschlag, angerechnete_vorauszahlungen_..., abschlusszahlung_...).",
+            "type": "object"
+          },
+          "zugang_am": {
+            "default": null,
+            "description": "A later actual receipt the person records.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "AngabenSetzen": {
         "additionalProperties": false,
         "properties": {
@@ -2157,6 +2256,11 @@
             "const": "storno",
             "description": "In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its\npresence lets a Rücknahme include transmitted periods (ADR 0041).",
             "type": "string"
+          },
+          {
+            "const": "verwaltung",
+            "description": "Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,\ndisclosure, further duties (Verwaltung 1, #134).",
+            "type": "string"
           }
         ]
       },
@@ -3193,7 +3297,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile2"
+              "$ref": "#/components/schemas/Zeile3"
             },
             "type": "array"
           },
@@ -3313,6 +3417,15 @@
           "beleg_ids"
         ],
         "type": "object"
+      },
+      "Bekanntgabeweg": {
+        "description": "How the Bescheid was made known (§§ 122, 122a AO).",
+        "enum": [
+          "post",
+          "elektronisch",
+          "datenabruf"
+        ],
+        "type": "string"
       },
       "Beleg": {
         "properties": {
@@ -4098,6 +4211,113 @@
         },
         "required": [
           "beruf"
+        ],
+        "type": "object"
+      },
+      "Bescheid": {
+        "properties": {
+          "abweichungen": {
+            "description": "Lines that differ from the declared values (declared side: typed, \"eingegeben\").",
+            "items": {
+              "$ref": "#/components/schemas/Zeile"
+            },
+            "type": "array"
+          },
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben"
+          },
+          "art": {
+            "type": "string"
+          },
+          "bekanntgabeweg": {
+            "$ref": "#/components/schemas/Bekanntgabeweg"
+          },
+          "beleg_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bestaetigt": {
+            "type": "boolean"
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "einspruch_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "einspruchsfrist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Einspruchsfrist"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chain of the Einspruchsfrist; none for a Bescheid of a Gemeinde (its typed day)."
+          },
+          "erklaert_herkunft": {
+            "type": "string"
+          },
+          "frist_bis": {
+            "description": "The last day of the remedy: computed, or typed for a Gemeinde.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "steuerart": {
+            "type": "string"
+          },
+          "wege": {
+            "description": "Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zahlungen": {
+            "description": "The payments it asks for, into the payment plan once confirmed.",
+            "items": {
+              "$ref": "#/components/schemas/Zahlung"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "steuerart",
+          "jahr",
+          "art",
+          "datum",
+          "bekanntgabeweg",
+          "angaben",
+          "abweichungen",
+          "erklaert_herkunft",
+          "zahlungen",
+          "wege",
+          "bestaetigt",
+          "naechster_schritt"
         ],
         "type": "object"
       },
@@ -6726,6 +6946,88 @@
         ],
         "type": "object"
       },
+      "Einspruch": {
+        "properties": {
+          "einreichung": {
+            "$ref": "#/components/schemas/Einreichung"
+          },
+          "hinweis": {
+            "description": "An Einspruch does not postpone the payment (§ 361 Abs. 1 Satz 1 AO).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "einreichung",
+          "hinweis"
+        ],
+        "type": "object"
+      },
+      "EinspruchPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "aussetzung_betrag": {
+            "default": null,
+            "description": "The amount whose Aussetzung der Vollziehung is requested, if any.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "bescheid_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bescheid_id"
+        ],
+        "type": "object"
+      },
+      "Einspruchsfrist": {
+        "properties": {
+          "aufgabe": {
+            "description": "The day of posting, of the electronic dispatch or of the provision for retrieval.",
+            "format": "date",
+            "type": "string"
+          },
+          "aufgabedatum_angenommen": {
+            "description": "The day of posting is the date of the Bescheid (an assumption the person can replace).",
+            "type": "boolean"
+          },
+          "bekanntgabe": {
+            "description": "\"gilt als bekannt gegeben am\" (§ 122 Abs. 2, 2a AO with § 108 Abs. 3 AO).",
+            "format": "date",
+            "type": "string"
+          },
+          "fristende": {
+            "description": "\"Einspruchsfrist endet am\" (§ 355 Abs. 1 AO).",
+            "format": "date",
+            "type": "string"
+          },
+          "moeglicher_spaeterer_tag": {
+            "description": "The later end if a holiday of only one of the places counts.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vierter_tag": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aufgabe",
+          "aufgabedatum_angenommen",
+          "vierter_tag",
+          "bekanntgabe",
+          "fristende"
+        ],
+        "type": "object"
+      },
       "EinstellenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -7469,6 +7771,63 @@
           "typ",
           "at",
           "status"
+        ],
+        "type": "object"
+      },
+      "ErfassenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben",
+            "default": {
+              "aufgabe_am": null,
+              "erklaert": {},
+              "erlaeuterungen": null,
+              "neue_vorauszahlungen": [],
+              "rechtsbehelf": null,
+              "rechtsbehelf_bis": null,
+              "verbunden": [],
+              "vorbehalt_der_nachpruefung": false,
+              "vorlaeufig": null,
+              "zeilen": {},
+              "zugang_am": null
+            }
+          },
+          "art": {
+            "description": "jahresbescheid, vorauszahlungsbescheid, geaendert, gemeinde or zinsbescheid.",
+            "type": "string"
+          },
+          "bekanntgabeweg": {
+            "$ref": "#/components/schemas/Bekanntgabeweg"
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The document in the Belegablage.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "steuerart": {
+            "description": "koerperschaftsteuer, gewerbesteuer, umsatzsteuer, ...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "steuerart",
+          "jahr",
+          "art",
+          "datum",
+          "bekanntgabeweg"
         ],
         "type": "object"
       },
@@ -11560,6 +11919,19 @@
         ],
         "type": "object"
       },
+      "IdPayload3": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "Import": {
         "properties": {
           "anfangssaldo": {
@@ -14050,6 +14422,10 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "Leer21": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "Leer3": {
         "additionalProperties": false,
         "type": "object"
@@ -14335,7 +14711,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile"
+              "$ref": "#/components/schemas/Zeile2"
             },
             "type": "array"
           }
@@ -17755,7 +18131,7 @@
           },
           "buchungen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile3"
+              "$ref": "#/components/schemas/Zeile5"
             },
             "type": "array"
           },
@@ -18271,7 +18647,7 @@
           },
           "zahlungen": {
             "items": {
-              "$ref": "#/components/schemas/Zahlung"
+              "$ref": "#/components/schemas/Zahlung2"
             },
             "type": "array"
           },
@@ -24473,6 +24849,27 @@
         ],
         "type": "string"
       },
+      "Vorauszahlung": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "termin",
+          "betrag"
+        ],
+        "type": "object"
+      },
       "VorbereitenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -25673,6 +26070,32 @@
       },
       "Zahlung": {
         "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "faellig": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "betrag"
+        ],
+        "type": "object"
+      },
+      "Zahlung2": {
+        "properties": {
           "bankkonto_id": {
             "format": "uuid",
             "type": [
@@ -25868,6 +26291,42 @@
         "type": "object"
       },
       "Zeile": {
+        "description": "One line of the comparison.",
+        "properties": {
+          "abweichung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bescheid": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "erklaert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "erklaert",
+          "bescheid",
+          "abweichung"
+        ],
+        "type": "object"
+      },
+      "Zeile2": {
         "properties": {
           "angelegt_am": {
             "format": "date-time",
@@ -25904,7 +26363,7 @@
         ],
         "type": "object"
       },
-      "Zeile2": {
+      "Zeile3": {
         "properties": {
           "arbeitgeber": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -25951,7 +26410,33 @@
         ],
         "type": "object"
       },
-      "Zeile3": {
+      "Zeile4": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/EstTeil"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "betrag",
+          "teile"
+        ],
+        "type": "object"
+      },
+      "Zeile5": {
         "description": "One line of a Buchungssatz: Soll or Haben of one Funktion.",
         "properties": {
           "betrag": {
@@ -25982,32 +26467,6 @@
           "funktion",
           "betrag",
           "text"
-        ],
-        "type": "object"
-      },
-      "Zeile4": {
-        "properties": {
-          "betrag": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "teile": {
-            "items": {
-              "$ref": "#/components/schemas/EstTeil"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "label",
-          "betrag",
-          "teile"
         ],
         "type": "object"
       },
@@ -31160,6 +31619,166 @@
         }
       }
     },
+    "/v1/commands/bescheid.bestaetigen": {
+      "post": {
+        "operationId": "bescheid.bestaetigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IdPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bescheid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.",
+        "tags": [
+          "bescheid"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bescheid.erfassen": {
+      "post": {
+        "operationId": "bescheid.erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErfassenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bescheid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.",
+        "tags": [
+          "bescheid"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/bestaetigung.ablehnen": {
       "post": {
         "operationId": "bestaetigung.ablehnen",
@@ -32591,7 +33210,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -33412,6 +34031,86 @@
         "summary": "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.",
         "tags": [
           "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/einspruch.vorbereiten": {
+      "post": {
+        "operationId": "einspruch.vorbereiten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EinspruchPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einspruch"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.",
+        "tags": [
+          "einspruch"
         ],
         "x-decuma": {
           "flag": null,
@@ -35226,7 +35925,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -41641,7 +42340,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"
@@ -44773,6 +45472,169 @@
         }
       }
     },
+    "/v1/queries/bescheid.lesen": {
+      "post": {
+        "operationId": "bescheid.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IdPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bescheid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).",
+        "tags": [
+          "bescheid"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/bescheid.liste": {
+      "post": {
+        "operationId": "bescheid.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer7"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Bescheid"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every recorded Bescheid, newest first.",
+        "tags": [
+          "bescheid"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/bestaetigung.liste": {
       "post": {
         "operationId": "bestaetigung.liste",
@@ -45359,7 +46221,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -45676,7 +46538,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/IdPayload2"
+                    "$ref": "#/components/schemas/IdPayload3"
                   }
                 },
                 "type": "object"
@@ -45756,7 +46618,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer8"
+                    "$ref": "#/components/schemas/Leer9"
                   }
                 },
                 "type": "object"
@@ -45839,7 +46701,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -45988,7 +46850,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer9"
+                    "$ref": "#/components/schemas/Leer10"
                   }
                 },
                 "type": "object"
@@ -46615,7 +47477,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -46698,7 +47560,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -47018,7 +47880,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -47233,7 +48095,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -47383,7 +48245,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -47466,7 +48328,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -49145,7 +50007,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -49228,7 +50090,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -51056,7 +51918,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -51591,7 +52453,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -51674,7 +52536,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"
@@ -52384,7 +53246,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer19"
+                    "$ref": "#/components/schemas/Leer20"
                   }
                 },
                 "type": "object"
@@ -52710,7 +53572,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer20"
+                    "$ref": "#/components/schemas/Leer21"
                   }
                 },
                 "type": "object"

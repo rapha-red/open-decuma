@@ -483,3 +483,155 @@ async fn einreichung_braucht_freigabe() {
     );
     i.ende().await;
 }
+
+fn warn_codes(r: &Value) -> Vec<String> {
+    r["warnungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| w["code"].as_str().map(String::from))
+        .collect()
+}
+
+/// Bescheide (kb verwaltung/steuerbescheid-pruefen-und-einspruch.md; vw-bescheid-002, -005, -006,
+/// fristen-einspruch-001 and -014): recorded with typed values, the Einspruchsfrist of case A with
+/// the assumed day of posting, three deviations, the payments and new Vorauszahlungen; the Frist is
+/// listed until the Einspruch is filed. The Einspruch holds the formal parts and three empty fields;
+/// an API-Schlüssel fills them. A Bescheid of a Gemeinde gets no computed day: typed, then listed.
+#[tokio::test]
+async fn bescheid_vergleich_und_einspruch() {
+    let i = start("2027-03-10T09:00:00Z").await;
+    let (t, m) = i.gmbh("bescheid@example.com", "monat").await;
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.erfassen",
+            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2026, "art": "jahresbescheid", "datum": "2027-03-01",
+                "bekanntgabeweg": "post", "angaben": {
+                    "zeilen": { "zu_versteuerndes_einkommen": "62120.00", "koerperschaftsteuer": "9318.00", "solidaritaetszuschlag": "512.49",
+                                "angerechnete_vorauszahlungen_koerperschaftsteuer": "4000.00", "abschlusszahlung_koerperschaftsteuer": "5318.00" },
+                    "erklaert": { "zu_versteuerndes_einkommen": "60120.00", "koerperschaftsteuer": "9018.00", "solidaritaetszuschlag": "495.99",
+                                  "vorauszahlungen_koerperschaftsteuer": "4000.00" },
+                    "neue_vorauszahlungen": [{ "termin": "2027-06-10", "betrag": "2254.00" }],
+                    "verbunden": ["Feststellung des verbleibenden Verlustvortrags"],
+                    "erlaeuterungen": "Aufwendungen von 2.000,00 nicht als Betriebsausgaben anerkannt" } }),
+        )
+        .await;
+    assert_eq!(
+        (b["einspruchsfrist"]["bekanntgabe"].as_str(), b["frist_bis"].as_str()),
+        (Some("2027-03-05"), Some("2027-04-05"))
+    );
+    assert!(warn_codes(&b).contains(&"aufgabedatum_angenommen".into()), "{b}");
+    let abw: Vec<(&str, &str)> = b["abweichungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| (z["bezeichnung"].as_str().unwrap(), z["abweichung"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        abw,
+        [
+            ("zu versteuerndes Einkommen", "2000.00"),
+            ("Körperschaftsteuer", "300.00"),
+            ("Solidaritätszuschlag", "16.50")
+        ]
+    );
+    let zahl: Vec<(&str, &str, &str)> = b["zahlungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| {
+            (
+                z["bezeichnung"].as_str().unwrap(),
+                z["betrag"].as_str().unwrap(),
+                z["faellig"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        zahl,
+        [
+            ("Abschlusszahlung Körperschaftsteuer", "5318.00", "2027-04-05"),
+            ("Vorauszahlung Körperschaftsteuer", "2254.00", "2027-06-10")
+        ]
+    );
+    let frist = |r: &Value| {
+        r["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["meldungsart"] == "einspruchsfrist")
+            .map(|f| f["abgabe_bis"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
+        ["2027-04-05"]
+    );
+
+    let e = i
+        .ok(&t, &m, "einspruch.vorbereiten", json!({ "bescheid_id": b["id"] }))
+        .await;
+    let ein = &e["einreichung"];
+    assert!(
+        ein["inhalt"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Hiermit lege ich Einspruch ein gegen den Körperschaftsteuerbescheid 2026 vom 01.03.2027"),
+        "{e}"
+    );
+    let leer: Vec<&str> = ein["inhalt"]["felder"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f[1] == "")
+        .map(|f| f[0].as_str().unwrap())
+        .collect();
+    assert_eq!(leer, ["Umfang", "Begründung", "Beweismittel"]);
+    assert!(e["hinweis"].as_str().unwrap().contains("schiebt die Zahlung nicht auf"));
+    let k = i.schluessel(&t, &m, json!(["einreichung"])).await;
+    let mut felder = ein["inhalt"]["felder"].clone();
+    felder[3][1] = json!("Die Aufwendungen sind Betriebsausgaben.");
+    let e2 = i
+        .ok(
+            &k,
+            &m,
+            "einreichung.aendern",
+            json!({ "id": ein["id"], "inhalt": { "felder": felder, "text": ein["inhalt"]["text"] } }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "einreichung.freigeben",
+        json!({ "id": ein["id"], "hash": e2["hash"], "geprueft": true }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "einreichung.als_eingereicht_vermerken",
+        json!({ "id": ein["id"], "am": "2027-03-10", "referenz": "et-einspruch" }),
+    )
+    .await;
+    assert!(
+        frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await).is_empty(),
+        "filed: the Frist ends"
+    );
+    let r = i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+    assert!(warn_codes(&r).contains(&"abweichungen_offen".into()), "{r}");
+
+    let gem = json!({ "steuerart": "gewerbesteuer", "jahr": 2026, "art": "gemeinde", "datum": "2027-03-02", "bekanntgabeweg": "post" });
+    let (s, r) = i.cmd(&t, &m, "bescheid.erfassen", gem.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let mut gem = gem;
+    gem["angaben"] = json!({ "rechtsbehelf": "Widerspruch", "rechtsbehelf_bis": "2027-04-06" });
+    let g = i.ok(&t, &m, "bescheid.erfassen", gem).await;
+    assert!(g["einspruchsfrist"].is_null());
+    assert_eq!(
+        frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
+        ["2027-04-06"]
+    );
+    i.ende().await;
+}

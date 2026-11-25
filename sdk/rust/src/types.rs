@@ -371,6 +371,41 @@ pub struct AngabePayload {
     pub werte: serde_json::Value,
 }
 
+/// What is recorded of a Bescheid besides its head.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Angaben {
+    /// The day of posting when it differs from the date of the Bescheid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aufgabe_am: Option<chrono::NaiveDate>,
+    /// The declared values where no transmitted Meldung of the product holds them (typed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erklaert: Option<std::collections::BTreeMap<String, rust_decimal::Decimal>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erlaeuterungen: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neue_vorauszahlungen: Option<Vec<Vorauszahlung>>,
+    /// A Bescheid of a Gemeinde: the remedy and its last day from the Rechtsbehelfsbelehrung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechtsbehelf: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechtsbehelf_bis: Option<chrono::NaiveDate>,
+    /// Separate determinations joined to it, each with a deadline of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verbunden: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorbehalt_der_nachpruefung: Option<bool>,
+    /// The extent of a Vorläufigkeit as quoted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorlaeufig: Option<String>,
+    /// The lines with their amounts (keys of the Bescheidzeilen: zu_versteuerndes_einkommen,
+    /// koerperschaftsteuer, solidaritaetszuschlag, angerechnete_vorauszahlungen_..., abschlusszahlung_...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeilen: Option<std::collections::BTreeMap<String, rust_decimal::Decimal>>,
+    /// A later actual receipt the person records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zugang_am: Option<chrono::NaiveDate>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AngabenSetzen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -755,6 +790,8 @@ pub enum Art5 {
     Kurs,
     #[serde(rename = "storno")]
     Storno,
+    #[serde(rename = "verwaltung")]
+    Verwaltung,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1100,7 +1137,7 @@ pub struct Beispiele {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Beitraege {
     pub beitragsgruppe: String,
-    pub zeilen: Vec<Zeile2>,
+    pub zeilen: Vec<Zeile3>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zuschuss: Option<Zuschuss>,
     /// Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
@@ -1127,6 +1164,17 @@ pub struct Beitrag {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuerschluessel: Option<String>,
     pub text: String,
+}
+
+/// How the Bescheid was made known (§§ 122, 122a AO).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Bekanntgabeweg {
+    #[serde(rename = "post")]
+    Post,
+    #[serde(rename = "elektronisch")]
+    Elektronisch,
+    #[serde(rename = "datenabruf")]
+    Datenabruf,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1414,6 +1462,36 @@ pub enum Beruf {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BerufPayload {
     pub beruf: Beruf,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bescheid {
+    /// Lines that differ from the declared values (declared side: typed, "eingegeben").
+    pub abweichungen: Vec<Zeile>,
+    pub angaben: Angaben,
+    pub art: String,
+    pub bekanntgabeweg: Bekanntgabeweg,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    pub bestaetigt: bool,
+    pub datum: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub einspruch_id: Option<uuid::Uuid>,
+    /// The chain of the Einspruchsfrist; none for a Bescheid of a Gemeinde (its typed day).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub einspruchsfrist: Option<Einspruchsfrist>,
+    pub erklaert_herkunft: String,
+    /// The last day of the remedy: computed, or typed for a Gemeinde.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frist_bis: Option<chrono::NaiveDate>,
+    pub id: uuid::Uuid,
+    pub jahr: i32,
+    pub naechster_schritt: String,
+    pub steuerart: String,
+    /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
+    pub wege: Vec<String>,
+    /// The payments it asks for, into the payment plan once confirmed.
+    pub zahlungen: Vec<Zahlung>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2310,6 +2388,37 @@ pub struct Einreichung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Einspruch {
+    pub einreichung: Einreichung,
+    /// An Einspruch does not postpone the payment (§ 361 Abs. 1 Satz 1 AO).
+    pub hinweis: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EinspruchPayload {
+    /// The amount whose Aussetzung der Vollziehung is requested, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussetzung_betrag: Option<rust_decimal::Decimal>,
+    pub bescheid_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Einspruchsfrist {
+    /// The day of posting, of the electronic dispatch or of the provision for retrieval.
+    pub aufgabe: chrono::NaiveDate,
+    /// The day of posting is the date of the Bescheid (an assumption the person can replace).
+    pub aufgabedatum_angenommen: bool,
+    /// "gilt als bekannt gegeben am" (§ 122 Abs. 2, 2a AO with § 108 Abs. 3 AO).
+    pub bekanntgabe: chrono::NaiveDate,
+    /// "Einspruchsfrist endet am" (§ 355 Abs. 1 AO).
+    pub fristende: chrono::NaiveDate,
+    /// The later end if a holiday of only one of the places counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moeglicher_spaeterer_tag: Option<chrono::NaiveDate>,
+    pub vierter_tag: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EinstellenPayload {
     /// Under Einzelveranlagung of spouses: Person A's share (0 to 1) of the § 35a ceilings, when
     /// both notify another split than half each; null: half each.
@@ -2559,6 +2668,22 @@ pub struct Ereigniszeile {
     /// Over the webhook deliveries: zugestellt, fehlgeschlagen, offen, ohne_webhook.
     pub status: String,
     pub typ: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErfassenPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angaben: Option<Angaben>,
+    /// jahresbescheid, vorauszahlungsbescheid, geaendert, gemeinde or zinsbescheid.
+    pub art: String,
+    pub bekanntgabeweg: Bekanntgabeweg,
+    /// The document in the Belegablage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    pub datum: chrono::NaiveDate,
+    pub jahr: i32,
+    /// koerperschaftsteuer, gewerbesteuer, umsatzsteuer, ...
+    pub steuerart: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3920,6 +4045,11 @@ pub struct IdPayload2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdPayload3 {
+    pub id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Import {
     /// As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4779,6 +4909,9 @@ pub struct Leer2 {}
 pub struct Leer20 {}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Leer21 {}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Leer3 {}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -4876,7 +5009,7 @@ pub struct Liste10 {
     pub gesamt: u64,
     pub pro_seite: u32,
     pub seite: u32,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Zeile2>,
 }
 
 /// One page of a list.
@@ -5918,7 +6051,7 @@ pub struct Monat2 {
     pub abrechnungen: Vec<Abrechnung>,
     /// Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.
     pub beitragsnachweise: std::collections::BTreeMap<String, Vec<(String, rust_decimal::Decimal)>>,
-    pub buchungen: Vec<Zeile3>,
+    pub buchungen: Vec<Zeile5>,
     /// Lohnsteuer-Anmeldung: Kennzahl and value.
     pub lohnsteuer_anmeldung: Vec<(String, rust_decimal::Decimal)>,
     /// Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
@@ -6102,7 +6235,7 @@ pub struct OffenerPosten {
     /// (verbindlichkeit.ausbuchen; the debt stays open): {buchung_id, datum, grund, betrag}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vorsteuer_berichtigt: Option<serde_json::Value>,
-    pub zahlungen: Vec<Zahlung>,
+    pub zahlungen: Vec<Zahlung2>,
     /// offen, ausgeglichen, guthaben.
     pub zustand: String,
 }
@@ -8143,6 +8276,12 @@ pub enum Voranmeldungszeitraum {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Vorauszahlung {
+    pub betrag: rust_decimal::Decimal,
+    pub termin: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorbereitenPayload {
     /// antrag, einspruch, fragebogen or registermitteilung.
     pub art: String,
@@ -8524,6 +8663,14 @@ pub struct Zahlen {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zahlung {
+    pub betrag: rust_decimal::Decimal,
+    pub bezeichnung: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faellig: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zahlung2 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bankkonto_id: Option<uuid::Uuid>,
     /// Negative for a returned payment.
@@ -8582,8 +8729,17 @@ pub struct Zahlungsposten {
     pub text: String,
 }
 
+/// One line of the comparison.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zeile {
+    pub abweichung: rust_decimal::Decimal,
+    pub bescheid: rust_decimal::Decimal,
+    pub bezeichnung: String,
+    pub erklaert: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zeile2 {
     pub angelegt_am: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archiviert_am: Option<chrono::DateTime<chrono::Utc>>,
@@ -8595,7 +8751,7 @@ pub struct Zeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Zeile2 {
+pub struct Zeile3 {
     pub arbeitgeber: rust_decimal::Decimal,
     pub arbeitnehmer: rust_decimal::Decimal,
     pub bemessungsgrundlage: rust_decimal::Decimal,
@@ -8604,21 +8760,21 @@ pub struct Zeile2 {
     pub zweig: Zweig,
 }
 
-/// One line of a Buchungssatz: Soll or Haben of one Funktion.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Zeile3 {
-    pub betrag: rust_decimal::Decimal,
-    pub funktion: Funktion,
-    pub nr: u32,
-    pub soll: bool,
-    pub text: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zeile4 {
     pub betrag: rust_decimal::Decimal,
     pub label: String,
     pub teile: Vec<EstTeil>,
+}
+
+/// One line of a Buchungssatz: Soll or Haben of one Funktion.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zeile5 {
+    pub betrag: rust_decimal::Decimal,
+    pub funktion: Funktion,
+    pub nr: u32,
+    pub soll: bool,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -9457,6 +9613,22 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Gelesen>, crate::Error> {
         self.command("benachrichtigung.gelesen", payload, opts).await
     }
+    /// Confirms a Bescheid ("Passt"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.
+    pub async fn bescheid_bestaetigen(
+        &self,
+        payload: &IdPayload2,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Bescheid>, crate::Error> {
+        self.command("bescheid.bestaetigen", payload, opts).await
+    }
+    /// Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.
+    pub async fn bescheid_erfassen(
+        &self,
+        payload: &ErfassenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Bescheid>, crate::Error> {
+        self.command("bescheid.erfassen", payload, opts).await
+    }
     /// Decline a Command of a Regel; nothing runs.
     pub async fn bestaetigung_ablehnen(
         &self,
@@ -9599,7 +9771,7 @@ impl crate::Client {
     /// Create or rotate the inbound webhook of the Mandant; the secret is shown once.
     pub async fn eingang_webhook_anlegen(
         &self,
-        payload: &Leer7,
+        payload: &Leer8,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<EingangNeu>, crate::Error> {
         self.command("eingang_webhook.anlegen", payload, opts).await
@@ -9684,6 +9856,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Einreichung>, crate::Error> {
         self.command("einreichung.vorbereiten", payload, opts).await
+    }
+    /// Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.
+    pub async fn einspruch_vorbereiten(
+        &self,
+        payload: &EinspruchPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Einspruch>, crate::Error> {
+        self.command("einspruch.vorbereiten", payload, opts).await
     }
     /// A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
     pub async fn email_empfangen(
@@ -9864,7 +10044,7 @@ impl crate::Client {
     /// Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
     pub async fn installation_einrichtungscode_erzeugen(
         &self,
-        payload: &Leer12,
+        payload: &Leer13,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Einmallink>, crate::Error> {
         self.command("installation.einrichtungscode_erzeugen", payload, opts)
@@ -10508,7 +10688,7 @@ impl crate::Client {
     /// Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
     pub async fn voranmeldungszeitraum_pruefen(
         &self,
-        payload: &Leer18,
+        payload: &Leer19,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
@@ -10720,6 +10900,14 @@ impl crate::Client {
     pub async fn bericht_uebersicht(&self, payload: &Berichtsabfrage) -> Result<UebersichtAusgabe, crate::Error> {
         self.query("bericht.uebersicht", payload).await
     }
+    /// One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
+    pub async fn bescheid_lesen(&self, payload: &IdPayload2) -> Result<Bescheid, crate::Error> {
+        self.query("bescheid.lesen", payload).await
+    }
+    /// Every recorded Bescheid, newest first.
+    pub async fn bescheid_liste(&self, payload: &Leer7) -> Result<Vec<Bescheid>, crate::Error> {
+        self.query("bescheid.liste", payload).await
+    }
     /// Commands of Regeln that wait for a person's confirmation ("Zu erledigen": filter zustand offen).
     pub async fn bestaetigung_liste(&self, payload: &Listenabfrage) -> Result<Liste5, crate::Error> {
         self.query("bestaetigung.liste", payload).await
@@ -10749,7 +10937,7 @@ impl crate::Client {
         self.query("eingang.zaehler", payload).await
     }
     /// The inbound webhook of the Mandant (without its secret) and the last refused requests.
-    pub async fn eingang_webhook_lesen(&self, payload: &Leer7) -> Result<Option<EingangInfo>, crate::Error> {
+    pub async fn eingang_webhook_lesen(&self, payload: &Leer8) -> Result<Option<EingangInfo>, crate::Error> {
         self.query("eingang_webhook.lesen", payload).await
     }
     /// The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
@@ -10765,15 +10953,15 @@ impl crate::Client {
         self.query("einnahmen.faellig", payload).await
     }
     /// One Einreichung with its content, hash, state and next step.
-    pub async fn einreichung_lesen(&self, payload: &IdPayload2) -> Result<Einreichung, crate::Error> {
+    pub async fn einreichung_lesen(&self, payload: &IdPayload3) -> Result<Einreichung, crate::Error> {
         self.query("einreichung.lesen", payload).await
     }
     /// Every Einreichung of the Mandant, newest first, with its state.
-    pub async fn einreichung_liste(&self, payload: &Leer8) -> Result<Vec<Einreichung>, crate::Error> {
+    pub async fn einreichung_liste(&self, payload: &Leer9) -> Result<Vec<Einreichung>, crate::Error> {
         self.query("einreichung.liste", payload).await
     }
     /// The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
-    pub async fn email_empfang_lesen(&self, payload: &Leer7) -> Result<EmailEinstellungen, crate::Error> {
+    pub async fn email_empfang_lesen(&self, payload: &Leer8) -> Result<EmailEinstellungen, crate::Error> {
         self.query("email_empfang.lesen", payload).await
     }
     /// The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
@@ -10781,7 +10969,7 @@ impl crate::Client {
         self.query("ereignis.liste", payload).await
     }
     /// The event types of the outbox with their fields: what a Regel or a webhook can react to.
-    pub async fn ereignis_typen(&self, payload: &Leer9) -> Result<Vec<TypInfo>, crate::Error> {
+    pub async fn ereignis_typen(&self, payload: &Leer10) -> Result<Vec<TypInfo>, crate::Error> {
         self.query("ereignis.typen", payload).await
     }
     /// The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
@@ -10813,11 +11001,11 @@ impl crate::Client {
         self.query("formulardefinition.lesen", payload).await
     }
     /// Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.
-    pub async fn freigaberichtlinie_lesen(&self, payload: &Leer10) -> Result<Vec<Regel>, crate::Error> {
+    pub async fn freigaberichtlinie_lesen(&self, payload: &Leer11) -> Result<Vec<Regel>, crate::Error> {
         self.query("freigaberichtlinie.lesen", payload).await
     }
     /// The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
-    pub async fn freigaberichtlinie_tabelle(&self, payload: &Leer10) -> Result<Tabelle, crate::Error> {
+    pub async fn freigaberichtlinie_tabelle(&self, payload: &Leer11) -> Result<Tabelle, crate::Error> {
         self.query("freigaberichtlinie.tabelle", payload).await
     }
     /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
@@ -10833,7 +11021,7 @@ impl crate::Client {
         self.query("geschaeftspartner.liste", payload).await
     }
     /// The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
-    pub async fn gesellschafter_liste(&self, payload: &Leer11) -> Result<Vec<Gesellschafter>, crate::Error> {
+    pub async fn gesellschafter_liste(&self, payload: &Leer12) -> Result<Vec<Gesellschafter>, crate::Error> {
         self.query("gesellschafter.liste", payload).await
     }
     /// The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.
@@ -10845,7 +11033,7 @@ impl crate::Client {
         self.query("installation.flags", payload).await
     }
     /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
-    pub async fn installation_links(&self, payload: &Leer12) -> Result<Installation, crate::Error> {
+    pub async fn installation_links(&self, payload: &Leer13) -> Result<Installation, crate::Error> {
         self.query("installation.links", payload).await
     }
     /// The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
@@ -10853,11 +11041,11 @@ impl crate::Client {
         self.query("journal.liste", payload).await
     }
     /// The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
-    pub async fn kanzlei_liste(&self, payload: &Leer13) -> Result<Vec<KanzleiZeile>, crate::Error> {
+    pub async fn kanzlei_liste(&self, payload: &Leer14) -> Result<Vec<KanzleiZeile>, crate::Error> {
         self.query("kanzlei.liste", payload).await
     }
     /// The Kassen of the Mandant with opening balance and current balance.
-    pub async fn kasse_liste(&self, payload: &Leer14) -> Result<Vec<Kasse>, crate::Error> {
+    pub async fn kasse_liste(&self, payload: &Leer15) -> Result<Vec<Kasse>, crate::Error> {
         self.query("kasse.liste", payload).await
     }
     /// The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.
@@ -10950,11 +11138,11 @@ impl crate::Client {
         self.query("mahnwesen.einstellungen", payload).await
     }
     /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
-    pub async fn mandant_bereitschaft(&self, payload: &Leer15) -> Result<Vec<Bereitschaft>, crate::Error> {
+    pub async fn mandant_bereitschaft(&self, payload: &Leer16) -> Result<Vec<Bereitschaft>, crate::Error> {
         self.query("mandant.bereitschaft", payload).await
     }
     /// Read the Mandant: master data, Personen and Betriebe.
-    pub async fn mandant_lesen(&self, payload: &Leer15) -> Result<MandantInfo, crate::Error> {
+    pub async fn mandant_lesen(&self, payload: &Leer16) -> Result<MandantInfo, crate::Error> {
         self.query("mandant.lesen", payload).await
     }
     /// List the Mandanten of your Account: filter, sort, page, or export as CSV.
@@ -11046,7 +11234,7 @@ impl crate::Client {
         self.query("regel.verlauf", payload).await
     }
     /// The shipped Regeln, to create with regel.anlegen; each off until switched on.
-    pub async fn regel_vorlagen(&self, payload: &Leer16) -> Result<Vec<Vorlage>, crate::Error> {
+    pub async fn regel_vorlagen(&self, payload: &Leer17) -> Result<Vec<Vorlage>, crate::Error> {
         self.query("regel.vorlagen", payload).await
     }
     /// The version of a rule set valid on a date, with its content and source.
@@ -11074,11 +11262,11 @@ impl crate::Client {
         self.query("stammdaten.gueltig", payload).await
     }
     /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
-    pub async fn stammdaten_verlauf(&self, payload: &Leer15) -> Result<Vec<Verlaufseintrag>, crate::Error> {
+    pub async fn stammdaten_verlauf(&self, payload: &Leer16) -> Result<Vec<Verlaufseintrag>, crate::Error> {
         self.query("stammdaten.verlauf", payload).await
     }
     /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
-    pub async fn steuern_einstellungen(&self, payload: &Leer17) -> Result<EinstellungenAusgabe, crate::Error> {
+    pub async fn steuern_einstellungen(&self, payload: &Leer18) -> Result<EinstellungenAusgabe, crate::Error> {
         self.query("steuern.einstellungen", payload).await
     }
     /// The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
@@ -11117,7 +11305,7 @@ impl crate::Client {
         self.query("vorgang.lesen", payload).await
     }
     /// The webhooks of the Mandant (without secrets).
-    pub async fn webhook_liste(&self, payload: &Leer19) -> Result<Vec<Webhook>, crate::Error> {
+    pub async fn webhook_liste(&self, payload: &Leer20) -> Result<Vec<Webhook>, crate::Error> {
         self.query("webhook.liste", payload).await
     }
     /// The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
@@ -11133,7 +11321,7 @@ impl crate::Client {
         self.query("zugriff.lesen", payload).await
     }
     /// Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
-    pub async fn zugriff_meiner(&self, payload: &Leer20) -> Result<Meiner, crate::Error> {
+    pub async fn zugriff_meiner(&self, payload: &Leer21) -> Result<Meiner, crate::Error> {
         self.query("zugriff.meiner", payload).await
     }
 }

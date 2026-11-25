@@ -73,6 +73,8 @@ gesellschafter = "a Gesellschafter of a Personengesellschaft with the Konten giv
 # Verwaltung 1 (#134)
 einreichung = "an Einreichung is a fact; its steps are rows of their own"
 einreichung_schritt = "each step of an Einreichung (content, Freigabe, eingereicht, answer) is a fact"
+bescheid = "a recorded Bescheid is a fact; a correction is a new record"
+bescheid_bestaetigung = "the confirmation of a Bescheid is a fact"
 # Berater (D-282)
 pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
 
@@ -103,6 +105,8 @@ lohnlauf_korrektur = "payroll is not part of the reference seed yet (Lohn 1 scre
 lsta_zahl_arbeitnehmer = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
 einreichung = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
 einreichung_schritt = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
+bescheid = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
+bescheid_bestaetigung = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"

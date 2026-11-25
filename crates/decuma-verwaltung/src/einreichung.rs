@@ -64,7 +64,7 @@ fn nicht_gefunden() -> Error {
     Error::new(Code::NotFound, "no such Einreichung").de("Diese Einreichung gibt es nicht.")
 }
 
-async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Einreichung, Error> {
+pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Einreichung, Error> {
     let kopf: Option<(String, String, Value)> =
         sqlx::query_as("select art, formular, bezug from einreichung where id = $1")
             .bind(id)
