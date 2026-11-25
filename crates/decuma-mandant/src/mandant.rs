@@ -191,7 +191,7 @@ impl Command for Anlegen {
                 Code::NotAllowed,
                 "confirm your e-mail address before you create a Mandant",
             )
-            .de("Bestätige zuerst deine E-Mail-Adresse, dann kannst du einen Mandanten anlegen.")
+            .de("Bestätige zuerst deine E-Mail-Adresse, dann legst du los.")
             .next("Confirm the e-mail address; send the link again with account.email_bestaetigung_anfordern.")
             .next_de("E-Mail-Adresse bestätigen; Link erneut senden"));
         }
@@ -828,7 +828,7 @@ impl Command for StammdatenAbSetzen {
                     Code::Validation,
                     "the Beginn der Tätigkeit belongs to a Betrieb; this Mandant has not exactly one",
                 )
-                .de("Der Beginn der Tätigkeit gehört zu einem Betrieb; dieser Mandant hat nicht genau einen.")
+                .de("Der Beginn der Tätigkeit gehört zu einem Betrieb; hier gibt es nicht genau einen.")
                 .next("Set it per Betrieb (betrieb.taetigkeit_setzen).")
                 .next_de("Beginn je Betrieb setzen"));
             }
@@ -1112,7 +1112,7 @@ pub async fn rechtsform(ctx: &mut Ctx) -> Result<Option<Rechtsform>, Error> {
             Code::Conflict,
             "the Rechtsform of this Mandant is not stated yet; it decides what Decuma offers",
         )
-        .de("Die Rechtsform dieses Mandanten ist noch nicht angegeben; sie entscheidet, was Decuma anbietet.")
+        .de("Die Rechtsform ist noch nicht angegeben; sie entscheidet, was Decuma anbietet.")
         .next("State the Rechtsform (rechtsform.setzen; in the app Konto > Unternehmen > Rechtsform).")
         .next_de("Gib die Rechtsform an: Konto > Unternehmen > Rechtsform.")),
     }
@@ -1321,7 +1321,7 @@ impl Command for BetriebAnlegen {
         if !exists {
             return Err(
                 Error::new(Code::Validation, "every Betrieb belongs to a Person of this Mandant")
-                    .de("Jeder Betrieb gehört zu einer Person dieses Mandanten."),
+                    .de("Jeder Betrieb gehört zu einer der erfassten Personen."),
             );
         }
         let m = MandantId(ctx.target.id());

@@ -986,6 +986,17 @@
           "email_bestaetigt": {
             "type": "boolean"
           },
+          "nutzung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Nutzung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app\nspeaks of \"dein Unternehmen\". It decides the wording only (D-290), never what exists."
+          },
           "sprache": {
             "anyOf": [
               {
@@ -23288,6 +23299,27 @@
         ],
         "type": "object"
       },
+      "Nutzung": {
+        "description": "What the person uses Decuma for; chosen once in the onboarding, changeable in Konto > Du.",
+        "enum": [
+          "unternehmen",
+          "haushalt",
+          "mehrere"
+        ],
+        "type": "string"
+      },
+      "NutzungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "nutzung": {
+            "$ref": "#/components/schemas/Nutzung"
+          }
+        },
+        "required": [
+          "nutzung"
+        ],
+        "type": "object"
+      },
       "NutzungsdauerAendern": {
         "additionalProperties": false,
         "properties": {
@@ -34077,7 +34109,7 @@
             "$ref": "#/components/schemas/Entscheidung"
           },
           "fest": {
-            "description": "The row Übermittlung: \"nur ein Mensch des Mandanten\", not changeable.",
+            "description": "The row Übermittlung: \"nur ein Mensch\", not changeable.",
             "type": "boolean"
           },
           "text": {
@@ -36328,6 +36360,75 @@
           "kind": "command",
           "scope": "account",
           "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/account.nutzung_setzen": {
+      "post": {
+        "operationId": "account.nutzung_setzen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NutzungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
         }
       }
     },

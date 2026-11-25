@@ -1470,7 +1470,7 @@ impl Command for Freigeben {
         if s.steuernummer.is_none() {
             return Err(conflict(
                 "the Mandant has no Steuernummer; a Meldung cannot be released without it",
-                "Der Mandant hat keine Steuernummer; ohne sie gibt es keine Freigabe.",
+                "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
                 "Enter the Steuernummer in Konto > Unternehmen.",
                 "Steuernummer in Konto > Unternehmen eintragen",
             ));

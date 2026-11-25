@@ -263,7 +263,7 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
             ),
             conflict(
                 "the Mandant has no Steuernummer",
-                "Der Mandant hat keine Steuernummer.",
+                "Die Steuernummer fehlt.",
                 "Enter the Steuernummer in Konto > Unternehmen.",
                 "Steuernummer in Konto > Unternehmen eintragen",
             ),

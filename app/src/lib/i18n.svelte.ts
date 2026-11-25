@@ -1,6 +1,7 @@
 // Every text of the app is a key of the one map in strings.ts with German and English side by
 // side. German is the default; English only when the person chose it (the DE/EN switch or Konto > Du > Sprache).
 import { S, type Key } from './strings'
+import { wort } from './begriff'
 
 export type Lang = 'de' | 'en'
 
@@ -40,7 +41,7 @@ export function t(key: Key, vars: Record<string, string | number> = {}): string 
   if (!e) console.warn('missing text', key)
   return (e?.[state.lang] ?? e?.de ?? '')
     .replace(/\{(\w+)\?([^|{}]*)\|([^{}]*)\}/g, (_, k, one, many) => (Number(vars[k]) === 1 ? one : many)) // plural: {n?Tag|Tagen}
-    .replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
+    .replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? wort(k, state.lang) ?? ''))
 }
 
 export function datum(iso: string | null | undefined, withTime = false): string {

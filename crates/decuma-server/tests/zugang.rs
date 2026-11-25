@@ -1263,10 +1263,21 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         .cmd("account.daten_setzen", Some(&t), None, json!({ "sprache": "de" }))
         .await;
     assert_eq!(s, 200);
+    // D-290: what the person uses Decuma for is an Account setting; unanswered reads as null.
+    let (_, r) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    assert!(r["nutzung"].is_null(), "{r}");
+    let (s, r) = i
+        .cmd("account.nutzung_setzen", Some(&t), None, json!({ "nutzung": "haushalt" }))
+        .await;
+    assert_eq!((s, r["nutzung"].as_str()), (200, Some("haushalt")));
+    let (s, _) = i
+        .cmd("account.nutzung_setzen", Some(&t), None, json!({ "nutzung": "alles" }))
+        .await;
+    assert_eq!(s, 422);
     let (_, r) = i.cmd("mandant.anlegen", Some(&t), None, anlegen).await;
     assert_eq!(
         r["detail"],
-        "Bestätige zuerst deine E-Mail-Adresse, dann kannst du einen Mandanten anlegen."
+        "Bestätige zuerst deine E-Mail-Adresse, dann legst du los."
     );
 
     // gilt_ab_in_der_vergangenheit: only when a value that exists is changed from a past date.

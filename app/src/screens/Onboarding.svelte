@@ -12,12 +12,14 @@
   import Icon from '../lib/Icon.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
-  type Schritt = 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
+  type Nutzung = NonNullable<NonNullable<typeof app.account>['nutzung']>
+  type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
   // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
   let rahmen = $state('skr04')
   const a = $state({
-    art: null as Art | null,
+    nutzung: (app.account?.nutzung ?? null) as Nutzung | null,
+    art: (app.account?.nutzung === 'haushalt' ? 'privat' : null) as Art | null,
     form: null as Rechtsform | null,
     taetigkeit: null as 'gewerbebetrieb' | 'freiberuflich' | null,
     vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
@@ -36,7 +38,9 @@
   let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; grund: string } | null>(null)
   const jahr = Number(heute().slice(0, 4))
   const neu = $derived(!!a.beginn && Number(a.beginn.slice(0, 4)) === jahr)
-  let schritt = $state<Schritt>('art')
+  // The question comes once, before the first Mandant (D-290); the answer is an Account setting.
+  const fragtNutzung = app.mandanten.length === 0 && !app.account?.nutzung
+  let schritt = $state<Schritt>(fragtNutzung ? 'nutzung' : a.nutzung === 'haushalt' ? 'person' : 'art')
   let angelegt = $state(false)
   let error = $state<unknown>(null)
   let busy = $state(false)
@@ -44,7 +48,8 @@
 
   /** The steps that apply to the answers so far. */
   const folge = $derived.by((): Schritt[] => {
-    const s: Schritt[] = ['art']
+    const s: Schritt[] = fragtNutzung ? ['nutzung'] : []
+    if (a.nutzung !== 'haushalt') s.push('art')
     if (a.art === 'selbst') s.push('taetigkeit')
     else if (a.art !== 'privat') s.push('form')
     s.push('person')
@@ -64,6 +69,21 @@
     heading?.focus()
   }
   const weiter = () => zu(folge[index + 1])
+  /** An answer to the first question: stored as the Account setting, and "haushalt" settles the art. */
+  async function nutzen(k: Nutzung | null) {
+    error = null
+    try {
+      if (k) {
+        const info = await command('account.nutzung_setzen', { nutzung: k })
+        if (app.account) app.account.nutzung = info.nutzung
+      }
+      a.nutzung = k
+      a.art = k === 'haushalt' ? 'privat' : null
+      await weiter()
+    } catch (err) {
+      error = err
+    }
+  }
   /** "Ändern" reopens a step and drops the answers after it. */
   function aendern(s: Schritt) {
     const i = folge.indexOf(s)
@@ -73,6 +93,7 @@
   }
 
   const antwort = (s: Schritt): string => {
+    if (s === 'nutzung') return t(`ob.nutzung.${a.nutzung}` as Key)
     if (s === 'art') return t(`ob.art.${a.art}` as Key)
     if (s === 'form') return t(`rf.${a.form}` as Key)
     if (s === 'taetigkeit') return t(`ta.${a.taetigkeit}` as Key)
@@ -157,9 +178,20 @@
       <p class="actions left"><a class="btn primary big" href="#/startseite/scannen">{t('ob.beleg.aktion')}</a><a class="btn big" href="#/startseite">{t('ob.in_die_app')}</a></p>
     {:else}
       <h1 tabindex="-1" bind:this={heading}>{t(`ob.${schritt}.frage` as Key)}</h1>
-      {#if schritt === 'art'}
+      {#if schritt === 'nutzung'}
         <div class="cards">
-          {#each ['firma', 'selbst', 'gesellschaft', 'privat', 'gruendung'] as const as k (k)}
+          {#each ['unternehmen', 'haushalt', 'mehrere'] as const as k (k)}
+            <button type="button" class="card-btn" onclick={() => nutzen(k)}>
+              <span><span class="card-title">{t(`ob.nutzung.${k}` as Key)}</span><span class="quiet">{t(`ob.nutzung.${k}.zeile` as Key)}</span></span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
+        <Refusal {error} />
+        <p><button type="button" class="btn" onclick={() => nutzen(null)}>{t('ob.nutzung.ueberspringen')}</button></p>
+      {:else if schritt === 'art'}
+        <div class="cards">
+          {#each (['firma', 'selbst', 'gesellschaft', 'privat', 'gruendung'] as Art[]).filter((k) => !(k === 'privat' && a.nutzung === 'unternehmen')) as k (k)}
             <button type="button" class="card-btn" onclick={() => ((a.art = k), weiter())}>
               <span><span class="card-title">{t(`ob.art.${k}` as Key)}</span><span class="quiet">{t(`ob.art.${k}.zeile` as Key)}</span></span>
               <Icon name="right" />

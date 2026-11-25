@@ -38,6 +38,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Bestätigungs-E-Mail angefordert",
     ),
     ("account.loeschen", "Account deleted", "Konto gelöscht"),
+    ("account.nutzung_setzen", "Use of Decuma set", "Nutzung festgelegt"),
     ("account.passwort_aendern", "Password changed", "Passwort geändert"),
     (
         "account.passwort_mit_wiederherstellungscode",
@@ -585,9 +586,9 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Dunning settings changed",
         "Mahnwesen eingestellt",
     ),
-    ("mandant.anlegen", "Mandant created", "Mandant angelegt"),
+    ("mandant.anlegen", "Mandant created", "Angelegt"),
     ("mandant.exportieren", "Data exported", "Daten exportiert"),
-    ("mandant.loeschen", "Mandant deleted", "Mandant gelöscht"),
+    ("mandant.loeschen", "Mandant deleted", "Gelöscht"),
     (
         "meldung.als_uebermittelt_vermerken",
         "Meldung recorded as transmitted",

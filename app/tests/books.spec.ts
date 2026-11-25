@@ -412,6 +412,7 @@ test('Abgelehnte Datei: ein nicht angenommener Typ steht mit detail auf seiner K
 test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansicht', async ({ page }) => {
   await konto(page)
   await page.goto('/#/start')
+  await page.getByRole('button', { name: 'Für mein Unternehmen' }).click()
   await page.getByRole('button', { name: /^Unternehmen/ }).click()
   await page.getByRole('button', { name: 'GmbH', exact: true }).click()
   await page.getByLabel('Vorname').fill('Erika')
@@ -421,7 +422,7 @@ test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansich
   await page.getByRole('button', { name: 'Weiter' }).click()
   await page.getByRole('button', { name: 'Ja', exact: true }).click()
   await page.getByRole('button', { name: 'Jedes Quartal' }).click()
-  await page.getByRole('button', { name: 'Mandant anlegen' }).click()
+  await page.getByRole('button', { name: 'Unternehmen anlegen' }).click()
   await expect(page.getByRole('heading', { name: 'Erster Beleg' })).toBeVisible()
   await a11y(page)
   await page.getByRole('link', { name: 'Ersten Beleg hochladen' }).click()
