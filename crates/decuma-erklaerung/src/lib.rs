@@ -5,6 +5,7 @@
 pub mod befehle;
 pub mod ebilanz;
 pub mod ebilanz_befehle;
+pub mod ebilanz_teile;
 pub mod ebilanz_xbrl;
 pub mod ertrag_befehle;
 pub mod ertragsteuer;

@@ -14164,7 +14164,7 @@ impl crate::Client {
     pub async fn dauerfristverlaengerung_lesen(&self, payload: &JahrPayload2) -> Result<Dfv, crate::Error> {
         self.query("dauerfristverlaengerung.lesen", payload).await
     }
-    /// The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.
+    /// The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.
     pub async fn ebilanz_datei(&self, payload: &DateiPayload2) -> Result<Datei2, crate::Error> {
         self.query("ebilanz.datei", payload).await
     }

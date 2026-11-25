@@ -8710,7 +8710,7 @@ class Methods:
         return self.query("dauerfristverlaengerung.lesen", payload)
 
     def ebilanz_datei(self, payload: DateiPayload2) -> Datei2:
-        "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen."
+        "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen."
         return self.query("ebilanz.datei", payload)
 
     def ebilanz_lesen(self, payload: JahrPayload3) -> Jahresmeldung:

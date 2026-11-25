@@ -612,8 +612,50 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     };
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
-    assert_eq!(eb["rueckfragen"][0]["schluessel"], "steuerbilanz_abweichend");
+    // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
+    // figure of the previous year (first year in Decuma), the Kapitalanpassung, hidden distributions.
+    let fragen: Vec<&str> = eb["rueckfragen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["schluessel"].as_str())
+        .collect();
+    assert_eq!(
+        fragen,
+        [
+            "steuerbilanz_abweichend",
+            "betriebsvermoegen_vorjahr",
+            "kapitalanpassung",
+            "verdeckte_gewinnausschuettung_einlage"
+        ],
+        "{eb}"
+    );
     assert!(!eb["bericht"]["kontennachweis"].as_array().unwrap().is_empty());
+    // A Mandant with a missing answer gets the question, not a file.
+    let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("kapitalanpassung"), "{r}");
+    assert!(
+        r["next_step"].as_str().unwrap().contains("meldung.angabe_setzen"),
+        "{r}"
+    );
+    for (zeile, wert, grund) in [
+        (
+            "betriebsvermoegen_vorjahr",
+            json!("0.00"),
+            "Neugründung 2026, kein Vorjahr",
+        ),
+        ("kapitalanpassung", json!("0.00"), "keine Betriebsprüfung"),
+        ("verdeckte_gewinnausschuettung_einlage", json!(false), "keine"),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "meldung.angabe_setzen",
+            json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": zeile, "wert": wert, "grund": grund }),
+        )
+        .await;
+    }
     i.ok(
         &t,
         &m,
@@ -638,10 +680,71 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     .await;
     let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
     assert_eq!(eb["zustand"], "uebermittelt");
-    // The data file is not offered on a real Mandant: neutral refusal with the next step.
+    // Without the master data the file is refused, naming what is missing; with them it is made.
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
-    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("extern abgegeben"), "{r}");
+    assert_eq!(s, 409, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Steuernummer"), "{r}");
+    let nummer = "9".repeat(13);
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/stammdaten.setzen", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&json!({
+            "payload": { "steuernummer": nummer, "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" },
+            "begruendung": "13-stellige Form für die E-Bilanz"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200, "{:?}", r.text().await);
+    // The data file of a real Mandant: the Betriebsvermögensvergleich with the result of the year
+    // as its first position and the previous year from the person, the Anlagenspiegel, and no
+    // finding of the own pre-check; with the oracle also Arelle accepts it.
+    let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
+    assert_eq!(s, 200, "{r}");
+    let xml = r["inhalt"].as_str().unwrap();
+    assert!(
+        xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),
+        "{xml}"
+    );
+    assert!(
+        xml.contains(&format!(
+            r#"<de-gaap-ci:BVV.profitLoss contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">{}<"#,
+            ja["werte"]["jahresergebnis"].as_str().unwrap()
+        )),
+        "{xml}"
+    );
+    // Founded in 2026: no previous year (NIL), the paid-in capital is the contribution of the year.
+    assert!(
+        xml.contains(r#"BVV.profitLoss.assetsPreviousYear.assets contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#)
+    );
+    assert!(xml.contains(
+        r#"<de-gaap-ci:BVV.profitLoss.contribution contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">25000.00<"#
+    ));
+    assert!(xml.contains(
+        r#"BVV.profitLoss.assetsPreviousYear.capAdjustments contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#
+    ));
+    assert!(!xml.contains("BVV.profitLoss.EStG6b"));
+    assert!(xml.contains(&nummer), "the Steuernummer of the Mandant");
+    assert_eq!(
+        decuma_erklaerung::ebilanz_xbrl::vorabpruefung(xml),
+        Vec::<String>::new()
+    );
+    if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
+        let f = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ebilanz/muster-gmbh-command.xml");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, xml).unwrap();
+        let o = std::process::Command::new(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/orakel/ebilanz-pruefen.sh"),
+        )
+        .arg(&f)
+        .output()
+        .unwrap();
+        let text = String::from_utf8_lossy(&o.stdout);
+        println!("e-bilanz oracle (command): {text}");
+        assert!(text.lines().any(|l| l.starts_with("OK ")), "{text}");
+    }
 
     // 2025 (D-286): not refused as a year. The scheme answers 200 and waits for a Jahresabschluss
     // that Decuma cannot set up (its rule data starts 2026: a neutral conflict with the opening values as next step; 2028 is not loaded); a return
