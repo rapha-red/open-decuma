@@ -512,7 +512,7 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
         &decuma_server::registry("").unwrap(),
         &client,
         &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                 "params": { "name": "bankumsaetze_einliefern", "arguments": { "payload": luecke } } }),
+                 "params": { "name": "bankumsaetze_einliefern", "arguments": { "payload": luecke, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();

@@ -54,7 +54,7 @@ pub enum Scope {
     Installation,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Command,
@@ -183,11 +183,11 @@ impl Code {
             ),
             Code::NotAllowed => (
                 "This Actor may not do this. Ask the Inhaber of the Mandant to do it or to widen your access.",
-                "Das darfst du hier nicht. Bitte den Inhaber des Mandanten, es zu tun oder deinen Zugriff zu erweitern.",
+                "Das darfst du hier nicht. Bitte den Inhaber, es zu tun oder deinen Zugriff zu erweitern.",
             ),
             Code::NeedsHuman => (
                 "Nothing was executed. Ask a human of the Mandant to confirm it, or the Inhaber to allow it in the Freigaberichtlinie.",
-                "Nichts wurde ausgeführt. Bitte einen Menschen des Mandanten, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
+                "Nichts wurde ausgeführt. Bitte einen Menschen, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
             ),
             Code::SecondFactorRequired => (
                 "Nothing was executed. Set up the second factor (account.zweiter_faktor.einrichten, then account.zweiter_faktor.bestaetigen; in the app: Konto > Du > Sicherheit), then repeat this.",
@@ -618,6 +618,15 @@ pub fn aus_serde(e: serde_json::Error) -> Error {
         .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder stehen in decuma <befehl> --help und im OpenAPI-Dokument (/v1/openapi.json).")
 }
 
+/// A payload or output schema with every subschema inlined (JSON Schema 2020-12), as the CLI,
+/// the MCP tools and the tool catalogue show it.
+pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) -> Value {
+    let mut g = schemars::generate::SchemaSettings::draft2020_12()
+        .with(|s| s.inline_subschemas = true)
+        .into_generator();
+    f(&mut g).to_value()
+}
+
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
         C::Payload::deserialize(v).map(|_| ()).map_err(aus_serde)
@@ -734,6 +743,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<outbox::UnzustellbareEvents>(),
         entry::<surface::Flags>(),
         entry::<surface::Befehle>(),
+        entry::<surface::Werkzeuge>(),
+        entry::<surface::BefehlPruefen>(),
     ]
 }
 
@@ -1229,34 +1240,7 @@ impl Executor {
                 };
             }
         }
-        (entry.validate)(&call.payload)?;
-        let durch_richtlinie = entry.human_inhaber_only
-            && entry.freigabeklasse == Some(Freigabeklasse::Filing)
-            && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
-            && self
-                .policy
-                .freigabe_ohne_menschen(&mut tx, &call.actor, call.target)
-                .await?;
-        if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
-            return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
-        }
-        // A person's call through REST, CLI or MCP carries a session; one without is the
-        // installation acting on a person's behalf (the seed), which no one can send from outside.
-        if entry.zweiter_faktor
-            && let Actor::Human { account_id } = call.actor
-            && call.session.is_some()
-            && !zweiter_faktor_an(&self.pool, account_id).await?
-        {
-            return Err(zweiter_faktor_fehlt(entry));
-        }
-        if self
-            .policy
-            .decide(&mut tx, &call.actor, call.target, entry, &call.payload)
-            .await?
-            == Decision::AskHuman
-        {
-            return Err(needs_confirmation(entry, &call.payload));
-        }
+        pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await?;
         let mut ctx = Ctx {
             tx,
             registry: self.registry.clone(),
@@ -1477,6 +1461,55 @@ async fn datei_anfuegen(
     Ok(v)
 }
 
+/// Steps 3 and 4 of execution for a Command: validate, the mark "human Inhaber only", the second
+/// factor, the Freigaberichtlinie, and the Begründung an Agent owes for every write. Shared by
+/// [`Executor::execute`] and the dry run `befehl.pruefen`, so both always answer alike.
+pub(crate) async fn pruefen(
+    policy: &dyn Policy,
+    pool: &PgPool,
+    db: &mut PgConnection,
+    access: Access,
+    call: &Call,
+    entry: &Entry,
+) -> Result<(), Error> {
+    (entry.validate)(&call.payload)?;
+    let durch_richtlinie = entry.human_inhaber_only
+        && entry.freigabeklasse == Some(Freigabeklasse::Filing)
+        && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
+        && policy
+            .freigabe_ohne_menschen(&mut *db, &call.actor, call.target)
+            .await?;
+    if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
+        return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
+    }
+    // A person's call through REST, CLI or MCP carries a session; one without is the
+    // installation acting on a person's behalf (the seed), which no one can send from outside.
+    if entry.zweiter_faktor
+        && let Actor::Human { account_id } = call.actor
+        && call.session.is_some()
+        && !zweiter_faktor_an(pool, account_id).await?
+    {
+        return Err(zweiter_faktor_fehlt(entry));
+    }
+    if policy
+        .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
+        .await?
+        == Decision::AskHuman
+    {
+        return Err(needs_confirmation(entry, &call.payload));
+    }
+    if matches!(call.actor, Actor::Agent { .. }) && call.begruendung.as_deref().is_none_or(|b| b.trim().is_empty()) {
+        return Err(Error::new(
+            Code::Validation,
+            format!("{} by an Agent needs a Begründung", entry.name),
+        )
+        .de(format!("{} braucht als Agent eine Begründung.", entry.name))
+        .next("Say in begruendung why you issue this Command; it is stored in the Verlauf.")
+        .next_de("Schreib in begruendung, warum du diesen Befehl gibst; das steht im Verlauf."));
+    }
+    Ok(())
+}
+
 fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
     let e = Error::new(
         Code::NeedsHuman,
@@ -1574,7 +1607,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
         // Another step only a person takes (the Anwenden of an Umstieg): its screen.
         e = e
             .next(format!("A person of the Mandant does this step on its screen: {ort}"))
-            .next_de(format!("Diesen Schritt macht eine Person des Mandanten selbst: {ort}"));
+            .next_de(format!("Diesen Schritt machst du selbst, als Mensch: {ort}"));
     }
     e
 }

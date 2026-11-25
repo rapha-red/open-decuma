@@ -343,7 +343,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
     let res = decuma_mcp::handle(
         &r,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload } } }),
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();
@@ -465,7 +465,7 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     let res = decuma_mcp::handle(
         &r,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch } } }),
+        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();

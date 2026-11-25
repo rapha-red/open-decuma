@@ -21,16 +21,19 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
             let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
+            let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
                 properties["begruendung"] =
-                    json!({ "type": "string", "description": "Why you issue this Command; stored in the Verlauf." });
+                    json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the Verlauf." });
+                required = json!(["payload", "begruendung"]);
             }
             json!({
                 "name": tool_name(e.name),
                 "title": e.name,
                 "description": e.description,
-                "inputSchema": { "type": "object", "properties": properties, "required": ["payload"] },
+                "inputSchema": { "type": "object", "properties": properties, "required": required },
                 "annotations": { "readOnlyHint": e.kind == Kind::Query },
+                "_meta": { "freigabeklasse": e.freigabeklasse, "nur_mensch": e.human_inhaber_only },
             })
         })
         .collect()
@@ -78,7 +81,19 @@ async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
     };
     let args = &params["arguments"];
     let payload = args.get("payload").cloned().unwrap_or(json!({}));
-    let begruendung = args["begruendung"].as_str().map(String::from);
+    let begruendung = args["begruendung"]
+        .as_str()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(String::from);
+    // An agent's write always says why (GoBD evidence in the Verlauf).
+    if entry.kind == Kind::Command && begruendung.is_none() {
+        return tool_error(json!({
+            "code": "validation",
+            "detail": format!("{} needs a begruendung", entry.name),
+            "next_step": "Say in begruendung why you issue this Command; it is stored in the Verlauf."
+        }));
+    }
     match client.call(entry.kind, entry.name, payload, begruendung, None).await {
         Ok(v) => json!({
             "content": [{ "type": "text", "text": v.to_string() }],

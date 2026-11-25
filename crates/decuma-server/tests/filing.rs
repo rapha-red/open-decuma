@@ -540,7 +540,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
                 registry,
                 client,
                 &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                "params": { "name": "meldung_freigeben", "arguments": { "payload": p } } }),
+                "params": { "name": "meldung_freigeben", "arguments": { "payload": p, "begruendung": "Test" } } }),
             )
             .await
             .unwrap()
@@ -586,7 +586,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         &registry,
         &person,
         &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-        "params": { "name": "meldung_freigeben", "arguments": { "payload": payload } } }),
+        "params": { "name": "meldung_freigeben", "arguments": { "payload": payload, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();

@@ -36,6 +36,17 @@ pub const TYPEN: &[Typ] = &[
         felder: BELEG,
     },
     Typ {
+        typ: "lesung.verbrauch",
+        beschreibung: "ein Lesedienst Verbrauch gemeldet hat",
+        beschreibung_en: "a reading provider reported usage",
+        felder: &[
+            ("beleg_id", Id),
+            ("einheiten", Text),
+            ("kosten", Text),
+            ("modell", Text),
+        ],
+    },
+    Typ {
         typ: "rueckfrage.geoeffnet",
         beschreibung: "eine Rückfrage offen ist",
         beschreibung_en: "a Rückfrage is open",

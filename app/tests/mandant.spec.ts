@@ -9,7 +9,7 @@ import { S } from '../src/lib/strings'
 test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseite mit der Einkommensteuererklärung, kein Chat', async ({ page }) => {
   await konto(page)
   await page.goto('/#/start')
-  await page.getByRole('button', { name: /^Privatperson/ }).click()
+  await page.getByRole('button', { name: 'Für meinen Privathaushalt' }).click()
   await page.getByLabel('Vorname', { exact: true }).fill('Erika')
   await page.getByLabel('Nachname', { exact: true }).fill('Muster')
   await page.getByLabel('Wir geben die Erklärung zu zweit ab').check()
@@ -17,7 +17,7 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
   await page.getByLabel('Nachname der zweiten Person').fill('Muster')
   await page.getByRole('button', { name: 'Weiter' }).click()
   await a11y(page)
-  await page.getByRole('button', { name: 'Mandant anlegen' }).click()
+  await page.getByRole('button', { name: 'Haushalt anlegen' }).click()
   await page.getByRole('link', { name: 'In die App' }).click()
 
   const m = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen[0]
@@ -35,6 +35,32 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
   expect(ROUTES.filter((r) => /chat/i.test(r))).toEqual([])
   const openapi = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../openapi/openapi.json'), 'utf8'))
   expect(Object.keys(openapi.paths).filter((p) => /chat/i.test(p))).toEqual([])
+})
+
+// D-290: "Mandant" stays the term of the API; the app says what the answer to "Wofür nutzt du Decuma?" says.
+test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unternehmen, Haushalt oder Mandant', async ({ page }) => {
+  await konto(page)
+  for (const [nutzung, satz, knopf] of [
+    ['unternehmen', 'Leg dein Unternehmen an.', 'Unternehmen anlegen'],
+    ['haushalt', 'Leg deinen Haushalt an.', 'Haushalt anlegen'],
+    ['mehrere', 'Leg deinen Mandanten an.', 'Mandant anlegen'],
+  ] as const) {
+    await api(page.request, 'commands', 'account.nutzung_setzen', { nutzung })
+    await page.goto('/#/konto/unternehmen')
+    await page.reload()
+    await expect(page.locator('.naechster')).toContainText(satz)
+    await expect(page.locator('.naechster').getByRole('link', { name: knopf })).toBeVisible()
+  }
+})
+
+test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei Mandant', async ({ page, isMobile }) => {
+  await konto(page, { mandant: 'Erste Muster GmbH' })
+  const seite = isMobile ? '/#/mehr' : '/#/startseite' // on the phone the switcher sits on Mehr
+  await page.goto(seite)
+  await expect(page.getByRole('combobox', { name: 'Unternehmen' })).toBeVisible()
+  await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Mandant' })).toBeVisible()
 })
 
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {

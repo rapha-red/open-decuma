@@ -480,7 +480,7 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         &registry,
         &client,
         &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                 "params": { "name": "buchung_buchen", "arguments": { "payload": ohne } } }),
+                 "params": { "name": "buchung_buchen", "arguments": { "payload": ohne, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();
@@ -828,6 +828,48 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
         .await
         .unwrap();
     assert_eq!(gelesen.len(), 1);
+    i.ende().await;
+}
+
+/// A provider's reported usage lands as the Event `lesung.verbrauch` of the reading's
+/// transaction (metering by the embedding product); a failed reading leaves the Beleg stored
+/// unread with a warning, as without a provider (ADR 0045).
+#[tokio::test]
+async fn reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("verbrauch@example.com").await;
+    i.fake.verbrauch(decuma_ports::Verbrauch {
+        einheiten: 1234,
+        kosten: Some("0.0042".parse().unwrap()),
+        modell: Some("beispiel-1".into()),
+    });
+    let bytes = pdf("v1");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    i.fake.setzen(
+        &hash,
+        json!({ "aussteller": { "wert": "Muster AG", "zustand": "gelesen" } }),
+    );
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let ev: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'lesung.verbrauch'")
+        .fetch_all(&mut i.admin().await)
+        .await
+        .unwrap();
+    assert_eq!(
+        ev,
+        [json!({ "beleg_id": b["beleg_id"], "einheiten": 1234, "kosten": "0.0042", "modell": "beispiel-1" })]
+    );
+    let bytes = pdf("v2");
+    i.fake
+        .scheitern(&hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)));
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    assert_eq!(
+        (b["zustand"].as_str(), b["belegdaten"].is_null()),
+        (Some("neu"), true),
+        "{b}"
+    );
+    assert_eq!(codes(&b), ["nicht_gelesen"]);
     i.ende().await;
 }
 

@@ -656,7 +656,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
         return Err(validation(
             format!("{key} is only for a Kleinunternehmer (§ 19 Abs. 1 UStG); the master data say this Mandant is none on that day"),
-            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten ist dieser Mandant an dem Tag keiner."),
+            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten trifft das an dem Tag nicht zu."),
         )
         .next(format!("Use a revenue key: {ok}; or correct the Kleinunternehmer status in Steuern > Einstellungen."))
         .next_de("Wähle eine Kategorie mit Umsatzsteuer; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen."));
@@ -742,7 +742,7 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
         None => Ok(()),
         Some((konto, "natuerliche_person")) => Err(validation(
             format!("Konto {konto} belongs to an Einzelunternehmen: Privatkonten and the unentgeltliche Wertabgabe are not booked for this Mandant"),
-            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt für diesen Mandanten nicht."),
+            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt hier nicht."),
         )
         .next(if art == "personengesellschaft" {
             "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."
@@ -1367,6 +1367,21 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         let betrag: Betrag = zeilen.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
         belege.push(eigenbeleg_anlegen(ctx, e, p.datum, betrag, p.vorgang_id).await?);
     }
+    // A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario runs).
+    let vorgang = match p.vorgang_id {
+        Some(v) => Some(v),
+        None if !p.belege.is_empty() => {
+            let offen: Vec<Uuid> = sqlx::query_scalar(
+                "select distinct v.id from beleg b join vorgang v on v.id = b.vorgang_id
+                  where b.id = any($1) and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+            )
+            .bind(&p.belege)
+            .fetch_all(ctx.db())
+            .await?;
+            (offen.len() == 1).then(|| offen[0])
+        }
+        None => None,
+    };
     let (buchung_id, nummer) = buchen(
         ctx,
         &plan,
@@ -1376,14 +1391,14 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             text: p.text.clone(),
             zeilen,
             belege,
-            vorgang: p.vorgang_id,
+            vorgang,
             storno_von: None,
             korrektur_von,
             erfassung: None,
         },
     )
     .await?;
-    if let Some(v) = p.vorgang_id {
+    if let Some(v) = vorgang {
         crate::eingang::als_gebucht(ctx, v).await?;
     }
     Ok(Gebucht { buchung_id, nummer })

@@ -632,7 +632,7 @@ impl Command for AbsenderSetzen {
             .rows_affected();
         if n == 0 {
             return Err(Error::new(Code::Conflict, "the Mandant has no e-mail address yet")
-                .de("Der Mandant hat noch keine E-Mail-Adresse.")
+                .de("Für den Eingang gibt es noch keine E-Mail-Adresse.")
                 .next("Create it first (email_empfang.adresse_anlegen).")
                 .next_de("Lege sie zuerst an."));
         }

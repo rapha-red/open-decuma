@@ -18,6 +18,9 @@ pub struct AccountInfo {
     pub anzeigename: Option<String>,
     /// de or en; null: not chosen, the browser decides.
     pub sprache: Option<Sprache>,
+    /// What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app
+    /// speaks of "dein Unternehmen". It decides the wording only (D-290), never what exists.
+    pub nutzung: Option<Nutzung>,
     pub email_bestaetigt: bool,
     pub zweiter_faktor_aktiv: bool,
     /// The legal texts accepted, newest version of each, with the time.
@@ -29,14 +32,15 @@ pub struct AccountInfo {
 
 async fn lesen(ctx: &mut Ctx) -> Result<AccountInfo, Error> {
     let account = account_of(&ctx.actor)?;
-    let (email, anzeigename, sprache, email_bestaetigt, zweiter_faktor_aktiv): (
+    let (email, anzeigename, sprache, nutzung, email_bestaetigt, zweiter_faktor_aktiv): (
         String,
+        Option<String>,
         Option<String>,
         Option<String>,
         bool,
         bool,
     ) = sqlx::query_as(
-        "select email, anzeigename, sprache, email_bestaetigt_am is not null, totp_aktiv from account where account_id = $1",
+        "select email, anzeigename, sprache, nutzung, email_bestaetigt_am is not null, totp_aktiv from account where account_id = $1",
     )
     .bind(account.0)
     .fetch_one(ctx.db())
@@ -55,6 +59,7 @@ async fn lesen(ctx: &mut Ctx) -> Result<AccountInfo, Error> {
         email,
         anzeigename,
         sprache: sprache.as_deref().and_then(Sprache::from_tag),
+        nutzung: nutzung.as_deref().and_then(Nutzung::from_tag),
         email_bestaetigt,
         zweiter_faktor_aktiv,
     })
@@ -104,6 +109,57 @@ impl Command for DatenSetzen {
         .bind(p.sprache.map(Sprache::as_str))
         .execute(ctx.db())
         .await?;
+        lesen(ctx).await
+    }
+}
+
+/// What the person uses Decuma for; chosen once in the onboarding, changeable in Konto > Du.
+#[derive(Serialize, Deserialize, schemars::JsonSchema, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Nutzung {
+    Unternehmen,
+    Haushalt,
+    Mehrere,
+}
+
+impl Nutzung {
+    fn from_tag(t: &str) -> Option<Self> {
+        [Nutzung::Unternehmen, Nutzung::Haushalt, Nutzung::Mehrere]
+            .into_iter()
+            .find(|n| n.as_str() == t)
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Nutzung::Unternehmen => "unternehmen",
+            Nutzung::Haushalt => "haushalt",
+            Nutzung::Mehrere => "mehrere",
+        }
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NutzungPayload {
+    pub nutzung: Nutzung,
+}
+
+pub struct NutzungSetzen;
+
+impl Command for NutzungSetzen {
+    const NAME: &'static str = "account.nutzung_setzen";
+    const DESCRIPTION: &'static str = "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several.";
+    const SCOPE: Scope = Scope::Account;
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = NutzungPayload;
+    type Output = AccountInfo;
+    async fn handle(p: NutzungPayload, ctx: &mut Ctx) -> Result<AccountInfo, Error> {
+        let account = account_of(&ctx.actor)?;
+        sqlx::query("update account set nutzung = $2 where account_id = $1")
+            .bind(account.0)
+            .bind(p.nutzung.as_str())
+            .execute(ctx.db())
+            .await?;
         lesen(ctx).await
     }
 }

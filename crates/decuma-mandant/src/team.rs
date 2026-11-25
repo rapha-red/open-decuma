@@ -119,7 +119,7 @@ async fn obergrenze_pruefen(ctx: &mut Ctx) -> Result<(), Error> {
             format!("this installation allows {max} persons per Mandant, the Inhaber and open invitations included"),
         )
         .de(format!(
-            "Hier sind {max} Personen je Mandant möglich, der Inhaber und offene Einladungen mitgezählt."
+            "Hier sind {max} Personen möglich, der Inhaber und offene Einladungen mitgezählt."
         ))
         .next(format!("Revoke a Zugriff or withdraw an invitation first, {mehr}."))
         .next_de(format!(
@@ -426,7 +426,7 @@ impl Command for RechteSetzen {
             ctx.warn(
                 "recht_freigabe_erteilt",
                 "This person may now release Meldungen, which are then transmitted; the Freigabe binds the Mandant.",
-                "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet den Mandanten.",
+                "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet dich.",
             );
         }
         zugriff(ctx, p.zugriff_id).await

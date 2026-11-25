@@ -720,6 +720,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "tracing",
 ]
 
 [[package]]
@@ -797,6 +798,7 @@ dependencies = [
  "decuma-core",
  "decuma-mandant",
  "decuma-meldung",
+ "decuma-regelwerk",
  "hex",
  "quick-xml",
  "rust_decimal",
@@ -895,9 +897,13 @@ dependencies = [
 name = "decuma-ports"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "lettre",
+ "reqwest",
+ "rust_decimal",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
 ]
 

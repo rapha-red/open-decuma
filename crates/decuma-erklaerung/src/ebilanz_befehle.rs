@@ -584,7 +584,7 @@ impl decuma_commands::Command for DateiLesen {
                 format!("the data file of the E-Bilanz {} cannot be made yet: master data or dates are incomplete", p.jahr),
                 h.join(" "),
                 "Complete the master data of the Mandant (Steuernummer with 13 digits, address) and ask again after the Bilanzstichtag.",
-                "Stammdaten des Mandanten vervollständigen (Steuernummer mit 13 Ziffern, Anschrift) und nach dem Bilanzstichtag erneut anfordern",
+                "Stammdaten vervollständigen (Steuernummer mit 13 Ziffern, Anschrift) und nach dem Bilanzstichtag erneut anfordern",
             )
         })?;
         // The own pre-check stands between the writer and the person: nothing it finds is handed out.

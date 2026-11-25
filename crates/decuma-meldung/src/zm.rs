@@ -769,7 +769,7 @@ fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
     if s.ust_idnr.is_none() {
         let e = conflict(
             "the Mandant has no USt-IdNr.; the Zusammenfassende Meldung is filed under it",
-            "Der Mandant hat keine USt-IdNr.; die Zusammenfassende Meldung wird unter ihr abgegeben.",
+            "Die USt-IdNr. fehlt; die Zusammenfassende Meldung wird unter ihr abgegeben.",
             "Enter the USt-IdNr. in Konto > Unternehmen.",
             "USt-IdNr. in Konto > Unternehmen eintragen",
         );
