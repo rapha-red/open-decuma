@@ -441,6 +441,8 @@ pub const TECHNISCH: &[&str] = &[
     "json",
     "idempotency",
     "/v1/",
+    // the field names of a payload, as a serde refusal quotes them
+    "`",
 ];
 
 /// Whether a text is meant for a program or a developer, not for a person ([`TECHNISCH`]).
