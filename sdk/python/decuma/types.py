@@ -724,6 +724,15 @@ class AufnehmenPayload(TypedDict):
     pflicht: str
 
 
+class AusBelegOut(TypedDict):
+    hinweise: list[HinweisOut]
+
+
+class AusBelegPayload(TypedDict):
+    beleg_id: str
+    jahr: int
+
+
 class AusbuchenPayload(TypedDict):
     befugnis: NotRequired[Befugnis | None]
     datum: str
@@ -1012,6 +1021,7 @@ class BelegErwartet(TypedDict):
     beleg_ids: list[str]
     belegart: str
     da: bool
+    gelesen: list[GelesenerWert]
 
 
 class BelegId(TypedDict):
@@ -2108,6 +2118,7 @@ class Erklaerung(TypedDict):
     frist: EstFrist
     gewaehlt: Veranlagungsart
     haelftig: bool
+    hinweis_lesung: bool
     hinweise: list[EstHinweis]
     jahr: int
     meldungen: list[MeldungName]
@@ -2262,6 +2273,7 @@ class EstFrist(TypedDict):
 
 
 class EstHinweis(TypedDict):
+    beleg_id: NotRequired[str | None]
     code: NotRequired[str | None]
     id: NotRequired[str | None]
     norm: str
@@ -2572,6 +2584,7 @@ class Felder(TypedDict):
     empfaenger_anschrift: NotRequired[Feld2 | None]
     leistung: NotRequired[Feld2 | None]
     leistungsdatum: NotRequired[Feld3 | None]
+    lohnsteuerbescheinigung: NotRequired[dict[str, Feld4]]
     rechnungsnummer: NotRequired[Feld2 | None]
     skonto: NotRequired[Feld5 | None]
     waehrung: NotRequired[Feld2 | None]
@@ -2895,6 +2908,14 @@ class Gelesen(TypedDict):
 
 class GelesenPayload(TypedDict):
     ids: NotRequired[list[str] | None]
+
+
+class GelesenerWert(TypedDict):
+    feld: str
+    nummer: NotRequired[str | None]
+    uebernommen: bool
+    wert: Decimal | str
+    zustand: str
 
 
 class Geloescht(TypedDict):
@@ -7974,6 +7995,10 @@ class Methods:
     def gruendung_beginnen(self, payload: GruendungTage | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gruendungscheckliste:
         "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them."
         return self.command("gruendung.beginnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def hinweis_aus_beleg(self, payload: AusBelegPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AusBelegOut:
+        "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none."
+        return self.command("hinweis.aus_beleg", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def hinweis_beiseite(self, payload: BeiseitePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstZustand:
         "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back."

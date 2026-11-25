@@ -1236,6 +1236,17 @@ pub struct AufnehmenPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AusBelegOut {
+    pub hinweise: Vec<HinweisOut>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AusBelegPayload {
+    pub beleg_id: uuid::Uuid,
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AusbuchenPayload {
     /// With `vorlaeufiger_verwalter`: the powers the court order names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1694,6 +1705,10 @@ pub struct BelegErwartet {
     /// sonstiges.
     pub belegart: String,
     pub da: bool,
+    /// What the reading port read from the newest linked Beleg, as fields of the Angabe; empty
+    /// when nothing was read. A proposal only: it becomes the Angabe by `angabe.setzen` with
+    /// herkunft beleg ("Übernehmen").
+    pub gelesen: Vec<GelesenerWert>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3527,6 +3542,8 @@ pub struct Erklaerung {
     pub frist: EstFrist,
     pub gewaehlt: Veranlagungsart,
     pub haelftig: bool,
+    /// The installation has a provider for Hinweise from a reading (`hinweis.aus_beleg`).
+    pub hinweis_lesung: bool,
     pub hinweise: Vec<EstHinweis>,
     pub jahr: i32,
     pub meldungen: Vec<MeldungName>,
@@ -3745,6 +3762,9 @@ pub struct EstFrist {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstHinweis {
+    /// The Beleg a provider read for this Hinweis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     /// A stored Hinweis has an id, a rule Hinweis a code.
@@ -4189,6 +4209,10 @@ pub struct Felder {
     pub leistung: Option<Feld2>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<Feld3>,
+    /// A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
+    /// "4", "22a", ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lohnsteuerbescheinigung: Option<std::collections::BTreeMap<String, Feld4>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<Feld2>,
     /// The agreed cash discount.
@@ -4750,6 +4774,20 @@ pub struct GelesenPayload {
     /// None: all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ids: Option<Vec<uuid::Uuid>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GelesenerWert {
+    /// The field of the Angabe's werte (bruttoarbeitslohn, lohnsteuer, betrag, ...).
+    pub feld: String,
+    /// The number on the Lohnsteuerbescheinigung, where the field has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nummer: Option<String>,
+    /// The Angabe holds this value already.
+    pub uebernommen: bool,
+    pub wert: rust_decimal::Decimal,
+    /// gelesen, bitte_pruefen.
+    pub zustand: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12808,6 +12846,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Gruendungscheckliste>, crate::Error> {
         self.command("gruendung.beginnen", payload, opts).await
+    }
+    /// Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.
+    pub async fn hinweis_aus_beleg(
+        &self,
+        payload: &AusBelegPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<AusBelegOut>, crate::Error> {
+        self.command("hinweis.aus_beleg", payload, opts).await
     }
     /// Sets a Hinweis aside ("Nicht relevant"), or takes that back.
     pub async fn hinweis_beiseite(
