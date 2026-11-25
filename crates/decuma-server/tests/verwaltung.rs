@@ -635,3 +635,77 @@ async fn bescheid_vergleich_und_einspruch() {
     );
     i.ende().await;
 }
+
+/// The payment plan 2027 of the Muster GmbH (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md,
+/// "Termine 2027"; vw-zahl-002, -004): the Voranmeldung of December 2026 due 11.01.2027; the
+/// Vorauszahlungen on their shifted days without amounts until a Vorauszahlungsbescheid is
+/// confirmed; a credit nine days late warns with 34,50; a row is settled once.
+#[tokio::test]
+async fn steuerzahlungen_plan() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let (t, m) = i.gmbh("plan@example.com", "monat").await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.extern_erfassen",
+        json!({ "meldung": "ustva-2026-12", "uebermittelt_am": "2027-01-08", "transferticket": "et-12", "werte": { "83": "3492.00" } }),
+    )
+    .await;
+    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    let z = p["zeilen"].as_array().unwrap();
+    let tage: Vec<(&str, &str, &str)> = z
+        .iter()
+        .map(|z| {
+            (
+                z["bezeichnung"].as_str().unwrap(),
+                z["faellig"].as_str().unwrap(),
+                z["empfaenger"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(tage[0], ("Umsatzsteuer 2026-12", "2027-01-11", "Finanzamt"));
+    assert!(
+        tage.contains(&("Gewerbesteuer-Vorauszahlung II", "2027-05-18", "Gemeinde")),
+        "{tage:?}"
+    );
+    assert!(tage.contains(&("Gewerbesteuer-Vorauszahlung III", "2027-08-16", "Gemeinde")));
+    assert_eq!(p["ohne_betrag"], 8, "no Vorauszahlungsbescheid yet");
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.erfassen",
+            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2027, "art": "vorauszahlungsbescheid", "datum": "2027-01-20",
+                    "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": [
+                        { "termin": "2027-03-10", "betrag": "2254.00" }, { "termin": "2027-06-10", "betrag": "2254.00" } ] } }),
+        )
+        .await;
+    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    assert_eq!(p["ohne_betrag"], 8, "an unconfirmed Bescheid changes nothing");
+    i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    assert_eq!(p["ohne_betrag"], 6);
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "steuerzahlung.vermerken",
+            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-20" }),
+        )
+        .await;
+    assert_eq!(
+        (v["zeile"]["zustand"].as_str(), v["saeumniszuschlag"].as_str()),
+        (Some("bezahlt"), Some("34.50"))
+    );
+    assert!(warn_codes(&v).contains(&"zahlung_nach_schonfrist".into()));
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "steuerzahlung.vermerken",
+            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-20" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    i.ende().await;
+}

@@ -4185,6 +4185,11 @@ pub struct JahrPayload2 {
     pub jahr: Option<i32>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JahrPayload3 {
+    pub jahr: i32,
+}
+
 /// One page of a list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Journal {
@@ -6478,6 +6483,14 @@ pub enum PflichtArt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Plan {
+    pub jahr: i32,
+    /// Statutory days without amounts: the Vorauszahlungsbescheid is missing.
+    pub ohne_betrag: u64,
+    pub zeilen: Vec<Zeile6>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub behandlung: String,
     pub bezeichnung: String,
@@ -8181,11 +8194,34 @@ pub struct VermerkenPayload2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VermerkenPayload3 {
+    /// The imported Bankumsatz it was paid with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankumsatz_id: Option<uuid::Uuid>,
+    /// A Buchung of the payment made by hand: linked, never booked twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    /// The day the payment counts as made (the credit at the Finanzamt).
+    pub gezahlt_am: chrono::NaiveDate,
+    pub jahr: i32,
+    /// `schluessel` of the row.
+    pub schluessel: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vermerkt {
     pub transferticket: String,
     pub uebermittelt_am: chrono::NaiveDate,
     pub uebermittlung_id: uuid::Uuid,
     pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Vermerkt2 {
+    /// The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saeumniszuschlag: Option<rust_decimal::Decimal>,
+    pub zeile: Zeile6,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8775,6 +8811,34 @@ pub struct Zeile5 {
     pub nr: u32,
     pub soll: bool,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zeile6 {
+    /// meldung, sondervorauszahlung, vorauszahlung or bescheid.
+    pub art: String,
+    /// None until a Vorauszahlungsbescheid is recorded and confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<rust_decimal::Decimal>,
+    pub bezeichnung: String,
+    /// Finanzamt or Gemeinde.
+    pub empfaenger: String,
+    /// After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faellig: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesetzlicher_tag: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gezahlt_am: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechster_schritt: Option<String>,
+    /// Stable key of the row, to record it as paid.
+    pub schluessel: String,
+    pub steuerart: String,
+    /// Steuernummer, Steuerart and period, as every transfer needs them.
+    pub verwendungszweck: String,
+    /// offen or bezahlt.
+    pub zustand: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10669,6 +10733,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<StammdatenPayload>, crate::Error> {
         self.command("stammdaten.setzen", payload, opts).await
     }
+    /// Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.
+    pub async fn steuerzahlung_vermerken(
+        &self,
+        payload: &VermerkenPayload3,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Vermerkt2>, crate::Error> {
+        self.command("steuerzahlung.vermerken", payload, opts).await
+    }
     /// Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
     pub async fn ustidnr_pruefen(
         &self,
@@ -11272,6 +11344,10 @@ impl crate::Client {
     /// The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
     pub async fn steuerschluessel_gueltig(&self, payload: &DatumPayload) -> Result<Gueltig2, crate::Error> {
         self.query("steuerschluessel.gueltig", payload).await
+    }
+    /// The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.
+    pub async fn steuerzahlungen_plan(&self, payload: &JahrPayload3) -> Result<Plan, crate::Error> {
+        self.query("steuerzahlungen.plan", payload).await
     }
     /// One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
     pub async fn suche(&self, payload: &SuchePayload) -> Result<SucheAusgabe, crate::Error> {

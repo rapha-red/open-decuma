@@ -75,3 +75,18 @@ create table bescheid_bestaetigung (
 );
 select decuma_mandant_table('bescheid_bestaetigung');
 select decuma_insert_only('bescheid_bestaetigung');
+
+-- A tax payment recorded as made: the row of the payment plan it settles (its key), the day the
+-- payment counts as made, and the Bankumsatz or Buchung it is linked to. A row is settled once.
+create table steuerzahlung (
+  mandant_id uuid not null references mandant,
+  schluessel text not null check (schluessel <> ''),
+  gezahlt_am date not null,
+  bankumsatz_id uuid,
+  buchung_id uuid,
+  actor jsonb not null,
+  erfasst_am timestamptz not null,
+  primary key (mandant_id, schluessel)
+);
+select decuma_mandant_table('steuerzahlung');
+select decuma_insert_only('steuerzahlung');

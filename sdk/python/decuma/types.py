@@ -2517,6 +2517,10 @@ class JahrPayload2(TypedDict):
     jahr: NotRequired[int | None]
 
 
+class JahrPayload3(TypedDict):
+    jahr: int
+
+
 class Journal(TypedDict):
     "One page of a list."
     alle: int
@@ -4007,6 +4011,12 @@ class Pflicht(TypedDict):
     nebeneinkuenfte: Decimal | str
 
 
+class Plan(TypedDict):
+    jahr: int
+    ohne_betrag: int
+    zeilen: list[Zeile6]
+
+
 class Position(TypedDict):
     behandlung: str
     bezeichnung: str
@@ -5088,11 +5098,24 @@ class VermerkenPayload2(TypedDict):
     transferticket: str
 
 
+class VermerkenPayload3(TypedDict):
+    bankumsatz_id: NotRequired[str | None]
+    buchung_id: NotRequired[str | None]
+    gezahlt_am: str
+    jahr: int
+    schluessel: str
+
+
 class Vermerkt(TypedDict):
     transferticket: str
     uebermittelt_am: str
     uebermittlung_id: str
     zustand: str
+
+
+class Vermerkt2(TypedDict):
+    saeumniszuschlag: NotRequired[Decimal | str | None]
+    zeile: Zeile6
 
 
 class Verschiebung(TypedDict):
@@ -5509,6 +5532,21 @@ class Zeile5(TypedDict):
     nr: int
     soll: bool
     text: str
+
+
+class Zeile6(TypedDict):
+    art: str
+    betrag: NotRequired[Decimal | str | None]
+    bezeichnung: str
+    empfaenger: str
+    faellig: NotRequired[str | None]
+    gesetzlicher_tag: NotRequired[str | None]
+    gezahlt_am: NotRequired[str | None]
+    naechster_schritt: NotRequired[str | None]
+    schluessel: str
+    steuerart: str
+    verwendungszweck: str
+    zustand: str
 
 
 class ZeileEingabe(TypedDict):
@@ -6558,6 +6596,10 @@ class Methods:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def steuerzahlung_vermerken(self, payload: VermerkenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
+        "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
+        return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
         "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer."
         return self.command("ustidnr.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -7081,6 +7123,10 @@ class Methods:
     def steuerschluessel_gueltig(self, payload: DatumPayload) -> Gueltig2:
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
         return self.query("steuerschluessel.gueltig", payload)
+
+    def steuerzahlungen_plan(self, payload: JahrPayload3) -> Plan:
+        "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
+        return self.query("steuerzahlungen.plan", payload)
 
     def suche(self, payload: SuchePayload) -> SucheAusgabe:
         "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."

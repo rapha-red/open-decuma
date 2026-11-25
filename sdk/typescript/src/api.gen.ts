@@ -3065,6 +3065,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/steuerzahlung.vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect. */
+        post: operations["steuerzahlung.vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/ustidnr.pruefen": {
         parameters: {
             query?: never;
@@ -5320,6 +5337,23 @@ export interface paths {
         put?: never;
         /** The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source. */
         post: operations["steuerschluessel.gueltig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/steuerzahlungen.plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read. */
+        post: operations["steuerzahlungen.plan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9410,6 +9444,10 @@ export interface components {
              */
             jahr?: number | null;
         };
+        JahrPayload3: {
+            /** Format: int32 */
+            jahr: number;
+        };
         /** @description One page of a list. */
         Journal: {
             /**
@@ -11606,6 +11644,16 @@ export interface components {
         };
         /** @enum {string} */
         PflichtArt: "pflicht" | "antrag" | "nicht_bestimmbar";
+        Plan: {
+            /** Format: int32 */
+            jahr: number;
+            /**
+             * Format: uint
+             * @description Statutory days without amounts: the Vorauszahlungsbescheid is missing.
+             */
+            ohne_betrag: number;
+            zeilen: components["schemas"]["Zeile6"][];
+        };
         Position: {
             behandlung: string;
             bezeichnung: string;
@@ -13276,6 +13324,29 @@ export interface components {
             meldung: string;
             transferticket: string;
         };
+        VermerkenPayload3: {
+            /**
+             * Format: uuid
+             * @description The imported Bankumsatz it was paid with.
+             * @default null
+             */
+            bankumsatz_id?: string | null;
+            /**
+             * Format: uuid
+             * @description A Buchung of the payment made by hand: linked, never booked twice.
+             * @default null
+             */
+            buchung_id?: string | null;
+            /**
+             * Format: date
+             * @description The day the payment counts as made (the credit at the Finanzamt).
+             */
+            gezahlt_am: string;
+            /** Format: int32 */
+            jahr: number;
+            /** @description `schluessel` of the row. */
+            schluessel: string;
+        };
         Vermerkt: {
             transferticket: string;
             /** Format: date */
@@ -13283,6 +13354,11 @@ export interface components {
             /** Format: uuid */
             uebermittlung_id: string;
             zustand: string;
+        };
+        Vermerkt2: {
+            /** @description The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO). */
+            saeumniszuschlag?: string | number | null;
+            zeile: components["schemas"]["Zeile6"];
         };
         Verschiebung: {
             /**
@@ -13880,6 +13956,32 @@ export interface components {
             nr: number;
             soll: boolean;
             text: string;
+        };
+        Zeile6: {
+            /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
+            art: string;
+            /** @description None until a Vorauszahlungsbescheid is recorded and confirmed. */
+            betrag?: string | number | null;
+            bezeichnung: string;
+            /** @description Finanzamt or Gemeinde. */
+            empfaenger: string;
+            /**
+             * Format: date
+             * @description After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
+             */
+            faellig?: string | null;
+            /** Format: date */
+            gesetzlicher_tag?: string | null;
+            /** Format: date */
+            gezahlt_am?: string | null;
+            naechster_schritt?: string | null;
+            /** @description Stable key of the row, to record it as paid. */
+            schluessel: string;
+            steuerart: string;
+            /** @description Steuernummer, Steuerart and period, as every transfer needs them. */
+            verwendungszweck: string;
+            /** @description offen or bezahlt. */
+            zustand: string;
         };
         ZeileEingabe: {
             betrag: string | number;
@@ -21482,6 +21584,46 @@ export interface operations {
             };
         };
     };
+    "steuerzahlung.vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VermerkenPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vermerkt2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "ustidnr.pruefen": {
         parameters: {
             query?: never;
@@ -26734,6 +26876,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gueltig2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "steuerzahlungen.plan": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
                 };
             };
             /** @description Problem */

@@ -12,6 +12,7 @@ pub mod einreichung;
 pub mod offenlegung;
 pub mod pflichten;
 pub mod zahlung;
+pub mod zahlungsplan;
 
 pub fn commands() -> Vec<Entry> {
     vec![
@@ -27,6 +28,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<bescheide::Liste>(),
         entry::<bescheide::Bestaetigen>(),
         entry::<bescheide::EinspruchVorbereiten>(),
+        entry::<zahlungsplan::PlanLesen>(),
+        entry::<zahlungsplan::Vermerken>(),
     ]
 }
 

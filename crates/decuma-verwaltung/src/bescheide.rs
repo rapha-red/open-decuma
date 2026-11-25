@@ -137,7 +137,7 @@ async fn land(ctx: &mut Ctx, d: NaiveDate) -> Result<Option<Land>, Error> {
     Ok(w.and_then(|w| serde_json::from_value(w).ok()))
 }
 
-async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
+pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     type Row = (String, i32, String, NaiveDate, String, Value, Option<Uuid>, bool);
     let r: Option<Row> = sqlx::query_as(
         "select steuerart, jahr, art, datum, bekanntgabeweg, angaben, beleg_id,
