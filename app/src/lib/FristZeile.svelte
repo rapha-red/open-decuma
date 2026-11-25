@@ -1,6 +1,7 @@
 <script lang="ts">
   // One Frist in one line: the day, how far away, the Schonfrist mark,
   // and, when the day is today or passed, the consequence in one line. Nothing is blocked.
+  // Without a Zahllast (refund or zero) there is no payment, so no Schonfrist.
   import { t, datum } from './i18n.svelte'
   import { tip } from './tip'
   import type { Key } from './strings'
@@ -17,7 +18,7 @@
   {#if !kurz}
     {#if frist.dauerfristverlaengerung}<span class="quiet">· {t('frist.dfv')}</span>{/if}
     {#if verschoben}<span class="quiet">· {t('frist.verschoben', { grund: verschoben })}</span>{/if}
-    {#if frist.schonfrist_bis}<button type="button" class="mark term" use:tip={t('frist.schonfrist.tip')} data-testid="schonfrist">{t('frist.schonfrist', { datum: datum(frist.schonfrist_bis) })}</button>{/if}
+    {#if frist.schonfrist_bis && zahllast}<button type="button" class="mark term" use:tip={t('frist.schonfrist.tip')} data-testid="schonfrist">{t('frist.schonfrist', { datum: datum(frist.schonfrist_bis) })}</button>{/if}
   {/if}
 </p>
 {#if frist.folge && !kurz}<p class="note attn folge">{(!zahllast && frist.folge_ohne_zahllast) || frist.folge}</p>{/if}

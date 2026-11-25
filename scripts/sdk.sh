@@ -28,12 +28,13 @@ case "${1:-}" in
       if [ $i -gt 600 ] || ! kill -0 $pid 2>/dev/null; then cat "$log"; exit 1; fi
       sleep 0.2
     done
-    export DECUMA_URL="$url"
+    export DECUMA_URL="$url" DECUMA_API_KEY=$(sed -n 's/^api-key //p' "$log")
     echo "instance at $url"
     (cd sdk/python && python3 -m unittest -v tests/test_instanz.py && python3 examples/muster.py)
     (cd sdk/typescript && npm test && node examples/muster.ts)
-    cargo test -p decuma-sdk -- --ignored
+    cargo test -p decuma-sdk -- --include-ignored
     cargo run -q -p decuma-sdk --example muster
+    cargo run -q -p decuma-sdk --example agent
     ;;
   *) echo "usage: scripts/sdk.sh check|test" >&2; exit 2 ;;
 esac

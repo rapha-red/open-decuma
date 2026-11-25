@@ -10,6 +10,16 @@
  "als": "account",
  "auf": "mandant",
  "zeit": "2026-01-05T09:00:00Z",
+ "offen": [
+  {
+   "befund": "Bilanz: Konto 3806 shows 570.00 on the aktiva side though its balance is 0",
+   "verweis": "ja-abschluss-044, ticket ust-ist"
+  },
+  {
+   "befund": "Bilanz: Konto 3806 shows 570.00 on the passiva side though its balance is 0",
+   "verweis": "ja-abschluss-044, ticket ust-ist"
+  }
+ ],
  "schritte": [
   {"command": "account.registrieren", "payload": {"email": "gruenderin.apps@example.com", "passwort": "szenario-passwort-2026", "anzeigename": "Beispiel Apps UG (haftungsbeschränkt)"}, "merke": {"account": "account_id"}},
   {"als": "system", "command": "account.email_bestaetigt_markieren", "payload": {}, "konto": "account"},
@@ -283,6 +293,9 @@
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2027, "schluessel": "holding", "wert": {"nur_beteiligungen": false}}, "zeit": "2028-03-01T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2027, "schluessel": "hebesatz", "wert": {"prozent": "400"}}, "zeit": "2028-03-01T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2027, "schluessel": "rueckstellung_abschlusskosten", "wert": {"betrag": "800.00"}}, "zeit": "2028-03-01T09:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "abschluss.vorschlaege", "payload": {"jahr": 2027}, "erwartet": {"vorschlaege[schluessel=koerperschaftsteuer]/zustand": "frage", "vorschlaege[schluessel=koerperschaftsteuer]/frage/vorschlag": "16895.00", "vorschlaege[schluessel=gewerbesteuer]/frage/schluessel": "verlustvortrag_gewerbesteuer", "vorschlaege[schluessel=gewerbesteuer]/frage/vorschlag": "16895.00"}, "abfrage": true},
+  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2027, "schluessel": "verlustvortrag_koerperschaftsteuer", "wert": {"betrag": "16895.00"}}, "zeit": "2028-03-01T09:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2027, "schluessel": "verlustvortrag_gewerbesteuer", "wert": {"betrag": "16895.00"}}, "zeit": "2028-03-01T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027}},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027, "schluessel": "rueckstellung_abschlusskosten"}},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027, "schluessel": "gewerbesteuer"}},

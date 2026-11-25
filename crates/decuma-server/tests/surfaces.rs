@@ -256,7 +256,8 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
     let all = names(r.iter().map(|e| e.name.to_string()));
     let mandant = names(
         r.iter()
-            .filter(|e| e.scope == Scope::Mandant)
+            // MCP never offers what only a person may do (ADR 0046).
+            .filter(|e| e.scope == Scope::Mandant && !e.human_inhaber_only && !e.zweiter_faktor)
             .map(|e| e.name.to_string()),
     );
     let [openapi, rest, cli, mcp] = surfaces(&off, &r).await;

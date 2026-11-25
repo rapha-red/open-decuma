@@ -113,6 +113,8 @@ Commands:
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
   arbeitnehmer.liste
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
+  ausschuettung.bescheinigungsdaten
+          The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.
   ausschuettung.beschliessen
           Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded.
   ausschuettung.beschluss_lesen
@@ -541,6 +543,14 @@ Commands:
           The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
   lohn.einstellungen_setzen
           Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+  lohn.zahlung_vermerken
+          Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
+  lohn.zahlung_zuruecknehmen
+          Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.
+  lohn.zahlungen
+          What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.
+  lohn.zahlungsdatei
+          The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.
   lohnkonto.lesen
           The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
   lohnlauf.abrechnen
@@ -571,6 +581,8 @@ Commands:
           Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.
   lohnsteuer_anmeldung.zeitraum_vorschlag
           The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen.
+  lohnsteuerbescheinigung.lesen
+          The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing.
   mahnfall.aussetzen
           Suspend the Mahnung case of a Rechnung, with a required reason.
   mahnfall.fortsetzen
@@ -623,6 +635,10 @@ Commands:
           Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.
   meldung.uebermitteln
           Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket.
+  oauth.anfrage
+          Check an app's request to connect over OAuth and say who asks for what (the consent screen).
+  oauth.zustimmen
+          Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.
   offene_posten.liste
           The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
   offener_posten.lesen
@@ -779,6 +795,12 @@ Commands:
           The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.
   suche
           One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
+  sv_meldung.liste
+          The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal.
+  sv_meldung.vermerken
+          Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it.
+  sv_meldung.zuruecknehmen
+          Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
   team.liste
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
   umsatzsteuererklaerung.als_uebermittelt_vermerken
@@ -835,6 +857,8 @@ Commands:
           Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
   voranmeldungszeitraum.vorschlag
           The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.
+  vorgang.kategorie_vorschlagen
+          Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
   vorgang.lesen
           Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen

@@ -10,6 +10,7 @@ use decuma_commands::{Actor, Code, Ctx, Entry, Error, Executor, Freigabeklasse, 
 pub mod automatik;
 pub mod benachrichtigung;
 pub mod eingang;
+pub mod entscheidung;
 pub mod ereignisse;
 pub mod mime;
 pub mod regel;
@@ -107,14 +108,17 @@ pub(crate) async fn schluessel_klasse(ctx: &mut Ctx, klasse: Option<Freigabeklas
 /// The outbox consumers of Work 1, in the order they see an Event.
 pub fn consumers(exec: &Executor) -> Vec<Arc<dyn Consumer>> {
     let netz = exec.services.get::<webhook::Netz>().unwrap_or_default();
-    vec![
-        Arc::new(regel::Engine { exec: exec.clone() }),
-        Arc::new(webhook::Zusteller {
-            exec: exec.clone(),
-            netz,
-        }),
-        Arc::new(benachrichtigung::Benachrichtiger { exec: exec.clone() }),
-    ]
+    let mut c: Vec<Arc<dyn Consumer>> = vec![Arc::new(regel::Engine { exec: exec.clone() })];
+    // After the Regeln, and only with a decision port: a Regel decides first (ADR 0045).
+    if exec.services.get::<decuma_ports::Entscheidung>().is_ok() {
+        c.push(Arc::new(entscheidung::Entscheider { exec: exec.clone() }));
+    }
+    c.push(Arc::new(webhook::Zusteller {
+        exec: exec.clone(),
+        netz,
+    }));
+    c.push(Arc::new(benachrichtigung::Benachrichtiger { exec: exec.clone() }));
+    c
 }
 
 /// The feature flags of Work 1.

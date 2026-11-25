@@ -118,6 +118,9 @@ pub struct Abgleich {
     pub passt: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rueckfrage: Option<Rueckfrage>,
+    /// The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
+    /// to it in the order of the bank (booking day, file, position in the file).
+    pub saldo_danach: rust_decimal::Decimal,
     pub umsatz: Bankumsatz,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vorgang_id: Option<uuid::Uuid>,
@@ -483,6 +486,43 @@ pub struct AnfangsdatumFestlegung {
     pub rueckfrage_id: uuid::Uuid,
 }
 
+/// The parameters of an authorization request, as the client sent them to /oauth/authorize.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Anfrage {
+    pub client_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_challenge: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_challenge_method: Option<String>,
+    pub redirect_uri: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnfrageInfo {
+    /// Where the browser goes when the person declines.
+    pub ablehnen: String,
+    /// The Freigabeklassen the app asks for; reading is always included.
+    pub angefragt: Vec<Freigabeklasse>,
+    /// The host the app's Client ID Metadata Document came from, which vouches for the name; null
+    /// for an app that registered itself, whose name nobody vouches for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_host: Option<String>,
+    pub client_id: String,
+    pub client_name: String,
+    /// Only a program on this computer receives the answer (loopback): any local program could.
+    pub nur_lokal: bool,
+    /// The host the browser returns to after consent.
+    pub redirect_host: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnfragePayload {
     /// The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`).
@@ -515,7 +555,9 @@ pub struct AngabeOut {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AngabePayload {
     pub jahr: i32,
-    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
+    /// remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
+    /// gwg_als_abgang, rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, forderung.ausbuchen).
@@ -557,6 +599,16 @@ pub struct AngabePayload3 {
     /// solidaritaetszuschlag, bescheinigung }.
     pub wert: serde_json::Value,
     pub zeile: String,
+}
+
+/// The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
+/// of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Angabefrage {
+    pub feld: String,
+    pub schluessel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<rust_decimal::Decimal>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -1993,6 +2045,10 @@ pub struct Berichtsabfrage {
     pub format: Option<Format>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kostenstelle_id: Option<uuid::Uuid>,
+    /// Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
+    /// stand before the closing entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ohne_abschlussbuchungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ohne_vergleich: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2053,6 +2109,32 @@ pub struct Bescheid {
     pub wege: Vec<String>,
     /// The payments it asks for, into the payment plan once confirmed.
     pub zahlungen: Vec<Zahlung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bescheinigung {
+    pub daten: Bescheinigungsdaten,
+    pub gesellschafter: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheinigungPayload {
+    /// The Gesellschafterbeschluss of the distribution.
+    pub beschluss_id: uuid::Uuid,
+}
+
+/// The data of the Steuerbescheinigung, available once the tax is paid (§ 45a Abs. 2 EStG).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bescheinigungsdaten {
+    pub ausstellbar_ab: chrono::NaiveDate,
+    pub beschluss_vom: chrono::NaiveDate,
+    pub kapitalertraege: rust_decimal::Decimal,
+    pub kapitalertragsteuer: rust_decimal::Decimal,
+    pub kirchensteuer: rust_decimal::Decimal,
+    pub leistungen_aus_dem_einlagekonto: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+    pub zahlungstag: chrono::NaiveDate,
+    pub zeitraum: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3219,6 +3301,9 @@ pub struct Einstellungen2 {
     /// vierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anmeldungszeitraum: Option<Anmeldungszeitraum>,
+    /// IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finanzamt_iban: Option<String>,
     /// Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen.
     pub land: String,
     /// Finanzamt and Steuernummer of the lohnsteuerliche Betriebsstätte (one per Betrieb); the
@@ -3410,6 +3495,13 @@ pub struct Entschieden {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entschieden2 {
+    pub ergebnis: Ergebnis6,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rueckfrage_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entwurf {
     pub regel: RegelDaten,
     pub satz: String,
@@ -3582,6 +3674,16 @@ pub struct Ergebnis4 {
 pub struct Ergebnis5 {
     pub kleinbetrag: bool,
     pub pruefungen: Vec<Pruefung4>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Ergebnis6 {
+    #[serde(rename = "vorgeschlagen")]
+    Vorgeschlagen,
+    #[serde(rename = "rueckfrage")]
+    Rueckfrage,
+    #[serde(rename = "nichts")]
+    Nichts,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5457,6 +5559,9 @@ pub struct ImportZeile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Info {
+    /// The app connected over OAuth (its client_id); none for a key created by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub bezeichnung: String,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub freigabeklassen: Vec<String>,
@@ -5510,6 +5615,8 @@ pub struct Installation {
     pub gehostet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impressum: Option<String>,
+    /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
+    pub mcp: Mcp,
     /// Areas of the app this installation does not offer (e.g. `lohn`): the app hides their
     /// screens and navigation. Empty in the open build.
     pub nicht_angeboten: Vec<String>,
@@ -6895,6 +7002,14 @@ pub struct LohnBetriebPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnBezahlt {
+    pub betrag: rust_decimal::Decimal,
+    pub buchung_id: uuid::Uuid,
+    pub datum: chrono::NaiveDate,
+    pub lohn_zahlung_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LohnEinstellungen {
     pub betrieb_id: uuid::Uuid,
     /// The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant.
@@ -6908,6 +7023,95 @@ pub struct LohnEinstellungen {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct LohnLeer {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungVermerkenPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankkonto_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    /// The day of the payment (value date); never assumed.
+    pub datum: chrono::NaiveDate,
+    /// YYYY-MM
+    pub monat: String,
+    /// The `schluessel` of the item (lohn.zahlungen).
+    pub posten: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungVermerkt {
+    pub buchung_id: uuid::Uuid,
+    pub lohn_zahlung_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungZurueckgenommen {
+    pub storno_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungZuruecknehmenPayload {
+    pub lohn_zahlung_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungen {
+    /// False while the month is not settled: nothing is owed yet.
+    pub abgerechnet: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lohnzahlung: Option<chrono::NaiveDate>,
+    pub monat: String,
+    pub posten: Vec<LohnZahlungsposten>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungsdatei {
+    pub anzahl: u64,
+    pub dateiname: String,
+    /// ISO 20022 pain.001.001.09, UTF-8.
+    pub inhalt: String,
+    pub summe: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungsdateiPayload {
+    /// The requested execution day.
+    pub ausfuehrung: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankkonto_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub gruppe: LohnZahlungsgruppe,
+    /// YYYY-MM
+    pub monat: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LohnZahlungsgruppe {
+    #[serde(rename = "nettolohn")]
+    Nettolohn,
+    #[serde(rename = "lohnsteuer")]
+    Lohnsteuer,
+    #[serde(rename = "beitraege")]
+    Beitraege,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnZahlungsposten {
+    pub betrag: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bezahlt: Option<LohnBezahlt>,
+    pub empfaenger: String,
+    /// None when the day cannot be computed (`regel` says why).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faellig: Option<chrono::NaiveDate>,
+    pub gruppe: LohnZahlungsgruppe,
+    /// The rule behind the day, in words with its norm.
+    pub regel: String,
+    /// Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
+    /// `beitraege-<Einzugsstelle>`.
+    pub schluessel: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lohnkonto {
@@ -6942,6 +7146,49 @@ pub struct LohnkontoZeile {
     pub pflegeversicherung: rust_decimal::Decimal,
     pub rentenversicherung: rust_decimal::Decimal,
     pub solidaritaetszuschlag: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lohnsteuerbescheinigung {
+    pub arbeitnehmer_id: uuid::Uuid,
+    pub bis: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finanzamt: Option<String>,
+    /// Last day of February of the next year, moved past a weekend or holiday (§ 93c Abs. 1 Nr. 1,
+    /// § 108 Abs. 3 AO).
+    pub frist: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geburtsdatum: Option<chrono::NaiveDate>,
+    pub jahr: i32,
+    /// The Lohnsteuerabzugsmerkmale of the last Lohnzahlungszeitraum.
+    pub merkmale: Merkmale2,
+    pub name: String,
+    pub personalnummer: i32,
+    /// A neutral question for the numbers shown by their parts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rueckfrage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuernummer: Option<String>,
+    /// Bescheinigungszeitraum (number 1).
+    pub von: chrono::NaiveDate,
+    pub zeilen: Vec<LohnsteuerbescheinigungZeile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnsteuerbescheinigungPayload {
+    pub arbeitnehmer_id: uuid::Uuid,
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnsteuerbescheinigungZeile {
+    pub bestandteile: Vec<(String, rust_decimal::Decimal)>,
+    /// None: the person enters it from `bestandteile` (see `rueckfrage`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<rust_decimal::Decimal>,
+    pub bezeichnung: String,
+    /// The number of the official Muster.
+    pub nr: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7435,6 +7682,18 @@ pub struct Markierung3 {
     pub schluessel: String,
     /// (reading, amount of the line under it).
     pub varianten: Vec<(String, rust_decimal::Decimal)>,
+}
+
+/// The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
+/// `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Mcp {
+    #[serde(rename = "aus")]
+    Aus,
+    #[serde(rename = "an")]
+    An,
+    #[serde(rename = "oauth")]
+    Oauth,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -9468,6 +9727,9 @@ pub struct Stand {
     pub ende: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geburtsdatum: Option<chrono::NaiveDate>,
+    /// Bank account of the person for the transfer file of the net wages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub krankenkasse_id: Option<uuid::Uuid>,
     pub lohnsteuer: Merkmale2,
@@ -9697,6 +9959,82 @@ pub struct SusaZeile {
     pub position: Option<String>,
     pub saldo: rust_decimal::Decimal,
     pub soll: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldung {
+    pub art: SvMeldungsart,
+    pub empfaenger: String,
+    pub felder: Vec<SvMeldungFeld>,
+    /// The form of the SV-Meldeportal.
+    pub formular: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frist: Option<chrono::NaiveDate>,
+    /// Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
+    /// `jm-<jahr>-<arbeitnehmer_id>`.
+    pub schluessel: String,
+    pub titel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vermerk: Option<SvMeldungVermerk>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungFeld {
+    pub feld: String,
+    /// None: the product does not hold it; the person enters it in the portal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wert: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungListePayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungVermerk {
+    pub am: chrono::NaiveDate,
+    pub vermerk_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungVermerkenPayload {
+    /// The day the person sent the report in the portal.
+    pub am: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+    pub jahr: i32,
+    pub schluessel: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungVermerkt {
+    pub vermerk_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungZuruecknehmenPayload {
+    pub vermerk_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SvMeldungen {
+    pub jahr: i32,
+    pub meldungen: Vec<SvMeldung>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SvMeldungsart {
+    #[serde(rename = "beitragsnachweis")]
+    Beitragsnachweis,
+    #[serde(rename = "anmeldung")]
+    Anmeldung,
+    #[serde(rename = "abmeldung")]
+    Abmeldung,
+    #[serde(rename = "jahresmeldung")]
+    Jahresmeldung,
 }
 
 /// Kennzahl 38 with the steps behind it.
@@ -10679,6 +11017,11 @@ pub struct VorgangId2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VorgangPayload {
+    pub vorgang_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorgangZustand {
     pub vorgang_id: uuid::Uuid,
     pub zustand: String,
@@ -10694,6 +11037,9 @@ pub struct Vorgangszeile {
     pub naechster_schritt: Schritt2,
     pub rueckfrage_offen: bool,
     pub vorgang_id: uuid::Uuid,
+    /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waehrung: Option<String>,
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
     pub zeile: String,
     pub zustand: String,
@@ -10846,6 +11192,9 @@ pub struct Vorschlag {
     /// What the person still has to give (none when the entry can be posted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eingabe: Option<String>,
+    /// The Angabe that answers `eingabe`, when it is one of abschluss.angabe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frage: Option<Angabefrage>,
     pub markierungen: Vec<Markierung>,
     pub norm: String,
     pub nr: u32,
@@ -10876,6 +11225,9 @@ pub struct Vorschlag3 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorschlag4 {
     pub erfassung: Erfassung,
+    /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
     pub satz: String,
 }
 
@@ -11020,6 +11372,12 @@ pub enum Weg3 {
     Bar,
     #[serde(rename = "privat_ausgelegt")]
     PrivatAusgelegt,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Weiterleitung {
+    /// The address the browser goes to: the app's redirect with the authorization code.
+    pub weiterleitung: String,
 }
 
 /// One tool of the catalogue: a Command or query with its schemas and marks.
@@ -11948,6 +12306,13 @@ pub enum Zustellung2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZustimmenPayload {
+    pub anfrage: Anfrage,
+    /// What the app may do on its own on this Mandant; reading is always included.
+    pub freigabeklassen: Vec<Freigabeklasse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZustimmungErfasst {
     pub betrag: rust_decimal::Decimal,
     pub rechnung_id: uuid::Uuid,
@@ -12006,6 +12371,888 @@ pub struct GrundlageVorjahr {
     pub lohnsteuer: rust_decimal::Decimal,
     pub monate: u32,
 }
+
+// Stable names per operation: `<Operation>Payload`, `<Operation>Output`.
+pub type AbschlussAngabePayload = AngabePayload;
+pub type AbschlussAngabeOutput = Erfasst;
+pub type AbschlussbuchungAnpassenPayload = AnpassenPayload;
+pub type AbschlussbuchungAnpassenOutput = Uebernommen;
+pub type AbschlussbuchungUebernehmenPayload = UebernehmenPayload;
+pub type AbschlussbuchungUebernehmenOutput = Uebernommen;
+pub type AccountDatenSetzenPayload = DatenPayload;
+pub type AccountDatenSetzenOutput = AccountInfo;
+pub type AccountEmailBestaetigenPayload = TokenPayload;
+pub type AccountEmailBestaetigenOutput = Ok_;
+pub type AccountEmailBestaetigtMarkierenPayload = Leer;
+pub type AccountEmailBestaetigtMarkierenOutput = Ok_;
+pub type AccountEmailBestaetigungAnfordernPayload = EmailPayload;
+pub type AccountEmailBestaetigungAnfordernOutput = Ok_;
+pub type AccountLoeschenPayload = NurPasswort;
+pub type AccountLoeschenOutput = Geloescht;
+pub type AccountNutzungSetzenPayload = NutzungPayload;
+pub type AccountNutzungSetzenOutput = AccountInfo;
+pub type AccountPasswortAendernPayload = PasswortAendernPayload;
+pub type AccountPasswortAendernOutput = Ok_;
+pub type AccountPasswortMitWiederherstellungscodePayload = MitCodePayload;
+pub type AccountPasswortMitWiederherstellungscodeOutput = Ok_;
+pub type AccountPasswortVergessenPayload = EmailPayload;
+pub type AccountPasswortVergessenOutput = Ok_;
+pub type AccountPasswortZuruecksetzenPayload = ZuruecksetzenPayload;
+pub type AccountPasswortZuruecksetzenOutput = Ok_;
+pub type AccountRechtstexteAnnehmenPayload = AnnehmenPayload;
+pub type AccountRechtstexteAnnehmenOutput = Angenommen;
+pub type AccountRegistrierenPayload = RegistrierenPayload;
+pub type AccountRegistrierenOutput = AccountRef;
+pub type AccountWiederherstellungscodesErzeugenPayload = NurPasswort;
+pub type AccountWiederherstellungscodesErzeugenOutput = Codes;
+pub type AccountZugangZuruecksetzenPayload = EmailPayload2;
+pub type AccountZugangZuruecksetzenOutput = Einmallink;
+pub type AccountZweiterFaktorAusschaltenPayload = NurPasswort;
+pub type AccountZweiterFaktorAusschaltenOutput = Ok_;
+pub type AccountZweiterFaktorBestaetigenPayload = Code6;
+pub type AccountZweiterFaktorBestaetigenOutput = Ok_;
+pub type AccountZweiterFaktorEinrichtenPayload = NurPasswort;
+pub type AccountZweiterFaktorEinrichtenOutput = ZweiterFaktor;
+pub type AngabeEntfernenPayload = EstIdPayload;
+pub type AngabeEntfernenOutput = EstIdOut;
+pub type AngabeSetzenPayload = AngabePayload2;
+pub type AngabeSetzenOutput = AngabeOut;
+pub type AngebotAendernPayload = AngebotEingabe;
+pub type AngebotAendernOutput = Angebot;
+pub type AngebotAnlegenPayload = AngebotEingabe;
+pub type AngebotAnlegenOutput = Angebot;
+pub type AngebotInRechnungUmwandelnPayload = AngebotId;
+pub type AngebotInRechnungUmwandelnOutput = Rechnung;
+pub type AngebotStatusSetzenPayload = StatusPayload;
+pub type AngebotStatusSetzenOutput = Angebot;
+pub type AnlageAbgangErfassenPayload = AbgangPayload;
+pub type AnlageAbgangErfassenOutput = AbgangErgebnis;
+pub type AnlageAnlegenPayload = AnlageNeu;
+pub type AnlageAnlegenOutput = AnlageAngelegt;
+pub type AnlageNutzungsdauerAendernPayload = NutzungsdauerAendern;
+pub type AnlageNutzungsdauerAendernOutput = AnlageZeile;
+pub type AntragVorbereitenPayload = Antrag;
+pub type AntragVorbereitenOutput = Vorbereitet;
+pub type ApiSchluesselAnlegenPayload = AnlegenPayload;
+pub type ApiSchluesselAnlegenOutput = Neu;
+pub type ApiSchluesselWiderrufenPayload = IdPayload;
+pub type ApiSchluesselWiderrufenOutput = IdPayload;
+pub type ArbeitnehmerAendernPayload = ArbeitnehmerAenderung;
+pub type ArbeitnehmerAendernOutput = ArbeitnehmerId;
+pub type ArbeitnehmerAnlegenPayload = ArbeitnehmerNeu;
+pub type ArbeitnehmerAnlegenOutput = ArbeitnehmerId;
+pub type ArbeitnehmerAustrittErfassenPayload = Austritt;
+pub type ArbeitnehmerAustrittErfassenOutput = ArbeitnehmerId;
+pub type AusschuettungBeschliessenPayload = BeschliessenPayload;
+pub type AusschuettungBeschliessenOutput = Beschluss;
+pub type AusschuettungBuchenPayload = BuchenPayload;
+pub type AusschuettungBuchenOutput = Gebucht;
+pub type AusschuettungUnterschriebenPayload = UnterschriebenPayload;
+pub type AusschuettungUnterschriebenOutput = Beschluss;
+pub type AutomatikFortsetzenPayload = GrundPayload;
+pub type AutomatikFortsetzenOutput = Pausiert;
+pub type AutomatikPausierenPayload = GrundPayload;
+pub type AutomatikPausierenOutput = Pausiert;
+pub type BankdateiImportierenPayload = DateiImport;
+pub type BankdateiImportierenOutput = Import;
+pub type BankimportAnfangsdatumFestlegenPayload = AnfangsdatumFestlegung;
+pub type BankimportAnfangsdatumFestlegenOutput = VorgelegtEntschieden;
+pub type BankimportSaldoPruefenPayload = SaldoPruefung;
+pub type BankimportSaldoPruefenOutput = Bankkonto;
+pub type BankkontoAendernPayload = BankkontoAenderung;
+pub type BankkontoAendernOutput = Bankkonto;
+pub type BankkontoAnlegenPayload = BankkontoNeu;
+pub type BankkontoAnlegenOutput = Bankkonto;
+pub type BankkontoSchliessenPayload = Schliessung;
+pub type BankkontoSchliessenOutput = Bankkonto;
+pub type BankprofilAendernPayload = ProfilAenderung;
+pub type BankprofilAendernOutput = Bankprofil;
+pub type BankprofilAnlegenPayload = ProfilNeu;
+pub type BankprofilAnlegenOutput = Bankprofil;
+pub type BankumsaetzeBuchungstagFestlegenPayload = BuchungstagFestlegung;
+pub type BankumsaetzeBuchungstagFestlegenOutput = VorgelegtEntschieden;
+pub type BankumsaetzeEinliefernPayload = Lieferung;
+pub type BankumsaetzeEinliefernOutput = Import;
+pub type BankumsaetzePassendeZuordnenPayload = PassendePayload;
+pub type BankumsaetzePassendeZuordnenOutput = Passende;
+pub type BankumsaetzeVorgelegtEntscheidenPayload = VorgelegtEntscheidung;
+pub type BankumsaetzeVorgelegtEntscheidenOutput = VorgelegtEntschieden;
+pub type BankumsatzKlaerenPayload = KlaerenPayload;
+pub type BankumsatzKlaerenOutput = Geklaert;
+pub type BankumsatzLoesenPayload = UmsatzId;
+pub type BankumsatzLoesenOutput = Geloest;
+pub type BankumsatzZuordnenPayload = ZuordnenPayload;
+pub type BankumsatzZuordnenOutput = Zugeordnet;
+pub type BelegEinliefernPayload = EinliefernPayload;
+pub type BelegEinliefernOutput = Eingeliefert;
+pub type BelegZuordnenPayload = ZuordnenPayload2;
+pub type BelegZuordnenOutput = Zugeordnet2;
+pub type BelegZusammenfuehrenPayload = ZusammenPayload;
+pub type BelegZusammenfuehrenOutput = Zusammengefuehrt;
+pub type BelegdatenKorrigierenPayload = KorrekturPayload;
+pub type BelegdatenKorrigierenOutput = Korrigiert;
+pub type BelegeZipExportierenPayload = Leer5;
+pub type BelegeZipExportierenOutput = Export;
+pub type BenachrichtigungEinstellungenSetzenPayload = SetzenPayload;
+pub type BenachrichtigungEinstellungenSetzenOutput = Einstellungen;
+pub type BenachrichtigungFristenPruefenPayload = Leer6;
+pub type BenachrichtigungFristenPruefenOutput = Faellig;
+pub type BenachrichtigungGelesenPayload = GelesenPayload;
+pub type BenachrichtigungGelesenOutput = Gelesen2;
+pub type BescheidBestaetigenPayload = IdPayload2;
+pub type BescheidBestaetigenOutput = Bescheid;
+pub type BescheidErfassenPayload = ErfassenPayload;
+pub type BescheidErfassenOutput = Bescheid;
+pub type BestaetigungAblehnenPayload = BestaetigungPayload;
+pub type BestaetigungAblehnenOutput = Entschieden;
+pub type BestaetigungAnnehmenPayload = BestaetigungPayload;
+pub type BestaetigungAnnehmenOutput = Entschieden;
+pub type BestaetigungVormerkenPayload = VormerkenPayload;
+pub type BestaetigungVormerkenOutput = BestaetigungId;
+pub type BetriebAnlegenPayload = BetriebNeu;
+pub type BetriebAnlegenOutput = Id;
+pub type BetriebDatevSetzenPayload = DatevNummernPayload;
+pub type BetriebDatevSetzenOutput = DatevNummern;
+pub type BetriebTaetigkeitSetzenPayload = TaetigkeitPayload;
+pub type BetriebTaetigkeitSetzenOutput = Taetigkeit;
+pub type BuchungBuchenPayload = ManuelleBuchung;
+pub type BuchungBuchenOutput = Gebucht2;
+pub type BuchungErfassenPayload = Erfassung;
+pub type BuchungErfassenOutput = Erfasst2;
+pub type BuchungKorrigierenPayload = KorrigierenPayload;
+pub type BuchungKorrigierenOutput = Korrigiert2;
+pub type BuchungStornierenPayload = BuchungId;
+pub type BuchungStornierenOutput = Storniert;
+pub type DarlehenAnlegenPayload = DarlehenNeu;
+pub type DarlehenAnlegenOutput = Erfasst;
+pub type DateiAblegenPayload = DateiPayload;
+pub type DateiAblegenOutput = Abgelegt;
+pub type DatevExportierenPayload = DatevExportPayload;
+pub type DatevExportierenOutput = DatevExport;
+pub type DauerfristverlaengerungAlsUebermitteltVermerkenPayload = VermerkenPayload;
+pub type DauerfristverlaengerungAlsUebermitteltVermerkenOutput = DfvVermerkt;
+pub type DauerfristverlaengerungBeendenPayload = BeendenPayload;
+pub type DauerfristverlaengerungBeendenOutput = Beendet;
+pub type DauerfristverlaengerungExternErfassenPayload = ExternPayload;
+pub type DauerfristverlaengerungExternErfassenOutput = DfvVermerkt;
+pub type DauerfristverlaengerungFreigebenPayload = FreigebenPayload;
+pub type DauerfristverlaengerungFreigebenOutput = DfvFreigegeben;
+pub type DauerfristverlaengerungUebermittelnPayload = NurJahr;
+pub type DauerfristverlaengerungUebermittelnOutput = DfvBegonnen;
+pub type EbilanzExternErfassenPayload = ExternPayload2;
+pub type EbilanzExternErfassenOutput = ExternErfasst;
+pub type EbilanzFreigebenPayload = FreigebenPayload2;
+pub type EbilanzFreigebenOutput = Freigegeben;
+pub type EingangEinstellungenSetzenPayload = EingangEinstellungen;
+pub type EingangEinstellungenSetzenOutput = EingangEinstellungen;
+pub type EingangWebhookEinliefernPayload = WebhookPayload;
+pub type EingangWebhookEinliefernOutput = Eingeliefert2;
+pub type EingangWebhookAnlegenPayload = Leer8;
+pub type EingangWebhookAnlegenOutput = EingangNeu;
+pub type EinladungAnnehmenPayload = AnnehmenPayload2;
+pub type EinladungAnnehmenOutput = Angenommen2;
+pub type EinladungErneutSendenPayload = EinladungId;
+pub type EinladungErneutSendenOutput = Eingeladen;
+pub type EinladungLinkPayload = EinladungId;
+pub type EinladungLinkOutput = Link;
+pub type EinladungRegistrierenPayload = RegistrierenPayload2;
+pub type EinladungRegistrierenOutput = Registriert;
+pub type EinladungZurueckziehenPayload = EinladungId;
+pub type EinladungZurueckziehenOutput = Zurueckgezogen;
+pub type EinreichungAendernPayload = AendernPayload;
+pub type EinreichungAendernOutput = Einreichung;
+pub type EinreichungAlsEingereichtVermerkenPayload = EingereichtPayload;
+pub type EinreichungAlsEingereichtVermerkenOutput = Einreichung;
+pub type EinreichungAntwortErfassenPayload = AntwortPayload;
+pub type EinreichungAntwortErfassenOutput = Einreichung;
+pub type EinreichungFreigebenPayload = FreigebenPayload3;
+pub type EinreichungFreigebenOutput = Einreichung;
+pub type EinreichungVorbereitenPayload = VorbereitenPayload;
+pub type EinreichungVorbereitenOutput = Einreichung;
+pub type EinspruchVorbereitenPayload = EinspruchPayload;
+pub type EinspruchVorbereitenOutput = Einspruch;
+pub type EmailEmpfangenPayload = EmpfangenPayload;
+pub type EmailEmpfangenOutput = Empfangen;
+pub type EmailEmpfangAbsenderSetzenPayload = AbsenderPayload;
+pub type EmailEmpfangAbsenderSetzenOutput = AbsenderPayload;
+pub type EmailEmpfangAdresseAnlegenPayload = AdressePayload;
+pub type EmailEmpfangAdresseAnlegenOutput = Adresse;
+pub type ErklaerungAbschnittPayload = AbschnittPayload;
+pub type ErklaerungAbschnittOutput = AbschnittOut;
+pub type ErklaerungAnlegenPayload = EstJahr;
+pub type ErklaerungAnlegenOutput = JahrOut;
+pub type ErklaerungEinstellenPayload = EinstellenPayload;
+pub type ErklaerungEinstellenOutput = Eingestellt;
+pub type EstAlsUebermitteltVermerkenPayload = EstVermerkenPayload;
+pub type EstAlsUebermitteltVermerkenOutput = EstVermerkt;
+pub type EstFreigebenOutput = EstFreigegeben;
+pub type EstUebermittelnPayload = EstMeldungPayload;
+pub type EstUebermittelnOutput = Begonnen;
+pub type EuerAlsUebermitteltVermerkenPayload = VermerkenPayload2;
+pub type EuerAlsUebermitteltVermerkenOutput = Vermerkt;
+pub type EuerExternErfassenPayload = ExternPayload2;
+pub type EuerExternErfassenOutput = ExternErfasst;
+pub type EuerFreigebenPayload = FreigebenPayload2;
+pub type EuerFreigebenOutput = Freigegeben;
+pub type EuerUebermittelnPayload = JahrPayload3;
+pub type EuerUebermittelnOutput = Begonnen2;
+pub type FixkostenAbweichungKlaerenPayload = KlaerenPayload2;
+pub type FixkostenAbweichungKlaerenOutput = Geklaert2;
+pub type FixkostenAendernPayload = AendernPayload2;
+pub type FixkostenAendernOutput = Fixkosten;
+pub type FixkostenAngabenErgaenzenPayload = ErgaenzenPayload;
+pub type FixkostenAngabenErgaenzenOutput = Fixkosten;
+pub type FixkostenAnlegenPayload = FixkostenEingabe;
+pub type FixkostenAnlegenOutput = Fixkosten;
+pub type FixkostenAusfuehrenPayload = AusfuehrenPayload;
+pub type FixkostenAusfuehrenOutput = FixLauf;
+pub type FixkostenBeendenPayload = BeendenPayload2;
+pub type FixkostenBeendenOutput = Fixkosten;
+pub type FixkostenBelegZuordnenPayload = BelegPayload;
+pub type FixkostenBelegZuordnenOutput = Erfuellt;
+pub type FixkostenBezugBestaetigenPayload = LaufId;
+pub type FixkostenBezugBestaetigenOutput = Erfuellt;
+pub type ForderungAusbuchenPayload = AusbuchenPayload;
+pub type ForderungAusbuchenOutput = Ausgebucht;
+pub type FreigabeAnfragenPayload = AnfragePayload;
+pub type FreigabeAnfragenOutput = Angefragt;
+pub type FreigaberichtlinieSetzenPayload = SetzenPayload2;
+pub type FreigaberichtlinieSetzenOutput = Gesetzt;
+pub type FreigaberichtlinieZelleSetzenPayload = ZellePayload;
+pub type FreigaberichtlinieZelleSetzenOutput = Tabelle;
+pub type GeschaeftspartnerAendernPayload = GeschaeftspartnerEingabe;
+pub type GeschaeftspartnerAendernOutput = Geschaeftspartner;
+pub type GeschaeftspartnerAnlegenPayload = GeschaeftspartnerEingabe;
+pub type GeschaeftspartnerAnlegenOutput = Geschaeftspartner;
+pub type GeschaeftspartnerArchivierenPayload = PartnerId;
+pub type GeschaeftspartnerArchivierenOutput = Geschaeftspartner;
+pub type GeschaeftspartnerImportierenPayload = ImportPayload;
+pub type GeschaeftspartnerImportierenOutput = PartnerImport;
+pub type GesellschafterAnlegenPayload = GesellschafterNeu;
+pub type GesellschafterAnlegenOutput = Gesellschafter;
+pub type GewerbesteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload2;
+pub type GewerbesteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt;
+pub type GewerbesteuererklaerungExternErfassenPayload = ExternPayload2;
+pub type GewerbesteuererklaerungExternErfassenOutput = ExternErfasst;
+pub type GewerbesteuererklaerungFreigebenPayload = FreigebenPayload2;
+pub type GewerbesteuererklaerungFreigebenOutput = Freigegeben;
+pub type GewerbesteuererklaerungUebermittelnPayload = JahrPayload3;
+pub type GewerbesteuererklaerungUebermittelnOutput = Begonnen2;
+pub type GruendungAbschliessenPayload = GruendungLeer;
+pub type GruendungAbschliessenOutput = Gruendungscheckliste;
+pub type GruendungBeginnenPayload = GruendungTage;
+pub type GruendungBeginnenOutput = Gruendungscheckliste;
+pub type HinweisAusBelegPayload = AusBelegPayload;
+pub type HinweisAusBelegOutput = AusBelegOut;
+pub type HinweisBeiseitePayload = BeiseitePayload;
+pub type HinweisBeiseiteOutput = EstZustand;
+pub type HinweisErfassenPayload = HinweisPayload;
+pub type HinweisErfassenOutput = HinweisOut;
+pub type HinweisUebernehmenPayload = EstIdPayload;
+pub type HinweisUebernehmenOutput = Uebernommen2;
+pub type InhaberschaftUebertragenPayload = ZugriffId;
+pub type InhaberschaftUebertragenOutput = Uebertragen;
+pub type InstallationEinrichtungscodeErzeugenPayload = Leer13;
+pub type InstallationEinrichtungscodeErzeugenOutput = Einmallink;
+pub type JahrBerichtigungAbschliessenPayload = FestschreibenPayload;
+pub type JahrBerichtigungAbschliessenOutput = Gesperrt;
+pub type JahrBerichtigungBeginnenPayload = BerichtigungPayload;
+pub type JahrBerichtigungBeginnenOutput = Erfasst;
+pub type JahrFestschreibenPayload = FestschreibenPayload;
+pub type JahrFestschreibenOutput = Gesperrt;
+pub type JahresabschlussAufstellenPayload = JahrPayload;
+pub type JahresabschlussAufstellenOutput = Gespeichert;
+pub type JahresabschlussFeststellungVermerkenPayload = FeststellungPayload;
+pub type JahresabschlussFeststellungVermerkenOutput = Festgestellt;
+pub type JahresabschlussOffenlegungVermerkenPayload = OffenlegungPayload;
+pub type JahresabschlussOffenlegungVermerkenOutput = Erfasst;
+pub type KapitalertragsteuerAnmeldungAlsUebermitteltVermerkenPayload = VermerkenPayload3;
+pub type KapitalertragsteuerAnmeldungAlsUebermitteltVermerkenOutput = Anmeldung;
+pub type KapitalertragsteuerAnmeldungExternErfassenPayload = ExternPayload3;
+pub type KapitalertragsteuerAnmeldungExternErfassenOutput = Anmeldung;
+pub type KapitalertragsteuerAnmeldungFreigebenPayload = FreigebenPayload4;
+pub type KapitalertragsteuerAnmeldungFreigebenOutput = Anmeldung;
+pub type KapitalertragsteuerAnmeldungUebermittelnPayload = ZuflussPayload;
+pub type KapitalertragsteuerAnmeldungUebermittelnOutput = Anmeldung;
+pub type KasseAnlegenPayload = KasseNeu;
+pub type KasseAnlegenOutput = Kasse;
+pub type KassenbuchEintragenPayload = EintragNeu;
+pub type KassenbuchEintragenOutput = Eingetragen;
+pub type KassenbuchStornierenPayload = EintragId;
+pub type KassenbuchStornierenOutput = Eingetragen;
+pub type KassensturzErfassenPayload = Sturz;
+pub type KassensturzErfassenOutput = Kassensturz;
+pub type KoerperschaftsteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload2;
+pub type KoerperschaftsteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt;
+pub type KoerperschaftsteuererklaerungExternErfassenPayload = ExternPayload2;
+pub type KoerperschaftsteuererklaerungExternErfassenOutput = ExternErfasst;
+pub type KoerperschaftsteuererklaerungFreigebenPayload = FreigebenPayload2;
+pub type KoerperschaftsteuererklaerungFreigebenOutput = Freigegeben;
+pub type KoerperschaftsteuererklaerungUebermittelnPayload = JahrPayload3;
+pub type KoerperschaftsteuererklaerungUebermittelnOutput = Begonnen2;
+pub type KontenrahmenWaehlenPayload = KontenrahmenWahl;
+pub type KontenrahmenWaehlenOutput = KontenrahmenGewaehlt;
+pub type KontoAnlegenPayload = KontoNeu;
+pub type KontoAnlegenOutput = Konto;
+pub type KostenstelleAnlegenPayload = KostenstelleNeu;
+pub type KostenstelleAnlegenOutput = Kostenstelle;
+pub type KostenstelleArchivierenPayload = KostenstelleId;
+pub type KostenstelleArchivierenOutput = Kostenstelle;
+pub type KostenstelleLoeschenPayload = KostenstelleId;
+pub type KostenstelleLoeschenOutput = KostenstelleId;
+pub type KrankenkasseAnlegenPayload = KrankenkasseNeu;
+pub type KrankenkasseAnlegenOutput = KrankenkasseId;
+pub type KursErfassenPayload = KursEingabe;
+pub type KursErfassenOutput = KursErfasst;
+pub type LohnEinstellungenSetzenPayload = EinstellungenPayload;
+pub type LohnEinstellungenSetzenOutput = Ok_2;
+pub type LohnZahlungVermerkenOutput = LohnZahlungVermerkt;
+pub type LohnZahlungZuruecknehmenOutput = LohnZahlungZurueckgenommen;
+pub type LohnlaufAbrechnenPayload = AbrechnenPayload;
+pub type LohnlaufAbrechnenOutput = Abgerechnet;
+pub type LohnlaufKorrigierenPayload = MonatPayload;
+pub type LohnlaufKorrigierenOutput = Korrigiert3;
+pub type LohnsteuerAnmeldungAlsUebermitteltVermerkenPayload = LstaVermerkenPayload;
+pub type LohnsteuerAnmeldungAlsUebermitteltVermerkenOutput = LstaVermerkt;
+pub type LohnsteuerAnmeldungExternErfassenPayload = LstaExternPayload;
+pub type LohnsteuerAnmeldungExternErfassenOutput = LstaExtern;
+pub type LohnsteuerAnmeldungFreigebenPayload = LstaFreigebenPayload;
+pub type LohnsteuerAnmeldungFreigebenOutput = LstaFreigegeben;
+pub type LohnsteuerAnmeldungUebermittelnPayload = ZeitraumPayload;
+pub type LohnsteuerAnmeldungUebermittelnOutput = LstaBegonnen;
+pub type LohnsteuerAnmeldungZahlArbeitnehmerBestaetigenPayload = LstaZahlPayload;
+pub type LohnsteuerAnmeldungZahlArbeitnehmerBestaetigenOutput = LstaZahlBestaetigt;
+pub type MahnfallAussetzenPayload = AussetzenPayload;
+pub type MahnfallAussetzenOutput = Mahnfall;
+pub type MahnfallFortsetzenPayload = MahnfallId;
+pub type MahnfallFortsetzenOutput = Mahnfall;
+pub type MahnungAlsGesendetMarkierenPayload = MahnungMarkieren;
+pub type MahnungAlsGesendetMarkierenOutput = Mahnung;
+pub type MahnungErstellenPayload = MahnfallId;
+pub type MahnungErstellenOutput = Mahnung;
+pub type MahnungSendenPayload = MahnungSenden;
+pub type MahnungSendenOutput = Mahnung;
+pub type MahnungVerwerfenPayload = MahnungId;
+pub type MahnungVerwerfenOutput = Mahnung;
+pub type MahnwesenAusschaltenPayload = Leer4;
+pub type MahnwesenAusschaltenOutput = Mahnwesen;
+pub type MahnwesenEinstellenPayload = MahnEinstellungen;
+pub type MahnwesenEinstellenOutput = Mahnwesen;
+pub type MandantAnlegenPayload = AnlegenPayload2;
+pub type MandantAnlegenOutput = Angelegt;
+pub type MandantExportierenPayload = Leer5;
+pub type MandantExportierenOutput = Export;
+pub type MandantLoeschenPayload = NurPasswort;
+pub type MandantLoeschenOutput = MandantGeloescht;
+pub type MeldungAlsUebermitteltVermerkenPayload = VermerkenPayload4;
+pub type MeldungAlsUebermitteltVermerkenOutput = Vermerkt2;
+pub type MeldungAngabeSetzenPayload = AngabePayload3;
+pub type MeldungAngabeSetzenOutput = AngabeGesetzt;
+pub type MeldungExternErfassenPayload = ExternPayload4;
+pub type MeldungExternErfassenOutput = Extern;
+pub type MeldungFreigebenPayload = FreigebenPayload5;
+pub type MeldungFreigebenOutput = Freigegeben2;
+pub type MeldungUebermittelnPayload = UebermittelnPayload;
+pub type MeldungUebermittelnOutput = Uebermittelt;
+pub type OauthZustimmenPayload = ZustimmenPayload;
+pub type OauthZustimmenOutput = Weiterleitung;
+pub type OrgankreisBeantwortenPayload = OrgankreisPayload;
+pub type OrgankreisBeantwortenOutput = OrgankreisAntwort;
+pub type PersonAnlegenPayload = PersonNeu;
+pub type PersonAnlegenOutput = Id;
+pub type PflichtAufnehmenPayload = AufnehmenPayload;
+pub type PflichtAufnehmenOutput = Kalender;
+pub type PflichtZuruecklegenPayload = ZuruecklegenPayload;
+pub type PflichtZuruecklegenOutput = Kalender;
+pub type PflichtenAngabenSetzenPayload = AngabenPayload;
+pub type PflichtenAngabenSetzenOutput = Kalender;
+pub type PostenRestErlassenPayload = ErlassenPayload;
+pub type PostenRestErlassenOutput = Ausgebucht;
+pub type PrivatStammEntfernenPayload = EstIdPayload;
+pub type PrivatStammEntfernenOutput = EstIdOut;
+pub type PrivatStammSetzenPayload = StammPayload;
+pub type PrivatStammSetzenOutput = EstIdOut;
+pub type ProduktAendernPayload = ProduktEingabe;
+pub type ProduktAendernOutput = Produkt;
+pub type ProduktAnlegenPayload = ProduktEingabe;
+pub type ProduktAnlegenOutput = Produkt;
+pub type ProduktArchivierenPayload = ProduktId;
+pub type ProduktArchivierenOutput = Produkt;
+pub type PruefungExportierenPayload = PruefungPayload;
+pub type PruefungExportierenOutput = PruefungDateien;
+pub type PruefvermerkFesthaltenPayload = FesthaltenPayload;
+pub type PruefvermerkFesthaltenOutput = Pruefvermerk;
+pub type PushAbbestellenPayload = PushId;
+pub type PushAbbestellenOutput = PushId;
+pub type PushAbonnierenPayload = AboPayload;
+pub type PushAbonnierenOutput = PushId;
+pub type RechnungAlsGesendetMarkierenPayload = RechnungMarkieren;
+pub type RechnungAlsGesendetMarkierenOutput = Rechnung;
+pub type RechnungAusstellenPayload = AusstellenPayload;
+pub type RechnungAusstellenOutput = Rechnung;
+pub type RechnungEinliefernPayload = RechnungEinliefern;
+pub type RechnungEinliefernOutput = Rechnung;
+pub type RechnungEntwurfAendernPayload = RechnungEingabe;
+pub type RechnungEntwurfAendernOutput = Rechnung;
+pub type RechnungEntwurfAnlegenPayload = RechnungEingabe;
+pub type RechnungEntwurfAnlegenOutput = Rechnung;
+pub type RechnungEntwurfLoeschenPayload = RechnungId;
+pub type RechnungEntwurfLoeschenOutput = RechnungGeloescht;
+pub type RechnungKorrigierenPayload = StornoPayload;
+pub type RechnungKorrigierenOutput = Rechnung;
+pub type RechnungSendenPayload = RechnungSenden;
+pub type RechnungSendenOutput = Gesendet;
+pub type RechnungStornierenPayload = StornoPayload;
+pub type RechnungStornierenOutput = Rechnung;
+pub type RechnungZustimmung14cErfassenPayload = ZustimmungPayload;
+pub type RechnungZustimmung14cErfassenOutput = ZustimmungErfasst;
+pub type RechnungsangabenSetzenPayload = AngabenSetzen;
+pub type RechnungsangabenSetzenOutput = Rechnungsangaben;
+pub type RechtsformSetzenPayload = RechtsformPayload;
+pub type RechtsformSetzenOutput = RechtsformGesetzt;
+pub type RegelAendernPayload = AendernPayload3;
+pub type RegelAendernOutput = Automatisierungsregel;
+pub type RegelAktivierenPayload = AktivierenPayload;
+pub type RegelAktivierenOutput = Automatisierungsregel;
+pub type RegelAnlegenPayload = AnlegenPayload3;
+pub type RegelAnlegenOutput = Automatisierungsregel;
+pub type RegelErneutAnwendenPayload = ErneutPayload;
+pub type RegelErneutAnwendenOutput = Erneut;
+pub type RegelPausierenPayload = PausierenPayload;
+pub type RegelPausierenOutput = Automatisierungsregel;
+pub type RegelRuecknahmeVormerkenPayload = VormerkenPayload2;
+pub type RegelRuecknahmeVormerkenOutput = Vorgemerkt;
+pub type RegelZuruecknehmenPayload = ZuruecknehmenPayload;
+pub type RegelZuruecknehmenOutput = Zurueckgenommen;
+pub type RueckfrageBeantwortenPayload = AntwortPayload2;
+pub type RueckfrageBeantwortenOutput = Beantwortet;
+pub type RueckfrageZurueckziehenPayload = RueckfrageId;
+pub type RueckfrageZurueckziehenOutput = Zurueckgezogen2;
+pub type SerieAendernPayload = SerieEingabe;
+pub type SerieAendernOutput = Serie;
+pub type SerieAnlegenPayload = SerieEingabe;
+pub type SerieAnlegenOutput = Serie;
+pub type SerieAusfuehrenPayload = AusfuehrenPayload2;
+pub type SerieAusfuehrenOutput = Ausgefuehrt;
+pub type SerieFortsetzenPayload = SerieId;
+pub type SerieFortsetzenOutput = Serie;
+pub type SeriePausierenPayload = SerieId;
+pub type SeriePausierenOutput = Serie;
+pub type SitzungAbmeldenPayload = Leer2;
+pub type SitzungAbmeldenOutput = Beendet2;
+pub type SitzungAlleBeendenPayload = Leer2;
+pub type SitzungAlleBeendenOutput = AlleBeendet;
+pub type SitzungAnmeldenPayload = AnmeldenPayload;
+pub type SitzungAnmeldenOutput = SitzungNeu;
+pub type SitzungBeendenPayload = SitzungId;
+pub type SitzungBeendenOutput = Beendet2;
+pub type SondervorauszahlungErfassenPayload = SvzPayload;
+pub type SondervorauszahlungErfassenOutput = SvzErfasst;
+pub type StammdatenAbSetzenPayload = AbPayload;
+pub type StammdatenAbSetzenOutput = AbPayload;
+pub type StammdatenSetzenPayload = StammdatenPayload;
+pub type StammdatenSetzenOutput = StammdatenGesetzt;
+pub type SteuerzahlungAbgleichenPayload = AbgleichenPayload;
+pub type SteuerzahlungAbgleichenOutput = Vermerkt3;
+pub type SteuerzahlungVermerkenPayload = VermerkenPayload5;
+pub type SteuerzahlungVermerkenOutput = Vermerkt3;
+pub type SvMeldungVermerkenOutput = SvMeldungVermerkt;
+pub type SvMeldungZuruecknehmenOutput = Ok_2;
+pub type UmsatzsteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload6;
+pub type UmsatzsteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt4;
+pub type UmsatzsteuererklaerungExternErfassenPayload = ExternPayload5;
+pub type UmsatzsteuererklaerungExternErfassenOutput = ExternErfasst2;
+pub type UmsatzsteuererklaerungFreigebenPayload = FreigebenPayload6;
+pub type UmsatzsteuererklaerungFreigebenOutput = Freigegeben3;
+pub type UmsatzsteuererklaerungUebermittelnPayload = JahrPayload7;
+pub type UmsatzsteuererklaerungUebermittelnOutput = Begonnen3;
+pub type UmstiegAnlegenOutput = UmstiegAngelegt;
+pub type UmstiegAnwendenPayload = AnwendenPayload;
+pub type UmstiegAnwendenOutput = Angewendet;
+pub type UmstiegChecklisteSetzenPayload = ChecklistePayload;
+pub type UmstiegChecklisteSetzenOutput = UmstiegZugeordnet;
+pub type UmstiegDateiEntfernenPayload = DateiEntfernenPayload;
+pub type UmstiegDateiEntfernenOutput = UmstiegZugeordnet;
+pub type UmstiegDateiHinzufuegenPayload = UmstiegDateiPayload;
+pub type UmstiegDateiHinzufuegenOutput = DateiAufgenommen;
+pub type UmstiegDifferenzAkzeptierenPayload = DifferenzPayload;
+pub type UmstiegDifferenzAkzeptierenOutput = UmstiegZugeordnet;
+pub type UmstiegKontoFestlegenPayload = KontoPayload;
+pub type UmstiegKontoFestlegenOutput = UmstiegZugeordnet;
+pub type UmstiegMeldungBeantwortenPayload = UmstiegMeldungPayload;
+pub type UmstiegMeldungBeantwortenOutput = UmstiegZugeordnet;
+pub type UmstiegSaldenSetzenPayload = SaldenPayload;
+pub type UmstiegSaldenSetzenOutput = SaldenGesetzt;
+pub type UmstiegZeileBeantwortenPayload = ZeilePayload;
+pub type UmstiegZeileBeantwortenOutput = UmstiegZugeordnet;
+pub type UmstiegZuordnenOutput = UmstiegZugeordnet;
+pub type UmstiegZuruecknehmenOutput = UmstiegZurueckgenommen;
+pub type UstidnrPruefenPayload = PruefenPayload2;
+pub type UstidnrPruefenOutput = UstIdErgebnis;
+pub type VerbindlichkeitAusbuchenPayload = VerbindlichkeitPayload;
+pub type VerbindlichkeitAusbuchenOutput = Ausgebucht;
+pub type VerfahrensdokumentationExportierenPayload = PruefungLeer;
+pub type VerfahrensdokumentationExportierenOutput = PruefungDateien;
+pub type VoranmeldungszeitraumPruefenPayload = Leer19;
+pub type VoranmeldungszeitraumPruefenOutput = Geprueft;
+pub type VorgangKategorieVorschlagenPayload = VorgangPayload;
+pub type VorgangKategorieVorschlagenOutput = Entschieden2;
+pub type VorgangOhneBuchungErledigenPayload = ErledigenPayload;
+pub type VorgangOhneBuchungErledigenOutput = VorgangZustand;
+pub type WebhookAendernPayload = AendernPayload4;
+pub type WebhookAendernOutput = Webhook;
+pub type WebhookAktivierenPayload = WebhookId;
+pub type WebhookAktivierenOutput = Webhook;
+pub type WebhookAnlegenPayload = AnlegenPayload4;
+pub type WebhookAnlegenOutput = Geheimnis;
+pub type WebhookGeheimnisRotierenPayload = WebhookId;
+pub type WebhookGeheimnisRotierenOutput = Geheimnis;
+pub type WebhookLoeschenPayload = WebhookId;
+pub type WebhookLoeschenOutput = WebhookId;
+pub type WebhookPausierenPayload = PausierenPayload2;
+pub type WebhookPausierenOutput = Webhook;
+pub type WebhookSendenPayload = SendenPayload;
+pub type WebhookSendenOutput = WebhookId;
+pub type ZahlungErfassenPayload = ZahlungEingabe;
+pub type ZahlungErfassenOutput = ZahlungErfasst;
+pub type ZugriffBerufAendernPayload = BerufPayload;
+pub type ZugriffBerufAendernOutput = Zugriff;
+pub type ZugriffEinladenPayload = EinladenPayload;
+pub type ZugriffEinladenOutput = Eingeladen;
+pub type ZugriffEntziehenPayload = ZugriffId;
+pub type ZugriffEntziehenOutput = Entzogen;
+pub type ZugriffNurLesenPayload = NurLesenPayload;
+pub type ZugriffNurLesenOutput = Zugriff;
+pub type ZugriffRechteSetzenPayload = RechtePayload;
+pub type ZugriffRechteSetzenOutput = Zugriff;
+pub type ZusammenfassendeMeldungAlsUebermitteltVermerkenPayload = ZmVermerkenPayload;
+pub type ZusammenfassendeMeldungAlsUebermitteltVermerkenOutput = ZmVermerkt;
+pub type ZusammenfassendeMeldungExternErfassenPayload = ZmExternPayload;
+pub type ZusammenfassendeMeldungExternErfassenOutput = ZmExtern;
+pub type ZusammenfassendeMeldungFreigebenPayload = ZmFreigebenPayload;
+pub type ZusammenfassendeMeldungFreigebenOutput = ZmFreigegeben;
+pub type ZusammenfassendeMeldungUebermittelnPayload = ZmPayload;
+pub type ZusammenfassendeMeldungUebermittelnOutput = ZmBegonnen;
+pub type AbschlussArbeitsmappePayload = JahrPayload;
+pub type AbschlussArbeitsmappeOutput = Arbeitsmappe;
+pub type AbschlussVorschlaegePayload = JahrPayload;
+pub type AbschlussVorschlaegeOutput = Vorschlaege;
+pub type AccountLesenPayload = Leer2;
+pub type AccountLesenOutput = AccountInfo;
+pub type AccountVerlaufPruefenPayload = Leer3;
+pub type AccountVerlaufPruefenOutput = Verification;
+pub type AngebotLesenPayload = AngebotId;
+pub type AngebotLesenOutput = Angebot;
+pub type AngebotListePayload = Listenabfrage;
+pub type AngebotListeOutput = Liste;
+pub type AnlageListePayload = JahrPayload;
+pub type AnlageListeOutput = Verzeichnis;
+pub type AntragKatalogPayload = AntragLeer;
+pub type AntragKatalogOutput = Vec<Katalogeintrag>;
+pub type ApiSchluesselListePayload = Listenabfrage;
+pub type ApiSchluesselListeOutput = Liste2;
+pub type ArbeitnehmerListePayload = LohnBetriebPayload;
+pub type ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe;
+pub type AusschuettungBescheinigungsdatenPayload = BescheinigungPayload;
+pub type AusschuettungBescheinigungsdatenOutput = Vec<Bescheinigung>;
+pub type AusschuettungBeschlussLesenPayload = BeschlussIdPayload;
+pub type AusschuettungBeschlussLesenOutput = Beschluss;
+pub type AusschuettungRahmenPayload = RahmenPayload;
+pub type AusschuettungRahmenOutput = Rahmen;
+pub type AutomatikListePayload = ListePayload;
+pub type AutomatikListeOutput = Vec<Posten>;
+pub type BankkontoListePayload = Leer4;
+pub type BankkontoListeOutput = Bankkonten;
+pub type BankprofilListePayload = Leer4;
+pub type BankprofilListeOutput = Vec<Bankprofil>;
+pub type BankumsatzLesenPayload = UmsatzId;
+pub type BankumsatzLesenOutput = Abgleich;
+pub type BankumsatzListePayload = Listenabfrage;
+pub type BankumsatzListeOutput = Umsatzliste;
+pub type BefehlPruefenPayload = PruefenPayload;
+pub type BefehlPruefenOutput = Pruefung2;
+pub type BelegLesenPayload = BelegId;
+pub type BelegLesenOutput = Beleg;
+pub type BelegeListePayload = Listenabfrage;
+pub type BelegeListeOutput = Liste3;
+pub type BenachrichtigungEinstellungenPayload = Leer6;
+pub type BenachrichtigungEinstellungenOutput = Einstellungen;
+pub type BenachrichtigungFristenFaelligPayload = Leer6;
+pub type BenachrichtigungFristenFaelligOutput = Faellig;
+pub type BenachrichtigungListePayload = Listenabfrage;
+pub type BenachrichtigungListeOutput = Liste4;
+pub type BenachrichtigungZaehlerPayload = Leer6;
+pub type BenachrichtigungZaehlerOutput = Zaehler;
+pub type BerichtBilanzPayload = Berichtsabfrage;
+pub type BerichtBilanzOutput = BilanzAusgabe;
+pub type BerichtBwaPayload = Berichtsabfrage;
+pub type BerichtBwaOutput = BwaAusgabe;
+pub type BerichtGuvPayload = Berichtsabfrage;
+pub type BerichtGuvOutput = GuvAusgabe;
+pub type BerichtKostenstellenPayload = Berichtsabfrage;
+pub type BerichtKostenstellenOutput = KostenstellenAusgabe;
+pub type BerichtLiquiditaetPayload = Berichtsabfrage;
+pub type BerichtLiquiditaetOutput = LiquiditaetAusgabe;
+pub type BerichtSusaPayload = Berichtsabfrage;
+pub type BerichtSusaOutput = SusaAusgabe;
+pub type BerichtUebersichtPayload = Berichtsabfrage;
+pub type BerichtUebersichtOutput = UebersichtAusgabe;
+pub type BescheidLesenPayload = IdPayload2;
+pub type BescheidLesenOutput = Bescheid;
+pub type BescheidListePayload = Leer7;
+pub type BescheidListeOutput = Vec<Bescheid>;
+pub type BestaetigungListePayload = Listenabfrage;
+pub type BestaetigungListeOutput = Liste5;
+pub type BuchungLesenPayload = BuchungId;
+pub type BuchungLesenOutput = Buchung;
+pub type DateiLesenPayload = HashPayload;
+pub type DateiLesenOutput = BelegMitInhalt;
+pub type DauerfristverlaengerungLesenPayload = JahrPayload2;
+pub type DauerfristverlaengerungLesenOutput = Dfv;
+pub type EbilanzDateiPayload = DateiPayload2;
+pub type EbilanzDateiOutput = Datei2;
+pub type EbilanzLesenPayload = JahrPayload3;
+pub type EbilanzLesenOutput = Jahresmeldung;
+pub type EingangEinstellungenPayload = Leer4;
+pub type EingangEinstellungenOutput = EingangEinstellungen;
+pub type EingangListePayload = Listenabfrage;
+pub type EingangListeOutput = Liste6;
+pub type EingangZaehlerPayload = Leer4;
+pub type EingangZaehlerOutput = Zahlen;
+pub type EingangWebhookLesenPayload = Leer8;
+pub type EingangWebhookLesenOutput = Option<EingangInfo>;
+pub type EingangsrechnungListePayload = Listenabfrage;
+pub type EingangsrechnungListeOutput = Liste7;
+pub type EinladungLesenPayload = TokenPayload2;
+pub type EinladungLesenOutput = EinladungInfo;
+pub type EinnahmenFaelligPayload = Leer4;
+pub type EinnahmenFaelligOutput = Faellig2;
+pub type EinreichungLesenPayload = IdPayload3;
+pub type EinreichungLesenOutput = Einreichung;
+pub type EinreichungListePayload = Leer9;
+pub type EinreichungListeOutput = Vec<Einreichung>;
+pub type EmailEmpfangLesenPayload = Leer8;
+pub type EmailEmpfangLesenOutput = EmailEinstellungen;
+pub type EreignisListePayload = Listenabfrage;
+pub type EreignisListeOutput = Liste8;
+pub type EreignisTypenPayload = Leer10;
+pub type EreignisTypenOutput = Vec<TypInfo>;
+pub type ErklaerungLesenPayload = EstJahr;
+pub type ErklaerungLesenOutput = Erklaerung;
+pub type ErklaerungWirkungPayload = WirkungPayload;
+pub type ErklaerungWirkungOutput = WirkungOut;
+pub type ErtragsteuernLesenPayload = JahrPayload4;
+pub type ErtragsteuernLesenOutput = Ertragsteuern;
+pub type EstEingabeblattPayload = EstMeldungPayload;
+pub type EstEingabeblattOutput = EstEingabeblatt;
+pub type EstMeldungLesenPayload = EstMeldungPayload;
+pub type EstMeldungLesenOutput = EstMeldung;
+pub type EuerLesenPayload = JahrPayload3;
+pub type EuerLesenOutput = Jahresmeldung;
+pub type EventsUnzustellbarPayload = Leer3;
+pub type EventsUnzustellbarOutput = Vec<DeadLetter>;
+pub type FixkostenLesenPayload = FixkostenId;
+pub type FixkostenLesenOutput = Fixkosten;
+pub type FixkostenListePayload = Listenabfrage;
+pub type FixkostenListeOutput = Liste9;
+pub type FormulardefinitionEstPayload = EstJahr;
+pub type FormulardefinitionEstOutput = FormularOut;
+pub type FormulardefinitionLesenPayload = FormularPayload;
+pub type FormulardefinitionLesenOutput = FormularAusgabe;
+pub type FreigaberichtlinieLesenPayload = Leer11;
+pub type FreigaberichtlinieLesenOutput = Vec<Regel>;
+pub type FreigaberichtlinieTabellePayload = Leer11;
+pub type FreigaberichtlinieTabelleOutput = Tabelle;
+pub type FristenListePayload = ListePayload2;
+pub type FristenListeOutput = FristenListe;
+pub type GeschaeftspartnerLesenPayload = PartnerId;
+pub type GeschaeftspartnerLesenOutput = PartnerAkte;
+pub type GeschaeftspartnerListePayload = Listenabfrage;
+pub type GeschaeftspartnerListeOutput = Liste10;
+pub type GesellschafterListePayload = Leer12;
+pub type GesellschafterListeOutput = Vec<Gesellschafter>;
+pub type GewerbesteuererklaerungLesenPayload = JahrPayload3;
+pub type GewerbesteuererklaerungLesenOutput = Jahresmeldung;
+pub type GruendungChecklistePayload = GruendungLeer;
+pub type GruendungChecklisteOutput = Gruendungscheckliste;
+pub type InstallationEinrichtungscodeLesenPayload = CodePayload;
+pub type InstallationEinrichtungscodeLesenOutput = CodeStand;
+pub type InstallationFlagsPayload = Leer3;
+pub type InstallationFlagsOutput = Vec<FlagState>;
+pub type InstallationLinksPayload = Leer13;
+pub type InstallationLinksOutput = Installation;
+pub type JahrSaldenvortragPayload = JahrPayload;
+pub type JahrSaldenvortragOutput = VortragAusgabe;
+pub type JahresabschlussLesenPayload = LesenPayload;
+pub type JahresabschlussLesenOutput = JahresabschlussAusgabe;
+pub type JournalListePayload = Listenabfrage;
+pub type JournalListeOutput = Journal;
+pub type KanzleiListePayload = Leer14;
+pub type KanzleiListeOutput = Vec<KanzleiZeile>;
+pub type KapitalertragsteuerAnmeldungLesenPayload = ZuflussPayload;
+pub type KapitalertragsteuerAnmeldungLesenOutput = Anmeldung;
+pub type KasseListePayload = Leer15;
+pub type KasseListeOutput = Vec<Kasse>;
+pub type KassenbuchLesenPayload = BuchPayload;
+pub type KassenbuchLesenOutput = Kassenbuch;
+pub type KategorieListePayload = KategorienPayload;
+pub type KategorieListeOutput = Gueltig;
+pub type KleinunternehmerStatusPayload = JahrPayload5;
+pub type KleinunternehmerStatusOutput = KleinunternehmerStatus;
+pub type KoerperschaftsteuererklaerungLesenPayload = JahrPayload3;
+pub type KoerperschaftsteuererklaerungLesenOutput = Jahresmeldung;
+pub type KontenplanLesenPayload = KontenplanPayload;
+pub type KontenplanLesenOutput = Kontenplan;
+pub type KontoBlattPayload = BlattPayload;
+pub type KontoBlattOutput = Blatt;
+pub type KostenstelleListePayload = Listenabfrage;
+pub type KostenstelleListeOutput = Liste11;
+pub type KrankenkasseListePayload = LohnLeer;
+pub type KrankenkasseListeOutput = KrankenkassenAusgabe;
+pub type KursListeOutput = Vec<Kurs>;
+pub type LohnEinstellungenPayload = LohnBetriebPayload;
+pub type LohnEinstellungenOutput = LohnEinstellungen;
+pub type LohnZahlungenPayload = MonatPayload;
+pub type LohnZahlungenOutput = LohnZahlungen;
+pub type LohnZahlungsdateiOutput = LohnZahlungsdatei;
+pub type LohnkontoLesenPayload = LohnkontoPayload;
+pub type LohnkontoLesenOutput = Lohnkonto;
+pub type LohnlaufLesenPayload = MonatPayload;
+pub type LohnlaufLesenOutput = Vec<Lauf>;
+pub type LohnlaufVorschauPayload = MonatPayload;
+pub type LohnlaufVorschauOutput = VorschauAusgabe;
+pub type LohnsteuerBerechnenPayload = BerechnenPayload;
+pub type LohnsteuerBerechnenOutput = Berechnet;
+pub type LohnsteuerAnmeldungEingabeblattPayload = ZeitraumPayload;
+pub type LohnsteuerAnmeldungEingabeblattOutput = LstaEingabeblatt;
+pub type LohnsteuerAnmeldungLesenPayload = ZeitraumPayload;
+pub type LohnsteuerAnmeldungLesenOutput = Anmeldung2;
+pub type LohnsteuerAnmeldungListePayload = LstaListePayload;
+pub type LohnsteuerAnmeldungListeOutput = LstaListe;
+pub type LohnsteuerAnmeldungZeitraumVorschlagPayload = VorschlagPayload;
+pub type LohnsteuerAnmeldungZeitraumVorschlagOutput = Vorschlag2;
+pub type LohnsteuerbescheinigungLesenPayload = LohnsteuerbescheinigungPayload;
+pub type LohnsteuerbescheinigungLesenOutput = Lohnsteuerbescheinigung;
+pub type MahnfallLesenPayload = MahnfallId;
+pub type MahnfallLesenOutput = Mahnfall;
+pub type MahnungListePayload = Listenabfrage;
+pub type MahnungListeOutput = MahnListe;
+pub type MahnwesenEinstellungenPayload = Leer4;
+pub type MahnwesenEinstellungenOutput = Mahnwesen;
+pub type MandantBereitschaftPayload = Leer16;
+pub type MandantBereitschaftOutput = Vec<Bereitschaft>;
+pub type MandantLesenPayload = Leer16;
+pub type MandantLesenOutput = MandantInfo;
+pub type MandantListePayload = Listenabfrage;
+pub type MandantListeOutput = Liste12;
+pub type MeldungDateiPayload = MeldungPayload;
+pub type MeldungDateiOutput = Upload;
+pub type MeldungEingabeblattPayload = MeldungPayload;
+pub type MeldungEingabeblattOutput = EingabeblattAusgabe;
+pub type MeldungLesenPayload = MeldungPayload;
+pub type MeldungLesenOutput = Meldung;
+pub type MeldungListePayload = Listenabfrage;
+pub type MeldungListeOutput = MeldungsListe;
+pub type OauthAnfragePayload = Anfrage;
+pub type OauthAnfrageOutput = AnfrageInfo;
+pub type OffenePostenListePayload = Listenabfrage;
+pub type OffenePostenListeOutput = PostenListe;
+pub type OffenerPostenLesenPayload = PostenId;
+pub type OffenerPostenLesenOutput = OffenerPosten;
+pub type PflichtenKalenderPayload = KalenderPayload;
+pub type PflichtenKalenderOutput = Kalender;
+pub type ProduktListePayload = Listenabfrage;
+pub type ProduktListeOutput = Liste10;
+pub type PruefvermerkListePayload = MeldungPayload2;
+pub type PruefvermerkListeOutput = Vec<Pruefvermerk>;
+pub type PushSchluesselPayload = Leer6;
+pub type PushSchluesselOutput = PushSchluessel;
+pub type RechnungAusgebenPayload = RechnungId;
+pub type RechnungAusgebenOutput = Dateien;
+pub type RechnungLesenPayload = RechnungId;
+pub type RechnungLesenOutput = Rechnung;
+pub type RechnungListePayload = Listenabfrage;
+pub type RechnungListeOutput = RechnungListe;
+pub type RechnungVorschauPayload = RechnungId;
+pub type RechnungVorschauOutput = Inhalt2;
+pub type RechnungsangabenLesenPayload = BetriebPayload;
+pub type RechnungsangabenLesenOutput = Rechnungsangaben;
+pub type RechnungspruefungLesenPayload = BelegPayload2;
+pub type RechnungspruefungLesenOutput = Ergebnis5;
+pub type RegelEntwurfAusVorgangPayload = VorgangId;
+pub type RegelEntwurfAusVorgangOutput = Entwurf;
+pub type RegelLesenPayload = RegelId;
+pub type RegelLesenOutput = Automatisierungsregel;
+pub type RegelListePayload = Listenabfrage;
+pub type RegelListeOutput = Liste13;
+pub type RegelRuecknahmeVorschauPayload = VorschauPayload;
+pub type RegelRuecknahmeVorschauOutput = Vorschau;
+pub type RegelRuecknahmenPayload = RegelId;
+pub type RegelRuecknahmenOutput = Vec<Ruecknahme>;
+pub type RegelTestenPayload = TestenPayload;
+pub type RegelTestenOutput = Testlauf;
+pub type RegelVerlaufPayload = RegelId;
+pub type RegelVerlaufOutput = Vec<Tat>;
+pub type RegelVorlagenPayload = Leer17;
+pub type RegelVorlagenOutput = Vec<Vorlage>;
+pub type RegelwerkGueltigPayload = GueltigPayload;
+pub type RegelwerkGueltigOutput = GueltigeVersion;
+pub type RegelwerkVersionenPayload = VersionenPayload;
+pub type RegelwerkVersionenOutput = Vec<VersionInfo>;
+pub type SerieLesenPayload = SerieId;
+pub type SerieLesenOutput = Serie;
+pub type SerieListePayload = Listenabfrage;
+pub type SerieListeOutput = Liste14;
+pub type SitzungListePayload = Listenabfrage;
+pub type SitzungListeOutput = Liste15;
+pub type StammdatenGueltigPayload = Datum;
+pub type StammdatenGueltigOutput = StammdatenAmTag;
+pub type StammdatenVerlaufPayload = Leer16;
+pub type StammdatenVerlaufOutput = Vec<Verlaufseintrag>;
+pub type SteuernEinstellungenPayload = Leer18;
+pub type SteuernEinstellungenOutput = EinstellungenAusgabe;
+pub type SteuerschluesselGueltigPayload = DatumPayload;
+pub type SteuerschluesselGueltigOutput = Gueltig2;
+pub type SteuerzahlungenPlanPayload = JahrPayload6;
+pub type SteuerzahlungenPlanOutput = Plan;
+pub type SucheOutput = SucheAusgabe;
+pub type SvMeldungListeOutput = SvMeldungen;
+pub type TeamListePayload = Listenabfrage;
+pub type TeamListeOutput = Liste16;
+pub type UmsatzsteuererklaerungLesenPayload = JahrPayload7;
+pub type UmsatzsteuererklaerungLesenOutput = Erklaerung2;
+pub type UmstiegAnalysePayload = UmstiegIdPayload;
+pub type UmstiegAnalyseOutput = Analyse;
+pub type UmstiegListePayload = UmstiegLeer;
+pub type UmstiegListeOutput = Vec<UmstiegKurz>;
+pub type VerlaufLesenPayload = SeqPayload;
+pub type VerlaufLesenOutput = VerlaufDetail;
+pub type VerlaufListePayload = Listenabfrage;
+pub type VerlaufListeOutput = Liste17;
+pub type VerlaufPruefenPayload = Leer3;
+pub type VerlaufPruefenOutput = Verification;
+pub type VoranmeldungszeitraumVorschlagPayload = VorschlagPayload2;
+pub type VoranmeldungszeitraumVorschlagOutput = Vorschlag3;
+pub type VorgangLesenPayload = VorgangId2;
+pub type VorgangLesenOutput = Vorgang;
+pub type WebhookListePayload = Leer20;
+pub type WebhookListeOutput = Vec<Webhook>;
+pub type WebhookZustellungenPayload = Listenabfrage;
+pub type WebhookZustellungenOutput = Liste18;
+pub type ZugangBefehlePayload = Leer3;
+pub type ZugangBefehleOutput = Vec<String>;
+pub type ZugangWerkzeugePayload = Leer3;
+pub type ZugangWerkzeugeOutput = Vec<Werkzeug>;
+pub type ZugriffLesenPayload = ZugriffId;
+pub type ZugriffLesenOutput = ZugriffDetail;
+pub type ZugriffMeinerPayload = Leer21;
+pub type ZugriffMeinerOutput = Meiner;
+pub type ZusammenfassendeMeldungDateiPayload = ZmPayload;
+pub type ZusammenfassendeMeldungDateiOutput = Upload;
+pub type ZusammenfassendeMeldungEingabeblattPayload = ZmPayload;
+pub type ZusammenfassendeMeldungEingabeblattOutput = ZmEingabeblatt;
+pub type ZusammenfassendeMeldungLesenPayload = ZmPayload;
+pub type ZusammenfassendeMeldungLesenOutput = Zusammenfassende;
 
 impl crate::Client {
     /// Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
@@ -13374,6 +14621,22 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Ok_2>, crate::Error> {
         self.command("lohn.einstellungen_setzen", payload, opts).await
     }
+    /// Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
+    pub async fn lohn_zahlung_vermerken(
+        &self,
+        payload: &LohnZahlungVermerkenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<LohnZahlungVermerkt>, crate::Error> {
+        self.command("lohn.zahlung_vermerken", payload, opts).await
+    }
+    /// Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.
+    pub async fn lohn_zahlung_zuruecknehmen(
+        &self,
+        payload: &LohnZahlungZuruecknehmenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<LohnZahlungZurueckgenommen>, crate::Error> {
+        self.command("lohn.zahlung_zuruecknehmen", payload, opts).await
+    }
     /// Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren.
     pub async fn lohnlauf_abrechnen(
         &self,
@@ -13560,6 +14823,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Uebermittelt>, crate::Error> {
         self.command("meldung.uebermitteln", payload, opts).await
+    }
+    /// Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.
+    pub async fn oauth_zustimmen(
+        &self,
+        payload: &ZustimmenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Weiterleitung>, crate::Error> {
+        self.command("oauth.zustimmen", payload, opts).await
     }
     /// Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
     pub async fn organkreis_beantworten(
@@ -13961,6 +15232,22 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Vermerkt3>, crate::Error> {
         self.command("steuerzahlung.vermerken", payload, opts).await
     }
+    /// Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it.
+    pub async fn sv_meldung_vermerken(
+        &self,
+        payload: &SvMeldungVermerkenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<SvMeldungVermerkt>, crate::Error> {
+        self.command("sv_meldung.vermerken", payload, opts).await
+    }
+    /// Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
+    pub async fn sv_meldung_zuruecknehmen(
+        &self,
+        payload: &SvMeldungZuruecknehmenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Ok_2>, crate::Error> {
+        self.command("sv_meldung.zuruecknehmen", payload, opts).await
+    }
     /// Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent.
     pub async fn umsatzsteuererklaerung_als_uebermittelt_vermerken(
         &self,
@@ -14122,6 +15409,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
+    }
+    /// Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
+    pub async fn vorgang_kategorie_vorschlagen(
+        &self,
+        payload: &VorgangPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Entschieden2>, crate::Error> {
+        self.command("vorgang.kategorie_vorschlagen", payload, opts).await
     }
     /// Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
     pub async fn vorgang_ohne_buchung_erledigen(
@@ -14312,6 +15607,13 @@ impl crate::Client {
         payload: &LohnBetriebPayload,
     ) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
         self.query("arbeitnehmer.liste", payload).await
+    }
+    /// The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.
+    pub async fn ausschuettung_bescheinigungsdaten(
+        &self,
+        payload: &BescheinigungPayload,
+    ) -> Result<Vec<Bescheinigung>, crate::Error> {
+        self.query("ausschuettung.bescheinigungsdaten", payload).await
     }
     /// A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
     pub async fn ausschuettung_beschluss_lesen(&self, payload: &BeschlussIdPayload) -> Result<Beschluss, crate::Error> {
@@ -14638,6 +15940,17 @@ impl crate::Client {
     pub async fn lohn_einstellungen(&self, payload: &LohnBetriebPayload) -> Result<LohnEinstellungen, crate::Error> {
         self.query("lohn.einstellungen", payload).await
     }
+    /// What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.
+    pub async fn lohn_zahlungen(&self, payload: &MonatPayload) -> Result<LohnZahlungen, crate::Error> {
+        self.query("lohn.zahlungen", payload).await
+    }
+    /// The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.
+    pub async fn lohn_zahlungsdatei(
+        &self,
+        payload: &LohnZahlungsdateiPayload,
+    ) -> Result<LohnZahlungsdatei, crate::Error> {
+        self.query("lohn.zahlungsdatei", payload).await
+    }
     /// The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
     pub async fn lohnkonto_lesen(&self, payload: &LohnkontoPayload) -> Result<Lohnkonto, crate::Error> {
         self.query("lohnkonto.lesen", payload).await
@@ -14675,6 +15988,13 @@ impl crate::Client {
         payload: &VorschlagPayload,
     ) -> Result<Vorschlag2, crate::Error> {
         self.query("lohnsteuer_anmeldung.zeitraum_vorschlag", payload).await
+    }
+    /// The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing.
+    pub async fn lohnsteuerbescheinigung_lesen(
+        &self,
+        payload: &LohnsteuerbescheinigungPayload,
+    ) -> Result<Lohnsteuerbescheinigung, crate::Error> {
+        self.query("lohnsteuerbescheinigung.lesen", payload).await
     }
     /// The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.
     pub async fn mahnfall_lesen(&self, payload: &MahnfallId) -> Result<Mahnfall, crate::Error> {
@@ -14715,6 +16035,10 @@ impl crate::Client {
     /// Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.
     pub async fn meldung_liste(&self, payload: &Listenabfrage) -> Result<MeldungsListe, crate::Error> {
         self.query("meldung.liste", payload).await
+    }
+    /// Check an app's request to connect over OAuth and say who asks for what (the consent screen).
+    pub async fn oauth_anfrage(&self, payload: &Anfrage) -> Result<AnfrageInfo, crate::Error> {
+        self.query("oauth.anfrage", payload).await
     }
     /// The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
     pub async fn offene_posten_liste(&self, payload: &Listenabfrage) -> Result<PostenListe, crate::Error> {
@@ -14839,6 +16163,10 @@ impl crate::Client {
     /// One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
     pub async fn suche(&self, payload: &SuchePayload) -> Result<SucheAusgabe, crate::Error> {
         self.query("suche", payload).await
+    }
+    /// The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal.
+    pub async fn sv_meldung_liste(&self, payload: &SvMeldungListePayload) -> Result<SvMeldungen, crate::Error> {
+        self.query("sv_meldung.liste", payload).await
     }
     /// The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
     pub async fn team_liste(&self, payload: &Listenabfrage) -> Result<Liste16, crate::Error> {

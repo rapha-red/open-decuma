@@ -19,7 +19,7 @@
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
   const KLASSEN: Schemas['Freigabeklasse'][] = ['ledger_write', 'money', 'external_communication', 'filing']
   const cols: Col<K>[] = [
-    { key: 'bezeichnung', label: t('feld.bezeichnung'), sort: true, value: (k) => k.bezeichnung },
+    { key: 'bezeichnung', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.bezeichnung} (${t('schluessel.app')})` : k.bezeichnung) },
     { key: 'freigabeklassen', label: t('schluessel.darf'), tip: t('term.freigabeklasse.tip'), value: (k) => k.freigabeklassen.map((f) => t(`klasse.${f}` as Key)).join(', ') || t('schluessel.nur_lesen') },
     { key: 'erstellt_am', label: t('schluessel.erstellt'), sort: true, date: true, value: (k) => datum(k.erstellt_am) },
     { key: 'gueltig_bis', label: t('schluessel.gueltig_bis'), sort: true, value: (k) => (k.gueltig_bis ? datum(k.gueltig_bis) : t('schluessel.unbegrenzt')) },

@@ -355,9 +355,7 @@ coverage: 476/504 items, allowlist 6, no rule yet 22
 | `abschluss.ebilanz.vorzeichen_kontennachweis` | Technischer Leitfaden 6.9, A.12, A.13 und B.12 | ja-ebilanz-008 |
 | `abschluss.ebilanz.abschreibungsart_sofort_und_aufloesung` | Technischer Leitfaden 6.9, B.14.12.1; kb jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Offene Punkte | ja-ebilanz-027 |
 | `abschluss.ebilanz.gwg_abgang_im_zugangsjahr` | Technischer Leitfaden 6.9, B.14.12.1; kb jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Offene Punkte | ja-ebilanz-027 |
-| `abschluss.erklaerung.mindestbesteuerung` | § 10d Abs. 2 Satz 1 EStG; § 52 Abs. 18b Satz 3 EStG; § 8 Abs. 1 KStG | ja-steuer-023 |
 | `abschluss.erklaerung.verlustruecktrag` | § 10d Abs. 1 Satz 1 und 6 EStG | ja-steuer-027 |
-| `abschluss.erklaerung.gewerbeverlust` | § 10a Satz 1, 2 und 6 GewStG | ja-steuer-026 |
 | `abschluss.erklaerung.nicht_abziehbar` | § 4 Abs. 5 Satz 1 Nr. 1 und 2 EStG; § 10 Nr. 2 und 4 KStG; § 4 Abs. 5b EStG | ja-steuer-013 |
 | `abschluss.erklaerung.beteiligung` | § 8b Abs. 1, 4 und 5 KStG; § 8 Nr. 5, § 9 Nr. 2a GewStG | ja-steuer-014, ja-steuer-021 |
 | `abschluss.erklaerung.zuwendungen` | § 9 Abs. 1 Nr. 2, Abs. 2 Satz 1 KStG; § 9 Nr. 5 GewStG | ja-steuer-031 |
@@ -367,6 +365,8 @@ coverage: 476/504 items, allowlist 6, no rule yet 22
 | `abschluss.ertragsteuern.steuermesszahl` | § 11 Abs. 2 GewStG; R 14.1 Satz 3 GewStR 2009 | ja-steuer-002 |
 | `abschluss.ertragsteuern.mindesthebesatz` | § 16 Abs. 4 Satz 2 GewStG in der Fassung des Amtlichen Gewerbesteuer-Handbuchs 2024 (2025: 200 Prozent); § 36 Abs. 5b GewStG | ja-steuer-011 |
 | `abschluss.ertragsteuern.hinzurechnung` | § 8 Nr. 1 Buchst. a bis f GewStG | ja-steuer-002 |
+| `abschluss.ertragsteuern.mindestbesteuerung` | § 10d Abs. 2 Satz 1 EStG; § 52 Abs. 18b Satz 3 EStG; § 8 Abs. 1 KStG | jahresabschluss.verlustvortrag.mindestbesteuerung-2027, ja-steuer-023 |
+| `abschluss.ertragsteuern.gewerbeverlust` | § 10a Satz 1, 2 und 6 GewStG | jahresabschluss.verlustvortrag.mindestbesteuerung-2027, ja-steuer-026 |
 | `abschluss.euer.skr04.4400` | Anleitung zur Anlage EÜR 2026, Zeile 15 (umsatzsteuerpflichtige Betriebseinnahmen) | ja-euer-001 |
 | `abschluss.euer.skr04.4184` | Anleitung zur Anlage EÜR 2026, Zeile 12 (Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer) | ja-euer-012 |
 | `abschluss.euer.skr04.6310` | Anleitung zur Anlage EÜR 2026, Zeile 40 (Miete für Geschäftsräume); Konto Miete für Räume | ja-euer-001 |

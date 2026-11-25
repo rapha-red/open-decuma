@@ -4,10 +4,13 @@
 
 pub mod anmeldung;
 pub mod befehle;
+pub mod jahresende;
 pub mod lohnsteuer;
 pub mod minijob;
 pub mod monat;
 pub mod pap2026;
+pub mod sepa;
 pub mod sv;
 pub mod teilmonat;
 pub mod werte;
+pub mod zahlung;

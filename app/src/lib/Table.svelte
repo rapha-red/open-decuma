@@ -113,12 +113,16 @@
 
   let page = $state<Page<T> | null>(null)
   let error = $state<unknown>(null)
+  // Only the answer to the latest parameters counts: an earlier request that answers later (a
+  // default sort set right after the first load) must not replace it.
+  let lauf = 0
   $effect(() => {
     const p = params
     void reload
+    const n = ++lauf
     laden<T>(liste, p).then(
-      (r) => ((page = r), (error = null), onpage?.(r)),
-      (e) => (error = e),
+      (r) => n === lauf && ((page = r), (error = null), onpage?.(r)),
+      (e) => n === lauf && (error = e),
     )
   })
 

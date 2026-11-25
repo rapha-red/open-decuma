@@ -46,6 +46,9 @@ struct Buchung {
     /// [Konto, "s" or "h", amount] or [Konto, "s" or "h", amount, claim]: the claim (Offener
     /// Posten, bank account, Gesellschafter) whose own balance decides the side.
     zeilen: Vec<Vec<String>>,
+    /// The Saldenvortrag of a closed year: the balances start anew from it.
+    #[serde(default)]
+    saldenvortrag: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -72,6 +75,10 @@ struct Erwartet {
     /// Summe Aktiva (Bilanz).
     #[serde(default)]
     bilanzsumme: Option<String>,
+    /// Konten with zero balance that hold opposite claims and so stand on both sides (§ 246 Abs. 2
+    /// HGB); every other Konto with zero balance shows no amount.
+    #[serde(default)]
+    getrennt: Vec<String>,
 }
 
 fn regeln(kontenrahmen: &str) -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
@@ -104,6 +111,13 @@ fn regeln(kontenrahmen: &str) -> (Plan, Vec<decuma_auswertung::BwaRegel>) {
         },
         bwa,
     )
+}
+
+fn konten(k: &[Knoten], out: &mut Vec<(String, Betrag)>) {
+    for n in k {
+        out.extend(n.konten.iter().filter_map(|k| Some((k.konto.clone()?, k.wert))));
+        konten(&n.kinder, out);
+    }
 }
 
 fn baum(k: &[Knoten], out: &mut BTreeMap<String, Betrag>) {
@@ -198,7 +212,7 @@ fn every_case_of_the_report_logic() {
                     haben,
                     kostenstelle: None,
                     eb,
-                    sv: false,
+                    sv: bu.saldenvortrag,
                     posten: z.get(3).cloned(),
                 });
             }
@@ -239,6 +253,20 @@ fn every_case_of_the_report_logic() {
                 summe = Some(s(&t.aktiva));
                 ergebnis = Some(t.ergebnis);
                 plan_ohne = t.ohne.clone();
+                // Invariant over every Bilanz: a Konto with zero balance shows no amount.
+                let salden = b.salden_bis(fall.bis);
+                let mut kw = vec![];
+                konten(&t.aktiva, &mut kw);
+                konten(&t.passiva, &mut kw);
+                for (k, w) in kw {
+                    assert!(
+                        w.is_zero()
+                            || !salden.get(&k).copied().unwrap_or_default().is_zero()
+                            || fall.erwartet.getrennt.contains(&k),
+                        "{}: Konto {k} shows {w} though its balance is 0",
+                        fall.titel
+                    );
+                }
                 match (
                     decuma_auswertung::ohne_position_pruefen(&b, &t.ohne),
                     &fall.erwartet.ablehnung,
