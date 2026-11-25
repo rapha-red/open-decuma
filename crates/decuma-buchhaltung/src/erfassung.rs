@@ -646,6 +646,9 @@ pub(crate) async fn erfassen(
         {
             ctx.warn("rechnungsangabe_fehlt", &en, &de);
         }
+        if let Some((en, de)) = crate::rechnungspruefung::kleinbetrag_ueberschritten(d.belegart, brutto_summe) {
+            ctx.warn("kleinbetrag_ueberschritten", &en, &de);
+        }
     }
     if beleg_ist_eigen(ctx, beleg).await? {
         felder.belegart = Some(Feld {
