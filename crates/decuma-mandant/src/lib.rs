@@ -14,13 +14,14 @@ pub mod email;
 pub mod fristen;
 pub mod konto;
 pub mod mandant;
+pub mod rechtstexte;
 pub mod richtlinie;
 pub mod schluessel;
 pub mod team;
 pub mod voranmeldungszeitraum;
 
 pub use auth::Zugang;
-pub use einrichtung::{Erweiterung, Registrierung};
+pub use einrichtung::{Erweiterung, NichtAngeboten, Registrierung};
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 
@@ -50,6 +51,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<konto::CodesErzeugen>(),
         entry::<konto::FaktorAusschalten>(),
         entry::<konto::AlleBeenden>(),
+        entry::<rechtstexte::Annehmen>(),
         entry::<mandant::Anlegen>(),
         entry::<mandant::Liste>(),
         entry::<mandant::Lesen>(),

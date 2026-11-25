@@ -54,6 +54,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Password reset",
         "Passwort zurückgesetzt",
     ),
+    (
+        "account.rechtstexte_annehmen",
+        "Legal texts accepted",
+        "Nutzungsbedingungen angenommen",
+    ),
     ("account.registrieren", "Registered", "Registriert"),
     (
         "account.wiederherstellungscodes_erzeugen",

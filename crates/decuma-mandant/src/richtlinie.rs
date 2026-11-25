@@ -16,7 +16,15 @@ use sqlx::PgConnection;
 
 use crate::schluessel::klasse_str;
 
-pub struct Richtlinie;
+/// The open policy. `rechtstexte`: the legal texts of the installation; while one is open for a
+/// person, their Commands on a Mandant wait (reading, exporting and deleting stay).
+#[derive(Default)]
+pub struct Richtlinie {
+    pub rechtstexte: Vec<crate::rechtstexte::Rechtstext>,
+}
+
+/// What a person may still do on a Mandant while a legal text waits for their acceptance.
+const OHNE_RECHTSTEXTE: &[&str] = &["mandant.exportieren", "belege.zip_exportieren", "mandant.loeschen"];
 
 fn nur_mit_sitzung(entry: &Entry) -> Error {
     Error::new(
@@ -378,7 +386,16 @@ impl Policy for Richtlinie {
                     let Target::Mandant(m) = target else {
                         return Ok(Decision::Allow);
                     };
-                    if ist_inhaber(db, m.0, account_id.0).await? {
+                    let inhaber = ist_inhaber(db, m.0, account_id.0).await?;
+                    if !self.rechtstexte.is_empty() && !OHNE_RECHTSTEXTE.contains(&entry.name) {
+                        let geschaeftlich = inhaber && crate::rechtstexte::geschaeftlich(db, m.0).await?;
+                        let offen =
+                            crate::rechtstexte::offen(db, &self.rechtstexte, *account_id, geschaeftlich).await?;
+                        if !offen.is_empty() {
+                            return Err(crate::rechtstexte::offen_fehler(&offen));
+                        }
+                    }
+                    if inhaber {
                         return Ok(Decision::Allow);
                     }
                     let Some(rechte) = zugriff_rechte(db, account_id.0).await? else {

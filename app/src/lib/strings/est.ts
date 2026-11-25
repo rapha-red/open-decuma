@@ -362,6 +362,7 @@ export const EST = {
   'ef.beide': { de: 'Wir geben gemeinsam frei: {a} und {b}.', en: 'We release together: {a} and {b}.' },
   'ef.fehlt.gelesen': { de: 'Bestätige, dass du die offenen Punkte gelesen hast.', en: 'Confirm that you have read the open points.' },
   'ef.fehlt.beide': { de: 'Bestätigt die Freigabe für beide Personen.', en: 'Confirm the release for both Personen.' },
+  'ef.fehlt.einschub': { de: 'Schließ zuerst den Schritt darüber ab.', en: 'Finish the step above first.' },
   'ef.danach': { de: 'Danach folgt das Eingabeblatt für Mein ELSTER.', en: 'Then the input sheet for Mein ELSTER follows.' },
   'ef.weiter': { de: 'Wie es weitergeht', en: 'What happens next' },
   'ef.fertig': { de: 'Die Erklärung ist abgegeben.', en: 'The return is filed.' },

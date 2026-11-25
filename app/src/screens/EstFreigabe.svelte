@@ -12,6 +12,7 @@
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import ErweiterungEinschub from '../lib/ErweiterungEinschub.svelte'
 
   let { id, druck = false }: { id: string; druck?: boolean } = $props()
   let m = $state<EstMeldung | null>(null)
@@ -34,6 +35,8 @@
   let gelesen = $state(false)
   let beide = $state(false)
   let busy = $state(false)
+  // A hosted build may charge the Erklärung before its Freigabe (ErweiterungEinschub).
+  let bezahlt = $state(true)
   const zwei = $derived((m?.personen.length ?? 0) === 2 && !!m?.haftung)
   const sperrt = $derived(m?.offene_punkte.filter((p) => p.sperrt) ?? [])
   const fehlt = $derived.by((): string | null => {
@@ -41,6 +44,7 @@
     if (sperrt.length) return sperrt[0].text
     if (m.offene_punkte.length && !gelesen) return t('ef.fehlt.gelesen')
     if (zwei && !beide) return t('ef.fehlt.beide')
+    if (!bezahlt) return t('ef.fehlt.einschub')
     return null
   })
   const hash = $derived(m ? m.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
@@ -173,6 +177,7 @@
           <label class="check big"><input type="checkbox" bind:checked={beide} /> <span>{t('ef.beide', { a: vorname(m.personen[0]), b: vorname(m.personen[1]) })}</span></label>
         </section>
       {/if}
+      <ErweiterungEinschub ort="est.freigabe" daten={{ meldung: id }} bind:frei={bezahlt} />
       <div class="knopf">
         <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
         <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t('ef.danach')}</p>

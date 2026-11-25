@@ -5,6 +5,7 @@ export const LOHN = {
   'nav.lohn': { de: 'Lohn', en: 'Payroll' },
   'nav.lohn.tip': { de: 'Beschäftigte, Abrechnung des Monats und Lohnsteuer-Anmeldung', en: 'Employees, the monthly payroll and the Lohnsteuer-Anmeldung' },
   'lohn.kein_recht': { de: 'Lohn siehst du nur mit dem Recht „Sieht Lohn“. Der Inhaber kann es dir unter Konto > Team geben.', en: 'You see payroll only with the right "Sieht Lohn". The Inhaber can give it to you under Konto > Team.' },
+  'lohn.nicht_angeboten': { de: 'Die Lohnabrechnung gibt es hier noch nicht.', en: 'Payroll is not available here yet.' },
   'lohn.tab.beschaeftigte': { de: 'Beschäftigte', en: 'Employees' },
   'lohn.tab.abrechnungen': { de: 'Abrechnung', en: 'Payroll run' },
   'lohn.tab.meldungen': { de: 'Meldungen', en: 'Returns' },

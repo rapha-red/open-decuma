@@ -1369,6 +1369,9 @@ pub struct RegistrierenPayload {
     pub beruf: Option<Beruf>,
     #[serde(default)]
     pub anzeigename: Option<String>,
+    /// As in account.registrieren: the terms and the privacy notice, where configured.
+    #[serde(default)]
+    pub rechtstexte_angenommen: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1424,6 +1427,7 @@ impl Command for EinladungRegistrieren {
             .bind(account.0)
             .execute(ctx.db())
             .await?;
+        crate::rechtstexte::bei_registrierung(ctx, account, p.rechtstexte_angenommen).await?;
         // The invitation link reached the address: it counts as confirmed (D-257).
         sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
             .bind(account.0)

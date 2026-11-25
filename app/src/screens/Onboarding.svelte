@@ -85,6 +85,13 @@
     return ''
   }
 
+  // The AV-Vertrag the installation asks of a business, unless this version is accepted already (R1-04).
+  const avv = $derived.by(() => {
+    const x = (app.links.rechtstexte ?? []).find((r) => r.art === 'avv')
+    return x && a.art !== 'privat' && !app.account?.rechtstexte.some((r) => r.art === 'avv' && r.version === x.version) ? x : null
+  })
+  let avvOk = $state(false)
+
   async function anlegen() {
     busy = true
     error = null
@@ -93,6 +100,8 @@
       const personen = natuerlich ? [{ vorname: a.vorname.trim(), nachname: a.nachname.trim() }] : []
       if (a.art === 'privat' && a.zweite) personen.push({ vorname: a.vorname2.trim(), nachname: a.nachname2.trim() })
       const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
+      // A business accepts the AV-Vertrag first: the server waits for it on the Mandant's Commands.
+      if (avv) await command('account.rechtstexte_annehmen', { texte: [{ art: 'avv', version: avv.version }] })
       const r = await command(
         'mandant.anlegen',
         { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
@@ -243,8 +252,11 @@
           <label class="field"><span>{t('feld.kontenrahmen')}</span><select bind:value={rahmen}><option value="skr04">SKR04</option><option value="skr03">SKR03</option></select></label>
           <p class="quiet small">{t('feld.kontenrahmen.fest')}</p>
         {/if}
+        {#if avv}
+          <label class="check"><input type="checkbox" bind:checked={avvOk} required /> <span>{t('rt.avv.check.1')}<a href={avv.link} target="_blank" rel="noopener">{t('rt.avv.check.link')}</a>{t('rt.avv.check.2')}</span></label>
+        {/if}
         <Refusal {error} />
-        <button type="button" class="btn primary big" disabled={busy} onclick={anlegen}>{t('mandant.anlegen')}</button>
+        <button type="button" class="btn primary big" disabled={busy || (!!avv && !avvOk)} onclick={anlegen}>{t('mandant.anlegen')}</button>
       {/if}
       {#if index > 0}<p><button type="button" class="btn" onclick={() => zu(folge[index - 1])}>{t('aktion.zurueck')}</button></p>{/if}
     {/if}

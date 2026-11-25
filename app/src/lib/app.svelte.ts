@@ -38,6 +38,9 @@ export type Seite = { pfad: string; ort: 'konto' | 'oeffentlich'; titel: { de: s
 export type Erweiterung = {
   seiten: Seite[]
   zeigen: (el: HTMLElement, k: ErweiterungKontext) => void | (() => void)
+  /** A block inside an open screen (`ErweiterungEinschub`): `ort` names the place, `daten` what the
+   * screen shows; `frei(false)` holds the screen's step back until the block is done. */
+  einschub?: (el: HTMLElement, k: ErweiterungKontext & { ort: string; daten: Record<string, unknown>; frei: (ok: boolean) => void }) => void | (() => void)
 }
 export type ErweiterungKontext = {
   /** The route, e.g. `/konto/tarif/verbrauch`. */

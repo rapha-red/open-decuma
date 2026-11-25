@@ -5,6 +5,7 @@
   import { t } from '../lib/i18n.svelte'
   import { route, seg } from '../lib/router.svelte'
   import { siehtLohn } from '../lib/lohn'
+  import { app } from '../lib/app.svelte'
   import Beschaeftigte from './lohn/Beschaeftigte.svelte'
   import Abrechnungen from './lohn/Abrechnungen.svelte'
   import Meldungen from './lohn/Meldungen.svelte'
@@ -19,7 +20,9 @@
 
 <section class="page">
   <div class="page-head"><h1>{t('nav.lohn')}</h1></div>
-  {#if !siehtLohn()}
+  {#if app.links.nicht_angeboten?.includes('lohn')}
+    <p class="note">{t('lohn.nicht_angeboten')}</p>
+  {:else if !siehtLohn()}
     <p class="note">{t('lohn.kein_recht')}</p>
   {:else}
     <nav class="tabs" aria-label={t('nav.lohn')}>
