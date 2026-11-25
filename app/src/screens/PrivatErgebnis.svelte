@@ -158,7 +158,7 @@
       <EstHinweise {e} detail />
       <section class="block" id="punkte">
         <h2 class="label"><span>{t('es.punkte')}</span><span>{punkte.length}</span></h2>
-        {#if punkte.length}<ul class="plain liste">{#each punkte as p (p.code)}<li data-punkt={p.code}><span>{p.text}</span>{#if p.sperrt}<span class="status attn">{t('es.punkt.sperrt')}</span>{/if}</li>{/each}</ul>
+        {#if punkte.length}<ul class="plain liste">{#each punkte as p (p.code + (p.person ?? ''))}<li data-punkt={p.code}><span>{p.text}</span>{#if p.sperrt}<span class="status attn">{t('es.punkt.sperrt')}</span>{/if}</li>{/each}</ul>
         {:else}<p class="small quiet">{t('es.punkte.keine')}</p>{/if}
       </section>
     {/if}
