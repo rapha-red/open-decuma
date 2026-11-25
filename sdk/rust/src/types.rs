@@ -1013,7 +1013,27 @@ pub enum Bedingung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeendenPayload {
+    /// First day of the first Voranmeldungszeitraum without the Dauerfristverlängerung.
+    pub ab: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    /// ruecknahme (by the Mandant, sent as "Sonstige Nachricht"), widerruf or ablehnung (by the
+    /// Finanzamt, with its document).
+    pub grund: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Beendet {
+    pub ab: chrono::NaiveDate,
+    /// The Voranmeldung that now deducts the Sondervorauszahlung of the year (Abschnitt 18.4
+    /// Abs. 5 Satz 5 UStAE).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abzug_in: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Beendet2 {
     pub sitzung_id: uuid::Uuid,
 }
 
@@ -1829,6 +1849,60 @@ pub struct DeadLetter {
     pub event_type: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dfv {
+    /// monatlich (with Kennzahl 38) or vierteljaehrlich (the Antrag alone).
+    pub art: String,
+    /// Last day of the Antrag and of the payment: the unextended due day of that Voranmeldung
+    /// (§ 48 Abs. 1 and 2 UStDV).
+    pub bis: chrono::NaiveDate,
+    /// For an estimate: the explanation of the computation for the Finanzamt ("Sonstige Nachricht").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erlaeuterung: Option<String>,
+    /// First day of the first Voranmeldungszeitraum it applies to.
+    pub gilt_ab: chrono::NaiveDate,
+    pub jahr: i32,
+    /// The Dauerfristverlängerung already holds: this is the yearly Anmeldung of the
+    /// Sondervorauszahlung (monthly filer) or nothing to file (quarterly filer).
+    pub laeuft_schon: bool,
+    pub meldung: String,
+    pub naechster_schritt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sondervorauszahlung: Option<Svz>,
+    pub stand: serde_json::Value,
+    pub stand_hash: String,
+    /// entwurf, freigegeben, uebermittelt or nicht_noetig.
+    pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DfvBegonnen {
+    /// What to enter in the form, in its order.
+    pub eingabeblatt: Vec<(String, String)>,
+    pub uebermittlung_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DfvFreigegeben {
+    pub freigabe_id: uuid::Uuid,
+    pub hash: String,
+    pub meldung: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DfvVermerkt {
+    /// The master data "Dauerfristverlängerung gilt" from this day.
+    pub gilt_ab: chrono::NaiveDate,
+    pub meldung: String,
+    /// Kennzahl 38 stored for the deduction in Kennzahl 39 of December.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sondervorauszahlung: Option<rust_decimal::Decimal>,
+    pub uebermittelt_am: chrono::NaiveDate,
+    /// The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zahlung_bis: Option<chrono::NaiveDate>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Differenz {
     #[serde(rename = "rest_offen")]
@@ -1976,6 +2050,20 @@ pub struct EingabeblattAusgabe {
     pub version: i32,
     pub zeilen: Vec<Blattzeile>,
     pub zeitraum: serde_json::Value,
+}
+
+/// What the person enters for a Meldung that cannot come from the books.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Eingaben {
+    /// The expected Vorauszahlungen of the year, when the activity begins in it (§ 47 Abs. 3 UStDV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erwartete_vorauszahlungen: Option<rust_decimal::Decimal>,
+    /// A lower amount for one-time turnover of the previous year: refused, the Finanzamt decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herabsetzung_auf: Option<rust_decimal::Decimal>,
+    /// Months with an expected Vorauszahlung, when the activity began during a month.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monate: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2878,6 +2966,16 @@ pub struct Extern {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExternPayload {
+    pub jahr: i32,
+    /// Kennzahl 38 as filed (full euros); a monthly filer only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kz38: Option<rust_decimal::Decimal>,
+    pub transferticket: String,
+    pub uebermittelt_am: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExternPayload2 {
     pub meldung: String,
     /// SHA-256 hex of the portal's protocol stored through POST /v1/dateien.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3233,6 +3331,17 @@ pub enum Freigabeklasse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FreigebenPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingaben: Option<Eingaben>,
+    /// "Ich habe die Werte geprüft".
+    pub geprueft: bool,
+    /// `stand_hash` of the Meldung the person saw.
+    pub hash: String,
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FreigebenPayload2 {
     /// "Ich habe die Werte geprüft".
     pub geprueft: bool,
     /// `stand_hash` of the Meldung the person saw.
@@ -3843,8 +3952,15 @@ pub struct JahrOut {
     pub jahr: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingaben: Option<Eingaben>,
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct JahrPayload2 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jahr: Option<i32>,
 }
@@ -5774,6 +5890,11 @@ pub struct NichtUnterstuetzt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NurJahr {
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NurLesenPayload {
     pub nur_lesen: bool,
     pub zugriff_id: uuid::Uuid,
@@ -7332,6 +7453,22 @@ pub struct SusaZeile {
     pub soll: rust_decimal::Decimal,
 }
 
+/// Kennzahl 38 with the steps behind it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Svz {
+    /// The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bemessungsgrundlage: Option<rust_decimal::Decimal>,
+    /// The average month of an estimate (Abs. 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub durchschnitt_je_monat: Option<rust_decimal::Decimal>,
+    pub kz38: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monate: Option<u32>,
+    /// The amount rests on the person's estimate; the explanation to the Finanzamt is due.
+    pub schaetzung: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SvzErfasst {
     pub abzug_in: String,
@@ -7807,6 +7944,12 @@ pub struct Verlaufseintrag2 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VermerkenPayload {
+    pub jahr: i32,
+    pub transferticket: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VermerkenPayload2 {
     pub meldung: String,
     pub transferticket: String,
 }
@@ -9288,6 +9431,49 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Abgelegt>, crate::Error> {
         self.command("datei.ablegen", payload, opts).await
     }
+    /// Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December.
+    pub async fn dauerfristverlaengerung_als_uebermittelt_vermerken(
+        &self,
+        payload: &VermerkenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<DfvVermerkt>, crate::Error> {
+        self.command("dauerfristverlaengerung.als_uebermittelt_vermerken", payload, opts)
+            .await
+    }
+    /// Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to.
+    pub async fn dauerfristverlaengerung_beenden(
+        &self,
+        payload: &BeendenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Beendet>, crate::Error> {
+        self.command("dauerfristverlaengerung.beenden", payload, opts).await
+    }
+    /// Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38.
+    pub async fn dauerfristverlaengerung_extern_erfassen(
+        &self,
+        payload: &ExternPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<DfvVermerkt>, crate::Error> {
+        self.command("dauerfristverlaengerung.extern_erfassen", payload, opts)
+            .await
+    }
+    /// Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
+    pub async fn dauerfristverlaengerung_freigeben(
+        &self,
+        payload: &FreigebenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<DfvFreigegeben>, crate::Error> {
+        self.command("dauerfristverlaengerung.freigeben", payload, opts).await
+    }
+    /// Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.
+    pub async fn dauerfristverlaengerung_uebermitteln(
+        &self,
+        payload: &NurJahr,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<DfvBegonnen>, crate::Error> {
+        self.command("dauerfristverlaengerung.uebermitteln", payload, opts)
+            .await
+    }
     /// Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
     pub async fn eingang_einstellungen_setzen(
         &self,
@@ -9783,7 +9969,7 @@ impl crate::Client {
     /// Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe.
     pub async fn meldung_als_uebermittelt_vermerken(
         &self,
-        payload: &VermerkenPayload,
+        payload: &VermerkenPayload2,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Vermerkt>, crate::Error> {
         self.command("meldung.als_uebermittelt_vermerken", payload, opts).await
@@ -9791,7 +9977,7 @@ impl crate::Client {
     /// Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.
     pub async fn meldung_extern_erfassen(
         &self,
-        payload: &ExternPayload,
+        payload: &ExternPayload2,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Extern>, crate::Error> {
         self.command("meldung.extern_erfassen", payload, opts).await
@@ -9799,7 +9985,7 @@ impl crate::Client {
     /// Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.
     pub async fn meldung_freigeben(
         &self,
-        payload: &FreigebenPayload,
+        payload: &FreigebenPayload2,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Freigegeben>, crate::Error> {
         self.command("meldung.freigeben", payload, opts).await
@@ -10105,7 +10291,7 @@ impl crate::Client {
         &self,
         payload: &Leer2,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Beendet>, crate::Error> {
+    ) -> Result<crate::Ergebnis<Beendet2>, crate::Error> {
         self.command("sitzung.abmelden", payload, opts).await
     }
     /// Sign out everywhere: end every session of your Account, this one included.
@@ -10129,7 +10315,7 @@ impl crate::Client {
         &self,
         payload: &SitzungId,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Beendet>, crate::Error> {
+    ) -> Result<crate::Ergebnis<Beendet2>, crate::Error> {
         self.command("sitzung.beenden", payload, opts).await
     }
     /// Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer.
@@ -10399,6 +10585,10 @@ impl crate::Client {
     pub async fn datei_lesen(&self, payload: &HashPayload) -> Result<BelegMitInhalt, crate::Error> {
         self.query("datei.lesen", payload).await
     }
+    /// The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.
+    pub async fn dauerfristverlaengerung_lesen(&self, payload: &JahrPayload) -> Result<Dfv, crate::Error> {
+        self.query("dauerfristverlaengerung.lesen", payload).await
+    }
     /// The settings of the Eingang: what happens to the same file sent twice.
     pub async fn eingang_einstellungen(&self, payload: &Leer4) -> Result<EingangEinstellungen, crate::Error> {
         self.query("eingang.einstellungen", payload).await
@@ -10524,7 +10714,10 @@ impl crate::Client {
         self.query("kategorie.liste", payload).await
     }
     /// The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
-    pub async fn kleinunternehmer_status(&self, payload: &JahrPayload) -> Result<KleinunternehmerStatus, crate::Error> {
+    pub async fn kleinunternehmer_status(
+        &self,
+        payload: &JahrPayload2,
+    ) -> Result<KleinunternehmerStatus, crate::Error> {
         self.query("kleinunternehmer.status", payload).await
     }
     /// The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.

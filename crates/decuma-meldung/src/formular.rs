@@ -345,12 +345,76 @@ pub fn kz61_ohne_erwerb(e: &Ergebnis) -> bool {
 /// `sondervorauszahlung_rundung` (kb umsatzsteuer/dauerfristverlaengerung.md, "Folgen für die
 /// Software"). The amount is stored when recorded; Kennzahl 39 deducts the stored amount.
 pub fn sondervorauszahlung(d: &Definition, bemessungsgrundlage: Betrag) -> Betrag {
+    volle_euro(d, bemessungsgrundlage / Betrag::from(11))
+}
+
+/// Full euros by `sondervorauszahlung_rundung`, 0 for a surplus.
+fn volle_euro(d: &Definition, x: Betrag) -> Betrag {
     let s = if d.param("sondervorauszahlung_rundung") == Ok("abgerundet") {
         RoundingStrategy::ToZero
     } else {
         RoundingStrategy::MidpointAwayFromZero
     };
-    (bemessungsgrundlage.max(Betrag::ZERO) / Betrag::from(11)).round_dp_with_strategy(0, s)
+    x.max(Betrag::ZERO).round_dp_with_strategy(0, s)
+}
+
+/// The base of Kennzahl 38 by § 47 UStDV (kb umsatzsteuer/dauerfristverlaengerung.md, "Höhe der
+/// Sondervorauszahlung" and "Beispiele für Neugründungen").
+#[derive(Clone, Copy, Debug)]
+pub enum SvzGrundlage {
+    /// The whole previous year: Kennzahl 83 plus Kennzahl 39 of its Voranmeldungen (Abs. 1).
+    Vorjahr(Betrag),
+    /// Activity in part of the previous year (Abs. 2): its sum over the started months, converted
+    /// to a year.
+    TeilDesVorjahres { summe: Betrag, monate: u32 },
+    /// Beginning in the current year (Abs. 3 with the Anleitung USt 5 E 2026): the person's
+    /// estimate over the months with an expected Vorauszahlung, the average month.
+    LaufendesJahr { erwartet: Betrag, monate: u32 },
+}
+
+/// Kennzahl 38 with the steps behind it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Svz {
+    pub kz38: Betrag,
+    /// The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year.
+    pub bemessungsgrundlage: Option<Betrag>,
+    pub monate: Option<u32>,
+    /// The average month of an estimate (Abs. 3).
+    pub durchschnitt_je_monat: Option<Betrag>,
+    /// The amount rests on the person's estimate; the explanation to the Finanzamt is due.
+    pub schaetzung: bool,
+}
+
+pub fn sondervorauszahlung_aus(d: &Definition, g: SvzGrundlage) -> Svz {
+    match g {
+        SvzGrundlage::Vorjahr(b) => Svz {
+            kz38: sondervorauszahlung(d, b),
+            bemessungsgrundlage: Some(b),
+            monate: None,
+            durchschnitt_je_monat: None,
+            schaetzung: false,
+        },
+        SvzGrundlage::TeilDesVorjahres { summe, monate } => {
+            let jahr = summe / Betrag::from(monate.max(1)) * Betrag::from(12);
+            Svz {
+                kz38: sondervorauszahlung(d, jahr),
+                bemessungsgrundlage: Some(jahr),
+                monate: Some(monate),
+                durchschnitt_je_monat: None,
+                schaetzung: false,
+            }
+        }
+        SvzGrundlage::LaufendesJahr { erwartet, monate } => {
+            let schnitt = erwartet / Betrag::from(monate.max(1));
+            Svz {
+                kz38: volle_euro(d, schnitt),
+                bemessungsgrundlage: None,
+                monate: Some(monate),
+                durchschnitt_je_monat: Some(schnitt),
+                schaetzung: true,
+            }
+        }
+    }
 }
 
 fn cent(x: Betrag) -> Betrag {

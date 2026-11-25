@@ -1,0 +1,52 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/bescheid.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-bescheid-001"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Prüfliste für den Vergleich)"
+norm = "§ 157 Abs. 1, § 121 Abs. 1 AO"
+gegeben = { erklaert = { zu_versteuerndes_einkommen = "60120.00", koerperschaftsteuer = "9018.00", solidaritaetszuschlag = "495.99", vorauszahlungen_koerperschaftsteuer = "4000.00", vorauszahlungen_solidaritaetszuschlag = "220.00" }, bescheid = { steuerart = "Körperschaftsteuer", jahr = 2026, zu_versteuerndes_einkommen = "60120.00", koerperschaftsteuer = "9018.00", solidaritaetszuschlag = "495.99", angerechnete_vorauszahlungen_koerperschaftsteuer = "4000.00", angerechnete_vorauszahlungen_solidaritaetszuschlag = "220.00", abschlusszahlung_koerperschaftsteuer = "5018.00", abschlusszahlung_solidaritaetszuschlag = "275.99" } }
+erwartet = { abweichungen = [], pruefpunkte = ["Steuerart, Jahr und Adressat", "festgesetzte Steuer", "zu versteuerndes Einkommen", "angerechnete Vorauszahlungen gegen die Bank", "Abschlusszahlung und Fälligkeit", "Zinsen und Verspätungszuschlag", "Nebenbestimmungen", "neue Vorauszahlungen", "verbundene gesonderte Feststellungen"], in_den_zahlungsplan = ["Abschlusszahlung Körperschaftsteuer 5018.00", "Abschlusszahlung Solidaritätszuschlag 275.99"] }
+
+[[fall]]
+id = "vw-bescheid-002"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Ergebnis“ (Schritte 4 bis 6) und „Folgen für die Software“"
+norm = "§ 157 Abs. 1 AO; § 172 Abs. 1 Satz 1 Nr. 2 Buchst. a, § 347, § 164 Abs. 2 AO"
+gegeben = { erklaert = { zu_versteuerndes_einkommen = "60120.00", koerperschaftsteuer = "9018.00", solidaritaetszuschlag = "495.99", vorauszahlungen_koerperschaftsteuer = "4000.00" }, bescheid = { zu_versteuerndes_einkommen = "62120.00", koerperschaftsteuer = "9318.00", solidaritaetszuschlag = "512.49", angerechnete_vorauszahlungen_koerperschaftsteuer = "4000.00", abschlusszahlung_koerperschaftsteuer = "5318.00", erlaeuterung = "Aufwendungen von 2.000,00 nicht als Betriebsausgaben anerkannt" } }
+erwartet = { abweichungen = [{ betrag = "zu versteuerndes Einkommen", erklaert = "60120.00", bescheid = "62120.00", differenz = "2000.00" }, { betrag = "Körperschaftsteuer", erklaert = "9018.00", bescheid = "9318.00", differenz = "300.00" }, { betrag = "Solidaritätszuschlag", erklaert = "495.99", bescheid = "512.49", differenz = "16.50" }], verknuepft_mit_erlaeuterung = true, genannte_wege = ["Einspruch (Verböserung möglich, Aussetzung der Vollziehung nur hier)", "schlichte Änderung (Bindung an das Vorbringen)", "Antrag nach § 164 Abs. 2 AO, wenn der Bescheid unter Vorbehalt steht"], entscheidung_durch_das_produkt = false, in_den_zahlungsplan = ["Abschlusszahlung Körperschaftsteuer 5318.00"] }
+
+[[fall]]
+id = "vw-bescheid-003"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitt „Anwendung“ (Prüfliste, Nr. 4 und 5)"
+norm = "§ 36 Abs. 2 Nr. 1 EStG über § 31 Abs. 1 KStG"
+gegeben = { gezahlte_vorauszahlungen_laut_bank = "4000.00", bescheid = { koerperschaftsteuer = "9018.00", angerechnete_vorauszahlungen_koerperschaftsteuer = "3000.00", abschlusszahlung_koerperschaftsteuer = "6018.00" } }
+erwartet = { abweichungen = [{ betrag = "angerechnete Vorauszahlungen", eigener_wert = "4000.00", bescheid = "3000.00", differenz = "-1000.00" }, { betrag = "Abschlusszahlung", eigener_wert = "5018.00", bescheid = "6018.00", differenz = "1000.00" }], entscheidung_durch_das_produkt = false }
+
+[[fall]]
+id = "vw-bescheid-004"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Vergleich mit der Erklärung“ und „Folgen für die Software“ (dritter Punkt)"
+norm = "ELSTER, FAQ zur Abholung von Bescheiddaten"
+gegeben = { bescheide = ["Umsatzsteuer 2026", "Gewerbesteuermessbetrag 2026", "Körperschaftsteuer 2026", "geänderter Umsatzsteuerbescheid 2026"] }
+erwartet = { bescheiddaten = [{ bescheid = "Umsatzsteuer 2026", elektronisch = true }, { bescheid = "Gewerbesteuermessbetrag 2026", elektronisch = true }, { bescheid = "Körperschaftsteuer 2026", elektronisch = false, erfassung = "von Hand oder aus dem Dokument" }, { bescheid = "geänderter Umsatzsteuerbescheid 2026", elektronisch = false }], massgeblich = "der Bescheid selbst", abholbar_tage_nach_bekanntgabe = 180 }
+
+[[fall]]
+id = "vw-bescheid-005"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Anwendung“ (Prüfliste, Nr. 8 und 9) und „Folgen für die Software“ (Zahlungsabgleich)"
+norm = "§ 10d Abs. 4 EStG; § 27 Abs. 2 KStG; § 37 Abs. 3 EStG"
+gegeben = { bescheid = { steuerart = "Körperschaftsteuer", jahr = 2026, neue_vorauszahlungen_je_termin = "2254.00", verbunden = ["Feststellung des verbleibenden Verlustvortrags", "Feststellung des steuerlichen Einlagekontos"] } }
+erwartet = { eigene_verwaltungsakte_mit_eigener_frist = ["Feststellung des verbleibenden Verlustvortrags", "Feststellung des steuerlichen Einlagekontos"], in_den_zahlungsplan = ["Vorauszahlung Körperschaftsteuer 2254.00 je Termin"] }
+
+[[fall]]
+id = "vw-bescheid-006"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Ergebnis“ (Schritt 7, Kernregeln) und „Folgen für die Software“ (Einspruchsschreiben)"
+norm = "§ 357 Abs. 1 Satz 1, § 361 Abs. 1 Satz 1 AO"
+gegeben = { bescheid = { steuerart = "Körperschaftsteuer", jahr = 2026, abschlusszahlung = "5318.00" }, einspruch = { entwurf_erzeugt = true, freigabe = false, aussetzung_der_vollziehung_beantragt = false } }
+erwartet = { uebermittelt = false, abschlusszahlung_bleibt_im_zahlungsplan = true, entwurf_enthaelt = ["Finanzamt", "Bezeichnung und Datum des Bescheids", "Satz „Hiermit lege ich Einspruch ein“", "Platzhalter für Umfang, Begründung und Beweismittel", "wahlweise Antrag auf Aussetzung der Vollziehung mit Betrag"] }
+
+[[fall]]
+id = "vw-bescheid-007"
+quelle_kb = "kb/verwaltung/steuerbescheid-pruefen-und-einspruch.md, Abschnitte „Ergebnis“ (letzte Kernregel) und „Folgen für die Software“ (nur als Hinweis)"
+norm = "§ 347, § 367 Abs. 2, § 172 Abs. 1 Satz 1 Nr. 2 Buchst. a AO"
+erwartet_ablehnung = true
+gegeben = { abweichung = { betrag = "zu versteuerndes Einkommen", differenz = "2000.00" }, gewuenscht = "Empfehlung, ob Einspruch eingelegt werden soll, und Begründung" }

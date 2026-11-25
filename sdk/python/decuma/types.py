@@ -604,7 +604,18 @@ class BedingungFeld(TypedDict):
     wert: Any
 
 
+class BeendenPayload(TypedDict):
+    ab: str
+    beleg_id: NotRequired[str | None]
+    grund: str
+
+
 class Beendet(TypedDict):
+    ab: str
+    abzug_in: NotRequired[str | None]
+
+
+class Beendet2(TypedDict):
     sitzung_id: str
 
 
@@ -1075,6 +1086,40 @@ class DeadLetter(TypedDict):
     event_type: str
 
 
+class Dfv(TypedDict):
+    art: str
+    bis: str
+    erlaeuterung: NotRequired[str | None]
+    gilt_ab: str
+    jahr: int
+    laeuft_schon: bool
+    meldung: str
+    naechster_schritt: str
+    sondervorauszahlung: NotRequired[Svz | None]
+    stand: Any
+    stand_hash: str
+    zustand: str
+
+
+class DfvBegonnen(TypedDict):
+    eingabeblatt: list[tuple[str, str]]
+    uebermittlung_id: str
+
+
+class DfvFreigegeben(TypedDict):
+    freigabe_id: str
+    hash: str
+    meldung: str
+
+
+class DfvVermerkt(TypedDict):
+    gilt_ab: str
+    meldung: str
+    sondervorauszahlung: NotRequired[Decimal | str | None]
+    uebermittelt_am: str
+    zahlung_bis: NotRequired[str | None]
+
+
 class Durchsucht(TypedDict):
     art: str
     felder: list[str]
@@ -1144,6 +1189,13 @@ class EingabeblattAusgabe(TypedDict):
     version: int
     zeilen: list[Blattzeile]
     zeitraum: Any
+
+
+class Eingaben(TypedDict):
+    "What the person enters for a Meldung that cannot come from the books."
+    erwartete_vorauszahlungen: NotRequired[Decimal | str | None]
+    herabsetzung_auf: NotRequired[Decimal | str | None]
+    monate: NotRequired[int | None]
 
 
 class EingangEinstellungen(TypedDict):
@@ -1749,6 +1801,13 @@ class Extern(TypedDict):
 
 
 class ExternPayload(TypedDict):
+    jahr: int
+    kz38: NotRequired[Decimal | str | None]
+    transferticket: str
+    uebermittelt_am: str
+
+
+class ExternPayload2(TypedDict):
     meldung: str
     protokoll: NotRequired[str | None]
     transferticket: str
@@ -1953,6 +2012,13 @@ class Freigabe(TypedDict):
 
 
 class FreigebenPayload(TypedDict):
+    eingaben: NotRequired[Eingaben]
+    geprueft: bool
+    hash: str
+    jahr: int
+
+
+class FreigebenPayload2(TypedDict):
     geprueft: bool
     hash: str
     meldung: str
@@ -2321,6 +2387,11 @@ class JahrOut(TypedDict):
 
 
 class JahrPayload(TypedDict):
+    eingaben: NotRequired[Eingaben]
+    jahr: int
+
+
+class JahrPayload2(TypedDict):
     jahr: NotRequired[int | None]
 
 
@@ -3597,6 +3668,10 @@ class NichtUnterstuetzt(TypedDict):
     zeilen: str
 
 
+class NurJahr(TypedDict):
+    jahr: int
+
+
 class NurLesenPayload(TypedDict):
     nur_lesen: bool
     zugriff_id: str
@@ -4557,6 +4632,15 @@ class SusaZeile(TypedDict):
     soll: Decimal | str
 
 
+class Svz(TypedDict):
+    "Kennzahl 38 with the steps behind it."
+    bemessungsgrundlage: NotRequired[Decimal | str | None]
+    durchschnitt_je_monat: NotRequired[Decimal | str | None]
+    kz38: Decimal | str
+    monate: NotRequired[int | None]
+    schaetzung: bool
+
+
 class SvzErfasst(TypedDict):
     abzug_in: str
     betrag: Decimal | str
@@ -4865,6 +4949,11 @@ class Verlaufseintrag2(TypedDict):
 
 
 class VermerkenPayload(TypedDict):
+    jahr: int
+    transferticket: str
+
+
+class VermerkenPayload2(TypedDict):
     meldung: str
     transferticket: str
 
@@ -5828,6 +5917,26 @@ class Methods:
         "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64."
         return self.command("datei.ablegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def dauerfristverlaengerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvVermerkt:
+        "Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December."
+        return self.command("dauerfristverlaengerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_beenden(self, payload: BeendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet:
+        "Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to."
+        return self.command("dauerfristverlaengerung.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_extern_erfassen(self, payload: ExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvVermerkt:
+        "Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38."
+        return self.command("dauerfristverlaengerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_freigeben(self, payload: FreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvFreigegeben:
+        "Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent."
+        return self.command("dauerfristverlaengerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_uebermitteln(self, payload: NurJahr, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvBegonnen:
+        "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
+        return self.command("dauerfristverlaengerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def eingang_einstellungen_setzen(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangEinstellungen:
         "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked)."
         return self.command("eingang.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6072,15 +6181,15 @@ class Methods:
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone."
         return self.command("mandant.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
         "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
         return self.command("meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_extern_erfassen(self, payload: ExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
+    def meldung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
         "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
         return self.command("meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_freigeben(self, payload: FreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+    def meldung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
         "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
         return self.command("meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6232,7 +6341,7 @@ class Methods:
         "Pause a series: it creates nothing until it is resumed."
         return self.command("serie.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def sitzung_abmelden(self, payload: Leer2 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet:
+    def sitzung_abmelden(self, payload: Leer2 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet2:
         "Sign out: end the session this call comes with."
         return self.command("sitzung.abmelden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6244,7 +6353,7 @@ class Methods:
         "Sign in with e-mail, password and, if on, the second factor; returns a session token."
         return self.command("sitzung.anmelden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def sitzung_beenden(self, payload: SitzungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet:
+    def sitzung_beenden(self, payload: SitzungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet2:
         "End one of your sessions, for example on a lost device."
         return self.command("sitzung.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6432,6 +6541,10 @@ class Methods:
         "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
         return self.query("datei.lesen", payload)
 
+    def dauerfristverlaengerung_lesen(self, payload: JahrPayload) -> Dfv:
+        "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
+        return self.query("dauerfristverlaengerung.lesen", payload)
+
     def eingang_einstellungen(self, payload: Leer4 | None = None) -> EingangEinstellungen:
         "The settings of the Eingang: what happens to the same file sent twice."
         return self.query("eingang.einstellungen", payload)
@@ -6556,7 +6669,7 @@ class Methods:
         "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
         return self.query("kategorie.liste", payload)
 
-    def kleinunternehmer_status(self, payload: JahrPayload | None = None) -> KleinunternehmerStatus:
+    def kleinunternehmer_status(self, payload: JahrPayload2 | None = None) -> KleinunternehmerStatus:
         "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
         return self.query("kleinunternehmer.status", payload)
 

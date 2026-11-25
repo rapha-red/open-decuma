@@ -967,8 +967,8 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "dauerfristverlaengerung": true }),
+        "dauerfristverlaengerung.extern_erfassen",
+        json!({ "jahr": 2026, "uebermittelt_am": "2026-02-10", "transferticket": "et-dfv", "kz38": "3000" }),
     )
     .await;
     let r = i.ok(&t, &m, "sondervorauszahlung.erfassen", svz.clone()).await;
@@ -1026,8 +1026,8 @@ async fn sondervorauszahlung_computed_stored_and_deducted() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true }),
+        "dauerfristverlaengerung.extern_erfassen",
+        json!({ "jahr": 2027, "uebermittelt_am": "2027-02-10", "transferticket": "et-dfv", "kz38": "3220" }),
     )
     .await;
     let svz = json!({ "jahr": 2027, "angemeldet_am": "2027-02-10" });

@@ -1,31 +1,5 @@
 # Cases of the ported administration catalog the engine cannot take: verdict and our derivation.
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
-# Ported so far: sondervorauszahlung.toml and gruendung-und-kalender.toml.
-
-[[abweichung]]
-id = "vw-svz-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: an activity during part of the previous year (§ 47 Abs. 2 UStDV, conversion to a full year). sondervorauszahlung.erfassen computes Kz 38 only from a previous year whose every Voranmeldung is recorded and otherwise refuses with the next step to enter the amount."
-
-[[abweichung]]
-id = "vw-svz-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: a business starting in the current year (§ 47 Abs. 3 UStDV, the person's estimate). The person enters the amount in sondervorauszahlung.erfassen."
-
-[[abweichung]]
-id = "vw-svz-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: a business starting during the current year (§ 47 Abs. 3 UStDV, average month of the estimate). The person enters the amount in sondervorauszahlung.erfassen."
-
-[[abweichung]]
-id = "vw-svz-008"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: whether a Sondervorauszahlung exists follows from the Voranmeldungszeitraum of the year (sondervorauszahlung.erfassen refuses a quarterly filer, crates/decuma-server/tests/filing.rs); the base counts every recorded Voranmeldung of the previous year, monthly or quarterly."
-
-[[abweichung]]
-id = "vw-svz-009"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: sondervorauszahlung.erfassen has no input that lowers the computed eleventh; an amount the Finanzamt set differently is entered as betrag."
 
 [[abweichung]]
 id = "vw-gruend-001"
@@ -66,3 +40,223 @@ herleitung = "Not built: the Künstlersozialabgabe."
 id = "vw-kal-005"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the Künstlersozialabgabe."
+
+[[abweichung]]
+id = "vw-bescheid-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-bescheid-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-bescheid-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-bescheid-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-bescheid-005"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-bescheid-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-bescheid-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-005"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-008"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-009"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-010"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-011"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-013"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-aus-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-offen-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-offen-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-offen-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-offen-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-offen-005"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-offen-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-005"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-008"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-009"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-010"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-011"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-013"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+
+[[abweichung]]
+id = "vw-zahl-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: Verwaltung 1 (#134) in progress."

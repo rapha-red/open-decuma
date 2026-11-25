@@ -1,0 +1,323 @@
+//! Verwaltung 1 (#134): one test per acceptance criterion of the Commands, against a local
+//! instance with the clock set. The Muster GmbH of the kb, synthetic. Needs DECUMA_DEV_POSTGRES_URL.
+
+use std::sync::{Arc, Mutex};
+
+use decuma_core::{Clock as _, SettableClock, Uuid};
+use decuma_server::App;
+use decuma_store::DevDatabase;
+use serde_json::{Value, json};
+
+const PASSWORT: &str = "Muster-Passwort-4711";
+
+struct I {
+    ablage_dir: std::path::PathBuf,
+    db: DevDatabase,
+    url: String,
+    app: App,
+    clock: Arc<SettableClock>,
+    http: reqwest::Client,
+    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
+}
+
+async fn start(zeit: &str) -> I {
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
+        .await
+        .unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
+    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now())
+        .await
+        .unwrap();
+    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
+    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    I {
+        ablage_dir,
+        db,
+        url,
+        app,
+        clock,
+        http: reqwest::Client::new(),
+        geheimnisse: Default::default(),
+    }
+}
+
+impl I {
+    async fn post(&self, path: &str, token: Option<&str>, mandant: Option<&str>, payload: Value) -> (u16, Value) {
+        let mut r = self
+            .http
+            .post(format!("{}{path}", self.url))
+            .json(&json!({ "payload": payload }))
+            .header("accept-language", "de");
+        if let Some(t) = token {
+            r = r.bearer_auth(t);
+        }
+        if let Some(m) = mandant {
+            r = r.header("decuma-mandant", m);
+        }
+        let r = r.send().await.unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    async fn cmd(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
+        self.post(&format!("/v1/commands/{name}"), Some(t), Some(m), p).await
+    }
+    async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.cmd(t, m, name, p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
+    async fn account(&self, email: &str) -> String {
+        self.post(
+            "/v1/commands/account.registrieren",
+            None,
+            None,
+            json!({ "email": email, "passwort": PASSWORT }),
+        )
+        .await;
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        self.post(
+            "/v1/commands/account.email_bestaetigen",
+            None,
+            None,
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+        let (_, r) = self
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT }),
+            )
+            .await;
+        let t = r["token"].as_str().unwrap().to_string();
+        let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        t
+    }
+    /// A GmbH under Soll with a Steuernummer, the Land NW and the Organkreis answered "nein".
+    async fn gmbh(&self, email: &str, vaz: &str) -> (String, String) {
+        let t = self.account(email).await;
+        let (_, r) = self
+            .post(
+                "/v1/commands/mandant.anlegen",
+                Some(&t),
+                None,
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+            )
+            .await;
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.setzen",
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
+        self.ok(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": vaz,
+                    "kleinunternehmer": false, "finanzamt_land": "NW" }),
+        )
+        .await;
+        self.ok(&t, &m, "organkreis.beantworten", json!({ "antwort": "nein" }))
+            .await;
+        (t, m)
+    }
+    /// An API-Schlüssel of the Inhaber with the given Freigabeklassen.
+    async fn schluessel(&self, t: &str, m: &str, klassen: Value) -> String {
+        let k = self
+            .ok(
+                t,
+                m,
+                "api_schluessel.anlegen",
+                json!({ "bezeichnung": "Agent", "freigabeklassen": klassen }),
+            )
+            .await;
+        k["token"].as_str().unwrap().to_string()
+    }
+    async fn ende(self) {
+        let _ = std::fs::remove_dir_all(&self.ablage_dir);
+        self.db.drop().await.unwrap();
+    }
+}
+
+fn kz<'a>(m: &'a Value, k: &str) -> &'a Value {
+    m["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == k)
+        .unwrap()
+}
+
+/// The Voranmeldungen 2026 of the Muster GmbH, Kennzahl 83 of kb umsatzsteuer/dauerfristverlaengerung.md
+/// ("Durchgerechnetes Beispiel", Schritt 1), recorded as filed elsewhere: 35.416,00 in total.
+async fn voranmeldungen_2026(i: &I, t: &str, m: &str) {
+    let kz83 = [
+        "3448.50", "2656.20", "3481.00", "2660.00", "3412.40", "2977.30", "3243.30", "3572.00", "3832.30", "969.00",
+        "1672.00", "3492.00",
+    ];
+    for (n, w) in kz83.iter().enumerate() {
+        i.ok(
+            t,
+            m,
+            "meldung.extern_erfassen",
+            json!({ "meldung": format!("ustva-2026-{:02}", n + 1), "uebermittelt_am": "2027-01-11",
+                    "transferticket": format!("et-{n}"), "werte": { "83": w } }),
+        )
+        .await;
+    }
+}
+
+/// The Antrag auf Dauerfristverlängerung as a Meldung (I-12; kb umsatzsteuer/dauerfristverlaengerung.md,
+/// "Durchgerechnetes Beispiel", case vw-svz-001): Kennzahl 38 = 35.416,00 / 11 -> 3.220, due
+/// 10.02.2027. A setting never sets it; an API-Schlüssel never releases it; a human with the second
+/// factor does, for exactly the hash. After the Transferticket it is locked, the Fristen of 2027
+/// move by a month, December deducts the stored 3.220 in Kennzahl 39. A quarterly filer files the
+/// Antrag without Kennzahl 38. An Antrag after 10.02. is refused with the next year as next step.
+#[tokio::test]
+async fn dauerfristverlaengerung_als_meldung() {
+    let i = start("2027-01-20T09:00:00Z").await;
+    let (t, m) = i.gmbh("dfv@example.com", "monat").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    voranmeldungen_2026(&i, &t, &m).await;
+    let d = i
+        .q(&t, &m, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .await;
+    assert_eq!(
+        (
+            d["art"].as_str(),
+            d["sondervorauszahlung"]["bemessungsgrundlage"].as_str(),
+            d["sondervorauszahlung"]["kz38"].as_str(),
+            d["bis"].as_str(),
+            d["zustand"].as_str()
+        ),
+        (
+            Some("monatlich"),
+            Some("35416.00"),
+            Some("3220"),
+            Some("2027-02-10"),
+            Some("entwurf")
+        ),
+        "{d}"
+    );
+    let frei = json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true });
+
+    // Not by an API-Schlüssel, whatever its classes.
+    let k = i.schluessel(&t, &m, json!(["filing", "ledger_write"])).await;
+    let (s, r) = i.cmd(&k, &m, "dauerfristverlaengerung.freigeben", frei.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+
+    i.ok(&t, &m, "dauerfristverlaengerung.freigeben", frei.clone()).await;
+    let u = i
+        .ok(&t, &m, "dauerfristverlaengerung.uebermitteln", json!({ "jahr": 2027 }))
+        .await;
+    assert!(u["eingabeblatt"].to_string().contains("3220"), "{u}");
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "dauerfristverlaengerung.als_uebermittelt_vermerken",
+            json!({ "jahr": 2027, "transferticket": "et-dfv-2027" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            v["gilt_ab"].as_str(),
+            v["sondervorauszahlung"].as_str(),
+            v["zahlung_bis"].as_str()
+        ),
+        (Some("2027-01-01"), Some("3220"), Some("2027-02-10"))
+    );
+    let (s, r) = i.cmd(&t, &m, "dauerfristverlaengerung.freigeben", frei).await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (409, Some("conflict")),
+        "locked after the Übermittlung: {r}"
+    );
+
+    // kb "Schritt 3": January 2027 due 10.03.2027, February 12.04.2027.
+    let f = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let ab: Vec<&str> = f["fristen"].as_array().unwrap()[..2]
+        .iter()
+        .map(|f| f["abgabe_bis"].as_str().unwrap())
+        .collect();
+    assert_eq!(ab, ["2027-03-10", "2027-04-12"]);
+    // The form of 2027 (a copy of 2026 for the test) to read December.
+    let text = decuma_regelwerk::eingebaut()
+        .into_iter()
+        .find(|d| d.name.ends_with("formulardefinition-ustva-2026-01-01.toml"))
+        .unwrap()
+        .text
+        .replace(
+            "gueltig_ab = 2026-01-01\ngueltig_bis = 2026-12-31",
+            "gueltig_ab = 2027-01-01\ngueltig_bis = 2027-12-31",
+        );
+    let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
+    let datei = decuma_regelwerk::Datei {
+        name: "formulardefinition-ustva-2027-01-01.toml".into(),
+        text,
+    };
+    assert_eq!(
+        decuma_regelwerk::laden(&pool, &[datei], i.clock.now()).await.unwrap(),
+        1
+    );
+    let dez = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2027-12" }))
+        .await;
+    assert_eq!(kz(&dez, "39")["gemeldet"], "3220.00");
+
+    // Quarterly: the Antrag without Kennzahl 38.
+    let (t2, m2) = i.gmbh("quartal@example.com", "quartal").await;
+    let q = i
+        .q(&t2, &m2, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .await;
+    assert_eq!(
+        (q["art"].as_str(), q["sondervorauszahlung"].is_null(), q["bis"].as_str()),
+        (Some("vierteljaehrlich"), true, Some("2027-04-12")),
+        "{q}"
+    );
+
+    // Late: after 10.02.2027 the Antrag for 2027 is refused, the next year named.
+    i.clock.set("2027-02-11T09:00:00Z".parse().unwrap());
+    let (t3, m3) = i.gmbh("spaet@example.com", "monat").await;
+    voranmeldungen_2026(&i, &t3, &m3).await;
+    let d = i
+        .q(&t3, &m3, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .await;
+    let (s, r) = i
+        .cmd(
+            &t3,
+            &m3,
+            "dauerfristverlaengerung.freigeben",
+            json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("2028"), "{r}");
+    i.ende().await;
+}

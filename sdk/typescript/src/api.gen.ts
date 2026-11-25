@@ -1008,6 +1008,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/dauerfristverlaengerung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December. */
+        post: operations["dauerfristverlaengerung.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/dauerfristverlaengerung.beenden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to. */
+        post: operations["dauerfristverlaengerung.beenden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/dauerfristverlaengerung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38. */
+        post: operations["dauerfristverlaengerung.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/dauerfristverlaengerung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. */
+        post: operations["dauerfristverlaengerung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/dauerfristverlaengerung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket. */
+        post: operations["dauerfristverlaengerung.uebermitteln"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/eingang.einstellungen_setzen": {
         parameters: {
             query?: never;
@@ -3609,6 +3694,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/dauerfristverlaengerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release. */
+        post: operations["dauerfristverlaengerung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/eingang.einstellungen": {
         parameters: {
             query?: never;
@@ -6168,7 +6270,33 @@ export interface components {
             op: components["schemas"]["Op"];
             wert: unknown;
         };
+        BeendenPayload: {
+            /**
+             * Format: date
+             * @description First day of the first Voranmeldungszeitraum without the Dauerfristverlängerung.
+             */
+            ab: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            beleg_id?: string | null;
+            /**
+             * @description ruecknahme (by the Mandant, sent as "Sonstige Nachricht"), widerruf or ablehnung (by the
+             *     Finanzamt, with its document).
+             */
+            grund: string;
+        };
         Beendet: {
+            /** Format: date */
+            ab: string;
+            /**
+             * @description The Voranmeldung that now deducts the Sondervorauszahlung of the year (Abschnitt 18.4
+             *     Abs. 5 Satz 5 UStAE).
+             */
+            abzug_in?: string | null;
+        };
+        Beendet2: {
             /** Format: uuid */
             sitzung_id: string;
         };
@@ -6913,6 +7041,69 @@ export interface components {
             event_seq: number;
             event_type: string;
         };
+        Dfv: {
+            /** @description monatlich (with Kennzahl 38) or vierteljaehrlich (the Antrag alone). */
+            art: string;
+            /**
+             * Format: date
+             * @description Last day of the Antrag and of the payment: the unextended due day of that Voranmeldung
+             *     (§ 48 Abs. 1 and 2 UStDV).
+             */
+            bis: string;
+            /** @description For an estimate: the explanation of the computation for the Finanzamt ("Sonstige Nachricht"). */
+            erlaeuterung?: string | null;
+            /**
+             * Format: date
+             * @description First day of the first Voranmeldungszeitraum it applies to.
+             */
+            gilt_ab: string;
+            /** Format: int32 */
+            jahr: number;
+            /**
+             * @description The Dauerfristverlängerung already holds: this is the yearly Anmeldung of the
+             *     Sondervorauszahlung (monthly filer) or nothing to file (quarterly filer).
+             */
+            laeuft_schon: boolean;
+            meldung: string;
+            naechster_schritt: string;
+            sondervorauszahlung?: components["schemas"]["Svz"] | null;
+            stand: unknown;
+            stand_hash: string;
+            /** @description entwurf, freigegeben, uebermittelt or nicht_noetig. */
+            zustand: string;
+        };
+        DfvBegonnen: {
+            /** @description What to enter in the form, in its order. */
+            eingabeblatt: [
+                string,
+                string
+            ][];
+            /** Format: uuid */
+            uebermittlung_id: string;
+        };
+        DfvFreigegeben: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
+        };
+        DfvVermerkt: {
+            /**
+             * Format: date
+             * @description The master data "Dauerfristverlängerung gilt" from this day.
+             */
+            gilt_ab: string;
+            meldung: string;
+            /** @description Kennzahl 38 stored for the deduction in Kennzahl 39 of December. */
+            sondervorauszahlung?: string | number | null;
+            /** Format: date */
+            uebermittelt_am: string;
+            /**
+             * Format: date
+             * @description The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).
+             */
+            zahlung_bis?: string | null;
+        };
         Differenz: "rest_offen" | "bankgebuehr" | "kursdifferenz" | "skonto";
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
@@ -7064,6 +7255,25 @@ export interface components {
             version: number;
             zeilen: components["schemas"]["Blattzeile"][];
             zeitraum: unknown;
+        };
+        /** @description What the person enters for a Meldung that cannot come from the books. */
+        Eingaben: {
+            /**
+             * @description The expected Vorauszahlungen of the year, when the activity begins in it (§ 47 Abs. 3 UStDV).
+             * @default null
+             */
+            erwartete_vorauszahlungen?: string | number | null;
+            /**
+             * @description A lower amount for one-time turnover of the previous year: refused, the Finanzamt decides.
+             * @default null
+             */
+            herabsetzung_auf?: string | number | null;
+            /**
+             * Format: uint32
+             * @description Months with an expected Vorauszahlung, when the activity began during a month.
+             * @default null
+             */
+            monate?: number | null;
         };
         EingangEinstellungen: {
             /** @description The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked). */
@@ -7905,6 +8115,18 @@ export interface components {
             version: number;
         };
         ExternPayload: {
+            /** Format: int32 */
+            jahr: number;
+            /**
+             * @description Kennzahl 38 as filed (full euros); a monthly filer only.
+             * @default null
+             */
+            kz38?: string | number | null;
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+        };
+        ExternPayload2: {
             meldung: string;
             /**
              * @description SHA-256 hex of the portal's protocol stored through POST /v1/dateien.
@@ -8170,6 +8392,22 @@ export interface components {
         /** @description How much consent a Command needs. */
         Freigabeklasse: ("ledger_write" | "filing" | "money" | "external_communication") | "sammelkorrektur";
         FreigebenPayload: {
+            /**
+             * @default {
+             *       "erwartete_vorauszahlungen": null,
+             *       "herabsetzung_auf": null,
+             *       "monate": null
+             *     }
+             */
+            eingaben?: components["schemas"]["Eingaben"];
+            /** @description "Ich habe die Werte geprüft". */
+            geprueft: boolean;
+            /** @description `stand_hash` of the Meldung the person saw. */
+            hash: string;
+            /** Format: int32 */
+            jahr: number;
+        };
+        FreigebenPayload2: {
             /** @description "Ich habe die Werte geprüft". */
             geprueft: boolean;
             /** @description `stand_hash` of the Meldung the person saw. */
@@ -8677,6 +8915,18 @@ export interface components {
             jahr: number;
         };
         JahrPayload: {
+            /**
+             * @default {
+             *       "erwartete_vorauszahlungen": null,
+             *       "herabsetzung_auf": null,
+             *       "monate": null
+             *     }
+             */
+            eingaben?: components["schemas"]["Eingaben"];
+            /** Format: int32 */
+            jahr: number;
+        };
+        JahrPayload2: {
             /**
              * Format: int32
              * @default null
@@ -10564,6 +10814,10 @@ export interface components {
             kennzahl: string;
             zeilen: string;
         };
+        NurJahr: {
+            /** Format: int32 */
+            jahr: number;
+        };
         NurLesenPayload: {
             nur_lesen: boolean;
             /** Format: uuid */
@@ -12079,6 +12333,18 @@ export interface components {
             saldo: string | number;
             soll: string | number;
         };
+        /** @description Kennzahl 38 with the steps behind it. */
+        Svz: {
+            /** @description The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year. */
+            bemessungsgrundlage?: string | number | null;
+            /** @description The average month of an estimate (Abs. 3). */
+            durchschnitt_je_monat?: string | number | null;
+            kz38: string | number;
+            /** Format: uint32 */
+            monate?: number | null;
+            /** @description The amount rests on the person's estimate; the explanation to the Finanzamt is due. */
+            schaetzung: boolean;
+        };
         SvzErfasst: {
             abzug_in: string;
             betrag: string | number;
@@ -12523,6 +12789,11 @@ export interface components {
             zeit: string;
         };
         VermerkenPayload: {
+            /** Format: int32 */
+            jahr: number;
+            transferticket: string;
+        };
+        VermerkenPayload2: {
             meldung: string;
             transferticket: string;
         };
@@ -15858,6 +16129,206 @@ export interface operations {
             };
         };
     };
+    "dauerfristverlaengerung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VermerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DfvVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "dauerfristverlaengerung.beenden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BeendenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beendet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "dauerfristverlaengerung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ExternPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DfvVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "dauerfristverlaengerung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FreigebenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DfvFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "dauerfristverlaengerung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["NurJahr"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DfvBegonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "eingang.einstellungen_setzen": {
         parameters: {
             query?: never;
@@ -18318,7 +18789,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload"];
+                    payload?: components["schemas"]["VermerkenPayload2"];
                 };
             };
         };
@@ -18358,7 +18829,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ExternPayload"];
+                    payload?: components["schemas"]["ExternPayload2"];
                 };
             };
         };
@@ -18398,7 +18869,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload"];
+                    payload?: components["schemas"]["FreigebenPayload2"];
                 };
             };
         };
@@ -19930,7 +20401,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Beendet"];
+                    "application/json": components["schemas"]["Beendet2"];
                 };
             };
             /** @description Problem */
@@ -20041,7 +20512,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Beendet"];
+                    "application/json": components["schemas"]["Beendet2"];
                 };
             };
             /** @description Problem */
@@ -21965,6 +22436,46 @@ export interface operations {
             };
         };
     };
+    "dauerfristverlaengerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dfv"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "eingang.einstellungen": {
         parameters: {
             query?: never;
@@ -23193,7 +23704,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload"];
+                    payload?: components["schemas"]["JahrPayload2"];
                 };
             };
         };

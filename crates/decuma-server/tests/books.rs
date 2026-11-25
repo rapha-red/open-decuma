@@ -1343,7 +1343,23 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
 
     ab(json!({ "gueltig_ab": "2026-01-01", "finanzamt_land": "NW" })).await;
     ab(json!({ "gueltig_ab": "2026-07-01", "voranmeldungszeitraum": "quartal" })).await;
-    ab(json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true })).await;
+    // The Antrag (filed elsewhere) sets the Dauerfristverlängerung, never a setting (#134).
+    let (st, r) = i
+        .cmd(
+            &t,
+            &m,
+            "stammdaten.ab_setzen",
+            json!({ "gueltig_ab": "2027-01-01", "dauerfristverlaengerung": true }),
+        )
+        .await;
+    assert_eq!((st, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "dauerfristverlaengerung.extern_erfassen",
+        json!({ "jahr": 2027, "uebermittelt_am": "2026-04-01", "transferticket": "et-dfv" }),
+    )
+    .await;
     let neu = fristen(2026).await;
     let enden = |r: &Value| -> Vec<Value> {
         r["fristen"]

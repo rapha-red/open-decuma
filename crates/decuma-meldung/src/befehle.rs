@@ -2153,7 +2153,7 @@ impl Command for Sondervorauszahlung {
                 // The rounding is versioned with the Formulardefinition of the year whose
                 // Voranmeldungen form the base.
                 let (_, d) = crate::definition(ctx, jan.pred_opt().ok_or_else(|| internal("year"))?).await?;
-                crate::formular::sondervorauszahlung(&d, vorjahr(ctx, &v, p.jahr - 1).await?)
+                crate::formular::sondervorauszahlung(&d, vorjahr_summe(ctx, &v, p.jahr - 1).await?)
             }
         };
         let id = Uuid::new_v4();
@@ -2184,7 +2184,7 @@ impl Command for Sondervorauszahlung {
 /// The base of Kennzahl 38: Kennzahl 83 plus Kennzahl 39 of the newest recorded version of every
 /// Voranmeldung of `jahr` (§ 47 Abs. 1 Satz 2 UStDV). A period without a recorded Voranmeldung
 /// is refused: the sum would be wrong.
-async fn vorjahr(ctx: &mut Ctx, v: &Verlauf, jahr: i32) -> Result<Betrag, Error> {
+pub(crate) async fn vorjahr_summe(ctx: &mut Ctx, v: &Verlauf, jahr: i32) -> Result<Betrag, Error> {
     let mut summe = Betrag::ZERO;
     let perioden = zeitraeume(v, jahr);
     let fehlt = || {

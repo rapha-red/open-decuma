@@ -2975,7 +2975,53 @@
           }
         ]
       },
+      "BeendenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "ab": {
+            "description": "First day of the first Voranmeldungszeitraum without the Dauerfristverlängerung.",
+            "format": "date",
+            "type": "string"
+          },
+          "beleg_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grund": {
+            "description": "ruecknahme (by the Mandant, sent as \"Sonstige Nachricht\"), widerruf or ablehnung (by the\nFinanzamt, with its document).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ab",
+          "grund"
+        ],
+        "type": "object"
+      },
       "Beendet": {
+        "properties": {
+          "ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "abzug_in": {
+            "description": "The Voranmeldung that now deducts the Sondervorauszahlung of the year (Abschnitt 18.4\nAbs. 5 Satz 5 UStAE).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ab"
+        ],
+        "type": "object"
+      },
+      "Beendet2": {
         "properties": {
           "sitzung_id": {
             "format": "uuid",
@@ -5361,6 +5407,165 @@
         ],
         "type": "object"
       },
+      "Dfv": {
+        "properties": {
+          "art": {
+            "description": "monatlich (with Kennzahl 38) or vierteljaehrlich (the Antrag alone).",
+            "type": "string"
+          },
+          "bis": {
+            "description": "Last day of the Antrag and of the payment: the unextended due day of that Voranmeldung\n(§ 48 Abs. 1 and 2 UStDV).",
+            "format": "date",
+            "type": "string"
+          },
+          "erlaeuterung": {
+            "description": "For an estimate: the explanation of the computation for the Finanzamt (\"Sonstige Nachricht\").",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gilt_ab": {
+            "description": "First day of the first Voranmeldungszeitraum it applies to.",
+            "format": "date",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "laeuft_schon": {
+            "description": "The Dauerfristverlängerung already holds: this is the yearly Anmeldung of the\nSondervorauszahlung (monthly filer) or nothing to file (quarterly filer).",
+            "type": "boolean"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "sondervorauszahlung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Svz"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stand": true,
+          "stand_hash": {
+            "type": "string"
+          },
+          "zustand": {
+            "description": "entwurf, freigegeben, uebermittelt or nicht_noetig.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "jahr",
+          "art",
+          "gilt_ab",
+          "bis",
+          "laeuft_schon",
+          "zustand",
+          "stand_hash",
+          "stand",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "DfvBegonnen": {
+        "properties": {
+          "eingabeblatt": {
+            "description": "What to enter in the form, in its order.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "uebermittlung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uebermittlung_id",
+          "eingabeblatt"
+        ],
+        "type": "object"
+      },
+      "DfvFreigegeben": {
+        "properties": {
+          "freigabe_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "freigabe_id",
+          "meldung",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "DfvVermerkt": {
+        "properties": {
+          "gilt_ab": {
+            "description": "The master data \"Dauerfristverlängerung gilt\" from this day.",
+            "format": "date",
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "sondervorauszahlung": {
+            "description": "Kennzahl 38 stored for the deduction in Kennzahl 39 of December.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "zahlung_bis": {
+            "description": "The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "meldung",
+          "uebermittelt_am",
+          "gilt_ab"
+        ],
+        "type": "object"
+      },
       "Differenz": {
         "oneOf": [
           {
@@ -5778,6 +5983,43 @@
           "veraltet",
           "zeilen"
         ],
+        "type": "object"
+      },
+      "Eingaben": {
+        "additionalProperties": false,
+        "description": "What the person enters for a Meldung that cannot come from the books.",
+        "properties": {
+          "erwartete_vorauszahlungen": {
+            "default": null,
+            "description": "The expected Vorauszahlungen of the year, when the activity begins in it (§ 47 Abs. 3 UStDV).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "herabsetzung_auf": {
+            "default": null,
+            "description": "A lower amount for one-time turnover of the previous year: refused, the Finanzamt decides.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "monate": {
+            "default": null,
+            "description": "Months with an expected Vorauszahlung, when the activity began during a month.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "EingangEinstellungen": {
@@ -8644,6 +8886,38 @@
       "ExternPayload": {
         "additionalProperties": false,
         "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kz38": {
+            "default": null,
+            "description": "Kennzahl 38 as filed (full euros); a monthly filer only.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "transferticket": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "uebermittelt_am",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "ExternPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "meldung": {
             "type": "string"
           },
@@ -9628,6 +9902,37 @@
         ]
       },
       "FreigebenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "eingaben": {
+            "$ref": "#/components/schemas/Eingaben",
+            "default": {
+              "erwartete_vorauszahlungen": null,
+              "herabsetzung_auf": null,
+              "monate": null
+            }
+          },
+          "geprueft": {
+            "description": "\"Ich habe die Werte geprüft\".",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "`stand_hash` of the Meldung the person saw.",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "hash",
+          "geprueft"
+        ],
+        "type": "object"
+      },
+      "FreigebenPayload2": {
         "additionalProperties": false,
         "properties": {
           "geprueft": {
@@ -11365,6 +11670,27 @@
         "type": "object"
       },
       "JahrPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "eingaben": {
+            "$ref": "#/components/schemas/Eingaben",
+            "default": {
+              "erwartete_vorauszahlungen": null,
+              "herabsetzung_auf": null,
+              "monate": null
+            }
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "JahrPayload2": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -17375,6 +17701,19 @@
         ],
         "type": "object"
       },
+      "NurJahr": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
       "NurLesenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -22084,6 +22423,53 @@
         ],
         "type": "object"
       },
+      "Svz": {
+        "description": "Kennzahl 38 with the steps behind it.",
+        "properties": {
+          "bemessungsgrundlage": {
+            "description": "The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "durchschnitt_je_monat": {
+            "description": "The average month of an estimate (Abs. 3).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "kz38": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "monate": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "schaetzung": {
+            "description": "The amount rests on the person's estimate; the explanation to the Finanzamt is due.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kz38",
+          "schaetzung"
+        ],
+        "type": "object"
+      },
       "SvzErfasst": {
         "properties": {
           "abzug_in": {
@@ -23557,6 +23943,23 @@
         "type": "object"
       },
       "VermerkenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "transferticket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "VermerkenPayload2": {
         "additionalProperties": false,
         "properties": {
           "meldung": {
@@ -31313,6 +31716,406 @@
         }
       }
     },
+    "/v1/commands/dauerfristverlaengerung.als_uebermittelt_vermerken": {
+      "post": {
+        "operationId": "dauerfristverlaengerung.als_uebermittelt_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VermerkenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DfvVermerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December.",
+        "tags": [
+          "dauerfristverlaengerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/dauerfristverlaengerung.beenden": {
+      "post": {
+        "operationId": "dauerfristverlaengerung.beenden",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BeendenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beendet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to.",
+        "tags": [
+          "dauerfristverlaengerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/dauerfristverlaengerung.extern_erfassen": {
+      "post": {
+        "operationId": "dauerfristverlaengerung.extern_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ExternPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DfvVermerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38.",
+        "tags": [
+          "dauerfristverlaengerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/dauerfristverlaengerung.freigeben": {
+      "post": {
+        "operationId": "dauerfristverlaengerung.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FreigebenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DfvFreigegeben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.",
+        "tags": [
+          "dauerfristverlaengerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/dauerfristverlaengerung.uebermitteln": {
+      "post": {
+        "operationId": "dauerfristverlaengerung.uebermitteln",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NurJahr"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DfvBegonnen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.",
+        "tags": [
+          "dauerfristverlaengerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/eingang.einstellungen_setzen": {
       "post": {
         "operationId": "eingang.einstellungen_setzen",
@@ -36249,7 +37052,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload"
+                    "$ref": "#/components/schemas/VermerkenPayload2"
                   }
                 },
                 "type": "object"
@@ -36329,7 +37132,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ExternPayload"
+                    "$ref": "#/components/schemas/ExternPayload2"
                   }
                 },
                 "type": "object"
@@ -36409,7 +37212,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload"
+                    "$ref": "#/components/schemas/FreigebenPayload2"
                   }
                 },
                 "type": "object"
@@ -39475,7 +40278,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Beendet"
+                  "$ref": "#/components/schemas/Beendet2"
                 }
               }
             },
@@ -39683,7 +40486,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Beendet"
+                  "$ref": "#/components/schemas/Beendet2"
                 }
               }
             },
@@ -43530,6 +44333,86 @@
         }
       }
     },
+    "/v1/queries/dauerfristverlaengerung.lesen": {
+      "post": {
+        "operationId": "dauerfristverlaengerung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dfv"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.",
+        "tags": [
+          "dauerfristverlaengerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/eingang.einstellungen": {
       "post": {
         "operationId": "eingang.einstellungen",
@@ -45973,7 +46856,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload"
+                    "$ref": "#/components/schemas/JahrPayload2"
                   }
                 },
                 "type": "object"

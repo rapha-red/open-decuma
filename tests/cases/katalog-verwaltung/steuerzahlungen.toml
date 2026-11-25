@@ -1,0 +1,115 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/steuerzahlungen.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-zahl-001"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Höhe und Anpassung der Vorauszahlungen“ und „Anwendung“ (Vorauszahlungen nach der Veranlagung 2026)"
+norm = "§ 37 Abs. 3 Satz 2 EStG; § 31 Abs. 1 Satz 2 KStG; § 19 Abs. 2 und 5 GewStG; § 4 SolzG"
+gegeben = { jahressteuer_2026 = { koerperschaftsteuer = "9018.00", solidaritaetszuschlag = "495.99", gewerbesteuer = "8412.00" } }
+erwartet = { je_termin = { koerperschaftsteuer = "2254.00", solidaritaetszuschlag = "123.97", gewerbesteuer = "2103.00" }, rechnung = ["9.018,00 / 4 = 2.254,50, auf volle Euro abgerundet", "2.254,00 x 5,5 Prozent = 123,97", "8.412,00 / 4 = 2.103,00"] }
+
+[[fall]]
+id = "vw-zahl-002"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Fälligkeit je Steuer“ und „Anwendung“ (Termine 2027)"
+norm = "§ 31 Abs. 1 Satz 1 KStG mit § 37 Abs. 1 Satz 1 EStG; § 19 Abs. 1 Satz 1 GewStG; § 18 Abs. 1 Satz 4 UStG; § 108 Abs. 3 AO"
+gegeben = { jahr = 2027, land = "NW", mandant = { zeitraumart = "Kalendermonat", dauerfristverlaengerung = false } }
+erwartet = { plan = [{ zahlung = "Umsatzsteuer Dezember 2026", betrag = "3492.00", gesetzlicher_tag = "2027-01-10", faellig = "2027-01-11", empfaenger = "Finanzamt" }, { zahlung = "Lohnsteuer und Kirchensteuer Dezember 2026", betrag = "2154.32", gesetzlicher_tag = "2027-01-10", faellig = "2027-01-11", empfaenger = "Finanzamt" }, { zahlung = "Gewerbesteuer-Vorauszahlung I", gesetzlicher_tag = "2027-02-15", faellig = "2027-02-15", empfaenger = "Gemeinde" }, { zahlung = "Körperschaftsteuer-Vorauszahlung I mit Solidaritätszuschlag", gesetzlicher_tag = "2027-03-10", faellig = "2027-03-10", empfaenger = "Finanzamt" }, { zahlung = "Gewerbesteuer-Vorauszahlung II", gesetzlicher_tag = "2027-05-15", faellig = "2027-05-18", empfaenger = "Gemeinde" }, { zahlung = "Körperschaftsteuer-Vorauszahlung II mit Solidaritätszuschlag", gesetzlicher_tag = "2027-06-10", faellig = "2027-06-10", empfaenger = "Finanzamt" }, { zahlung = "Gewerbesteuer-Vorauszahlung III", gesetzlicher_tag = "2027-08-15", faellig = "2027-08-16", empfaenger = "Gemeinde" }, { zahlung = "Körperschaftsteuer-Vorauszahlung III mit Solidaritätszuschlag", gesetzlicher_tag = "2027-09-10", faellig = "2027-09-10", empfaenger = "Finanzamt" }, { zahlung = "Gewerbesteuer-Vorauszahlung IV", gesetzlicher_tag = "2027-11-15", faellig = "2027-11-15", empfaenger = "Gemeinde" }, { zahlung = "Körperschaftsteuer-Vorauszahlung IV mit Solidaritätszuschlag", gesetzlicher_tag = "2027-12-10", faellig = "2027-12-10", empfaenger = "Finanzamt" }], betraege_der_vorauszahlungen = "aus dem Vorauszahlungsbescheid, nicht aus der eigenen Rechnung", kennzeichnung = "Feiertage einzelner Gemeinden und der Ort der Finanzkasse nicht geprüft" }
+
+[[fall]]
+id = "vw-zahl-003"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Höhe und Anpassung der Vorauszahlungen“ (Mindestbeträge)"
+norm = "§ 37 Abs. 5 EStG; § 19 Abs. 5 GewStG"
+gegeben = { jahressteuern = [{ nr = 1, steuer = "Körperschaftsteuer", betrag = "396.00" }, { nr = 2, steuer = "Körperschaftsteuer", betrag = "400.00" }, { nr = 3, steuer = "Gewerbesteuer", betrag = "198.00" }, { nr = 4, steuer = "Gewerbesteuer", betrag = "8413.00" }] }
+erwartet = { ergebnis = [{ nr = 1, vorauszahlung_je_termin = "0.00" }, { nr = 2, vorauszahlung_je_termin = "100.00" }, { nr = 3, vorauszahlung_je_termin = "0.00" }, { nr = 4, vorauszahlung_je_termin = "2103.00" }] }
+
+[[fall]]
+id = "vw-zahl-004"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Säumniszuschlag, § 240 AO“ und „Anwendung“ (Säumniszuschlag)"
+norm = "§ 240 Abs. 1 Satz 1, Abs. 3 AO; § 224 Abs. 2 Nr. 2 AO"
+gegeben = { steuer = { art = "Umsatzsteuer Dezember 2026", betrag = "3492.00", angemeldet = true, faellig = "2027-01-11" }, zahlung = { weg = "Überweisung", gutschrift_beim_finanzamt = "2027-01-20" } }
+erwartet = { ende_der_schonfrist = "2027-01-14", saeumnis = true, angefangene_monate = 1, abgerundeter_betrag = "3450.00", saeumniszuschlag = "34.50" }
+
+[[fall]]
+id = "vw-zahl-005"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Säumniszuschlag, § 240 AO“ (Schonfrist) und „Folgen für die Software“ (Zahlungsweg)"
+norm = "§ 240 Abs. 3 Satz 1 AO"
+gegeben = { steuer = { art = "Umsatzsteuer Dezember 2026", betrag = "3492.00", angemeldet = true, faellig = "2027-01-11" }, zahlung = { weg = "Überweisung", gutschrift_beim_finanzamt = "2027-01-14" } }
+erwartet = { saeumniszuschlag = "0.00", angezeigte_frist = "2027-01-11", schonfrist_als_frist_angezeigt = false }
+
+[[fall]]
+id = "vw-zahl-006"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Säumniszuschlag, § 240 AO“ (Schonfrist, Beispiel)"
+norm = "§ 240 Abs. 3 Satz 1, § 108 Abs. 3 AO; BFH vom 21.12.2010, V B 16/09"
+gegeben = { faellig = "2027-02-10", gutschriften = [{ nr = 1, datum = "2027-02-15" }, { nr = 2, datum = "2027-02-16" }], betrag = "3000.00" }
+erwartet = { dritter_tag = "2027-02-13", ende_der_schonfrist = "2027-02-15", ergebnis = [{ nr = 1, saeumniszuschlag = "0.00" }, { nr = 2, saeumniszuschlag = "30.00" }] }
+
+[[fall]]
+id = "vw-zahl-007"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Wann eine Zahlung als entrichtet gilt“ und „Säumniszuschlag, § 240 AO“ (Schonfrist, letzter Punkt)"
+norm = "§ 224 Abs. 2 AO; § 240 Abs. 3 AO"
+gegeben = { steuer = { betrag = "3492.00", faellig = "2027-01-11" }, zahlungen = [{ nr = 1, weg = "SEPA-Lastschriftmandat", belastung_auf_dem_konto = "2027-01-15" }, { nr = 2, weg = "Scheck", eingang_beim_finanzamt = "2027-01-11" }] }
+erwartet = { ergebnis = [{ nr = 1, tag_der_zahlung = "2027-01-11", saeumniszuschlag = "0.00" }, { nr = 2, tag_der_zahlung = "2027-01-14", schonfrist = false, saeumniszuschlag = "34.50" }] }
+
+[[fall]]
+id = "vw-zahl-008"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Säumniszuschlag, § 240 AO“ (Höhe)"
+norm = "§ 240 Abs. 1 Satz 1 AO"
+gegeben = { angefangene_monate = 1, rueckstaende = ["49.99", "50.00", "99.99", "3492.00"] }
+erwartet = { abgerundet = ["0.00", "50.00", "50.00", "3450.00"], saeumniszuschlag = ["0.00", "0.50", "0.50", "34.50"] }
+
+[[fall]]
+id = "vw-zahl-009"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Säumniszuschlag, § 240 AO“ (zweiter, vierter und sechster Punkt)"
+norm = "§ 240 Abs. 1 Satz 3, Abs. 2 AO; AEAO zu § 240"
+gegeben = { voranmeldung = { zeitraum = "2026-12", gesetzlich_faellig = "2027-01-11", eingang = "2027-01-25", betrag = "3492.00" }, zahlung = { weg = "Überweisung", gutschrift_beim_finanzamt = "2027-01-25" }, festgesetzter_verspaetungszuschlag = "40.00" }
+erwartet = { saeumniszuschlag_auf_die_steuer = "0.00", saeumniszuschlag_auf_den_verspaetungszuschlag = "0.00", saeumnis_fruehestens_ab = "2027-01-26" }
+
+[[fall]]
+id = "vw-zahl-010"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Säumniszuschlag, § 240 AO“ (Zählung der Monate) und „Anwendung“ (Tabelle über mehrere Monate)"
+norm = "§ 240 Abs. 1 Satz 1, § 108 Abs. 1 AO; § 187 Abs. 1, § 188 Abs. 2 BGB"
+gegeben = { steuer = { betrag = "3492.00", faellig = "2027-01-11" }, zahlungen = [{ nr = 1, weg = "Überweisung", gutschrift_beim_finanzamt = "2027-02-11" }, { nr = 2, weg = "Überweisung", gutschrift_beim_finanzamt = "2027-02-12" }, { nr = 3, weg = "Überweisung", gutschrift_beim_finanzamt = "2027-03-15" }] }
+erwartet = { abgerundeter_betrag = "3450.00", je_monat = "34.50", monate = [{ monat = 1, von = "2027-01-12", bis = "2027-02-11" }, { monat = 2, von = "2027-02-12", bis = "2027-03-11" }, { monat = 3, von = "2027-03-12", bis = "2027-04-11" }], ergebnis = [{ nr = 1, angefangene_monate = 1, saeumniszuschlag = "34.50" }, { nr = 2, angefangene_monate = 2, saeumniszuschlag = "69.00" }, { nr = 3, angefangene_monate = 3, saeumniszuschlag = "103.50" }] }
+
+[[fall]]
+id = "vw-zahl-011"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Zinsen auf Nachzahlungen und Erstattungen, § 233a AO“ und „Anwendung“ (Zinsen)"
+norm = "§ 233a Abs. 2 und 3, § 238 Abs. 1, 1a und 2, § 239 Abs. 2 AO"
+gegeben = { steuer = { art = "Körperschaftsteuer 2026", festgesetzt = "9018.00", vorauszahlungen_bis_zinslaufbeginn = "4000.00" }, bekanntgabe_des_bescheids = "2028-07-15" }
+erwartet = { zinslaufbeginn = "2028-04-01", volle_monate = 3, unterschiedsbetrag = "5018.00", abgerundet = "5000.00", rechnerisch = "22.50", zinsen = "22" }
+
+[[fall]]
+id = "vw-zahl-012"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Zinsen auf Nachzahlungen und Erstattungen, § 233a AO“ (Satz, volle Monate, Mindestbetrag)"
+norm = "§ 233a Abs. 2, § 238 Abs. 1 Satz 2, § 239 Abs. 2 AO"
+gegeben = { unterschiedsbetrag = "5018.00", zinslaufbeginn = "2028-04-01", bekanntgaben = [{ nr = 1, datum = "2028-03-20" }, { nr = 2, datum = "2028-04-20" }, { nr = 3, datum = "2028-05-10" }] }
+erwartet = { ergebnis = [{ nr = 1, volle_monate = 0, zinsen = "0" }, { nr = 2, volle_monate = 0, zinsen = "0" }, { nr = 3, volle_monate = 1, rechnerisch = "7.50", zinsen = "0" }] }
+
+[[fall]]
+id = "vw-zahl-013"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Zinsen auf Nachzahlungen und Erstattungen, § 233a AO“ (Tabelle Zinslaufbeginn)"
+norm = "§ 233a Abs. 2 Satz 1 AO; Art. 97 § 36 Abs. 3 EGAO"
+gegeben = { besteuerungszeitraeume = [2023, 2024, 2025, 2026] }
+erwartet = { zinslaufbeginn = [{ jahr = 2023, datum = "2025-07-01" }, { jahr = 2024, datum = "2026-06-01" }, { jahr = 2025, datum = "2027-04-01" }, { jahr = 2026, datum = "2028-04-01" }] }
+
+[[fall]]
+id = "vw-zahl-014"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Verspätungszuschlag, § 152 AO (Grundzüge)“"
+norm = "§ 152 Abs. 5 Satz 2, Abs. 10 AO"
+gegeben = { angefangene_monate = 3, erklaerungen = [{ nr = 1, festgesetzte_steuer = "30000.00", vorauszahlungen_und_abzugsbetraege = "10000.00" }, { nr = 2, festgesetzte_steuer = "9018.00", vorauszahlungen_und_abzugsbetraege = "4000.00" }, { nr = 3, festgesetzte_steuer = "4000.00", vorauszahlungen_und_abzugsbetraege = "4000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, je_monat = "50.00", verspaetungszuschlag = "150" }, { nr = 2, je_monat = "25.00", verspaetungszuschlag = "75" }, { nr = 3, verspaetungszuschlag = "nicht zwingend" }] }
+
+[[fall]]
+id = "vw-zahl-015"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Stundung, § 222 AO“; kb/verwaltung/gewinnausschuettung-gmbh.md, Abschnitt „Ergebnis“ (Kernregeln)"
+norm = "§ 222 Satz 1 bis 4 AO"
+gegeben = { antraege = [{ nr = 1, steuer = "Kapitalertragsteuer auf eine Ausschüttung" }, { nr = 2, steuer = "Lohnsteuer" }, { nr = 3, steuer = "Körperschaftsteuer, Abschlusszahlung" }] }
+erwartet = { ergebnis = [{ nr = 1, stundbar = false }, { nr = 2, stundbar = false }, { nr = 3, stundbar = "dem Grunde nach; ob und mit welcher Begründung: StB-Frage, nur Hinweis" }] }
+
+[[fall]]
+id = "vw-zahl-016"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Höhe und Anpassung der Vorauszahlungen“ (letzte zwei Punkte) und „Folgen für die Software“"
+norm = "§ 37 Abs. 3 Satz 3 EStG; § 164 Abs. 1 Satz 2, Abs. 2 Satz 2 AO"
+erwartet_ablehnung = true
+gegeben = { festgesetzte_vorauszahlungen_im_jahr = "4000.00", hochrechnung_der_jahressteuer = "9018.00" }

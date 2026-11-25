@@ -109,6 +109,97 @@ fn svz(r: &Regeln, f: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// A business that did not run the whole previous year (§ 47 Abs. 2 and 3 UStDV), the change of
+/// the Voranmeldungszeitraum (§ 47 Abs. 1 Satz 1), and the wished lowering that the product never
+/// computes (Abschnitt 18.4 Abs. 4 UStAE): vw-svz-005 to -009.
+fn svz_neu(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_meldung::dauerfrist;
+    use formular::SvzGrundlage;
+    let g = &f["gegeben"];
+    let e = f.get("erwartet");
+    let datum = |k: &str| {
+        s(g, &[k])
+            .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
+            .ok_or(format!("{k}"))
+    };
+    let pruefe = |svz: &formular::Svz, e: &Value| -> Result<(), String> {
+        let mut diff = vec![];
+        if s(e, &["kz38"]).map(|x| x.parse::<Betrag>().ok()) != Some(Some(svz.kz38)) {
+            diff.push(format!("kz38 {} expected {:?}", svz.kz38, s(e, &["kz38"])));
+        }
+        if let Some(m) = e.get("monate").and_then(Value::as_integer)
+            && svz.monate != Some(m as u32)
+        {
+            diff.push(format!("monate {:?} expected {m}", svz.monate));
+        }
+        for (k, ist) in [
+            ("jahressumme", svz.bemessungsgrundlage),
+            ("durchschnitt_je_monat", svz.durchschnitt_je_monat),
+        ] {
+            if let Some(soll) = s(e, &[k])
+                && soll.parse::<Betrag>().ok() != ist
+            {
+                diff.push(format!("{k} {ist:?} expected {soll}"));
+            }
+        }
+        let erlaeutern = ["erlaeuterung_an_das_finanzamt", "erlaeuterung_der_berechnung_beifuegen"]
+            .iter()
+            .find_map(|k| e.get(k).and_then(Value::as_bool));
+        if erlaeutern.is_some_and(|x| x != svz.schaetzung) {
+            diff.push(format!("explanation {} expected {erlaeutern:?}", svz.schaetzung));
+        }
+        if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+    };
+    match s(f, &["id"]).unwrap_or_default() {
+        "vw-svz-005" => {
+            let beginn = datum("beginn_der_taetigkeit")?;
+            let g2 = SvzGrundlage::TeilDesVorjahres {
+                summe: b(g, &["summe_der_vorauszahlungen_2026"])?,
+                monate: dauerfrist::angefangene_monate(beginn),
+            };
+            pruefe(&formular::sondervorauszahlung_aus(&r.def, g2), e.ok_or("erwartet")?)
+        }
+        "vw-svz-006" | "vw-svz-007" => {
+            let beginn = datum("beginn_der_taetigkeit")?;
+            let g2 = SvzGrundlage::LaufendesJahr {
+                erwartet: b(g, &["erwartete_vorauszahlungen_des_jahres"])?,
+                monate: dauerfrist::monate_mit_vorauszahlung(beginn, None).map_err(|x| x.message)?,
+            };
+            pruefe(&formular::sondervorauszahlung_aus(&r.def, g2), e.ok_or("erwartet")?)
+        }
+        "vw-svz-008" => {
+            let mut diff = vec![];
+            for (u, soll) in g["unternehmer"]
+                .as_array()
+                .ok_or("unternehmer")?
+                .iter()
+                .zip(e.and_then(|e| e["ergebnis"].as_array()).ok_or("ergebnis")?)
+            {
+                let monatlich = s(u, &["jahr"]) == Some("Kalendermonat");
+                let ist = dauerfrist::mit_sondervorauszahlung(monatlich).then(|| {
+                    formular::sondervorauszahlung(
+                        &r.def,
+                        b(u, &["summe_der_vorauszahlungen_vorjahr"]).unwrap_or_default(),
+                    )
+                });
+                let soll_svz = soll["sondervorauszahlung"].as_bool();
+                let soll_kz = s(soll, &["kz38"]).and_then(|x| x.parse::<Betrag>().ok());
+                if soll_svz != Some(ist.is_some()) || (soll_kz.is_some() && soll_kz != ist) {
+                    diff.push(format!("nr {}: {ist:?}", u["nr"]));
+                }
+            }
+            if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+        }
+        // The lowering for a one-time turnover is the Finanzamt's (Abschnitt 18.4 Abs. 4 UStAE):
+        // refused with the next step, never computed.
+        "vw-svz-009" => match dauerfrist::herabsetzung(Some(b(g, &["vorjahr", "darin_einmaliger_umsatz_steuer"])?)) {
+            Err(_) => Ok(()),
+            Ok(()) => Err("not refused".into()),
+        },
+        _ => Err("no runner for this case".into()),
+    }
+}
+
 fn gruendung(f: &Value) -> Result<(), String> {
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
@@ -141,6 +232,7 @@ fn gruendung(f: &Value) -> Result<(), String> {
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     match s(f, &["id"]).unwrap_or_default() {
         "vw-svz-001" | "vw-svz-002" | "vw-svz-003" | "vw-svz-004" => svz(r, f),
+        "vw-svz-005" | "vw-svz-006" | "vw-svz-007" | "vw-svz-008" | "vw-svz-009" => svz_neu(r, f),
         "vw-gruend-002" => gruendung(f),
         _ => Err("no runner for this case".into()),
     }

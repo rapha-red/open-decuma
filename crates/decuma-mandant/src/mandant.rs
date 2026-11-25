@@ -709,6 +709,17 @@ impl Command for StammdatenAbSetzen {
             let jahresanfang = NaiveDate::from_ymd_opt(ctx.heute().year(), 1, 1).unwrap_or(p.gueltig_ab);
             vaz_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
         }
+        // Only its Antrag (a Meldung, filed or recorded as filed elsewhere) sets the
+        // Dauerfristverlängerung, and dauerfristverlaengerung.beenden ends it (Verwaltung 1, I-12).
+        if p.dauerfristverlaengerung.is_some() {
+            return Err(Error::new(
+                Code::Validation,
+                "the Dauerfristverlängerung is set by its Antrag, not as a setting",
+            )
+            .de("Die Dauerfristverlängerung entsteht durch ihren Antrag, nicht durch eine Einstellung.")
+            .next("File the Antrag (dauerfristverlaengerung.lesen, then .freigeben), record one filed elsewhere (dauerfristverlaengerung.extern_erfassen), or end it (dauerfristverlaengerung.beenden).")
+            .next_de("Antrag unter Steuern > Verwaltung > Anträge stellen oder einen anderswo gestellten als extern abgegeben erfassen"));
+        }
         // The Beginn is the Stammdatum of the Betrieb (one field); this shortcut sets it for the only one.
         if p.taetigkeit_beginn == Some(true) {
             let n = sqlx::query("update betrieb set taetigkeit_beginn = $1 where (select count(*) from betrieb) = 1")
