@@ -5,9 +5,13 @@
 #                                             even `| tail -1` of a stopped run shows the failed step
 # `step_end` prints the closing line and returns non-zero when any step failed. STEP_STOP=1 stops at
 # the first failure (the gate); otherwise every step runs, so one loop shows every problem.
-STEP_PREFIX=${STEP_PREFIX:-test} STEP_FAILED="" STEP_RAN=0
+# An oracle that did not run (not configured, SETUP missing) is printed as its own SKIPPED line; in a
+# step named oracles* it makes the run end with exit 3: skipped is a finding, never green.
+STEP_PREFIX=${STEP_PREFIX:-test} STEP_FAILED="" STEP_SKIPPED="" STEP_RAN=0
 STEP_LOGS=${STEP_LOGS:-$(mktemp -d)}
 mkdir -p "$STEP_LOGS"
+
+STEP_SKIP='[1-9][0-9]* skipped \((oracle|validator) not configured\)|oracle: SETUP|skipped: oracle not configured'
 
 step_summary() {
   # nextest, cargo test (summed), the case runners, Playwright.
@@ -33,6 +37,10 @@ step() {
   if "$@" >"$log" 2>&1; then
     sum=$(step_summary "$log")
     echo "$STEP_PREFIX: $n ok $((SECONDS - s))s${sum:+, $sum}"
+    if grep -qE "$STEP_SKIP" "$log"; then
+      grep -hE "$STEP_SKIP" "$log" | awk '!seen[$0]++' | head -10 | sed "s/^/$STEP_PREFIX: $n SKIPPED oracle: /"
+      case $n in oracles*) STEP_SKIPPED+=" $n" ;; esac
+    fi
   else
     step_failures "$log" | sed 's/^/    /'
     echo "$STEP_PREFIX: $n FAILED $((SECONDS - s))s, log $log"
@@ -46,6 +54,10 @@ step_end() {
   if [ -n "$STEP_FAILED" ]; then
     echo "$STEP_PREFIX: FAILED:$STEP_FAILED ($STEP_RAN steps, $SECONDS s; logs in $STEP_LOGS)"
     exit 1
+  fi
+  if [ -n "$STEP_SKIPPED" ]; then
+    echo "$STEP_PREFIX: SKIPPED oracles in:$STEP_SKIPPED, the other steps ok ($STEP_RAN steps, $SECONDS s; logs in $STEP_LOGS)"
+    exit 3
   fi
   echo "$STEP_PREFIX: all $STEP_RAN steps ok in $SECONDS s${1:+ $1}"
 }

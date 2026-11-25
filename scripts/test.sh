@@ -10,7 +10,9 @@
 #   selfhost the image without ERiC and the compose smoke test (builds the image: minutes).
 #   szenarien the scenario runs: synthetic businesses through a year and its change, invariants at
 #            every month end (tests/fixtures/szenarien/, needs PostgreSQL; minutes).
-#   oracles  the case suite with the slow format oracles (scripts/orakel/, cached pinned artefacts).
+#   oracles  the case suite with the slow format oracles (scripts/orakel/, cached pinned artefacts; the
+#            Python tools such as Arelle from the venv of DECUMA_ORAKEL_PYTHON). An oracle that did not
+#            run prints a SKIPPED line and the level exits 3: skipped is never green.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3} CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_PROFILE_TEST_DEBUG=line-tables-only
