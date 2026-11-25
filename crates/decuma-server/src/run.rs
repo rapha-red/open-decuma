@@ -125,7 +125,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             }
             .await;
             if keep {
-                eprintln!("kept database {} and Belegablage {ablage}", db.name);
+                let name = db.keep().await.unwrap_or_else(|_| db.name.clone());
+                eprintln!("kept database {name} and Belegablage {ablage}");
             } else {
                 db.drop().await?;
                 let _ = std::fs::remove_dir_all(&ablage_dir);
