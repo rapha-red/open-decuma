@@ -822,7 +822,7 @@ pub(crate) async fn zahlung_eintragen(
 
 /// The Konto of a Bankkonto: the one given, the only open one, or the bank Konto of the
 /// Kontenplan when there is none.
-pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(String, Option<Uuid>), Error> {
+pub async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(String, Option<Uuid>), Error> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
         "select id, konto from bankkonto where ($1::uuid is null or id = $1) and ($1::uuid is not null or geschlossen_am is null)",
     )

@@ -56,6 +56,7 @@
     kinderlos: false,
     kinder: '0',
     basis: '',
+    iban: '',
     beschaeftigter: '',
     herkunft: '',
     befreit: false,
@@ -98,6 +99,7 @@
           krankenkasse_id: f.kv === 'pflicht' && f.art !== 'minijob' ? f.kasse || null : null,
           status_herkunft: gf ? f.herkunft || null : null,
           von_rv_befreit: f.art === 'minijob' && f.befreit,
+          iban: f.iban.trim() || null,
         },
       })
       warnungen = r.warnungen ?? []
@@ -241,6 +243,7 @@
         <label class="field"><span>{t('lohn.p.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.p.beginn')}</span><input type="date" bind:value={f.beginn} required /></label>
         <label class="field"><span>{t('lohn.p.arbeitslohn.monat')}</span><input bind:value={f.arbeitslohn} required inputmode="decimal" placeholder="3.000,00" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.p.iban')}</span><input class="mono" bind:value={f.iban} autocomplete="off" /></label>
       </fieldset>
       {#if f.art !== 'minijob'}
         <fieldset>
@@ -285,6 +288,7 @@
         <div><dt>{t('lohn.p.beginn')}</dt><dd>{datum(s.beginn)}</dd></div>
         {#if s.ende}<div><dt>{t('lohn.p.ende')}</dt><dd data-testid="austritt">{datum(s.ende)}</dd></div>{/if}
         <div><dt>{t('lohn.p.arbeitslohn.monat')}</dt><dd>{geld(s.arbeitslohn)}</dd></div>
+        {#if s.iban}<div><dt>{t('lohn.p.iban')}</dt><dd class="mono">{s.iban}</dd></div>{/if}
         {#if s.status_herkunft}<div><dt>{t('lohn.gf.herkunft')}</dt><dd>{t(`lohn.gf.${s.status_herkunft}` as Key)}</dd></div>{/if}
       </dl>
     </section>

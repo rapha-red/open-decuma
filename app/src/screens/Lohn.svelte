@@ -1,6 +1,7 @@
 <script lang="ts">
   // Lohn: Beschäftigte with their master data, the Abrechnung of a month with the Lohnkonto, the
-  // Lohnsteuer-Anmeldungen with the set-up of the one lohnsteuerliche Betriebsstätte. Only for a
+  // Zahlungen of a month, the Lohnsteuer-Anmeldungen and the reports for the SV-Meldeportal with the
+  // set-up of the one lohnsteuerliche Betriebsstätte, the Jahresende (Lohnsteuerbescheinigung, Jahresmeldung). Only for a
   // person with "Sieht Lohn" (D-267); the instance refuses every payroll query to anyone else.
   import { t } from '../lib/i18n.svelte'
   import { route, seg } from '../lib/router.svelte'
@@ -9,9 +10,11 @@
   import Abrechnungen from './lohn/Abrechnungen.svelte'
   import Meldungen from './lohn/Meldungen.svelte'
   import Anmeldung from './lohn/Anmeldung.svelte'
+  import Zahlungen from './lohn/Zahlungen.svelte'
+  import Jahresende from './lohn/Jahresende.svelte'
 
   const s = $derived(seg())
-  const TABS = ['beschaeftigte', 'abrechnungen', 'meldungen'] as const
+  const TABS = ['beschaeftigte', 'abrechnungen', 'zahlungen', 'meldungen', 'jahr'] as const
   const tab = $derived((TABS as readonly string[]).includes(s[1]) ? s[1] : 'beschaeftigte')
 </script>
 
@@ -27,8 +30,12 @@
       {#key route.query.monat}<Abrechnungen id={s[2]} />{/key}
     {:else if tab === 'meldungen' && s[2]?.startsWith('lsta-')}
       {#key s[2]}<Anmeldung zeitraum={s[2].slice(5)} />{/key}
+    {:else if tab === 'zahlungen'}
+      {#key route.query.monat}<Zahlungen />{/key}
     {:else if tab === 'meldungen'}
-      <Meldungen />
+      <Meldungen id={s[2]} />
+    {:else if tab === 'jahr'}
+      {#key route.query.jahr}<Jahresende id={s[2]} />{/key}
     {:else}
       <Beschaeftigte id={s[2]} />
     {/if}

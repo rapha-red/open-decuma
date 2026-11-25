@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 23] = [
+pub const NAMEN: [&str; 31] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -40,6 +40,14 @@ pub const NAMEN: [&str; 23] = [
     "krankenkasse.liste",
     "lohn.einstellungen",
     "lohnkonto.lesen",
+    "lohn.zahlungen",
+    "lohn.zahlung_vermerken",
+    "lohn.zahlung_zuruecknehmen",
+    "lohn.zahlungsdatei",
+    "lohnsteuerbescheinigung.lesen",
+    "sv_meldung.liste",
+    "sv_meldung.vermerken",
+    "sv_meldung.zuruecknehmen",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -72,6 +80,14 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<KrankenkasseListe>(),
         entry::<EinstellungenLesen>(),
         entry::<LohnkontoLesen>(),
+        entry::<crate::zahlung::ZahlungenLesen>(),
+        entry::<crate::zahlung::ZahlungVermerken>(),
+        entry::<crate::zahlung::ZahlungZuruecknehmen>(),
+        entry::<crate::zahlung::DateiLesen>(),
+        entry::<crate::jahresende::LsbLesen>(),
+        entry::<crate::jahresende::SvListe>(),
+        entry::<crate::jahresende::SvVermerken>(),
+        entry::<crate::jahresende::SvZuruecknehmen>(),
     ]
 }
 
@@ -285,6 +301,9 @@ pub struct Stand {
     /// Minijob: exempt from the pension insurance on application.
     #[serde(default)]
     pub von_rv_befreit: bool,
+    /// Bank account of the person for the transfer file of the net wages.
+    #[serde(default)]
+    pub iban: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -305,6 +324,9 @@ pub struct ArbeitnehmerId {
 
 fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     lohnsteuer::pruefen(&s.lohnsteuer)?;
+    if let Some(i) = &s.iban {
+        crate::sepa::iban(i, "IBAN")?;
+    }
     if s.art == Art::Geschaeftsfuehrer {
         match s.status_herkunft.as_deref() {
             Some("eigene_angabe") => ctx.warn(
@@ -521,6 +543,9 @@ pub struct Einstellungen {
     pub lohnsteuer_finanzamt: Option<String>,
     #[serde(default)]
     pub lohnsteuer_steuernummer: Option<String>,
+    /// IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
+    #[serde(default)]
+    pub finanzamt_iban: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -555,6 +580,9 @@ impl Command for EinstellungenSetzen {
     type Output = Ok_;
     async fn handle(p: EinstellungenPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
+        if let Some(i) = &p.einstellungen.finanzamt_iban {
+            crate::sepa::iban(i, "Finanzamt")?;
+        }
         sqlx::query(
             "insert into lohn_einstellung (mandant_id, betrieb_id, gueltig_ab, daten, angelegt_am) values ($1, $2, $3, $4, $5)",
         )
