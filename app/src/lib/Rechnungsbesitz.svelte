@@ -8,13 +8,16 @@
   import { toast } from './toast.svelte'
   import Refusal from './Refusal.svelte'
 
-  let { geaendert }: { geaendert?: () => void } = $props()
+  let { geaendert, reload = 0 }: { geaendert?: () => void; reload?: number } = $props()
   let belege = $state<Schemas['Offener'][]>([])
   const wahl = $state<Record<string, boolean>>({})
   let error = $state<unknown>(null)
   let busy = $state(false)
   const laden = () => query('rechnungsbesitz.offen', {}).then((r) => (belege = r.belege), (e) => (error = e))
-  laden()
+  $effect(() => {
+    void reload
+    laden()
+  })
 
   async function bestaetigen() {
     busy = true

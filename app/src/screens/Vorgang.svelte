@@ -351,7 +351,7 @@
           <p><span class="label">{t('er.wartet')}</span> {beleg.wartet_auf_berichtigung}</p>
           <span class="actions left">
             <label class="field"><span>{t('er.berichtigung.zugang')}</span><input type="date" bind:value={zugang} max={heute()} required /></label>
-            <button type="button" class="btn" disabled={busy || !zugang} onclick={berichtigungErhalten}>{t('er.berichtigung')}</button>
+            <button type="button" class="btn unten" disabled={busy || !zugang} onclick={berichtigungErhalten}>{t('er.berichtigung')}</button>
           </span>
         </div>
       {/if}
@@ -558,5 +558,8 @@
   .weitere summary {
     cursor: pointer;
     font-weight: var(--fw-bold);
+  }
+  .unten {
+    align-self: end;
   }
 </style>

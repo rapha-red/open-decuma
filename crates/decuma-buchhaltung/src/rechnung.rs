@@ -3596,8 +3596,8 @@ pub fn xml_kopie(
             "Der ausgestellten Rechnung fehlt, was das XML braucht ({}); ein XML mit anderen Angaben wäre eine weitere Rechnung.",
             e.detail(Sprache::De)
         ))
-        .next("Correct the Rechnung (rechnung.korrigieren, grund angaben_falsch) and issue the correction.")
-        .next_de("Rechnung berichtigen (Angaben falsch) und die Berichtigung ausstellen")
+        .next("Add missing contact or account details in the Rechnungsangaben; if a mandatory detail of the issued Rechnung is missing, correct the Rechnung (rechnung.korrigieren, grund angaben_falsch).")
+        .next_de("Fehlende Kontakt- oder Kontoangaben in den Rechnungsangaben ergänzen; fehlt eine Pflichtangabe der ausgestellten Rechnung, die Rechnung berichtigen (Angaben falsch)")
     })
 }
 

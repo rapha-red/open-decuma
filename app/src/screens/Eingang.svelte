@@ -69,7 +69,7 @@
   {#if anzahl === 0 && !Object.keys(route.query).length}
     <Naechster text={t('eingang.leer')} action={t('eingang.hochladen')} href="#/startseite/scannen" />
   {/if}
-  <Rechnungsbesitz geaendert={() => reload++} />
+  <Rechnungsbesitz {reload} geaendert={() => reload++} />
   <Table label={t('nav.eingang')} columns={cols} liste="eingang.liste" csv="eingang.csv" {reload} onpage={(p) => (anzahl = p.gesamt)}>
     {#snippet cell(z, c)}
       {#if c.key === 'zeile'}<a href={offen(z.vorgang_id)}>{z.zeile}</a>
