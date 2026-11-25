@@ -1153,7 +1153,11 @@ fn bilanz_spalte(
     // The Konten of the Ergebnisverwendung: this year's balance under Bilanzgewinn/Bilanzverlust; what
     // lies before the Wirtschaftsjahr goes into the result not carried forward, like an Erfolgskonto.
     let mut verw: BTreeMap<&str, Betrag> = BTreeMap::new();
-    for z in b.zeilen.iter().filter(|z| z.datum <= stichtag && b.verwendung(&z.konto)) {
+    for z in b
+        .zeilen
+        .iter()
+        .filter(|z| z.datum <= stichtag && b.verwendung(&z.konto))
+    {
         if z.datum >= wj {
             *verw.entry(z.konto.as_str()).or_insert(Betrag::ZERO) -= z.saldo();
         } else {

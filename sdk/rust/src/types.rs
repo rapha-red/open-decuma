@@ -8356,6 +8356,9 @@ pub struct Rahmen {
     pub eigenkapital: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eigenkapital_danach: Option<rust_decimal::Decimal>,
+    /// The statutory reserve of a UG (§ 5a Abs. 3 GmbHG) posted for the year; it is not distributable. Zero
+    /// for a GmbH and for a UG year without one.
+    pub einstellung_gesetzliche_ruecklage: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub festgestellt_am: Option<chrono::NaiveDate>,
     /// What the books cannot tell; each depends on your case.
@@ -8368,7 +8371,7 @@ pub struct Rahmen {
     pub naechster_schritt: String,
     pub stammkapital: rust_decimal::Decimal,
     pub steuern_offen: rust_decimal::Decimal,
-    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).
+    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.
     pub verfuegbar: rust_decimal::Decimal,
     pub verlustvortrag: rust_decimal::Decimal,
 }
@@ -14065,7 +14068,7 @@ impl crate::Client {
     pub async fn ausschuettung_beschluss_lesen(&self, payload: &BeschlussIdPayload) -> Result<Beschluss, crate::Error> {
         self.query("ausschuettung.beschluss_lesen", payload).await
     }
-    /// What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital.
+    /// What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.
     pub async fn ausschuettung_rahmen(&self, payload: &RahmenPayload) -> Result<Rahmen, crate::Error> {
         self.query("ausschuettung.rahmen", payload).await
     }

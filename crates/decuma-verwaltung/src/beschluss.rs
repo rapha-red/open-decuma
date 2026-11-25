@@ -103,7 +103,10 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
             "the statutory reserve of the year is not posted yet; it comes first, because it may not be distributed",
             "Die gesetzliche Rücklage des Jahres ist noch nicht gebucht. Sie kommt zuerst, weil sie nicht ausgeschüttet werden darf.",
             "Post the closing entries of the year, then check the amount again.",
-            &format!("Abschlussbuchungen des Jahres buchen: #/steuern/jahresabschluss/{}/buchungen", p.geschaeftsjahr),
+            &format!(
+                "Abschlussbuchungen des Jahres buchen: #/steuern/jahresabschluss/{}/buchungen",
+                p.geschaeftsjahr
+            ),
         ));
     }
     let einstellung = ug_eintrag

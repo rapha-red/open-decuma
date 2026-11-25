@@ -185,12 +185,21 @@ pub fn ug_buchungen(
     }
     let mut vortrag = vec![];
     if gewinnvortrag > Betrag::ZERO {
-        vortrag.extend([soll(k.gewinnvortrag_vor, gewinnvortrag), haben(k.gewinnvortrag_nach, gewinnvortrag)]);
+        vortrag.extend([
+            soll(k.gewinnvortrag_vor, gewinnvortrag),
+            haben(k.gewinnvortrag_nach, gewinnvortrag),
+        ]);
     }
     if verlustvortrag > Betrag::ZERO {
-        vortrag.extend([soll(k.verlustvortrag_nach, verlustvortrag), haben(k.verlustvortrag_vor, verlustvortrag)]);
+        vortrag.extend([
+            soll(k.verlustvortrag_nach, verlustvortrag),
+            haben(k.verlustvortrag_vor, verlustvortrag),
+        ]);
     }
-    (vortrag, vec![soll(k.einstellung, einstellung), haben(k.ruecklage, einstellung)])
+    (
+        vortrag,
+        vec![soll(k.einstellung, einstellung), haben(k.ruecklage, einstellung)],
+    )
 }
 
 /// The final loss of a receivable that carries an Einzelwertberichtigung (verdict 1 of
@@ -274,8 +283,17 @@ mod tests {
             verlustvortrag_nach: "7720",
         };
         let (v, e) = ug_buchungen(Betrag::from(100), Betrag::ZERO, Betrag::from(20), &k);
-        assert_eq!((v, e), (vec![soll("7720", Betrag::from(20)), haben("2978", Betrag::from(20))], vec![soll("7765", Betrag::from(100)), haben("2930", Betrag::from(100))]));
-        assert_eq!(ug_buchungen(Betrag::ZERO, Betrag::from(5), Betrag::ZERO, &k), (vec![], vec![]));
+        assert_eq!(
+            (v, e),
+            (
+                vec![soll("7720", Betrag::from(20)), haben("2978", Betrag::from(20))],
+                vec![soll("7765", Betrag::from(100)), haben("2930", Betrag::from(100))]
+            )
+        );
+        assert_eq!(
+            ug_buchungen(Betrag::ZERO, Betrag::from(5), Betrag::ZERO, &k),
+            (vec![], vec![])
+        );
     }
 
     fn d(s: &str) -> NaiveDate {

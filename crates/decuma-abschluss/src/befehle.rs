@@ -2279,14 +2279,17 @@ fn ug_vorschlaege(
     fertig: bool,
     nr: u32,
 ) -> Result<Vec<Vorschlag>, Error> {
-    let u = j
-        .r
-        .eintraege
-        .iter()
-        .find(|e| e["schluessel"] == "ug_ruecklage")
-        .ok_or_else(|| internal("rule data: ug_ruecklage"))?;
-    let kk = |f: &str| -> Result<String, Error> { j.k(u[f].as_str().ok_or_else(|| internal(format!("rule data: {f}")))?) };
-    let (vor_g, vor_v) = (j.k(&j.r.konten.ergebnisvortrag_gewinn)?, j.k(&j.r.konten.ergebnisvortrag_verlust)?);
+    let u =
+        j.r.eintraege
+            .iter()
+            .find(|e| e["schluessel"] == "ug_ruecklage")
+            .ok_or_else(|| internal("rule data: ug_ruecklage"))?;
+    let kk =
+        |f: &str| -> Result<String, Error> { j.k(u[f].as_str().ok_or_else(|| internal(format!("rule data: {f}")))?) };
+    let (vor_g, vor_v) = (
+        j.k(&j.r.konten.ergebnisvortrag_gewinn)?,
+        j.k(&j.r.konten.ergebnisvortrag_verlust)?,
+    );
     let (einst, rueck, nach_g, nach_v) = (
         kk("einstellung_skr04")?,
         kk("ruecklage_skr04")?,
@@ -2323,13 +2326,21 @@ fn ug_vorschlaege(
         (
             "ug_gewinnvortrag",
             vortrag_z,
-            tx(ctx, "Rebooking of the Vortrag (UG)", "Umbuchung des Gewinn- und Verlustvortrags (UG)"),
+            tx(
+                ctx,
+                "Rebooking of the Vortrag (UG)",
+                "Umbuchung des Gewinn- und Verlustvortrags (UG)",
+            ),
             "§ 268 Abs. 1 Satz 2, § 270 Abs. 2 HGB",
         ),
         (
             "ug_ruecklage",
             einstellung_z,
-            tx(ctx, "Einstellung in the statutory reserve (UG)", "Einstellung in die gesetzliche Rücklage (UG)"),
+            tx(
+                ctx,
+                "Einstellung in the statutory reserve (UG)",
+                "Einstellung in die gesetzliche Rücklage (UG)",
+            ),
             "§ 5a Abs. 3 Satz 1 GmbHG; § 266 Abs. 3 A. III. 1., § 275 Abs. 4 HGB",
         ),
     ] {
@@ -2339,7 +2350,11 @@ fn ug_vorschlaege(
             art: Art::Berechnet,
             titel,
             rechnung: vec![],
-            zeilen: if fertig || gebucht.contains_key(schluessel) { zeilen.clone() } else { vec![] },
+            zeilen: if fertig || gebucht.contains_key(schluessel) {
+                zeilen.clone()
+            } else {
+                vec![]
+            },
             norm: norm.into(),
             eingabe: None,
             markierungen: vec![],
@@ -2351,7 +2366,12 @@ fn ug_vorschlaege(
         if schluessel == "ug_ruecklage" {
             x.rechnung = if fertig || gebucht.contains_key(schluessel) {
                 vec![
-                    format!("{} - {} = {}", euro(jue), euro((vv - gv).max(Betrag::ZERO)), euro(basis)),
+                    format!(
+                        "{} - {} = {}",
+                        euro(jue),
+                        euro((vv - gv).max(Betrag::ZERO)),
+                        euro(basis)
+                    ),
                     format!("{} / 4 = {}", euro(basis), euro(rl)),
                 ]
             } else {
