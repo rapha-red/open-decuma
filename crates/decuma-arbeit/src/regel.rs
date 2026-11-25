@@ -205,6 +205,9 @@ pub fn aktion_wort(command: &str, sp: Sprache) -> &'static str {
         "belegdaten.korrigieren" => ("correct the Belegdaten", "die Belegdaten korrigieren"),
         "kassenbuch.eintragen" => ("make an entry in the Kassenbuch", "einen Eintrag ins Kassenbuch machen"),
         "geschaeftspartner.anlegen" => ("create a Geschäftspartner", "einen Geschäftspartner anlegen"),
+        "posten.rest_erlassen" => ("waive the rest for good", "den Rest endgültig erlassen"),
+        "forderung.ausbuchen" => ("write off the Forderung", "die Forderung ausbuchen"),
+        "kurs.erfassen" => ("record the exchange rate", "den Umrechnungskurs erfassen"),
         _ => ("run an action", "eine Aktion ausführen"),
     };
     sp.pick(en, de)

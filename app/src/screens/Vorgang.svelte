@@ -10,7 +10,7 @@
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
   import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
-  import { wer } from '../lib/wer'
+  import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -241,7 +241,12 @@
   let erledigenFrage = $state(false)
 
   const titel = $derived(f.aussteller || (beleg ? t('beleg.nummer', { n: beleg.nummer }) : t('vorgang.titel')))
-  const zustand = $derived(v ? t(`zustand.${v.zustand}` as Key) : '')
+  // A Vorgang a Rückfrage closed is "Rückfrage beantwortet", not "Ohne Buchung erledigt".
+  const nachRueckfrage = $derived(v?.zustand === 'erledigt_ohne_buchung' && v.erledigt?.grund === 'rueckfrage_beantwortet')
+  const zustand = $derived(v ? (nachRueckfrage ? t('grund.rueckfrage_beantwortet') : t(`zustand.${v.zustand}` as Key)) : '')
+  const beantwortet = $derived(v?.rueckfragen.filter((r) => r.zustand === 'beantwortet') ?? [])
+  /** The answer as the person chose it. */
+  const antwortText = (r: Vorgang['rueckfragen'][number]) => r.antworten.find((a) => a.code === r.antwort)?.text ?? (r.antwort === 'datiert' ? t('vorgang.antwort.datiert') : r.antwort === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
 </script>
 
 <Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
@@ -343,14 +348,23 @@
         {/if}
         {#if regelNeu}<p class="note" role="status">{t('regel.immer_so.ok')} <a href={`#/konto/automatisierung/regeln/${regelNeu}`}>{t('regel.zur_regel')}</a></p>{/if}
         {#if gebucht}
-          <p>{t('vorgang.gebucht_von', { wer: v.gebucht_von ? wer(v.gebucht_von) : '', datum: datum(v.gebucht_am ?? '', true) })}</p>
+          <p>{t('vorgang.gebucht_von', { wer: v.gebucht_von ? vonWem(v.gebucht_von) : '', datum: datum(v.gebucht_am ?? '', true) })}</p>
           <ul class="plain">
             {#each v.buchungen as b (b.buchung_id)}
               <li><a href={dorthin(`/auswertungen/journal/${b.buchung_id}`)}>{t('buchung.nummer', { n: b.nummer })}</a>{#if b.storno_id}{' · '}{t('buchung.storniert')}{/if}</li>
             {/each}
           </ul>
         {/if}
-        {#if v.erledigt}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.erledigt.grund}` as Key) })}{v.erledigt.notiz ? ` · ${v.erledigt.notiz}` : ''}</p>{/if}
+        {#each beantwortet as r (r.rueckfrage_id)}
+          <div class="naechster" role="group" aria-label={t('vorgang.rueckfrage')} data-testid="beantwortet">
+            <p><span class="label">{t('vorgang.rueckfrage')}</span> {r.frage}</p>
+            <p>{t('vorgang.deine_antwort', { antwort: antwortText(r) })}</p>
+            {#if r.zeilen.some((z) => z.uebernommen != null)}
+              <ul class="plain">{#each r.zeilen as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span>: {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
+            {:else if !v.buchungen.length}<p class="quiet">{t('vorgang.antwort.ohne_buchung')}</p>{/if}
+          </div>
+        {/each}
+        {#if v.erledigt && !nachRueckfrage}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.erledigt.grund}` as Key) })}{v.erledigt.notiz ? ` · ${v.erledigt.notiz}` : ''}</p>{/if}
       {/if}
 
       {#if bd || (bearbeitbar && beleg)}
@@ -362,8 +376,8 @@
               <label class="field" for={`vg-${k}`}>
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
-                  {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
+                  {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}</span>
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.erfasst_von) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>
@@ -386,7 +400,7 @@
             </table>
           {/if}
           {#if zeilenAlt}
-            <p class="quiet">{t('mark.korrigiert', { wer: wer(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
+            <p class="quiet">{t('mark.korrigiert', { wer: vonWem(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
           {/if}
           {#if bearbeitbar && !gebucht}
             <WieBezahlt bind:value={f.bezahlt} />

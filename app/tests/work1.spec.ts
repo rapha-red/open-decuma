@@ -202,7 +202,8 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   const detail = page.getByRole('dialog', { name: 'Energie buchen' })
   await expect(detail.getByTestId('satz')).toHaveText(regel.satz)
   expect(regel.satz).toContain('Muster Energie')
-  await detail.getByText('Als JSON').click()
+  // Command and payload only behind "Experte" (D-262).
+  await detail.getByText('Experte: Befehl und Eingaben').click()
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
   expect(json).toEqual({ name: regel.name, art: regel.art, ausloeser: regel.ausloeser, bedingung: regel.bedingung, aktion: regel.aktion })
   // One created through the API reads the same in the list.

@@ -304,6 +304,8 @@ pub struct VerlaufEintrag {
     pub seq: i64,
     pub at: DateTime<Utc>,
     pub command: String,
+    /// What the Command did, in words (a person never reads the Command name).
+    pub satz: String,
     pub begruendung: Option<String>,
 }
 
@@ -339,6 +341,7 @@ impl Command for ZugriffLesen {
                 .map(|(seq, at, command, begruendung)| VerlaufEintrag {
                     seq,
                     at,
+                    satz: decuma_commands::bezeichnung::bezeichnung_oder_aktion(&command, ctx.sprache).into(),
                     command,
                     begruendung,
                 })

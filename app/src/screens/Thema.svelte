@@ -1,7 +1,7 @@
 <script lang="ts">
   // One topic of the questionnaire as a sheet with its own route. Nothing is stored before
   // "Speichern". Values that change from a date ask "Gilt ab" and show the earlier value below.
-  import { command, query, type Warnung } from '../lib/api'
+  import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { heute, type Gruppe, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
@@ -34,6 +34,9 @@
       steuernummer: info.steuernummer ?? '',
       ust_idnr: info.ust_idnr ?? '',
       finanzamt: info.finanzamt ?? '',
+      strasse: info.strasse ?? '',
+      plz: info.plz ?? '',
+      ort: info.ort ?? '',
       registergericht: info.registergericht ?? '',
       registernummer: info.registernummer ?? '',
     },
@@ -79,6 +82,15 @@
   let nachname = $state('')
   let betrieb = $state('')
   let person = $state(a.person)
+  // Personengesellschaft: the persönlich haftende Gesellschafter with their Privatkonten.
+  // Beginn and Ende der Tätigkeit per Betrieb, as they are; changed ones are saved.
+  const zeitAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { beginn: b.taetigkeit_beginn ?? '', ende: b.taetigkeit_ende ?? '' }]))
+  const zeitVorher = zeitAnfang()
+  const zeit = $state(structuredClone(zeitVorher))
+  let gesellschafter = $state<Schemas['Gesellschafter'][]>([])
+  let gsName = $state('')
+  const gsLaden = () => thema === 'gesellschafter' && query('gesellschafter.liste', {}).then((g) => (gesellschafter = g), (e) => (error = e))
+  gsLaden()
 
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[] | undefined>()
@@ -86,7 +98,7 @@
 
   const leer = (v: string) => (v.trim() === '' ? null : v.trim())
   const FELDER: Record<string, (keyof typeof f)[]> = {
-    firma: ['anzeigename', 'steuernummer', 'ust_idnr', 'finanzamt'],
+    firma: ['anzeigename', 'strasse', 'plz', 'ort', 'steuernummer', 'ust_idnr', 'finanzamt'],
     register: ['registergericht', 'registernummer'],
     personen: ['steuernummer', 'finanzamt'],
   }
@@ -123,9 +135,24 @@
         ladeVerlauf()
         geaendert()
         toast(t('toast.gespeichert'))
+      } else if (thema === 'gesellschafter') {
+        if (!gsName.trim()) return go(zurueck)
+        await command('gesellschafter.anlegen', { name: gsName.trim(), haftung: 'vollhafter' })
+        gsName = ''
+        await gsLaden()
+        toast(t('toast.gespeichert'))
       } else if (thema === 'betriebe') {
-        await command('betrieb.anlegen', { bezeichnung: betrieb.trim(), person_id: person })
+        const hinweise: Warnung[] = []
+        for (const b of info.betriebe) {
+          const z = zeit[b.id]
+          if (z.beginn === zeitVorher[b.id].beginn && z.ende === zeitVorher[b.id].ende) continue
+          const r = await command('betrieb.taetigkeit_setzen', { betrieb_id: b.id, beginn: z.beginn || null, ende: z.ende || null })
+          zeitVorher[b.id] = { ...z }
+          if (r.hinweis) hinweise.push({ code: 'taetigkeit', text: r.hinweis })
+        }
+        if (betrieb.trim()) await command('betrieb.anlegen', { bezeichnung: betrieb.trim(), person_id: person })
         betrieb = ''
+        warnungen = hinweise
         geaendert()
         toast(t('toast.gespeichert'))
       } else {
@@ -235,10 +262,28 @@
           <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
         </div>
       {/each}
+    {:else if thema === 'gesellschafter'}
+      <ul class="plain" data-testid="gesellschafter">{#each gesellschafter as g (g.gesellschafter_id)}<li>{g.name}<span class="quiet">, {t('gs.konten', { entnahme: g.entnahme_konto, einlage: g.einlage_konto })}</span></li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
+      <h3>{t('gs.neu')}</h3>
+      <div class="field"><label for="gs-name" use:tip={t('gs.name.tip')}>{t('gs.name')}</label><input id="gs-name" bind:value={gsName} autocomplete="off" /></div>
+      <p class="quiet small">{t('gs.kommanditist')}</p>
     {:else if thema === 'betriebe'}
-      <ul class="plain">{#each info.betriebe as b (b.id)}{@const p = info.personen.find((x) => x.id === b.person_id)}<li>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}</li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
+      <ul class="plain">
+        {#each info.betriebe as b (b.id)}
+          {@const p = info.personen.find((x) => x.id === b.person_id)}
+          <li>
+            <fieldset>
+              <legend>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}</legend>
+              <div class="satz zwei">
+                <div class="field"><label for={`b-beginn-${b.id}`} use:tip={t('feld.taetigkeit_beginn.tip')}>{t('feld.taetigkeit_beginn')}</label><input id={`b-beginn-${b.id}`} type="date" bind:value={zeit[b.id].beginn} /></div>
+                <div class="field"><label for={`b-ende-${b.id}`} use:tip={t('feld.taetigkeit_ende.tip')}>{t('feld.taetigkeit_ende')}</label><input id={`b-ende-${b.id}`} type="date" bind:value={zeit[b.id].ende} /></div>
+              </div>
+            </fieldset>
+          </li>
+        {:else}<li class="quiet">{t('wert.keine')}</li>{/each}
+      </ul>
       <h3>{t('betriebe.neu')}</h3>
-      <div class="field"><label for="b-name">{t('feld.bezeichnung')}</label><input id="b-name" bind:value={betrieb} required autocomplete="off" /></div>
+      <div class="field"><label for="b-name">{t('feld.bezeichnung')}</label><input id="b-name" bind:value={betrieb} required={!info.betriebe.length} autocomplete="off" /></div>
       {#if info.personen.length > 1}
         <div class="field">
           <label for="b-person">{t('feld.person')}</label>

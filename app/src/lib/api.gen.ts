@@ -12150,6 +12150,8 @@ export interface components {
             at: string;
             begruendung?: string | null;
             command: string;
+            /** @description What the Command did, in words (a person never reads the Command name). */
+            satz: string;
             /** Format: int64 */
             seq: number;
         };
@@ -12371,6 +12373,12 @@ export interface components {
              * @description Its place in the file.
              */
             position: number;
+            /**
+             * @description After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as
+             *     read already; None while open.
+             * @default null
+             */
+            uebernommen?: boolean | null;
             /** Format: date */
             valuta?: string | null;
             verwendungszweck: string;

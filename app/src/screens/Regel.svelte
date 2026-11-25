@@ -243,14 +243,16 @@
     </fieldset>
     <fieldset>
       <legend>{t('regel.dann')}</legend>
-      <div class="field"><label for="r-cmd" use:tip={t('regel.befehl.tip')}>{t('regel.befehl')}</label><input id="r-cmd" class="mono" bind:value={befehl} required autocomplete="off" /></div>
-      <div class="field"><label for="r-payload" use:tip={t('regel.payload.tip')}>{t('regel.payload')}</label><textarea id="r-payload" class="mono" rows="5" bind:value={payload}></textarea></div>
+      <!-- The action in words; its Command and payload only behind "Experte" (D-262). -->
+      <details class="experte" open={!regel}>
+        <summary>{t('regel.experte')}</summary>
+        <div class="field"><label for="r-cmd" use:tip={t('regel.befehl.tip')}>{t('regel.befehl')}</label><input id="r-cmd" class="mono" bind:value={befehl} required autocomplete="off" /></div>
+        <div class="field"><label for="r-payload" use:tip={t('regel.payload.tip')}>{t('regel.payload')}</label><textarea id="r-payload" class="mono" rows="5" bind:value={payload}></textarea></div>
+        <p class="quiet small">{t('regel.als_json')}</p>
+        <textarea class="json mono" data-testid="regel-json" readonly rows="10" aria-label={t('regel.als_json')} value={json}></textarea>
+      </details>
     </fieldset>
     {#if entwurf.fehler}<p class="refusal" role="alert">{entwurf.fehler}</p>{/if}
-    <details>
-      <summary>{t('regel.als_json')}</summary>
-      <textarea class="json mono" data-testid="regel-json" readonly rows="10" aria-label={t('regel.als_json')} value={json}></textarea>
-    </details>
   </form>
 
   <section aria-labelledby="r-probe">
@@ -261,7 +263,7 @@
       {#if probe.faelle.length}
         <ul class="rows">
           {#each probe.faelle as f (f.event_id)}
-            <li class="row static"><span class="row-label">{datum(f.at, true)}</span><span class="row-value"><code>{f.aktion.command}</code> · <span class="mono small">{JSON.stringify(f.aktion.payload)}</span></span></li>
+            <li class="row static"><span class="row-label">{datum(f.at, true)}</span><span class="row-value">{t('regel.probe.fall')}</span></li>
           {/each}
         </ul>
       {/if}

@@ -916,6 +916,7 @@ fn vorlegen(a: &Auszug, stellen: &[usize]) -> Vec<VorgelegteZeile> {
                 bankreferenz: z.bankreferenz.clone(),
                 ende_zu_ende_referenz: z.ende_zu_ende_referenz.clone(),
                 buchungstag_ohne_jahr: z.buchungstag_ohne_jahr.map(|(m, d)| format!("{m:02}-{d:02}")),
+                uebernommen: None,
             }
         })
         .collect()
@@ -941,6 +942,10 @@ pub struct VorgelegteZeile {
     /// MT940: the booking date as month and day ("MM-TT"), its year not yet known.
     #[serde(default)]
     pub buchungstag_ohne_jahr: Option<String>,
+    /// After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as
+    /// read already; None while open.
+    #[serde(default)]
+    pub uebernommen: Option<bool>,
 }
 
 impl VorgelegteZeile {
@@ -1809,6 +1814,19 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
             neu.push(vorgelegte_buchen(ctx, &b, v).await?);
         }
         nach_entscheidung(ctx, &b, &neu).await?;
+        // The answer per line stays with the Rückfrage, so the Vorgang shows what was decided.
+        let entschieden: Vec<VorgelegteZeile> = zeilen
+            .into_iter()
+            .map(|z| VorgelegteZeile {
+                uebernommen: p.zeilen.iter().find(|e| e.nr == z.nr).map(|e| e.uebernehmen),
+                ..z
+            })
+            .collect();
+        sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('zeilen', $2::jsonb) where id = $1")
+            .bind(p.rueckfrage_id)
+            .bind(serde_json::json!(entschieden))
+            .execute(ctx.db())
+            .await?;
         import_rueckfrage_schliessen(ctx, p.rueckfrage_id, vorgang, "entschieden").await?;
         Ok(VorgelegtEntschieden {
             rueckfrage_id: p.rueckfrage_id,
