@@ -1354,8 +1354,7 @@ pub(crate) async fn pruefen(
     let durch_richtlinie = entry.human_inhaber_only
         && entry.freigabeklasse == Some(Freigabeklasse::Filing)
         && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
-        && self
-            .policy
+        && policy
             .freigabe_ohne_menschen(&mut *db, &call.actor, call.target)
             .await?;
     if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {

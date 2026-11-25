@@ -568,17 +568,24 @@ async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
         .query(call(agent.clone(), a, "zugang.werkzeuge", json!({})))
         .await
         .unwrap();
-    let buchen = katalog
+    let werkzeug = katalog
         .as_array()
         .unwrap()
         .iter()
         .find(|w| w["name"] == "beispiel.buchen")
         .unwrap();
     assert_eq!(
-        (&buchen["freigabeklasse"], &buchen["nur_mensch"], &buchen["begruendung_pflicht"]),
+        (
+            &werkzeug["freigabeklasse"],
+            &werkzeug["nur_mensch"],
+            &werkzeug["begruendung_pflicht"]
+        ),
         (&json!("ledger_write"), &json!(false), &json!(true))
     );
-    assert!(buchen["payload_schema"]["properties"]["betrag"].is_object(), "{buchen}");
+    assert!(
+        werkzeug["payload_schema"]["properties"]["betrag"].is_object(),
+        "{werkzeug}"
+    );
     assert!(
         !katalog.to_string().contains("beispiel.vertraulich"),
         "a human-only Command is no tool of an Agent"
@@ -627,7 +634,11 @@ async fn an_agent_write_without_begruendung_is_refused() {
     c.begruendung = Some("Beleg 17 passt zur Regel Büromaterial".into());
     h.exec.execute(c).await.unwrap();
     assert_eq!(
-        count(&mut h, "select count(*) from command_log where begruendung like 'Beleg 17%'").await,
+        count(
+            &mut h,
+            "select count(*) from command_log where begruendung like 'Beleg 17%'"
+        )
+        .await,
         1
     );
     h.db.drop().await.unwrap();

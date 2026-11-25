@@ -81,7 +81,11 @@ async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
     };
     let args = &params["arguments"];
     let payload = args.get("payload").cloned().unwrap_or(json!({}));
-    let begruendung = args["begruendung"].as_str().map(str::trim).filter(|b| !b.is_empty()).map(String::from);
+    let begruendung = args["begruendung"]
+        .as_str()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(String::from);
     // An agent's write always says why (GoBD evidence in the Verlauf).
     if entry.kind == Kind::Command && begruendung.is_none() {
         return tool_error(json!({

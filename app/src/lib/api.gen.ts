@@ -4968,6 +4968,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/befehl.pruefen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it. */
+        post: operations["befehl.pruefen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/beleg.lesen": {
         parameters: {
             query?: never;
@@ -7206,6 +7223,23 @@ export interface paths {
         put?: never;
         /** List the Commands and queries you can use on this Mandant (MCP tools follow it). */
         post: operations["zugang.befehle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/zugang.werkzeuge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen. */
+        post: operations["zugang.werkzeuge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9453,7 +9487,7 @@ export interface components {
             csv?: string | null;
             datei?: components["schemas"]["Datei"] | null;
             differenz: string | number;
-            ergebnis: components["schemas"]["Ergebnis"];
+            ergebnis: components["schemas"]["Ergebnis2"];
             form: components["schemas"]["Form"];
             /** @description Aktiva equal Passiva to the cent. */
             geprueft: boolean;
@@ -10751,13 +10785,14 @@ export interface components {
             /** Format: uuid */
             fixkosten_id: string;
         };
-        Ergebnis: {
+        Ergebnis: "ausfuehrbar" | "braucht_menschen" | "abgelehnt";
+        Ergebnis2: {
             /** @description The GuV of the range that makes the result of the year: the link to bericht.guv. */
             guv: components["schemas"]["Zeitraum"];
             vergleich: string | number;
             wert: string | number;
         };
-        Ergebnis2: {
+        Ergebnis3: {
             anlagen_v: components["schemas"]["AnlageV"][];
             betriebe: components["schemas"]["BetriebErgebnis"][];
             /** @description Each Person alone (Einzelveranlagung of spouses, or the one Person). */
@@ -10774,7 +10809,7 @@ export interface components {
             /** @description The Zusammenveranlagung, when two Personen may be assessed together. */
             zusammen?: components["schemas"]["EstRechnung"] | null;
         };
-        Ergebnis3: {
+        Ergebnis4: {
             abziehbare_zuwendungen: string | number;
             einkommen: string | number;
             gesamtbetrag_der_einkuenfte: string | number;
@@ -10792,9 +10827,9 @@ export interface components {
             zuwendungsvortrag: string | number;
         };
         /** @description The result for one invoice. */
-        Ergebnis4: {
+        Ergebnis5: {
             kleinbetrag: boolean;
-            pruefungen: components["schemas"]["Pruefung3"][];
+            pruefungen: components["schemas"]["Pruefung4"][];
         };
         Erklaerung: {
             abschnitte: components["schemas"]["AbschnittStand"][];
@@ -10811,7 +10846,7 @@ export interface components {
             /** @description Belege are kept and handed in only on request. */
             belege_hinweis: string;
             einfach: components["schemas"]["Einfach"];
-            ergebnis: components["schemas"]["Ergebnis2"];
+            ergebnis: components["schemas"]["Ergebnis3"];
             frist: components["schemas"]["EstFrist"];
             gewaehlt: components["schemas"]["Veranlagungsart"];
             haelftig: boolean;
@@ -10849,7 +10884,7 @@ export interface components {
                 string,
                 string
             ][];
-            pruefungen: components["schemas"]["Pruefung2"][];
+            pruefungen: components["schemas"]["Pruefung3"][];
             stand: unknown;
             stand_hash: string;
             /** @description Line 124 against the movement of the tax Konten. */
@@ -10938,7 +10973,7 @@ export interface components {
             gewerbesteuer?: components["schemas"]["GewErgebnis"] | null;
             /** Format: int32 */
             jahr: number;
-            koerperschaftsteuer?: components["schemas"]["Ergebnis3"] | null;
+            koerperschaftsteuer?: components["schemas"]["Ergebnis4"] | null;
             naechster_schritt: string;
             /**
              * @description The tax computed here against the tax expense of the Jahresabschluss (Vorauszahlungen plus
@@ -12868,6 +12903,8 @@ export interface components {
             /** Format: uint32 */
             zeile: number;
         };
+        /** @enum {string} */
+        Kind: "command" | "query";
         Kirchensteuermerkmal: {
             /**
              * Format: int32
@@ -14343,7 +14380,7 @@ export interface components {
             offene_vorgaenge: components["schemas"]["OffenerVorgang"][];
             ohne_buchungen: boolean;
             organkreis: string;
-            pruefungen: components["schemas"]["Pruefung2"][];
+            pruefungen: components["schemas"]["Pruefung3"][];
             regeln: components["schemas"]["RegelVersion"][];
             stand: unknown;
             stand_hash: string;
@@ -15195,6 +15232,13 @@ export interface components {
             profil: components["schemas"]["Profil"];
         };
         PruefenPayload: {
+            /** @description The Command, for example `buchung.erfassen`. */
+            befehl: string;
+            /** @default null */
+            begruendung?: string | null;
+            payload: unknown;
+        };
+        PruefenPayload2: {
             /**
              * Format: uuid
              * @default null
@@ -15217,13 +15261,20 @@ export interface components {
             text: string;
         };
         Pruefung2: {
+            code?: string | null;
+            detail?: string | null;
+            ergebnis: components["schemas"]["Ergebnis"];
+            freigabeklasse?: components["schemas"]["Freigabeklasse"] | null;
+            next_step?: string | null;
+        };
+        Pruefung3: {
             code: string;
             kennzahl?: string | null;
             ok: boolean;
             text: string;
         };
         /** @description One requirement and whether the Belegdaten state it. */
-        Pruefung3: {
+        Pruefung4: {
             /** @description The datum in words, for the warning. */
             angabe: string;
             code: string;
@@ -17730,6 +17781,25 @@ export interface components {
         };
         /** @enum {string} */
         Weg3: "bank" | "bar" | "privat_ausgelegt";
+        /** @description One tool of the catalogue: a Command or query with its schemas and marks. */
+        Werkzeug: {
+            art: components["schemas"]["Kind"];
+            /** @description A Begründung is required when an Agent issues it (every Command). */
+            begruendung_pflicht: boolean;
+            beschreibung: string;
+            /**
+             * @description The row of the Freigaberichtlinie that decides a Command; none for queries and
+             *     administration.
+             */
+            freigabeklasse?: components["schemas"]["Freigabeklasse"] | null;
+            /** @description Accepts an idempotency key. */
+            idempotent: boolean;
+            name: string;
+            /** @description Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it. */
+            nur_mensch: boolean;
+            output_schema: unknown;
+            payload_schema: unknown;
+        };
         Werte: {
             aktiva: unknown;
             anlagenspiegel: components["schemas"]["Spiegelzeile"][];
@@ -28731,7 +28801,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["PruefenPayload"];
+                    payload?: components["schemas"]["PruefenPayload2"];
                 };
             };
         };
@@ -30296,6 +30366,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Umsatzliste"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "befehl.pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PruefenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefung2"];
                 };
             };
             /** @description Problem */
@@ -34299,7 +34409,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ergebnis4"];
+                    "application/json": components["schemas"]["Ergebnis5"];
                 };
             };
             /** @description Problem */
@@ -35528,6 +35638,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zugang.werkzeuge": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Werkzeug"][];
                 };
             };
             /** @description Problem */
