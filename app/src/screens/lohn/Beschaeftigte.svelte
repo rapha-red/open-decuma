@@ -136,14 +136,14 @@
   }
 
   // ---- Krankenkasse ----
-  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', gueltig_ab: `${heute().slice(0, 4)}-01-01` })
+  const kkLeer = () => ({ name: '', betriebsnummer: '', sitz_land: '', zusatzbeitragssatz: '', umlagesatz_u1: '', umlagesatz_u2: '', iban: '', lastschriftmandat: false, knappschaft: false, gueltig_ab: `${heute().slice(0, 4)}-01-01` })
   let kk = $state(kkLeer())
   let kkFehler = $state<unknown>(null)
   async function kasseAnlegen(e: SubmitEvent) {
     e.preventDefault()
     kkFehler = null
     try {
-      await command('krankenkasse.anlegen', { ...kk, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
+      await command('krankenkasse.anlegen', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
       toast(t('lohn.kk.angelegt'))
       kk = kkLeer()
       await laden()
@@ -196,7 +196,7 @@
     {#if kassen.length}
       <ul class="rows">
         {#each kassen as k (k.krankenkasse_id)}
-          <li class="row static kk"><span>{k.name} <span class="mono quiet">{k.betriebsnummer}</span></span><span class="small quiet">{t('lohn.kk.saetze', { zb: prozent(k.zusatzbeitragssatz), u1: prozent(k.umlagesatz_u1), u2: prozent(k.umlagesatz_u2), datum: datum(k.gueltig_ab) })}</span></li>
+          <li class="row static kk"><span>{k.name} <span class="mono quiet">{k.betriebsnummer}</span></span><span class="small quiet">{t('lohn.kk.saetze', { zb: prozent(k.zusatzbeitragssatz), u1: prozent(k.umlagesatz_u1), u2: prozent(k.umlagesatz_u2), datum: datum(k.gueltig_ab) })} · {k.lastschriftmandat ? t('lohn.kk.weg.lastschrift') : k.knappschaft ? 'Minijob-Zentrale' : k.iban || t('lohn.kk.weg.ohne')}</span></li>
         {/each}
       </ul>
     {/if}
@@ -210,6 +210,9 @@
         <label class="field"><span>{t('lohn.kk.zb')}</span><input bind:value={kk.zusatzbeitragssatz} required inputmode="decimal" autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.kk.u1')}</span><input bind:value={kk.umlagesatz_u1} required inputmode="decimal" autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.kk.u2')}</span><input bind:value={kk.umlagesatz_u2} required inputmode="decimal" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.kk.iban')}</span><input bind:value={kk.iban} autocomplete="off" class="mono" disabled={kk.lastschriftmandat || kk.knappschaft} /></label>
+        <label class="check"><input type="checkbox" bind:checked={kk.lastschriftmandat} /> <span>{t('lohn.kk.lastschrift')}</span></label>
+        <label class="check"><input type="checkbox" bind:checked={kk.knappschaft} /> <span>{t('lohn.kk.knappschaft')}</span></label>
         <label class="field"><span>{t('lohn.gueltig_ab')}</span><input type="date" bind:value={kk.gueltig_ab} required /></label>
         <p><button class="btn">{t('lohn.kk.anlegen')}</button></p>
       </form>

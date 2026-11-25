@@ -380,6 +380,7 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
             mi.gesamt - res.zuschuss.as_ref().unwrap().gesamt,
         );
     }
+    let _ = id;
     ergebnis(diff)
 }
 
@@ -1336,6 +1337,12 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
         }
         "lohn-zahlung-002" => {
             let mz = w.s("sv.minijob_zentrale.iban").map_err(|x| x.message)?;
+            // The published account and holder are the same in both years of rule data.
+            for k in ["sv.minijob_zentrale.iban", "sv.minijob_zentrale.kontoinhaber"] {
+                if r.lohn.s(k).ok() != w.s(k).ok() {
+                    diff.push(format!("{k} differs between 2026 and 2027"));
+                }
+            }
             for (v, soll) in g["varianten"]
                 .as_array()
                 .unwrap()

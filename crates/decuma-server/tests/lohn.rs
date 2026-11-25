@@ -598,14 +598,13 @@ async fn anmeldung_als_meldung() {
             .iter()
             .any(|n| n["kennzahl"] == "41")
     );
-    let meldung = la["meldung"].as_str().unwrap().to_string();
     let (_, liq) = i.q(&t, &m, "bericht.liquiditaet", json!({})).await;
     assert!(
         liq["posten"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|p| p["meldung"] == meldung.as_str() && p["betrag"] == "2154.32" && p["datum"] == "2026-02-10"),
+            .any(|p| p["art"] == "meldung" && p["betrag"] == "2154.32" && p["datum"] == "2026-02-10"),
         "{liq}"
     );
 
@@ -1192,6 +1191,35 @@ fn posten<'a>(z: &'a Value, schluessel: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{schluessel}: {z}"))
 }
 
+/// Invariant (kb lohn/lohnkonten-skr03-skr04.md, "Zahlungsposten der Lohnabrechnung"; catalog
+/// lohn-zahlung-005): the balance of each liability Konto equals the sum of its open payment items,
+/// and Liquidität lists exactly the open payroll items.
+async fn invariante(i: &I, t: &str, m: &str) {
+    let z = i.q(t, m, "lohn.zahlungen", json!({ "monat": "2026-01" })).await.1;
+    let offen = |gruppe: &str| -> decuma_core::Betrag {
+        z["posten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["bezahlt"].is_null() && (gruppe.is_empty() || p["gruppe"] == gruppe))
+            .map(|p| p["betrag"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+            .sum()
+    };
+    for (konto, gruppe) in [("3720", "nettolohn"), ("3730", "lohnsteuer"), ("3740", "beitraege")] {
+        let saldo = summe(i, t, m, konto, "haben").await - summe(i, t, m, konto, "soll").await;
+        assert_eq!(saldo, offen(gruppe), "{konto}: {z}");
+    }
+    let liq = i.q(t, m, "bericht.liquiditaet", json!({})).await.1;
+    let lohn: decuma_core::Betrag = liq["posten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["posten_id"].is_null() && p["meldung"].is_null())
+        .map(|p| p["betrag"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+        .sum();
+    assert_eq!(lohn, offen(""), "{liq}");
+}
+
 /// Zahlungen of January 2026 (kb lohn/beispiel-muster-gmbh-lohn-2026.md, Buchungen 3 to 5 and the
 /// Termine; catalog lohn-muster-001): what is due to whom on which day; the payment by hand needs
 /// its day, a payment of the contributions before the run is valid, a late one warns; after the
@@ -1265,18 +1293,52 @@ async fn zahlungen_januar_und_sepa() {
         fx.contains("<Ustrd>StNr 5133/0815/4711 Lohnsteuer 01/2026</Ustrd>") && fx.contains("2154.32"),
         "{fx}"
     );
+    // Einzugsstelle without account and mandate: no transfer, the item says why.
     let (s, e) = i.q(&t, &m, "lohn.zahlungsdatei", datei("beitraege")).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    assert!(posten(&z, "beitraege")["hinweis"].is_string(), "{z}");
+    // With the account the Kasse publishes and the Betriebsnummer: the transfer with the proposed
+    // purpose, or another one per item.
+    let kk = i.q(&t, &m, "krankenkasse.liste", json!({})).await.1["krankenkassen"][0]["krankenkasse_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "krankenkasse.anlegen",
+        json!({ "krankenkasse_id": kk, "gueltig_ab": "2026-01-02", "name": "Muster-Krankenkasse", "betriebsnummer": "00000001",
+                "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50",
+                "iban": "DE79100100100000000003" }), // leakguard: allow
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-01-03", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
+                "lohnsteuer_steuernummer": "5133/0815/4711", "finanzamt_iban": "DE28100000000000000009", "betriebsnummer": "12345678" } }), // leakguard: allow
+    )
+    .await;
+    let (s, sv) = i.q(&t, &m, "lohn.zahlungsdatei", datei("beitraege")).await;
+    assert_eq!(s, 200, "{sv}");
+    let svx = sv["inhalt"].as_str().unwrap();
+    assert!(
+        svx.contains("<Ustrd>12345678 Januar 2026</Ustrd>") && svx.contains("<InstdAmt Ccy=\"EUR\">2277.50</InstdAmt>"),
+        "{svx}"
+    );
+    let mut anders = datei("beitraege");
+    anders["verwendungszwecke"] = json!({ "beitraege-00000001": "12345678 Beitrag 01/2026" });
+    let (_, sv2) = i.q(&t, &m, "lohn.zahlungsdatei", anders).await;
+    assert!(sv2["inhalt"].as_str().unwrap().contains("<Ustrd>12345678 Beitrag 01/2026</Ustrd>"), "{sv2}");
     if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/orakel");
         std::fs::create_dir_all(&dir).unwrap();
-        let (a, b) = (dir.join("sepa-netto.xml"), dir.join("sepa-lst.xml"));
+        let (a, b, c) = (dir.join("sepa-netto.xml"), dir.join("sepa-lst.xml"), dir.join("sepa-sv.xml"));
         std::fs::write(&a, x).unwrap();
         std::fs::write(&b, fx).unwrap();
+        std::fs::write(&c, svx).unwrap();
         let o = std::process::Command::new(std::env::var("DECUMA_ORAKEL_PYTHON").unwrap_or("python3".into()))
             .arg("-I")
             .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/orakel/sepa-pruefen.py"))
-            .args([&a, &b])
+            .args([&a, &b, &c])
             .output()
             .unwrap();
         println!("{}", String::from_utf8_lossy(&o.stdout));
@@ -1295,12 +1357,33 @@ async fn zahlungen_januar_und_sepa() {
     };
     let (s, r) = i.cmd(&t, &m, "lohn.zahlung_vermerken", zahlen("beitraege", None)).await;
     assert_eq!(s, 422, "{r}");
+    invariante(&i, &t, &m).await;
+    // Bankumsätze (the debit of the contributions and the two transfers of the net wages) are
+    // matched to the items like Offene Posten: each item names its one candidate.
+    let konto = i.q(&t, &m, "bankkonto.liste", json!({})).await.1["bankkonten"][0]["bankkonto_id"].clone();
+    let u = i
+        .ok(
+            &t,
+            &m,
+            "bankumsaetze.einliefern",
+            json!({ "bankkonto_id": konto,
+                "anfangssaldo": { "betrag": "50000.00", "datum": "2026-01-28" },
+                "endsaldo": { "betrag": "39964.32", "datum": "2026-01-30" },
+                "umsaetze": [
+                    { "buchungstag": "2026-01-28", "betrag": "-2277.50", "name": "Muster-Krankenkasse", "verwendungszweck": "12345678 Januar 2026" },
+                    { "buchungstag": "2026-01-30", "betrag": "-4698.50", "name": "Martin Muster", "verwendungszweck": "Lohn/Gehalt Januar 2026" },
+                    { "buchungstag": "2026-01-30", "betrag": "-3059.68", "name": "Anna Beispiel", "verwendungszweck": "Lohn/Gehalt Januar 2026" } ] }),
+        )
+        .await;
+    let ids = u["umsatz_ids"].as_array().unwrap().clone();
+    let z = i.q(&t, &m, "lohn.zahlungen", jan.clone()).await.1;
+    assert_eq!(posten(&z, "beitraege")["kandidat"]["bankumsatz_id"], ids[0], "{z}");
     let r = i
         .ok(
             &t,
             &m,
             "lohn.zahlung_vermerken",
-            zahlen("beitraege", Some("2026-01-28")),
+            json!({ "monat": "2026-01", "posten": posten(&z, "beitraege")["schluessel"], "bankumsatz_id": ids[0] }),
         )
         .await;
     assert!(codes(&r).is_empty(), "{r}");
@@ -1319,14 +1402,19 @@ async fn zahlungen_januar_und_sepa() {
         .iter()
         .filter(|p| p["gruppe"] == "nettolohn")
     {
+        assert!(p["kandidat"].is_object(), "{p}");
         i.ok(
             &t,
             &m,
             "lohn.zahlung_vermerken",
-            json!({ "monat": "2026-01", "posten": p["schluessel"], "datum": "2026-01-30" }),
+            json!({ "monat": "2026-01", "posten": p["schluessel"], "bankumsatz_id": p["kandidat"]["bankumsatz_id"] }),
         )
         .await;
     }
+    let z = i.q(&t, &m, "lohn.zahlungen", jan.clone()).await.1;
+    assert_eq!(posten(&z, "beitraege")["bezahlt"]["bankumsatz_id"], ids[0], "{z}");
+    assert_eq!(posten(&z, "beitraege")["bezahlt"]["datum"], "2026-01-28", "{z}");
+    invariante(&i, &t, &m).await;
     let r = i
         .ok(
             &t,
@@ -1336,13 +1424,7 @@ async fn zahlungen_januar_und_sepa() {
         )
         .await;
     assert_eq!(codes(&r), ["zahlung_nach_faelligkeit"], "{r}");
-    for konto in ["3720", "3730", "3740"] {
-        assert_eq!(
-            summe(&i, &t, &m, konto, "soll").await,
-            summe(&i, &t, &m, konto, "haben").await,
-            "{konto}"
-        );
-    }
+    invariante(&i, &t, &m).await;
     // Taken back: the item is open again and its file can be written again.
     i.ok(
         &t,
@@ -1410,14 +1492,19 @@ async fn jahresende_und_sv_meldungen() {
     ] {
         assert_eq!(nr(&a, n)["betrag"], json!(w), "{n}: {a}");
     }
-    assert!(nr(&a, "25")["betrag"].is_null() && a["rueckfrage"].is_string(), "{a}");
+    // Compulsorily insured: 25 with the Zusatzbeitrag, 26 with the Zuschlag für Kinderlose, 24
+    // empty, no Rückfrage (catalog lohn-lstb-001).
+    for (n, w) in [("25", "5250.00"), ("26", "1440.00"), ("27", "780.00")] {
+        assert_eq!(nr(&a, n)["betrag"], json!(w), "{n}: {a}");
+    }
+    assert!(nr(&a, "24a").is_null() && a["rueckfrage"].is_null(), "{a}");
     let g = i.q(&t, &m, "lohnsteuerbescheinigung.lesen", lsb(&gf)).await.1;
     assert_eq!(
         (nr(&g, "3")["betrag"].clone(), nr(&g, "4")["betrag"].clone()),
         (json!("72000.00"), json!("15618.00")),
         "{g}"
     );
-    assert!(nr(&g, "23a").is_null() && g["rueckfrage"].is_null(), "{g}");
+    assert!(nr(&g, "23a").is_null() && nr(&g, "6").is_null() && g["rueckfrage"].is_null(), "{g}");
     // Catalog lohn-muster-002: Kennzahl 42 of the year = the two numbers 4.
     assert_eq!(
         nr(&a, "4")["betrag"]
@@ -1462,8 +1549,12 @@ async fn jahresende_und_sv_meldungen() {
     let jm = meldung(&format!("jm-2026-{anna}"));
     assert_eq!(
         (&jm["frist"], wert(jm, "Beitragspflichtiges Arbeitsentgelt")),
-        (&json!("2027-02-15"), json!("60000,00"))
+        (&json!("2027-02-15"), json!("60000"))
     );
+    // Personengruppe 101 is a proposal to confirm (no group in the master data).
+    let pg = an["felder"].as_array().unwrap().iter().find(|y| y["feld"] == "Personengruppe").unwrap();
+    assert_eq!((&pg["wert"], &pg["vorschlag"]), (&json!("101"), &json!(true)), "{an}");
+    assert!(an["rueckfrage"].is_string(), "{an}");
     assert_eq!(
         alle.iter()
             .filter(|x| x["schluessel"].as_str().unwrap().contains(&gf))

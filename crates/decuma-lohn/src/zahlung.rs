@@ -502,6 +502,8 @@ pub(crate) async fn posten(
 
 /// The open payment items of every settled month of a Betrieb due up to `bis` (Liquidität: an item
 /// counts as an outflow until its payment is recorded or matched).
+// ponytail: reads every settled month and the open Bankumsätze per month; a stored item table if
+// Liquidität gets slow for many years of payroll.
 pub async fn offene_posten(ctx: &mut Ctx, b: Uuid, bis: NaiveDate) -> Result<Vec<Posten>, Error> {
     let monate: Vec<NaiveDate> = sqlx::query_scalar(
         "select distinct l.monat from lohnlauf l where l.betrieb_id = $1
