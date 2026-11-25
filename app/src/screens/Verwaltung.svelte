@@ -316,6 +316,7 @@
         <li><span>{t('vw.aus.jue')}</span><span class="amount">{geld(r.jahresueberschuss)}</span></li>
         <li><span>{t('vw.aus.gv')}</span><span class="amount">{geld(r.gewinnvortrag)}</span></li>
         {#if Number(r.verlustvortrag)}<li><span>{t('vw.aus.vv')}</span><span class="amount">{geld(r.verlustvortrag)}</span></li>{/if}
+        {#if Number(r.einstellung_gesetzliche_ruecklage)}<li data-testid="aus-ruecklage"><span use:tip={t('vw.aus.rl.tip')}>{t('vw.aus.rl')}</span><span class="amount">−{geld(r.einstellung_gesetzliche_ruecklage)}</span></li>{/if}
         <li><span class="strong">{t('vw.aus.verf')}</span><span class="amount strong">{geld(r.verfuegbar)}</span></li>
         <li><span>{t('vw.aus.ek')} · {t('vw.aus.sk')}</span><span class="amount">{geld(r.eigenkapital)} · {geld(r.stammkapital)}</span></li>
         <li><span>{t('vw.aus.frist')}</span><span>{datum(r.frist_des_beschlusses)}</span></li>

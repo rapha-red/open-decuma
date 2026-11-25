@@ -2178,3 +2178,46 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
+
+# Konten der Ergebnisverwendung einer UG (haftungsbeschränkt) (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 10; jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Ergebnisvortrag bis zum Verwendungsbeschluss"; checked against the lists 2026: SKR04 pages 10 and 29, SKR03 pages 3, 4, 16, 18). Kind "ergebnisverwendung": no Erfolgskonto,
+# the position is "Bilanzgewinn/Bilanzverlust" (§ 268 Abs. 1 Satz 2 HGB), which replaces A.IV and A.V once one of them carries a balance; the carry-forward adds their balances to the result.
+
+[[eintrag]]
+schluessel = "7700"
+bezeichnung = "Gewinnvortrag nach Verwendung"
+klasse = 7
+art = "ergebnisverwendung"
+posten = "Passiva A.VI"
+position = "passiva.A.VI"
+norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__268.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "7720"
+bezeichnung = "Verlustvortrag nach Verwendung"
+klasse = 7
+art = "ergebnisverwendung"
+posten = "Passiva A.VI"
+position = "passiva.A.VI"
+norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__268.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "7765"
+bezeichnung = "Einstellungen in die gesetzliche Rücklage"
+klasse = 7
+art = "ergebnisverwendung"
+posten = "Passiva A.VI"
+position = "passiva.A.VI"
+norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB; § 5a Abs. 3 GmbHG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__268.html"
+abgerufen_am = 2026-11-24

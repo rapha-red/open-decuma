@@ -2094,3 +2094,63 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
+
+# Konten der Ergebnisverwendung einer UG (haftungsbeschränkt) (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 10; jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Ergebnisvortrag bis zum Verwendungsbeschluss"; checked against the lists 2026: same Konten as SKR04). Kind "ergebnisverwendung": no Erfolgskonto,
+# the position is "Bilanzgewinn/Bilanzverlust" (§ 268 Abs. 1 Satz 2 HGB), which replaces A.IV and A.V once one of them carries a balance; the carry-forward adds their balances to the result.
+
+[[eintrag]]
+schluessel = "0846"
+bezeichnung = "Gesetzliche Rücklage"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A.III.1"
+position = "passiva.A.III.1"
+norm = "§ 266 Abs. 3 A. III. 1. HGB"
+skr04 = "2930"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2860"
+bezeichnung = "Gewinnvortrag nach Verwendung"
+klasse = 2
+art = "ergebnisverwendung"
+posten = "Passiva A.VI"
+position = "passiva.A.VI"
+norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB"
+skr04 = "7700"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__268.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2868"
+bezeichnung = "Verlustvortrag nach Verwendung"
+klasse = 2
+art = "ergebnisverwendung"
+posten = "Passiva A.VI"
+position = "passiva.A.VI"
+norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB"
+skr04 = "7720"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__268.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "2496"
+bezeichnung = "Einstellungen in die gesetzliche Rücklage"
+klasse = 2
+art = "ergebnisverwendung"
+posten = "Passiva A.VI"
+position = "passiva.A.VI"
+norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB; § 5a Abs. 3 GmbHG"
+skr04 = "7765"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__268.html"
+abgerufen_am = 2026-11-24

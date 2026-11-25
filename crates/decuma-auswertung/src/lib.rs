@@ -211,6 +211,12 @@ impl Basis {
             None => self.konto(nr).is_some_and(|k| k.art == "ertrag" || k.art == "aufwand"),
         }
     }
+    /// A Konto of the Ergebnisverwendung of a UG (art `ergebnisverwendung`): no Erfolgskonto, so the
+    /// Jahresüberschuss stays what the GuV shows; the Bilanz shows it under Bilanzgewinn/Bilanzverlust
+    /// and the Saldenvortrag adds it to the result carried forward.
+    pub fn verwendung(&self, nr: &str) -> bool {
+        self.konto(nr).is_some_and(|k| k.art == "ergebnisverwendung")
+    }
     fn bezeichnung(&self, nr: &str) -> String {
         self.konto(nr).map(|k| k.bezeichnung.clone()).unwrap_or_default()
     }
@@ -744,7 +750,7 @@ pub fn susa(b: &Basis) -> (Vec<SusaZeile>, SusaSumme, Betrag) {
     for z in b.zeilen.iter().filter(|z| z.datum <= b.z.bis && b.ks_ok(z)) {
         let e = m.entry(z.konto.clone()).or_default();
         let im = z.datum >= b.z.von;
-        if b.erfolg(&z.konto) {
+        if b.erfolg(&z.konto) || b.verwendung(&z.konto) {
             if z.datum < wj {
                 vortrag += z.saldo();
             } else if im {
@@ -1091,7 +1097,7 @@ fn bilanz_spalte(
             .collect()
     };
     for (nr, saldo) in salden {
-        if b.erfolg(&nr) {
+        if b.erfolg(&nr) || b.verwendung(&nr) {
             continue;
         }
         let k = b.konto(&nr);
@@ -1143,6 +1149,30 @@ fn bilanz_spalte(
         } else {
             vortrag -= z.saldo()
         }
+    }
+    // The Konten of the Ergebnisverwendung: this year's balance under Bilanzgewinn/Bilanzverlust; what
+    // lies before the Wirtschaftsjahr goes into the result not carried forward, like an Erfolgskonto.
+    let mut verw: BTreeMap<&str, Betrag> = BTreeMap::new();
+    for z in b.zeilen.iter().filter(|z| z.datum <= stichtag && b.verwendung(&z.konto)) {
+        if z.datum >= wj {
+            *verw.entry(z.konto.as_str()).or_insert(Betrag::ZERO) -= z.saldo();
+        } else {
+            vortrag -= z.saldo();
+        }
+    }
+    for (nr, w) in verw {
+        let (a, v) = wert(w);
+        add(
+            konten,
+            b.position(nr).unwrap_or("passiva.A.VI").to_string(),
+            KontoWert {
+                konto: Some(nr.to_string()),
+                bezeichnung: b.bezeichnung(nr),
+                wert: a,
+                vergleich: v,
+                virtuell: None,
+            },
+        );
     }
     let (a, v) = wert(vortrag);
     add(
@@ -1319,6 +1349,17 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
         Some(v) => bilanz_spalte(b, v.bis, 1, &mut konten, &mut ohne),
         None => Betrag::ZERO,
     };
+    // Partial use of the result (§ 268 Abs. 1 Satz 2 HGB): Bilanzgewinn/Bilanzverlust stands in place of A.IV and A.V.
+    if konten
+        .get("passiva.A.VI")
+        .is_some_and(|v| v.iter().any(|k| !k.wert.is_zero() || !k.vergleich.is_zero()))
+    {
+        for p in ["passiva.A.IV", "passiva.A.V"] {
+            if let Some(v) = konten.remove(p) {
+                konten.entry("passiva.A.VI".into()).or_default().extend(v);
+            }
+        }
+    }
     let g = &b.plan.gliederung;
     let max = match form {
         Form::Gross => 3,

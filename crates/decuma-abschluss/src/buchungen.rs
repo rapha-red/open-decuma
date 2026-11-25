@@ -159,6 +159,40 @@ pub fn ug_ruecklage(
     (basis, crate::afa::runden(basis / Betrag::from(4), rundung))
 }
 
+/// The Konten of the transfer of the UG reserve (SKR04 numbers of the rule data).
+pub struct UgKonten<'a> {
+    pub einstellung: &'a str,
+    pub ruecklage: &'a str,
+    pub gewinnvortrag_vor: &'a str,
+    pub gewinnvortrag_nach: &'a str,
+    pub verlustvortrag_vor: &'a str,
+    pub verlustvortrag_nach: &'a str,
+}
+
+/// The two closing entries of a UG with a statutory reserve (kb abschlussbuchungen.md, section 10):
+/// the Vortrag from earlier years is rebooked in full, Gewinnvortrag vor Verwendung an Gewinnvortrag
+/// nach Verwendung and Verlustvortrag nach Verwendung an Verlustvortrag vor Verwendung (a Vortrag
+/// of zero gives no line); the Einstellung goes from the Konto of the Ergebnisverwendung to the
+/// gesetzliche Rücklage. Each entry is empty when it has nothing to book.
+pub fn ug_buchungen(
+    einstellung: Betrag,
+    gewinnvortrag: Betrag,
+    verlustvortrag: Betrag,
+    k: &UgKonten,
+) -> (Vec<Zeile>, Vec<Zeile>) {
+    if einstellung <= Betrag::ZERO {
+        return (vec![], vec![]);
+    }
+    let mut vortrag = vec![];
+    if gewinnvortrag > Betrag::ZERO {
+        vortrag.extend([soll(k.gewinnvortrag_vor, gewinnvortrag), haben(k.gewinnvortrag_nach, gewinnvortrag)]);
+    }
+    if verlustvortrag > Betrag::ZERO {
+        vortrag.extend([soll(k.verlustvortrag_nach, verlustvortrag), haben(k.verlustvortrag_vor, verlustvortrag)]);
+    }
+    (vortrag, vec![soll(k.einstellung, einstellung), haben(k.ruecklage, einstellung)])
+}
+
 /// The final loss of a receivable that carries an Einzelwertberichtigung (verdict 1 of
 /// 2026-11-25; kb abschlussbuchungen.md, section 5): N the net of the defaulting rest, its tax,
 /// E the Wertberichtigung; V = min(E, N) is taken from it, N - V is a Forderungsverlust, the tax is
@@ -226,6 +260,23 @@ pub fn verwendung(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Verlustvortrag (the kb names the pair, no catalog case has one): both Vorträge are moved in
+    /// full; no reserve, no entry (ja-abschluss-026 nr 1).
+    #[test]
+    fn ug_vortrag_both_ways() {
+        let k = UgKonten {
+            einstellung: "7765",
+            ruecklage: "2930",
+            gewinnvortrag_vor: "2970",
+            gewinnvortrag_nach: "7700",
+            verlustvortrag_vor: "2978",
+            verlustvortrag_nach: "7720",
+        };
+        let (v, e) = ug_buchungen(Betrag::from(100), Betrag::ZERO, Betrag::from(20), &k);
+        assert_eq!((v, e), (vec![soll("7720", Betrag::from(20)), haben("2978", Betrag::from(20))], vec![soll("7765", Betrag::from(100)), haben("2930", Betrag::from(100))]));
+        assert_eq!(ug_buchungen(Betrag::ZERO, Betrag::from(5), Betrag::ZERO, &k), (vec![], vec![]));
+    }
 
     fn d(s: &str) -> NaiveDate {
         s.parse().unwrap()
