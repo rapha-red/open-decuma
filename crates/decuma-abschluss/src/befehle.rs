@@ -1275,35 +1275,49 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     }
     // Tax provisions with a final payment in the year whose balance is not zero: the rest is
     // neither paid nor released.
-    // ponytail: the final payment is a debit Buchung on the provision Konto in the year; the
-    // record of the payment (steuerzahlung art bescheid) names it once it is on this base.
-    for (skr04, en, de) in [
+    // The final payment is the Buchung of a recorded steuerzahlung of art bescheid and this
+    // Steuerart (steuerzahlung.vermerken).
+    // ponytail: a debit on the provision Konto against a Bankkonto without any steuerzahlung record
+    // (booked by hand or in the Abgleich) counts as a final payment too; a recorded payment of
+    // another art never does.
+    for (skr04, steuerart, en, de) in [
         (
             &j.r.konten.koerperschaftsteuer_rueckstellung,
+            "koerperschaftsteuer",
             "Körperschaftsteuer",
             "Körperschaftsteuer",
         ),
         (
             &j.r.konten.solidaritaetszuschlag_rueckstellung,
+            "solidaritaetszuschlag",
             "Solidaritätszuschlag",
             "Solidaritätszuschlag",
         ),
         (
             &j.r.konten.gewerbesteuer_rueckstellung,
+            "gewerbesteuer",
             "Gewerbesteuer",
             "Gewerbesteuer",
         ),
     ] {
         let Ok(k) = j.k(skr04) else { continue };
+        let bank: Vec<String> = j.plan.konto_der_rolle("bank").into_iter().collect();
         let gezahlt: Betrag = sqlx::query_scalar(
             "select coalesce(sum(l.betrag), 0) from buchungszeile l join buchung b on b.id = l.buchung_id
              where b.betrieb_id = $1 and l.konto = $2 and l.seite = 'soll' and b.datum between $3 and $4
-               and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)",
+               and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+               and (exists (select 1 from steuerzahlung z where z.buchung_id = b.id and z.art = 'bescheid' and z.steuerart = $5)
+                    or (not exists (select 1 from steuerzahlung z where z.buchung_id = b.id)
+                        and exists (select 1 from buchungszeile g where g.buchung_id = b.id and g.seite = 'haben'
+                                    and (g.konto = any($6) or exists (select 1 from bankkonto k
+                                         where k.konto = g.konto and k.betrieb_id = b.betrieb_id)))))",
         )
         .bind(j.betrieb)
         .bind(&k)
         .bind(j.beginn)
         .bind(j.stichtag)
+        .bind(steuerart)
+        .bind(&bank)
         .fetch_one(ctx.db())
         .await?;
         let s = salden.get(&k).copied().unwrap_or_default();
