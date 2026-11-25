@@ -375,8 +375,8 @@ test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter d
 })
 
 test.describe('in English', () => {
-  test.use({ locale: 'en-GB' })
   test('Team, Regeln and the Freigaberichtlinie in English', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     await konto(page, { mandant: 'English Muster GmbH', sprache: 'en' })
     await page.goto('/#/konto/team')
     await expect(page.getByRole('link', { name: 'Grant Zugriff' })).toBeVisible()

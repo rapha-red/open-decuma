@@ -13094,6 +13094,15 @@
               "null"
             ]
           },
+          "bescheid_id": {
+            "default": null,
+            "description": "The Bescheid an Einspruchsfrist belongs to.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dauerfristverlaengerung": {
             "type": "boolean"
           },

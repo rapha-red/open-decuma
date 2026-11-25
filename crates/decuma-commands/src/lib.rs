@@ -392,13 +392,15 @@ impl From<sqlx::Error> for Error {
         if let sqlx::Error::Database(d) = &e
             && d.code().as_deref() == Some("23505")
         {
-            return Error::new(Code::Conflict, "a value that must be unique is already in use");
+            return Error::new(Code::Conflict, "a value that must be unique is already in use")
+                .de("Ein Wert, der eindeutig sein muss, wird schon verwendet.");
         }
         // A check constraint or a rule trigger of the schema: the message is the schema's own.
         if let sqlx::Error::Database(d) = &e
             && d.code().as_deref() == Some("23514")
         {
-            return Error::new(Code::Validation, d.message().to_string());
+            return Error::new(Code::Validation, d.message().to_string())
+                .de(format!("Diese Angabe verletzt eine Regel: {}", d.message()));
         }
         Error::new(Code::Internal, e.to_string())
     }
@@ -492,12 +494,15 @@ pub struct Entry {
     run: Run,
 }
 
-fn validation(e: serde_json::Error) -> Error {
+/// The refusal for a payload serde cannot read, with a German sentence generated from the shape of the
+/// message (never one per message); used by every surface for every payload.
+pub fn aus_serde(e: serde_json::Error) -> Error {
     let text = e.to_string();
     // serde names the allowed values of an enum: "unknown variant `x`, expected one of `a`, `b`".
     if let Some((_, werte)) = text.split_once("expected one of ") {
         let werte = werte.split(" at line ").next().unwrap_or(werte);
         return Error::new(Code::Validation, text.clone())
+            .de(format!("Dieser Wert ist nicht erlaubt; erlaubt sind {werte}."))
             .next(format!("Use one of {werte}."))
             .next_de(format!("Nimm einen dieser Werte: {werte}."));
     }
@@ -524,14 +529,14 @@ fn validation(e: serde_json::Error) -> Error {
 
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
-        C::Payload::deserialize(v).map(|_| ()).map_err(validation)
+        C::Payload::deserialize(v).map(|_| ()).map_err(aus_serde)
     }
     fn betrag<C: Command>(v: &Value) -> Option<Betrag> {
         C::Payload::deserialize(v).ok().as_ref().and_then(C::betrag)
     }
     fn run<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
         Box::pin(async move {
-            let payload: C::Payload = serde_json::from_value(v).map_err(validation)?;
+            let payload: C::Payload = serde_json::from_value(v).map_err(aus_serde)?;
             let out = C::handle(payload, ctx).await?;
             serde_json::to_value(out).map_err(|e| Error::new(Code::Internal, e.to_string()))
         })
@@ -758,7 +763,10 @@ impl Ctx {
         let entry = registry
             .get(name)
             .filter(|e| e.kind == Kind::Command && e.scope == self.target.scope())
-            .ok_or_else(|| Error::new(Code::UnknownCommand, format!("unknown command: {name}")))?;
+            .ok_or_else(|| {
+                Error::new(Code::UnknownCommand, format!("unknown command: {name}"))
+                    .de(format!("Diesen Befehl gibt es nicht: {name}"))
+            })?;
         (entry.validate)(&payload)?;
         if entry.human_inhaber_only {
             return Err(Error::new(
@@ -1023,6 +1031,7 @@ impl Executor {
                     Code::UnknownCommand,
                     format!("unknown {kind:?}: {}", call.name).to_lowercase(),
                 )
+                .de(format!("Das gibt es nicht: {}", call.name))
             })?;
         if matches!(call.actor, Actor::Anonymous) && !entry.public {
             return Err(Error::new(Code::NotAuthenticated, "sign in or give an API-Schlüssel")
@@ -1032,7 +1041,8 @@ impl Executor {
             return Err(Error::new(
                 Code::Validation,
                 format!("{} acts on a {:?}", entry.name, entry.scope).to_lowercase(),
-            ));
+            )
+            .de("Dieser Aufruf wirkt auf einen anderen Bereich (Mandant, Account oder Installation)."));
         }
         Ok(entry)
     }
@@ -1101,10 +1111,10 @@ impl Executor {
         let payload = redact(&call.payload, entry.secret);
         if let Some(key) = &call.idempotency_key {
             if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
-                return Err(Error::new(
-                    Code::Validation,
-                    format!("{} takes no idempotency key", entry.name),
-                ));
+                return Err(
+                    Error::new(Code::Validation, format!("{} takes no idempotency key", entry.name))
+                        .de("Dieser Aufruf nimmt keinen Idempotency-Key."),
+                );
             }
             let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "select payload, result from {prefix}command_log
@@ -1123,7 +1133,8 @@ impl Executor {
                     Err(Error::new(
                         Code::IdempotencyConflict,
                         "the idempotency key was used with another payload",
-                    ))
+                    )
+                    .de("Der Idempotency-Key wurde schon mit anderen Angaben benutzt."))
                 };
             }
         }

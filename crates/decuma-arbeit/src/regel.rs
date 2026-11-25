@@ -1266,10 +1266,10 @@ impl Engine {
             let payload = einsetzen(&r.regel.aktion.payload, &w);
             let actor = Actor::Regel { id: r.regel_id };
             let res = if ungeprueft {
-                Err(decuma_commands::Error::new(
-                    Code::NeedsHuman,
-                    "the sender of the mail is not authenticated",
-                ))
+                Err(
+                    decuma_commands::Error::new(Code::NeedsHuman, "the sender of the mail is not authenticated")
+                        .de("Der Absender der E-Mail konnte nicht geprüft werden."),
+                )
             } else {
                 self.exec
                     .execute(self.call(actor, event.target, &r.regel.aktion.command, payload.clone(), b.clone()))

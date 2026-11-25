@@ -582,6 +582,15 @@ async fn bescheid_vergleich_und_einspruch() {
         frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
         ["2027-04-05"]
     );
+    // the Einspruchsfrist names its Bescheid, so the app links the single Bescheid
+    let liste = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let ef = liste["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["meldungsart"] == "einspruchsfrist")
+        .unwrap();
+    assert_eq!(ef["bescheid_id"], b["id"], "{liste}");
 
     let e = i
         .ok(&t, &m, "einspruch.vorbereiten", json!({ "bescheid_id": b["id"] }))

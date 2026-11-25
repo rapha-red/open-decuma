@@ -1,5 +1,5 @@
 // Every text of the app is a key of the one map in strings.ts with German and English side by
-// side. The browser language decides; Konto > Du > Sprache overrides it for the Account.
+// side. German is the default; English only when the person chose it (the DE/EN switch or Konto > Du > Sprache).
 import { S, type Key } from './strings'
 
 export type Lang = 'de' | 'en'
@@ -13,8 +13,8 @@ function stored(): Lang | null {
   }
 }
 
-const browser: Lang = navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en'
-const state = $state<{ lang: Lang }>({ lang: stored() ?? browser })
+// German unless the person chose English (the DE/EN switch or Konto > Du > Sprache); the browser language does not decide.
+const state = $state<{ lang: Lang }>({ lang: stored() ?? 'de' })
 
 export const lang = () => state.lang
 

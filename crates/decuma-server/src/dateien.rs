@@ -65,10 +65,16 @@ pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
         .or(caller.sprache)
         .unwrap_or_default();
     let Target::Mandant(mandant) = caller.target else {
-        return decuma_api::problem(&Error::new(Code::NotFound, "no such file"), sprache);
+        return decuma_api::problem(
+            &Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."),
+            sprache,
+        );
     };
     let Some(h) = hex::decode(hash).ok().and_then(|b| <[u8; 32]>::try_from(b).ok()) else {
-        return decuma_api::problem(&Error::new(Code::NotFound, "no such file"), sprache);
+        return decuma_api::problem(
+            &Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."),
+            sprache,
+        );
     };
     let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
         Ok(a) => a,

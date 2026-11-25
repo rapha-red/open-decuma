@@ -113,7 +113,7 @@ impl Ablage {
         .bind(&hash[..])
         .fetch_optional(db)
         .await?
-        .ok_or_else(|| Error::new(Code::NotFound, "no such file"))?;
+        .ok_or_else(|| Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."))?;
         let bytes = self
             .store
             .get(&key(mandant, hash))
@@ -172,7 +172,10 @@ impl Command for Lesen {
         let hash: Hash = hex::decode(&p.hash)
             .ok()
             .and_then(|b| b.try_into().ok())
-            .ok_or_else(|| Error::new(Code::Validation, "hash must be 64 hex digits"))?;
+            .ok_or_else(|| {
+                Error::new(Code::Validation, "hash must be 64 hex digits")
+                    .de("Der Hash besteht aus 64 Hexadezimalziffern.")
+            })?;
         let Target::Mandant(mandant) = ctx.target else {
             return Err(internal("beleg.lesen acts on a Mandant"));
         };

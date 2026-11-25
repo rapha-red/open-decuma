@@ -75,7 +75,7 @@ pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error
     });
     let frist = NaiveDate::from_ymd_opt(g.geschaeftsjahr + 1, 1, 1)
         .map(|d| d + Months::new(monate) - Days::new(1))
-        .ok_or_else(|| Error::new(Code::Validation, "no such year"))?;
+        .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
     Ok(Rahmen {
         verfuegbar,
         gedeckt: true,

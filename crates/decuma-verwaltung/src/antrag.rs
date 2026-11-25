@@ -463,6 +463,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             norm: "§ 137 AO".into(),
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
             antrag_id: Some(id),
+            bescheid_id: None,
         });
     }
     Ok(out)

@@ -137,6 +137,9 @@ pub struct Frist {
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default)]
     pub antrag_id: Option<decuma_core::Uuid>,
+    /// The Bescheid an Einspruchsfrist belongs to.
+    #[serde(default)]
+    pub bescheid_id: Option<decuma_core::Uuid>,
 }
 
 /// One entry of the Fristen or holiday rule data (one shape for both files).
@@ -388,6 +391,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         norm: norm.join(", "),
         quelle_url: regel.quelle_url,
         antrag_id: None,
+        bescheid_id: None,
     })
 }
 
@@ -502,6 +506,7 @@ pub fn berechnen(
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),
         antrag_id: None,
+        bescheid_id: None,
     })
 }
 
@@ -606,6 +611,7 @@ pub async fn feste_frist(
         norm: norm.into(),
         quelle_url: quelle_url.into(),
         antrag_id: None,
+        bescheid_id: None,
     })
 }
 

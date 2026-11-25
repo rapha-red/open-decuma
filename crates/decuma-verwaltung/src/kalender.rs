@@ -400,6 +400,7 @@ fn frist(
         norm: norm.0,
         quelle_url: norm.1,
         antrag_id: None,
+        bescheid_id: None,
     }
 }
 

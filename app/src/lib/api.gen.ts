@@ -11090,6 +11090,12 @@ export interface components {
              * @default null
              */
             antrag_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The Bescheid an Einspruchsfrist belongs to.
+             * @default null
+             */
+            bescheid_id?: string | null;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */

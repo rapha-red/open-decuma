@@ -133,7 +133,9 @@ impl Command for Registrieren {
     async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<AccountRef, Error> {
         let email = normalise_email(&p.email);
         if !email.contains('@') {
-            return Err(Error::new(Code::Validation, "e-mail address without @"));
+            return Err(
+                Error::new(Code::Validation, "e-mail address without @").de("Die E-Mail-Adresse braucht ein @.")
+            );
         }
         passwort_regel(&p.passwort)?;
         let bestaetigt = crate::einrichtung::registrierung_pruefen(ctx, p.einrichtungscode.as_deref()).await?;
@@ -142,7 +144,8 @@ impl Command for Registrieren {
             .fetch_one(ctx.db())
             .await?;
         if taken {
-            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists"));
+            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
+                .de("Zu dieser E-Mail-Adresse gibt es schon einen Account."));
         }
         let id = AccountId::new();
         ctx.set_target(Target::Account(id)).await?;
@@ -427,9 +430,9 @@ impl Command for Abmelden {
     type Payload = Leer;
     type Output = Beendet;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Beendet, Error> {
-        let id = ctx
-            .session
-            .ok_or_else(|| Error::new(Code::Validation, "this call carries no session"))?;
+        let id = ctx.session.ok_or_else(|| {
+            Error::new(Code::Validation, "this call carries no session").de("Dieser Aufruf hat keine Sitzung.")
+        })?;
         beenden(ctx, id).await?;
         Ok(Beendet { sitzung_id: id })
     }
@@ -443,7 +446,7 @@ async fn beenden(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
         .await?
         .rows_affected();
     if n == 0 {
-        return Err(Error::new(Code::NotFound, "no open session with this id"));
+        return Err(Error::new(Code::NotFound, "no open session with this id").de("Diese Sitzung ist nicht offen."));
     }
     Ok(())
 }
@@ -637,7 +640,7 @@ impl Command for ZweiterFaktorBestaetigen {
             .fetch_one(ctx.db())
             .await?;
         if !geheimnis.is_some_and(|g| totp_passt_ctx(ctx, &g, &p.code)) {
-            return Err(Error::new(Code::Validation, "the code does not match"));
+            return Err(Error::new(Code::Validation, "the code does not match").de("Der Code stimmt nicht."));
         }
         sqlx::query("update account set totp_aktiv = true where account_id = $1")
             .bind(account.0)

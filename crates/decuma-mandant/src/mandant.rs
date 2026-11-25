@@ -71,7 +71,7 @@ pub struct Angelegt {
 fn human(actor: &Actor) -> Result<AccountId, Error> {
     match actor {
         Actor::Human { account_id } => Ok(*account_id),
-        _ => Err(Error::new(Code::NotAllowed, "only a person can do this")),
+        _ => Err(Error::new(Code::NotAllowed, "only a person can do this").de("Das kann nur eine Person.")),
     }
 }
 
@@ -197,19 +197,21 @@ impl Command for Anlegen {
         }
         let natuerlich = p.mandantenart == Mandantenart::NatuerlichePerson;
         if natuerlich && !(1..=2).contains(&p.personen.len()) {
-            return Err(Error::new(
-                Code::Validation,
-                "a natürliche Person has one or two Personen",
-            ));
+            return Err(
+                Error::new(Code::Validation, "a natürliche Person has one or two Personen")
+                    .de("Eine natürliche Person hat eine oder zwei Personen."),
+            );
         }
         if !natuerlich && (!p.personen.is_empty()) {
-            return Err(Error::new(Code::Validation, "only a natürliche Person has Personen"));
+            return Err(Error::new(Code::Validation, "only a natürliche Person has Personen")
+                .de("Nur eine natürliche Person hat Personen."));
         }
         if natuerlich && p.betrieb.is_some() {
             return Err(Error::new(
                 Code::Validation,
                 "a natürliche Person adds Betriebe with betrieb.anlegen",
-            ));
+            )
+            .de("Eine natürliche Person legt Betriebe über „Betrieb anlegen“ an."));
         }
         match (natuerlich, p.rechtsform) {
             (true, Some(_)) => {
@@ -697,10 +699,10 @@ impl Command for StammdatenAbSetzen {
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
-            return Err(Error::new(
-                Code::Validation,
-                "wirtschaftsjahr_beginn_monat is a month, 1 to 12",
-            ));
+            return Err(
+                Error::new(Code::Validation, "wirtschaftsjahr_beginn_monat is a month, 1 to 12")
+                    .de("Der Beginn des Wirtschaftsjahrs ist ein Monat von 1 bis 12."),
+            );
         }
         // A Verzicht from the start of the activity (Abschnitt 19.3 Abs. 1 Satz 5 Nr. 1 UStAE, kb
         // umsatzsteuer/kleinunternehmer-19-ustg.md): the Mandant was never a Kleinunternehmer, so no
@@ -896,7 +898,11 @@ impl Command for StammdatenAbSetzen {
                         "{feld} has a value from {} already; set it from another date",
                         p.gueltig_ab
                     ),
-                ));
+                )
+                .de(format!(
+                    "Für diese Angabe gibt es schon einen Wert ab {}; setze sie ab einem anderen Tag.",
+                    p.gueltig_ab
+                )));
             }
             res?;
         }
@@ -1253,16 +1259,17 @@ impl Command for PersonAnlegen {
     type Output = Id;
     async fn handle(p: PersonNeu, ctx: &mut Ctx) -> Result<Id, Error> {
         if art(ctx).await? != Mandantenart::NatuerlichePerson {
-            return Err(Error::new(Code::Conflict, "only a natürliche Person has Personen"));
+            return Err(Error::new(Code::Conflict, "only a natürliche Person has Personen")
+                .de("Nur eine natürliche Person hat Personen."));
         }
         let n: i64 = sqlx::query_scalar("select count(*) from person")
             .fetch_one(ctx.db())
             .await?;
         if n >= 2 {
-            return Err(Error::new(
-                Code::Conflict,
-                "a natürliche Person has at most two Personen",
-            ));
+            return Err(
+                Error::new(Code::Conflict, "a natürliche Person has at most two Personen")
+                    .de("Eine natürliche Person hat höchstens zwei Personen."),
+            );
         }
         let m = MandantId(ctx.target.id());
         Ok(Id {
@@ -1294,17 +1301,18 @@ impl Command for BetriebAnlegen {
     type Output = Id;
     async fn handle(p: BetriebNeu, ctx: &mut Ctx) -> Result<Id, Error> {
         if art(ctx).await? != Mandantenart::NatuerlichePerson {
-            return Err(Error::new(Code::Conflict, "this Mandantenart has exactly one Betrieb"));
+            return Err(Error::new(Code::Conflict, "this Mandantenart has exactly one Betrieb")
+                .de("Diese Mandantenart hat genau einen Betrieb."));
         }
         let exists: bool = sqlx::query_scalar("select exists(select 1 from person where id = $1)")
             .bind(p.person_id)
             .fetch_one(ctx.db())
             .await?;
         if !exists {
-            return Err(Error::new(
-                Code::Validation,
-                "every Betrieb belongs to a Person of this Mandant",
-            ));
+            return Err(
+                Error::new(Code::Validation, "every Betrieb belongs to a Person of this Mandant")
+                    .de("Jeder Betrieb gehört zu einer Person dieses Mandanten."),
+            );
         }
         let m = MandantId(ctx.target.id());
         Ok(Id {

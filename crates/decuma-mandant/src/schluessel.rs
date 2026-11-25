@@ -256,7 +256,8 @@ impl Command for Widerrufen {
         .await?
         .rows_affected();
         if n == 0 {
-            return Err(Error::new(Code::NotFound, "no active API-Schlüssel with this id"));
+            return Err(Error::new(Code::NotFound, "no active API-Schlüssel with this id")
+                .de("Einen aktiven API-Schlüssel mit dieser Kennung gibt es nicht."));
         }
         Ok(p)
     }
