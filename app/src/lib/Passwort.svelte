@@ -1,6 +1,7 @@
 <script lang="ts">
   // A password field with a plain eye control. With `regel` the two requirements stand under it
   // and turn to "erfüllt" while typing; the Command enforces the rule, the field only mirrors it.
+  import type { Snippet } from 'svelte'
   import { t } from './i18n.svelte'
   import Icon from './Icon.svelte'
 
@@ -12,7 +13,8 @@
     regel = false,
     invalid = false,
     describedby,
-  }: { id: string; label: string; value: string; autocomplete: 'current-password' | 'new-password'; regel?: boolean; invalid?: boolean; describedby?: string } = $props()
+    kopf,
+  }: { id: string; label: string; value: string; autocomplete: 'current-password' | 'new-password'; regel?: boolean; invalid?: boolean; describedby?: string; kopf?: Snippet } = $props()
 
   let zeigen = $state(false)
   const lang = $derived(value.length >= 12)
@@ -20,7 +22,11 @@
 </script>
 
 <div class="field">
-  <label for={id}>{label}</label>
+  {#if kopf}
+    <div class="label-row"><label for={id}>{label}</label>{@render kopf()}</div>
+  {:else}
+    <label for={id}>{label}</label>
+  {/if}
   <div class="pw">
     <input
       {id}

@@ -197,15 +197,19 @@
 
 <header class="bare-top">
   <a class="wordmark" href="#/anmelden"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</a>
-  <div class="langs" role="group" aria-label={t('sprache.label')}>
-    <button type="button" class="btn" aria-pressed={lang() === 'de'} onclick={() => setLang('de')}>DE</button>
-    <button type="button" class="btn" aria-pressed={lang() === 'en'} onclick={() => setLang('en')}>EN</button>
+  <div class="bare-end">
+    <div class="langs" role="group" aria-label={t('sprache.label')}>
+      <button type="button" class="btn" aria-pressed={lang() === 'de'} onclick={() => setLang('de')}>DE</button>
+      <button type="button" class="btn" aria-pressed={lang() === 'en'} onclick={() => setLang('en')}>EN</button>
+    </div>
+    {#if gehostet}<a href="https://decuma.de">{t('website')}</a>{/if}
   </div>
 </header>
 
 <main class="narrow" id="main">
   {#if schritt === 'anmelden'}
     <h1 tabindex="-1" bind:this={heading}>{t('anmelden.titel')}</h1>
+    <p class="quiet">{t('anmelden.intro')}</p>
     {#if route.query.bestaetigt}<p class="note" role="status">{t('anmelden.bestaetigt')}</p>{/if}
     <form bind:this={form} onsubmit={anmelden} novalidate>
       <Refusal {error} id="auth-error" href={(error as { code?: string } | null)?.code === 'not_authenticated' ? '#/anmelden/passwort' : undefined} />
@@ -213,8 +217,9 @@
         <label for="email">{t('feld.email')}</label>
         <input id="email" type="email" autocomplete="username" bind:value={email} required aria-invalid={!!error || undefined} aria-describedby={error ? 'auth-error' : undefined} />
       </div>
-      <Passwort id="passwort" label={t('feld.passwort')} bind:value={passwort} autocomplete="current-password" invalid={!!error} describedby={error ? 'auth-error' : undefined} />
-      <p class="right"><a href="#/anmelden/passwort">{t('anmelden.vergessen')}</a></p>
+      <Passwort id="passwort" label={t('feld.passwort')} bind:value={passwort} autocomplete="current-password" invalid={!!error} describedby={error ? 'auth-error' : undefined}>
+        {#snippet kopf()}<a href="#/anmelden/passwort">{t('anmelden.vergessen')}</a>{/snippet}
+      </Passwort>
       <button class="btn primary wide" disabled={busy}>{t('anmelden.aktion')}</button>
     </form>
     {#if !gehostet && app.links.eingerichtet === false}
@@ -329,11 +334,11 @@
   {:else if schritt === 'registrieren' && zu}
     <h1 tabindex="-1" bind:this={heading}>{t('sh.reg.zu.title')}</h1>
     {#if gehostet}
-      <p>{t('hg.reg.zu.line')}{#if app.links.impressum} <a href={app.links.impressum} target="_blank" rel="noopener">{t('hg.kontakt')}</a>{/if}</p>
+      <p>{t('hg.reg.zu.line')}{#if app.links.impressum}{' '}<a href={app.links.impressum} target="_blank" rel="noopener">{t('hg.kontakt')}</a>{/if}</p>
     {:else}
       <p>{t('sh.reg.zu.line')}</p>
     {/if}
-    <a class="btn primary wide" href="#/anmelden">{t('code.zurueck')}</a>
+    <p><a href="#/anmelden">{t('code.zurueck')}</a></p>
   {:else if schritt === 'registrieren'}
     <h1 tabindex="-1" bind:this={heading}>{t('registrieren.titel')}</h1>
     <form bind:this={form} onsubmit={registrieren} novalidate>
