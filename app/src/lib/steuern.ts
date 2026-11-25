@@ -2,6 +2,7 @@
 // "Filing 1" and "Filing 1: Fristen"), the calls by name, and how a state reads.
 import { command, query, type QueryName, type Schemas } from './api'
 import { t, hat, monat } from './i18n.svelte'
+import { darfFreigeben } from './app.svelte'
 import type { Key } from './strings'
 
 type S = Schemas
@@ -51,8 +52,10 @@ export const zustandText = (z: Zustand | undefined, schritt?: string) => (z === 
 /** The colour class of a state: accent when ready for the Freigabe, attention while work waits, none when done. */
 export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'an' : z === 'entwurf' || z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'entfaellt' ? 'hollow' : '')
 
+/** The step is the Freigabe and this person may not give it: no button leads there. */
+export const freigabeFremd = (s: Schritt | null | undefined) => (s?.code === 'freigeben' || s?.code === 'berichtigen') && !darfFreigeben()
 /** The action label of a step code; the text of the step comes from the instance. */
-export const aktion = (s: Schritt | null | undefined) => (s && s.href ? t(`schritt.${s.code}` as Key) : '')
+export const aktion = (s: Schritt | null | undefined) => (s && s.href && !freigabeFremd(s) ? t(`schritt.${s.code}` as Key) : '')
 
 /** A plain label of a Kennzahl (the key the Formulardefinition names), else the official wording. */
 export function labelVon(k: { label: string; bezeichnung: string }) {

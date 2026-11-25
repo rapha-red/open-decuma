@@ -10,7 +10,7 @@
   import { geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
-  import { fristKey, fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { freigabeFremd, fristKey, fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
   import Icon from '../lib/Icon.svelte'
   import Klein from '../lib/Klein.svelte'
@@ -140,7 +140,7 @@
         {/each}
       </ol>
     {:else if tab === 'meldungen'}
-      {#if zuerst && zuerst.code !== 'keiner'}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
+      {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
       <div class="toolbar">
         <label class="field inline"><span class="sr">{t('meldungen.jahr')}</span>
           <select value={fJahr} onchange={(e) => setQuery({ 'f.jahr': e.currentTarget.value || undefined })}>
@@ -188,7 +188,7 @@
                     <td data-label={t('meldungen.zustand')}><span class="status {klasse(z)}">{stand(z)}</span></td>
                     <td class="num amount" data-label={t('meldungen.betrag')}>{geld(z.betrag)}</td>
                     <td class="act">
-                      {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
+                      {#if aktion(z.aktion) && z.aktion.code !== 'keiner'}<a class="btn" href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>{:else if freigabeFremd(z.aktion)}<a class="btn" href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>{:else}<span class="quiet">{t('meldungen.nichts')}</span>{/if}
                     </td>
                   </tr>
                 {/each}

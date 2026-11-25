@@ -42,6 +42,7 @@
   import Refusal from './Refusal.svelte'
   import Icon from './Icon.svelte'
   import { liste as laden, csv as exportieren, datei, type ListName } from './liste'
+  import { heute } from './mandant'
 
   let {
     label,
@@ -87,7 +88,9 @@
   const amount = $derived(shown.filter((c) => c.num).at(-1)?.key)
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   function range(zeit: string | undefined): [string?, string?] {
-    const now = new Date()
+    // the instance's today, not the browser's
+    const [y, m, d] = heute().split('-').map(Number)
+    const now = new Date(y, m - 1, d)
     if (zeit === 'monat') return [iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(now)]
     if (zeit === 'quartal') {
       const s = Math.floor(now.getMonth() / 3) * 3 - 3

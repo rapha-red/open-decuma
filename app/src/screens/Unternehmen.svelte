@@ -107,7 +107,8 @@
             {#each facts as [label, value, feld, thema] (label)}
               <div class="fact">
                 <dt>{t(label)}</dt>
-                <dd class:missing={!value}><a href={`#/konto/unternehmen/${thema}`}>{value || fehlt(feld) || t(`leer.${feld}` as Key)}</a></dd>
+                <!-- the value, or a dash; what to enter is the link's tooltip, never the value -->
+                <dd class:missing={!value}>{#if value}<a href={`#/konto/unternehmen/${thema}`}>{value}</a>{:else}<a href={`#/konto/unternehmen/${thema}`} use:tip={fehlt(feld) || t(`leer.${feld}` as Key)}>–<span class="sr"> {fehlt(feld) || t(`leer.${feld}` as Key)}</span></a>{/if}</dd>
               </div>
             {/each}
           </dl>
@@ -125,7 +126,7 @@
         </article>
         {#if erstes}
           <Naechster text={erstes.naechster_schritt ?? erstes.fehlend[0].text} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erstes.fehlend[0].feld, g)}`} attn />
-        {:else if bereit[0]?.naechster_schritt}
+        {:else if bereit[0]?.naechster_schritt && bereit[0].naechster_schritt !== bereit[0].grund}
           <Naechster text={bereit[0].naechster_schritt} />
         {/if}
       </div>

@@ -14,7 +14,7 @@
   import { tip } from '../lib/tip'
   import { cent, geld } from '../lib/buch'
   import type { Key } from '../lib/strings'
-  import { meldungLesen, rundung, zustandText, zustandKlasse, aktion, labelVon, type Meldung, type Kennzahlwert, type Beitrag } from '../lib/steuern'
+  import { freigabeFremd, meldungLesen, rundung, zustandText, zustandKlasse, aktion, labelVon, type Meldung, type Kennzahlwert, type Beitrag } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Organkreis from '../lib/Organkreis.svelte'
@@ -99,7 +99,7 @@
         <h1>{m.bezeichnung}</h1>
         <p class="quiet">
           {app.mandant?.anzeigename} · {t('meldung.meta', { von: datum(m.zeitraum.von), bis: datum(m.zeitraum.bis) })}
-          · <span class="status {zustandKlasse(m.zustand)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand)}</span></span>
+          · <span class="status {zustandKlasse(m.zustand, schritt?.code)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand, schritt?.code)}</span></span>
           {#if m.berichtigte_anmeldung}{' · '}{t('meldung.berichtigt')}{/if}
         </p>
         {#if m.frist}<FristZeile frist={m.frist} zahllast={Number(m.ergebnis.gemeldet) > 0} />{/if}
@@ -107,7 +107,7 @@
     </div>
 
     <Organkreis {m} neu={laden} />
-    {#if schritt && schritt.code !== 'keiner' && m.organkreis !== 'offen'}
+    {#if schritt && schritt.code !== 'keiner' && m.organkreis !== 'offen' && !freigabeFremd(schritt)}
       <Naechster text={schritt.text} action={aktion(schritt) || undefined} href={ziel(schritt.href)} attn={['vorgaenge_klaeren', 'pruefung_fehlgeschlagen', 'steuernummer_fehlt', 'uebermitteln', 'berichtigen'].includes(schritt.code)} />
     {/if}
     {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}

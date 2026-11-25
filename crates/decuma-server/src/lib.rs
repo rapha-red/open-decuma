@@ -729,7 +729,18 @@ async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_port
 
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
     let db = sqlx::query("select 1").execute(&app.exec.pool).await.is_ok();
-    Json(serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": app.exec.clock.now() }))
+    let time = app.exec.clock.now();
+    // Today as the commands see it (ctx.heute): the instance clock in the installation's time
+    // zone, so the app never takes the year or a default date from the browser.
+    let zeitzone = app
+        .exec
+        .services
+        .get::<decuma_commands::zeitzone::Zeitzone>()
+        .map(|z| *z)
+        .unwrap_or_default();
+    Json(
+        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time) }),
+    )
 }
 
 #[derive(serde::Deserialize)]

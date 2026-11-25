@@ -1026,7 +1026,8 @@ fn blatt(s: &Stand, f: &angaben::Freigabe) -> LstaEingabeblatt {
             zeile: e.zeile,
             kennzahl: Some(e.schluessel.clone()),
             bezeichnung: e.bezeichnung.clone().unwrap_or_default(),
-            wert: w[&e.schluessel].as_str()?.into(),
+            // As the form takes it: a decimal comma, like the Voranmeldung's sheet.
+            wert: w[&e.schluessel].as_str()?.replace('.', ","),
         })
     }));
     LstaEingabeblatt {

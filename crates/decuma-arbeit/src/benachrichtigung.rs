@@ -50,6 +50,11 @@ fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
+/// The Meldung of the payload by its name, never its id.
+fn meldung(v: &Value) -> String {
+    decuma_meldung::meldung_name(&s(v, "meldung"))
+}
+
 fn anlass(e: &Event) -> Option<Anlass> {
     let p = &e.payload;
     Some(match e.event_type.as_str() {
@@ -64,9 +69,9 @@ fn anlass(e: &Event) -> Option<Anlass> {
             anlass: "freigabe_angefragt",
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "account_id")),
             text: format!(
-                "{} bittet um die Freigabe der Meldung {}.",
+                "{} bittet um die Freigabe: {}.",
                 p.get("name").and_then(Value::as_str).unwrap_or("Ein Teammitglied"),
-                s(p, "meldung")
+                meldung(p)
             ),
             link: Some(format!("#/steuern/{}/freigabe", s(p, "meldung"))),
             an: An::Inhaber,
@@ -75,8 +80,8 @@ fn anlass(e: &Event) -> Option<Anlass> {
             anlass: "frist_naht",
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "abgabe_bis")),
             text: format!(
-                "Die Frist der Meldung {} endet am {}.",
-                s(p, "meldung"),
+                "{}: Die Frist endet am {}.",
+                meldung(p),
                 s(p, "abgabe_bis")
                     .parse()
                     .map_or_else(|_| s(p, "abgabe_bis"), |d| decuma_commands::Sprache::De.tag(d))
@@ -87,7 +92,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
         "meldung.bereit" => Anlass {
             anlass: "freigabe_bereit",
             schluessel: s(p, "meldung"),
-            text: format!("Die Meldung {} ist bereit zur Freigabe.", s(p, "meldung")),
+            text: format!("{} ist bereit zur Freigabe.", meldung(p)),
             link: Some(format!("#/steuern/{}/freigabe", s(p, "meldung"))),
             an: An::Freigabe,
         },
@@ -101,7 +106,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
         "uebermittlung.ergebnis" if s(p, "ergebnis") == "angenommen" => Anlass {
             anlass: "uebermittlung_bestaetigt",
             schluessel: s(p, "uebermittlung_id"),
-            text: format!("Die Meldung {} wurde übermittelt.", s(p, "meldung")),
+            text: format!("{} wurde übermittelt.", meldung(p)),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Freigabe,
         },

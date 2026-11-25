@@ -35,14 +35,10 @@
 
   const s = $derived(seg())
   const jahr = $derived(Number(s[2]) || Number(heute().slice(0, 4)) - 1)
-  // Without a year in the route: the year before the instance's today (its clock, not the
-  // browser's), the latest year whose closing is due.
+  // Without a year in the route: the year before the instance's today (heute() is the instance's
+  // day, not the browser's), the latest year whose closing is due.
   $effect(() => {
-    if (s[2]) return
-    fetch('/health')
-      .then((r) => r.json())
-      .then((h: { time?: string }) => Number((h.time ?? heute()).slice(0, 4)) - 1, () => jahr)
-      .then((j) => go(`/steuern/jahresabschluss/${j}`))
+    if (!s[2]) go(`/steuern/jahresabschluss/${jahr}`)
   })
   const base = $derived(`/steuern/jahresabschluss/${jahr}`)
   const schritt = $derived<Schritt>((SCHRITTE as readonly string[]).includes(s[3]) ? (s[3] as Schritt) : 'uebersicht')

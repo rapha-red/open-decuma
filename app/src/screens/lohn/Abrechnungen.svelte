@@ -24,8 +24,10 @@
   let error = $state<unknown>(null)
   let geladen = $state(false)
   let warnungen = $state<{ code: string; text: string }[]>([])
+  let ohneEinstellungen = $state(false)
   async function laden() {
     error = null
+    ohneEinstellungen = false
     try {
       const [a, l] = await Promise.all([query('arbeitnehmer.liste', {}), query('lohnlauf.lesen', { monat })])
       personen = a.arbeitnehmer
@@ -34,6 +36,8 @@
     } catch (e) {
       error = e
       vorschau = null
+      // Is it the missing settings? Then the refusal's step links to them.
+      ohneEinstellungen = await query('lohn.einstellungen', {}).then((x) => !x.staende.some((st) => st.gueltig_ab <= monatsende(monat)), () => false)
     } finally {
       geladen = true
     }
@@ -95,7 +99,8 @@
   <a class="icon-btn" href={href('/lohn/abrechnungen', { monat: naechster(monat, 1) })} aria-label={t('lohn.lauf.nachher')}><Icon name="right" /></a>
 </nav>
 
-<Refusal {error} />
+<!-- a month without payroll settings: the step leads to them (Meldungen holds the form) -->
+<Refusal {error} href={ohneEinstellungen ? '#/lohn/meldungen' : undefined} />
 <Warnungen {warnungen} />
 
 {#if geladen && ergebnis}
@@ -220,12 +225,24 @@
   .sum td {
     font-weight: var(--fw-semibold);
   }
+  /* eleven columns: compact cells fit 1280; narrower, the region scrolls and a shadow at the
+     edge shows there is more (the shadows ride on the content, so they vanish at its end) */
   .scroll {
     overflow-x: auto;
+    background:
+      linear-gradient(to right, var(--bg) 30%, transparent) left / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--bg) 30%, transparent) right / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.14), transparent) left / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.14), transparent) right / 10px 100% no-repeat scroll;
+  }
+  .lk {
+    background: transparent;
   }
   .lk th,
   .lk td {
     white-space: nowrap;
+    padding-inline: var(--s2);
+    font-size: var(--fs-sm);
   }
   /* on the phone the table becomes two-line rows: each amount names its column */
   @media (max-width: 760px) {

@@ -179,6 +179,41 @@ pub(crate) fn bezeichnung(z: &Zeitraum, sp: Sprache) -> String {
     }
 }
 
+/// The name of a Meldung by its id, for texts that only carry the id (notifications):
+/// `ustva-2026-02` is "Voranmeldung Februar 2026", `zm-2026-Q3` "Zusammenfassende Meldung 3.
+/// Quartal 2026"; an id of another form stays as it is.
+pub fn meldung_name(meldung: &str) -> String {
+    let Some((art, rest)) = meldung.split_once('-') else {
+        return meldung.into();
+    };
+    let art = match art {
+        "ustva" => "Voranmeldung",
+        "zm" => "Zusammenfassende Meldung",
+        "lsta" => "Lohnsteuer-Anmeldung",
+        "est" => return format!("Einkommensteuererklärung {rest}"),
+        _ => return meldung.into(),
+    };
+    let zeit = match rest.split_once('-') {
+        Some((j, q)) if q.starts_with(['Q', 'q']) => format!("{}. Quartal {j}", &q[1..]),
+        Some((j, m)) => match m.parse::<usize>() {
+            Ok(m @ 1..=12) => format!("{} {j}", MONATE[m - 1]),
+            _ => return meldung.into(),
+        },
+        None => rest.into(),
+    };
+    format!("{art} {zeit}")
+}
+
+#[test]
+fn meldung_name_reads_every_form() {
+    assert_eq!(meldung_name("ustva-2026-02"), "Voranmeldung Februar 2026");
+    assert_eq!(meldung_name("ustva-2026-Q4"), "Voranmeldung 4. Quartal 2026");
+    assert_eq!(meldung_name("zm-2026-Q3"), "Zusammenfassende Meldung 3. Quartal 2026");
+    assert_eq!(meldung_name("lsta-2026"), "Lohnsteuer-Anmeldung 2026");
+    assert_eq!(meldung_name("est-2025"), "Einkommensteuererklärung 2025");
+    assert_eq!(meldung_name("x"), "x");
+}
+
 /// The period a Meldung names, checked against the master data.
 pub(crate) fn zeitraum(v: &Verlauf, meldung: &str) -> Result<Zeitraum, Error> {
     let falsch = || {

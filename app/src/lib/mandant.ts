@@ -40,6 +40,14 @@ export function themaVon(feld: string, g: Gruppe): Thema {
 }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-export const heute = () => iso(new Date())
+/** Today of the instance (as ctx.heute: its clock in the installation's time zone), read with the
+ * session; the browser's day serves only before that. ponytail: read once per sign-in or reload, a
+ * tab left open past midnight keeps yesterday until then. */
+let instanzHeute: string | null = null
+export const heute = () => instanzHeute ?? iso(new Date())
+export async function heuteLaden() {
+  const h: { heute?: string } = await fetch('/health').then((r) => r.json(), () => ({}))
+  if (h.heute) instanzHeute = h.heute
+}
 /** Per filing what is missing in the master data, and the one next step. */
 export const bereitschaft = (): Promise<Bereitschaft[]> => query('mandant.bereitschaft', {})

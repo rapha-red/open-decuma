@@ -163,6 +163,8 @@ export const LOHN = {
   'lohn.k86.nimm': { de: '{n} bestätigen', en: 'Confirm {n}' },
   'lohn.k86.bestaetigt': { de: 'Bestätigt: {n}. Du kannst die Zahl bis zur Freigabe ändern.', en: 'Confirmed: {n}. You can change it until the release.' },
   'lohn.k86.zeile': { de: 'Mitgezählt werden alle Arbeitnehmer, auch Geschäftsführer, Aushilfen, Teilzeitkräfte und Minijobber. Die Zahl geht in keinen Betrag ein. Du bestätigst sie selbst.', en: 'Every employee counts, including the managing director, temporary and part-time staff and Minijobber. The number enters no amount. You confirm it yourself.' },
+  'lohn.k86.andere': { de: 'Andere Zahl', en: 'Another number' },
+  'lohn.k86.andere.ok': { de: 'Zahl bestätigen', en: 'Confirm number' },
   'lohn.k86.ok': { de: 'Zahl der Arbeitnehmer bestätigt: {n}', en: 'Number of employees confirmed: {n}' },
 
   // Einrichtung, Betriebsstätte

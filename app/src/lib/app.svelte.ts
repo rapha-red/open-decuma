@@ -4,6 +4,7 @@ import { query, mandantHeader, Problem, type Schemas } from './api'
 import { liste } from './liste'
 import { setLang, type Lang } from './i18n.svelte'
 import { go, route } from './router.svelte'
+import { heuteLaden } from './mandant'
 
 export type Account = Schemas['AccountInfo']
 export type MandantKurz = Schemas['MandantKurz']
@@ -29,6 +30,8 @@ export const app = $state({
 export const verwaltet = () => !app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.verwalten
 export const inhaber = () => !app.meiner || app.meiner.art === 'inhaber'
 export const berater = () => app.meiner?.art === 'berater'
+/** May give the Freigabe: the Inhaber, or a team member with the switch on; a Berater never (D-282). */
+export const darfFreigeben = () => !app.meiner || app.meiner.art === 'inhaber' || (app.meiner.art !== 'berater' && !!app.meiner.rechte.freigabe)
 /** The Kanzlei exists for a person who is Berater of at least one Mandant (D-282). */
 export const kanzleiDa = () => app.kanzlei.some((z) => z.art === 'berater')
 export async function kanzleiLaden() {
@@ -70,6 +73,7 @@ export async function laden() {
   const [account, mandanten] = await Promise.all([
     query('account.lesen', {}),
     liste<MandantKurz>('mandant.liste', { pro: 500 }).then((l) => l.rows),
+    heuteLaden(),
   ])
   app.account = account
   if (account.sprache) setLang(account.sprache)

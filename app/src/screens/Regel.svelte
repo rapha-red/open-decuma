@@ -48,7 +48,9 @@
     if (!b) return []
     const leaf = (x: unknown): Leaf | null => {
       const l = x as { feld?: string; op?: string; wert?: unknown }
-      return l.feld && l.op ? { feld: l.feld, op: l.op, wert: Array.isArray(l.wert) ? l.wert.join(', ') : String(l.wert ?? '') } : null
+      // An amount reads as written in German ("119,00"); `wertVon` turns it back.
+      const w = Array.isArray(l.wert) ? l.wert.join(', ') : String(l.wert ?? '')
+      return l.feld && l.op ? { feld: l.feld, op: l.op, wert: /^-?\d+\.\d{2}$/.test(w) ? w.replace('.', ',') : w } : null
     }
     if ('alle' in b) {
       const ls = b.alle.map(leaf)
