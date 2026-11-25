@@ -177,6 +177,7 @@ impl Command for BefehlPruefen {
             .filter(|e| e.kind == Kind::Command && sichtbar.contains(&e.name))
             .ok_or_else(|| {
                 Error::new(Code::UnknownCommand, format!("unknown command: {}", p.befehl))
+                    .de(format!("Unbekannter Befehl: {}", p.befehl))
                     .next("List your tools with zugang.werkzeuge.")
                     .next_de("Deine Werkzeuge listet zugang.werkzeuge.")
             });
