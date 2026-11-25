@@ -45,7 +45,10 @@ create table anlage_aenderung (
   afa_bestaetigt numeric,
   zeitanteil text check (zeitanteil in ('monate_mit_abgangsmonat', 'monate_ohne_abgangsmonat', 'tage')),
   erfasst_am timestamptz not null,
+  -- The order of the changes of one Anlage: two at the same instant keep the order they came in.
+  nr int not null,
   primary key (mandant_id, id),
+  unique (mandant_id, anlage_id, nr),
   foreign key (mandant_id, anlage_id) references anlage (mandant_id, id)
 );
 select decuma_mandant_table('anlage_aenderung');

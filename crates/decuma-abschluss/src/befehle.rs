@@ -180,7 +180,7 @@ async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error
         #[allow(clippy::type_complexity)]
         let aend: Vec<(String, Option<i32>, Option<String>, Option<String>, Option<NaiveDate>, Option<Betrag>, Option<String>)> =
             sqlx::query_as(
-                "select art, jahre, herkunft, begruendung, abgang, erloes, zeitanteil from anlage_aenderung where anlage_id = $1 order by erfasst_am",
+                "select art, jahre, herkunft, begruendung, abgang, erloes, zeitanteil from anlage_aenderung where anlage_id = $1 order by erfasst_am, nr",
             )
             .bind(id)
             .fetch_all(ctx.db())
@@ -688,8 +688,8 @@ impl Command for AnlageNutzungsdauerAendern {
             .next_de("Nutzungsdauer beibehalten; eine andere Einschätzung mit deinem Steuerberater klären"));
         }
         sqlx::query(
-            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, jahre, herkunft, begruendung, erfasst_am)
-             values ($1, $2, $3, 'nutzungsdauer', $4, $5, $6, $7)",
+            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, jahre, herkunft, begruendung, erfasst_am, nr)
+             values ($1, $2, $3, 'nutzungsdauer', $4, $5, $6, $7, (select coalesce(max(nr), 0) + 1 from anlage_aenderung where anlage_id = $3))",
         )
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
@@ -791,8 +791,8 @@ impl Command for AnlageAbgangErfassen {
             .next_de("Rechenweise angeben"));
         }
         sqlx::query(
-            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, abgang, erloes, afa_bestaetigt, zeitanteil, erfasst_am)
-             values ($1, $2, $3, 'abgang', $4, $5, $6, $7, $8)",
+            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, abgang, erloes, afa_bestaetigt, zeitanteil, erfasst_am, nr)
+             values ($1, $2, $3, 'abgang', $4, $5, $6, $7, $8, (select coalesce(max(nr), 0) + 1 from anlage_aenderung where anlage_id = $3))",
         )
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
