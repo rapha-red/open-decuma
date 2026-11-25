@@ -511,8 +511,8 @@ impl Command for Eintragen {
                         "a Kapitalgesellschaft has no private sphere: no Privateinlage or Privatentnahme",
                         "Eine Kapitalgesellschaft hat keine Privatsphäre: keine Privateinlage und keine Privatentnahme.",
                     )
-                    .next("Clarify with your Steuerberater how money between Gesellschafter and company is booked.")
-                    .next_de("Kläre mit deinem Steuerberater, wie Geld zwischen Gesellschafter und Gesellschaft gebucht wird."));
+                    .next("That depends on your case. Decuma does not decide it. Book money between Gesellschafter and company by hand (buchung.buchen).")
+                    .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche Geld zwischen Gesellschafter und Gesellschaft von Hand."));
                 }
                 let betrag = positiv()?;
                 let eb = p.eigenbeleg.as_ref().ok_or_else(|| {

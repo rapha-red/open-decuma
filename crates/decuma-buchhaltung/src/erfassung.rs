@@ -381,8 +381,8 @@ pub(crate) async fn erfassen(
                 format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); the capture does not record that day, so {key} is not booked as erstattung"),
                 format!("Zeile {n}: Eine Erstattung ändert die Bemessungsgrundlage im Zeitraum der Rückzahlung (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); diesen Tag erfasst die Erfassung nicht, deshalb wird {key} nicht als Erstattung gebucht."),
             )
-            .next("Refunds with tax come with the matching of payments; until then clear the Buchung with your Steuerberater.")
-            .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; kläre die Buchung bis dahin mit deinem Steuerberater."));
+            .next("Refunds with tax come with the matching of payments; until then book it by hand (buchung.buchen). That depends on your case. Decuma does not decide it.")
+            .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let bezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
         if regel.anzahlung_bei_zahlung && bezahlt && d.leistungsdatum.is_some_and(|l| l > heute) {
@@ -390,8 +390,8 @@ pub(crate) async fn erfassen(
                 format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
                 format!("Zeile {n}: Vor der Leistung bezahlt: Bei einer Anzahlung bestimmt die Zahlung den Zeitraum für {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), und deren Tag erfasst die Erfassung nicht."),
             )
-            .next("Capture it as noch_offen if it is not paid yet; Anzahlungen come with the matching of payments, until then clear them with your Steuerberater.")
-            .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, kläre sie bis dahin mit deinem Steuerberater."));
+            .next("Capture it as noch_offen if it is not paid yet; Anzahlungen come with the matching of payments, until then book them by hand (buchung.buchen). That depends on your case. Decuma does not decide it.")
+            .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
         let (betrag, ist_brutto) = match (z.netto, z.brutto) {
@@ -543,8 +543,8 @@ pub(crate) async fn erfassen(
     if sofort && !ausgabe && !e.erstattung && d.leistungsdatum.is_some_and(|l| l > belegdatum) {
         ctx.warn(
             "zahlung_vor_leistung",
-            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, clear this one with your Steuerberater.",
-            "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, kläre diese mit deinem Steuerberater.",
+            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, book this one by hand (buchung.buchen). That depends on your case. Decuma does not decide it.",
+            "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, buche diese von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht.",
         );
     }
     if status.ist && sofort && !ausgabe {
@@ -1144,8 +1144,8 @@ async fn umrechnen(
                 "the rate month of tax you owe as recipient under Istversteuerung is not decided by this product",
                 "Den Kursmonat für Steuer, die du als Leistungsempfänger bei Istversteuerung schuldest, legt dieses Produkt nicht fest.",
             )
-            .next("Clarify the month with your Steuerberater and capture the amounts in euro.")
-            .next_de("Kläre den Monat mit deinem Steuerberater und erfasse die Beträge in Euro."),
+            .next("That depends on your case. Decuma does not decide it. Capture the amounts in euro, month by month.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Beträge in Euro, Monat für Monat."),
         })?;
     let Some(k) = crate::waehrung::finden(ctx, &w, monat).await? else {
         return kurs_fehlt(ctx, e, betrieb, &w, monat).await.map(Umgerechnet::KursFehlt);

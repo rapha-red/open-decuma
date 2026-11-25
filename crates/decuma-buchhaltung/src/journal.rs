@@ -147,7 +147,7 @@ impl Plan {
                     format!("Dein Kontenplan ({}) hat kein Konto für {de}.", self.version.kennung),
                 )
                 .next("Book this by hand on the Konto you use for it (buchung.buchen).")
-                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt.")
             })
     }
 
@@ -173,7 +173,7 @@ impl Plan {
                     ),
                 )
                 .next("Book this by hand on the Konto you use for it (buchung.buchen).")
-                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt (buchung.buchen).")
+                .next_de("Buche das von Hand auf das Konto, das du dafür nutzt.")
             })
     }
 
@@ -563,8 +563,8 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
         (
             format!("{key}: the tax on {netto} is {soll} ({p}%, § 12 UStG), not {typed}"),
             format!("{key}: Die Steuer auf {netto} beträgt {soll} ({p} %, § 12 UStG), nicht {typed}."),
-            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice and clear it with your Steuerberater.",
-            "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung und kläre das mit deinem Steuerberater.",
+            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice; that depends on your case and Decuma does not decide it, so book the difference by hand (buchung.buchen).",
+            "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung; das hängt von deinem Fall ab und Decuma entscheidet das nicht, also buche die Differenz von Hand.",
         )
     } else if selbst {
         (
@@ -631,8 +631,8 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         };
         let ok = liste(&erlaubt_ku);
         return Err(validation(en, de)
-            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): clear that with your Steuerberater."))
-            .next_de(format!("Nimm einen von: {ok} (für Einnahmen die Kategorie erloes_kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater.")));
+            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): that depends on your case and Decuma does not decide it; book it by hand (buchung.buchen)."))
+            .next_de(format!("Nimm einen von: {ok} (für Einnahmen die Kategorie erloes_kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche es von Hand.")));
     }
     if !st.kleinunternehmer && key == KLEINUNTERNEHMER {
         let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
@@ -729,12 +729,12 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
         .next(if art == "personengesellschaft" {
             "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."
         } else {
-            "Clarify with your Steuerberater how the private use or the payment is booked."
+            "That depends on your case. Decuma does not decide it. Book the private use or the payment by hand (buchung.buchen)."
         })
         .next_de(if art == "personengesellschaft" {
             "Buche private Vorgänge auf den Konten des Gesellschafters (gesellschafter.anlegen)."
         } else {
-            "Kläre mit deinem Steuerberater, wie die private Nutzung oder die Zahlung gebucht wird."
+            "Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die private Nutzung oder die Zahlung von Hand."
         })),
         Some((konto, _)) => Err(validation(
             format!("Konto {konto} is a Privatkonto of a Gesellschafter of a Personengesellschaft"),

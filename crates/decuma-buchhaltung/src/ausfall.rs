@@ -172,8 +172,8 @@ impl Command for ForderungAusbuchen {
                 "a Forderungsausfall under Istversteuerung is not booked by this product",
                 "Einen Forderungsausfall bei Istversteuerung bucht dieses Produkt nicht.",
             )
-            .next("Clarify the booking with your Steuerberater.")
-            .next_de("Kläre die Buchung mit deinem Steuerberater."));
+            .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.buchen).")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche es von Hand."));
         }
         let mut zeilen = korrektur(ctx, &op, op.rest, p.datum, Seite::Soll, &SCHLUESSEL, |key, _| {
             match key {
@@ -382,8 +382,8 @@ impl Command for RestErlassen {
                 "a waived rest of own revenue under Istversteuerung is not booked by this product",
                 "Einen erlassenen Rest auf eigene Umsätze bei Istversteuerung bucht dieses Produkt nicht.",
             )
-            .next("Leave the rest open and clarify it with your Steuerberater.")
-            .next_de("Lass den Rest offen und kläre ihn mit deinem Steuerberater."));
+            .next("That depends on your case. Decuma does not decide it. Leave the rest open.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Lass den Rest offen."));
         }
         if let Some((meldung, _)) = journal::festgeschrieben(ctx, &[p.datum]).await?.into_iter().next() {
             return Err(Error::new(

@@ -72,8 +72,8 @@ impl Command for GesellschafterAnlegen {
                 "whether the Privatkonten of a Kommanditist are equity or debt follows from the Gesellschaftsvertrag; this product does not book them",
                 "Ob die Privatkonten eines Kommanditisten Eigen- oder Fremdkapital sind, folgt aus dem Gesellschaftsvertrag; dieses Produkt bucht sie nicht.",
             )
-            .next("Clarify the Konten of the Kommanditist with your Steuerberater.")
-            .next_de("Kläre die Konten des Kommanditisten mit deinem Steuerberater."));
+            .next("That depends on your case. Decuma does not decide it. Book the Kommanditist's movements by hand (buchung.buchen).")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die Vorgänge des Kommanditisten von Hand."));
         }
         let name = p.name.trim().to_string();
         if name.is_empty() {
@@ -215,8 +215,8 @@ pub(crate) async fn auslage(
             "a reimbursed outlay of a Gesellschafter needs a Konto of the liability, which is not configured",
             "Eine Auslage, die dem Gesellschafter erstattet wird, braucht ein Konto für die Verbindlichkeit; es ist nicht eingerichtet.",
         )
-        .next("Clarify the Konto with your Steuerberater, or book the outlay as Einlage (erstattet false).")
-        .next_de("Kläre das Konto mit deinem Steuerberater oder buche die Auslage als Einlage (erstattet false).")),
+        .next("That depends on your case. Decuma does not decide it. Book the outlay as Einlage (erstattet false), or book it by hand (buchung.buchen).")
+        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die Auslage als Einlage (erstattet false) oder buche sie von Hand.")),
         None => Err(validation(
             "Is the amount reimbursed to the Gesellschafter? Answer with erstattet (false: it stays as Einlage)",
             "Wird der Betrag erstattet? Antworte mit erstattet (false: er bleibt als Einlage).",
