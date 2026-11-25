@@ -1,0 +1,479 @@
+{
+ "beschreibung": "Year-end seed: the synthetic Muster GmbH, founded 2026, its first Wirtschaftsjahr ready to close (run with --clock 2027-02-15T10:00:00Z). Stammkapital, a loan of the Gesellschafter with its record, three purchases on Konten of the Anlagevermögen (a Notebook and a Bürostuhl with their entries, a Server still without one), revenue and rent per quarter, the answers on employees, previous year and holding. Hebesatz and the Rückstellungen stay open for the person. Round amounts, Eigenbelege; obviously synthetic, never real data.",
+ "zeit": "2027-02-01T09:00:00Z",
+ "schritte": [
+  {
+   "command": "account.registrieren",
+   "payload": {
+    "email": "erika.muster@example.com",
+    "passwort": "muster-passwort-2026",
+    "anzeigename": "Erika Muster"
+   },
+   "merke": {
+    "account": "account_id"
+   }
+  },
+  {
+   "als": "system",
+   "konto": "account",
+   "command": "account.email_bestaetigt_markieren",
+   "payload": {}
+  },
+  {
+   "als": "account",
+   "command": "mandant.anlegen",
+   "payload": {
+    "anzeigename": "Muster GmbH",
+    "mandantenart": "juristische_person"
+   },
+   "merke": {
+    "mandant": "mandant_id"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "stammdaten.setzen",
+   "payload": {
+    "finanzamt": "Finanzamt Musterstadt",
+    "registergericht": "Amtsgericht Musterstadt",
+    "registernummer": "HRB 0000",
+    "steuernummer": "Muster-Steuernummer"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "stammdaten.ab_setzen",
+   "payload": {
+    "gueltig_ab": "2026-01-01",
+    "besteuerungsart": "soll",
+    "voranmeldungszeitraum": "monat",
+    "kleinunternehmer": false,
+    "wirtschaftsjahr_beginn_monat": 1,
+    "dauerfristverlaengerung": false,
+    "finanzamt_land": "NW"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-01-02",
+    "text": "Einzahlung Stammkapital",
+    "zeilen": [
+     {
+      "konto": "1800",
+      "seite": "soll",
+      "betrag": "25000.00"
+     },
+     {
+      "konto": "2900",
+      "seite": "haben",
+      "betrag": "25000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Einzahlung Stammkapital"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-01-02",
+    "text": "Darlehen des Gesellschafters",
+    "zeilen": [
+     {
+      "konto": "1800",
+      "seite": "soll",
+      "betrag": "20000.00"
+     },
+     {
+      "konto": "3640",
+      "seite": "haben",
+      "betrag": "20000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Darlehen des Gesellschafters"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "darlehen.anlegen",
+   "payload": {
+    "konto": "3640",
+    "bezeichnung": "Darlehen des Gesellschafters",
+    "betrag": "20000.00",
+    "zins_prozent": "3",
+    "beginn": "2026-01-01",
+    "ende": "2030-12-31",
+    "gesellschafter": true
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-01-15",
+    "text": "Notebook",
+    "zeilen": [
+     {
+      "konto": "0690",
+      "seite": "soll",
+      "betrag": "2400.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "2400.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Notebook"
+    }
+   },
+   "merke": {
+    "notebook": "buchung_id"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "anlage.anlegen",
+   "payload": {
+    "buchung_id": "$notebook",
+    "bezeichnung": "Notebook",
+    "lieferung": "2026-01-15",
+    "kategorie": "computerhardware",
+    "jahre": 3,
+    "herkunft": "eigene_schaetzung",
+    "begruendung": "Einsatzdauer im Betrieb erfahrungsgemäß drei Jahre"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-03-02",
+    "text": "Bürostuhl",
+    "zeilen": [
+     {
+      "konto": "0670",
+      "seite": "soll",
+      "betrag": "600.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "600.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Bürostuhl"
+    }
+   },
+   "merke": {
+    "stuhl": "buchung_id"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "anlage.anlegen",
+   "payload": {
+    "buchung_id": "$stuhl",
+    "bezeichnung": "Bürostuhl",
+    "lieferung": "2026-03-02",
+    "selbstaendig_nutzbar": true,
+    "wahl_des_jahres": "sofortabzug"
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-07-01",
+    "text": "Server",
+    "zeilen": [
+     {
+      "konto": "0690",
+      "seite": "soll",
+      "betrag": "3000.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "3000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Server"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-03-31",
+    "text": "Beratungsleistungen des Quartals",
+    "zeilen": [
+     {
+      "konto": "1800",
+      "seite": "soll",
+      "betrag": "30000.00"
+     },
+     {
+      "konto": "4400",
+      "seite": "haben",
+      "betrag": "30000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Beratungsleistungen des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-06-30",
+    "text": "Beratungsleistungen des Quartals",
+    "zeilen": [
+     {
+      "konto": "1800",
+      "seite": "soll",
+      "betrag": "30000.00"
+     },
+     {
+      "konto": "4400",
+      "seite": "haben",
+      "betrag": "30000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Beratungsleistungen des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-09-30",
+    "text": "Beratungsleistungen des Quartals",
+    "zeilen": [
+     {
+      "konto": "1800",
+      "seite": "soll",
+      "betrag": "30000.00"
+     },
+     {
+      "konto": "4400",
+      "seite": "haben",
+      "betrag": "30000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Beratungsleistungen des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-12-15",
+    "text": "Beratungsleistungen des Quartals",
+    "zeilen": [
+     {
+      "konto": "1800",
+      "seite": "soll",
+      "betrag": "30000.00"
+     },
+     {
+      "konto": "4400",
+      "seite": "haben",
+      "betrag": "30000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Beratungsleistungen des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-01-05",
+    "text": "Büromiete des Quartals",
+    "zeilen": [
+     {
+      "konto": "6310",
+      "seite": "soll",
+      "betrag": "3000.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "3000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Büromiete des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-04-01",
+    "text": "Büromiete des Quartals",
+    "zeilen": [
+     {
+      "konto": "6310",
+      "seite": "soll",
+      "betrag": "3000.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "3000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Büromiete des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-07-01",
+    "text": "Büromiete des Quartals",
+    "zeilen": [
+     {
+      "konto": "6310",
+      "seite": "soll",
+      "betrag": "3000.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "3000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Büromiete des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "buchung.buchen",
+   "payload": {
+    "datum": "2026-10-01",
+    "text": "Büromiete des Quartals",
+    "zeilen": [
+     {
+      "konto": "6310",
+      "seite": "soll",
+      "betrag": "3000.00"
+     },
+     {
+      "konto": "1800",
+      "seite": "haben",
+      "betrag": "3000.00"
+     }
+    ],
+    "eigenbeleg": {
+     "begruendung": "Synthetischer Beleg des Beispiels",
+     "empfaenger": "Muster GmbH",
+     "zweck": "Büromiete des Quartals"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "abschluss.angabe",
+   "payload": {
+    "jahr": 2026,
+    "schluessel": "arbeitnehmer",
+    "wert": {
+     "anzahl": "0"
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "abschluss.angabe",
+   "payload": {
+    "jahr": 2026,
+    "schluessel": "vorjahr",
+    "wert": {
+     "neugruendung": true
+    }
+   }
+  },
+  {
+   "als": "account",
+   "auf": "mandant",
+   "command": "abschluss.angabe",
+   "payload": {
+    "jahr": 2026,
+    "schluessel": "holding",
+    "wert": {
+     "nur_beteiligungen": false
+    }
+   }
+  }
+ ]
+}

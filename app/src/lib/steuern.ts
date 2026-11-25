@@ -7,7 +7,7 @@ import type { Key } from './strings'
 type S = Schemas
 export type Frist = S['Frist']
 export type Fundstelle = S['Fundstelle']
-export type Schritt = S['Schritt2']
+export type Schritt = S['Schritt3']
 export type Zustand = 'entwurf' | 'freigegeben' | 'uebermittelt' | 'berichtigung_noetig' | 'entfaellt'
 export type Kennzahlwert = S['Kennzahlwert']
 export type Beitrag = S['Beitrag']
