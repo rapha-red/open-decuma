@@ -5217,6 +5217,13 @@
               "string",
               "null"
             ]
+          },
+          "wartet_auf_berichtigung": {
+            "description": "Booked without Vorsteuer, waiting for the corrected invoice: the missing details.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5870,7 +5877,93 @@
         ],
         "type": "object"
       },
+      "BerichtigungErhalten": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "naechster_schritt": {
+            "description": "When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rueckwirkend": {
+            "description": "The correction works back to the original's period.",
+            "type": "boolean"
+          },
+          "storno_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "vorsteuer_tag": {
+            "description": "The day the Vorsteuer counts on.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zeitraum": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "storno_id",
+          "rueckwirkend"
+        ],
+        "type": "object"
+      },
       "BerichtigungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "description": "The Beleg of the original invoice, waiting for its correction.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdaten": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegdatenEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The Belegdaten as corrected (the missing details added); absent: as captured."
+          },
+          "berichtigung_beleg_id": {
+            "default": null,
+            "description": "The corrected invoice as a Beleg, cited by the new Buchung.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zugang": {
+            "description": "The day the corrected invoice (the document referring to the original's number) arrived.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id",
+          "zugang"
+        ],
+        "type": "object"
+      },
+      "BerichtigungPayload2": {
         "additionalProperties": false,
         "properties": {
           "grund": {
@@ -6239,6 +6332,110 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "Besitz": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdatum": {
+            "default": null,
+            "description": "The Belegdatum, where no Belegdaten are recorded yet (a capture refused for the missing day).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistungsdatum": {
+            "default": null,
+            "description": "The Leistungsdatum, likewise.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnung_erhalten_am": {
+            "description": "The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to\nthe Eingang in Decuma.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id",
+          "rechnung_erhalten_am"
+        ],
+        "type": "object"
+      },
+      "BestaetigenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "belege": {
+            "description": "Every Beleg the person confirms, with its day.",
+            "items": {
+              "$ref": "#/components/schemas/Besitz"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "belege"
+        ],
+        "type": "object"
+      },
+      "Bestaetigt": {
+        "properties": {
+          "belege": {
+            "items": {
+              "$ref": "#/components/schemas/Bestaetigter"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "belege"
+        ],
+        "type": "object"
+      },
+      "Bestaetigter": {
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnung_erhalten_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "vorschlag_bestaetigt": {
+            "description": "The Belegdatum was confirmed as proposed.",
+            "type": "boolean"
+          },
+          "vorsteuer_tag": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id",
+          "rechnung_erhalten_am",
+          "vorschlag_bestaetigt",
+          "vorsteuer_tag",
+          "zeitraum"
         ],
         "type": "object"
       },
@@ -8817,6 +9014,13 @@
           "waehrung": {
             "type": "string"
           },
+          "wartet_auf_berichtigung": {
+            "description": "Booked without Vorsteuer, waiting for the corrected invoice: what is missing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "zahlung": {
             "description": "offen, teilweise, bezahlt, ohne_posten.",
             "type": "string"
@@ -10265,6 +10469,11 @@
       "Erfassung": {
         "additionalProperties": false,
         "properties": {
+          "auf_berichtigung_warten": {
+            "default": false,
+            "description": "The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked\nwithout Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked \"wartet auf\nberichtigte Rechnung\" until eingangsrechnung.berichtigung_erhalten.",
+            "type": "boolean"
+          },
           "beleg_id": {
             "default": null,
             "description": "The document; or `eigenbeleg` for an entry without one.",
@@ -10276,6 +10485,15 @@
           },
           "belegdaten": {
             "$ref": "#/components/schemas/BelegdatenEingabe"
+          },
+          "berichtigung_zugang": {
+            "default": null,
+            "description": "Set by eingangsrechnung.berichtigung_erhalten when the correction does not work back: the\nday it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "betrieb_id": {
             "default": null,
@@ -16806,6 +17024,13 @@
             "format": "int32",
             "type": "integer"
           },
+          "warnungen": {
+            "description": "The warnings of the reading (the ten-day rule, buchfuehrungsgrenze_ueberschritten); they\nblock nothing.",
+            "items": {
+              "$ref": "#/components/schemas/Warnung"
+            },
+            "type": "array"
+          },
           "zeilen": {
             "items": {
               "$ref": "#/components/schemas/Zeile3"
@@ -16834,7 +17059,8 @@
           "stand_hash",
           "stand",
           "naechster_schritt",
-          "uebermittelt"
+          "uebermittelt",
+          "warnungen"
         ],
         "type": "object"
       },
@@ -23137,6 +23363,55 @@
         ],
         "type": "object"
       },
+      "Mitteilung": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "buecher_ab": {
+            "description": "The first Wirtschaftsjahr with books, the year after the notice.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mitteilung_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id"
+        ],
+        "type": "object"
+      },
+      "MitteilungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mitteilung_am": {
+            "default": null,
+            "description": "The day the Finanzamt's notice of the duty to keep books was announced (§ 141 Abs. 2 AO);\nnull removes it.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id"
+        ],
+        "type": "object"
+      },
       "Monat": {
         "properties": {
           "aufwand": {
@@ -23665,6 +23940,20 @@
           }
         ]
       },
+      "OffeneListe": {
+        "properties": {
+          "belege": {
+            "items": {
+              "$ref": "#/components/schemas/Offener"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "belege"
+        ],
+        "type": "object"
+      },
       "OffenePostenKurz": {
         "properties": {
           "altersklassen": true,
@@ -23713,6 +24002,73 @@
         },
         "required": [
           "einlieferung_id"
+        ],
+        "type": "object"
+      },
+      "Offener": {
+        "description": "One Beleg whose day of receipt decides its period.",
+        "properties": {
+          "aussteller": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "eingang": {
+            "description": "The day the Beleg came into Decuma.",
+            "format": "date",
+            "type": "string"
+          },
+          "leistungsdatum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "naechster_schritt": {
+            "description": "When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnungsnummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vorschlag": {
+            "description": "The proposal: the Belegdatum, valid only once confirmed.",
+            "format": "date",
+            "type": "string"
+          },
+          "vorsteuer_tag": {
+            "description": "The day the Vorsteuer counts on with the proposal (the later of Leistung and receipt).",
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum": {
+            "description": "The period that results from the proposal.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id",
+          "belegdatum",
+          "eingang",
+          "vorschlag",
+          "vorsteuer_tag",
+          "zeitraum"
         ],
         "type": "object"
       },
@@ -33465,6 +33821,26 @@
         ],
         "type": "object"
       },
+      "XmlDatei": {
+        "properties": {
+          "inhalt": {
+            "description": "The XRechnung (UBL) of the same Rechnung.",
+            "type": "string"
+          },
+          "medientyp": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "medientyp",
+          "inhalt"
+        ],
+        "type": "object"
+      },
       "Zaehler": {
         "properties": {
           "ungelesen": {
@@ -41617,6 +41993,86 @@
         }
       }
     },
+    "/v1/commands/betrieb.buchfuehrungspflicht_mitteilung_setzen": {
+      "post": {
+        "operationId": "betrieb.buchfuehrungspflicht_mitteilung_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MitteilungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mitteilung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/betrieb.datev_setzen": {
       "post": {
         "operationId": "betrieb.datev_setzen",
@@ -43174,6 +43630,86 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/eingangsrechnung.berichtigung_erhalten": {
+      "post": {
+        "operationId": "eingangsrechnung.berichtigung_erhalten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BerichtigungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BerichtigungErhalten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
+        "tags": [
+          "eingangsrechnung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
@@ -47523,7 +48059,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/BerichtigungPayload"
+                    "$ref": "#/components/schemas/BerichtigungPayload2"
                   }
                 },
                 "type": "object"
@@ -52559,6 +53095,86 @@
         }
       }
     },
+    "/v1/commands/rechnung.als_e_rechnung_berichtigen": {
+      "post": {
+        "operationId": "rechnung.als_e_rechnung_berichtigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RechnungId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rechnung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie).",
+        "tags": [
+          "rechnung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/rechnung.als_gesendet_markieren": {
       "post": {
         "operationId": "rechnung.als_gesendet_markieren",
@@ -53445,6 +54061,86 @@
         "summary": "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.",
         "tags": [
           "rechnungsangaben"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/rechnungsbesitz.bestaetigen": {
+      "post": {
+        "operationId": "rechnungsbesitz.bestaetigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BestaetigenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bestaetigt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
+        "tags": [
+          "rechnungsbesitz"
         ],
         "x-decuma": {
           "flag": null,
@@ -67810,6 +68506,86 @@
         }
       }
     },
+    "/v1/queries/rechnung.xml_kopie": {
+      "post": {
+        "operationId": "rechnung.xml_kopie",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RechnungId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlDatei"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs.",
+        "tags": [
+          "rechnung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/rechnungsangaben.lesen": {
       "post": {
         "operationId": "rechnungsangaben.lesen",
@@ -67878,6 +68654,86 @@
         "summary": "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.",
         "tags": [
           "rechnungsangaben"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/rechnungsbesitz.offen": {
+      "post": {
+        "operationId": "rechnungsbesitz.offen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffeneListe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.",
+        "tags": [
+          "rechnungsbesitz"
         ],
         "x-decuma": {
           "flag": null,

@@ -103,6 +103,8 @@ pub struct Ergebnis {
     pub e: eu::Ergebnis,
     pub aveuer: eu::Aveuer,
     pub rueckfragen: Vec<Frage>,
+    /// The limits of § 141 AO the Betrieb exceeds (warning only).
+    pub grenze: Vec<eu::Ueberschritten>,
 }
 
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
@@ -119,6 +121,27 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
         .next_de("Jahresabschluss und E-Bilanz des Jahres nutzen"));
     }
     let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let (art, mitteilung): (Option<String>, Option<NaiveDate>) =
+        sqlx::query_as("select taetigkeitsart, buchfuehrungspflicht_mitteilung_am from betrieb where id = $1")
+            .bind(betrieb)
+            .fetch_one(ctx.db())
+            .await?;
+    let freiberuflich = art.as_deref() == Some("freiberuflich");
+    // § 141 Abs. 2 Satz 1 AO: books from the Wirtschaftsjahr after the notice of the Finanzamt.
+    if let Some(m) = mitteilung
+        && !eu::zulaessig(false, freiberuflich, Some(m), jahr)
+    {
+        return Err(Error::new(
+            Code::NotAllowed,
+            format!("the Finanzamt's notice of {m} requires books from the Wirtschaftsjahr after it; no Einnahmenüberschussrechnung for {jahr}"),
+        )
+        .de(format!(
+            "Nach der Mitteilung des Finanzamts vom {} führst du ab dem folgenden Wirtschaftsjahr Bücher; für {jahr} gibt es keine Einnahmenüberschussrechnung.",
+            decuma_commands::Sprache::De.tag(m)
+        ))
+        .next("Prepare the Jahresabschluss of the year, or correct the date of the notice.")
+        .next_de("Jahresabschluss des Jahres aufstellen, oder das Datum der Mitteilung berichtigen"));
+    }
     let r = regeln::version(ctx, "abschluss", "euer", bis)
         .await
         .map_err(|_| decuma_abschluss::regeln::ohne_regeln(jahr, "euer"))?;
@@ -272,10 +295,6 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
     }
     let av = eu::aveuer(jahr, &gueter, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
     weitere.push((rg.anlage.0, av.zeile_63));
-    let art: Option<String> = sqlx::query_scalar("select taetigkeitsart from betrieb where id = $1")
-        .bind(betrieb)
-        .fetch_one(ctx.db())
-        .await?;
     let ea = match art.as_deref() {
         Some("freiberuflich") => rg.einkunftsart.1,
         _ => rg.einkunftsart.2,
@@ -293,10 +312,22 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
             norm: "Anleitung zur Anlage EÜR 2026".into(),
         });
     }
+    // ponytail: the EÜR books no erhöhte Absetzungen or Sonderabschreibungen yet, so none is added.
+    let grenze = match regeln::version(ctx, "grenze", "buchfuehrungspflicht", bis).await {
+        Ok(v) => {
+            let g = eu::Grenzen141::aus(&v.inhalt)
+                .ok_or_else(|| Error::new(Code::Internal, "rule data grenze buchfuehrungspflicht"))?;
+            let umsatz = decuma_buchhaltung::kleinunternehmer::gesamtumsatz_des_betriebs(ctx, jahr, betrieb).await?;
+            let gewinn = e.zeilen.get(&98).copied().unwrap_or_default();
+            eu::buchfuehrungsgrenze(freiberuflich, umsatz, gewinn, Betrag::ZERO, g)
+        }
+        Err(_) => vec![],
+    };
     Ok(Ergebnis {
         e,
         aveuer: av,
         rueckfragen,
+        grenze,
     })
 }
 
@@ -335,6 +366,9 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
                 decuma_commands::Sprache::De.tag(*d)
             ),
         ));
+    }
+    if let Some((en, de)) = eu::buchfuehrungsgrenze_text(jahr, &x.grenze) {
+        b.warnungen.push(("buchfuehrungsgrenze_ueberschritten", en, de));
     }
     b.bericht = json!({
         "aveuer": x.aveuer,

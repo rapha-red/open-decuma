@@ -1540,6 +1540,11 @@ fn beleg_aus(
 /// The format a Rechnung gets: a Storno, Korrektur or Berichtigung keeps the original's.
 async fn format_von(ctx: &mut Ctx, r: &Roh, kunde: &Geschaeftspartner, tag: NaiveDate) -> Result<EFormat, Error> {
     if let Some(o) = r.storno_von.or(r.korrektur_von) {
+        // An Entwurf stores pdf until it is issued; "als E-Rechnung berichtigen" stores the
+        // e-invoice on it, which wins over the original's format.
+        if r.format != EFormat::Pdf {
+            return Ok(r.format);
+        }
         return Ok(roh(ctx, o).await?.format);
     }
     if r.nummer.is_some() {
@@ -1879,6 +1884,8 @@ async fn buchen_mit_beleg(
         zeilen = je_monat;
     }
     let e = Erfassung {
+        auf_berichtigung_warten: false,
+        berichtigung_zugang: None,
         beleg_id: Some(beleg),
         eigenbeleg: None,
         vorgang_id: None,
@@ -3520,6 +3527,198 @@ impl Command for Ausgeben {
                 .next_de("Erst ausstellen, oder die Vorschau nutzen (rechnung.vorschau)."));
         }
         Ok(Dateien { dateien: r.dateien })
+    }
+}
+
+/// Whether the e-invoice duty applied to a Rechnung that went out as a sonstige Rechnung (kb
+/// accounting/e-rechnung.md, "Stichtage der Ausstellungspflicht"): `reicht` is [`e_pflicht`] (a
+/// business at home, above the Kleinbetrag, ...), then the transition of § 27 Abs. 38 UStG for the
+/// service and the day of transmission. Under Nr. 2 the previous year's Gesamtumsatz decides; not
+/// recorded, it is asked for (it decides whether the XML is the same Rechnung or a Berichtigung).
+pub fn e_pflicht_bestand(
+    u: &Uebergang,
+    reicht: bool,
+    leistung: NaiveDate,
+    uebermittelt: NaiveDate,
+    vorjahr: Option<Betrag>,
+) -> Result<bool, Error> {
+    if !reicht {
+        return Ok(false);
+    }
+    match e_rechnung_lage(u, leistung, uebermittelt, true) {
+        ERechnungLage::Pflicht => Ok(true),
+        ERechnungLage::Umsatzgrenze => match vorjahr {
+            Some(v) => Ok(v > u.nr_2.umsatz_vorjahr_bis.unwrap_or_default()),
+            None => Err(validation(
+                "whether this Rechnung had to be an e-invoice depends on the Gesamtumsatz of the previous year (§ 27 Abs. 38 Nr. 2 UStG); it is not recorded",
+                "Ob diese Rechnung eine E-Rechnung sein musste, hängt vom Gesamtumsatz des Vorjahres ab (§ 27 Abs. 38 Nr. 2 UStG); er ist nicht erfasst.",
+            )
+            .next("Record the previous year's turnover, then try again.")
+            .next_de("Vorjahresumsatz erfassen, dann erneut versuchen")),
+        },
+        ERechnungLage::Zulaessig | ERechnungLage::Zustimmung => Ok(false),
+    }
+}
+
+/// The XML of a Rechnung issued as a sonstige Rechnung (kb accounting/e-rechnung.md, "Nachträglich
+/// erzeugte E-Rechnung zu einer ausgestellten sonstigen Rechnung"): without the e-invoice duty a
+/// content-identical Mehrstück of the same Rechnung, from the stored Rechnung (`b`: its number,
+/// date, type 380 and every detail as issued, never today's master data; Abschnitt 14c.1 Abs. 4
+/// Satz 6 und 7, Abs. 4a UStAE: no tax under § 14c UStG, no number, no Buchung). With the duty the
+/// e-invoice is the Berichtigung of the Rechnung, a step of its own; a detail the XML needs and the
+/// issued Rechnung lacks makes it another Rechnung: both are refused with the next step.
+pub fn xml_kopie(
+    b: &crate::erechnung::Beleg,
+    formate: &[crate::erechnung::Format],
+    pflicht: bool,
+) -> Result<String, Error> {
+    if pflicht {
+        return Err(Error::new(
+            Code::Conflict,
+            "an e-invoice was due for this Rechnung: the XML is its Berichtigung (type 384 referring to it), not a copy of the same Rechnung",
+        )
+        .de("Für diese Rechnung war eine E-Rechnung Pflicht: Das XML ist ihre Berichtigung (mit Bezug auf die ursprüngliche Rechnung), keine Kopie derselben Rechnung.")
+        .next("Use rechnung.als_e_rechnung_berichtigen, then issue the Entwurf.")
+        .next_de("Als E-Rechnung berichtigen und den Entwurf ausstellen"));
+    }
+    if b.typ != "380" {
+        return Err(
+            Error::new(Code::Conflict, "only a Rechnung (type 380) gets an XML copy")
+                .de("Nur eine Rechnung bekommt eine XML-Kopie, keine Storno- oder Korrekturrechnung."),
+        );
+    }
+    crate::erechnung::schreiben(b, formate, crate::erechnung::Syntax::XrechnungUbl).map_err(|e| {
+        Error::new(
+            Code::Conflict,
+            format!("the issued Rechnung lacks what the XML needs ({}); an XML with other details would be another Rechnung", e.message),
+        )
+        .de(format!(
+            "Der ausgestellten Rechnung fehlt, was das XML braucht ({}); ein XML mit anderen Angaben wäre eine weitere Rechnung.",
+            e.detail(Sprache::De)
+        ))
+        .next("Correct the Rechnung (rechnung.korrigieren, grund angaben_falsch) and issue the correction.")
+        .next_de("Rechnung berichtigen (Angaben falsch) und die Berichtigung ausstellen")
+    })
+}
+
+/// The issued PDF Rechnung, the e-invoice duty for it and the model of its XML.
+async fn als_xml(ctx: &mut Ctx, id: Uuid) -> Result<(Roh, bool, crate::erechnung::Beleg), Error> {
+    let r = lesen(ctx, id).await?;
+    let (Some(nummer), Some(datum)) = (r.nummer.clone(), r.rechnungsdatum) else {
+        return Err(Error::new(Code::Conflict, "an Entwurf has no XML yet")
+            .de("Ein Entwurf hat noch kein XML.")
+            .next("Issue it first.")
+            .next_de("Erst ausstellen"));
+    };
+    if r.format != EFormat::Pdf {
+        return Err(Error::new(
+            Code::Conflict,
+            "this Rechnung was issued as an e-invoice; its XML is among its files",
+        )
+        .de("Diese Rechnung ist als E-Rechnung ausgestellt; ihr XML liegt bei ihren Dateien.")
+        .next("Use rechnung.ausgeben.")
+        .next_de("Dateien der Rechnung herunterladen"));
+    }
+    let o = roh(ctx, id).await?;
+    let tag = o.leistungstag().unwrap_or(datum);
+    // The day the PDF went out decides the transition (§ 27 Abs. 38 UStG); not sent yet: today.
+    let uebermittelt = r.zustellungen.iter().map(|z| z.datum).min().unwrap_or(ctx.heute());
+    let ku = regeln::status(ctx, tag).await?.kleinunternehmer;
+    let u = uebergang(ctx, tag).await?;
+    let reicht = e_pflicht(&u, &r.kunde, &r.positionen, tag, r.summen.brutto, ku);
+    let vorjahr = if reicht {
+        crate::kleinunternehmer::gesamtumsatz_erfasst(ctx, tag.year()).await?
+    } else {
+        None
+    };
+    let pflicht = e_pflicht_bestand(&u, reicht, tag, uebermittelt, vorjahr)?;
+    let faellig = r.faellig_am.unwrap_or(datum);
+    // What only the XRechnung asks for and § 14 Abs. 4 UStG does not (the buyer's reference, the
+    // seller's contact and account) comes from today's data where the issued Rechnung has none (kb
+    // accounting/e-rechnung.md, Regel 1); every detail of § 14 Abs. 4 stays as issued.
+    let heute = absender(ctx, o.betrieb_id).await?;
+    let mut a = r.absender.clone();
+    a.email = a.email.or(heute.email);
+    a.telefon = a.telefon.or(heute.telefon);
+    a.iban = a.iban.or(heute.iban);
+    a.bic = a.bic.or(heute.bic);
+    let mut k = r.kunde.clone();
+    let jetzt = partner::einer(ctx, o.kunde_id).await?;
+    k.leitweg_id = k.leitweg_id.or(jetzt.leitweg_id);
+    k.nummer = k.nummer.or(jetzt.nummer);
+    k.email_rechnung = k.email_rechnung.or(jetzt.email_rechnung);
+    let b = beleg_aus(&o, &k, &a, &nummer, datum, faellig, None);
+    Ok((o, pflicht, b))
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct XmlDatei {
+    pub name: String,
+    pub medientyp: String,
+    /// The XRechnung (UBL) of the same Rechnung.
+    pub inhalt: String,
+}
+
+pub struct XmlKopie;
+
+impl Command for XmlKopie {
+    const NAME: &'static str = "rechnung.xml_kopie";
+    const DESCRIPTION: &'static str = "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs.";
+    const KIND: Kind = Kind::Query;
+    type Payload = RechnungId;
+    type Output = XmlDatei;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<XmlDatei, Error> {
+        let (o, pflicht, b) = als_xml(ctx, p.rechnung_id).await?;
+        let formate = formate(ctx, b.rechnungsdatum).await?;
+        if o.art != "rechnung" {
+            return Err(Error::new(Code::Conflict, "only a Rechnung gets an XML copy")
+                .de("Nur eine Rechnung bekommt eine XML-Kopie, keine Storno- oder Korrekturrechnung."));
+        }
+        let inhalt = xml_kopie(&b, &formate, pflicht)?;
+        Ok(XmlDatei {
+            name: format!("{}.xml", b.nummer),
+            medientyp: "application/xml".into(),
+            inhalt,
+        })
+    }
+}
+
+pub struct AlsERechnungBerichtigen;
+
+impl Command for AlsERechnungBerichtigen {
+    const NAME: &'static str = "rechnung.als_e_rechnung_berichtigen";
+    const DESCRIPTION: &'static str = "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = RechnungId;
+    type Output = Rechnung;
+    async fn handle(p: RechnungId, ctx: &mut Ctx) -> Result<Rechnung, Error> {
+        let (o, pflicht, _) = als_xml(ctx, p.rechnung_id).await?;
+        if !pflicht || o.art != "rechnung" {
+            return Err(Error::new(
+                Code::Conflict,
+                "no e-invoice was due for this Rechnung: its XML is a copy of the same Rechnung, not a Berichtigung",
+            )
+            .de("Für diese Rechnung war keine E-Rechnung Pflicht: Ihr XML ist eine Kopie derselben Rechnung, keine Berichtigung.")
+            .next("Use rechnung.xml_kopie.")
+            .next_de("XML-Kopie herunterladen"));
+        }
+        let neu = ableiten_von(
+            ctx,
+            StornoPayload {
+                rechnung_id: p.rechnung_id,
+                grund: Grund::AngabenFalsch,
+                datum: None,
+                empfaenger_unternehmer: None,
+                aufwandskonto: None,
+            },
+            "korrektur",
+        )
+        .await?;
+        sqlx::query("update rechnung set format = 'xrechnung' where id = $1")
+            .bind(neu.rechnung_id)
+            .execute(ctx.db())
+            .await?;
+        lesen(ctx, neu.rechnung_id).await
     }
 }
 

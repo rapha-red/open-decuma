@@ -176,6 +176,15 @@ pub struct Erfassung {
     pub gesellschafter_id: Option<Uuid>,
     #[serde(default)]
     pub erstattet: Option<bool>,
+    /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
+    /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
+    /// berichtigte Rechnung" until eingangsrechnung.berichtigung_erhalten.
+    #[serde(default)]
+    pub auf_berichtigung_warten: bool,
+    /// Set by eingangsrechnung.berichtigung_erhalten when the correction does not work back: the
+    /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+    #[serde(default)]
+    pub berichtigung_zugang: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -238,12 +247,38 @@ pub(crate) async fn erfassen(
         Some(b) => journal::belegtage(ctx, b).await?.eingang,
         None => None,
     };
+    if e.auf_berichtigung_warten && e.eigenbeleg.is_some() {
+        return Err(validation(
+            "an Eigenbeleg is no invoice: there is no corrected invoice to wait for",
+            "Ein Eigenbeleg ist keine Rechnung: Es gibt keine berichtigte Rechnung, auf die du warten kannst.",
+        ));
+    }
     let tage = Tage {
         leistung: d.leistungsdatum,
         // An Eigenbeleg is no invoice (§ 14 Abs. 1 UStG; kb buchfuehrung/eigenbeleg.md).
         rechnung: if e.eigenbeleg.is_some() { None } else { Some(belegdatum) },
-        erhalten: d.rechnung_erhalten_am,
+        erhalten: match (d.rechnung_erhalten_am, e.beleg_id) {
+            // The day the person confirmed for this Beleg (rechnungsbesitz.bestaetigen).
+            (None, Some(b)) => crate::rechnungsbesitz::bestaetigt(ctx, b).await?,
+            (x, _) => x,
+        },
         eingang,
+    };
+    let tage = match (e.berichtigung_zugang, e.auf_berichtigung_warten) {
+        // A correction that does not work back: possession of a proper invoice from its arrival.
+        (Some(z), _) => Tage {
+            rechnung: Some(z),
+            erhalten: Some(z),
+            eingang: Some(z),
+            ..tage
+        },
+        // Waiting: no Vorsteuer, so the day of possession decides nothing; the days are cleared below.
+        (None, true) => Tage {
+            erhalten: tage.rechnung,
+            eingang: None,
+            ..tage
+        },
+        (None, false) => tage,
     };
     // The status of the day of the performance (Abschnitt 13.6 Abs. 3 UStAE: on a change the
     // conditions at the performance decide); without a Leistungsdatum only keys without a period
@@ -380,7 +415,19 @@ pub(crate) async fn erfassen(
         } else {
             status_einnahme
         };
+        if e.auf_berichtigung_warten && !(regel.richtung == "eingang" && regel.vorsteuer_aus_rechnung()) {
+            return Err(validation(
+                format!(
+                    "line {n}: waiting for a corrected invoice is for Vorsteuer from an invoice; {key} does not depend on the invoice"
+                ),
+                format!(
+                    "Zeile {n}: Warten auf die berichtigte Rechnung gibt es nur für Vorsteuer aus einer Rechnung; „{}“ hängt nicht von der Rechnung ab.",
+                    regel.bezeichnung
+                ),
+            ));
+        }
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?
+            && !e.auf_berichtigung_warten
             && empfaenger_antwort != Some(crate::rechnungspruefung::EmpfaengerAntwort::FuerUnsAndererEmpfaenger);
         if e.erstattung && regel.meldezeitraum != "keine" {
             return Err(validation(
@@ -495,6 +542,11 @@ pub(crate) async fn erfassen(
             bewirtung_aufteilen(&e, &mut a.zeilen, plan.konto_der_regel("6644")?)?;
         }
         zeilen.extend(a.zeilen);
+    }
+    if e.auf_berichtigung_warten {
+        for z in &mut zeilen {
+            z.meldedatum = None;
+        }
     }
     if let Some(b) = d.brutto
         && b != brutto_summe
@@ -790,6 +842,9 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    if e.auf_berichtigung_warten {
+        crate::rechnungspruefung::warten(ctx, beleg, buchung_id, &felder, brutto_summe).await?;
+    }
     // A capture "bar" from outside the Kassenbuch writes its entry; kassenbuch.eintragen writes its own.
     if let Some(k) = kasse_bar.as_ref().filter(|_| bank.is_none()) {
         let t: String = sqlx::query_scalar("select text from buchung where id = $1")
@@ -914,7 +969,7 @@ async fn empfaenger_antwort(
     Ok(a.as_deref().and_then(crate::rechnungspruefung::EmpfaengerAntwort::aus))
 }
 
-async fn beleg_ist_eigen(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+pub(crate) async fn beleg_ist_eigen(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     Ok(
         sqlx::query_scalar("select eigenbeleg is not null from beleg where id = $1")
             .bind(beleg)

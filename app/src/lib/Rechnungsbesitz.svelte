@@ -1,0 +1,57 @@
+<script lang="ts">
+  // "Rechnungseingang bestätigen" (#141): Belege whose invoice date and Eingang in Decuma lie in
+  // different months, each with the invoice date as the proposal and the period that results. The
+  // person ticks what is true and confirms once (`rechnungsbesitz.bestaetigen`); nothing is set
+  // without that. Shown only when there is something to confirm.
+  import { command, query, type Schemas } from './api'
+  import { t, datum } from './i18n.svelte'
+  import { toast } from './toast.svelte'
+  import Refusal from './Refusal.svelte'
+
+  let { geaendert }: { geaendert?: () => void } = $props()
+  let belege = $state<Schemas['Offener'][]>([])
+  const wahl = $state<Record<string, boolean>>({})
+  let error = $state<unknown>(null)
+  let busy = $state(false)
+  const laden = () => query('rechnungsbesitz.offen', {}).then((r) => (belege = r.belege), (e) => (error = e))
+  laden()
+
+  async function bestaetigen() {
+    busy = true
+    error = null
+    try {
+      const r = await command('rechnungsbesitz.bestaetigen', {
+        belege: belege.filter((b) => wahl[b.beleg_id]).map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.vorschlag })),
+      })
+      toast([t('besitz.bestaetigt'), ...r.belege.map((b) => b.naechster_schritt ?? '')].join(' ').trim())
+      await laden()
+      geaendert?.()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
+</script>
+
+{#if belege.length}
+  <section class="naechster" aria-labelledby="besitz-titel" data-testid="rechnungsbesitz">
+    <h2 id="besitz-titel">{t('besitz.titel')}</h2>
+    <p class="quiet">{t('besitz.zeile')}</p>
+    <ul class="plain">
+      {#each belege as b (b.beleg_id)}
+        <li>
+          <label class="check">
+            <input type="checkbox" bind:checked={wahl[b.beleg_id]} />
+            <span>
+              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {datum(b.vorschlag)} · {t('besitz.zeitraum')} {b.zeitraum}
+              {#if b.naechster_schritt}<br /><span class="quiet small">{b.naechster_schritt}</span>{/if}
+            </span>
+          </label>
+        </li>
+      {/each}
+    </ul>
+    <Refusal {error} />
+    <div class="actions left"><button type="button" class="btn" disabled={busy || !belege.some((b) => wahl[b.beleg_id])} onclick={bestaetigen}>{t('besitz.bestaetigen')}</button></div>
+  </section>
+{/if}

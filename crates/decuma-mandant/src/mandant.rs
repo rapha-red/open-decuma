@@ -1418,6 +1418,49 @@ impl Command for TaetigkeitSetzen {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MitteilungPayload {
+    pub betrieb_id: Uuid,
+    /// The day the Finanzamt's notice of the duty to keep books was announced (§ 141 Abs. 2 AO);
+    /// null removes it.
+    #[serde(default)]
+    pub mitteilung_am: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Mitteilung {
+    pub betrieb_id: Uuid,
+    pub mitteilung_am: Option<NaiveDate>,
+    /// The first Wirtschaftsjahr with books, the year after the notice.
+    pub buecher_ab: Option<i32>,
+}
+
+pub struct BuchfuehrungspflichtMitteilung;
+
+impl Command for BuchfuehrungspflichtMitteilung {
+    const NAME: &'static str = "betrieb.buchfuehrungspflicht_mitteilung_setzen";
+    const DESCRIPTION: &'static str = "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.";
+    type Payload = MitteilungPayload;
+    type Output = Mitteilung;
+    async fn handle(p: MitteilungPayload, ctx: &mut Ctx) -> Result<Mitteilung, Error> {
+        let n = sqlx::query("update betrieb set buchfuehrungspflicht_mitteilung_am = $2 where id = $1")
+            .bind(p.betrieb_id)
+            .bind(p.mitteilung_am)
+            .execute(ctx.db())
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Err(Error::new(Code::NotFound, "no such Betrieb").de("Diesen Betrieb gibt es nicht."));
+        }
+        Ok(Mitteilung {
+            betrieb_id: p.betrieb_id,
+            mitteilung_am: p.mitteilung_am,
+            buecher_ab: p.mitteilung_am.map(|m| m.year() + 1),
+        })
+    }
+}
+
 /// Removes the stored objects of a Mandant; the server registers it with the Belegablage.
 #[derive(Clone)]
 pub struct ObjekteLoeschen(pub Arc<dyn Fn(MandantId) -> BoxFuture<'static, Result<(), Error>> + Send + Sync>);

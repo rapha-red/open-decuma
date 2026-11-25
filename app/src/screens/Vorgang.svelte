@@ -279,6 +279,17 @@
 
   let erledigenFrage = $state(false)
 
+  // Waiting for the corrected invoice: its receipt books the Vorsteuer (eingangsrechnung.berichtigung_erhalten).
+  let zugang = $state(heute())
+  const berichtigungErhalten = () =>
+    tun(async () => {
+      const r = await command('eingangsrechnung.berichtigung_erhalten', { beleg_id: beleg!.beleg_id, zugang })
+      warnungen = r.warnungen ?? []
+      toast([t('er.berichtigung.ok', { zeitraum: r.zeitraum ?? '' }), r.naechster_schritt ?? ''].join(' ').trim())
+      zaehlen()
+      await laden()
+    })
+
   // Named by what it is about (Aussteller, payer or payee), else by its Beleg number.
   const titel = $derived(v?.titel || f.aussteller || (beleg ? t('beleg.nummer', { n: beleg.nummer }) : t('vorgang.titel')))
   const betrag = $derived(v?.betrag ?? bd?.felder.brutto?.wert ?? null)
@@ -334,6 +345,15 @@
     <div>
       {#if v}
         <p class="kopf"><span class="status {dot}">{zustand}</span>{#if betrag !== null}<span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span>{/if}</p>
+      {/if}
+      {#if beleg?.wartet_auf_berichtigung}
+        <div class="naechster attn" role="group" aria-label={t('naechster.label')} data-testid="wartet">
+          <p><span class="label">{t('er.wartet')}</span> {beleg.wartet_auf_berichtigung}</p>
+          <span class="actions left">
+            <label class="field"><span>{t('er.berichtigung.zugang')}</span><input type="date" bind:value={zugang} max={heute()} required /></label>
+            <button type="button" class="btn" disabled={busy || !zugang} onclick={berichtigungErhalten}>{t('er.berichtigung')}</button>
+          </span>
+        </div>
       {/if}
       {#if v}
         {#if offen}

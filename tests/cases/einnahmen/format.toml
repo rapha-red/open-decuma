@@ -222,3 +222,29 @@ format = "xrechnung"
 datei = "target/orakel/xrechnung-nicht-steuerbar-cii.xml"
 [fall.erwartet]
 gueltig = true
+
+[[fall]]
+id = "einnahmen.format.kopie_380"
+titel = "XML-Kopie 380: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-kopie-380-ubl.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "einnahmen.format.berichtigung_384"
+titel = "Berichtigung als E-Rechnung 384: vom Validator angenommen"
+art = "format"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md#6.1 KoSIT-Validator und Konfiguration XRechnung"
+norm = "§ 14 Abs. 1 Satz 6 UStG; EN 16931"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+format = "xrechnung"
+datei = "target/orakel/xrechnung-berichtigung-384-ubl.xml"
+[fall.erwartet]
+gueltig = true

@@ -1740,6 +1740,9 @@ pub struct Beleg {
     pub verlauf: Vec<Belegdaten>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vorgang_id: Option<uuid::Uuid>,
+    /// Booked without Vorsteuer, waiting for the corrected invoice: the missing details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wartet_auf_berichtigung: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1974,7 +1977,38 @@ pub struct Bereitschaft {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BerichtigungErhalten {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechster_schritt: Option<String>,
+    /// The correction works back to the original's period.
+    pub rueckwirkend: bool,
+    pub storno_id: uuid::Uuid,
+    /// The day the Vorsteuer counts on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorsteuer_tag: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeitraum: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BerichtigungPayload {
+    /// The Beleg of the original invoice, waiting for its correction.
+    pub beleg_id: uuid::Uuid,
+    /// The Belegdaten as corrected (the missing details added); absent: as captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdaten: Option<BelegdatenEingabe>,
+    /// The corrected invoice as a Beleg, cited by the new Buchung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berichtigung_beleg_id: Option<uuid::Uuid>,
+    /// The day the corrected invoice (the document referring to the original's number) arrived.
+    pub zugang: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BerichtigungPayload2 {
     pub grund: String,
     pub jahr: i32,
 }
@@ -2092,6 +2126,43 @@ pub struct Beschluss {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BeschlussIdPayload {
     pub id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Besitz {
+    pub beleg_id: uuid::Uuid,
+    /// The Belegdatum, where no Belegdaten are recorded yet (a capture refused for the missing day).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdatum: Option<chrono::NaiveDate>,
+    /// The Leistungsdatum, likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistungsdatum: Option<chrono::NaiveDate>,
+    /// The day the invoice reached the Unternehmer: the proposal (Belegdatum) or another day up to
+    /// the Eingang in Decuma.
+    pub rechnung_erhalten_am: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BestaetigenPayload {
+    /// Every Beleg the person confirms, with its day.
+    pub belege: Vec<Besitz>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bestaetigt {
+    pub belege: Vec<Bestaetigter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bestaetigter {
+    pub beleg_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechster_schritt: Option<String>,
+    pub rechnung_erhalten_am: chrono::NaiveDate,
+    /// The Belegdatum was confirmed as proposed.
+    pub vorschlag_bestaetigt: bool,
+    pub vorsteuer_tag: chrono::NaiveDate,
+    pub zeitraum: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2977,6 +3048,9 @@ pub struct Eingangsrechnungszeile {
     pub rueckfrage_offen: bool,
     pub vorgang_id: uuid::Uuid,
     pub waehrung: String,
+    /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wartet_auf_berichtigung: Option<String>,
     /// offen, teilweise, bezahlt, ohne_posten.
     pub zahlung: String,
     /// The state of the Vorgang.
@@ -3469,10 +3543,19 @@ pub struct Erfasst2 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Erfassung {
+    /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
+    /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
+    /// berichtigte Rechnung" until eingangsrechnung.berichtigung_erhalten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auf_berichtigung_warten: Option<bool>,
     /// The document; or `eigenbeleg` for an entry without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_id: Option<uuid::Uuid>,
     pub belegdaten: BelegdatenEingabe,
+    /// Set by eingangsrechnung.berichtigung_erhalten when the correction does not work back: the
+    /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berichtigung_zugang: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
@@ -5612,6 +5695,9 @@ pub struct Jahresmeldung {
     /// Every transmitted version, oldest first.
     pub uebermittelt: Vec<Abgegeben>,
     pub version: i32,
+    /// The warnings of the reading (the ten-day rule, buchfuehrungsgrenze_ueberschritten); they
+    /// block nothing.
+    pub warnungen: Vec<Warnung>,
     pub zeilen: Vec<Zeile3>,
     /// wartet_auf_jahresabschluss, entwurf, freigegeben, uebermittelt or berichtigung_noetig.
     pub zustand: String,
@@ -7680,6 +7766,25 @@ pub struct Mitglied {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mitteilung {
+    pub betrieb_id: uuid::Uuid,
+    /// The first Wirtschaftsjahr with books, the year after the notice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buecher_ab: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mitteilung_am: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MitteilungPayload {
+    pub betrieb_id: uuid::Uuid,
+    /// The day the Finanzamt's notice of the duty to keep books was announced (§ 141 Abs. 2 AO);
+    /// null removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mitteilung_am: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Monat {
     pub aufwand: rust_decimal::Decimal,
     pub ergebnis: rust_decimal::Decimal,
@@ -7861,6 +7966,11 @@ pub enum OffenArt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OffeneListe {
+    pub belege: Vec<Offener>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OffenePostenKurz {
     pub altersklassen: serde_json::Value,
     pub summe_forderungen: rust_decimal::Decimal,
@@ -7874,6 +7984,30 @@ pub struct OffeneSaldenpruefung {
     pub einlieferung_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von: Option<chrono::NaiveDate>,
+}
+
+/// One Beleg whose day of receipt decides its period.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Offener {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller: Option<String>,
+    pub beleg_id: uuid::Uuid,
+    pub belegdatum: chrono::NaiveDate,
+    /// The day the Beleg came into Decuma.
+    pub eingang: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistungsdatum: Option<chrono::NaiveDate>,
+    /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechster_schritt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechnungsnummer: Option<String>,
+    /// The proposal: the Belegdatum, valid only once confirmed.
+    pub vorschlag: chrono::NaiveDate,
+    /// The day the Vorsteuer counts on with the proposal (the later of Leistung and receipt).
+    pub vorsteuer_tag: chrono::NaiveDate,
+    /// The period that results from the proposal.
+    pub zeitraum: String,
 }
 
 /// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
@@ -11093,6 +11227,14 @@ pub struct Woche {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct XmlDatei {
+    /// The XRechnung (UBL) of the same Rechnung.
+    pub inhalt: String,
+    pub medientyp: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zaehler {
     pub ungelesen: i64,
 }
@@ -12564,6 +12706,15 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Id>, crate::Error> {
         self.command("betrieb.anlegen", payload, opts).await
     }
+    /// Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.
+    pub async fn betrieb_buchfuehrungspflicht_mitteilung_setzen(
+        &self,
+        payload: &MitteilungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Mitteilung>, crate::Error> {
+        self.command("betrieb.buchfuehrungspflicht_mitteilung_setzen", payload, opts)
+            .await
+    }
     /// Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.
     pub async fn betrieb_datev_setzen(
         &self,
@@ -12718,6 +12869,15 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<EingangNeu>, crate::Error> {
         self.command("eingang_webhook.anlegen", payload, opts).await
+    }
+    /// The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.
+    pub async fn eingangsrechnung_berichtigung_erhalten(
+        &self,
+        payload: &BerichtigungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<BerichtigungErhalten>, crate::Error> {
+        self.command("eingangsrechnung.berichtigung_erhalten", payload, opts)
+            .await
     }
     /// Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
     pub async fn einladung_annehmen(
@@ -13159,7 +13319,7 @@ impl crate::Client {
     /// Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.
     pub async fn jahr_berichtigung_beginnen(
         &self,
-        payload: &BerichtigungPayload,
+        payload: &BerichtigungPayload2,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
         self.command("jahr.berichtigung_beginnen", payload, opts).await
@@ -13681,6 +13841,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<PushId>, crate::Error> {
         self.command("push.abonnieren", payload, opts).await
     }
+    /// A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie).
+    pub async fn rechnung_als_e_rechnung_berichtigen(
+        &self,
+        payload: &RechnungId,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Rechnung>, crate::Error> {
+        self.command("rechnung.als_e_rechnung_berichtigen", payload, opts).await
+    }
     /// Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person).
     pub async fn rechnung_als_gesendet_markieren(
         &self,
@@ -13768,6 +13936,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Rechnungsangaben>, crate::Error> {
         self.command("rechnungsangaben.setzen", payload, opts).await
+    }
+    /// Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.
+    pub async fn rechnungsbesitz_bestaetigen(
+        &self,
+        payload: &BestaetigenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Bestaetigt>, crate::Error> {
+        self.command("rechnungsbesitz.bestaetigen", payload, opts).await
     }
     /// State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.
     pub async fn rechtsform_setzen(
@@ -14756,9 +14932,17 @@ impl crate::Client {
     pub async fn rechnung_vorschau(&self, payload: &RechnungId) -> Result<Inhalt2, crate::Error> {
         self.query("rechnung.vorschau", payload).await
     }
+    /// The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs.
+    pub async fn rechnung_xml_kopie(&self, payload: &RechnungId) -> Result<XmlDatei, crate::Error> {
+        self.query("rechnung.xml_kopie", payload).await
+    }
     /// The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent.
     pub async fn rechnungsangaben_lesen(&self, payload: &BetriebPayload) -> Result<Rechnungsangaben, crate::Error> {
         self.query("rechnungsangaben.lesen", payload).await
+    }
+    /// The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen.
+    pub async fn rechnungsbesitz_offen(&self, payload: &Leer4) -> Result<OffeneListe, crate::Error> {
+        self.query("rechnungsbesitz.offen", payload).await
     }
     /// The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
     pub async fn rechnungspruefung_lesen(&self, payload: &BelegPayload2) -> Result<Ergebnis5, crate::Error> {
