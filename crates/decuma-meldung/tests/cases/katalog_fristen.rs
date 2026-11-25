@@ -682,6 +682,9 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
 }
 
 fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    if s(f, "id").is_some_and(|i| i.starts_with("op-serie")) {
+        return crate::katalog_serie::fall(r, f);
+    }
     if let Some(x) = op_books4(s(f, "id").unwrap_or_default(), f) {
         return x;
     }

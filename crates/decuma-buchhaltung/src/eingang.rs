@@ -1173,6 +1173,10 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         ),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
+        "nachtrag" => s.pick("There is a Nachtrag", "Nachtrag liegt vor"),
+        "einmalig" => s.pick("A one-off deviation", "Einmalige Abweichung"),
+        "gehoert_nicht_dazu" => s.pick("Not part of the series", "Gehört nicht zur Serie"),
+        "ergaenzt" => s.pick("Record the document", "Dokument erfassen"),
         "kein_beleg" => s.pick(
             "No Beleg (Eigenbeleg with a reason)",
             "Kein Beleg (Eigenbeleg mit Begründung)",
@@ -1872,6 +1876,20 @@ impl Command for RueckfrageBeantworten {
                 format!("this Rückfrage is answered with {}", c.0),
                 format!("Diese Rückfrage beantwortest du mit {}.", c.1),
             ));
+        }
+        if art == "fixkosten_betrag_weicht_ab" || art == "fixkosten_angabe_fehlt" {
+            let (en, de) = if art == "fixkosten_angabe_fehlt" {
+                (
+                    "this Rückfrage is answered by recording the document that supplies the statement (fixkosten.angaben_ergaenzen, or fixkosten.aendern with the Nachtrag)",
+                    "Diese Rückfrage beantwortest du, indem du das Dokument erfasst, das die Angabe nachreicht.",
+                )
+            } else {
+                (
+                    "this Rückfrage is answered with fixkosten.abweichung_klaeren, which takes the Nachtrag",
+                    "Diese Rückfrage beantwortest du mit fixkosten.abweichung_klaeren; es nimmt den Nachtrag auf.",
+                )
+            };
+            return Err(validation(en, de));
         }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(

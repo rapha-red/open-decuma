@@ -3,7 +3,7 @@
   // as fields ("gelesen", "bitte prüfen", "korrigiert" with who, when and the earlier value), the
   // Vorschlag as a sentence, the Rückfrage with its typed answers, and "Nächster Schritt" per state.
   // A Mandant without a Betrieb sees the Beleg and its original only.
-  import { command, query, type Warnung, type Schemas } from '../lib/api'
+  import { command, query, hochladen, type Warnung, type Schemas } from '../lib/api'
   import { app, privat, zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { go, href } from '../lib/router.svelte'
@@ -214,6 +214,27 @@
       await laden()
     })
 
+  // fixkosten_betrag_weicht_ab: three answers; "Nachtrag liegt vor" takes the Nachtrag with its amounts.
+  let mitNachtrag = $state(false)
+  let nachtragDatei = $state<FileList | null>(null)
+  const nt = $state({ belegdatum: '', netto: '', steuer: '', steuersatz: '19' })
+  const dez = (s: string) => (s.trim() ? s.trim().replace(/\.(?=\d{3})/g, '').replace(',', '.') : undefined)
+  const abweichung = (antwort: string) =>
+    tun(async () => {
+      let nachtrag
+      if (antwort === 'nachtrag') {
+        const { hash } = await hochladen(nachtragDatei![0])
+        const b = await command('beleg.einliefern', { seiten: [hash], kanal: 'app' } as never)
+        const netto = dez(nt.netto)
+        const steuer = dez(nt.steuer)
+        nachtrag = { beleg_id: (b as { beleg_id: string }).beleg_id, belegdatum: nt.belegdatum, netto, steuer, steuersatz: netto ? dez(nt.steuersatz) : undefined }
+      }
+      const r = await command('fixkosten.abweichung_klaeren', { rueckfrage_id: offen!.rueckfrage_id, antwort, nachtrag } as never)
+      zaehlen()
+      if ((r as { buchung_id?: string }).buchung_id) toast(t('toast.gebucht'), rueckgaengig((r as { buchung_id: string }).buchung_id))
+      await laden()
+    })
+
   // kurs_fehlt: the official monthly rate as the publication states it, with its source.
   const kurs = $state({ kurs: '', am: '', fundstelle: '' })
   const kursEintragen = (e: SubmitEvent) => (
@@ -300,6 +321,27 @@
                 </ul>
                 <button class="btn primary" disabled={busy}>{t('vorgang.datieren')}</button>
               </form>
+            {:else if offen.art === 'fixkosten_angabe_fehlt'}
+              <a class="btn" href="#/ausgaben/wiederkehrend">{t('fx.zur_serie')}</a>
+            {:else if offen.art === 'fixkosten_betrag_weicht_ab'}
+              <div class="actions left">
+                <button type="button" class="btn" aria-pressed={mitNachtrag} disabled={busy} onclick={() => (mitNachtrag = !mitNachtrag)}>{t('fx.a.nachtrag')}</button>
+                <button type="button" class="btn" disabled={busy} onclick={() => abweichung('einmalig')}>{t('fx.a.einmalig')}</button>
+                <button type="button" class="btn" disabled={busy} onclick={() => abweichung('gehoert_nicht_dazu')}>{t('fx.a.nicht')}</button>
+              </div>
+              {#if mitNachtrag}
+                <form class="kurs" aria-label={t('fx.a.nachtrag')} onsubmit={(e) => (e.preventDefault(), abweichung('nachtrag'))}>
+                  <p class="quiet small">{t('fx.nachtrag.line')}</p>
+                  <label class="field"><span>{t('fx.nachtrag.datei')}</span><input type="file" accept="application/pdf,image/*" bind:files={nachtragDatei} required /></label>
+                  <div class="satz zwei">
+                    <label class="field"><span>{t('fx.nachtrag.datum')}</span><input type="date" bind:value={nt.belegdatum} required /></label>
+                    <label class="field"><span>{t('fx.nachtrag.netto')}</span><input inputmode="decimal" bind:value={nt.netto} /></label>
+                    <label class="field"><span>{t('fx.nachtrag.steuer')}</span><input inputmode="decimal" bind:value={nt.steuer} /></label>
+                    <label class="field"><span>{t('fx.nachtrag.satz')}</span><input inputmode="decimal" bind:value={nt.steuersatz} /></label>
+                  </div>
+                  <div class="actions left"><button class="btn primary" disabled={busy}>{t('fx.nachtrag.do')}</button></div>
+                </form>
+              {/if}
             {:else if offen.art === 'kurs_fehlt'}
               <!-- R3 (D-280): no euros without the official monthly rate; the person types it with its source. -->
               <form class="kurs" onsubmit={kursEintragen}>

@@ -36,11 +36,13 @@ pub struct Grund {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kandidat {
-    /// posten, zahlung, umbuchung, rueckbuchung.
+    /// posten, zahlung, umbuchung, rueckbuchung, fixkosten.
     pub art: String,
     pub posten_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
     pub umsatz_id: Option<Uuid>,
+    /// An expected expense of a recurring expense (art fixkosten).
+    pub lauf_id: Option<Uuid>,
     pub datum: NaiveDate,
     pub text: String,
     pub betrag: Betrag,
@@ -85,6 +87,8 @@ pub(crate) struct Lage {
     frei: Vec<Frei>,
     /// (umsatz, vorgang, open Rückfrage).
     vorgaenge: Vec<(Uuid, Uuid, bool)>,
+    /// Expected expenses of recurring expenses not completed yet.
+    fixkosten: Vec<crate::fixkosten::Offen>,
 }
 
 type LinkRow = (
@@ -164,6 +168,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     )
     .fetch_all(ctx.db())
     .await?;
+    let fixkosten = crate::fixkosten::offene(ctx).await?;
     Ok(Lage {
         umsaetze,
         posten,
@@ -171,6 +176,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
         konten,
         frei,
         vorgaenge,
+        fixkosten,
     })
 }
 
@@ -294,6 +300,7 @@ impl Lage {
                     posten_id: Some(p.posten_id),
                     buchung_id: Some(p.buchung_id),
                     umsatz_id: None,
+                    lauf_id: None,
                     datum: p.datum,
                     text: p.text.clone(),
                     betrag: p.rest,
@@ -320,6 +327,7 @@ impl Lage {
                         posten_id: Some(p.posten_id),
                         buchung_id: Some(p.buchung_id),
                         umsatz_id: None,
+                        lauf_id: None,
                         datum: p.datum,
                         text: p.text.clone(),
                         betrag,
@@ -336,6 +344,7 @@ impl Lage {
                     posten_id: None,
                     buchung_id: Some(f.buchung_id),
                     umsatz_id: None,
+                    lauf_id: None,
                     datum: f.datum,
                     text: format!("Buchung {}: {}", f.nummer, f.text),
                     betrag,
@@ -366,6 +375,7 @@ impl Lage {
                     posten_id: None,
                     buchung_id: None,
                     umsatz_id: Some(v.umsatz_id),
+                    lauf_id: None,
                     datum: v.buchungstag,
                     text: format!("Umbuchung {}", v.verwendungszweck),
                     betrag,
@@ -374,6 +384,44 @@ impl Lage {
                         text: "Gegenbuchung auf einem eigenen Bankkonto".into(),
                     }],
                     passt: true,
+                });
+            }
+        }
+        // An expected expense of a recurring expense: a debit to its Lieferant from a few days
+        // before its date on (kb buchfuehrung/dauerschuldverhaeltnis-vertrag-als-beleg.md,
+        // "Folgen für die Software" Nr. 3 and 4). Only the agreed amount completes it.
+        if u.betrag < Betrag::ZERO
+            && let Some(n) = &name
+        {
+            for f in &self.fixkosten {
+                let l = norm(&f.lieferant);
+                if (f.termin - u.buchungstag).num_days() > TAGE || !(l.contains(n.as_str()) || n.contains(&l)) {
+                    continue;
+                }
+                let mut g = vec![Grund {
+                    code: "name".into(),
+                    text: format!("Lieferant {} der wiederkehrenden Ausgabe", f.lieferant),
+                }];
+                if f.brutto == betrag {
+                    g.insert(
+                        0,
+                        Grund {
+                            code: "betrag".into(),
+                            text: format!("Betrag {betrag} wie die Rate"),
+                        },
+                    );
+                }
+                out.push(Kandidat {
+                    art: "fixkosten".into(),
+                    posten_id: None,
+                    buchung_id: None,
+                    umsatz_id: None,
+                    lauf_id: Some(f.lauf_id),
+                    datum: f.termin,
+                    text: format!("Wiederkehrende Ausgabe {} vom {}", f.lieferant, f.termin),
+                    betrag: f.brutto,
+                    gruende: g,
+                    passt: f.brutto == betrag && f.klar,
                 });
             }
         }
@@ -410,13 +458,14 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
     if neu.is_empty() {
         return Ok(());
     }
+    fixkosten_zuordnen(ctx).await?;
     let l = lage(ctx).await?;
     let art: String = sqlx::query_scalar("select mandantenart from mandant")
         .fetch_one(ctx.db())
         .await?;
     for id in neu {
         let u = l.umsatz(*id)?;
-        if !l.kandidaten(u).is_empty() {
+        if !l.offen(u) || !l.kandidaten(u).is_empty() {
             continue;
         }
         let mut antworten = vec!["beleg_folgt", "kein_beleg"];
@@ -446,6 +495,135 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             .bind(v)
             .execute(ctx.db())
             .await?;
+    }
+    Ok(())
+}
+
+/// Links every open debit whose only candidate is an expected expense of a recurring expense with
+/// the Lieferant and the amount (after an import, a run or a change of the amount): the payment
+/// completes the rate, once (kb buchfuehrung/dauerschuldverhaeltnis-vertrag-als-beleg.md,
+/// "Folgen für die Software" Nr. 3).
+/// Books the rate of an expected expense paid by a debit and links it; `einmalig` for a one-off
+/// deviation the person confirmed.
+async fn mit_fixkosten(
+    ctx: &mut Ctx,
+    u: &Bankumsatz,
+    konto: String,
+    lauf: Uuid,
+    einmalig: bool,
+) -> Result<Uuid, Error> {
+    if u.betrag >= Betrag::ZERO {
+        return Err(validation(
+            "a recurring expense is paid by a debit",
+            "Eine wiederkehrende Ausgabe wird mit einer Belastung bezahlt.",
+        ));
+    }
+    let id = crate::fixkosten::buchen(
+        ctx,
+        lauf,
+        crate::fixkosten::Gegen::Bank(konto),
+        u.buchungstag,
+        u.buchungstag,
+        vec![u.beleg_id],
+        Some((-u.betrag, einmalig)),
+    )
+    .await?;
+    verknuepfen(ctx, u, id, true).await?;
+    Ok(id)
+}
+
+/// Links an open Bankumsatz to an expected expense after the answer to its Rückfrage.
+pub(crate) async fn fixkosten_verknuepfen(
+    ctx: &mut Ctx,
+    umsatz: Uuid,
+    lauf: Uuid,
+    einmalig: bool,
+) -> Result<Uuid, Error> {
+    let l = lage(ctx).await?;
+    let u = l.umsatz(umsatz)?.clone();
+    if !l.offen(&u) {
+        return Err(voll_zugeordnet());
+    }
+    let (konto, _) = l.konto(u.bankkonto_id);
+    mit_fixkosten(ctx, &u, konto, lauf, einmalig).await
+}
+
+pub(crate) async fn fixkosten_zuordnen(ctx: &mut Ctx) -> Result<(), Error> {
+    let l = lage(ctx).await?;
+    // A debit to the Lieferant whose only candidate is an expected expense with another amount:
+    // nothing is linked; the Rückfrage "Betrag weicht vom Vertrag ab" asks, once per Bankumsatz.
+    let fragen: Vec<(Bankumsatz, Uuid)> = l
+        .umsaetze
+        .iter()
+        .filter(|u| {
+            l.offen(u) && l.zugeordnet(u.umsatz_id).is_zero() && !l.vorgaenge.iter().any(|v| v.0 == u.umsatz_id)
+        })
+        .filter_map(|u| match l.kandidaten(u).as_slice() {
+            [k] if k.art == "fixkosten" && !k.gruende.iter().any(|g| g.code == "betrag") => {
+                Some((u.clone(), k.lauf_id?))
+            }
+            _ => None,
+        })
+        .collect();
+    for (u, lauf) in fragen {
+        let Some(f) = l.fixkosten.iter().find(|f| f.lauf_id == lauf) else {
+            continue;
+        };
+        let bezahlt = -u.betrag;
+        let b = betrieb(ctx, None).await?;
+        let v = eingang::vorgang_anlegen(ctx, b).await?;
+        eingang::rueckfrage_anlegen(
+            ctx,
+            v,
+            "fixkosten_betrag_weicht_ab",
+            &["nachtrag", "einmalig", "gehoert_nicht_dazu"],
+            json!({
+                "umsatz_id": u.umsatz_id,
+                "lauf_id": lauf,
+                "fixkosten_id": f.fixkosten_id,
+                "betrag": bezahlt.to_string(),
+                "zeile": format!("{}: {bezahlt} statt {} vom {}", f.lieferant, f.brutto, u.buchungstag),
+                "frage_de": format!(
+                    "Die Zahlung an {} über {} € vom {} weicht vom Vertrag ab ({} € je Rate). Liegt ein Nachtrag vor, ist es eine einmalige Abweichung, oder gehört die Zahlung nicht zur Serie?",
+                    f.lieferant,
+                    crate::rechnung::betrag_text(bezahlt),
+                    crate::rechnung::datum_text(u.buchungstag),
+                    crate::rechnung::betrag_text(f.brutto)
+                ),
+                "frage_en": format!("The payment to {} of {bezahlt} on {} differs from the contract ({} per rate). Is there a Nachtrag, is it a one-off deviation, or is the payment not part of the series?", f.lieferant, u.buchungstag, f.brutto),
+            }),
+        )
+        .await?;
+        sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(u.umsatz_id)
+            .bind(v)
+            .execute(ctx.db())
+            .await?;
+    }
+    let auftraege: Vec<(Uuid, Uuid)> = l
+        .umsaetze
+        .iter()
+        .filter(|u| l.offen(u) && l.zugeordnet(u.umsatz_id).is_zero())
+        .filter_map(|u| match l.kandidaten(u).as_slice() {
+            [k] if k.art == "fixkosten" && k.passt => Some((u.umsatz_id, k.lauf_id?)),
+            _ => None,
+        })
+        .collect();
+    for (umsatz_id, lauf) in auftraege {
+        zuordnen(
+            ctx,
+            ZuordnenPayload {
+                umsatz_id,
+                posten: None,
+                zahlung_buchung_id: None,
+                umbuchung_umsatz_id: None,
+                erfassung: None,
+                fixkosten_lauf_id: Some(lauf),
+                differenz: None,
+            },
+        )
+        .await?;
     }
     Ok(())
 }
@@ -627,6 +805,9 @@ pub struct ZuordnenPayload {
     pub umbuchung_umsatz_id: Option<Uuid>,
     #[serde(default)]
     pub erfassung: Option<Erfassung>,
+    /// An expected expense of a recurring expense (Fixkosten): books its rate, once.
+    #[serde(default)]
+    pub fixkosten_lauf_id: Option<Uuid>,
     #[serde(default)]
     pub differenz: Option<Differenz>,
 }
@@ -1027,19 +1208,28 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         p.zahlung_buchung_id.is_some(),
         p.umbuchung_umsatz_id.is_some(),
         p.erfassung.is_some(),
+        p.fixkosten_lauf_id.is_some(),
     ]
     .iter()
     .filter(|x| **x)
     .count();
     if n != 1 {
         return Err(validation(
-            "give exactly one of posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung",
-            "Gib genau eines an: posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung.",
+            "give exactly one of posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung, fixkosten_lauf_id",
+            "Gib genau eines an: posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung, fixkosten_lauf_id.",
         ));
     }
     let (konto, _) = l.konto(u.bankkonto_id);
     if let Some(ids) = &p.posten {
         return an_posten(ctx, &l, &u, ids, p.differenz).await;
+    }
+    if let Some(lauf) = p.fixkosten_lauf_id {
+        let id = mit_fixkosten(ctx, &u, konto, lauf, false).await?;
+        return Ok(Zugeordnet {
+            umsatz_id: u.umsatz_id,
+            buchung_id: id,
+            posten: vec![],
+        });
     }
     if let Some(b) = p.zahlung_buchung_id {
         let f = l.frei.iter().find(|f| f.buchung_id == b).ok_or_else(|| {
@@ -1246,6 +1436,7 @@ impl Command for PassendeZuordnen {
                     zahlung_buchung_id: k.buchung_id.filter(|_| k.art == "zahlung"),
                     umbuchung_umsatz_id: k.umsatz_id,
                     erfassung: None,
+                    fixkosten_lauf_id: k.lauf_id,
                     differenz: None,
                 });
             }

@@ -16,6 +16,7 @@ pub mod eingang;
 pub mod erechnung;
 pub mod erechnung_lesen;
 pub mod erfassung;
+pub mod fixkosten;
 pub mod gesellschafter;
 pub mod journal;
 pub mod kasse;
@@ -146,6 +147,16 @@ pub fn commands() -> Vec<Entry> {
         entry::<serie::SerieListe>(),
         entry::<serie::SerieAusfuehren>(),
         entry::<serie::EinnahmenFaellig>(),
+        entry::<fixkosten::Anlegen>(),
+        entry::<fixkosten::Aendern>(),
+        entry::<fixkosten::Beenden>(),
+        entry::<fixkosten::Lesen>(),
+        entry::<fixkosten::ListeAbfrage>(),
+        entry::<fixkosten::Ausfuehren>(),
+        entry::<fixkosten::BelegZuordnen>(),
+        entry::<fixkosten::BezugBestaetigen>(),
+        entry::<fixkosten::AngabenErgaenzen>(),
+        entry::<fixkosten::AbweichungKlaeren>(),
         entry::<mahnung::EinstellungenLesen>(),
         entry::<mahnung::Einstellen>(),
         entry::<mahnung::Ausschalten>(),

@@ -72,6 +72,7 @@ kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno
 gesellschafter = "a Gesellschafter of a Personengesellschaft with the Konten given to them; their Buchungen cite those Konten"
 # Berater (D-282)
 pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
+fixkosten_betrag = "the amount of a recurring expense from a date on; a change (Nachtrag) is a row of its own"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
