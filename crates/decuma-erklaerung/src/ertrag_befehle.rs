@@ -127,9 +127,9 @@ impl Command for AngabeSetzen {
                 Code::NeedsHuman,
                 "an amount on a flag is stated by a person of the Mandant",
             )
-            .de("Einen Betrag zu einer Markierung gibt eine Person des Mandanten an.")
+            .de("Einen Betrag zu einer Markierung gibst du als Mensch selbst an.")
             .next("Ask a person of the Mandant to state it.")
-            .next_de("Eine Person des Mandanten bitten, den Betrag anzugeben"));
+            .next_de("Den Betrag selbst als Mensch angeben"));
         }
         if p.grund.trim().is_empty() {
             return Err(Error::new(Code::Validation, "give a reason").de("Gib einen Grund an."));

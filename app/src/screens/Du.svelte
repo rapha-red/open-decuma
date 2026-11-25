@@ -3,6 +3,7 @@
   import { command } from '../lib/api'
   import { app, abgemeldet, verwaltet } from '../lib/app.svelte'
   import { t, lang, setLang, datum, type Lang } from '../lib/i18n.svelte'
+  import type { Key } from '../lib/strings'
   import { go, seg } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import Icon from '../lib/Icon.svelte'
@@ -16,13 +17,15 @@
   const s = $derived(seg())
   let anzeigename = $state(app.account?.anzeigename ?? '')
   let sprache = $state<Lang>(lang())
+  let nutzung = $state(app.account?.nutzung ?? 'unternehmen')
   let error = $state<unknown>(null)
 
-  async function speichern(e: SubmitEvent, payload: { anzeigename?: string; sprache?: Lang }) {
+  async function speichern(e: SubmitEvent, payload: { anzeigename?: string; sprache?: Lang; nutzung?: typeof nutzung }) {
     e.preventDefault()
     error = null
     try {
-      await command('account.daten_setzen', payload)
+      if (payload.nutzung) await command('account.nutzung_setzen', { nutzung: payload.nutzung })
+      else await command('account.daten_setzen', payload)
       if (app.account) Object.assign(app.account, payload)
       if (payload.sprache) setLang(payload.sprache)
       toast(t('toast.gespeichert'))
@@ -40,6 +43,7 @@
   const rows = $derived([
     ['daten', t('du.daten'), app.account?.anzeigename || app.account?.email || ''],
     ['sprache', t('du.sprache'), lang() === 'de' ? 'Deutsch' : 'English'],
+    ['nutzung', t('du.nutzung'), t(`ob.nutzung.${app.account?.nutzung ?? 'unternehmen'}` as Key)],
     ['benachrichtigungen', t('du.benachrichtigungen'), t('du.benachrichtigungen.wert')],
     ['sicherheit', t('du.sicherheit'), app.account?.zweiter_faktor_aktiv ? t('du.sicherheit.mit') : t('du.sicherheit.ohne')],
   ])
@@ -83,6 +87,19 @@
       <Refusal {error} />
     </form>
     {#snippet foot()}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="du-sprache">{t('aktion.speichern')}</button>{/snippet}
+  </Sheet>
+{:else if s[2] === 'nutzung'}
+  <Sheet title={t('du.nutzung')} close={basis} {trail}>
+    <form id="du-nutzung" onsubmit={(e) => speichern(e, { nutzung })}>
+      <fieldset class="choice">
+        <legend>{t('du.nutzung.frage')}</legend>
+        {#each ['unternehmen', 'haushalt', 'mehrere'] as const as k (k)}
+          <label class="option" class:on={nutzung === k}><input type="radio" name="nutzung" value={k} bind:group={nutzung} /><span>{t(`ob.nutzung.${k}` as Key)}</span></label>
+        {/each}
+      </fieldset>
+      <Refusal {error} />
+    </form>
+    {#snippet foot()}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="du-nutzung">{t('aktion.speichern')}</button>{/snippet}
   </Sheet>
 {:else if s[2] === 'benachrichtigungen'}
   <Meldewege close={basis} {trail} />

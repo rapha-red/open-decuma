@@ -333,7 +333,7 @@ export const JA = {
   'jw.fest.do': { de: 'Jahr {jahr} festschreiben', en: 'Lock the year {jahr}' },
   'jw.fest.q': { de: 'Das Jahr {jahr} festschreiben?', en: 'Lock the year {jahr}?' },
   'jw.fest.q.line': { de: 'Die Eröffnungswerte {next} werden gebucht. Danach ändert nur eine Berichtigung das Jahr.', en: 'The opening values {next} are posted. After that only a Berichtigung changes the year.' },
-  'jw.fest.mensch': { de: 'Das kann nur eine Person des Mandanten, kein API-Schlüssel und keine Regel.', en: 'Only a person of the Mandant can do this, no API-Schlüssel and no Regel.' },
+  'jw.fest.mensch': { de: 'Das kann nur eine Person {m_def_gen}, kein API-Schlüssel und keine Regel.', en: 'Only a person of {m_def_nom} can do this, no API-Schlüssel and no Regel.' },
   'jw.fest.done': { de: 'Jahr {jahr} festgeschrieben', en: 'Year {jahr} locked' },
   'ja.f.ruecklagenkonto': { de: 'Konto der Gewinnrücklage', en: 'Konto of the reserve' },
   'ja.f.ruecklagenkonto.tip': { de: 'Welche Rücklage, hängt von deinem Fall ab. Decuma entscheidet das nicht. Gebucht wird am Tag des Beschlusses: Gewinnvortrag an dieses Konto.', en: 'Which reserve depends on your case; Decuma does not decide it. It is booked on the day of the resolution: Gewinnvortrag to this Konto.' },

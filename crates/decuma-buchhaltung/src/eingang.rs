@@ -689,11 +689,35 @@ impl Command for Einliefern {
                     inhalt,
                 });
             }
-            // ponytail: the port is asked inside the Command's transaction; a real provider
-            // (ports ticket) reads after the commit and appends its record by a Command.
-            if let Some(felder) = port.0.lesen(&s).await.map_err(internal)? {
-                let felder: Felder = serde_json::from_value(felder)
-                    .map_err(|e| internal(format!("the reading port answered fields of another shape: {e}")))?;
+            // ponytail: the port is asked inside the Command's transaction (an HTTP provider holds
+            // it up to its timeout); read after the commit and append by a Command if that hurts.
+            // A failed or malformed reading leaves the Beleg unread, as without a provider.
+            let gelesen = match port.0.lesen(&s).await {
+                Ok(r) => {
+                    if let Some(v) = &r.verbrauch {
+                        // For metering by the embedding product, in this transaction.
+                        ctx.emit(
+                            "lesung.verbrauch",
+                            json!({ "beleg_id": beleg, "einheiten": v.einheiten, "kosten": v.kosten, "modell": v.modell }),
+                        );
+                    }
+                    r.felder
+                        .map(serde_json::from_value::<Felder>)
+                        .transpose()
+                        .map_err(|e| e.to_string())
+                }
+                Err(e) => Err(e),
+            };
+            let felder = gelesen.unwrap_or_else(|e| {
+                tracing::warn!(beleg = %beleg, "reading port: {e}");
+                ctx.warn(
+                    "nicht_gelesen",
+                    "The Beleg could not be read automatically; enter its data.",
+                    "Der Beleg konnte nicht automatisch gelesen werden; erfasse seine Daten.",
+                );
+                None
+            });
+            if let Some(felder) = felder {
                 belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
                 if let Some(v) = vorgang {
                     let zustand = match vorschlag_aus(beleg, &felder) {

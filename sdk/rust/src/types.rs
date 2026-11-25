@@ -296,6 +296,10 @@ pub struct AccountInfo {
     pub anzeigename: Option<String>,
     pub email: String,
     pub email_bestaetigt: bool,
+    /// What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app
+    /// speaks of "dein Unternehmen". It decides the wording only (D-290), never what exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nutzung: Option<Nutzung>,
     /// The legal texts accepted, newest version of each, with the time.
     pub rechtstexte: Vec<Annahme>,
     /// The texts whose current version waits for acceptance (`account.rechtstexte_annehmen`);
@@ -2247,7 +2251,7 @@ pub struct BilanzAusgabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datei: Option<Datei>,
     pub differenz: rust_decimal::Decimal,
-    pub ergebnis: Ergebnis,
+    pub ergebnis: Ergebnis2,
     pub form: Form,
     /// Aktiva equal Passiva to the cent.
     pub geprueft: bool,
@@ -3515,8 +3519,18 @@ pub struct ErgaenzenPayload {
     pub fixkosten_id: uuid::Uuid,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Ergebnis {
+    #[serde(rename = "ausfuehrbar")]
+    Ausfuehrbar,
+    #[serde(rename = "braucht_menschen")]
+    BrauchtMenschen,
+    #[serde(rename = "abgelehnt")]
+    Abgelehnt,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Ergebnis {
+pub struct Ergebnis2 {
     /// The GuV of the range that makes the result of the year: the link to bericht.guv.
     pub guv: Zeitraum,
     pub vergleich: rust_decimal::Decimal,
@@ -3524,7 +3538,7 @@ pub struct Ergebnis {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Ergebnis2 {
+pub struct Ergebnis3 {
     pub anlagen_v: Vec<AnlageV>,
     pub betriebe: Vec<BetriebErgebnis>,
     /// Each Person alone (Einzelveranlagung of spouses, or the one Person).
@@ -3544,7 +3558,7 @@ pub struct Ergebnis2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Ergebnis3 {
+pub struct Ergebnis4 {
     pub abziehbare_zuwendungen: rust_decimal::Decimal,
     pub einkommen: rust_decimal::Decimal,
     pub gesamtbetrag_der_einkuenfte: rust_decimal::Decimal,
@@ -3565,9 +3579,9 @@ pub struct Ergebnis3 {
 
 /// The result for one invoice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Ergebnis4 {
+pub struct Ergebnis5 {
     pub kleinbetrag: bool,
-    pub pruefungen: Vec<Pruefung3>,
+    pub pruefungen: Vec<Pruefung4>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3585,7 +3599,7 @@ pub struct Erklaerung {
     /// Belege are kept and handed in only on request.
     pub belege_hinweis: String,
     pub einfach: Einfach,
-    pub ergebnis: Ergebnis2,
+    pub ergebnis: Ergebnis3,
     pub frist: EstFrist,
     pub gewaehlt: Veranlagungsart,
     pub haelftig: bool,
@@ -3620,7 +3634,7 @@ pub struct Erklaerung2 {
     pub naechster_schritt: String,
     /// Kennzahlen of the form this version does not fill, with the reason.
     pub nicht_unterstuetzt: Vec<(String, String, String)>,
-    pub pruefungen: Vec<Pruefung2>,
+    pub pruefungen: Vec<Pruefung3>,
     pub stand: serde_json::Value,
     pub stand_hash: String,
     /// Line 124 against the movement of the tax Konten.
@@ -3713,7 +3727,7 @@ pub struct Ertragsteuern {
     pub gewerbesteuer: Option<GewErgebnis>,
     pub jahr: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub koerperschaftsteuer: Option<Ergebnis3>,
+    pub koerperschaftsteuer: Option<Ergebnis4>,
     pub naechster_schritt: String,
     /// The tax computed here against the tax expense of the Jahresabschluss (Vorauszahlungen plus
     /// provision): (tax, booked).
@@ -5878,6 +5892,14 @@ pub struct Kennzahlwert {
     pub zeile: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Kind {
+    #[serde(rename = "command")]
+    Command,
+    #[serde(rename = "query")]
+    Query,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kirchensteuermerkmal {
     /// The year it holds for.
@@ -7452,7 +7474,7 @@ pub struct Meldung {
     pub offene_vorgaenge: Vec<OffenerVorgang>,
     pub ohne_buchungen: bool,
     pub organkreis: String,
-    pub pruefungen: Vec<Pruefung2>,
+    pub pruefungen: Vec<Pruefung3>,
     pub regeln: Vec<RegelVersion>,
     pub stand: serde_json::Value,
     pub stand_hash: String,
@@ -7768,6 +7790,22 @@ pub struct NurLesenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NurPasswort {
     pub passwort: String,
+}
+
+/// What the person uses Decuma for; chosen once in the onboarding, changeable in Konto > Du.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Nutzung {
+    #[serde(rename = "unternehmen")]
+    Unternehmen,
+    #[serde(rename = "haushalt")]
+    Haushalt,
+    #[serde(rename = "mehrere")]
+    Mehrere,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NutzungPayload {
+    pub nutzung: Nutzung,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8345,6 +8383,15 @@ pub struct ProfilNeu {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PruefenPayload {
+    /// The Command, for example `buchung.erfassen`.
+    pub befehl: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begruendung: Option<String>,
+    pub payload: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PruefenPayload2 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geschaeftspartner_id: Option<uuid::Uuid>,
     pub ust_idnr: String,
@@ -8371,6 +8418,19 @@ pub struct Pruefung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Pruefung2 {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub ergebnis: Ergebnis,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freigabeklasse: Option<Freigabeklasse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_step: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pruefung3 {
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennzahl: Option<String>,
@@ -8380,7 +8440,7 @@ pub struct Pruefung2 {
 
 /// One requirement and whether the Belegdaten state it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Pruefung3 {
+pub struct Pruefung4 {
     /// The datum in words, for the warning.
     pub angabe: String,
     pub code: String,
@@ -10962,6 +11022,26 @@ pub enum Weg3 {
     PrivatAusgelegt,
 }
 
+/// One tool of the catalogue: a Command or query with its schemas and marks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Werkzeug {
+    pub art: Kind,
+    /// A Begründung is required when an Agent issues it (every Command).
+    pub begruendung_pflicht: bool,
+    pub beschreibung: String,
+    /// The row of the Freigaberichtlinie that decides a Command; none for queries and
+    /// administration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freigabeklasse: Option<Freigabeklasse>,
+    /// Accepts an idempotency key.
+    pub idempotent: bool,
+    pub name: String,
+    /// Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it.
+    pub nur_mensch: bool,
+    pub output_schema: serde_json::Value,
+    pub payload_schema: serde_json::Value,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Werte {
     pub aktiva: serde_json::Value,
@@ -11372,7 +11452,7 @@ pub struct Zelle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bis_betrag: Option<rust_decimal::Decimal>,
     pub entscheidung: Entscheidung,
-    /// The row Übermittlung: "nur ein Mensch des Mandanten", not changeable.
+    /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -11992,6 +12072,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geloescht>, crate::Error> {
         self.command("account.loeschen", payload, opts).await
+    }
+    /// Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: "your business", "your household" or "client" (Mandant) for several.
+    pub async fn account_nutzung_setzen(
+        &self,
+        payload: &NutzungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<AccountInfo>, crate::Error> {
+        self.command("account.nutzung_setzen", payload, opts).await
     }
     /// Change your password; needs the current one.
     pub async fn account_passwort_aendern(
@@ -14006,7 +14094,7 @@ impl crate::Client {
     /// Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
     pub async fn ustidnr_pruefen(
         &self,
-        payload: &PruefenPayload,
+        payload: &PruefenPayload2,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<UstIdErgebnis>, crate::Error> {
         self.command("ustidnr.pruefen", payload, opts).await
@@ -14252,6 +14340,10 @@ impl crate::Client {
     /// The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.
     pub async fn bankumsatz_liste(&self, payload: &Listenabfrage) -> Result<Umsatzliste, crate::Error> {
         self.query("bankumsatz.liste", payload).await
+    }
+    /// Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
+    pub async fn befehl_pruefen(&self, payload: &PruefenPayload) -> Result<Pruefung2, crate::Error> {
+        self.query("befehl.pruefen", payload).await
     }
     /// Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.
     pub async fn beleg_lesen(&self, payload: &BelegId) -> Result<Beleg, crate::Error> {
@@ -14669,7 +14761,7 @@ impl crate::Client {
         self.query("rechnungsangaben.lesen", payload).await
     }
     /// The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
-    pub async fn rechnungspruefung_lesen(&self, payload: &BelegPayload2) -> Result<Ergebnis4, crate::Error> {
+    pub async fn rechnungspruefung_lesen(&self, payload: &BelegPayload2) -> Result<Ergebnis5, crate::Error> {
         self.query("rechnungspruefung.lesen", payload).await
     }
     /// The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen.
@@ -14798,6 +14890,10 @@ impl crate::Client {
     /// List the Commands and queries you can use on this Mandant (MCP tools follow it).
     pub async fn zugang_befehle(&self, payload: &Leer3) -> Result<Vec<String>, crate::Error> {
         self.query("zugang.befehle", payload).await
+    }
+    /// List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen.
+    pub async fn zugang_werkzeuge(&self, payload: &Leer3) -> Result<Vec<Werkzeug>, crate::Error> {
+        self.query("zugang.werkzeuge", payload).await
     }
     /// One Zugriff with its rights and what the person did in the Mandant.
     pub async fn zugriff_lesen(&self, payload: &ZugriffId) -> Result<ZugriffDetail, crate::Error> {

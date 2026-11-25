@@ -75,6 +75,32 @@ Recorded run, E-Rechnung (2026-11-24, branch books3r2, synthetic data of the kb'
 
 The current list of disagreements between the independent catalog and the engine, with our derivation for each, is `tests/cases/katalog/abweichungen.toml`; the coverage gaps with reasons are in `docs/testing/coverage.md`.
 
+## Scenario runs
+
+A few synthetic businesses live through a year and its change, replayed as Commands at their clock: `tests/fixtures/szenarien/*.json` (the seed format of `tests/fixtures/seeds/`, one step per line, written by `erzeugen.py` beside them), run by `crates/decuma-server/tests/szenarien.rs` with `scripts/test.sh szenarien`. Not part of quick or full: each scenario replays twice on fresh databases, a few minutes in all.
+
+After every month end of the clock, and at the end, the runner checks the same invariants for every scenario, with no expected value per step:
+
+- every Buchung and the Journal balance (Soll = Haben);
+- on the last day of the month, per Konto, the Summen- und Saldenliste agrees with itself (opening + Soll - Haben = balance), with the movements summed from the Journal, with the Kontoblatt and, for balance-sheet Konten, with the Kontenplan and the Journal lines since the last opening Buchung (opening values or Saldenvortrag); the balances and opening values add up to zero;
+- in a later year, the opening value of every balance-sheet Konto equals its closing balance of the year before (equity takes the result: covered by the sums);
+- Bilanz Aktiva = Passiva, and a Konto with a zero balance shows no amount on either side;
+- every Voranmeldung up to the day: each line it declares is a Journal line of its period, no line is declared in two Meldungen, every tax line (and every Buchung carrying tax) is declared, and its Frist equals the one of the Fristen list;
+- every warning, hint and refusal a person reads in German names no Command and has no English sentence; steps marked `abgelehnt` must be refused, and their wording is checked the same way;
+- the second replay gives the same values at every checkpoint (ids and hashes aside).
+
+Each scenario also carries a few anchor figures from the knowledge base or the norm (`erwartet` on a step: a path into its result). Each covers a combination no other test does (listed in its `abdeckung`):
+
+| Scenario | Business | Combination only it covers |
+|---|---|---|
+| `gmbh` | GmbH 2026 to March 2027, Soll, monthly with Dauerfristverlängerung | twelve filed months with Sondervorauszahlung (Kz 39 in December) and their Fristen; § 17 corrections (Skonto, Forderungsausfall) in a later month than the filed invoice; EU customer with Zusammenfassende Meldung, reverse charge from the EU and in USD; Fixkosten, payroll of two (the kb's worked example as anchor), machine with AfA and a GWG, all feeding one Jahresabschluss with its taxes; Feststellung, Ausschüttung with Kapitalertragsteuer, lock and Saldenvortrag, then 2027 bookings |
+| `ug` | UG (haftungsbeschränkt) 2026 and 2027, Ist, quarterly | two consecutive year-ends: a loss carried forward into a profit year with its tax deduction; the statutory reserve after the Verlustvortrag; Istversteuerung across the year change |
+| `freiberuflerin` | Freiberuflerin, EÜR, Kleinunternehmerin | the Kleinunternehmer limit crossed in the running year (Kz 70, keys change mid-year, the crossing payment corrected by hand), Voranmeldungen beginning after the change, the Umsatzsteuer of December paid inside the ten days (§ 11 Abs. 2 Satz 2 EStG), 2027 regularly taxed |
+
+Recorded run (2026-11-25, branch `szenarien` after train 16): `freiberuflerin` and `gmbh` pass with every anchor (Kz 70 on the day of the crossing payment, the Anlage EÜR lines and the profit derived by hand, the ten-day rule; Lohnsteuer and total cost of the kb's payroll example, Kz 39, AfA, GWG, Kapitalertragsteuer) and every invariant across the Saldenvortrag; `ug` fails on two open findings: the Steuerrückstellungen of a year after a loss ignore the loss carried forward (§ 10d EStG, § 10a GewStG), so its tax anchors and the reserve that follows them differ; and after the Saldenvortrag the Bilanz shows a receivable carried forward and paid in January with 3.570,00 on both sides (and at the next lock the not yet due Ist tax on 3806 likewise), though the Konto's balance is zero. The runs found and fixed on the way: the workbook of the closing refused a year with a Zusammenfassende Meldung; the Verprobung reported the whole tax of every Vorsteuer and reverse-charge key as a difference; a tax provision of 0.00 blocked the Jahresabschluss (now no entry, like the UG reserve); Kleinunternehmer revenue (4184) asked for its EÜR line (now Zeile 12); a Buchung citing a Beleg left its Vorgang open. Train 16 fixed the Saldenvortrag counted twice and the missing UG reserve, both first shown here.
+
+A household Einkommensteuer scenario is left out: it has no Journal, so none of these invariants applies, and `tests/fixtures/seeds/muster-haushalt.json` with `crates/decuma-server/tests/privat.rs` covers its path. A refusal the product gives on purpose (the forms and Kirchensteuer data of 2027 not yet in the rule data) is a step marked `abgelehnt`, so the scenario notices when it starts to work.
+
 ## Payroll: the Programmablaufplan against the official pseudocode
 
 Recorded oracle run (2026-11-24, commit `bcd93d4`): the Rust translation of the PAP 2026 (`crates/decuma-lohn/src/pap2026.rs`) was compared with an independent interpreter of the official BMF pseudocode `Lohnsteuer2026.xml` (`scripts/orakel/pap-pruefen.py`) on 40,000 random inputs covering every Lohnzahlungszeitraum, Steuerklasse I to VI, Faktor, Versorgungsbezüge, sonstige Bezüge, Freibetrag, Hinzurechnungsbetrag, Altersentlastungsbetrag and private Kranken- und Pflegeversicherung, plus the 91 recorded answers of the BMF test interface: 0 differences in LSTLZZ, SOLZLZZ, BK, STS, SOLZS and BKS. The recorded answers themselves run in the case suite (`tests/cases/katalog-lohn`); the interface is never called by a test or the product. To repeat: generate inputs, run the script on them and `pap2026::berechnen` on the same inputs, compare line by line.

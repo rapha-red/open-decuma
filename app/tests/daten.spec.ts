@@ -54,6 +54,6 @@ test('Export der Muster GmbH: der ZIP wird aus sich selbst geprüft', async ({ p
   const r = spawnSync('python3', [resolve(import.meta.dirname, '../../scripts/verify_export.py'), zip], { encoding: 'utf8' })
   expect(r.status, r.stdout + r.stderr).toBe(0)
   // With an export of today the deletion dialog says so.
-  await page.getByRole('button', { name: 'Mandant löschen' }).click()
+  await page.getByRole('button', { name: 'Unternehmen löschen' }).click()
   await expect(page.getByRole('dialog', { name: /löschen\?$/ })).toContainText('Dein Export liegt bereit.')
 })

@@ -1,10 +1,11 @@
 //! Queries the generated surfaces ask the instance: its feature flags, and which Commands and
 //! queries a caller may use.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::chain::Leer;
-use crate::{Command, Ctx, Error, Kind, Scope};
+use crate::{Call, Code, Command, Ctx, Entry, Error, Freigabeklasse, Kind, Scope, inline_schema};
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct FlagState {
@@ -49,20 +50,180 @@ impl Command for Befehle {
     type Payload = Leer;
     type Output = Vec<String>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<String>, Error> {
-        let registry = ctx.registry.clone();
-        let policy = ctx.policy.clone();
-        let (actor, target) = (ctx.actor.clone(), ctx.target);
-        let mut names = Vec::new();
-        // An API-Schlüssel also reaches the few Account queries opened to it (the Kanzlei view).
-        let schluessel = matches!(actor, crate::Actor::ApiSchluessel { .. });
-        for e in registry
-            .iter()
-            .filter(|e| e.scope == Scope::Mandant || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name)))
-        {
-            if policy.visible(ctx.db(), &actor, target, e).await {
-                names.push(e.name.to_string());
-            }
+        Ok(sichtbar(ctx).await.into_iter().map(String::from).collect())
+    }
+}
+
+/// The Commands and queries the caller can use on this Mandant: what `zugang.befehle` names.
+async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
+    let registry = ctx.registry.clone();
+    let policy = ctx.policy.clone();
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    // An API-Schlüssel also reaches the few Account queries opened to it (the Kanzlei view).
+    let schluessel = matches!(actor, crate::Actor::ApiSchluessel { .. });
+    let mut names = Vec::new();
+    for e in registry
+        .iter()
+        .filter(|e| e.scope == Scope::Mandant || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name)))
+    {
+        if policy.visible(ctx.db(), &actor, target, e).await {
+            names.push(e.name);
         }
-        Ok(names)
+    }
+    names
+}
+
+/// One tool of the catalogue: a Command or query with its schemas and marks.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Werkzeug {
+    pub name: String,
+    pub art: Kind,
+    pub beschreibung: String,
+    /// The row of the Freigaberichtlinie that decides a Command; none for queries and
+    /// administration.
+    pub freigabeklasse: Option<Freigabeklasse>,
+    /// Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it.
+    pub nur_mensch: bool,
+    /// Accepts an idempotency key.
+    pub idempotent: bool,
+    /// A Begründung is required when an Agent issues it (every Command).
+    pub begruendung_pflicht: bool,
+    pub payload_schema: Value,
+    pub output_schema: Value,
+}
+
+impl Werkzeug {
+    pub fn aus(e: &Entry) -> Self {
+        Werkzeug {
+            name: e.name.into(),
+            art: e.kind,
+            beschreibung: e.description.into(),
+            freigabeklasse: e.freigabeklasse,
+            nur_mensch: e.human_inhaber_only,
+            idempotent: e.idempotent,
+            begruendung_pflicht: e.kind == Kind::Command,
+            payload_schema: inline_schema(e.payload_schema),
+            output_schema: inline_schema(e.output_schema),
+        }
+    }
+}
+
+/// Query: the tool catalogue for agents, generated from the registry.
+pub struct Werkzeuge;
+
+impl Command for Werkzeuge {
+    const NAME: &'static str = "zugang.werkzeuge";
+    const DESCRIPTION: &'static str = "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Vec<Werkzeug>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Werkzeug>, Error> {
+        let names = sichtbar(ctx).await;
+        Ok(names
+            .into_iter()
+            .filter_map(|n| ctx.registry.get(n))
+            .map(Werkzeug::aus)
+            .collect())
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PruefenPayload {
+    /// The Command, for example `buchung.erfassen`.
+    pub befehl: String,
+    pub payload: Value,
+    #[serde(default)]
+    pub begruendung: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Ergebnis {
+    /// It would execute now, for you, without anyone's confirmation.
+    Ausfuehrbar,
+    /// A human must confirm or give it; executing it would answer `needs_human`.
+    BrauchtMenschen,
+    /// It would be refused; `code`, `detail` and `next_step` say why and what to do.
+    Abgelehnt,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Pruefung {
+    pub ergebnis: Ergebnis,
+    pub freigabeklasse: Option<Freigabeklasse>,
+    pub code: Option<String>,
+    pub detail: Option<String>,
+    pub next_step: Option<String>,
+}
+
+/// Query: the dry run of a Command. Runs the same checks as executing it (payload, the mark
+/// "human Inhaber only", second factor, Freigaberichtlinie, the Agent's Begründung) without its
+/// handler: nothing changes, nothing is logged, no confirmation is queued. The handler's own
+/// refusals (a closed period, a missing Beleg) show only when the Command is executed.
+pub struct BefehlPruefen;
+
+impl Command for BefehlPruefen {
+    const NAME: &'static str = "befehl.pruefen";
+    const DESCRIPTION: &'static str = "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.";
+    const KIND: Kind = Kind::Query;
+    type Payload = PruefenPayload;
+    type Output = Pruefung;
+    async fn handle(p: PruefenPayload, ctx: &mut Ctx) -> Result<Pruefung, Error> {
+        let sichtbar = sichtbar(ctx).await;
+        let registry = ctx.registry.clone();
+        let entry = registry
+            .get(&p.befehl)
+            .filter(|e| e.kind == Kind::Command && sichtbar.contains(&e.name))
+            .ok_or_else(|| {
+                Error::new(Code::UnknownCommand, format!("unknown command: {}", p.befehl))
+                    .de(format!("Unbekannter Befehl: {}", p.befehl))
+                    .next("List your tools with zugang.werkzeuge.")
+                    .next_de("Deine Werkzeuge listet zugang.werkzeuge.")
+            });
+        let policy = ctx.policy.clone();
+        let (actor, target, pool) = (ctx.actor.clone(), ctx.target, ctx.pool.clone());
+        let res = match entry {
+            Err(e) => Err(e),
+            Ok(entry) => match policy.admit(ctx.db(), &actor, target).await {
+                Err(e) => Err(e),
+                Ok(access) => {
+                    let call = Call {
+                        actor,
+                        session: ctx.session,
+                        address: None,
+                        sprache: ctx.sprache,
+                        target,
+                        name: p.befehl.clone(),
+                        payload: p.payload,
+                        idempotency_key: None,
+                        begruendung: p.begruendung,
+                    };
+                    crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await
+                }
+            },
+        };
+        let freigabeklasse = registry.get(&p.befehl).and_then(|e| e.freigabeklasse);
+        let sprache = ctx.sprache;
+        Ok(match res {
+            Ok(()) => Pruefung {
+                ergebnis: Ergebnis::Ausfuehrbar,
+                freigabeklasse,
+                code: None,
+                detail: None,
+                next_step: None,
+            },
+            Err(e) => Pruefung {
+                ergebnis: if e.code == Code::NeedsHuman {
+                    Ergebnis::BrauchtMenschen
+                } else {
+                    Ergebnis::Abgelehnt
+                },
+                freigabeklasse,
+                code: Some(e.code.as_str().into()),
+                detail: Some(e.detail(sprache).into()),
+                next_step: Some(e.next_step(sprache).into()).filter(|s: &String| !s.is_empty()),
+            },
+        })
     }
 }

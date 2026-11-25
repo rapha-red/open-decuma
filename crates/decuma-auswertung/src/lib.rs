@@ -584,7 +584,7 @@ pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
             Code::NotAllowed,
             "this Mandant determines its profit without a balance sheet: there is no Bilanz and no GuV",
         )
-        .de("Dieser Mandant ermittelt den Gewinn ohne Bilanz: Bilanz und GuV gibt es hier nicht.")
+        .de("Hier wird der Gewinn ohne Bilanz ermittelt: Bilanz und GuV gibt es hier nicht.")
         .next(if g.is_none() {
             "Set the Gewinnermittlung in the master data (stammdaten.ab_setzen, gewinnermittlung); the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität work without it."
         } else {

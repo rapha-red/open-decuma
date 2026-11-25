@@ -1,5 +1,8 @@
 //! Ports: the small traits through which an installation reaches outside itself, each with an
-//! open provider (ADR 0008): the mail port, and the OCR port with its fake.
+//! open provider (ADR 0008): the mail port, the OCR port, the decision port and the generic
+//! chat-completions provider for both (`chat`, ADR 0045).
+
+pub mod chat;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -178,12 +181,34 @@ pub struct Seite {
     pub inhalt: Vec<u8>,
 }
 
-/// The OCR port: reads the fields of a Beleg. The answer is the `felder` object of a Belegdaten
-/// record (each field `{wert, zustand}`), or None when nothing could be read. The only provider
-/// of the open build is the fake of `decuma dev`; the generic HTTP provider follows with the ports
-/// ticket. Without a provider a Beleg is stored unread.
+/// What one call of a model port consumed, as the provider reports it, so that the embedding
+/// product can meter it. Every field is the provider's own count; none is computed here.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Verbrauch {
+    /// Billing units as the provider counts them (tokens for a chat-completions endpoint).
+    pub einheiten: u64,
+    /// Cost as the provider reported it, in its billing currency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kosten: Option<rust_decimal::Decimal>,
+    /// The model (and version) that answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modell: Option<String>,
+}
+
+/// The answer of the reading port.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Lesergebnis {
+    /// The `felder` object of a Belegdaten record (each field `{wert, zustand}`), or None when
+    /// nothing could be read.
+    pub felder: Option<serde_json::Value>,
+    pub verbrauch: Option<Verbrauch>,
+}
+
+/// The OCR port: reads the fields of a Beleg. Providers: the fake of `decuma dev` and the generic
+/// chat-completions provider (`chat::ChatCompletions`). `Err` is a reading that failed; the
+/// Beleg is then stored unread, as without a provider.
 pub trait Lesen: Send + Sync {
-    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Option<serde_json::Value>, String>>;
+    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, String>>;
 }
 
 /// The reading port of the installation, as a service of the command layer.
@@ -192,10 +217,13 @@ pub struct Lesung(pub Arc<dyn Lesen>);
 
 /// The fake of `decuma dev` and the tests: answers with what was set for the hash of a Beleg's
 /// first page (`PUT /dev/lesung/{hash}`), else nothing; keeps every answer for `GET /dev/lesung`.
+/// `verbrauch` is reported with every answer once set; a hash set with `scheitern` fails.
 #[derive(Default)]
 pub struct LesungFake {
     antworten: Mutex<std::collections::HashMap<String, serde_json::Value>>,
     gelesen: Mutex<Vec<serde_json::Value>>,
+    verbrauch: Mutex<Option<Verbrauch>>,
+    scheitern: Mutex<Vec<String>>,
 }
 
 impl LesungFake {
@@ -208,11 +236,20 @@ impl LesungFake {
     pub fn gelesen(&self) -> Vec<serde_json::Value> {
         self.gelesen.lock().expect("fake lock").clone()
     }
+    pub fn verbrauch(&self, v: Verbrauch) {
+        *self.verbrauch.lock().expect("fake lock") = Some(v);
+    }
+    pub fn scheitern(&self, hash: &str) {
+        self.scheitern.lock().expect("fake lock").push(hash.to_string());
+    }
 }
 
 impl Lesen for LesungFake {
-    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Option<serde_json::Value>, String>> {
+    fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, String>> {
         let hash = seiten.first().map(|s| s.hash.clone()).unwrap_or_default();
+        if self.scheitern.lock().expect("fake lock").contains(&hash) {
+            return Box::pin(async { Err("the reading failed (fake)".to_string()) });
+        }
         let antwort = self.antworten.lock().expect("fake lock").get(&hash).cloned();
         if let Some(felder) = &antwort {
             self.gelesen
@@ -220,7 +257,109 @@ impl Lesen for LesungFake {
                 .expect("fake lock")
                 .push(serde_json::json!({ "hash": hash, "felder": felder }));
         }
-        Box::pin(async move { Ok(antwort) })
+        let verbrauch = self.verbrauch.lock().expect("fake lock").clone();
+        Box::pin(async move {
+            Ok(Lesergebnis {
+                felder: antwort,
+                verbrauch,
+            })
+        })
+    }
+}
+
+/// A typed question for the decision port: one of a closed set of options, with the facts the
+/// answer may use. The options are stable keys (an account number, a Kategorie key).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Frage {
+    pub frage: String,
+    pub optionen: Vec<String>,
+    #[serde(default)]
+    pub kontext: serde_json::Value,
+}
+
+/// The provider's answer: a probability (or confidence) per option it names, 0 to 1.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Antwort {
+    pub wahrscheinlichkeiten: std::collections::BTreeMap<String, f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verbrauch: Option<Verbrauch>,
+}
+
+/// The decision port. A provider never books: its answer becomes a Vorschlag or a Rückfrage
+/// through `Entscheidung::fragen`, never a default.
+pub trait Entscheiden: Send + Sync {
+    fn entscheiden<'a>(&'a self, frage: &'a Frage) -> BoxFuture<'a, Result<Antwort, String>>;
+}
+
+/// What a question came to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entscheid {
+    /// One option of the set reached the threshold: it may become a Vorschlag.
+    Gewaehlt { option: String, wahrscheinlichkeit: f64 },
+    /// No option reached the threshold, the provider named none of the set, or it failed: a
+    /// Rückfrage to the person.
+    Rueckfrage { grund: String },
+}
+
+/// The decision port of the installation with its threshold, as a service of the command layer.
+#[derive(Clone)]
+pub struct Entscheidung {
+    pub port: Arc<dyn Entscheiden>,
+    pub schwelle: f64,
+}
+
+impl Entscheidung {
+    /// Asks the provider; the verdict and what the call consumed.
+    pub async fn fragen(&self, frage: &Frage) -> (Entscheid, Option<Verbrauch>) {
+        match self.port.entscheiden(frage).await {
+            Ok(a) => (entscheid(frage, &a, self.schwelle), a.verbrauch),
+            Err(e) => (Entscheid::Rueckfrage { grund: e }, None),
+        }
+    }
+}
+
+/// The most probable option of the set when it reaches `schwelle`, else a Rückfrage. Options
+/// outside the set are ignored.
+pub fn entscheid(frage: &Frage, a: &Antwort, schwelle: f64) -> Entscheid {
+    let beste = a
+        .wahrscheinlichkeiten
+        .iter()
+        .filter(|(o, p)| frage.optionen.contains(o) && p.is_finite())
+        .max_by(|x, y| x.1.total_cmp(y.1));
+    match beste {
+        Some((o, &p)) if p >= schwelle => Entscheid::Gewaehlt {
+            option: o.clone(),
+            wahrscheinlichkeit: p,
+        },
+        Some((o, p)) => Entscheid::Rueckfrage {
+            grund: format!("most probable option {o} at {p}, below the threshold {schwelle}"),
+        },
+        None => Entscheid::Rueckfrage {
+            grund: "the provider named no option of the set".into(),
+        },
+    }
+}
+
+/// The fake of the tests: answers with what was set for a question text, else with nothing.
+#[derive(Default)]
+pub struct EntscheidungFake(Mutex<std::collections::HashMap<String, Antwort>>);
+
+impl EntscheidungFake {
+    pub fn setzen(&self, frage: &str, a: Antwort) {
+        self.0.lock().expect("fake lock").insert(frage.to_string(), a);
+    }
+}
+
+impl Entscheiden for EntscheidungFake {
+    fn entscheiden<'a>(&'a self, frage: &'a Frage) -> BoxFuture<'a, Result<Antwort, String>> {
+        let a = self
+            .0
+            .lock()
+            .expect("fake lock")
+            .get(&frage.frage)
+            .cloned()
+            .unwrap_or_default();
+        Box::pin(async move { Ok(a) })
     }
 }
 

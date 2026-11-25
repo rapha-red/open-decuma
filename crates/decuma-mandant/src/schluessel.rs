@@ -47,7 +47,7 @@ fn nur_menschen(ctx: &Ctx) -> Result<Uuid, Error> {
         _ => Err(Error::new(Code::NotAllowed, "only a person manages API-Schlüssel")
             .de("API-Schlüssel verwaltet nur ein Mensch.")
             .next("Sign in as a person of the Mandant.")
-            .next_de("Melde dich als Mensch des Mandanten an.")),
+            .next_de("Melde dich als Mensch an.")),
     }
 }
 

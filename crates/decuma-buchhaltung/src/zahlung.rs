@@ -836,7 +836,7 @@ pub(crate) async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(Strin
         (None, [(i, k)]) => Ok((k.clone(), Some(*i))),
         (None, _) => Err(validation(
             "this Mandant has several Bankkonten; give bankkonto_id",
-            "Dieser Mandant hat mehrere Bankkonten; gib bankkonto_id an.",
+            "Es gibt mehrere Bankkonten; gib bankkonto_id an.",
         )),
     }
 }
