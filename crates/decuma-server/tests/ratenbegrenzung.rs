@@ -22,7 +22,11 @@ async fn start(env: &[(&str, &str)]) -> S {
     let limits = Limits::aus(|k| env.get(k).cloned()).unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let router = begrenzen(
-        Router::new().route("/v1/commands/{name}", post(|| async { "ok" })),
+        Router::new()
+            .route("/v1/commands/{name}", post(|| async { "ok" }))
+            .route("/mcp", post(|| async { "ok" }))
+            .route("/oauth/authorize", axum::routing::get(|| async { "ok" }))
+            .route("/oauth/{name}", post(|| async { "ok" })),
         Begrenzer::neu(limits, clock.clone()),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -38,9 +42,13 @@ async fn start(env: &[(&str, &str)]) -> S {
 impl S {
     /// One call: status and body; `von` is the address a proxy names, `token` the bearer.
     async fn call(&self, name: &str, von: &str, token: Option<&str>) -> (u16, Value, Option<String>) {
-        let mut r = self
-            .http
-            .post(format!("{}/v1/commands/{name}", self.url))
+        let url = if name.starts_with('/') {
+            format!("{}{name}", self.url)
+        } else {
+            format!("{}/v1/commands/{name}", self.url)
+        };
+        let get = name == "/oauth/authorize";
+        let mut r = if get { self.http.get(url) } else { self.http.post(url) }
             .header("x-forwarded-for", von)
             .header("accept-language", "de");
         if let Some(t) = token {
@@ -63,13 +71,17 @@ impl S {
 #[tokio::test]
 async fn every_class_is_limited_in_the_hosted_edition() {
     let s = start(&[("DECUMA_EDITION", "gehostet")]).await;
-    let faelle: [(&str, u32, Option<&str>); 6] = [
+    let faelle: [(&str, u32, Option<&str>); 8] = [
         ("sitzung.anmelden", 10, None),
         ("account.registrieren", 5, None),
         ("account.passwort_vergessen", 5, None),
         ("zugriff.einladen", 10, Some("ds.a.b.c")),
         ("kontakt.senden", 5, Some("ds.a.b.c")),
         ("rechnung.abrufen", 600, Some("dk.m.k.geheim")),
+        // The remote MCP endpoint per token (an app's access token too), the OAuth pages a
+        // stranger can call per address; the token endpoint has no limit of its own.
+        ("/mcp", 600, Some("do.m.t.geheim")),
+        ("/oauth/register", 20, None),
     ];
     for (name, n, token) in faelle {
         for i in 0..n {
@@ -168,4 +180,18 @@ async fn a_stranger_cannot_lock_anyone_out() {
         s.call("beleg.lesen", "203.0.113.9", Some("dk.m1.k1.erfunden")).await.0,
         200
     );
+}
+
+/// Authorizing and registering share the address counter of class OAuth; the token endpoint,
+/// which a connected app calls on every refresh, is not limited.
+#[tokio::test]
+async fn oauth_pages_count_per_address_the_token_endpoint_never() {
+    let s = start(&[("DECUMA_RATE_OAUTH", "2/15")]).await;
+    assert_eq!(s.call("/oauth/register", "198.51.100.1", None).await.0, 200);
+    assert_eq!(s.call("/oauth/authorize", "198.51.100.1", None).await.0, 200);
+    assert_eq!(s.call("/oauth/authorize", "198.51.100.1", None).await.0, 429);
+    assert_eq!(s.call("/oauth/authorize", "203.0.113.9", None).await.0, 200);
+    for _ in 0..10 {
+        assert_eq!(s.call("/oauth/token", "198.51.100.1", None).await.0, 200);
+    }
 }

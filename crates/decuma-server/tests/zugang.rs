@@ -1562,7 +1562,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         (s, r),
         (
             200,
-            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [] })
+            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
         )
     );
     // The hosted edition says so; the app then shows no command of a self-hosted installation.
@@ -2452,6 +2452,7 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "lohnsteuer_anmeldung.freigeben",
         "mandant.loeschen",
         "meldung.freigeben",
+        "oauth.zustimmen",
         "umsatzsteuererklaerung.freigeben",
         "zusammenfassende_meldung.freigeben",
     ];

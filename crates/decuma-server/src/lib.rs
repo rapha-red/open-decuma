@@ -23,10 +23,14 @@ use sqlx::PgPool;
 mod dateien;
 pub mod einmal;
 pub mod export;
+mod mcp;
+pub mod oauth;
 pub mod ratenbegrenzung;
 mod run;
 mod web;
 pub use run::run;
+
+pub use decuma_mandant::Mcp;
 
 /// The flags the open layer declares.
 pub const ERIC: Flag = Flag {
@@ -57,6 +61,8 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_arbeit::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
+    entries.push(decuma_commands::entry::<oauth::Ansehen>());
+    entries.push(decuma_commands::entry::<oauth::Zustimmen>());
     entries
 }
 
@@ -350,7 +356,9 @@ impl App {
         let richtlinie = decuma_mandant::Richtlinie {
             rechtstexte: einstellungen.rechtstexte.clone(),
         };
-        let mut services = services.with(einstellungen);
+        let mut services = services
+            .with(einstellungen)
+            .with(Mcp::from_env().map_err(anyhow::Error::msg)?);
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
@@ -493,6 +501,12 @@ impl App {
         self
     }
 
+    /// The installation with the remote MCP endpoint switched as given.
+    pub fn mit_mcp(mut self, m: Mcp) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(m));
+        self
+    }
+
     /// The installation with the version `/health` shows (unset: no schema).
     pub fn mit_version(mut self, v: Version) -> Self {
         self.exec.services = Arc::new((*self.exec.services).clone().with(v));
@@ -543,8 +557,12 @@ fn routes(app: App, secure_cookie: bool) -> Router {
             "/v1/eingang/{mandant}",
             post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
         )
-        .with_state(app)
+        .with_state(app.clone())
         .merge(api)
+        .merge(match app.exec.services.get::<Mcp>().map(|m| *m) {
+            Ok(m) if m != Mcp::Aus => mcp::routes(app, m),
+            _ => Router::new(),
+        })
         .fallback(web::datei)
 }
 
@@ -666,8 +684,10 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
 /// of a recurring expense as `fixkosten.ausfuehren` by the System named after it; and the
 /// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
-/// skipped; the clock never retries in a loop.
+/// skipped; the clock never retries in a loop. It also removes apps that registered for OAuth
+/// and never connected.
 pub async fn takt(app: &App) -> serde_json::Value {
+    oauth::klienten_aufraeumen(app).await;
     let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
         .fetch_all(&app.exec.pool)
         .await

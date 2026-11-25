@@ -15,6 +15,7 @@ import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
+import { VERBINDEN } from './strings/verbinden.ts'
 import { SHELL } from './strings/shell.ts'
 import { BUECHER } from './strings/buecher.ts'
 import { STEUERN } from './strings/steuern.ts'
@@ -1906,7 +1907,7 @@ export const S = {
   'ereignis.status.fehlgeschlagen': { de: 'fehlgeschlagen', en: 'failed' },
   'ereignis.status.offen': { de: 'wird zugestellt', en: 'being delivered' },
   'ereignis.status.ohne_webhook': { de: 'ohne Webhook', en: 'no webhook' },
-  'cli.lead': { de: 'Dieselben Befehle wie in der App, vom Terminal oder aus einem Agenten. Für MCP brauchst du einen API-Schlüssel.', en: 'The same Commands as in the app, from the terminal or an agent. MCP needs an API-Schlüssel.' },
+  'cli.lead': { de: 'Dieselben Befehle wie in der App, vom Terminal oder aus einem Agenten. Für die Kommandozeile und `decuma mcp` brauchst du einen API-Schlüssel.', en: 'The same Commands as in the app, from the terminal or an agent. The command line and `decuma mcp` need an API-Schlüssel.' },
   'cli.schluessel': { de: 'Schlüssel erstellst du unter', en: 'Create keys under' },
   'webhook.lead': { de: 'Ein Webhook sendet Ereignisse signiert an deine Adresse und versucht es bei einem Fehler erneut. Das Geheimnis zur Prüfung der Signatur wird einmal gezeigt.', en: 'A webhook sends events signed to your address and retries on failure. The secret for checking the signature is shown once.' },
   'webhook.ausgehend': { de: 'Ausgehend', en: 'Outbound' },
@@ -1978,6 +1979,7 @@ export const S = {
   ...JE,
   ...RECHTSFORM,
   ...ZM,
+  ...VERBINDEN,
   ...VERWALTUNG,
   ...RECHTSTEXTE,
   ...SHELL,

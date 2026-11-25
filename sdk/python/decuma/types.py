@@ -314,6 +314,28 @@ class AnfangsdatumFestlegung(TypedDict):
     rueckfrage_id: str
 
 
+class Anfrage(TypedDict):
+    "The parameters of an authorization request, as the client sent them to /oauth/authorize."
+    client_id: str
+    code_challenge: NotRequired[str | None]
+    code_challenge_method: NotRequired[str | None]
+    redirect_uri: str
+    resource: NotRequired[str | None]
+    response_type: NotRequired[str | None]
+    scope: NotRequired[str | None]
+    state: NotRequired[str | None]
+
+
+class AnfrageInfo(TypedDict):
+    ablehnen: str
+    angefragt: list[Freigabeklasse]
+    client_host: NotRequired[str | None]
+    client_id: str
+    client_name: str
+    nur_lokal: bool
+    redirect_host: str
+
+
 class AnfragePayload(TypedDict):
     meldung: str
     notiz: NotRequired[str | None]
@@ -3351,6 +3373,7 @@ class ImportZeile(TypedDict):
 
 
 class Info(TypedDict):
+    app: NotRequired[str | None]
     bezeichnung: str
     erstellt_am: str
     freigabeklassen: list[str]
@@ -3381,6 +3404,7 @@ class Installation(TypedDict):
     erweiterung: NotRequired[str | None]
     gehostet: bool
     impressum: NotRequired[str | None]
+    mcp: Mcp
     nicht_angeboten: list[str]
     rechtstexte: list[Rechtstext]
     registrierung: Registrierung
@@ -7047,6 +7071,10 @@ class Weg2(TypedDict):
     weg: str
 
 
+class Weiterleitung(TypedDict):
+    weiterleitung: str
+
+
 class Werkzeug(TypedDict):
     "One tool of the catalogue: a Command or query with its schemas and marks."
     art: Kind
@@ -7653,6 +7681,11 @@ class Zustellung(TypedDict):
     zustellung_id: str
 
 
+class ZustimmenPayload(TypedDict):
+    anfrage: Anfrage
+    freigabeklassen: list[Freigabeklasse]
+
+
 class ZustimmungErfasst(TypedDict):
     betrag: Decimal | str
     rechnung_id: str
@@ -7729,6 +7762,7 @@ Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP",
 LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Markierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
+Mcp = Literal["aus", "an", "oauth"]
 Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
@@ -9409,6 +9443,10 @@ class Methods:
         "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket."
         return self.command("meldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def oauth_zustimmen(self, payload: ZustimmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Weiterleitung:
+        "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours."
+        return self.command("oauth.zustimmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def organkreis_beantworten(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> OrgankreisAntwort:
         "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
         return self.command("organkreis.beantworten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -10216,6 +10254,10 @@ class Methods:
     def meldung_liste(self, payload: Listenabfrage | None = None) -> MeldungsListe:
         "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step."
         return self.query("meldung.liste", payload)
+
+    def oauth_anfrage(self, payload: Anfrage) -> AnfrageInfo:
+        "Check an app's request to connect over OAuth and say who asks for what (the consent screen)."
+        return self.query("oauth.anfrage", payload)
 
     def offene_posten_liste(self, payload: Listenabfrage | None = None) -> PostenListe:
         "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows."
