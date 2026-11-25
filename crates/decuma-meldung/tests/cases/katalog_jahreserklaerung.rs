@@ -2702,6 +2702,8 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
             "abschluss.euer.einkunftsart",
             "abschluss.euer.anlage",
         ],
+        // Kleinunternehmer revenue in Zeile 12; the row itself: decuma-erklaerung euer_befehle test.
+        "ja-euer-012" => &["abschluss.euer.skr04.4184"],
         "ja-ebilanz-011" => Box::leak(ebilanz("version").into_boxed_slice()),
         "ja-ebilanz-027" => &[
             "abschluss.ebilanz.abschreibungsart_sofort_und_aufloesung",
