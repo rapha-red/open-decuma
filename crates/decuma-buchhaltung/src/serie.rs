@@ -9,6 +9,7 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::automatik::{Ausgelassen, Posten};
 use crate::eingang::Leer;
 use crate::partner;
 use crate::rechnung::{self, Leistungszeitraum, PositionEingabe, Rechnung, RechnungEingabe};
@@ -411,6 +412,9 @@ pub struct Serie {
     pub ausstellen: bool,
     pub senden: bool,
     pub zustand: String,
+    /// Why the series is paused when it is not the person: the reason of `automatik.pausieren`
+    /// (`downgrade`); null when running or paused by a person.
+    pub pausiert_durch: Option<String>,
     pub naechster_lauf: Option<NaechsterLauf>,
     pub naechste_termine: Vec<NaiveDate>,
     pub laeufe: Vec<Lauf>,
@@ -448,12 +452,13 @@ type SerieRow = (
     bool,
     Option<chrono::DateTime<chrono::Utc>>,
     NaiveDate,
+    Option<String>,
 );
 
 async fn serien(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Serie>, Error> {
     let rows: Vec<SerieRow> = sqlx::query_as(
         "select s.id, s.betrieb_id, s.kunde_id, g.name, s.positionen, s.intervall, s.erster_lauf, s.letzter_tag, s.text,
-           s.zahlungsziel_tage, s.ausstellen, s.senden, s.pausiert_am, s.ab
+           s.zahlungsziel_tage, s.ausstellen, s.senden, s.pausiert_am, s.ab, s.pausiert_durch
          from serie s join geschaeftspartner g on g.id = s.kunde_id where $1::uuid is null or s.id = $1 order by s.erstellt_am, s.id",
     )
     .bind(nur)
@@ -480,6 +485,7 @@ async fn serien(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Serie>, Error> {
             ausstellen: r.10,
             senden: r.11,
             zustand: String::new(),
+            pausiert_durch: r.14,
             naechster_lauf: None,
             naechste_termine: vec![],
             laeufe: laeufe
@@ -639,7 +645,7 @@ impl Command for SeriePausieren {
     type Output = Serie;
     async fn handle(p: SerieId, ctx: &mut Ctx) -> Result<Serie, Error> {
         serie(ctx, p.serie_id).await?;
-        sqlx::query("update serie set pausiert_am = coalesce(pausiert_am, $2) where id = $1")
+        sqlx::query("update serie set pausiert_am = coalesce(pausiert_am, $2), pausiert_durch = null where id = $1")
             .bind(p.serie_id)
             .bind(ctx.now)
             .execute(ctx.db())
@@ -660,7 +666,7 @@ impl Command for SerieFortsetzen {
         serie(ctx, p.serie_id).await?;
         let heute = ctx.heute();
         sqlx::query(
-            "update serie set pausiert_am = null, ab = greatest(ab, $2) where id = $1 and pausiert_am is not null",
+            "update serie set pausiert_am = null, pausiert_durch = null, ab = greatest(ab, $2) where id = $1 and pausiert_am is not null",
         )
         .bind(p.serie_id)
         .bind(heute)
@@ -668,6 +674,64 @@ impl Command for SerieFortsetzen {
         .await?;
         serie(ctx, p.serie_id).await
     }
+}
+
+/// Pauses every running series with the reason (a series a person paused has none and stays so).
+pub async fn pausieren_alle(ctx: &mut Ctx, grund: &str) -> Result<Vec<Posten>, Error> {
+    let mut out = vec![];
+    for s in serien(ctx, None).await?.into_iter().filter(|s| s.zustand == "aktiv") {
+        sqlx::query("update serie set pausiert_am = $2, pausiert_durch = $3 where id = $1")
+            .bind(s.serie_id)
+            .bind(ctx.now)
+            .bind(grund)
+            .execute(ctx.db())
+            .await?;
+        out.push(Posten {
+            art: "serie".into(),
+            id: Some(s.serie_id),
+            name: format!("Wiederkehrende Rechnung an {}", s.kunde),
+            ausgelassen: vec![],
+        });
+    }
+    Ok(out)
+}
+
+/// The series paused with the reason and the runs of earlier days that fell due meanwhile (one due
+/// today still runs after the resume).
+pub async fn pausierte(ctx: &mut Ctx, grund: Option<&str>) -> Result<Vec<Posten>, Error> {
+    let heute = ctx.heute();
+    Ok(serien(ctx, None)
+        .await?
+        .into_iter()
+        .filter(|s| {
+            s.pausiert_durch
+                .as_deref()
+                .is_some_and(|g| grund.is_none_or(|x| x == g))
+        })
+        .map(|s| Posten {
+            art: "serie".into(),
+            id: Some(s.serie_id),
+            name: format!("Wiederkehrende Rechnung an {}", s.kunde),
+            ausgelassen: s
+                .offene()
+                .take_while(|d| *d < heute)
+                .map(|datum| Ausgelassen { datum, bezug: None })
+                .collect(),
+        })
+        .collect())
+}
+
+/// Runs again from today on, as `serie.fortsetzen`: what fell due meanwhile is not caught up.
+pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
+    let heute = ctx.heute();
+    sqlx::query(
+        "update serie set pausiert_am = null, pausiert_durch = null, ab = greatest(ab, $2) where pausiert_durch = $1",
+    )
+    .bind(grund)
+    .bind(heute)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
 }
 
 pub struct SerieLesen;

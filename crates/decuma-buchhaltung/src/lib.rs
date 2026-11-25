@@ -10,6 +10,7 @@ pub mod abgleich;
 pub mod anlage;
 pub mod ausfall;
 pub mod ausgaben;
+pub mod automatik;
 pub mod bank;
 pub mod bankformat;
 pub mod datev;

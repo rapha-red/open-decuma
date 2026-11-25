@@ -229,6 +229,24 @@ impl I {
         self.ok(t, m, "rechnung.ausstellen", json!({ "rechnung_id": e["rechnung_id"] }))
             .await
     }
+    /// A Beleg delivered as a one-page file.
+    async fn beleg(&self, t: &str, m: &str, text: &str) -> Value {
+        let d: Value = self
+            .http
+            .post(format!("{}/v1/dateien", self.url))
+            .bearer_auth(t)
+            .header("decuma-mandant", m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {text}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        self.ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+            .await
+    }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
         self.db.drop().await.unwrap();
@@ -1589,5 +1607,215 @@ async fn issuing_is_not_sending() {
     assert_eq!(l["nummer"], "RE-2026-0001", "sending twice gives no second number");
     let n = i.q(&t, &m, "rechnung.liste", json!({})).await;
     assert_eq!(n["gesamt"], 1);
+    i.ende().await;
+}
+
+/// D-285: one step pauses everything that fires by itself, each marked with the reason; what a
+/// person paused before stays paused; one Event for the one notice; a second call changes nothing.
+/// One resume switches on exactly what the reason paused; what fell due meanwhile is listed and
+/// not caught up; the next due run after the resume runs once.
+#[tokio::test(flavor = "multi_thread")]
+async fn automatik_pausieren_and_fortsetzen_by_reason() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let email = "automatik@example.com";
+    let (t, m) = i.mandant(email, false).await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let p = i.produkt(&t, &m, "100.00").await;
+    // An overdue Rechnung: level 1 of the automatic Mahnwesen falls due on 23.03.
+    i.ok(
+        &t,
+        &m,
+        "mahnwesen.einstellen",
+        json!({ "stufen": [{ "tage": 7, "betreff": "Erinnerung {nummer}", "text": "Offen: {offen} EUR." }],
+          "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": true }),
+    )
+    .await;
+    let r = i.rechnung(&t, &m, &k, &p, "1").await;
+    i.ok(&t, &m, "rechnung.senden", json!({ "rechnung_id": r["rechnung_id"] }))
+        .await;
+    // Two Regeln, one of them paused by hand; two series, one of them paused by hand; a Fixkosten series.
+    let regel = |name: &str| {
+        json!({ "regel": { "name": name, "art": "kontierungsregel", "ausloeser": "vorgang.bereit",
+            "aktion": { "command": "buchung.erfassen", "payload": { "beleg_id": "{{beleg_id}}", "belegdaten": { "belegdatum": "2026-04-01" } } } } })
+    };
+    let a = i.ok(&t, &m, "regel.anlegen", regel("Aktiv")).await["regel_id"].clone();
+    let b = i.ok(&t, &m, "regel.anlegen", regel("Von Hand")).await["regel_id"].clone();
+    for x in [&a, &b] {
+        i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": x })).await;
+    }
+    i.ok(&t, &m, "regel.pausieren", json!({ "regel_id": b })).await;
+    let neue_serie = json!({ "kunde_id": k, "positionen": [{ "produkt_id": p }], "intervall": "monat", "erster_lauf": "2026-04-01" });
+    let s1 = i.ok(&t, &m, "serie.anlegen", neue_serie.clone()).await["serie_id"].clone();
+    let s2 = i.ok(&t, &m, "serie.anlegen", neue_serie).await["serie_id"].clone();
+    i.ok(&t, &m, "serie.pausieren", json!({ "serie_id": s2 })).await;
+    let l = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.anlegen",
+            json!({ "rollen": ["lieferant"], "name": "Muster Leasing GmbH", "strasse": "Leasingweg 1", "plz": "12345", "ort": "Musterstadt" }),
+        )
+        .await;
+    let vertrag = i.beleg(&t, &m, "Leasingvertrag V-0001").await;
+    let f = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.anlegen",
+            json!({ "lieferant_id": l["geschaeftspartner_id"], "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00",
+                "steuer": "190.00", "steuersatz": "19",
+                "angaben": { "aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L",
+                    "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt",
+                    "rechnungsnummer": "V-0001", "leistung": "Leasing eines Kopiergeräts" },
+                "zeitraum_je_rate": false, "intervall": "monat", "erster_termin": "2026-04-01",
+                "vertrag_beleg_id": vertrag["beleg_id"], "vertragsdatum": "2026-02-10" }),
+        )
+        .await["fixkosten_id"]
+        .clone();
+
+    // The pause: the four kinds, each marked; nothing of the person's is touched.
+    let p1 = i
+        .ok(&t, &m, "automatik.pausieren", json!({ "grund": "downgrade" }))
+        .await;
+    let mut arten: Vec<&str> = p1["posten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["art"].as_str().unwrap())
+        .collect();
+    arten.sort();
+    assert_eq!(arten, ["fixkosten", "mahnwesen", "regel", "serie"], "{p1}");
+    let (ra, rb) = (
+        i.q(&t, &m, "regel.lesen", json!({ "regel_id": a })).await,
+        i.q(&t, &m, "regel.lesen", json!({ "regel_id": b })).await,
+    );
+    assert_eq!(
+        (ra["aktiv"].as_bool(), ra["pausiert_durch"].as_str()),
+        (Some(false), Some("downgrade")),
+        "{ra}"
+    );
+    assert_eq!(
+        (rb["pausiert_grund"].as_str(), rb["pausiert_durch"].as_str()),
+        (Some("von_hand"), None),
+        "{rb}"
+    );
+    let (x1, x2) = (
+        i.q(&t, &m, "serie.lesen", json!({ "serie_id": s1 })).await,
+        i.q(&t, &m, "serie.lesen", json!({ "serie_id": s2 })).await,
+    );
+    assert_eq!(
+        (x1["zustand"].as_str(), x1["pausiert_durch"].as_str()),
+        (Some("pausiert"), Some("downgrade"))
+    );
+    assert_eq!(
+        (x2["zustand"].as_str(), x2["pausiert_durch"].as_str()),
+        (Some("pausiert"), None)
+    );
+    let fx = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": f })).await;
+    assert_eq!(
+        (fx["zustand"].as_str(), fx["pausiert_durch"].as_str()),
+        (Some("pausiert"), Some("downgrade"))
+    );
+    let mw = i.q(&t, &m, "mahnwesen.einstellungen", json!({})).await;
+    assert_eq!(
+        (mw["automatisch_erstellen"].as_bool(), mw["pausiert_durch"].as_str()),
+        (Some(true), Some("downgrade")),
+        "the settings stay: {mw}"
+    );
+    let events = |name: &'static str| {
+        let admin = i.db.admin.clone();
+        async move {
+            let mut c = <sqlx::PgConnection as sqlx::Connection>::connect_with(&admin)
+                .await
+                .unwrap();
+            sqlx::query_scalar::<_, i64>("select count(*) from event where type = $1")
+                .bind(name)
+                .fetch_one(&mut c)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(events("automatik.pausiert").await, 1, "one Event, one notice");
+    let p2 = i
+        .ok(&t, &m, "automatik.pausieren", json!({ "grund": "downgrade" }))
+        .await;
+    assert_eq!(p2["posten"], json!([]), "nothing left to pause");
+    assert_eq!(events("automatik.pausiert").await, 1, "no second notice");
+
+    // Time passes: nothing fires, and what would have run is listed.
+    let t = i.uhr("2026-06-15T09:00:00Z", email).await;
+    decuma_server::takt(&i.app).await;
+    let zaehle = |q: &'static str| {
+        let admin = i.db.admin.clone();
+        async move {
+            let mut c = <sqlx::PgConnection as sqlx::Connection>::connect_with(&admin)
+                .await
+                .unwrap();
+            sqlx::query_scalar::<_, i64>(q).fetch_one(&mut c).await.unwrap()
+        }
+    };
+    let laeufe = || async {
+        (
+            zaehle("select count(*) from serie_lauf").await,
+            zaehle("select count(*) from fixkosten_lauf").await,
+            zaehle("select count(*) from mahnung").await,
+        )
+    };
+    assert_eq!(laeufe().await, (0, 0, 0), "paused: nothing fires");
+    let liste = i.q(&t, &m, "automatik.liste", json!({ "grund": "downgrade" })).await;
+    let tage = |art: &str| -> Vec<String> {
+        liste
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["art"] == art)
+            .flat_map(|x| {
+                x["ausgelassen"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|a| a["datum"].as_str().unwrap().to_string())
+            })
+            .collect()
+    };
+    assert_eq!(tage("serie"), ["2026-04-01", "2026-05-01", "2026-06-01"]);
+    assert_eq!(tage("fixkosten"), ["2026-04-01", "2026-05-01", "2026-06-01"]);
+    assert_eq!(tage("mahnwesen"), ["2026-03-23"]);
+
+    // The resume: exactly what the reason paused, nothing caught up.
+    let r = i
+        .ok(&t, &m, "automatik.fortsetzen", json!({ "grund": "downgrade" }))
+        .await;
+    assert_eq!(r["posten"].as_array().unwrap().len(), 4, "{r}");
+    let (ra, rb) = (
+        i.q(&t, &m, "regel.lesen", json!({ "regel_id": a })).await,
+        i.q(&t, &m, "regel.lesen", json!({ "regel_id": b })).await,
+    );
+    assert_eq!(
+        (ra["aktiv"].as_bool(), ra["pausiert_durch"].as_str()),
+        (Some(true), None),
+        "{ra}"
+    );
+    assert_eq!(rb["aktiv"], false, "paused by the person before: stays paused");
+    let sl = |id: &Value| i.q(&t, &m, "serie.lesen", json!({ "serie_id": id }));
+    assert_eq!(sl(&s1).await["zustand"], "aktiv");
+    assert_eq!(
+        sl(&s2).await["zustand"],
+        "pausiert",
+        "paused by the person before: stays paused"
+    );
+    assert!(i.q(&t, &m, "mahnwesen.einstellungen", json!({})).await["pausiert_durch"].is_null());
+    decuma_server::takt(&i.app).await;
+    assert_eq!(laeufe().await, (0, 0, 0), "nothing is caught up");
+    // The next due date after the resume runs once.
+    let t = i.uhr("2026-07-01T09:00:00Z", email).await;
+    decuma_server::takt(&i.app).await;
+    assert_eq!(
+        laeufe().await,
+        (1, 1, 0),
+        "the 1 July run only; level 1 of 23 March is not caught up"
+    );
+    let x = i.q(&t, &m, "serie.lesen", json!({ "serie_id": s1 })).await;
+    assert_eq!(x["laeufe"].as_array().unwrap().len(), 1, "{x}");
     i.ende().await;
 }

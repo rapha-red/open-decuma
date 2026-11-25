@@ -20,7 +20,7 @@ pub const WEB_PUSH: decuma_commands::Flag = decuma_commands::Flag {
     description: "Notifications by web push through the browser vendor's push service (VAPID keys of the operator).",
 };
 
-pub const ANLAESSE: [&str; 7] = [
+pub const ANLAESSE: [&str; 8] = [
     "rueckfrage_offen",
     "freigabe_bereit",
     "freigabe_angefragt",
@@ -28,6 +28,7 @@ pub const ANLAESSE: [&str; 7] = [
     "webhook_pausiert",
     "uebermittlung_bestaetigt",
     "regel_zurueckgenommen",
+    "automatik_pausiert",
 ];
 
 struct Anlass {
@@ -171,8 +172,47 @@ fn anlass(e: &Event) -> Option<Anlass> {
             link: Some(format!("#/konto/automatisierung/regeln/{}", s(p, "regel_id"))),
             an: An::Alle,
         },
+        // One message for the whole pause, listing what was paused (D-285).
+        "automatik.pausiert" => Anlass {
+            anlass: "automatik_pausiert",
+            schluessel: e.id.to_string(),
+            text: pausiert_text(p),
+            link: Some("#/konto/automatisierung/regeln".into()),
+            an: An::Inhaber,
+        },
         _ => return None,
     })
+}
+
+/// What a pause stopped, in one text; the reason `downgrade` is the change to Kostenlos.
+fn pausiert_text(p: &Value) -> String {
+    let namen = |k: &str| -> Vec<String> {
+        p.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n.as_str().map(String::from))
+            .collect()
+    };
+    let grund = if s(p, "grund") == "downgrade" {
+        "mit dem Wechsel zu Kostenlos".to_string()
+    } else {
+        format!("({})", s(p, "grund"))
+    };
+    let mut teile = vec![];
+    let regeln = namen("regeln");
+    if !regeln.is_empty() {
+        teile.push(format!("Regeln: {}", regeln.join(", ")));
+    }
+    teile.extend(namen("serien"));
+    teile.extend(namen("fixkosten"));
+    if p.get("mahnwesen") == Some(&Value::Bool(true)) {
+        teile.push("Automatisches Mahnwesen".into());
+    }
+    format!(
+        "Pausiert {grund}: {}. Nichts wurde gelöscht oder geändert.",
+        teile.join("; ")
+    )
 }
 
 /// The persons of the Mandant of the transaction: (Account, rights; None for the Inhaber).

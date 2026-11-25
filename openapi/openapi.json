@@ -3955,6 +3955,26 @@
         ],
         "type": "object"
       },
+      "Ausgelassen": {
+        "description": "What would have run while paused: the due day and what it concerns (an event, a Rechnung).",
+        "properties": {
+          "bezug": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datum"
+        ],
+        "type": "object"
+      },
       "AusschuettungGesellschafter": {
         "additionalProperties": false,
         "properties": {
@@ -4166,6 +4186,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "pausiert_durch": {
+            "description": "Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is\nunchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "pausiert_grund": {
             "description": "null, von_hand or schleife.",
@@ -13142,6 +13169,13 @@
               "null"
             ]
           },
+          "pausiert_durch": {
+            "description": "Why the series is paused (`downgrade`), else null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "steuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -13182,7 +13216,7 @@
             ]
           },
           "zustand": {
-            "description": "aktiv or beendet.",
+            "description": "aktiv, pausiert or beendet.",
             "type": "string"
           }
         },
@@ -15395,6 +15429,19 @@
           "sonstiges"
         ],
         "type": "string"
+      },
+      "GrundPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "grund": {
+            "description": "Why: a short key such as `downgrade`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grund"
+        ],
+        "type": "object"
       },
       "Grundlage": {
         "description": "What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG).",
@@ -20251,6 +20298,20 @@
       "ListePayload": {
         "additionalProperties": false,
         "properties": {
+          "grund": {
+            "default": null,
+            "description": "Only what this reason paused; all reasons when left out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ListePayload2": {
+        "additionalProperties": false,
+        "properties": {
           "jahr": {
             "default": null,
             "description": "Default: the year of today.",
@@ -21593,6 +21654,13 @@
             "default": false,
             "description": "Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.",
             "type": "boolean"
+          },
+          "pausiert_durch": {
+            "description": "Why the automatic drafts are paused (`downgrade`), else null; the settings above stay.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "platzhalter": {
             "items": {
@@ -24186,6 +24254,24 @@
         ],
         "type": "object"
       },
+      "Pausiert": {
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/Posten"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grund",
+          "posten"
+        ],
+        "type": "object"
+      },
       "PersonInfo": {
         "properties": {
           "id": {
@@ -24501,6 +24587,37 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Posten": {
+        "description": "One paused function.",
+        "properties": {
+          "art": {
+            "description": "regel, serie, fixkosten or mahnwesen.",
+            "type": "string"
+          },
+          "ausgelassen": {
+            "items": {
+              "$ref": "#/components/schemas/Ausgelassen"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "name",
+          "ausgelassen"
+        ],
         "type": "object"
       },
       "PostenBetrag": {
@@ -27230,6 +27347,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "pausiert_durch": {
+            "description": "Why the series is paused when it is not the person: the reason of `automatik.pausieren`\n(`downgrade`); null when running or paused by a person.",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "positionen": {
@@ -38482,6 +38606,166 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/automatik.fortsetzen": {
+      "post": {
+        "operationId": "automatik.fortsetzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GrundPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pausiert"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.",
+        "tags": [
+          "automatik"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/automatik.pausieren": {
+      "post": {
+        "operationId": "automatik.pausieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GrundPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pausiert"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.",
+        "tags": [
+          "automatik"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
@@ -58735,6 +59019,89 @@
         }
       }
     },
+    "/v1/queries/automatik.liste": {
+      "post": {
+        "operationId": "automatik.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ListePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Posten"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What is paused by a reason, with what would have run since (listed, not caught up).",
+        "tags": [
+          "automatik"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/bankkonto.liste": {
       "post": {
         "operationId": "bankkonto.liste",
@@ -62735,7 +63102,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ListePayload"
+                    "$ref": "#/components/schemas/ListePayload2"
                   }
                 },
                 "type": "object"
