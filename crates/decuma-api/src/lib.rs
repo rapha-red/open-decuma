@@ -159,10 +159,20 @@ async fn nur_post(Path(name): Path<String>, headers: HeaderMap) -> Response {
         .de(format!("{name} wird mit POST aufgerufen, nicht mit einer anderen Methode."))
         .next("POST a JSON body {\"payload\": {...}} (or no body) with Authorization: Bearer <token> to this path; the operations are listed in /v1/openapi.json.")
         .next_de("Sende per POST einen JSON-Body {\"payload\": {...}} (oder keinen) mit Authorization: Bearer <Token> an diesen Pfad; die Operationen stehen in /v1/openapi.json.");
-    let mut r = problem(&e, accept_language(&headers).unwrap_or_default(), is_web(&headers));
-    *r.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
-    r.headers_mut().insert(header::ALLOW, HeaderValue::from_static("POST"));
-    r
+    let (detail, next_step) = e.texte(accept_language(&headers).unwrap_or_default(), is_web(&headers));
+    let body = json!({
+        "type": "urn:decuma:problem:validation", "title": "validation", "status": 405, "code": "validation",
+        "detail": detail, "next_step": next_step, "next_command": null,
+    });
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [
+            (header::CONTENT_TYPE, "application/problem+json"),
+            (header::ALLOW, "POST"),
+        ],
+        body.to_string(),
+    )
+        .into_response()
 }
 
 /// A name that does not exist as this kind: the other kind's path when it exists there,
