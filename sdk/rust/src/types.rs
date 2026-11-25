@@ -1099,6 +1099,18 @@ pub struct Ausgefuehrt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AusschuettungGesellschafter {
+    pub anteil_prozent: rust_decimal::Decimal,
+    /// A domestic Kapitalgesellschaft; otherwise a natural person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kapitalgesellschaft: Option<bool>,
+    /// None: not kirchensteuerpflichtig or a Nullwert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kirchensteuermerkmal: Option<Kirchensteuermerkmal>,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AussetzenPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
@@ -1999,7 +2011,7 @@ pub struct BuchenPayload {
     pub beleg_id: uuid::Uuid,
     pub beschluss_am: chrono::NaiveDate,
     pub betrag: rust_decimal::Decimal,
-    pub gesellschafter: Vec<Gesellschafter>,
+    pub gesellschafter: Vec<AusschuettungGesellschafter>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4258,18 +4270,6 @@ pub struct GeschaeftspartnerEingabe {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Gesellschafter {
-    pub anteil_prozent: rust_decimal::Decimal,
-    /// A domestic Kapitalgesellschaft; otherwise a natural person.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kapitalgesellschaft: Option<bool>,
-    /// None: not kirchensteuerpflichtig or a Nullwert.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kirchensteuermerkmal: Option<Kirchensteuermerkmal>,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Gesellschafter2 {
     pub einlage_konto: String,
     pub entnahme_konto: String,
     pub gesellschafter_id: uuid::Uuid,
@@ -11466,7 +11466,7 @@ impl crate::Client {
         &self,
         payload: &GesellschafterNeu,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Gesellschafter2>, crate::Error> {
+    ) -> Result<crate::Ergebnis<Gesellschafter>, crate::Error> {
         self.command("gesellschafter.anlegen", payload, opts).await
     }
     /// Sets a Hinweis aside ("Nicht relevant"), or takes that back.
@@ -12642,7 +12642,7 @@ impl crate::Client {
         self.query("geschaeftspartner.liste", payload).await
     }
     /// The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
-    pub async fn gesellschafter_liste(&self, payload: &Leer12) -> Result<Vec<Gesellschafter2>, crate::Error> {
+    pub async fn gesellschafter_liste(&self, payload: &Leer12) -> Result<Vec<Gesellschafter>, crate::Error> {
         self.query("gesellschafter.liste", payload).await
     }
     /// The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.

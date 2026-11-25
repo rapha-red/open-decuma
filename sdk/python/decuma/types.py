@@ -632,6 +632,13 @@ class Ausgefuehrt(TypedDict):
     serie_id: str
 
 
+class AusschuettungGesellschafter(TypedDict):
+    anteil_prozent: Decimal | str
+    kapitalgesellschaft: NotRequired[bool]
+    kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
+    name: str
+
+
 class AussetzenPayload(TypedDict):
     grund: NotRequired[str | None]
     rechnung_id: str
@@ -1157,7 +1164,7 @@ class BuchenPayload(TypedDict):
     beleg_id: str
     beschluss_am: str
     betrag: Decimal | str
-    gesellschafter: list[Gesellschafter]
+    gesellschafter: list[AusschuettungGesellschafter]
 
 
 class Buchung(TypedDict):
@@ -2555,13 +2562,6 @@ class GeschaeftspartnerEingabe(TypedDict):
 
 
 class Gesellschafter(TypedDict):
-    anteil_prozent: Decimal | str
-    kapitalgesellschaft: NotRequired[bool]
-    kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
-    name: str
-
-
-class Gesellschafter2(TypedDict):
     einlage_konto: str
     entnahme_konto: str
     gesellschafter_id: str
@@ -7109,7 +7109,7 @@ class Methods:
         "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged."
         return self.command("geschaeftspartner.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter2:
+    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter:
         "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
         return self.command("gesellschafter.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7805,7 +7805,7 @@ class Methods:
         "Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV."
         return self.query("geschaeftspartner.liste", payload)
 
-    def gesellschafter_liste(self, payload: Leer12 | None = None) -> list[Gesellschafter2]:
+    def gesellschafter_liste(self, payload: Leer12 | None = None) -> list[Gesellschafter]:
         "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
         return self.query("gesellschafter.liste", payload)
 

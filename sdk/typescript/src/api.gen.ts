@@ -7353,6 +7353,20 @@ export interface components {
             /** Format: uuid */
             serie_id: string;
         };
+        AusschuettungGesellschafter: {
+            anteil_prozent: string | number;
+            /**
+             * @description A domestic Kapitalgesellschaft; otherwise a natural person.
+             * @default false
+             */
+            kapitalgesellschaft?: boolean;
+            /**
+             * @description None: not kirchensteuerpflichtig or a Nullwert.
+             * @default null
+             */
+            kirchensteuermerkmal?: components["schemas"]["Kirchensteuermerkmal"] | null;
+            name: string;
+        };
         AussetzenPayload: {
             /** @default null */
             grund?: string | null;
@@ -8253,7 +8267,7 @@ export interface components {
             /** Format: date */
             beschluss_am: string;
             betrag: string | number;
-            gesellschafter: components["schemas"]["Gesellschafter"][];
+            gesellschafter: components["schemas"]["AusschuettungGesellschafter"][];
         };
         Buchung: {
             actor: unknown;
@@ -10402,20 +10416,6 @@ export interface components {
             zahlungsziel_tage?: number | null;
         };
         Gesellschafter: {
-            anteil_prozent: string | number;
-            /**
-             * @description A domestic Kapitalgesellschaft; otherwise a natural person.
-             * @default false
-             */
-            kapitalgesellschaft?: boolean;
-            /**
-             * @description None: not kirchensteuerpflichtig or a Nullwert.
-             * @default null
-             */
-            kirchensteuermerkmal?: components["schemas"]["Kirchensteuermerkmal"] | null;
-            name: string;
-        };
-        Gesellschafter2: {
             einlage_konto: string;
             entnahme_konto: string;
             /** Format: uuid */
@@ -20916,7 +20916,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Gesellschafter2"];
+                    "application/json": components["schemas"]["Gesellschafter"];
                 };
             };
             /** @description Problem */
@@ -27929,7 +27929,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Gesellschafter2"][];
+                    "application/json": components["schemas"]["Gesellschafter"][];
                 };
             };
             /** @description Problem */

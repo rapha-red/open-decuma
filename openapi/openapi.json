@@ -3273,6 +3273,43 @@
         ],
         "type": "object"
       },
+      "AusschuettungGesellschafter": {
+        "additionalProperties": false,
+        "properties": {
+          "anteil_prozent": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalgesellschaft": {
+            "default": false,
+            "description": "A domestic Kapitalgesellschaft; otherwise a natural person.",
+            "type": "boolean"
+          },
+          "kirchensteuermerkmal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kirchensteuermerkmal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "None: not kirchensteuerpflichtig or a Nullwert."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "anteil_prozent"
+        ],
+        "type": "object"
+      },
       "AussetzenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -5913,7 +5950,7 @@
           },
           "gesellschafter": {
             "items": {
-              "$ref": "#/components/schemas/Gesellschafter"
+              "$ref": "#/components/schemas/AusschuettungGesellschafter"
             },
             "type": "array"
           }
@@ -12708,43 +12745,6 @@
         "type": "object"
       },
       "Gesellschafter": {
-        "additionalProperties": false,
-        "properties": {
-          "anteil_prozent": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "kapitalgesellschaft": {
-            "default": false,
-            "description": "A domestic Kapitalgesellschaft; otherwise a natural person.",
-            "type": "boolean"
-          },
-          "kirchensteuermerkmal": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Kirchensteuermerkmal"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "None: not kirchensteuerpflichtig or a Nullwert."
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "anteil_prozent"
-        ],
-        "type": "object"
-      },
-      "Gesellschafter2": {
         "properties": {
           "einlage_konto": {
             "type": "string"
@@ -40869,7 +40869,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Gesellschafter2"
+                  "$ref": "#/components/schemas/Gesellschafter"
                 }
               }
             },
@@ -54894,7 +54894,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Gesellschafter2"
+                    "$ref": "#/components/schemas/Gesellschafter"
                   },
                   "type": "array"
                 }
