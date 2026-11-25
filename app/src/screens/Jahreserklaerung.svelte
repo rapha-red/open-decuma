@@ -1,0 +1,236 @@
+<script lang="ts">
+  // One yearly return as a Meldung (Umsatzsteuererklärung, Körperschaft- and Gewerbesteuererklärung,
+  // Einnahmenüberschussrechnung, E-Bilanz): state, Frist and "Nächster Schritt"; what only the person
+  // knows (Angaben) with their question; the points that depend on the case (Markierungen: shown,
+  // never computed); the lines of the scheme with where each value comes from; the result closes the
+  // table. The Umsatzsteuererklärung adds the Abstimmung with the Voranmeldungen.
+  import { t, datum } from '../lib/i18n.svelte'
+  import { geld } from '../lib/buch'
+  import { jahrMeldung, sichtLesen, angabeSetzen, JANEIN, type Sicht } from '../lib/jahr'
+  import { zustandText, zustandKlasse } from '../lib/steuern'
+  import type { Key } from '../lib/strings'
+  import Naechster from '../lib/Naechster.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
+
+  let { id }: { id: string } = $props()
+  const j = $derived(jahrMeldung(id))
+  let m = $state<Sicht | null>(null)
+  let error = $state<unknown>(null)
+  async function laden() {
+    if (!j) return
+    try {
+      m = await sichtLesen(j.art, j.jahr)
+      error = null
+    } catch (e) {
+      error = e
+    }
+  }
+  $effect(() => {
+    void id
+    laden()
+  })
+
+  const titel = $derived(j ? t(`je.titel.${j.art}` as Key, { jahr: j.jahr }) : id)
+  const wartet = $derived(m?.zustand === 'wartet_auf_jahresabschluss')
+  const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
+  const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
+  const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
+  const zahl = (s: string | null) => (s === null ? t('je.ohne_wert') : geld(s))
+  const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
+  const ergebnis = $derived(m && m.abschluss !== null ? geld(m.art === 'euer' ? m.abschluss : m.abschluss.replace('-', '')) : '')
+  const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
+  const blockiert = $derived(wartet || !!m?.nichtUnterstuetzt)
+
+  // An Angabe: an amount or a value; a yes/no question as two buttons.
+  let eingaben = $state<Record<string, { wert: string; grund: string }>>({})
+  let busy = $state(false)
+  const feld = (k: string) => (eingaben[k] ??= { wert: '', grund: '' })
+  async function setzen(k: string, wert: unknown) {
+    if (!j || !m) return
+    busy = true
+    error = null
+    try {
+      await angabeSetzen(j.art, j.jahr, k, wert, feld(k).grund.trim() || t('je.angabe.standard'))
+      delete eingaben[k]
+      await laden()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
+</script>
+
+<Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen']]} current={titel} />
+<Refusal {error} />
+{#if m && j}
+  <header class="kopf">
+    <span class="status {klasse}" data-testid="zustand">{zustand}</span>
+    <h2>{titel}</h2>
+    {#if frist}<p class="small quiet" data-testid="frist">{frist}</p>{/if}
+  </header>
+
+  <Naechster text={m.naechster} attn={m.zustand !== 'uebermittelt'} />
+  {#if m.berichtigung}<p class="note attn">{t('je.berichtigung')}</p>{/if}
+  {#if m.nichtUnterstuetzt}<p class="note attn" data-testid="nicht-unterstuetzt">{m.nichtUnterstuetzt}</p>{/if}
+  {#if m.hinweis && !m.nichtUnterstuetzt && j.art === 'ust'}<p class="note">{m.hinweis}</p>{/if}
+
+  {#if j.art === 'ust'}
+    <section class="block" data-testid="abstimmung">
+      <h3 class="label">{t('je.abstimmung')}</h3>
+      {#if m.offen.length}<p class="note attn">{t('je.abstimmung.offen', { zeitraeume: m.offen.join(', ') })}</p>{/if}
+      {#each m.differenzen as d (d.zeitraum + d.feld)}<p class="note attn small">{t('je.abstimmung.differenz', { zeitraum: d.zeitraum, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+      {#each m.zm as d (d.zeitraum)}<p class="note attn small">{t('je.abstimmung.zm', { zeitraum: d.zeitraum, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+      {#if !m.offen.length && !m.differenzen.length && !m.zm.length}<p class="status an">{t('je.abstimmung.ok')}</p>{/if}
+    </section>
+  {/if}
+
+  {#if m.rueckfragen.length}
+    <section class="block" data-testid="rueckfragen">
+      <h3 class="label">{t('je.rueckfragen')}</h3>
+      <p class="small quiet">{t('je.rueckfragen.text')}</p>
+      {#each m.rueckfragen as q (q.schluessel)}
+        <form class="frage" onsubmit={(e) => (e.preventDefault(), setzen(q.schluessel, feld(q.schluessel).wert.trim()))}>
+          <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
+          {#if JANEIN.includes(q.schluessel)}
+            <div class="actions left">
+              <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, true)}>{t('je.angabe.ja')}</button>
+              <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, false)}>{t('je.angabe.nein')}</button>
+            </div>
+          {:else if q.schluessel === 'beteiligungen'}
+            <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, [])}>{t('je.angabe.keine')}</button></div>
+            <p class="small quiet">{t('je.angabe.liste')}</p>
+          {:else}
+            <div class="felder">
+              <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => (feld(q.schluessel).wert = e.currentTarget.value)} required /></label>
+              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => (feld(q.schluessel).grund = e.currentTarget.value)} required /></label>
+              <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+            </div>
+          {/if}
+        </form>
+      {/each}
+    </section>
+  {/if}
+
+  {#if m.markierungen.length}
+    <section class="block" data-testid="markierungen">
+      <h3 class="label">{t('je.marken')}</h3>
+      <p class="small quiet">{t('je.marken.text')}</p>
+      {#each m.markierungen as k (k.schluessel)}
+        <div class="marke">
+          <p><strong>{k.titel}</strong> <span class="quiet small">{k.norm}</span></p>
+          {#if k.ausloeser.length}
+            <p class="small quiet">{t('je.marken.ausloeser')}</p>
+            <ul class="plain small">{#each k.ausloeser as a (a)}<li>{a}</li>{/each}</ul>
+          {:else}
+            <p class="small quiet">{t('je.marken.keine')}</p>
+          {/if}
+          {#if k.schluessel === 'verdeckte_gewinnausschuettung'}
+            <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen(k.schluessel, feld(k.schluessel).wert.trim()))}>
+              <label class="field"><span>{t('je.marken.betrag')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k.schluessel).wert} oninput={(e) => (feld(k.schluessel).wert = e.currentTarget.value)} required /></label>
+              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" value={feld(k.schluessel).grund} oninput={(e) => (feld(k.schluessel).grund = e.currentTarget.value)} required /></label>
+              <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+            </form>
+          {/if}
+        </div>
+      {/each}
+    </section>
+  {/if}
+
+  {#if m.kontrollen.length}
+    <section class="block" data-testid="kontrollen">
+      <h3 class="label">{t('je.eb.pruefungen')}</h3>
+      <ul class="plain">{#each m.kontrollen as k (k.pruefung)}<li><span class="status {k.ok ? 'an' : 'attn'}">{t(k.ok ? 'je.eb.ok' : 'je.eb.abweichung')}</span> {t(`je.eb.pruefung.${k.pruefung}` as Key)}</li>{/each}</ul>
+    </section>
+  {/if}
+
+  <div class="table">
+    <table aria-label={titel}>
+      <thead><tr><th scope="col" class="nr">{t('je.nr')}</th><th scope="col">{t('je.zeile')}</th><th scope="col" class="num">{t('je.betrag')}</th></tr></thead>
+      <tbody>
+        {#each m.zeilen as z (z.schluessel)}
+          <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
+            <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
+            <td class="first">{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'} <span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
+            <td class="num amount">{zahl(z.wert)}</td>
+          </tr>
+        {/each}
+      </tbody>
+      {#if m.abschluss !== null}
+        <tfoot><tr class="ergebnis"><td></td><td>{ergebnisText}</td><td class="num amount" data-testid="ergebnis">{ergebnis}</td></tr></tfoot>
+      {/if}
+    </table>
+    {#if !m.zeilen.length}<p class="quiet">{t('je.leer')}</p>{/if}
+  </div>
+
+  <div class="actions left cta">
+    {#if blockiert && m.zustand !== 'uebermittelt'}
+      <button type="button" class="btn primary" disabled>{t(cta as Key)}</button>
+    {:else}
+      <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(cta as Key)}</a>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .kopf {
+    margin: var(--s3) 0 var(--s4);
+  }
+  .kopf h2 {
+    margin: var(--s1) 0;
+  }
+  .block {
+    margin: var(--s5) 0;
+  }
+  .label {
+    margin: 0 0 var(--s2);
+    padding-bottom: var(--s2);
+    border-bottom: var(--hairline);
+    font-size: var(--fs-md);
+  }
+  .frage,
+  .marke {
+    margin: var(--s3) 0;
+  }
+  .felder {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3);
+    align-items: end;
+  }
+  .plain {
+    list-style: none;
+    padding: 0;
+    margin: var(--s1) 0;
+  }
+  td.nr,
+  th.nr {
+    width: 4.5em;
+  }
+  .summe td,
+  .ergebnis td {
+    font-weight: var(--fw-semibold);
+  }
+  .cta {
+    margin-top: var(--s5);
+    align-items: center;
+  }
+  @media (max-width: 760px) {
+    .felder > * {
+      flex: 1 1 100%;
+    }
+    .cta {
+      position: sticky;
+      bottom: calc(56px + env(safe-area-inset-bottom));
+      margin: var(--s5) calc(-1 * var(--s4)) 0;
+      padding: var(--s3) var(--s4);
+      background: var(--bg);
+      border-top: var(--hairline);
+    }
+    .cta .btn {
+      flex: 1;
+      min-height: 48px;
+    }
+  }
+</style>

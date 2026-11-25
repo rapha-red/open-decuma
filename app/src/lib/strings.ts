@@ -9,6 +9,7 @@ import { LOHN } from './strings/lohn.ts'
 import { BERATER } from './strings/berater.ts'
 import { FIXKOSTEN } from './strings/fixkosten.ts'
 import { JA } from './strings/jahresabschluss.ts'
+import { JE } from './strings/jahr.ts'
 import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
@@ -1939,6 +1940,7 @@ export const S = {
   ...BERATER,
   ...FIXKOSTEN,
   ...JA,
+  ...JE,
   ...RECHTSFORM,
   ...ZM,
   ...VERWALTUNG,

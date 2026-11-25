@@ -6837,6 +6837,15 @@ export interface components {
              */
             zeitanteil?: components["schemas"]["Zeitanteil"] | null;
         };
+        /** @description A transmitted version of a yearly return (by hand with its Transferticket, or recorded as filed elsewhere). */
+        Abgegeben: {
+            transferticket?: string | null;
+            /** Format: date */
+            uebermittelt_am?: string | null;
+            /** Format: int32 */
+            version: number;
+            weg: string;
+        };
         Abgelegt: {
             /** Format: uint */
             groesse: number;
@@ -8655,9 +8664,8 @@ export interface components {
          * @description How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
          *     (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
          *     a Buchung with such a partner is a trigger the person looks at, never an amount.
-         * @enum {string}
          */
-        Beziehung: "gesellschafter" | "geschaeftsfuehrer" | "nahestehende_person";
+        Beziehung: ("gesellschafter" | "geschaeftsfuehrer" | "nahestehende_person") | "keine";
         /** @description The fields every report result carries. */
         BilanzAusgabe: {
             aktiva: components["schemas"]["Knoten"][];
@@ -9973,6 +9981,8 @@ export interface components {
             stand_hash: string;
             /** @description Line 124 against the movement of the tax Konten. */
             steuerkonten?: components["schemas"]["Differenz2"] | null;
+            /** @description Every transmitted version, oldest first. */
+            uebermittelt: components["schemas"]["Abgegeben"][];
             vorauszahlungssoll: string | number;
             zeilen: components["schemas"]["Formularzeile"][];
             /** @description Kennzahl 721 against the transmitted Zusammenfassenden Meldungen, per quarter. */
@@ -11586,6 +11596,8 @@ export interface components {
             rueckfragen: components["schemas"]["Frage"][];
             stand: unknown;
             stand_hash: string;
+            /** @description Every transmitted version, oldest first. */
+            uebermittelt: components["schemas"]["Abgegeben"][];
             /** Format: int32 */
             version: number;
             zeilen: components["schemas"]["Zeile3"][];

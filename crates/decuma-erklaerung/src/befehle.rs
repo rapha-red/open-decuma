@@ -336,6 +336,8 @@ pub struct Erklaerung {
     pub stand_hash: String,
     pub stand: Value,
     pub naechster_schritt: String,
+    /// Every transmitted version, oldest first.
+    pub uebermittelt: Vec<crate::jahr_meldung::Abgegeben>,
 }
 
 fn ausgabe(s: &Stand, sp: Sprache) -> Erklaerung {
@@ -421,6 +423,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Erklaerung {
         stand_hash: hex::encode(&s.hash),
         stand: s.stand.clone(),
         naechster_schritt,
+        uebermittelt: crate::jahr_meldung::abgegeben(&s.f.gesendet),
     }
 }
 

@@ -43,6 +43,9 @@ export type Sicht = {
   offen: string[]
   differenzen: Differenz[]
   zm: Differenz[]
+  /** E-Bilanz only: the checks of the run. */
+  kontrollen: { pruefung: string; ok: boolean }[]
+  abgegeben: { version: number; weg: string; transferticket: string | null; uebermittelt_am: string | null }[]
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -71,6 +74,8 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
       offen: r.abstimmung.offen,
       differenzen: r.abstimmung.differenzen,
       zm: r.zusammenfassende_meldungen.filter((d: Differenz) => Number(d.differenz) !== 0),
+      kontrollen: [],
+      abgegeben: r.uebermittelt,
     }
   }
   return {
@@ -92,6 +97,8 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     offen: [],
     differenzen: [],
     zm: [],
+    abgegeben: r.uebermittelt,
+    kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
   }
 }
 
@@ -101,7 +108,7 @@ export type Warnung = { code: string; text: string }
 const run = (name: string, p: unknown) => command(name as never, p as never) as Promise<Roh>
 
 export async function freigeben(art: Art, jahr: number, hash: string, extra: { markierungen_gesehen?: boolean; abweichungen_bestaetigt?: boolean }) {
-  const r = await run(`${NAMEN[art]}.freigeben`, { jahr, hash, geprueft: true, ...(art === 'ust' ? { abweichungen_bestaetigt: !!extra.abweichungen_bestaetigt } : art === 'ebilanz' || art === 'kst' || art === 'gewst' || art === 'euer' ? { markierungen_gesehen: !!extra.markierungen_gesehen } : {}) })
+  const r = await run(`${NAMEN[art]}.freigeben`, { jahr, hash, geprueft: true, ...(art === 'ust' ? { abweichungen_bestaetigt: !!extra.abweichungen_bestaetigt } : { markierungen_gesehen: !!extra.markierungen_gesehen }) })
   return (r.warnungen ?? []) as Warnung[]
 }
 /** Starts the Übermittlung by hand: the input sheet in the order of the scheme. */

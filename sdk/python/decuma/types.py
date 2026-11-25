@@ -43,6 +43,14 @@ class AbgangPayload(TypedDict):
     zeitanteil: NotRequired[Zeitanteil | None]
 
 
+class Abgegeben(TypedDict):
+    "A transmitted version of a yearly return (by hand with its Transferticket, or recorded as filed elsewhere)."
+    transferticket: NotRequired[str | None]
+    uebermittelt_am: NotRequired[str | None]
+    version: int
+    weg: str
+
+
 class Abgelegt(TypedDict):
     groesse: int
     hash: str
@@ -1930,6 +1938,7 @@ class Erklaerung2(TypedDict):
     stand: Any
     stand_hash: str
     steuerkonten: NotRequired[Differenz2 | None]
+    uebermittelt: list[Abgegeben]
     vorauszahlungssoll: Decimal | str
     zeilen: list[Formularzeile]
     zusammenfassende_meldungen: list[Differenz2]
@@ -3094,6 +3103,7 @@ class Jahresmeldung(TypedDict):
     rueckfragen: list[Frage]
     stand: Any
     stand_hash: str
+    uebermittelt: list[Abgegeben]
     version: int
     zeilen: list[Zeile3]
     zustand: str
@@ -6892,7 +6902,7 @@ Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalt
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
 Bezahlt = Literal["bank", "bar", "noch_offen", "privat_ausgelegt"]
-Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person"]
+Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person", "keine"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Differenz = Literal["rest_offen", "bankgebuehr", "kursdifferenz", "skonto"]
 Dubletten = Literal["ablehnen", "zulassen"]

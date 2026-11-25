@@ -270,6 +270,26 @@ async fn stand(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Stand, Error> {
     })
 }
 
+/// A transmitted version of a yearly return (by hand with its Transferticket, or recorded as filed elsewhere).
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Abgegeben {
+    pub version: i32,
+    pub weg: String,
+    pub transferticket: Option<String>,
+    pub uebermittelt_am: Option<NaiveDate>,
+}
+
+pub fn abgegeben(g: &[angaben::Gesendet]) -> Vec<Abgegeben> {
+    g.iter()
+        .map(|g| Abgegeben {
+            version: g.version,
+            weg: g.weg.clone(),
+            transferticket: g.transferticket.clone(),
+            uebermittelt_am: g.uebermittelt_am,
+        })
+        .collect()
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Jahresmeldung {
     pub meldung: String,
@@ -297,6 +317,8 @@ pub struct Jahresmeldung {
     pub stand_hash: String,
     pub stand: Value,
     pub naechster_schritt: String,
+    /// Every transmitted version, oldest first.
+    pub uebermittelt: Vec<Abgegeben>,
 }
 
 fn text(e: &Error, sp: Sprache) -> String {
@@ -384,6 +406,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
         stand_hash: hex::encode(&s.hash),
         stand: s.stand.clone(),
         naechster_schritt,
+        uebermittelt: abgegeben(&s.f.gesendet),
     }
 }
 

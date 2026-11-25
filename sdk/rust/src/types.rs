@@ -83,6 +83,17 @@ pub struct AbgangPayload {
     pub zeitanteil: Option<Zeitanteil>,
 }
 
+/// A transmitted version of a yearly return (by hand with its Transferticket, or recorded as filed elsewhere).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Abgegeben {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uebermittelt_am: Option<chrono::NaiveDate>,
+    pub version: i32,
+    pub weg: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Abgelegt {
     pub groesse: u64,
@@ -1971,6 +1982,8 @@ pub enum Beziehung {
     Geschaeftsfuehrer,
     #[serde(rename = "nahestehende_person")]
     NahestehendePerson,
+    #[serde(rename = "keine")]
+    Keine,
 }
 
 /// The fields every report result carries.
@@ -3278,6 +3291,8 @@ pub struct Erklaerung2 {
     /// Line 124 against the movement of the tax Konten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuerkonten: Option<Differenz2>,
+    /// Every transmitted version, oldest first.
+    pub uebermittelt: Vec<Abgegeben>,
     pub vorauszahlungssoll: rust_decimal::Decimal,
     pub zeilen: Vec<Formularzeile>,
     /// Kennzahl 721 against the transmitted Zusammenfassenden Meldungen, per quarter.
@@ -5111,6 +5126,8 @@ pub struct Jahresmeldung {
     pub rueckfragen: Vec<Frage>,
     pub stand: serde_json::Value,
     pub stand_hash: String,
+    /// Every transmitted version, oldest first.
+    pub uebermittelt: Vec<Abgegeben>,
     pub version: i32,
     pub zeilen: Vec<Zeile3>,
     /// wartet_auf_jahresabschluss, entwurf, freigegeben, uebermittelt or berichtigung_noetig.

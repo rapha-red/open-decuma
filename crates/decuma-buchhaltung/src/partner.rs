@@ -50,6 +50,8 @@ pub enum Beziehung {
     Gesellschafter,
     Geschaeftsfuehrer,
     NahestehendePerson,
+    /// Sets the relation back to none (never stored).
+    Keine,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -279,8 +281,8 @@ fn zusammen(
     if e.e_rechnung.is_some() {
         g.e_rechnung = e.e_rechnung;
     }
-    if e.beziehung.is_some() {
-        g.beziehung = e.beziehung;
+    if let Some(b) = e.beziehung {
+        g.beziehung = Some(b).filter(|b| *b != Beziehung::Keine);
     }
     if e.ust_idnr.is_some() {
         let n = leer(e.ust_idnr).map(|s| s.replace(' ', "").to_uppercase());

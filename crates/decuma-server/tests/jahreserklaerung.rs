@@ -522,6 +522,17 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let ausloeser = vga["ausloeser"].to_string();
     assert!(ausloeser.contains("Erika Muster, gesellschafter"), "{vga}");
     assert!(!ausloeser.contains("Fremdlieferant"), "{vga}");
+    // The relation can be set back: the partner is no trigger any more.
+    let id = i.query(&t, &m, "geschaeftspartner.liste", json!({})).await.1["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Erika Muster")
+        .unwrap()["geschaeftspartner_id"]
+        .clone();
+    i.ok(&t, &m, "geschaeftspartner.aendern", json!({ "geschaeftspartner_id": id, "beziehung": "keine" })).await;
+    let (_, k4) = i.query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone()).await;
+    assert!(!k4["markierungen"].to_string().contains("Erika Muster"), "{k4}");
 
     let f = json!({ "jahr": 2026, "hash": k2["stand_hash"], "geprueft": true, "markierungen_gesehen": true });
     i.ok(&t, &m, "koerperschaftsteuererklaerung.freigeben", f.clone()).await;

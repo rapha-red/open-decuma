@@ -212,6 +212,36 @@
         ],
         "type": "object"
       },
+      "Abgegeben": {
+        "description": "A transmitted version of a yearly return (by hand with its Transferticket, or recorded as filed elsewhere).",
+        "properties": {
+          "transferticket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "weg"
+        ],
+        "type": "object"
+      },
       "Abgelegt": {
         "properties": {
           "groesse": {
@@ -5733,12 +5763,21 @@
       },
       "Beziehung": {
         "description": "How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung\n(§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):\na Buchung with such a partner is a trigger the person looks at, never an amount.",
-        "enum": [
-          "gesellschafter",
-          "geschaeftsfuehrer",
-          "nahestehende_person"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "gesellschafter",
+              "geschaeftsfuehrer",
+              "nahestehende_person"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "keine",
+            "description": "Sets the relation back to none (never stored).",
+            "type": "string"
+          }
+        ]
       },
       "BilanzAusgabe": {
         "description": "The fields every report result carries.",
@@ -9774,6 +9813,13 @@
             ],
             "description": "Line 124 against the movement of the tax Konten."
           },
+          "uebermittelt": {
+            "description": "Every transmitted version, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/Abgegeben"
+            },
+            "type": "array"
+          },
           "vorauszahlungssoll": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -9814,7 +9860,8 @@
           "nicht_unterstuetzt",
           "stand_hash",
           "stand",
-          "naechster_schritt"
+          "naechster_schritt",
+          "uebermittelt"
         ],
         "type": "object"
       },
@@ -15315,6 +15362,13 @@
           "stand_hash": {
             "type": "string"
           },
+          "uebermittelt": {
+            "description": "Every transmitted version, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/Abgegeben"
+            },
+            "type": "array"
+          },
           "version": {
             "format": "int32",
             "type": "integer"
@@ -15346,7 +15400,8 @@
           "bericht",
           "stand_hash",
           "stand",
-          "naechster_schritt"
+          "naechster_schritt",
+          "uebermittelt"
         ],
         "type": "object"
       },
