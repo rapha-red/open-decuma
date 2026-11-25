@@ -50,6 +50,14 @@ fn haben(seite: &str, b: Betrag) -> Betrag {
 /// tax not yet due per Konto „nicht fällig“ (kb abschlussbuchungen.md, Abschnitt 8, Nummer 3: the tax
 /// of the Rechnung less the shares moved up to the day).
 pub async fn offen(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<Vec<OffeneSteuer>, Error> {
+    let ist: bool = sqlx::query_scalar(
+        "select exists(select 1 from stammdaten_verlauf where feld = 'besteuerungsart' and wert = '\"ist\"'::jsonb)",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    if !ist {
+        return Ok(vec![]);
+    }
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, stichtag, false).await?;
     let paare = journal::nicht_faellig(&plan);

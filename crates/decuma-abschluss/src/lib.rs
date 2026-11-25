@@ -25,8 +25,8 @@ use decuma_core::Betrag;
 /// year as Decuma computes them, None for a tax whose return is not computed (kb
 /// jahresabschluss/abschlussbuchungen.md, Abschnitt 9, Verlustvortrag Nummer 3). A service: the
 /// returns build on this crate, so the binary provides the function; without it nothing is proposed.
-pub type VortragFn =
-    for<'a> fn(&'a mut Ctx, i32) -> Pin<Box<dyn Future<Output = Result<(Option<Betrag>, Option<Betrag>), Error>> + Send + 'a>>;
+pub type Vortrag<'a> = Pin<Box<dyn Future<Output = Result<(Option<Betrag>, Option<Betrag>), Error>> + Send + 'a>>;
+pub type VortragFn = for<'a> fn(&'a mut Ctx, i32) -> Vortrag<'a>;
 
 pub struct VortragAusErklaerung(pub VortragFn);
 

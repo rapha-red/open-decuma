@@ -1682,7 +1682,9 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             &offen.iter().map(|o| (o.konto.clone(), o.steuer)).collect::<Vec<_>>(),
         );
         if !je.is_empty() {
-            let (k, f): (Betrag, Betrag) = je.iter().fold((Betrag::ZERO, Betrag::ZERO), |x, y| (x.0 + y.1, x.1 + y.2));
+            let (k, f): (Betrag, Betrag) = je
+                .iter()
+                .fold((Betrag::ZERO, Betrag::ZERO), |x, y| (x.0 + y.1, x.1 + y.2));
             let stimmt = je.iter().all(|x| x.1 == x.2);
             let mut p = neu(
                 ctx,
@@ -1714,7 +1716,11 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                         o.text,
                         euro(o.steuer),
                         o.konto,
-                        if o.auf_umsatzsteuerkonto { ", still on the Umsatzsteuer Konto" } else { "" }
+                        if o.auf_umsatzsteuerkonto {
+                            ", still on the Umsatzsteuer Konto"
+                        } else {
+                            ""
+                        }
                     ),
                     format!(
                         "Buchung {} vom {} ({}): Steuer noch nicht fällig {} Euro (Konto {}){}.",
@@ -1723,7 +1729,11 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                         o.text,
                         euro(o.steuer),
                         o.konto,
-                        if o.auf_umsatzsteuerkonto { ", noch auf dem Umsatzsteuerkonto" } else { "" }
+                        if o.auf_umsatzsteuerkonto {
+                            ", noch auf dem Umsatzsteuerkonto"
+                        } else {
+                            ""
+                        }
                     ),
                 ));
             }

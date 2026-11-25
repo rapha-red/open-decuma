@@ -195,7 +195,11 @@ pub fn verlustabzug(vortrag: Option<Betrag>, basis: Betrag, m: &Mindestbesteueru
 /// of the previous year is used as it is; otherwise nothing is used (no provision) and the remaining
 /// amount of the previous year's return computed in Decuma, if any, is proposed for the person to
 /// confirm. The books' Jahresfehlbetrag is never proposed.
-pub fn vortrag(gruendungsjahr: bool, bescheid: Option<Betrag>, erklaerung_vorjahr: Option<Betrag>) -> (Option<Betrag>, Option<Betrag>) {
+pub fn vortrag(
+    gruendungsjahr: bool,
+    bescheid: Option<Betrag>,
+    erklaerung_vorjahr: Option<Betrag>,
+) -> (Option<Betrag>, Option<Betrag>) {
     match (gruendungsjahr, bescheid) {
         (true, _) => (Some(Betrag::ZERO), None),
         (false, Some(b)) => (Some(b), None),

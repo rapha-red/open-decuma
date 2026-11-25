@@ -753,8 +753,18 @@ async fn istversteuerung_golden() {
     // (ja-abschluss-044).
     assert_eq!(i.saldo(&t, &m, "3816", "2026-03-31").await, b("-190.00"));
     assert!(i.saldo(&t, &m, "3806", "2026-03-31").await.is_zero());
-    let maerz = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" })).await;
-    assert!(!maerz.to_string().contains("zeitraum_offen"), "{maerz}");
+    let maerz = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert!(
+        !maerz["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "zeitraum_offen"),
+        "{}",
+        maerz["pruefungen"]
+    );
     let z = i
         .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": re["buchung_id"], "betrag": "595.00" }], "datum": "2026-04-05", "weg": "bank" }))
         .await;
@@ -869,9 +879,20 @@ async fn istversteuerung_golden() {
 #[tokio::test(flavor = "multi_thread")]
 async fn ist_tax_posted_before_nicht_faellig_is_moved() {
     let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
-    let (t, m) = i.mandant("istalt@example.com", "juristische_person", "ist", false).await;
+    let (t, m) = i
+        .mandant("istalt@example.com", "juristische_person", "ist", false)
+        .await;
     let (_, re) = i
-        .erfassen(&t, &m, "RE-20", "2026-12-10", "erloes_inland_19", "1000.00", None, "noch_offen")
+        .erfassen(
+            &t,
+            &m,
+            "RE-20",
+            "2026-12-10",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
         .await;
     // Test only: the line as the earlier version posted it (insert-only tables, triggers off).
     let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();

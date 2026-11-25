@@ -1610,8 +1610,14 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     ("gewerbeertrag", gw.map(|x| x.gewerbeertrag)),
                     ("steuermessbetrag", gw.map(|x| x.steuermessbetrag)),
                     ("gewerbesteuer", gw.and_then(|x| x.steuer)),
-                    ("rueckstellung_koerperschaftsteuer", erg.rueckstellung_koerperschaftsteuer),
-                    ("rueckstellung_solidaritaetszuschlag", erg.rueckstellung_solidaritaetszuschlag),
+                    (
+                        "rueckstellung_koerperschaftsteuer",
+                        erg.rueckstellung_koerperschaftsteuer,
+                    ),
+                    (
+                        "rueckstellung_solidaritaetszuschlag",
+                        erg.rueckstellung_solidaritaetszuschlag,
+                    ),
                     ("rueckstellung_gewerbesteuer", erg.rueckstellung_gewerbesteuer),
                 ]
             };
@@ -1627,7 +1633,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             };
             if ablehnung {
                 // Asked, nothing proposed (not the Jahresfehlbetrag of the books), no provision.
-                if vk.is_some() || vg.is_some() || pk.is_some() || pg.is_some() || !keine_rueckstellung(&rechne(vk, vg)) {
+                if vk.is_some() || vg.is_some() || pk.is_some() || pg.is_some() || !keine_rueckstellung(&rechne(vk, vg))
+                {
                     diff.push(format!("engine used {vk:?} {vg:?}, proposed {pk:?} {pg:?}"));
                 }
             } else {
@@ -1637,7 +1644,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     if vk.is_some() || vg.is_some() || !keine_rueckstellung(&rechne(vk, vg)) {
                         diff.push("computed before the confirmation".into());
                     }
-                    if (pk, pg) != (b(v, "verlustvortrag_koerperschaftsteuer"), b(v, "fehlbetrag_gewerbesteuer")) {
+                    if (pk, pg)
+                        != (
+                            b(v, "verlustvortrag_koerperschaftsteuer"),
+                            b(v, "fehlbetrag_gewerbesteuer"),
+                        )
+                    {
                         diff.push(format!("proposal: engine {pk:?} {pg:?}"));
                     }
                     vergleichen(&e["nach_bestaetigung"], &rechne(pk, pg), &mut diff);
@@ -2288,11 +2300,17 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         // entry and the move at the payment, in both Kontenrahmen.
         "ja-abschluss-044" => {
             let e = e.ok_or("erwartet")?;
-            let re = arr(g, "vorgaenge_2026").iter().find(|v| i(v, "nr") == Some(3)).ok_or("vorgang 3")?;
+            let re = arr(g, "vorgaenge_2026")
+                .iter()
+                .find(|v| i(v, "nr") == Some(3))
+                .ok_or("vorgang 3")?;
             let rechnung_tag = tag(re, "rechnungsdatum").unwrap();
             let zahlung_tag = tag(&arr(re, "zahlungen")[0], "datum").unwrap();
             let stichtag = tag(g, "bilanzstichtag").unwrap();
-            for (kennung, sk) in [("skr04", "salden_skr04_vor_abschluss"), ("skr03", "salden_skr03_vor_abschluss")] {
+            for (kennung, sk) in [
+                ("skr04", "salden_skr04_vor_abschluss"),
+                ("skr03", "salden_skr03_vor_abschluss"),
+            ] {
                 let mut p = plan(kennung);
                 p.schluessel = r.schluessel.clone();
                 let k = |nr: &str| p.konto_der_regel(nr).unwrap();
@@ -2309,7 +2327,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     kostenstelle_id: None,
                 };
                 let mut rechnung = vec![
-                    zeile(p.konto_der_rolle("forderungen").unwrap(), journal::Seite::Soll, "3570.00", None),
+                    zeile(
+                        p.konto_der_rolle("forderungen").unwrap(),
+                        journal::Seite::Soll,
+                        "3570.00",
+                        None,
+                    ),
                     zeile(k("4400"), journal::Seite::Haben, "3000.00", Some(journal::Rolle::Basis)),
                     zeile(k("3806"), journal::Seite::Haben, "570.00", Some(journal::Rolle::Steuer)),
                 ];
@@ -2318,7 +2341,10 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let steuer = &rechnung[2];
                 let nf = s(&arr(erw, "haben")[1], "konto").unwrap();
                 if steuer.konto != nf || steuer.meldedatum.is_some() || rechnung[1].meldedatum != Some(rechnung_tag) {
-                    diff.push(format!("{kennung} Rechnung: engine {} {:?}", steuer.konto, steuer.meldedatum));
+                    diff.push(format!(
+                        "{kennung} Rechnung: engine {} {:?}",
+                        steuer.konto, steuer.meldedatum
+                    ));
                 }
                 // The checks on the balances before the closing entry.
                 let sa = |nr: &str| b(&g[sk], &k(nr)).unwrap_or_default();
@@ -2351,11 +2377,26 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     .konten
                     .values()
                     .filter(|x| x.art == "steuer" && x.seitenwechsel.as_deref() == Some("saldiert_finanzamt"))
-                    .filter(|x| !["3820", "3830", "3840"].iter().any(|n| p.konto_der_regel(n).ok().as_ref() == Some(&x.nummer)))
+                    .filter(|x| {
+                        !["3820", "3830", "3840"]
+                            .iter()
+                            .any(|n| p.konto_der_regel(n).ok().as_ref() == Some(&x.nummer))
+                    })
                     .map(|x| b(&g[sk], &x.nummer).unwrap_or_default())
                     .sum();
-                let u = pruefen::umsatzsteuer(stichtag, stichtag, steuerkonten, sa("3820"), Betrag::ZERO, &meldungen, None);
-                let (an, ge) = (&e["angemeldet_gegen_steuerkonten"], &e["gezahlt_gegen_vorauszahlungskonten"]);
+                let u = pruefen::umsatzsteuer(
+                    stichtag,
+                    stichtag,
+                    steuerkonten,
+                    sa("3820"),
+                    Betrag::ZERO,
+                    &meldungen,
+                    None,
+                );
+                let (an, ge) = (
+                    &e["angemeldet_gegen_steuerkonten"],
+                    &e["gezahlt_gegen_vorauszahlungskonten"],
+                );
                 if Some(u.vorauszahlungssoll) != b(an, "vorauszahlungssoll")
                     || Some(u.saldo_steuerkonten) != b(an, "saldo_steuerkonten_ohne_nicht_faellig")
                     || Some(u.differenz_angemeldet) != b(an, "differenz")
@@ -2366,30 +2407,47 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     diff.push(format!("{kennung} Umsatzsteuer: engine {u:?}"));
                 }
                 let nfo = &e["nicht_faellig_gegen_offene_posten"];
-                let je = pruefen::nicht_faellig(
-                    &[(k("3816"), -sa("3816"))],
-                    &[(steuer.konto.clone(), steuer.betrag)],
-                );
-                if je != [(k("3816"), b(nfo, "saldo_nicht_faellig").unwrap(), b(nfo, "steuer_offener_ist_forderungen").unwrap())] {
+                let je = pruefen::nicht_faellig(&[(k("3816"), -sa("3816"))], &[(steuer.konto.clone(), steuer.betrag)]);
+                if je
+                    != [(
+                        k("3816"),
+                        b(nfo, "saldo_nicht_faellig").unwrap(),
+                        b(nfo, "steuer_offener_ist_forderungen").unwrap(),
+                    )]
+                {
                     diff.push(format!("{kennung} nicht fällig: engine {je:?}"));
                 }
                 // The closing entry leaves "nicht fällig" standing; Bilanz B.2, carried forward.
                 let ust_salden: Vec<(String, Betrag)> = p
                     .konten
                     .values()
-                    .filter(|x| x.art == "steuer" && x.seitenwechsel.as_deref() == Some("saldiert_finanzamt") && x.nummer != k("3840"))
+                    .filter(|x| {
+                        x.art == "steuer"
+                            && x.seitenwechsel.as_deref() == Some("saldiert_finanzamt")
+                            && x.nummer != k("3840")
+                    })
                     .filter_map(|x| b(&g[sk], &x.nummer).map(|v| (x.nummer.clone(), v)))
                     .collect();
                 let (ab, _) = buchungen::umsatzsteuer_abschluss(&ust_salden, &k("3840"));
                 diff.extend(gleiche_buchung(&ab, &e[format!("abschlussbuchung_{kennung}").as_str()]).err());
                 let konto = &p.konten[&k("3816")];
-                if konto.position.as_deref() != Some("passiva.B.2") || konto.position_gegenseite.as_deref() != Some("aktiva.B.II.4") {
+                if konto.position.as_deref() != Some("passiva.B.2")
+                    || konto.position_gegenseite.as_deref() != Some("aktiva.B.II.4")
+                {
                     diff.push(format!("{kennung} 3816 position {:?}", konto.position));
                 }
                 // The payment moves the tax to the Umsatzsteuer Konto, dated the credit.
                 let ist: Vec<(journal::Zeile, decuma_buchhaltung::zahlung::Zaehlt)> = rechnung[1..]
                     .iter()
-                    .map(|z| (journal::Zeile { meldedatum: z.meldedatum.or(z.leistung_meldedatum), ..z.clone() }, decuma_buchhaltung::zahlung::Zaehlt::Ist))
+                    .map(|z| {
+                        (
+                            journal::Zeile {
+                                meldedatum: z.meldedatum.or(z.leistung_meldedatum),
+                                ..z.clone()
+                            },
+                            decuma_buchhaltung::zahlung::Zaehlt::Ist,
+                        )
+                    })
                     .collect();
                 let anteile = decuma_buchhaltung::zahlung::ist_anteile_aus(
                     &ist,
@@ -2400,11 +2458,18 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     &journal::nicht_faellig(&p),
                 )
                 .map_err(|x| x.message)?;
-                let bz = &e[format!("buchung_zahlung_{kennung}").as_str()].as_array().ok_or("buchung_zahlung")?[1];
+                let bz = &e[format!("buchung_zahlung_{kennung}").as_str()]
+                    .as_array()
+                    .ok_or("buchung_zahlung")?[1];
                 let (so, ha) = (&arr(bz, "soll")[0], &arr(bz, "haben")[0]);
                 let erwartet = vec![
                     format!("{} Soll {} None", s(so, "konto").unwrap(), s(so, "betrag").unwrap()),
-                    format!("{} Haben {} Some({})", s(ha, "konto").unwrap(), s(ha, "betrag").unwrap(), s(bz, "meldedatum").unwrap()),
+                    format!(
+                        "{} Haben {} Some({})",
+                        s(ha, "konto").unwrap(),
+                        s(ha, "betrag").unwrap(),
+                        s(bz, "meldedatum").unwrap()
+                    ),
                 ];
                 let umbuchung: Vec<String> = anteile
                     .iter()

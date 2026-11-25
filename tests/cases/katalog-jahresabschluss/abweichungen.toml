@@ -217,3 +217,23 @@ herleitung = "Not built (nicht gebaut): the product writes only the form of the 
 id = "ja-ebilanz-015"
 urteil = "nicht_gebaut"
 herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are refused by the pre-check (hindernisse); nr 4: the report status vorläufig is not offered, the writer makes final data sets only."
+
+[[abweichung]]
+id = "ja-abschluss-048"
+urteil = "nicht_gebaut"
+herleitung = "Not built: ported with ja-abschluss-044 from the same catalog file; the UG reserve after a Verlustvortrag (presentation, Rückfrage, no choice) is the build ticket of these cases, not of the Istversteuerung."
+
+[[abweichung]]
+id = "ja-abschluss-049"
+urteil = "nicht_gebaut"
+herleitung = "Not built: ported with ja-abschluss-044 from the same catalog file; the UG reserve after a Verlustvortrag (presentation, Rückfrage, no choice) is the build ticket of these cases, not of the Istversteuerung."
+
+[[abweichung]]
+id = "ja-abschluss-050"
+urteil = "nicht_gebaut"
+herleitung = "Not built: ported with ja-abschluss-044 from the same catalog file; the UG reserve after a Verlustvortrag (presentation, Rückfrage, no choice) is the build ticket of these cases, not of the Istversteuerung."
+
+[[abweichung]]
+id = "ja-abschluss-051"
+urteil = "nicht_gebaut"
+herleitung = "Not built: ported with ja-abschluss-044 from the same catalog file; the UG reserve after a Verlustvortrag (presentation, Rückfrage, no choice) is the build ticket of these cases, not of the Istversteuerung."

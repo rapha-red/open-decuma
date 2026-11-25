@@ -289,10 +289,7 @@ impl Command for ErtragsteuernLesen {
 /// returns as computed here (Anlage Verluste, GewSt 1 A), each None while its return is not computed
 /// (no stored Jahresabschluss, an open Rückfrage, several Gemeinden): the proposal of the year-end
 /// of the next year ([`decuma_abschluss::VortragAusErklaerung`]).
-pub fn vortrag_aus_erklaerung(
-    ctx: &mut Ctx,
-    jahr: i32,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(Option<Betrag>, Option<Betrag>), Error>> + Send + '_>> {
+pub fn vortrag_aus_erklaerung(ctx: &mut Ctx, jahr: i32) -> decuma_abschluss::Vortrag<'_> {
     Box::pin(async move {
         let Ok((e, mehrere)) = rechnen(ctx, jahr).await else {
             return Ok((None, None));

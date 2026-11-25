@@ -716,7 +716,10 @@ pub fn nicht_faellig_buchen(plan: &Plan, zeilen: &mut [Zeile], ist: impl Fn(Naiv
     }
     let paare = nicht_faellig(plan);
     for z in zeilen {
-        let Some(md) = z.meldedatum.filter(|d| z.rolle == Some(Rolle::Steuer) && !z.bei_zahlung && ist(*d)) else {
+        let Some(md) = z
+            .meldedatum
+            .filter(|d| z.rolle == Some(Rolle::Steuer) && !z.bei_zahlung && ist(*d))
+        else {
             continue;
         };
         let eigene = z
