@@ -1,0 +1,438 @@
+//! The calendar of further duties (Verwaltung 1, block 5) with its answers and "betrifft mich
+//! nicht", and the Fristen of Feststellung and Offenlegung (block 7) read from the year-end, which
+//! holds their single record (`jahresabschluss.feststellung_vermerken`, `..offenlegung_vermerken`),
+//! with the Ordnungsgeld that follows a missed Offenlegung. All bring their days into `fristen.liste`.
+//! kb verwaltung/offenlegung-feststellung-transparenzregister.md, kb verwaltung/weitere-pflichten-kalender.md.
+
+use chrono::{Datelike, NaiveDate};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
+use decuma_core::{Betrag, Uuid};
+use decuma_mandant::fristen;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::pflichten::{self as p, Fakten};
+use crate::zahlung::Werte;
+use crate::{internal, validation};
+
+async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
+    let v: Option<Value> = sqlx::query_scalar(
+        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = $1 and gueltig_ab <= $2
+           and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",
+    )
+    .bind(kennung)
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    v.map(|v| Werte::aus(&v)).ok_or_else(|| {
+        validation(
+            format!("no rule data verwaltung {kennung} for {tag}"),
+            "Für diesen Tag sind keine Regeldaten geladen.",
+        )
+    })
+}
+
+/// The newest answer per key.
+async fn angaben(ctx: &mut Ctx) -> Result<std::collections::HashMap<String, Value>, Error> {
+    let rows: Vec<(String, Option<Value>)> = sqlx::query_as(
+        "select distinct on (schluessel) schluessel, wert from pflicht_angabe order by schluessel, nr desc",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows.into_iter().filter_map(|(k, v)| Some((k, v?))).collect())
+}
+
+async fn angabe_schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Result<(), Error> {
+    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+    sqlx::query(
+        "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(schluessel)
+    .bind(wert)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+async fn kapitalgesellschaft(ctx: &mut Ctx) -> Result<bool, Error> {
+    let art: String = sqlx::query_scalar("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    Ok(art == "juristische_person")
+}
+
+fn ordnungsgeld_text(sp: Sprache, w: &Werte) -> String {
+    let (min, max) = (w.betrag("ordnungsgeld_mindestens"), w.betrag("ordnungsgeld_hoechstens"));
+    match sp {
+        Sprache::De => format!(
+            "Wer nicht rechtzeitig offenlegt, gegen den führt das Bundesamt für Justiz ein Ordnungsgeldverfahren durch: angedroht werden {} bis {} (§ 335 Abs. 1 HGB). Wer innerhalb von {} Wochen nach Zugang der Androhung offenlegt, vermeidet die Festsetzung, trägt aber die Kosten des Verfahrens.",
+            sp.eur(min),
+            sp.eur(max),
+            w.ganz("nachfrist_wochen")
+        ),
+        Sprache::En => format!(
+            "Whoever does not disclose in time faces an Ordnungsgeld procedure of the Bundesamt für Justiz: {} to {} are threatened (§ 335 Abs. 1 HGB). Disclosing within {} weeks of the Androhung avoids the Festsetzung, but the costs of the procedure remain.",
+            sp.eur(min),
+            sp.eur(max),
+            w.ganz("nachfrist_wochen")
+        ),
+    }
+}
+
+// ---------- the calendar of further duties ----------
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct KalenderEintrag {
+    pub id: String,
+    pub pflicht: String,
+    pub von: Option<NaiveDate>,
+    pub datum: Option<NaiveDate>,
+    pub hinweis: Option<String>,
+    /// The facts of the Mandant call for it.
+    pub trifft_zu: bool,
+    /// Set aside with this reason ("betrifft mich nicht"), or ruled out by the facts.
+    pub zurueckgelegt: Option<String>,
+    /// Where the duty lives when another page holds it (Feststellung, Offenlegung).
+    pub verweis: Option<String>,
+    pub norm: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Kalender {
+    pub jahr: i32,
+    pub eintraege: Vec<KalenderEintrag>,
+    /// The answers the calendar reads.
+    pub angaben: AngabenPayload,
+}
+
+const NORM: [(&str, &str); 6] = [
+    ("rundfunkbeitrag", "rundfunkbeitrag_meldefenster"),
+    ("lohnnachweis", "lohnnachweis"),
+    ("kuenstlersozialabgabe", "kuenstlersozialabgabe_meldung"),
+    ("oss", "oss_termine"),
+    ("intrastat", "intrastat_versendung"),
+    ("offenlegung", "offenlegung_monate"),
+];
+
+fn nicht_grund(sp: Sprache, id: &str) -> &'static str {
+    match id {
+        "rundfunkbeitrag" => sp.pick("No Betriebsstätte given.", "Keine Betriebsstätte angegeben."),
+        "lohnnachweis" => sp.pick(
+            "No insured employees in the year before.",
+            "Im Vorjahr keine versicherten Beschäftigten angegeben.",
+        ),
+        "kuenstlersozialabgabe" => sp.pick(
+            "Fees to artists or publicists of the year before not above the limit.",
+            "Entgelte an Künstler oder Publizisten im Vorjahr nicht über der Grenze.",
+        ),
+        "oss" => sp.pick(
+            "Sales to consumers in other member states not above the threshold.",
+            "Umsätze an Nichtunternehmer in anderen Mitgliedstaaten nicht über der Schwelle.",
+        ),
+        "intrastat" => sp.pick(
+            "Trade in goods with other member states not above the thresholds.",
+            "Warenverkehr mit anderen Mitgliedstaaten nicht über den Schwellen.",
+        ),
+        _ => sp.pick(
+            "Does not apply to this Mandant.",
+            "Trifft für diesen Mandanten nicht zu.",
+        ),
+    }
+}
+
+pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
+    let jan =
+        NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
+    let w = werte(ctx, "pflichten", jan).await?;
+    let a = angaben(ctx).await?;
+    let ja = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let betrag = |k: &str| {
+        a.get(k)
+            .and_then(Value::as_str)
+            .and_then(|s| s.parse::<Betrag>().ok())
+            .unwrap_or_default()
+    };
+    let kg = kapitalgesellschaft(ctx).await?;
+    let f = Fakten {
+        versicherte_beschaeftigte_vorjahr: ja("versicherte_beschaeftigte_vorjahr"),
+        kuenstler_entgelte_vorjahr: betrag("kuenstler_entgelte_vorjahr"),
+        erloese_nichtunternehmer_eu: betrag("erloese_nichtunternehmer_eu"),
+        versendungen_eu: betrag("versendungen_eu"),
+        eingaenge_eu: betrag("eingaenge_eu"),
+        kapitalgesellschaft: kg,
+        klein: false,
+        betriebsstaette: ja("betriebsstaette"),
+    };
+    let sp = ctx.sprache;
+    let mut eintraege: Vec<KalenderEintrag> = p::kalender(&w, jahr, &f)
+        .into_iter()
+        // Feststellung and Offenlegung live on their own page, with the Stichtag of the Mandant.
+        .filter(|e| e.id != "feststellung" && e.id != "offenlegung")
+        .map(|e| {
+            let regel = NORM.iter().find(|(i, _)| *i == e.id).map(|x| x.1).unwrap_or("");
+            let zurueck = a
+                .get(&format!("zurueckgelegt:{}", e.id))
+                .and_then(Value::as_str)
+                .map(String::from);
+            KalenderEintrag {
+                zurueckgelegt: zurueck.or_else(|| (!e.eintrag).then(|| nicht_grund(sp, &e.id).to_string())),
+                trifft_zu: e.eintrag,
+                norm: w.norm(regel).0,
+                id: e.id,
+                pflicht: e.pflicht,
+                von: e.von,
+                datum: e.datum,
+                hinweis: e.hinweis,
+                verweis: None,
+            }
+        })
+        .collect();
+    // Feststellung and Offenlegung of the year before: dates and records of the year-end.
+    if let (true, Some(st)) = (kg, decuma_abschluss::befehle::stand(ctx, jahr - 1).await?) {
+        for (id, pflicht, datum, am) in [
+            (
+                "feststellung",
+                format!("Feststellung Jahresabschluss {}", jahr - 1),
+                st.termine.feststellung,
+                st.festgestellt_am,
+            ),
+            (
+                "offenlegung",
+                format!("Hinterlegung oder Offenlegung {}", jahr - 1),
+                st.termine.offenlegung,
+                st.offengelegt_am,
+            ),
+        ] {
+            eintraege.push(KalenderEintrag {
+                id: id.into(),
+                pflicht,
+                von: None,
+                datum: Some(datum),
+                hinweis: am.map(|d| format!("{} {}", sp.pick("recorded on", "festgehalten am"), sp.tag(d))),
+                trifft_zu: true,
+                zurueckgelegt: None,
+                verweis: Some(format!("#/steuern/jahresabschluss/{}", jahr - 1)),
+                norm: w
+                    .norm(if id == "feststellung" {
+                        "feststellung_monate_klein"
+                    } else {
+                        "offenlegung_monate"
+                    })
+                    .0,
+            });
+        }
+    }
+    eintraege.sort_by_key(|e| (e.zurueckgelegt.is_some(), e.datum.or(e.von).unwrap_or(NaiveDate::MAX)));
+    Ok(Kalender {
+        jahr,
+        eintraege,
+        angaben: serde_json::from_value(Value::Object(
+            a.into_iter()
+                .filter(|(k, _)| !k.starts_with("zurueckgelegt:"))
+                .collect(),
+        ))
+        .map_err(internal)?,
+    })
+}
+
+pub struct KalenderLesen;
+
+impl Command for KalenderLesen {
+    const NAME: &'static str = "pflichten.kalender";
+    const DESCRIPTION: &'static str = "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.";
+    const KIND: Kind = Kind::Query;
+    type Payload = KalenderPayload;
+    type Output = Kalender;
+    async fn handle(p: KalenderPayload, ctx: &mut Ctx) -> Result<Kalender, Error> {
+        kalender(ctx, p.jahr).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KalenderPayload {
+    pub jahr: i32,
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AngabenPayload {
+    #[serde(default)]
+    pub betriebsstaette: Option<bool>,
+    #[serde(default)]
+    pub versicherte_beschaeftigte_vorjahr: Option<bool>,
+    #[serde(default)]
+    pub kuenstler_entgelte_vorjahr: Option<Betrag>,
+    #[serde(default)]
+    pub erloese_nichtunternehmer_eu: Option<Betrag>,
+    #[serde(default)]
+    pub versendungen_eu: Option<Betrag>,
+    #[serde(default)]
+    pub eingaenge_eu: Option<Betrag>,
+}
+
+pub struct AngabenSetzen;
+
+impl Command for AngabenSetzen {
+    const NAME: &'static str = "pflichten.angaben_setzen";
+    const DESCRIPTION: &'static str = "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AngabenPayload;
+    type Output = Kalender;
+    async fn handle(p: AngabenPayload, ctx: &mut Ctx) -> Result<Kalender, Error> {
+        let b = |x: Option<Betrag>| x.map(|b| json!(b.to_string()));
+        for (k, v) in [
+            ("betriebsstaette", p.betriebsstaette.map(Value::from)),
+            (
+                "versicherte_beschaeftigte_vorjahr",
+                p.versicherte_beschaeftigte_vorjahr.map(Value::from),
+            ),
+            ("kuenstler_entgelte_vorjahr", b(p.kuenstler_entgelte_vorjahr)),
+            ("erloese_nichtunternehmer_eu", b(p.erloese_nichtunternehmer_eu)),
+            ("versendungen_eu", b(p.versendungen_eu)),
+            ("eingaenge_eu", b(p.eingaenge_eu)),
+        ] {
+            if let Some(v) = v {
+                angabe_schreiben(ctx, k, Some(v)).await?;
+            }
+        }
+        let jahr = ctx.heute().year();
+        kalender(ctx, jahr).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZuruecklegenPayload {
+    /// `id` of the entry.
+    pub pflicht: String,
+    pub grund: String,
+}
+
+pub struct Zuruecklegen;
+
+impl Command for Zuruecklegen {
+    const NAME: &'static str = "pflicht.zuruecklegen";
+    const DESCRIPTION: &'static str = "Sets a duty of the calendar aside (\"betrifft mich nicht\") with a required reason; it stays visible and can be taken up again.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZuruecklegenPayload;
+    type Output = Kalender;
+    async fn handle(p: ZuruecklegenPayload, ctx: &mut Ctx) -> Result<Kalender, Error> {
+        if p.grund.trim().is_empty() {
+            return Err(validation(
+                "give the reason why it does not concern you",
+                "Gib den Grund an, warum dich das nicht betrifft.",
+            )
+            .next("Say why (grund).")
+            .next_de("Grund angeben"));
+        }
+        angabe_schreiben(
+            ctx,
+            &format!("zurueckgelegt:{}", p.pflicht),
+            Some(json!(p.grund.trim())),
+        )
+        .await?;
+        let jahr = ctx.heute().year();
+        kalender(ctx, jahr).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AufnehmenPayload {
+    pub pflicht: String,
+}
+
+pub struct Aufnehmen;
+
+impl Command for Aufnehmen {
+    const NAME: &'static str = "pflicht.aufnehmen";
+    const DESCRIPTION: &'static str = "Takes a duty set aside up again.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AufnehmenPayload;
+    type Output = Kalender;
+    async fn handle(p: AufnehmenPayload, ctx: &mut Ctx) -> Result<Kalender, Error> {
+        angabe_schreiben(ctx, &format!("zurueckgelegt:{}", p.pflicht), None).await?;
+        let jahr = ctx.heute().year();
+        kalender(ctx, jahr).await
+    }
+}
+
+// ---------- into fristen.liste ----------
+
+fn frist(
+    ctx: &Ctx,
+    art: &str,
+    kennung: String,
+    von: NaiveDate,
+    bis: NaiveDate,
+    norm: (String, String),
+    folge: Option<String>,
+) -> fristen::Frist {
+    let heute = ctx.heute();
+    let lage = fristen::lage_am(heute, bis);
+    fristen::Frist {
+        meldungsart: art.into(),
+        zeitraum: fristen::ZeitraumInfo { von, bis, kennung },
+        dauerfristverlaengerung: false,
+        abgabe_bis: bis,
+        zahlung_bis: None,
+        verschoben: vec![],
+        feiertagspruefung: fristen::Feiertagspruefung::VerschiebungNichtAngewandt,
+        hinweis: String::new(),
+        lage,
+        tage: (bis - heute).num_days(),
+        folge: (lage != fristen::Lage::Offen).then_some(folge).flatten(),
+        norm: norm.0,
+        quelle_url: norm.1,
+        antrag_id: None,
+    }
+}
+
+/// The Fristen of this block in `fristen.liste`: Feststellung and Offenlegung until recorded (a
+/// Kapitalgesellschaft), and every duty of the calendar that applies and is not set aside.
+pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
+    let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?;
+    // A year before the rule data has no such Fristen.
+    let Ok(w) = werte(ctx, "pflichten", jan).await else {
+        return Ok(vec![]);
+    };
+    let k = kalender(ctx, jahr).await?;
+    let mut out = vec![];
+    for e in &k.eintraege {
+        let Some(bis) = e.datum.filter(|d| d.year() == jahr) else {
+            continue;
+        };
+        if !e.trifft_zu || e.zurueckgelegt.is_some() {
+            continue;
+        }
+        // Recorded in the year-end: no Frist any more.
+        if e.verweis.is_some() && e.hinweis.is_some() {
+            continue;
+        }
+        let regel = NORM
+            .iter()
+            .find(|(i, _)| *i == e.id)
+            .map(|x| x.1)
+            .unwrap_or("feststellung_monate_klein");
+        let folge = if e.id == "offenlegung" {
+            Some(ordnungsgeld_text(ctx.sprache, &werte(ctx, "offenlegung", jan).await?))
+        } else {
+            None
+        };
+        out.push(frist(
+            ctx,
+            &e.id,
+            e.pflicht.clone(),
+            e.von.unwrap_or(bis),
+            bis,
+            w.norm(regel),
+            folge,
+        ));
+    }
+    Ok(out)
+}

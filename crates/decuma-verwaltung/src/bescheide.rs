@@ -29,6 +29,9 @@ const ARTEN: [&str; 5] = [
 pub struct Vorauszahlung {
     pub termin: NaiveDate,
     pub betrag: Betrag,
+    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+    #[serde(default)]
+    pub solidaritaetszuschlag: Option<Betrag>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -86,6 +89,8 @@ pub struct ErfassenPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zahlung {
+    /// The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag).
+    pub steuer: String,
     pub bezeichnung: String,
     pub betrag: Betrag,
     pub faellig: Option<NaiveDate>,
@@ -197,6 +202,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         .iter()
         .filter_map(|(k, b)| {
             k.strip_prefix("abschlusszahlung_").map(|s| Zahlung {
+                steuer: s.into(),
                 bezeichnung: format!("Abschlusszahlung {}", steuer_name(s)),
                 betrag: *b,
                 faellig,
@@ -204,6 +210,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         })
         .collect();
     zahlungen.extend(angaben.neue_vorauszahlungen.iter().map(|v| Zahlung {
+        steuer: steuerart.clone(),
         bezeichnung: format!("Vorauszahlung {}", steuer_name(&steuerart)),
         betrag: v.betrag,
         faellig: Some(v.termin),
@@ -217,6 +224,12 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     let sp = ctx.sprache;
     let naechster_schritt = if bestaetigt {
         sp.pick("Checked.", "Geprüft").into()
+    } else if einspruch_id.is_some() {
+        sp.pick(
+            "Complete the Einspruch (Umfang, Begründung), release it and file it before the Einspruchsfrist ends.",
+            "Einspruch ergänzen (Umfang, Begründung), freigeben und vor Ende der Einspruchsfrist einreichen",
+        )
+        .into()
     } else if !abweichungen.is_empty() {
         sp.pick(
             "Check the deviations; confirm, or prepare an Einspruch.",
@@ -522,6 +535,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
                 "§ 355 Abs. 1 AO".into()
             },
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__355.html".into(),
+            antrag_id: None,
         });
     }
     Ok(out)

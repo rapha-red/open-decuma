@@ -33,6 +33,7 @@ pub struct Kirchensteuermerkmal {
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AusschuettungGesellschafter")]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AusschuettungGesellschafter")]
 pub struct Gesellschafter {
     pub name: String,
     pub anteil_prozent: Betrag,
@@ -47,16 +48,23 @@ pub struct Gesellschafter {
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BuchenPayload {
-    pub beschluss_am: NaiveDate,
-    /// The day of payment the resolution names; without it the day after (§ 44 Abs. 2 EStG).
-    #[serde(default)]
-    pub auszahlungstag: Option<NaiveDate>,
-    pub betrag: Betrag,
-    pub gesellschafter: Vec<Gesellschafter>,
+    /// The signed Gesellschafterbeschluss (ausschuettung.beschliessen): amount, payees, days and
+    /// the Beleg every Buchung cites.
+    pub beschluss_id: Uuid,
     /// The Bankkonto that pays out and pays the Finanzamt.
     pub bankkonto_id: Uuid,
-    /// The signed Gesellschafterbeschluss in the Belegablage: the Beleg of the Buchungen.
-    pub beleg_id: Uuid,
+}
+
+/// The inputs of a posted distribution, from its resolution.
+#[derive(Clone, Deserialize, Serialize)]
+struct Eingaben {
+    beschluss_am: NaiveDate,
+    auszahlungstag: Option<NaiveDate>,
+    betrag: Betrag,
+    gesellschafter: Vec<Gesellschafter>,
+    bankkonto_id: Uuid,
+    beleg_id: Uuid,
+    beschluss_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -130,11 +138,42 @@ pub struct Buchen;
 
 impl Command for Buchen {
     const NAME: &'static str = "ausschuettung.buchen";
-    const DESCRIPTION: &'static str = "Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.";
+    const DESCRIPTION: &'static str = "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchenPayload;
     type Output = Gebucht;
-    async fn handle(p: BuchenPayload, ctx: &mut Ctx) -> Result<Gebucht, Error> {
+    async fn handle(b: BuchenPayload, ctx: &mut Ctx) -> Result<Gebucht, Error> {
+        let bs = crate::beschluss::laden(ctx, b.beschluss_id).await?;
+        if bs.gebucht {
+            return Err(conflict(
+                "this distribution is booked already",
+                "Diese Ausschüttung ist schon gebucht.",
+                "Nothing to do.",
+                "Nichts zu tun",
+            ));
+        }
+        let Some(beleg_id) = bs.beleg_id else {
+            return Err(conflict(
+                "the resolution is not signed yet; the signed document is the Beleg of the Buchungen",
+                "Der Beschluss ist noch nicht unterschrieben; das unterschriebene Dokument ist der Beleg der Buchungen.",
+                "Sign the resolution and upload it (ausschuettung.unterschrieben).",
+                "Beschluss unterschreiben und hochladen",
+            ));
+        };
+        let angaben: Value = sqlx::query_scalar("select angaben from ausschuettung_beschluss where id = $1")
+            .bind(b.beschluss_id)
+            .fetch_one(ctx.db())
+            .await?;
+        let bp: crate::beschluss::BeschliessenPayload = serde_json::from_value(angaben).map_err(internal)?;
+        let p = Eingaben {
+            beschluss_am: bp.beschluss_am,
+            auszahlungstag: bp.auszahlungstag,
+            betrag: bp.betrag,
+            gesellschafter: bp.gesellschafter,
+            bankkonto_id: b.bankkonto_id,
+            beleg_id,
+            beschluss_id: b.beschluss_id,
+        };
         if p.gesellschafter.is_empty()
             || p.gesellschafter.iter().map(|g| g.anteil_prozent).sum::<Betrag>() != Betrag::from(100)
         {
@@ -241,8 +280,8 @@ impl Command for Buchen {
         }
         let id = Uuid::new_v4();
         sqlx::query(
-            "insert into ausschuettung (mandant_id, id, beschluss_am, zufluss, angaben, tag, buchungen, erfasst_am)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+            "insert into ausschuettung (mandant_id, id, beschluss_am, zufluss, angaben, tag, buchungen, erfasst_am, beschluss_id)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -252,6 +291,7 @@ impl Command for Buchen {
         .bind(serde_json::to_value(&tag).map_err(internal)?)
         .bind(&buchungen)
         .bind(ctx.now)
+        .bind(p.beschluss_id)
         .execute(ctx.db())
         .await?;
         let sp = ctx.sprache;

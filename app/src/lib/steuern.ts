@@ -29,10 +29,22 @@ export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_sch
 /** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`. */
 export const meldungVon = (f: Frist) => (f.meldungsart === 'einkommensteuer' ? 'est-' : f.meldungsart === 'zusammenfassende_meldung' ? 'zm-' : 'ustva-') + f.zeitraum.kennung
 
+/** The page of a Frist of the Verwaltung; none for a Meldung. */
+export const fristZiel = (f: Frist) =>
+  f.meldungsart === 'umsatzsteuer_voranmeldung' || f.meldungsart === 'einkommensteuer'
+    ? undefined
+    : f.meldungsart === 'einspruchsfrist'
+      ? '#/steuern/verwaltung/post'
+      : f.meldungsart === 'feststellung' || f.meldungsart === 'offenlegung'
+        ? '#/steuern/jahresabschluss'
+        : '#/steuern/verwaltung'
+
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
 export function fristTitel(f: Frist) {
   if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: f.zeitraum.kennung })
   if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: f.zeitraum.kennung })
+  // A Frist of the Verwaltung (Einspruchsfrist, Feststellung, Offenlegung, further duties) carries its name.
+  if (f.meldungsart !== 'umsatzsteuer_voranmeldung') return f.zeitraum.kennung
   const [j, p] = f.zeitraum.kennung.split('-')
   return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })
 }

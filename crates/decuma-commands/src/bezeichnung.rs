@@ -727,6 +727,35 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Transmission of the Zusammenfassende Meldung begun",
         "Übermittlung der Zusammenfassenden Meldung begonnen",
     ),
+    ("antrag.vorbereiten", "Application prepared", "Antrag vorbereitet"),
+    ("gruendung.abschliessen", "Founding completed", "Gründung abgeschlossen"),
+    (
+        "gruendung.beginnen",
+        "Founding days recorded",
+        "Tage der Gründung festgehalten",
+    ),
+    (
+        "ausschuettung.beschliessen",
+        "Resolution on a distribution prepared",
+        "Gesellschafterbeschluss zur Ausschüttung vorbereitet",
+    ),
+    (
+        "ausschuettung.unterschrieben",
+        "Signed resolution recorded",
+        "Unterschriebenen Gesellschafterbeschluss festgehalten",
+    ),
+    ("pflicht.aufnehmen", "Duty taken up again", "Pflicht wieder aufgenommen"),
+    ("pflicht.zuruecklegen", "Duty set aside", "Pflicht zurückgelegt"),
+    (
+        "pflichten.angaben_setzen",
+        "Answers on further duties set",
+        "Angaben zu weiteren Pflichten gemacht",
+    ),
+    (
+        "steuerzahlung.abgleichen",
+        "Tax payment matched with a Bankumsatz",
+        "Steuerzahlung mit Bankumsatz abgeglichen",
+    ),
 ];
 
 /// What `command` did, in `sp`; None for a Command without words (a query, or one not listed).

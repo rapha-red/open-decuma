@@ -1621,11 +1621,13 @@ async fn the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the
         )
         .await;
     let m = r["mandant_id"].as_str().unwrap().to_string();
+    // The periods of the Voranmeldung (Fristen of the Verwaltung stand beside them).
     let kennungen = |r: Value| -> Vec<String> {
         r["fristen"]
             .as_array()
             .unwrap()
             .iter()
+            .filter(|f| f["meldungsart"] == "umsatzsteuer_voranmeldung")
             .map(|f| f["zeitraum"]["kennung"].as_str().unwrap().to_string())
             .collect()
     };
