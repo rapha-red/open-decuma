@@ -14,6 +14,7 @@
   import Befehlsfeld from '../lib/Befehlsfeld.svelte'
   import Icon from '../lib/Icon.svelte'
   import Naechster from '../lib/Naechster.svelte'
+  import KeinMandant from '../lib/KeinMandant.svelte'
   import PrivatStart from './PrivatStart.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Scannen from './Scannen.svelte'
@@ -86,7 +87,7 @@
     {#if app.mandant && privat()}
       <PrivatStart />
     {:else if !app.mandant}
-      <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
+      <KeinMandant />
     {:else if !schrittDa || !fristenDa}
       <p class="quiet laedt" role="status" data-testid="start-laedt">{t('start.laedt')}</p>
     {:else if info && erste?.naechster_schritt}

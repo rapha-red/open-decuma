@@ -43,7 +43,7 @@
   import { jahrMeldung } from './lib/jahr'
   import { siehtLohn } from './lib/lohn'
   import Kanzlei from './screens/Kanzlei.svelte'
-  import Naechster from './lib/Naechster.svelte'
+  import KeinMandant from './lib/KeinMandant.svelte'
 
   const s = $derived(seg())
   // A public page of an extension is shown bare and needs no session.
@@ -233,7 +233,7 @@
         {:else if !app.mandant && s[0] in BUCHSEITE}
           <section class="page">
             <div class="page-head"><h1>{t(BUCHSEITE[s[0] as keyof typeof BUCHSEITE])}</h1></div>
-            <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
+            <KeinMandant />
           </section>
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />

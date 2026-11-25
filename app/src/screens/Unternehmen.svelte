@@ -9,6 +9,7 @@
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
   import Naechster from '../lib/Naechster.svelte'
+  import KeinMandant from '../lib/KeinMandant.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
   import ThemaSheet from './Thema.svelte'
@@ -95,7 +96,7 @@
 </script>
 
 {#if !app.mandant}
-  <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
+  <KeinMandant />
 {:else}
   <Refusal error={error ?? fehler} />
   {#if info}

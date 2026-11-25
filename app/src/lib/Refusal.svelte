@@ -5,6 +5,7 @@
   // app itself shows a plain line, its text goes to the console only.
   import { Problem } from './api'
   import { t } from './i18n.svelte'
+  import KeinMandant from './KeinMandant.svelte'
 
   let { error, id, href }: { error: unknown; id?: string; /** where the next step is done: the step reads as a link */ href?: string } = $props()
   const p = $derived(error instanceof Problem ? error : error ? new Problem({ code: 'internal', detail: String(error) }) : null)
@@ -13,12 +14,12 @@
   })
 </script>
 
-{#if p}
+{#if p?.code === 'kein_mandant'}
+  <KeinMandant />
+{:else if p}
   <div class="refusal" role="alert" {id} data-code={p.code}>
     {#if p.code === 'offline'}
       <p>{t('fehler.offline')}</p>
-    {:else if p.code === 'kein_mandant'}
-      <p><a href="#/start">{t('fehler.kein_mandant')}</a></p>
     {:else if p.code === 'internal'}
       <p>{t('fehler.intern')}</p>
     {:else}
