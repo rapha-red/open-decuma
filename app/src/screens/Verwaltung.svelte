@@ -149,7 +149,7 @@
           <li data-testid="bescheid-{b.id}">
             <div class="was">
               <a class="strong" href={`#/steuern/verwaltung/post/${b.id}`}>{st(b.steuerart)} {b.jahr} · {t(`vw.art.${b.art}` as Key)}</a>
-              <p class="quiet">{datum(b.datum)}{#if b.frist_bis && !b.bestaetigt} · {t('vw.frist', { tag: datum(b.frist_bis) })}{/if}</p>
+              <p class="quiet">{datum(b.datum)}{#if b.frist_bis && !b.bestaetigt}{' · '}{t('vw.frist', { tag: datum(b.frist_bis) })}{/if}</p>
             </div>
             <span class="status" class:an={b.bestaetigt}>{b.bestaetigt ? t('vw.bestaetigt') : b.naechster_schritt}</span>
           </li>
@@ -174,7 +174,7 @@
           <thead><tr><th scope="col"></th><th scope="col" class="num">{t('vw.erklaert')}</th><th scope="col" class="num">{t('vw.bescheid')}</th><th scope="col" class="num">{t('vw.abweichung')}</th></tr></thead>
           <tbody>
             {#each b.abweichungen as z (z.bezeichnung)}
-              <tr><td class="first">{z.bezeichnung}</td><td class="num">{geld(z.erklaert)}</td><td class="num">{geld(z.bescheid)}</td><td class="num">{geld(z.abweichung)}</td></tr>
+              <tr><td class="first">{z.bezeichnung}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{geld(z.abweichung)}</td></tr>
             {/each}
           </tbody>
         </table>
@@ -183,7 +183,7 @@
       <p class="quiet">{t('vw.keine_abweichung')}</p>
     {/if}
     {#if b.zahlungen.length}
-      <ul class="rows">{#each b.zahlungen as z (z.bezeichnung + z.faellig)}<li><span>{z.bezeichnung}</span><span>{geld(z.betrag)}{#if z.faellig} · {datum(z.faellig)}{/if}</span></li>{/each}</ul>
+      <ul class="rows">{#each b.zahlungen as z (z.bezeichnung + z.faellig)}<li><span>{z.bezeichnung}</span><span>{geld(z.betrag)}{#if z.faellig}{' · '}{datum(z.faellig)}{/if}</span></li>{/each}</ul>
     {/if}
     <details><summary>{t('vw.wege')}</summary><ul>{#each b.wege as w}<li>{w}</li>{/each}</ul><p class="quiet">{t('vw.wege.fall')}</p></details>
     <p class="actions left">
@@ -259,7 +259,7 @@
       {:else}
         <p class="note">{t('vw.dfv.nicht_noetig')}</p>
       {/if}
-    {:else}
+    {:else if (error as { code?: string } | null)?.code === 'conflict'}
       <form class="inline-form" onsubmit={(e) => (e.preventDefault(), neu++)}>
         <label class="field"><span class="term" use:tip={t('vw.dfv.erwartet.tip')}>{t('vw.dfv.erwartet')}</span><input inputmode="decimal" bind:value={erwartet} /></label>
         <button class="btn">{t('vw.dfv.berechnen')}</button>

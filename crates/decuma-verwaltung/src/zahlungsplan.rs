@@ -78,6 +78,20 @@ fn steuer(s: &str) -> &str {
 }
 
 const ROEMISCH: [&str; 4] = ["I", "II", "III", "IV"];
+const MONATE: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
 
 async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     let jan =
@@ -152,7 +166,11 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         if tag.year() != jahr {
             continue;
         }
-        let k = Zeitraum { von, bis }.kennung();
+        let k = if von.month() == bis.month() {
+            format!("{} {}", MONATE[von.month0() as usize], von.year())
+        } else {
+            format!("{}. Quartal {}", (bis.month() - 1) / 3 + 1, bis.year())
+        };
         zeilen.push(zeile(
             meldung,
             "umsatzsteuer",
@@ -259,7 +277,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             Some(tag),
             Some(tag),
             Some(b),
-            &tag.to_string(),
+            &ctx.sprache.tag(tag),
         ));
     }
 

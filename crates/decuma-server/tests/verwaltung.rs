@@ -663,7 +663,7 @@ async fn steuerzahlungen_plan() {
             )
         })
         .collect();
-    assert_eq!(tage[0], ("Umsatzsteuer 2026-12", "2027-01-11", "Finanzamt"));
+    assert_eq!(tage[0], ("Umsatzsteuer Dezember 2026", "2027-01-11", "Finanzamt"));
     assert!(
         tage.contains(&("Gewerbesteuer-Vorauszahlung II", "2027-05-18", "Gemeinde")),
         "{tage:?}"
