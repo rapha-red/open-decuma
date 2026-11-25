@@ -192,6 +192,7 @@ pub struct Gruendung {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "GruendungSchritt")]
 pub struct Schritt {
     pub aufgabe: String,
     pub datum: Option<NaiveDate>,

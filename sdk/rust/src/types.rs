@@ -4474,6 +4474,40 @@ pub struct Groesste {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GruendungSchritt {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
+    pub aufgabe: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datum: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spaetestens: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct GruendungTage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beginn: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beurkundung: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eintragung: Option<chrono::NaiveDate>,
+    /// Employees from the start: the Betriebsnummer comes before the first notice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erste_einstellung: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gruendungscheckliste {
+    /// Whether the Mandant is in Gründung.
+    pub in_gruendung: bool,
+    /// How the month of the notification is counted.
+    pub methode: String,
+    pub schritte: Vec<GruendungSchritt>,
+    pub tage: GruendungTage,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Grund {
     /// betrag, rechnungsnummer, name, iban, datum.
     pub code: String,
@@ -5693,6 +5727,9 @@ pub struct Leer21 {}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Leer22 {}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Leer23 {}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Leer3 {}
@@ -10794,7 +10831,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<AnlageZeile>, crate::Error> {
         self.command("anlage.nutzungsdauer_aendern", payload, opts).await
     }
-    /// Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with its retrieval day, and what to know. Released and filed with the Commands of the Einreichung.
+    /// Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung.
     pub async fn antrag_vorbereiten(
         &self,
         payload: &Antrag,
@@ -11519,6 +11556,22 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Gesellschafter>, crate::Error> {
         self.command("gesellschafter.anlegen", payload, opts).await
     }
+    /// Ends the Gründung of the Mandant: the checklist is done.
+    pub async fn gruendung_abschliessen(
+        &self,
+        payload: &Leer14,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Gruendungscheckliste>, crate::Error> {
+        self.command("gruendung.abschliessen", payload, opts).await
+    }
+    /// Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
+    pub async fn gruendung_beginnen(
+        &self,
+        payload: &GruendungTage,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Gruendungscheckliste>, crate::Error> {
+        self.command("gruendung.beginnen", payload, opts).await
+    }
     /// Sets a Hinweis aside ("Nicht relevant"), or takes that back.
     pub async fn hinweis_beiseite(
         &self,
@@ -11554,7 +11607,7 @@ impl crate::Client {
     /// Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server).
     pub async fn installation_einrichtungscode_erzeugen(
         &self,
-        payload: &Leer14,
+        payload: &Leer15,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Einmallink>, crate::Error> {
         self.command("installation.einrichtungscode_erzeugen", payload, opts)
@@ -12336,7 +12389,7 @@ impl crate::Client {
     /// Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
     pub async fn voranmeldungszeitraum_pruefen(
         &self,
-        payload: &Leer20,
+        payload: &Leer21,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
@@ -12704,6 +12757,10 @@ impl crate::Client {
     pub async fn gesellschafter_liste(&self, payload: &Leer13) -> Result<Vec<Gesellschafter>, crate::Error> {
         self.query("gesellschafter.liste", payload).await
     }
+    /// The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.
+    pub async fn gruendung_checkliste(&self, payload: &Leer14) -> Result<Gruendungscheckliste, crate::Error> {
+        self.query("gruendung.checkliste", payload).await
+    }
     /// The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones.
     pub async fn installation_einrichtungscode_lesen(&self, payload: &CodePayload) -> Result<CodeStand, crate::Error> {
         self.query("installation.einrichtungscode_lesen", payload).await
@@ -12713,7 +12770,7 @@ impl crate::Client {
         self.query("installation.flags", payload).await
     }
     /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
-    pub async fn installation_links(&self, payload: &Leer14) -> Result<Installation, crate::Error> {
+    pub async fn installation_links(&self, payload: &Leer15) -> Result<Installation, crate::Error> {
         self.query("installation.links", payload).await
     }
     /// The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
@@ -12729,7 +12786,7 @@ impl crate::Client {
         self.query("journal.liste", payload).await
     }
     /// The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
-    pub async fn kanzlei_liste(&self, payload: &Leer15) -> Result<Vec<KanzleiZeile>, crate::Error> {
+    pub async fn kanzlei_liste(&self, payload: &Leer16) -> Result<Vec<KanzleiZeile>, crate::Error> {
         self.query("kanzlei.liste", payload).await
     }
     /// The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.
@@ -12740,7 +12797,7 @@ impl crate::Client {
         self.query("kapitalertragsteuer_anmeldung.lesen", payload).await
     }
     /// The Kassen of the Mandant with opening balance and current balance.
-    pub async fn kasse_liste(&self, payload: &Leer16) -> Result<Vec<Kasse>, crate::Error> {
+    pub async fn kasse_liste(&self, payload: &Leer17) -> Result<Vec<Kasse>, crate::Error> {
         self.query("kasse.liste", payload).await
     }
     /// The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.
@@ -12833,11 +12890,11 @@ impl crate::Client {
         self.query("mahnwesen.einstellungen", payload).await
     }
     /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
-    pub async fn mandant_bereitschaft(&self, payload: &Leer17) -> Result<Vec<Bereitschaft>, crate::Error> {
+    pub async fn mandant_bereitschaft(&self, payload: &Leer18) -> Result<Vec<Bereitschaft>, crate::Error> {
         self.query("mandant.bereitschaft", payload).await
     }
     /// Read the Mandant: master data, Personen and Betriebe.
-    pub async fn mandant_lesen(&self, payload: &Leer17) -> Result<MandantInfo, crate::Error> {
+    pub async fn mandant_lesen(&self, payload: &Leer18) -> Result<MandantInfo, crate::Error> {
         self.query("mandant.lesen", payload).await
     }
     /// List the Mandanten of your Account: filter, sort, page, or export as CSV.
@@ -12933,7 +12990,7 @@ impl crate::Client {
         self.query("regel.verlauf", payload).await
     }
     /// The shipped Regeln, to create with regel.anlegen; each off until switched on.
-    pub async fn regel_vorlagen(&self, payload: &Leer18) -> Result<Vec<Vorlage>, crate::Error> {
+    pub async fn regel_vorlagen(&self, payload: &Leer19) -> Result<Vec<Vorlage>, crate::Error> {
         self.query("regel.vorlagen", payload).await
     }
     /// The version of a rule set valid on a date, with its content and source.
@@ -12961,11 +13018,11 @@ impl crate::Client {
         self.query("stammdaten.gueltig", payload).await
     }
     /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
-    pub async fn stammdaten_verlauf(&self, payload: &Leer17) -> Result<Vec<Verlaufseintrag>, crate::Error> {
+    pub async fn stammdaten_verlauf(&self, payload: &Leer18) -> Result<Vec<Verlaufseintrag>, crate::Error> {
         self.query("stammdaten.verlauf", payload).await
     }
     /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
-    pub async fn steuern_einstellungen(&self, payload: &Leer19) -> Result<EinstellungenAusgabe, crate::Error> {
+    pub async fn steuern_einstellungen(&self, payload: &Leer20) -> Result<EinstellungenAusgabe, crate::Error> {
         self.query("steuern.einstellungen", payload).await
     }
     /// The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
@@ -13008,7 +13065,7 @@ impl crate::Client {
         self.query("vorgang.lesen", payload).await
     }
     /// The webhooks of the Mandant (without secrets).
-    pub async fn webhook_liste(&self, payload: &Leer21) -> Result<Vec<Webhook>, crate::Error> {
+    pub async fn webhook_liste(&self, payload: &Leer22) -> Result<Vec<Webhook>, crate::Error> {
         self.query("webhook.liste", payload).await
     }
     /// The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
@@ -13024,7 +13081,7 @@ impl crate::Client {
         self.query("zugriff.lesen", payload).await
     }
     /// Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
-    pub async fn zugriff_meiner(&self, payload: &Leer22) -> Result<Meiner, crate::Error> {
+    pub async fn zugriff_meiner(&self, payload: &Leer23) -> Result<Meiner, crate::Error> {
         self.query("zugriff.meiner", payload).await
     }
 }

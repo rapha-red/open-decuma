@@ -638,6 +638,12 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Gewinnausschüttung gebucht",
     ),
     ("antrag.vorbereiten", "Application prepared", "Antrag vorbereitet"),
+    ("gruendung.abschliessen", "Founding completed", "Gründung abgeschlossen"),
+    (
+        "gruendung.beginnen",
+        "Founding days recorded",
+        "Tage der Gründung festgehalten",
+    ),
     (
         "ausschuettung.beschliessen",
         "Resolution on a distribution prepared",

@@ -224,6 +224,12 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     let sp = ctx.sprache;
     let naechster_schritt = if bestaetigt {
         sp.pick("Checked.", "Geprüft").into()
+    } else if einspruch_id.is_some() {
+        sp.pick(
+            "Complete the Einspruch (Umfang, Begründung), release it and file it before the Einspruchsfrist ends.",
+            "Einspruch ergänzen (Umfang, Begründung), freigeben und vor Ende der Einspruchsfrist einreichen",
+        )
+        .into()
     } else if !abweichungen.is_empty() {
         sp.pick(
             "Check the deviations; confirm, or prepare an Einspruch.",

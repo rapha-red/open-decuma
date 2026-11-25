@@ -1350,6 +1350,49 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
     i.ende().await;
 }
 
+/// A Mandant in Gründung (kb verwaltung/gruendung-steuerliche-erfassung.md, "Anwendung"; vw-gruend-001): Beurkundung
+/// 04.01., Eintragung 25.01., Beginn 01.02.2027 yield the Fragebogen by 04.02., the Berufsgenossenschaft by 08.02.
+/// and the first Voranmeldung by 10.03.2027; abschliessen ends it.
+#[tokio::test]
+async fn gruendung_checkliste() {
+    let i = start("2027-01-05T09:00:00Z").await;
+    let (t, m) = i.gmbh("gruendung@example.com", "monat").await;
+    assert_eq!(
+        i.q(&t, &m, "gruendung.checkliste", json!({})).await["in_gruendung"],
+        false
+    );
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "gruendung.beginnen",
+            json!({ "beurkundung": "2027-01-04", "eintragung": "2027-01-25", "beginn": "2027-02-01" }),
+        )
+        .await;
+    let bis: Vec<(&str, Option<&str>)> = c["schritte"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["aufgabe"].as_str().unwrap(), s["spaetestens"].as_str()))
+        .collect();
+    for (a, d) in [
+        (
+            "Anzeige der Gründung und Fragebogen zur steuerlichen Erfassung, darin USt-IdNr. beantragen",
+            "2027-02-04",
+        ),
+        (
+            "Anzeige an die Berufsgenossenschaft, falls die Gewerbeanzeige nicht bis dahin erstattet ist",
+            "2027-02-08",
+        ),
+        ("erste Voranmeldung für Februar 2027", "2027-03-10"),
+    ] {
+        assert!(bis.contains(&(a, Some(d))), "{a} {d} in {bis:?}");
+    }
+    let c = i.ok(&t, &m, "gruendung.abschliessen", json!({})).await;
+    assert_eq!(c["in_gruendung"], false);
+    i.ende().await;
+}
+
 /// Synthetic books of 2026 for a distribution: Stammkapital 25.000 (2900), a Gewinnvortrag (2970) and revenue
 /// without tax (4200) on the bank (1800), each with an Eigenbeleg; nothing else, so the Jahresüberschuss is the revenue.
 async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {

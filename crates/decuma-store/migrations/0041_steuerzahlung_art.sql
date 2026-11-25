@@ -7,8 +7,8 @@ alter table steuerzahlung add column jahr int;
 alter table steuerzahlung add column konto text;
 alter table steuerzahlung add column begruendung text;
 
--- The answers behind the calendar of further duties and every "betrifft mich nicht" with its
--- reason: appended, the newest row per schluessel holds (wert null takes an entry up again).
+-- The answers behind the calendar of further duties, every "betrifft mich nicht" with its
+-- reason, and the days of a Gründung: appended, the newest row per schluessel holds (wert null takes an entry up again).
 create table pflicht_angabe (
   mandant_id uuid not null references mandant,
   id uuid not null,

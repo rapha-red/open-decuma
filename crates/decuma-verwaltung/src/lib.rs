@@ -12,6 +12,7 @@ pub mod bescheid;
 pub mod bescheide;
 pub mod beschluss;
 pub mod einreichung;
+pub mod gruendung;
 pub mod kalender;
 pub mod offenlegung;
 pub mod pflichten;
@@ -20,6 +21,9 @@ pub mod zahlungsplan;
 
 pub fn commands() -> Vec<Entry> {
     vec![
+        entry::<gruendung::ChecklisteLesen>(),
+        entry::<gruendung::Beginnen>(),
+        entry::<gruendung::Abschliessen>(),
         entry::<antrag::Vorbereiten>(),
         entry::<antrag::Katalog>(),
         entry::<einreichung::Vorbereiten>(),

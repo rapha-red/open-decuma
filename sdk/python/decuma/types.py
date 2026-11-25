@@ -2713,6 +2713,27 @@ class Groesste(TypedDict):
     wert: Decimal | str
 
 
+class GruendungSchritt(TypedDict):
+    art: NotRequired[str | None]
+    aufgabe: str
+    datum: NotRequired[str | None]
+    spaetestens: NotRequired[str | None]
+
+
+class GruendungTage(TypedDict):
+    beginn: NotRequired[str | None]
+    beurkundung: NotRequired[str | None]
+    eintragung: NotRequired[str | None]
+    erste_einstellung: NotRequired[str | None]
+
+
+class Gruendungscheckliste(TypedDict):
+    in_gruendung: bool
+    methode: str
+    schritte: list[GruendungSchritt]
+    tage: GruendungTage
+
+
 class Grund(TypedDict):
     code: str
     text: str
@@ -3478,6 +3499,10 @@ class Leer21(TypedDict):
 
 
 class Leer22(TypedDict):
+    pass
+
+
+class Leer23(TypedDict):
     pass
 
 
@@ -6776,7 +6801,7 @@ class Methods:
         return self.command("anlage.nutzungsdauer_aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def antrag_vorbereiten(self, payload: Antrag, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vorbereitet:
-        "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with its retrieval day, and what to know. Released and filed with the Commands of the Einreichung."
+        "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung."
         return self.command("antrag.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def api_schluessel_anlegen(self, payload: AnlegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Neu:
@@ -7135,6 +7160,14 @@ class Methods:
         "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
         return self.command("gesellschafter.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def gruendung_abschliessen(self, payload: Leer14 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gruendungscheckliste:
+        "Ends the Gründung of the Mandant: the checklist is done."
+        return self.command("gruendung.abschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def gruendung_beginnen(self, payload: GruendungTage | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gruendungscheckliste:
+        "Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them."
+        return self.command("gruendung.beginnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def hinweis_beiseite(self, payload: BeiseitePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstZustand:
         "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back."
         return self.command("hinweis.beiseite", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -7151,7 +7184,7 @@ class Methods:
         "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber."
         return self.command("inhaberschaft.uebertragen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def installation_einrichtungscode_erzeugen(self, payload: Leer14 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
+    def installation_einrichtungscode_erzeugen(self, payload: Leer15 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
         "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server)."
         return self.command("installation.einrichtungscode_erzeugen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7535,7 +7568,7 @@ class Methods:
         "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again."
         return self.command("verbindlichkeit.ausbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def voranmeldungszeitraum_pruefen(self, payload: Leer20 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
+    def voranmeldungszeitraum_pruefen(self, payload: Leer21 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
         "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
         return self.command("voranmeldungszeitraum.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7843,6 +7876,10 @@ class Methods:
         "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
         return self.query("gesellschafter.liste", payload)
 
+    def gruendung_checkliste(self, payload: Leer14 | None = None) -> Gruendungscheckliste:
+        "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted."
+        return self.query("gruendung.checkliste", payload)
+
     def installation_einrichtungscode_lesen(self, payload: CodePayload) -> CodeStand:
         "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones."
         return self.query("installation.einrichtungscode_lesen", payload)
@@ -7851,7 +7888,7 @@ class Methods:
         "List the feature flags of this installation and whether each is on."
         return self.query("installation.flags", payload)
 
-    def installation_links(self, payload: Leer14 | None = None) -> Installation:
+    def installation_links(self, payload: Leer15 | None = None) -> Installation:
         "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists."
         return self.query("installation.links", payload)
 
@@ -7867,7 +7904,7 @@ class Methods:
         "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line."
         return self.query("journal.liste", payload)
 
-    def kanzlei_liste(self, payload: Leer15 | None = None) -> list[KanzleiZeile]:
+    def kanzlei_liste(self, payload: Leer16 | None = None) -> list[KanzleiZeile]:
         "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
         return self.query("kanzlei.liste", payload)
 
@@ -7875,7 +7912,7 @@ class Methods:
         "The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash."
         return self.query("kapitalertragsteuer_anmeldung.lesen", payload)
 
-    def kasse_liste(self, payload: Leer16 | None = None) -> list[Kasse]:
+    def kasse_liste(self, payload: Leer17 | None = None) -> list[Kasse]:
         "The Kassen of the Mandant with opening balance and current balance."
         return self.query("kasse.liste", payload)
 
@@ -7959,11 +7996,11 @@ class Methods:
         "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today."
         return self.query("mahnwesen.einstellungen", payload)
 
-    def mandant_bereitschaft(self, payload: Leer17 | None = None) -> list[Bereitschaft]:
+    def mandant_bereitschaft(self, payload: Leer18 | None = None) -> list[Bereitschaft]:
         "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung)."
         return self.query("mandant.bereitschaft", payload)
 
-    def mandant_lesen(self, payload: Leer17 | None = None) -> MandantInfo:
+    def mandant_lesen(self, payload: Leer18 | None = None) -> MandantInfo:
         "Read the Mandant: master data, Personen and Betriebe."
         return self.query("mandant.lesen", payload)
 
@@ -8059,7 +8096,7 @@ class Methods:
         "Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren."
         return self.query("regel.verlauf", payload)
 
-    def regel_vorlagen(self, payload: Leer18 | None = None) -> list[Vorlage]:
+    def regel_vorlagen(self, payload: Leer19 | None = None) -> list[Vorlage]:
         "The shipped Regeln, to create with regel.anlegen; each off until switched on."
         return self.query("regel.vorlagen", payload)
 
@@ -8087,11 +8124,11 @@ class Methods:
         "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date."
         return self.query("stammdaten.gueltig", payload)
 
-    def stammdaten_verlauf(self, payload: Leer17 | None = None) -> list[Verlaufseintrag]:
+    def stammdaten_verlauf(self, payload: Leer18 | None = None) -> list[Verlaufseintrag]:
         "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field."
         return self.query("stammdaten.verlauf", payload)
 
-    def steuern_einstellungen(self, payload: Leer19 | None = None) -> EinstellungenAusgabe:
+    def steuern_einstellungen(self, payload: Leer20 | None = None) -> EinstellungenAusgabe:
         "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since."
         return self.query("steuern.einstellungen", payload)
 
@@ -8131,7 +8168,7 @@ class Methods:
         "Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step."
         return self.query("vorgang.lesen", payload)
 
-    def webhook_liste(self, payload: Leer21 | None = None) -> list[Webhook]:
+    def webhook_liste(self, payload: Leer22 | None = None) -> list[Webhook]:
         "The webhooks of the Mandant (without secrets)."
         return self.query("webhook.liste", payload)
 
@@ -8147,6 +8184,6 @@ class Methods:
         "One Zugriff with its rights and what the person did in the Mandant."
         return self.query("zugriff.lesen", payload)
 
-    def zugriff_meiner(self, payload: Leer22 | None = None) -> Meiner:
+    def zugriff_meiner(self, payload: Leer23 | None = None) -> Meiner:
         "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect."
         return self.query("zugriff.meiner", payload)

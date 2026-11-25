@@ -38,6 +38,7 @@
     if (teil === 'ausschuettung' && !id) query('ausschuettung.rahmen', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
     if (teil === 'ausschuettung' && id) query('ausschuettung.beschluss_lesen', { id }).then((r) => (beschluss = r), (e) => (error = e))
     if (teil === 'ausschuettung' || (teil === 'antraege' && id === 'bank')) query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    if (teil === '' || teil === 'gruendung') query('gruendung.checkliste', {}).then((r) => (gruendung = r), (e) => (error = e))
     if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
@@ -153,6 +154,30 @@
     }, t('toast.gespeichert'))
   }
 
+  // ---------- Einspruch ----------
+  const OFFEN = ['Umfang', 'Begründung', 'Beweismittel']
+  let einspruch = $state<Schemas['Einreichung'] | null>(null)
+  let ergaenzt = $state<Record<string, string>>({})
+  $effect(() => {
+    void neu
+    const e = teil === 'post' && s[4] === 'einspruch' ? bescheid?.einspruch_id : null
+    if (e) query('einreichung.lesen', { id: e }).then((r) => ((einspruch = r), (ergaenzt = Object.fromEntries((r.inhalt.felder ?? []).filter(([k]) => OFFEN.includes(k))))), (x) => (error = x))
+  })
+  const einspruchSpeichern = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const e = einspruch!
+    const felder = (e.inhalt.felder ?? []).map(([k, v]) => [k, OFFEN.includes(k) ? (ergaenzt[k] ?? '') : v] as [string, string])
+    tun(() => command('einreichung.aendern', { id: e.id, inhalt: { ...e.inhalt, felder } }), t('toast.gespeichert'))
+  }
+
+  // ---------- Gründung ----------
+  let gruendung = $state<Schemas['Gruendungscheckliste'] | null>(null)
+  let gt = $state({ beurkundung: '', eintragung: '', beginn: '' })
+  const gruendungSetzen = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    tun(() => command('gruendung.beginnen', Object.fromEntries(Object.entries(gt).filter(([, v]) => v))), t('toast.gespeichert'))
+  }
+
   // ---------- Dauerfristverlängerung ----------
   let dfv = $state<Dfv | null>(null)
   let dfvJahr = $state(jahr)
@@ -172,6 +197,36 @@
   })
 </script>
 
+{#snippet einreichungAnsicht(e: Schemas['Einreichung'], name: string)}
+    <Naechster text={e.naechster_schritt} />
+    <ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
+    {#if e.inhalt.text}<blockquote class="beschluss">{e.inhalt.text}</blockquote>
+      <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
+    {#each hinweise as h}<p class="note">{h}</p>{/each}
+    {#if e.zustand === 'vorbereitet'}
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.freigeben', { id: e.id, hash: e.hash, geprueft: anGeprueft }), t('toast.gespeichert')))}>
+        <label class="check"><input type="checkbox" bind:checked={anGeprueft} required /> <span>{t('vw.dfv.geprueft')}</span></label>
+        <button class="btn primary" disabled={busy}>{t('vw.dfv.freigeben')}</button>
+      </form>
+    {:else if e.zustand === 'freigegeben'}
+      <details><summary>{t('vw.dfv.eintragen')}</summary><p class="quiet">{t('vw.an.weg', { name })}</p></details>
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.als_eingereicht_vermerken', { id: e.id, ...ein }), t('toast.gespeichert')))}>
+        <label class="field"><span>{t('vw.an.eingereicht')}</span><input type="date" bind:value={ein.am} required /></label>
+        <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ein.referenz} required /></label>
+        <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+      </form>
+    {:else if e.zustand === 'eingereicht'}
+      <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.antwort_erfassen', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
+        <label class="field"><span>{t('vw.an.antwort')}</span><select bind:value={antw.ergebnis}><option value="bewilligt">{t('vw.an.bewilligt')}</option><option value="abgelehnt">{t('vw.an.abgelehnt')}</option></select></label>
+        <label class="field"><span>{t('vw.an.am')}</span><input type="date" bind:value={antw.am} required /></label>
+        {#if id === 'frist' && antw.ergebnis === 'bewilligt'}<label class="field"><span>{t('vw.an.gewaehrt')}</span><input type="date" bind:value={antw.gewaehrter_tag} required /></label>{/if}
+        <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+      </form>
+    {:else}
+      <p class="quiet">{t(e.zustand === 'bewilligt' ? 'vw.an.bewilligt' : 'vw.an.abgelehnt')}</p>
+    {/if}
+{/snippet}
+
 <section>
   {#if teil}<p class="crumbs"><a href="#/steuern/verwaltung">{t('vw.zurueck')}</a></p>{/if}
   <Refusal {error} />
@@ -179,6 +234,12 @@
   {#if teil === ''}
     <p class="lead">{t('vw.lead')}</p>
     <ul class="rows gruppen">
+      {#if gruendung?.in_gruendung}
+        <li>
+          <div class="was"><a class="strong" href="#/steuern/verwaltung/gruendung">{t('vw.gr.gruendung')}</a><p class="quiet">{t('vw.gruendung.lead')}</p></div>
+          <a class="btn primary" href="#/steuern/verwaltung/gruendung">{t('vw.oeffnen')}</a>
+        </li>
+      {/if}
       <li>
         <div class="was">
           <a class="strong" href="#/steuern/verwaltung/post">{t('vw.gr.post')}</a>
@@ -224,7 +285,7 @@
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
               <span class="strong">{e.pflicht}</span>
-              <p class="quiet">{#if e.datum}{datum(e.datum)}{:else if e.hinweis}{e.hinweis}{/if}{#if e.zurueckgelegt} · {t('vw.kal.zurueck', { grund: e.zurueckgelegt })}{/if}</p>
+              <p class="quiet">{[e.datum ? datum(e.datum) : e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
@@ -302,6 +363,26 @@
         </div>
       {/if}
     {/if}
+  {:else if teil === 'gruendung'}
+    <h2 class="titel">{t('vw.gr.gruendung')}</h2>
+    <p class="lead">{t('vw.gruendung.lead')}</p>
+    {#if gruendung}
+      <form class="inline-form" onsubmit={gruendungSetzen}>
+        {#each ['beurkundung', 'eintragung', 'beginn'] as const as k}
+          <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={gruendung.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
+        {/each}
+        <button class="btn" class:primary={!gruendung.in_gruendung} disabled={busy}>{t('aktion.speichern')}</button>
+      </form>
+      {#if gruendung.in_gruendung}
+        <ul class="rows" data-testid="gruendung-schritte">
+          {#each gruendung.schritte as x (x.aufgabe)}
+            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art} · {x.art}{/if}</span></li>
+          {/each}
+        </ul>
+        <p class="quiet">{gruendung.methode}</p>
+        <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('gruendung.abschliessen', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
+      {/if}
+    {/if}
   {:else if teil === 'post' && !id}
     <h2 class="titel">{t('vw.post.titel')}</h2>
     <p><button type="button" class="btn primary" aria-expanded={formAuf} onclick={() => (formAuf = !formAuf)}>{t('vw.post.erfassen')}</button></p>
@@ -311,7 +392,7 @@
           <select bind:value={form.steuerart}>{#each ['koerperschaftsteuer', 'gewerbesteuer', 'umsatzsteuer'] as x}<option value={x}>{st(x)}</option>{/each}</select>
         </label>
         <label class="field"><span>{t('vw.post.jahr')}</span><input type="number" min="2000" max="2100" bind:value={form.jahr} required /></label>
-        <label class="field"><span>{t('vw.post.steuerart')}</span>
+        <label class="field"><span>{t('vw.post.art')}</span>
           <select bind:value={form.art}>{#each ['jahresbescheid', 'vorauszahlungsbescheid', 'geaendert', 'zinsbescheid'] as x}<option value={x}>{t(`vw.art.${x}` as Key)}</option>{/each}</select>
         </label>
         <label class="field"><span>{t('vw.post.datum')}</span><input type="date" bind:value={form.datum} required /></label>
@@ -335,6 +416,18 @@
       </ul>
     {:else}
       <p class="quiet">{t('vw.post.leer')}</p>
+    {/if}
+  {:else if teil === 'post' && bescheid && s[4] === 'einspruch'}
+    <h2 class="titel">{t('vw.einspruch')} · {st(bescheid.steuerart)} {bescheid.jahr}</h2>
+    {#if bescheid.einspruchsfrist}<p>{t('vw.frist', { tag: datum(bescheid.einspruchsfrist.fristende) })}</p>{/if}
+    {#if einspruch}
+      {#if einspruch.zustand === 'vorbereitet'}
+        <form class="inline-form block" onsubmit={einspruchSpeichern}>
+          {#each OFFEN as k}<label class="field"><span use:tip={t('vw.wege.fall')}>{k}</span><textarea rows="3" bind:value={ergaenzt[k]}></textarea></label>{/each}
+          <button class="btn" disabled={busy}>{t('aktion.speichern')}</button>
+        </form>
+      {/if}
+      {@render einreichungAnsicht(einspruch, t('vw.einspruch.formular'))}
     {/if}
   {:else if teil === 'post' && bescheid}
     {@const b = bescheid}
@@ -365,8 +458,8 @@
     {/if}
     <details><summary>{t('vw.wege')}</summary><ul>{#each b.wege as w}<li>{w}</li>{/each}</ul><p class="quiet">{t('vw.wege.fall')}</p></details>
     <p class="actions left">
-      {#if !b.bestaetigt}<button class="btn primary" disabled={busy} onclick={() => tun(() => command('bescheid.bestaetigen', { id: b.id }), t('toast.gespeichert'))}>{t('vw.passt')}</button>{/if}
-      {#if b.einspruch_id}<span class="quiet">{t('vw.einspruch.da')}</span>{:else}<button class="btn" disabled={busy} onclick={() => tun(() => command('einspruch.vorbereiten', { bescheid_id: b.id }), t('vw.einspruch.da'))}>{t('vw.einspruch')}</button>{/if}
+      {#if !b.bestaetigt && !b.einspruch_id}<button class="btn primary" disabled={busy} onclick={() => tun(() => command('bescheid.bestaetigen', { id: b.id }), t('toast.gespeichert'))}>{t('vw.passt')}</button>{/if}
+      {#if b.einspruch_id}<a class="btn primary" href={`#/steuern/verwaltung/post/${b.id}/einspruch`}>{t('vw.einspruch.oeffnen')}</a>{:else}<button class="btn" disabled={busy} onclick={() => tun(async () => { await command('einspruch.vorbereiten', { bescheid_id: b.id }); location.hash = `#/steuern/verwaltung/post/${b.id}/einspruch` }, t('vw.einspruch.da'))}>{t('vw.einspruch')}</button>{/if}
     </p>
   {:else if teil === 'zahlungen'}
     <h2 class="titel">{t('vw.zahlungen.titel')} {jahr}</h2>
@@ -436,34 +529,7 @@
           <button class="btn primary" disabled={busy}>{t('vw.an.vorbereiten')}</button>
         </form>
       {:else}
-        {@const e = einr}
-        <Naechster text={e.naechster_schritt} />
-        <ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
-        {#if e.inhalt.text}<blockquote class="beschluss">{e.inhalt.text}</blockquote>
-          <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
-        {#each hinweise as h}<p class="note">{h}</p>{/each}
-        {#if e.zustand === 'vorbereitet'}
-          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.freigeben', { id: e.id, hash: e.hash, geprueft: anGeprueft }), t('toast.gespeichert')))}>
-            <label class="check"><input type="checkbox" bind:checked={anGeprueft} required /> <span>{t('vw.dfv.geprueft')}</span></label>
-            <button class="btn primary" disabled={busy}>{t('vw.dfv.freigeben')}</button>
-          </form>
-        {:else if e.zustand === 'freigegeben'}
-          <details><summary>{t('vw.dfv.eintragen')}</summary><p class="quiet">{t('vw.an.weg', { name: k?.name ?? '' })}</p></details>
-          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.als_eingereicht_vermerken', { id: e.id, ...ein }), t('toast.gespeichert')))}>
-            <label class="field"><span>{t('vw.an.eingereicht')}</span><input type="date" bind:value={ein.am} required /></label>
-            <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ein.referenz} required /></label>
-            <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
-          </form>
-        {:else if e.zustand === 'eingereicht'}
-          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.antwort_erfassen', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
-            <label class="field"><span>{t('vw.an.antwort')}</span><select bind:value={antw.ergebnis}><option value="bewilligt">{t('vw.an.bewilligt')}</option><option value="abgelehnt">{t('vw.an.abgelehnt')}</option></select></label>
-            <label class="field"><span>{t('vw.an.am')}</span><input type="date" bind:value={antw.am} required /></label>
-            {#if id === 'frist' && antw.ergebnis === 'bewilligt'}<label class="field"><span>{t('vw.an.gewaehrt')}</span><input type="date" bind:value={antw.gewaehrter_tag} required /></label>{/if}
-            <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
-          </form>
-        {:else}
-          <p class="quiet">{t(e.zustand === 'bewilligt' ? 'vw.an.bewilligt' : 'vw.an.abgelehnt')}</p>
-        {/if}
+        {@render einreichungAnsicht(einr, k?.name ?? '')}
       {/if}
     {/if}
   {:else if teil === 'antraege'}
