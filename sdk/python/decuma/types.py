@@ -151,6 +151,17 @@ class Abweichung(TypedDict):
     uebermittelt: NotRequired[str | None]
 
 
+class Abzug(TypedDict):
+    auszahlung: Decimal | str
+    brutto: Decimal | str
+    einbehalten_nicht_abgefuehrt: Decimal | str
+    kapitalertragsteuer: Decimal | str
+    kapitalertragsteuer_abzufuehren: Decimal | str
+    kirchensteuer: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    summe_abzug: Decimal | str
+
+
 class AccountInfo(TypedDict):
     account_id: str
     anzeigename: NotRequired[str | None]
@@ -179,6 +190,11 @@ class AdressePayload(TypedDict):
 
 
 class AendernPayload(TypedDict):
+    id: str
+    inhalt: Inhalt
+
+
+class AendernPayload2(TypedDict):
     ab: NotRequired[str | None]
     beleg_id: NotRequired[str | None]
     belegdatum: NotRequired[str | None]
@@ -190,12 +206,12 @@ class AendernPayload(TypedDict):
     zeitraum_je_rate: NotRequired[bool | None]
 
 
-class AendernPayload2(TypedDict):
+class AendernPayload3(TypedDict):
     regel: RegelDaten
     regel_id: str
 
 
-class AendernPayload3(TypedDict):
+class AendernPayload4(TypedDict):
     beschreibung: NotRequired[str | None]
     ereignisse: NotRequired[list[str] | None]
     url: NotRequired[str | None]
@@ -276,6 +292,21 @@ class AngabePayload2(TypedDict):
 
 
 class Angaben(TypedDict):
+    "What is recorded of a Bescheid besides its head."
+    aufgabe_am: NotRequired[str | None]
+    erklaert: NotRequired[dict[str, Decimal | str]]
+    erlaeuterungen: NotRequired[str | None]
+    neue_vorauszahlungen: NotRequired[list[Vorauszahlung]]
+    rechtsbehelf: NotRequired[str | None]
+    rechtsbehelf_bis: NotRequired[str | None]
+    verbunden: NotRequired[list[str]]
+    vorbehalt_der_nachpruefung: NotRequired[bool]
+    vorlaeufig: NotRequired[str | None]
+    zeilen: NotRequired[dict[str, Decimal | str]]
+    zugang_am: NotRequired[str | None]
+
+
+class Angaben2(TypedDict):
     "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung\n(§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table \"Der Vertrag als Rechnung: Prüfung je\nAngabe\"). A statement the contract does not show stays empty."
     aussteller_anschrift: NotRequired[str | None]
     aussteller_steuernummer: NotRequired[str | None]
@@ -429,6 +460,16 @@ class AnmeldenPayload(TypedDict):
 
 
 class Anmeldung(TypedDict):
+    aufgaben: list[str]
+    frist: str
+    meldung: str
+    stand_hash: str
+    werte: Any
+    zufluss: str
+    zustand: str
+
+
+class Anmeldung2(TypedDict):
     abweichungen: list[LstaAbweichung]
     bis: str
     freigabe: NotRequired[LstaFreigabe | None]
@@ -477,6 +518,14 @@ class Anschaffungsnah(TypedDict):
 
 
 class AntwortPayload(TypedDict):
+    am: str
+    beleg_id: NotRequired[str | None]
+    ergebnis: str
+    gewaehrter_tag: NotRequired[str | None]
+    id: str
+
+
+class AntwortPayload2(TypedDict):
     antwort: str
     rueckfrage_id: str
 
@@ -729,11 +778,22 @@ class BedingungFeld(TypedDict):
 
 
 class BeendenPayload(TypedDict):
+    ab: str
+    beleg_id: NotRequired[str | None]
+    grund: str
+
+
+class BeendenPayload2(TypedDict):
     ende: str
     fixkosten_id: str
 
 
 class Beendet(TypedDict):
+    ab: str
+    abzug_in: NotRequired[str | None]
+
+
+class Beendet2(TypedDict):
     sitzung_id: str
 
 
@@ -756,7 +816,7 @@ class Beispiele(TypedDict):
 
 class Beitraege(TypedDict):
     beitragsgruppe: str
-    zeilen: list[Zeile3]
+    zeilen: list[Zeile5]
     zuschuss: NotRequired[Zuschuss | None]
     zuschuss_versorgung: NotRequired[tuple[Decimal | str, Decimal | str] | None]
 
@@ -932,6 +992,26 @@ class BerufPayload(TypedDict):
     beruf: Beruf
 
 
+class Bescheid(TypedDict):
+    abweichungen: list[Zeile2]
+    angaben: Angaben
+    art: str
+    bekanntgabeweg: Bekanntgabeweg
+    beleg_id: NotRequired[str | None]
+    bestaetigt: bool
+    datum: str
+    einspruch_id: NotRequired[str | None]
+    einspruchsfrist: NotRequired[Einspruchsfrist | None]
+    erklaert_herkunft: str
+    frist_bis: NotRequired[str | None]
+    id: str
+    jahr: int
+    naechster_schritt: str
+    steuerart: str
+    wege: list[str]
+    zahlungen: list[Zahlung]
+
+
 class Bestaetigung(TypedDict):
     bestaetigung_id: str
     command: str
@@ -1069,6 +1149,15 @@ class BuchPayload(TypedDict):
     bis: NotRequired[str | None]
     kasse_id: str
     von: NotRequired[str | None]
+
+
+class BuchenPayload(TypedDict):
+    auszahlungstag: NotRequired[str | None]
+    bankkonto_id: str
+    beleg_id: str
+    beschluss_am: str
+    betrag: Decimal | str
+    gesellschafter: list[Gesellschafter]
 
 
 class Buchung(TypedDict):
@@ -1226,6 +1315,41 @@ class DeadLetter(TypedDict):
     event_type: str
 
 
+class Dfv(TypedDict):
+    art: str
+    bis: str
+    erlaeuterung: NotRequired[str | None]
+    gilt_ab: str
+    jahr: int
+    laeuft_schon: bool
+    meldung: str
+    naechster_schritt: str
+    sondervorauszahlung: NotRequired[Svz | None]
+    stand: Any
+    stand_hash: str
+    zustand: str
+
+
+class DfvBegonnen(TypedDict):
+    eingabeblatt: list[tuple[str, str]]
+    uebermittlung_id: str
+
+
+class DfvFreigegeben(TypedDict):
+    freigabe_id: str
+    hash: str
+    meldung: str
+
+
+class DfvVermerkt(TypedDict):
+    gilt_ab: str
+    meldung: str
+    sondervorauszahlung: NotRequired[Decimal | str | None]
+    uebermittelt_am: str
+    zahlung_bis: NotRequired[str | None]
+    zahlung_mit_dem_antrag: bool
+
+
 class Durchsucht(TypedDict):
     art: str
     felder: list[str]
@@ -1297,6 +1421,14 @@ class EingabeblattAusgabe(TypedDict):
     zeitraum: Any
 
 
+class Eingaben(TypedDict):
+    "What the person enters for a Meldung that cannot come from the books."
+    ab: NotRequired[str | None]
+    erwartete_vorauszahlungen: NotRequired[Decimal | str | None]
+    herabsetzung_auf: NotRequired[Decimal | str | None]
+    monate: NotRequired[int | None]
+
+
 class EingangEinstellungen(TypedDict):
     dubletten: Dubletten
 
@@ -1351,6 +1483,12 @@ class Eingeliefert2(TypedDict):
     bankumsaetze: NotRequired[Any]
     beleg_ids: list[str]
     einlieferung_id: NotRequired[str | None]
+
+
+class EingereichtPayload(TypedDict):
+    am: str
+    id: str
+    referenz: str
 
 
 class Eingestellt(TypedDict):
@@ -1410,6 +1548,40 @@ class Einmallink(TypedDict):
     code: NotRequired[str | None]
     gueltig_bis: str
     link: str
+
+
+class Einreichung(TypedDict):
+    antwort: NotRequired[Any]
+    art: str
+    bezug: Any
+    eingereicht_am: NotRequired[str | None]
+    formular: str
+    freigegeben_am: NotRequired[str | None]
+    hash: str
+    id: str
+    inhalt: Inhalt
+    naechster_schritt: str
+    referenz: NotRequired[str | None]
+    zustand: str
+
+
+class Einspruch(TypedDict):
+    einreichung: Einreichung
+    hinweis: str
+
+
+class EinspruchPayload(TypedDict):
+    aussetzung_betrag: NotRequired[Decimal | str | None]
+    bescheid_id: str
+
+
+class Einspruchsfrist(TypedDict):
+    aufgabe: str
+    aufgabedatum_angenommen: bool
+    bekanntgabe: str
+    fristende: str
+    moeglicher_spaeterer_tag: NotRequired[str | None]
+    vierter_tag: str
 
 
 class EinstellenPayload(TypedDict):
@@ -1567,6 +1739,16 @@ class Ereigniszeile(TypedDict):
     typ: str
 
 
+class ErfassenPayload(TypedDict):
+    angaben: NotRequired[Angaben]
+    art: str
+    bekanntgabeweg: Bekanntgabeweg
+    beleg_id: NotRequired[str | None]
+    datum: str
+    jahr: int
+    steuerart: str
+
+
 class Erfasst(TypedDict):
     id: str
 
@@ -1602,7 +1784,7 @@ class Erfuellt(TypedDict):
 
 
 class ErgaenzenPayload(TypedDict):
-    angaben: Angaben
+    angaben: Angaben2
     beleg_id: str
     fixkosten_id: str
 
@@ -1916,6 +2098,20 @@ class Extern(TypedDict):
 
 
 class ExternPayload(TypedDict):
+    ab: NotRequired[str | None]
+    jahr: int
+    kz38: NotRequired[Decimal | str | None]
+    transferticket: str
+    uebermittelt_am: str
+
+
+class ExternPayload2(TypedDict):
+    transferticket: str
+    uebermittelt_am: str
+    zufluss: str
+
+
+class ExternPayload3(TypedDict):
     meldung: str
     protokoll: NotRequired[str | None]
     transferticket: str
@@ -2070,7 +2266,7 @@ class FixLauf(TypedDict):
 
 
 class Fixkosten(TypedDict):
-    angaben: Angaben
+    angaben: Angaben2
     betrieb_id: str
     brutto: Decimal | str
     ende: NotRequired[str | None]
@@ -2095,7 +2291,7 @@ class Fixkosten(TypedDict):
 
 
 class FixkostenEingabe(TypedDict):
-    angaben: NotRequired[Angaben]
+    angaben: NotRequired[Angaben2]
     betrieb_id: NotRequired[str | None]
     brutto: Decimal | str
     ende: NotRequired[str | None]
@@ -2198,6 +2394,25 @@ class Freigabe(TypedDict):
 
 
 class FreigebenPayload(TypedDict):
+    eingaben: NotRequired[Eingaben]
+    geprueft: bool
+    hash: str
+    jahr: int
+
+
+class FreigebenPayload2(TypedDict):
+    geprueft: bool
+    hash: str
+    id: str
+
+
+class FreigebenPayload3(TypedDict):
+    geprueft: bool
+    hash: str
+    zufluss: str
+
+
+class FreigebenPayload4(TypedDict):
     geprueft: bool
     hash: str
     meldung: str
@@ -2242,6 +2457,17 @@ class Fundstelle(TypedDict):
 
 
 class Gebucht(TypedDict):
+    abfluss_bank: Decimal | str
+    ausschuettung_id: str
+    buchungen: list[str]
+    naechster_schritt: str
+    rest_einbehaltung: Decimal | str
+    tag: Tag
+    verbindlichkeit_gesellschafter_danach: Decimal | str
+    zufluss: str
+
+
+class Gebucht2(TypedDict):
     buchung_id: str
     nummer: int
 
@@ -2329,6 +2555,13 @@ class GeschaeftspartnerEingabe(TypedDict):
 
 
 class Gesellschafter(TypedDict):
+    anteil_prozent: Decimal | str
+    kapitalgesellschaft: NotRequired[bool]
+    kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
+    name: str
+
+
+class Gesellschafter2(TypedDict):
     einlage_konto: str
     entnahme_konto: str
     gesellschafter_id: str
@@ -2531,6 +2764,14 @@ class IdPayload(TypedDict):
     id: str
 
 
+class IdPayload2(TypedDict):
+    id: str
+
+
+class IdPayload3(TypedDict):
+    id: str
+
+
 class Identitaet(TypedDict):
     "The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The\nCommand-Log keeps it with the new values."
     anzeigename: str
@@ -2587,6 +2828,13 @@ class Info(TypedDict):
 
 
 class Inhalt(TypedDict):
+    "The prepared content: the data as a list, the text to copy, the attachments."
+    anlagen: NotRequired[list[str]]
+    felder: NotRequired[list[tuple[str, str]]]
+    text: NotRequired[str]
+
+
+class Inhalt2(TypedDict):
     inhalt: str
     medientyp: str
 
@@ -2610,7 +2858,16 @@ class JahrPayload(TypedDict):
 
 
 class JahrPayload2(TypedDict):
+    eingaben: NotRequired[Eingaben]
+    jahr: int
+
+
+class JahrPayload3(TypedDict):
     jahr: NotRequired[int | None]
+
+
+class JahrPayload4(TypedDict):
+    jahr: int
 
 
 class JahresabschlussAusgabe(TypedDict):
@@ -2776,6 +3033,11 @@ class Kennzahlwert(TypedDict):
     quelle: Fundstelle
     schluessel: str
     zeile: int
+
+
+class Kirchensteuermerkmal(TypedDict):
+    jahr: int
+    satz: Decimal | str
 
 
 class KlaerenPayload(TypedDict):
@@ -3091,6 +3353,14 @@ class Leer2(TypedDict):
     pass
 
 
+class Leer20(TypedDict):
+    pass
+
+
+class Leer21(TypedDict):
+    pass
+
+
 class Leer3(TypedDict):
     pass
 
@@ -3190,7 +3460,7 @@ class Liste11(TypedDict):
     gesamt: int
     pro_seite: int
     seite: int
-    zeilen: list[Zeile2]
+    zeilen: list[Zeile3]
 
 
 class Liste12(TypedDict):
@@ -3886,7 +4156,7 @@ class Monat(TypedDict):
 class Monat2(TypedDict):
     abrechnungen: list[Abrechnung]
     beitragsnachweise: dict[str, list[tuple[str, Decimal | str]]]
-    buchungen: list[Zeile5]
+    buchungen: list[Zeile6]
     lohnsteuer_anmeldung: list[tuple[str, Decimal | str]]
     ueber_versicherungspflichtgrenze: list[int]
 
@@ -3940,6 +4210,10 @@ class NichtUnterstuetzt(TypedDict):
     grund: NotRequired[str | None]
     kennzahl: str
     zeilen: str
+
+
+class NurJahr(TypedDict):
+    jahr: int
 
 
 class NurLesenPayload(TypedDict):
@@ -4026,7 +4300,7 @@ class OffenerPosten(TypedDict):
     rest: Decimal | str
     text: str
     vorsteuer_berichtigt: NotRequired[Any]
-    zahlungen: list[Zahlung]
+    zahlungen: list[Zahlung2]
     zustand: str
 
 
@@ -4168,6 +4442,12 @@ class Pflicht(TypedDict):
     fall: str
     frist: NotRequired[str | None]
     nebeneinkuenfte: Decimal | str
+
+
+class Plan(TypedDict):
+    jahr: int
+    ohne_betrag: int
+    zeilen: list[Zeile7]
 
 
 class PlanZeile(TypedDict):
@@ -4986,6 +5266,15 @@ class SusaZeile(TypedDict):
     soll: Decimal | str
 
 
+class Svz(TypedDict):
+    "Kennzahl 38 with the steps behind it."
+    bemessungsgrundlage: NotRequired[Decimal | str | None]
+    durchschnitt_je_monat: NotRequired[Decimal | str | None]
+    kz38: Decimal | str
+    monate: NotRequired[int | None]
+    schaetzung: bool
+
+
 class SvzErfasst(TypedDict):
     abzug_in: str
     betrag: Decimal | str
@@ -5030,6 +5319,14 @@ class TaetigkeitPayload(TypedDict):
     betrieb_id: str
     ende: NotRequired[str | None]
     taetigkeitsart: NotRequired[Taetigkeitsart | None]
+
+
+class Tag(TypedDict):
+    "What is declared and paid over for one day of receipt with several Gesellschafter."
+    einbehalten_nicht_abgefuehrt: Decimal | str
+    je_gesellschafter: list[Abzug]
+    kapitalertragsteuer_abzufuehren: Decimal | str
+    kapitalertragsteuer_einbehalten: Decimal | str
 
 
 class Tagesabschluss(TypedDict):
@@ -5323,8 +5620,26 @@ class Verlaufseintrag2(TypedDict):
 
 
 class VermerkenPayload(TypedDict):
+    jahr: int
+    transferticket: str
+
+
+class VermerkenPayload2(TypedDict):
+    transferticket: str
+    zufluss: str
+
+
+class VermerkenPayload3(TypedDict):
     meldung: str
     transferticket: str
+
+
+class VermerkenPayload4(TypedDict):
+    bankumsatz_id: NotRequired[str | None]
+    buchung_id: NotRequired[str | None]
+    gezahlt_am: str
+    jahr: int
+    schluessel: str
 
 
 class Vermerkt(TypedDict):
@@ -5332,6 +5647,11 @@ class Vermerkt(TypedDict):
     uebermittelt_am: str
     uebermittlung_id: str
     zustand: str
+
+
+class Vermerkt2(TypedDict):
+    saeumniszuschlag: NotRequired[Decimal | str | None]
+    zeile: Zeile7
 
 
 class Verschiebung(TypedDict):
@@ -5397,6 +5717,18 @@ class Verzicht(TypedDict):
 class Verzug(TypedDict):
     ab: str
     grund: str
+
+
+class Vorauszahlung(TypedDict):
+    betrag: Decimal | str
+    termin: str
+
+
+class VorbereitenPayload(TypedDict):
+    art: str
+    bezug: NotRequired[Any]
+    formular: str
+    inhalt: NotRequired[Inhalt]
 
 
 class Vorgang(TypedDict):
@@ -5723,6 +6055,12 @@ class Zahlen(TypedDict):
 
 
 class Zahlung(TypedDict):
+    betrag: Decimal | str
+    bezeichnung: str
+    faellig: NotRequired[str | None]
+
+
+class Zahlung2(TypedDict):
     bankkonto_id: NotRequired[str | None]
     betrag: Decimal | str
     buchung_id: str
@@ -5768,21 +6106,20 @@ class Zeile(TypedDict):
 
 
 class Zeile2(TypedDict):
+    "One line of the comparison."
+    abweichung: Decimal | str
+    bescheid: Decimal | str
+    bezeichnung: str
+    erklaert: Decimal | str
+
+
+class Zeile3(TypedDict):
     angelegt_am: str
     archiviert_am: NotRequired[str | None]
     bezeichnung: str
     kostenstelle_id: str
     nummer: str
     zustand: str
-
-
-class Zeile3(TypedDict):
-    arbeitgeber: Decimal | str
-    arbeitnehmer: Decimal | str
-    bemessungsgrundlage: Decimal | str
-    gekappt: bool
-    satz: Decimal | str
-    zweig: Zweig
 
 
 class Zeile4(TypedDict):
@@ -5792,12 +6129,36 @@ class Zeile4(TypedDict):
 
 
 class Zeile5(TypedDict):
+    arbeitgeber: Decimal | str
+    arbeitnehmer: Decimal | str
+    bemessungsgrundlage: Decimal | str
+    gekappt: bool
+    satz: Decimal | str
+    zweig: Zweig
+
+
+class Zeile6(TypedDict):
     "One line of a Buchungssatz: Soll or Haben of one Funktion."
     betrag: Decimal | str
     funktion: Funktion
     nr: int
     soll: bool
     text: str
+
+
+class Zeile7(TypedDict):
+    art: str
+    betrag: NotRequired[Decimal | str | None]
+    bezeichnung: str
+    empfaenger: str
+    faellig: NotRequired[str | None]
+    gesetzlicher_tag: NotRequired[str | None]
+    gezahlt_am: NotRequired[str | None]
+    naechster_schritt: NotRequired[str | None]
+    schluessel: str
+    steuerart: str
+    verwendungszweck: str
+    zustand: str
 
 
 class ZeileEingabe(TypedDict):
@@ -6025,6 +6386,10 @@ class ZmZeile(TypedDict):
     ust_idnr: str
 
 
+class ZuflussPayload(TypedDict):
+    zufluss: str
+
+
 class Zugeordnet(TypedDict):
     buchung_id: str
     posten: list[PostenStand]
@@ -6220,9 +6585,10 @@ Art2 = Literal["angestellte", "geschaeftsfuehrer", "minijob"]
 Art3 = Literal["forderung", "verbindlichkeit"]
 Art4 = Literal["betriebseinnahme", "betriebsausgabe", "privateinlage", "kassendifferenz", "storno", "privatentnahme", "geldtransit", "tagesabschluss"]
 Art5 = Literal["kontierungsregel", "automatisierung", "webhook_aktion"]
-Art6 = Literal["kontenrahmen", "steuerschluessel", "kategorie", "formulardefinition", "frist", "grenze", "gliederung", "bwa", "einkommensteuer", "lohn", "zins", "e_rechnung", "ustid", "kurs", "storno", "abschluss"]
+Art6 = Literal["kontenrahmen", "steuerschluessel", "kategorie", "formulardefinition", "frist", "grenze", "gliederung", "bwa", "einkommensteuer", "lohn", "zins", "e_rechnung", "ustid", "kurs", "storno", "abschluss", "verwaltung"]
 Bedingung = BedingungAlle | BedingungEines | BedingungNicht | BedingungFeld
 Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug", "kassenfuehrung"]
+Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
 Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage"]
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
 Besteuerungsart = Literal["ist", "soll"]
@@ -6240,7 +6606,7 @@ Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundes
 Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
-Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "sammelkorrektur"]
+Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "sammelkorrektur", "einreichung"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
 Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 Grund2 = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
@@ -6419,6 +6785,10 @@ class Methods:
         "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
         return self.command("arbeitnehmer.austritt_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def ausschuettung_buchen(self, payload: BuchenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht:
+        "Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
+        return self.command("ausschuettung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6511,6 +6881,14 @@ class Methods:
         "Mark your notifications read (the given ones, or all)."
         return self.command("benachrichtigung.gelesen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def bescheid_bestaetigen(self, payload: IdPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bescheid:
+        "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names."
+        return self.command("bescheid.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def bescheid_erfassen(self, payload: ErfassenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bescheid:
+        "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values."
+        return self.command("bescheid.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bestaetigung_ablehnen(self, payload: BestaetigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Entschieden:
         "Decline a Command of a Regel; nothing runs."
         return self.command("bestaetigung.ablehnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6531,7 +6909,7 @@ class Methods:
         "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing."
         return self.command("betrieb.taetigkeit_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def buchung_buchen(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht:
+    def buchung_buchen(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht2:
         "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg."
         return self.command("buchung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6555,6 +6933,26 @@ class Methods:
         "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64."
         return self.command("datei.ablegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def dauerfristverlaengerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvVermerkt:
+        "Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December."
+        return self.command("dauerfristverlaengerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_beenden(self, payload: BeendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet:
+        "Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to."
+        return self.command("dauerfristverlaengerung.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_extern_erfassen(self, payload: ExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvVermerkt:
+        "Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38."
+        return self.command("dauerfristverlaengerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_freigeben(self, payload: FreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvFreigegeben:
+        "Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent."
+        return self.command("dauerfristverlaengerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def dauerfristverlaengerung_uebermitteln(self, payload: NurJahr, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DfvBegonnen:
+        "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
+        return self.command("dauerfristverlaengerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def eingang_einstellungen_setzen(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangEinstellungen:
         "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked)."
         return self.command("eingang.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6563,7 +6961,7 @@ class Methods:
         "A request of the inbound webhook becomes an Einlieferung (the route of the installation only)."
         return self.command("eingang.webhook_einliefern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def eingang_webhook_anlegen(self, payload: Leer7 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangNeu:
+    def eingang_webhook_anlegen(self, payload: Leer8 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangNeu:
         "Create or rotate the inbound webhook of the Mandant; the secret is shown once."
         return self.command("eingang_webhook.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6586,6 +6984,30 @@ class Methods:
     def einladung_zurueckziehen(self, payload: EinladungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Zurueckgezogen:
         "Withdraw an open invitation; its link stops working."
         return self.command("einladung.zurueckziehen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def einreichung_aendern(self, payload: AendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
+        "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses."
+        return self.command("einreichung.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def einreichung_als_eingereicht_vermerken(self, payload: EingereichtPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
+        "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content."
+        return self.command("einreichung.als_eingereicht_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def einreichung_antwort_erfassen(self, payload: AntwortPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
+        "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document."
+        return self.command("einreichung.antwort_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def einreichung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
+        "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung."
+        return self.command("einreichung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def einreichung_vorbereiten(self, payload: VorbereitenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
+        "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe."
+        return self.command("einreichung.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def einspruch_vorbereiten(self, payload: EinspruchPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einspruch:
+        "Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing."
+        return self.command("einspruch.vorbereiten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def email_empfangen(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Empfangen:
         "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason."
@@ -6627,7 +7049,7 @@ class Methods:
         "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
         return self.command("fixkosten.abweichung_klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def fixkosten_aendern(self, payload: AendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
+    def fixkosten_aendern(self, payload: AendernPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
         "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate."
         return self.command("fixkosten.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6643,7 +7065,7 @@ class Methods:
         "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it."
         return self.command("fixkosten.ausfuehren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def fixkosten_beenden(self, payload: BeendenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
+    def fixkosten_beenden(self, payload: BeendenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
         "End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented."
         return self.command("fixkosten.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6687,7 +7109,7 @@ class Methods:
         "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged."
         return self.command("geschaeftspartner.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter:
+    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter2:
         "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
         return self.command("gesellschafter.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6707,7 +7129,7 @@ class Methods:
         "Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber."
         return self.command("inhaberschaft.uebertragen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def installation_einrichtungscode_erzeugen(self, payload: Leer11 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
+    def installation_einrichtungscode_erzeugen(self, payload: Leer13 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
         "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server)."
         return self.command("installation.einrichtungscode_erzeugen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6734,6 +7156,22 @@ class Methods:
     def jahresabschluss_offenlegung_vermerken(self, payload: OffenlegungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erfasst:
         "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation."
         return self.command("jahresabschluss.offenlegung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked."
+        return self.command("kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day."
+        return self.command("kapitalertragsteuer_anmeldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_freigeben(self, payload: FreigebenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted."
+        return self.command("kapitalertragsteuer_anmeldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_uebermitteln(self, payload: ZuflussPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket."
+        return self.command("kapitalertragsteuer_anmeldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def kasse_anlegen(self, payload: KasseNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kasse:
         "Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch."
@@ -6855,15 +7293,15 @@ class Methods:
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone."
         return self.command("mandant.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
         "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
         return self.command("meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_extern_erfassen(self, payload: ExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
+    def meldung_extern_erfassen(self, payload: ExternPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
         "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
         return self.command("meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_freigeben(self, payload: FreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+    def meldung_freigeben(self, payload: FreigebenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
         "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
         return self.command("meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6963,7 +7401,7 @@ class Methods:
         "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
         return self.command("rechtsform.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def regel_aendern(self, payload: AendernPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
+    def regel_aendern(self, payload: AendernPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
         "Change a Regel; one paused by the loop limit may be switched on again afterwards."
         return self.command("regel.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6991,7 +7429,7 @@ class Methods:
         "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (regel.ruecknahme_vorschau) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with regel.erneut_anwenden."
         return self.command("regel.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def rueckfrage_beantworten(self, payload: AntwortPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beantwortet:
+    def rueckfrage_beantworten(self, payload: AntwortPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beantwortet:
         "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once."
         return self.command("rueckfrage.beantworten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7019,7 +7457,7 @@ class Methods:
         "Pause a series: it creates nothing until it is resumed."
         return self.command("serie.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def sitzung_abmelden(self, payload: Leer2 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet:
+    def sitzung_abmelden(self, payload: Leer2 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet2:
         "Sign out: end the session this call comes with."
         return self.command("sitzung.abmelden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7031,7 +7469,7 @@ class Methods:
         "Sign in with e-mail, password and, if on, the second factor; returns a session token."
         return self.command("sitzung.anmelden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def sitzung_beenden(self, payload: SitzungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet:
+    def sitzung_beenden(self, payload: SitzungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beendet2:
         "End one of your sessions, for example on a lost device."
         return self.command("sitzung.beenden", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7047,6 +7485,10 @@ class Methods:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def steuerzahlung_vermerken(self, payload: VermerkenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
+        "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
+        return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
         "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer."
         return self.command("ustidnr.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -7055,7 +7497,7 @@ class Methods:
         "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again."
         return self.command("verbindlichkeit.ausbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def voranmeldungszeitraum_pruefen(self, payload: Leer17 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
+    def voranmeldungszeitraum_pruefen(self, payload: Leer19 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
         "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
         return self.command("voranmeldungszeitraum.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7063,7 +7505,7 @@ class Methods:
         "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."
         return self.command("vorgang.ohne_buchung_erledigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def webhook_aendern(self, payload: AendernPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Webhook:
+    def webhook_aendern(self, payload: AendernPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Webhook:
         "Change the URL, the event types or the description of a webhook."
         return self.command("webhook.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7235,6 +7677,14 @@ class Methods:
         "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum."
         return self.query("bericht.uebersicht", payload)
 
+    def bescheid_lesen(self, payload: IdPayload2) -> Bescheid:
+        "One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen)."
+        return self.query("bescheid.lesen", payload)
+
+    def bescheid_liste(self, payload: Leer7 | None = None) -> list[Bescheid]:
+        "Every recorded Bescheid, newest first."
+        return self.query("bescheid.liste", payload)
+
     def bestaetigung_liste(self, payload: Listenabfrage | None = None) -> Liste5:
         "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter zustand offen)."
         return self.query("bestaetigung.liste", payload)
@@ -7246,6 +7696,10 @@ class Methods:
     def datei_lesen(self, payload: HashPayload) -> BelegMitInhalt:
         "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
         return self.query("datei.lesen", payload)
+
+    def dauerfristverlaengerung_lesen(self, payload: JahrPayload2) -> Dfv:
+        "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
+        return self.query("dauerfristverlaengerung.lesen", payload)
 
     def eingang_einstellungen(self, payload: Leer4 | None = None) -> EingangEinstellungen:
         "The settings of the Eingang: what happens to the same file sent twice."
@@ -7259,7 +7713,7 @@ class Methods:
         "The count of the Eingang: open Vorgänge and those with an open Rückfrage."
         return self.query("eingang.zaehler", payload)
 
-    def eingang_webhook_lesen(self, payload: Leer7 | None = None) -> EingangInfo | None:
+    def eingang_webhook_lesen(self, payload: Leer8 | None = None) -> EingangInfo | None:
         "The inbound webhook of the Mandant (without its secret) and the last refused requests."
         return self.query("eingang_webhook.lesen", payload)
 
@@ -7275,7 +7729,15 @@ class Methods:
         "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on."
         return self.query("einnahmen.faellig", payload)
 
-    def email_empfang_lesen(self, payload: Leer7 | None = None) -> EmailEinstellungen:
+    def einreichung_lesen(self, payload: IdPayload3) -> Einreichung:
+        "One Einreichung with its content, hash, state and next step."
+        return self.query("einreichung.lesen", payload)
+
+    def einreichung_liste(self, payload: Leer9 | None = None) -> list[Einreichung]:
+        "Every Einreichung of the Mandant, newest first, with its state."
+        return self.query("einreichung.liste", payload)
+
+    def email_empfang_lesen(self, payload: Leer8 | None = None) -> EmailEinstellungen:
         "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result."
         return self.query("email_empfang.lesen", payload)
 
@@ -7283,7 +7745,7 @@ class Methods:
         "The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time."
         return self.query("ereignis.liste", payload)
 
-    def ereignis_typen(self, payload: Leer8 | None = None) -> list[TypInfo]:
+    def ereignis_typen(self, payload: Leer10 | None = None) -> list[TypInfo]:
         "The event types of the outbox with their fields: what a Regel or a webhook can react to."
         return self.query("ereignis.typen", payload)
 
@@ -7323,12 +7785,12 @@ class Methods:
         "The Formulardefinition of a Meldungsart valid on a day: its fields with line, Kennzahl and source, the rounding parameters, and the lines of the official form it does not cover."
         return self.query("formulardefinition.lesen", payload)
 
-    def freigaberichtlinie_lesen(self, payload: Leer9 | None = None) -> list[Regel]:
+    def freigaberichtlinie_lesen(self, payload: Leer11 | None = None) -> list[Regel]:
         "Read the Freigaberichtlinie of the Mandant: which Actor may do what alone."
         return self.query("freigaberichtlinie.lesen", payload)
 
-    def freigaberichtlinie_tabelle(self, payload: Leer9 | None = None) -> Tabelle:
-        "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel."
+    def freigaberichtlinie_tabelle(self, payload: Leer11 | None = None) -> Tabelle:
+        "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel."
         return self.query("freigaberichtlinie.tabelle", payload)
 
     def fristen_liste(self, payload: ListePayload | None = None) -> FristenListe:
@@ -7343,7 +7805,7 @@ class Methods:
         "Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV."
         return self.query("geschaeftspartner.liste", payload)
 
-    def gesellschafter_liste(self, payload: Leer10 | None = None) -> list[Gesellschafter]:
+    def gesellschafter_liste(self, payload: Leer12 | None = None) -> list[Gesellschafter2]:
         "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
         return self.query("gesellschafter.liste", payload)
 
@@ -7355,7 +7817,7 @@ class Methods:
         "List the feature flags of this installation and whether each is on."
         return self.query("installation.flags", payload)
 
-    def installation_links(self, payload: Leer11 | None = None) -> Installation:
+    def installation_links(self, payload: Leer13 | None = None) -> Installation:
         "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists."
         return self.query("installation.links", payload)
 
@@ -7371,11 +7833,15 @@ class Methods:
         "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line."
         return self.query("journal.liste", payload)
 
-    def kanzlei_liste(self, payload: Leer12 | None = None) -> list[KanzleiZeile]:
+    def kanzlei_liste(self, payload: Leer14 | None = None) -> list[KanzleiZeile]:
         "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
         return self.query("kanzlei.liste", payload)
 
-    def kasse_liste(self, payload: Leer13 | None = None) -> list[Kasse]:
+    def kapitalertragsteuer_anmeldung_lesen(self, payload: ZuflussPayload) -> Anmeldung:
+        "The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash."
+        return self.query("kapitalertragsteuer_anmeldung.lesen", payload)
+
+    def kasse_liste(self, payload: Leer15 | None = None) -> list[Kasse]:
         "The Kassen of the Mandant with opening balance and current balance."
         return self.query("kasse.liste", payload)
 
@@ -7387,7 +7853,7 @@ class Methods:
         "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
         return self.query("kategorie.liste", payload)
 
-    def kleinunternehmer_status(self, payload: JahrPayload2 | None = None) -> KleinunternehmerStatus:
+    def kleinunternehmer_status(self, payload: JahrPayload3 | None = None) -> KleinunternehmerStatus:
         "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
         return self.query("kleinunternehmer.status", payload)
 
@@ -7435,7 +7901,7 @@ class Methods:
         "The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER."
         return self.query("lohnsteuer_anmeldung.eingabeblatt", payload)
 
-    def lohnsteuer_anmeldung_lesen(self, payload: ZeitraumPayload) -> Anmeldung:
+    def lohnsteuer_anmeldung_lesen(self, payload: ZeitraumPayload) -> Anmeldung2:
         "The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay."
         return self.query("lohnsteuer_anmeldung.lesen", payload)
 
@@ -7459,11 +7925,11 @@ class Methods:
         "The Mahnwesen of the Mandant: levels, fees, interest, confirmation and automatic drafts, with what may be charged under the law and the Basiszinssatz of today."
         return self.query("mahnwesen.einstellungen", payload)
 
-    def mandant_bereitschaft(self, payload: Leer14 | None = None) -> list[Bereitschaft]:
+    def mandant_bereitschaft(self, payload: Leer16 | None = None) -> list[Bereitschaft]:
         "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung)."
         return self.query("mandant.bereitschaft", payload)
 
-    def mandant_lesen(self, payload: Leer14 | None = None) -> MandantInfo:
+    def mandant_lesen(self, payload: Leer16 | None = None) -> MandantInfo:
         "Read the Mandant: master data, Personen and Betriebe."
         return self.query("mandant.lesen", payload)
 
@@ -7519,7 +7985,7 @@ class Methods:
         "Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows."
         return self.query("rechnung.liste", payload)
 
-    def rechnung_vorschau(self, payload: RechnungId) -> Inhalt:
+    def rechnung_vorschau(self, payload: RechnungId) -> Inhalt2:
         "The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file."
         return self.query("rechnung.vorschau", payload)
 
@@ -7559,7 +8025,7 @@ class Methods:
         "Every Command a Regel issued (from the Command-Log, also those a person confirmed) or tried (attempts), newest first. A Buchung in it is corrected one at a time with buchung.korrigieren or buchung.stornieren."
         return self.query("regel.verlauf", payload)
 
-    def regel_vorlagen(self, payload: Leer15 | None = None) -> list[Vorlage]:
+    def regel_vorlagen(self, payload: Leer17 | None = None) -> list[Vorlage]:
         "The shipped Regeln, to create with regel.anlegen; each off until switched on."
         return self.query("regel.vorlagen", payload)
 
@@ -7587,17 +8053,21 @@ class Methods:
         "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date."
         return self.query("stammdaten.gueltig", payload)
 
-    def stammdaten_verlauf(self, payload: Leer14 | None = None) -> list[Verlaufseintrag]:
+    def stammdaten_verlauf(self, payload: Leer16 | None = None) -> list[Verlaufseintrag]:
         "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field."
         return self.query("stammdaten.verlauf", payload)
 
-    def steuern_einstellungen(self, payload: Leer16 | None = None) -> EinstellungenAusgabe:
+    def steuern_einstellungen(self, payload: Leer18 | None = None) -> EinstellungenAusgabe:
         "The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since."
         return self.query("steuern.einstellungen", payload)
 
     def steuerschluessel_gueltig(self, payload: DatumPayload) -> Gueltig2:
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
         return self.query("steuerschluessel.gueltig", payload)
+
+    def steuerzahlungen_plan(self, payload: JahrPayload4) -> Plan:
+        "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
+        return self.query("steuerzahlungen.plan", payload)
 
     def suche(self, payload: SuchePayload) -> SucheAusgabe:
         "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
@@ -7627,7 +8097,7 @@ class Methods:
         "Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step."
         return self.query("vorgang.lesen", payload)
 
-    def webhook_liste(self, payload: Leer18 | None = None) -> list[Webhook]:
+    def webhook_liste(self, payload: Leer20 | None = None) -> list[Webhook]:
         "The webhooks of the Mandant (without secrets)."
         return self.query("webhook.liste", payload)
 
@@ -7643,7 +8113,7 @@ class Methods:
         "One Zugriff with its rights and what the person did in the Mandant."
         return self.query("zugriff.lesen", payload)
 
-    def zugriff_meiner(self, payload: Leer19 | None = None) -> Meiner:
+    def zugriff_meiner(self, payload: Leer21 | None = None) -> Meiner:
         "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect."
         return self.query("zugriff.meiner", payload)
 

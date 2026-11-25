@@ -105,6 +105,8 @@ Commands:
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
   arbeitnehmer.liste
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
+  ausschuettung.buchen
+          Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankimport.anfangsdatum_festlegen
@@ -191,6 +193,14 @@ Commands:
           Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.
   bericht.uebersicht
           Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum.
+  bescheid.bestaetigen
+          Confirms a Bescheid ("Passt"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.
+  bescheid.erfassen
+          Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.
+  bescheid.lesen
+          One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
+  bescheid.liste
+          Every recorded Bescheid, newest first.
   bestaetigung.ablehnen
           Decline a Command of a Regel; nothing runs.
   bestaetigung.annehmen
@@ -219,6 +229,18 @@ Commands:
           Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64.
   datei.lesen
           Read a stored file of this Mandant by its SHA-256, with its content (base64).
+  dauerfristverlaengerung.als_uebermittelt_vermerken
+          Records the Transferticket of the Antrag auf Dauerfristverlängerung typed into Mein ELSTER: the Meldung is transmitted and locked, the Dauerfristverlängerung holds from its first period, and Kennzahl 38 is stored for Kennzahl 39 of December.
+  dauerfristverlaengerung.beenden
+          Ends the Dauerfristverlängerung from a period: Rücknahme by the Mandant, Widerruf or Ablehnung by the Finanzamt. The Sondervorauszahlung of the year is then deducted in the last Voranmeldung the extension still applied to.
+  dauerfristverlaengerung.extern_erfassen
+          Records an Antrag auf Dauerfristverlängerung filed outside the product (extern abgegeben): day, Transferticket and, for a monthly filer, Kennzahl 38 as filed. Sets the Dauerfristverlängerung from the first period of the year and stores Kennzahl 38.
+  dauerfristverlaengerung.freigeben
+          Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
+  dauerfristverlaengerung.lesen
+          The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.
+  dauerfristverlaengerung.uebermitteln
+          Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.
   eingang.einstellungen
           The settings of the Eingang: what happens to the same file sent twice.
   eingang.einstellungen_setzen
@@ -249,6 +271,22 @@ Commands:
           Withdraw an open invitation; its link stops working.
   einnahmen.faellig
           What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
+  einreichung.aendern
+          Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.
+  einreichung.als_eingereicht_vermerken
+          Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.
+  einreichung.antwort_erfassen
+          Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.
+  einreichung.freigeben
+          Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.
+  einreichung.lesen
+          One Einreichung with its content, hash, state and next step.
+  einreichung.liste
+          Every Einreichung of the Mandant, newest first, with its state.
+  einreichung.vorbereiten
+          Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.
+  einspruch.vorbereiten
+          Prepares an Einspruch against a Bescheid as an Einreichung: the formal parts from the master data and the Bescheid, and three fields the open layer never fills (Umfang, Begründung, Beweismittel), optionally the request for Aussetzung der Vollziehung with an amount. Whether to object depends on the case; the product decides nothing.
   email.empfangen
           A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
   email_empfang.absender_setzen
@@ -316,7 +354,7 @@ Commands:
   freigaberichtlinie.setzen
           Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
   freigaberichtlinie.tabelle
-          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
+          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
   freigaberichtlinie.zelle_setzen
           Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
   fristen.liste
@@ -373,6 +411,16 @@ Commands:
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kanzlei.liste
           The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
+  kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken
+          Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.
+  kapitalertragsteuer_anmeldung.extern_erfassen
+          Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day.
+  kapitalertragsteuer_anmeldung.freigeben
+          Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted.
+  kapitalertragsteuer_anmeldung.lesen
+          The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.
+  kapitalertragsteuer_anmeldung.uebermitteln
+          Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket.
   kasse.anlegen
           Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
   kasse.liste
@@ -635,6 +683,10 @@ Commands:
           The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   steuerschluessel.gueltig
           The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
+  steuerzahlung.vermerken
+          Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.
+  steuerzahlungen.plan
+          The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.
   suche
           One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
   team.liste

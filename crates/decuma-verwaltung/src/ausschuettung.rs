@@ -6,7 +6,7 @@
 //! Fall ab", never decided.
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use decuma_commands::{Code, Error};
+use decuma_commands::{Code, Error, Sprache};
 use decuma_core::Betrag;
 use rust_decimal::RoundingStrategy;
 use serde::Serialize;
@@ -52,8 +52,10 @@ pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error
             format!("{betrag} exceeds what may be distributed ({verfuegbar}) or touches the Stammkapital ({})", g.stammkapital),
         )
         .de(format!(
-            "Der Betrag übersteigt, was ausgeschüttet werden darf, oder greift das Stammkapital an: verfügbar {verfuegbar}, Eigenkapital danach {danach}, Stammkapital {}.",
-            g.stammkapital
+            "Der Betrag übersteigt, was ausgeschüttet werden darf, oder greift das Stammkapital an: verfügbar {}, Eigenkapital danach {}, Stammkapital {}.",
+            Sprache::De.eur(verfuegbar),
+            Sprache::De.eur(danach),
+            Sprache::De.eur(g.stammkapital)
         ))
         .next("Lower the amount.")
         .next_de("Betrag senken"));

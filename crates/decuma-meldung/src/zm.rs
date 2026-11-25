@@ -738,13 +738,15 @@ fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
             a.berechnet.clone().unwrap_or("0".into()),
         );
         let quartal = s.p.bezeichnung(Sprache::De);
+        let eur = |x: &str| Sprache::De.eur(x.parse::<Betrag>().unwrap_or_default());
+        let (alt_de, neu_de) = (eur(&alt), eur(&neu));
         let e = conflict(
             format!(
                 "the lines of kind {} do not match Kennzahl {} of the transmitted {}: transmitted {alt}, computed now {neu}{b}",
                 a.art, a.kennzahl, a.voranmeldung
             ),
             format!(
-                "Die Zeilen der Art {} passen nicht zu Kennzahl {} der übermittelten Voranmeldung {} ({quartal}): übermittelt {alt}, jetzt {neu}{b}.",
+                "Die Zeilen der Art {} passen nicht zu Kennzahl {} der übermittelten Voranmeldung {} ({quartal}): übermittelt {alt_de}, jetzt {neu_de}{b}.",
                 a.art, a.kennzahl, a.voranmeldung
             ),
             "Correct the Buchungen, or file a berichtigte Voranmeldung for that period.",

@@ -118,6 +118,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Leaving of an employee recorded",
         "Austritt erfasst",
     ),
+    ("ausschuettung.buchen", "Distribution posted", "Ausschüttung gebucht"),
     (
         "bankdatei.importieren",
         "Bank statement imported",
@@ -185,6 +186,8 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Notification read",
         "Benachrichtigung gelesen",
     ),
+    ("bescheid.bestaetigen", "Bescheid confirmed", "Bescheid bestätigt"),
+    ("bescheid.erfassen", "Bescheid recorded", "Bescheid erfasst"),
     (
         "bestaetigung.ablehnen",
         "Confirmation declined",
@@ -208,6 +211,31 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("buchung.stornieren", "Buchung reversed", "Buchung storniert"),
     ("darlehen.anlegen", "Loan added", "Darlehen angelegt"),
     ("datei.ablegen", "File stored", "Datei abgelegt"),
+    (
+        "dauerfristverlaengerung.als_uebermittelt_vermerken",
+        "Application for Dauerfristverlängerung recorded as transmitted",
+        "Antrag auf Dauerfristverlängerung als übermittelt vermerkt",
+    ),
+    (
+        "dauerfristverlaengerung.beenden",
+        "Dauerfristverlängerung ended",
+        "Dauerfristverlängerung beendet",
+    ),
+    (
+        "dauerfristverlaengerung.extern_erfassen",
+        "Application for Dauerfristverlängerung filed elsewhere recorded",
+        "Antrag auf Dauerfristverlängerung als extern gestellt erfasst",
+    ),
+    (
+        "dauerfristverlaengerung.freigeben",
+        "Application for Dauerfristverlängerung released",
+        "Antrag auf Dauerfristverlängerung freigegeben",
+    ),
+    (
+        "dauerfristverlaengerung.uebermitteln",
+        "Transmission of the application for Dauerfristverlängerung begun",
+        "Übermittlung des Antrags auf Dauerfristverlängerung begonnen",
+    ),
     (
         "eingang.einstellungen_setzen",
         "Eingang settings changed",
@@ -240,6 +268,28 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Invitation withdrawn",
         "Einladung zurückgezogen",
     ),
+    ("einreichung.aendern", "Submission changed", "Einreichung geändert"),
+    (
+        "einreichung.als_eingereicht_vermerken",
+        "Submission recorded as filed",
+        "Einreichung als eingereicht vermerkt",
+    ),
+    (
+        "einreichung.antwort_erfassen",
+        "Authority's answer recorded",
+        "Antwort der Behörde erfasst",
+    ),
+    (
+        "einreichung.freigeben",
+        "Submission released",
+        "Einreichung freigegeben",
+    ),
+    (
+        "einreichung.vorbereiten",
+        "Submission prepared",
+        "Einreichung vorbereitet",
+    ),
+    ("einspruch.vorbereiten", "Einspruch prepared", "Einspruch vorbereitet"),
     ("email.empfangen", "E-mail received", "E-Mail empfangen"),
     (
         "email_empfang.absender_setzen",
@@ -372,6 +422,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "jahresabschluss.offenlegung_vermerken",
         "Publication of the Jahresabschluss recorded",
         "Offenlegung des Jahresabschlusses vermerkt",
+    ),
+    (
+        "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken",
+        "Kapitalertragsteuer-Anmeldung recorded as transmitted",
+        "Kapitalertragsteuer-Anmeldung als übermittelt vermerkt",
+    ),
+    (
+        "kapitalertragsteuer_anmeldung.extern_erfassen",
+        "Kapitalertragsteuer-Anmeldung filed elsewhere recorded",
+        "Kapitalertragsteuer-Anmeldung als extern abgegeben erfasst",
+    ),
+    (
+        "kapitalertragsteuer_anmeldung.freigeben",
+        "Kapitalertragsteuer-Anmeldung released",
+        "Kapitalertragsteuer-Anmeldung freigegeben",
+    ),
+    (
+        "kapitalertragsteuer_anmeldung.uebermitteln",
+        "Transmission of the Kapitalertragsteuer-Anmeldung begun",
+        "Übermittlung der Kapitalertragsteuer-Anmeldung begonnen",
     ),
     ("kasse.anlegen", "Kasse added", "Kasse angelegt"),
     (
@@ -591,6 +661,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Stammdaten ab einem Tag geändert",
     ),
     ("stammdaten.setzen", "Master data changed", "Stammdaten geändert"),
+    (
+        "steuerzahlung.vermerken",
+        "Tax payment recorded",
+        "Steuerzahlung vermerkt",
+    ),
     ("ustidnr.pruefen", "USt-IdNr. checked", "USt-IdNr. geprüft"),
     (
         "verbindlichkeit.ausbuchen",
@@ -632,6 +707,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Zugriff auf Lesen beschränkt",
     ),
     ("zugriff.rechte_setzen", "Rights changed", "Rechte geändert"),
+    (
+        "zusammenfassende_meldung.als_uebermittelt_vermerken",
+        "Zusammenfassende Meldung recorded as transmitted",
+        "Zusammenfassende Meldung als übermittelt vermerkt",
+    ),
+    (
+        "zusammenfassende_meldung.extern_erfassen",
+        "Zusammenfassende Meldung filed elsewhere recorded",
+        "Zusammenfassende Meldung als extern abgegeben erfasst",
+    ),
+    (
+        "zusammenfassende_meldung.freigeben",
+        "Zusammenfassende Meldung released",
+        "Zusammenfassende Meldung freigegeben",
+    ),
+    (
+        "zusammenfassende_meldung.uebermitteln",
+        "Transmission of the Zusammenfassende Meldung begun",
+        "Übermittlung der Zusammenfassenden Meldung begonnen",
+    ),
 ];
 
 /// What `command` did, in `sp`; None for a Command without words (a query, or one not listed).
