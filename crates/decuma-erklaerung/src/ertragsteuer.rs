@@ -7,7 +7,7 @@
 //! donations and loss deduction, R 7.1 Abs. 4 GewStR 2009); nothing is circular because neither tax
 //! is deductible (§ 10 Nr. 2 KStG, § 4 Abs. 5b EStG). Rates and rounding: decuma_abschluss::steuern.
 
-use decuma_abschluss::steuern::{self, Finanzierungsentgelte, Saetze};
+use decuma_abschluss::steuern::{self, Finanzierungsentgelte, Saetze, mindestabzug};
 use decuma_core::Betrag;
 use serde::Serialize;
 use serde_json::Value;
@@ -41,12 +41,12 @@ impl Regeln {
     pub fn aus(saetze: Saetze, e: &[Value]) -> Option<Self> {
         let p = |s, k| feld(e, s, k);
         Some(Regeln {
-            saetze,
-            mindest_sockel: p("mindestbesteuerung", "sockel")?,
-            mindest_prozent: p("mindestbesteuerung", "prozent"),
+            mindest_sockel: saetze.verlustabzug.sockel,
+            mindest_prozent: Some(saetze.verlustabzug.prozent),
             ruecktrag: p("verlustruecktrag", "betrag")?,
-            gewerbeverlust_sockel: p("gewerbeverlust", "sockel")?,
-            gewerbeverlust_prozent: p("gewerbeverlust", "prozent")?,
+            gewerbeverlust_sockel: saetze.gewerbeverlust.sockel,
+            gewerbeverlust_prozent: saetze.gewerbeverlust.prozent,
+            saetze,
             bewirtung: p("nicht_abziehbar", "bewirtung")?,
             aufsichtsrat: p("nicht_abziehbar", "aufsichtsrat")?,
             quote_kst: p("beteiligung", "quote_koerperschaftsteuer")?,
@@ -198,17 +198,6 @@ fn z(s: &'static str, nr: u8, norm: &'static str, h: Herkunft, b: Betrag) -> Zei
         herkunft: h,
         betrag: Some(b),
     }
-}
-
-/// The loss deduction with the minimum taxation: min(Vortrag; Sockel + Prozent of the rest).
-/// None when the rate is needed and the rule data of the year have none.
-pub fn mindestabzug(vortrag: Betrag, gesamtbetrag: Betrag, sockel: Betrag, prozent: Option<Betrag>) -> Option<Betrag> {
-    let g = gesamtbetrag.max(Betrag::ZERO);
-    if vortrag <= sockel || g <= sockel {
-        return Some(vortrag.min(g));
-    }
-    let p = prozent?;
-    Some(vortrag.min(sockel + (g - sockel) * p / Betrag::ONE_HUNDRED))
 }
 
 /// The share of a dividend that stays out of account (§ 8b Abs. 1 KStG), or None when the quota is

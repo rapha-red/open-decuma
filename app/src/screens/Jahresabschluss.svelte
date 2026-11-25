@@ -131,11 +131,13 @@
   const betrag = (x: VS) => x.zeilen.filter((z) => z.seite === 'soll').reduce((a, z) => a + (c(z.betrag) ?? 0), 0)
   const istOffen = (x: VS) => auf[x.schluessel] ?? (x.zustand === 'frage' || x.zustand === 'ueberholt' || x.art === 'markiert')
   const berechnete = $derived(am?.vorschlaege.filter((x) => x.art === 'berechnet' && x.zustand === 'vorgeschlagen' && x.zeilen.length) ?? [])
-  /** Answer of an asked entry: the Hebesatz in percent for the Gewerbesteuer, else an amount. */
+  /** Answer of an asked entry: the Angabe it names (a percent or an amount; left empty, the proposal from the own books is confirmed), else an amount under its own key. */
   function angeben(x: VS) {
     const w = (eingabe[x.schluessel] ?? '').trim()
-    if (x.schluessel === 'gewerbesteuer') return angabe('hebesatz', { prozent: w.replace(',', '.') })
-    return angabe(x.schluessel, { betrag: dezimal(c(w) ?? 0) })
+    const f = x.frage
+    if (f?.feld === 'prozent') return angabe(f.schluessel, { prozent: w.replace(',', '.') })
+    if (f && !w && f.vorschlag != null) return angabe(f.schluessel, { betrag: String(f.vorschlag) })
+    return angabe(f?.schluessel ?? x.schluessel, { betrag: dezimal(c(w) ?? 0) })
   }
 
   // ---- Bilanz und GuV ----
@@ -369,7 +371,7 @@
                   <form class="inline-form" onsubmit={(e) => (e.preventDefault(), angeben(x))}>
                     <div class="field">
                       <label for="in-{x.schluessel}">{t('ja.b.eingabe', { was: x.eingabe })}</label>
-                      <input id="in-{x.schluessel}" inputmode="decimal" bind:value={eingabe[x.schluessel]} required placeholder={x.schluessel === 'gewerbesteuer' ? '400' : '0,00'} aria-label={x.schluessel === 'gewerbesteuer' ? t('ja.b.hebesatz') : t('ja.b.betrag')} />
+                      <input id="in-{x.schluessel}" inputmode="decimal" bind:value={eingabe[x.schluessel]} required={x.frage?.vorschlag == null} placeholder={x.frage?.feld === 'prozent' ? '400' : x.frage?.vorschlag != null ? geld(String(x.frage.vorschlag)) : '0,00'} aria-label={x.frage?.feld === 'prozent' ? t('ja.b.hebesatz') : t('ja.b.betrag')} />
                     </div>
                     <button class="btn">{t('ja.b.angeben')}</button>
                   </form>

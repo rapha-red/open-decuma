@@ -840,7 +840,9 @@ impl Command for AnlageAbgangErfassen {
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
     pub jahr: i32,
-    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
+    /// remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
+    /// gwg_als_abgang, rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, forderung.ausbuchen).
@@ -898,6 +900,22 @@ impl Command for AbschlussAngabe {
             )
             .next("Give the Hebesatz of the Gemeinde for the year.")
             .next_de("Hebesatz der Gemeinde für das Jahr angeben"));
+        }
+        if p.schluessel.starts_with("verlustvortrag_")
+            && !p.wert["betrag"]
+                .as_str()
+                .and_then(|x| x.parse::<Betrag>().ok())
+                .is_some_and(|b| b >= Betrag::ZERO)
+        {
+            return Err(err(
+                Code::Validation,
+                "a loss carried forward is an amount of zero or more (betrag)",
+                "Ein Verlustvortrag ist ein Betrag von null oder mehr.",
+            )
+            .next("Give the remaining amount of the last Feststellungsbescheid, 0 if none was issued.")
+            .next_de(
+                "Verbleibenden Betrag laut letztem Feststellungsbescheid angeben, 0, wenn keiner festgestellt ist",
+            ));
         }
         let id = Uuid::new_v4();
         sqlx::query(
@@ -1718,12 +1736,25 @@ pub struct Vorschlag {
     pub norm: String,
     /// What the person still has to give (none when the entry can be posted).
     pub eingabe: Option<String>,
+    /// The Angabe that answers `eingabe`, when it is one of abschluss.angabe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frage: Option<Angabefrage>,
     pub markierungen: Vec<Markierung>,
     pub vorlaeufig: bool,
     /// vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage.
     pub zustand: String,
     pub buchung_id: Option<Uuid>,
     pub differenz: Option<Betrag>,
+}
+
+/// The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
+/// of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct Angabefrage {
+    pub schluessel: String,
+    pub feld: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<Betrag>,
 }
 
 struct Gebucht {
@@ -1790,6 +1821,7 @@ pub async fn vorschlaege(
         zeilen: vec![],
         norm: norm.into(),
         eingabe: None,
+        frage: None,
         markierungen: vec![],
         vorlaeufig: false,
         zustand: "vorgeschlagen".into(),
@@ -2148,18 +2180,7 @@ pub async fn vorschlaege(
             anwenden(&mut ohne_steuer, &g.zeilen, -Betrag::ONE);
         }
     }
-    let mut e = Betrag::ZERO;
-    for (k, s) in &ohne_steuer {
-        let p = j
-            .plan
-            .konten
-            .get(k)
-            .and_then(|k| k.position.clone())
-            .unwrap_or_default();
-        if p.starts_with("guv.") && p != "guv.14" {
-            e -= *s;
-        }
-    }
+    let e = vor_ertragsteuern(j, &ohne_steuer);
     let vz = |skr04: &str| -> Betrag {
         j.k(skr04)
             .ok()
@@ -2169,6 +2190,10 @@ pub async fn vorschlaege(
     let hebesatz = angabe(ctx, j, "hebesatz")
         .await?
         .and_then(|w| w["prozent"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+    // The loss carried forward of the last Feststellungsbescheid (kb koerperschaftsteuer-erklaerung.md,
+    // R 7.1 Nr. 41; gewerbesteuer-erklaerung.md, Rechenweg Nr. 5): asked, never assumed 0, except in
+    // the year the company was founded (no earlier year has a loss).
+    let (vk, vg) = verlustvortraege(ctx, j).await?;
     let erg = steuern::berechnen(
         &Eingaben {
             ergebnis_vor_ertragsteuern: e,
@@ -2178,10 +2203,13 @@ pub async fn vorschlaege(
                 solidaritaetszuschlag: vz(&j.r.konten.solidaritaetszuschlag),
                 gewerbesteuer: vz(&j.r.konten.gewerbesteuer),
             },
+            verlustvortrag: vk,
+            fehlbetrag: vg,
             ..Default::default()
         },
         &j.r.saetze,
     );
+    let mut vorjahr = None;
     let vorlaeufig = v
         .iter()
         .any(|x| x.art != Art::Markiert && !matches!(x.zustand.as_str(), "gebucht" | "abgelehnt"));
@@ -2196,17 +2224,75 @@ pub async fn vorschlaege(
         x.vorlaeufig = vorlaeufig;
         let betrag = match s {
             "gewerbesteuer" => erg.rueckstellung_gewerbesteuer,
-            "koerperschaftsteuer" => Some(erg.rueckstellung_koerperschaftsteuer),
-            _ => Some(erg.rueckstellung_solidaritaetszuschlag),
+            "koerperschaftsteuer" => erg.rueckstellung_koerperschaftsteuer,
+            _ => erg.rueckstellung_solidaritaetszuschlag,
         };
         match betrag {
-            None => {
+            None if s == "gewerbesteuer" && erg.gewerbesteuer.is_some() => {
                 x.eingabe = Some(tx(
                     ctx,
                     "the Hebesatz of the Gemeinde for the year (abschluss.angabe hebesatz)",
                     "der Hebesatz der Gemeinde für das Jahr",
                 ));
-                x.rechnung = vec![format!("Steuermessbetrag {}", euro(erg.gewerbesteuer.steuermessbetrag))];
+                x.frage = Some(Angabefrage {
+                    schluessel: "hebesatz".into(),
+                    feld: "prozent".into(),
+                    vorschlag: None,
+                });
+                if let Some(g) = &erg.gewerbesteuer {
+                    x.rechnung = vec![format!("Steuermessbetrag {}", euro(g.steuermessbetrag))];
+                }
+            }
+            None => {
+                if vorjahr.is_none() {
+                    vorjahr = Some(vortrag_aus_vorjahr(ctx, j).await?);
+                }
+                let (k, g) = vorjahr.unwrap_or_default();
+                let (schluessel, en, de, vorschlag) = if s == "gewerbesteuer" {
+                    (
+                        "verlustvortrag_gewerbesteuer",
+                        "the Gewerbeverlust carried forward",
+                        "der vortragsfähige Gewerbeverlust",
+                        g,
+                    )
+                } else {
+                    (
+                        "verlustvortrag_koerperschaftsteuer",
+                        "the remaining loss carried forward of the Körperschaftsteuer",
+                        "der verbleibende Verlustvortrag zur Körperschaftsteuer",
+                        k,
+                    )
+                };
+                let aus_buechern = vorschlag.map_or((String::new(), String::new()), |v| {
+                    (
+                        format!(
+                            "; from your own books of {}: {}, confirm it or give the figure of the Bescheid",
+                            j.jahr - 1,
+                            euro(v)
+                        ),
+                        format!(
+                            "; aus deinen Büchern {}: {} Euro, bestätige ihn oder gib den Betrag des Bescheids an",
+                            j.jahr - 1,
+                            euro(v)
+                        ),
+                    )
+                });
+                x.eingabe = Some(tx(
+                    ctx,
+                    format!(
+                        "{en} in the last Feststellungsbescheid, 0 if none was issued (abschluss.angabe {schluessel}){}",
+                        aus_buechern.0
+                    ),
+                    format!(
+                        "{de} laut letztem Feststellungsbescheid, 0, wenn keiner festgestellt ist{}",
+                        aus_buechern.1
+                    ),
+                ));
+                x.frage = Some(Angabefrage {
+                    schluessel: schluessel.into(),
+                    feld: "betrag".into(),
+                    vorschlag,
+                });
             }
             // A claim instead of a provision: shown, its Konto is to be confirmed (not posted here).
             // A refund claim per tax, never netted with another tax's provision (verdict 4): KSt
@@ -2275,6 +2361,75 @@ pub async fn vorschlaege(
     }
     posted_salden.clear();
     Ok((v, salden))
+}
+
+/// The result before income taxes: the Erfolgskonten without the Steuern vom Einkommen und vom Ertrag.
+fn vor_ertragsteuern(j: &Jahr, salden: &BTreeMap<String, Betrag>) -> Betrag {
+    let mut e = Betrag::ZERO;
+    for (k, s) in salden {
+        let p = j
+            .plan
+            .konten
+            .get(k)
+            .and_then(|k| k.position.clone())
+            .unwrap_or_default();
+        if p.starts_with("guv.") && p != "guv.14" {
+            e -= *s;
+        }
+    }
+    e
+}
+
+/// The year was founded in itself (Angabe `vorjahr`).
+async fn gegruendet(ctx: &mut Ctx, j: &Jahr) -> Result<bool, Error> {
+    Ok(angabe(ctx, j, "vorjahr")
+        .await?
+        .and_then(|v| v["neugruendung"].as_bool())
+        == Some(true))
+}
+
+/// The loss carried forward into the year, Körperschaftsteuer and Gewerbesteuer: the Angaben of the
+/// last Feststellungsbescheid, or 0 in the year the company was founded; None while not answered.
+async fn verlustvortraege(ctx: &mut Ctx, j: &Jahr) -> Result<(Option<Betrag>, Option<Betrag>), Error> {
+    if gegruendet(ctx, j).await? {
+        return Ok((Some(Betrag::ZERO), Some(Betrag::ZERO)));
+    }
+    let mut v = [None, None];
+    for (i, s) in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]
+        .iter()
+        .enumerate()
+    {
+        v[i] = angabe(ctx, j, s)
+            .await?
+            .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+    }
+    Ok((v[0], v[1]))
+}
+
+/// The loss carried forward after the previous year as Decuma's own books show it, a proposal for the
+/// Angabe: only when Decuma drew up that year (a stored Jahresabschluss) and knows what it started
+/// with. The Feststellungsbescheid decides; the proposal is never used before it is confirmed.
+async fn vortrag_aus_vorjahr(ctx: &mut Ctx, j: &Jahr) -> Result<(Option<Betrag>, Option<Betrag>), Error> {
+    let aufgestellt: bool =
+        sqlx::query_scalar("select exists(select 1 from jahresabschluss where betrieb_id = $1 and jahr = $2)")
+            .bind(j.betrieb)
+            .bind(j.jahr - 1)
+            .fetch_one(ctx.db())
+            .await?;
+    if !aufgestellt {
+        return Ok((None, None));
+    }
+    let Ok(v) = jahr_laden(ctx, j.jahr - 1, false).await else {
+        return Ok((None, None));
+    };
+    let gruendung = gegruendet(ctx, &v).await?;
+    let (k, g) = verlustvortraege(ctx, &v).await?;
+    let b = basis(ctx, &v).await?;
+    let e = vor_ertragsteuern(&v, &b.salden_bis(v.stichtag));
+    Ok((
+        k.and_then(|k| steuern::verbleibend(k, e, &v.r.saetze.verlustabzug, !gruendung)),
+        g.and_then(|g| steuern::verbleibend(g, e, &v.r.saetze.gewerbeverlust, false)),
+    ))
 }
 
 /// The closing entries of the statutory reserve of a UG, `ug_gewinnvortrag` then `ug_ruecklage`. Both
@@ -2366,6 +2521,7 @@ fn ug_vorschlaege(
             },
             norm: norm.into(),
             eingabe: None,
+            frage: None,
             markierungen: vec![],
             vorlaeufig: false,
             zustand: "vorgeschlagen".into(),

@@ -3,7 +3,9 @@
 //! Gemeinde, Körperschaftsteuer and Solidaritätszuschlag, less the Vorauszahlungen booked in the
 //! year; a negative amount is a claim. Rates and rounding are rule data (`abschluss`
 //! `ertragsteuern`). The optional inputs (corrections outside the balance sheet, additions,
-//! reductions, loss deduction) stay empty in Year-end 1; the schemes of Year-end 2 fill them.
+//! reductions) stay empty in Year-end 1; the schemes of Year-end 2 fill them. The loss carried
+//! forward is an Angabe of the last Feststellungsbescheid (§ 10d Abs. 4 EStG, § 10a Satz 6 GewStG);
+//! while it is not known a tax it could change is not computed.
 
 use decuma_core::Betrag;
 use rust_decimal::RoundingStrategy;
@@ -19,6 +21,17 @@ pub struct Saetze {
     pub gewerbeertrag_rundung: Betrag,
     pub mindesthebesatz: Betrag,
     pub hinzurechnung: Hinzurechnung,
+    /// § 10d Abs. 2 Satz 1 EStG (with § 8 Abs. 1 KStG).
+    pub verlustabzug: Mindestbesteuerung,
+    /// § 10a Satz 1 und 2 GewStG.
+    pub gewerbeverlust: Mindestbesteuerung,
+}
+
+/// A loss carried forward is deducted in full up to the base, above it up to a share of the rest.
+#[derive(Clone, Copy, Debug)]
+pub struct Mindestbesteuerung {
+    pub sockel: Betrag,
+    pub prozent: Betrag,
 }
 
 /// § 8 Nr. 1 GewStG: the share of each kind of expense, the allowance and the quarter.
@@ -39,6 +52,15 @@ fn prozent(e: &[Value], s: &str) -> Option<Betrag> {
     e["prozent"].as_str().or(e["betrag"].as_str())?.parse().ok()
 }
 
+fn mindest(e: &[Value], s: &str) -> Option<Mindestbesteuerung> {
+    let e = e.iter().find(|e| e["schluessel"] == s)?;
+    let f = |k: &str| e[k].as_str()?.parse().ok();
+    Some(Mindestbesteuerung {
+        sockel: f("sockel")?,
+        prozent: f("prozent")?,
+    })
+}
+
 impl Saetze {
     /// From the entries of the rule data version.
     pub fn aus(e: &[Value]) -> Option<Self> {
@@ -50,6 +72,8 @@ impl Saetze {
             gewerbeertrag_rundung: prozent(e, "gewerbeertrag_rundung")?,
             mindesthebesatz: prozent(e, "mindesthebesatz")?,
             hinzurechnung: serde_json::from_value(h.clone()).ok()?,
+            verlustabzug: mindest(e, "mindestbesteuerung")?,
+            gewerbeverlust: mindest(e, "gewerbeverlust")?,
         })
     }
 }
@@ -88,13 +112,15 @@ pub struct Eingaben {
     /// Percent; None: no Gewerbesteuer is computed (the Hebesatz is asked, never assumed).
     pub hebesatz: Option<Betrag>,
     pub vorauszahlungen: Vorauszahlungen,
-    /// Year-end 2: corrections outside the balance sheet (KSt), additions and reductions (GewSt),
-    /// loss deduction. Empty here.
+    /// Year-end 2: corrections outside the balance sheet (KSt), additions and reductions (GewSt).
+    /// Empty here.
     pub korrekturen_koerperschaftsteuer: Betrag,
     pub finanzierungsentgelte: Finanzierungsentgelte,
     pub kuerzungen_gewerbesteuer: Betrag,
-    pub verlustabzug_koerperschaftsteuer: Betrag,
-    pub fehlbetrag_gewerbesteuer: Betrag,
+    /// The remaining loss carried forward of the Körperschaftsteuer and the Gewerbeverlust of the
+    /// last Feststellungsbescheid. None: not known.
+    pub verlustvortrag: Option<Betrag>,
+    pub fehlbetrag: Option<Betrag>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -109,18 +135,22 @@ pub struct Gewerbesteuer {
     pub steuer: Option<Betrag>,
 }
 
+/// None stands for "not computed": the Gewerbesteuer while the Gewerbeverlust is not known and the
+/// Gewerbeertrag before it is positive, the Körperschaftsteuer likewise with the loss carried forward.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Ergebnis {
-    pub gewerbesteuer: Gewerbesteuer,
-    pub zu_versteuerndes_einkommen: Betrag,
+    pub gewerbesteuer: Option<Gewerbesteuer>,
+    pub kuerzung_gewerbeverlust: Option<Betrag>,
+    pub verlustabzug: Option<Betrag>,
+    pub zu_versteuerndes_einkommen: Option<Betrag>,
     /// Full euro, rounded down (§ 31 Abs. 1 Satz 2 KStG).
-    pub koerperschaftsteuer: Betrag,
+    pub koerperschaftsteuer: Option<Betrag>,
     /// Fractions of a cent dropped (§ 4 Satz 3 SolzG).
-    pub solidaritaetszuschlag: Betrag,
+    pub solidaritaetszuschlag: Option<Betrag>,
     /// Steuer minus Vorauszahlung; negative is a claim (sonstige Vermögensgegenstände).
     pub rueckstellung_gewerbesteuer: Option<Betrag>,
-    pub rueckstellung_koerperschaftsteuer: Betrag,
-    pub rueckstellung_solidaritaetszuschlag: Betrag,
+    pub rueckstellung_koerperschaftsteuer: Option<Betrag>,
+    pub rueckstellung_solidaritaetszuschlag: Option<Betrag>,
 }
 
 fn ab(b: Betrag, auf: Betrag) -> Betrag {
@@ -136,6 +166,38 @@ pub fn hebesatz_pruefen(hebesatz: Betrag, s: &Saetze) -> Result<(), Betrag> {
     } else {
         Ok(())
     }
+}
+
+/// The loss deduction with the minimum taxation: min(Vortrag; Sockel + Prozent of the rest).
+/// None when the rate is needed and not given.
+pub fn mindestabzug(vortrag: Betrag, gesamtbetrag: Betrag, sockel: Betrag, prozent: Option<Betrag>) -> Option<Betrag> {
+    let g = gesamtbetrag.max(Betrag::ZERO);
+    if vortrag <= sockel || g <= sockel {
+        return Some(vortrag.min(g));
+    }
+    let p = prozent?;
+    Some(vortrag.min(sockel + (g - sockel) * p / Betrag::ONE_HUNDRED))
+}
+
+/// The deduction of a loss carried forward from a base (kb koerperschaftsteuer-erklaerung.md and
+/// gewerbesteuer-erklaerung.md, the formulas): nothing from a base of zero or less, whatever the
+/// Vortrag; otherwise None while the Vortrag is not known.
+pub fn verlustabzug(vortrag: Option<Betrag>, basis: Betrag, m: &Mindestbesteuerung) -> Option<Betrag> {
+    if basis <= Betrag::ZERO {
+        return Some(Betrag::ZERO);
+    }
+    mindestabzug(vortrag?, basis, m.sockel, Some(m.prozent))
+}
+
+/// The loss carried forward after a year, from the books of that year: what was not deducted plus a
+/// loss of the year. A proposal only, the Feststellungsbescheid decides. None for the
+/// Körperschaftsteuer after a loss year that has a previous year: the Finanzamt carries the loss back
+/// without an application unless waived in full (§ 10d Abs. 1 EStG), so the rest is not known.
+pub fn verbleibend(vortrag: Betrag, basis: Betrag, m: &Mindestbesteuerung, ruecktrag_moeglich: bool) -> Option<Betrag> {
+    if basis < Betrag::ZERO && ruecktrag_moeglich {
+        return None;
+    }
+    Some(vortrag - verlustabzug(Some(vortrag), basis, m)? + (-basis).max(Betrag::ZERO))
 }
 
 /// Gewerbesteuer of a Gewerbeertrag before rounding.
@@ -172,26 +234,33 @@ pub fn hinzurechnung(f: &Finanzierungsentgelte, h: &Hinzurechnung) -> (Betrag, B
 pub fn berechnen(e: &Eingaben, s: &Saetze) -> Ergebnis {
     let (summe, hinzu) = hinzurechnung(&e.finanzierungsentgelte, &s.hinzurechnung);
     let gewinn = e.ergebnis_vor_ertragsteuern + e.korrekturen_koerperschaftsteuer;
-    let zve = gewinn - e.verlustabzug_koerperschaftsteuer;
+    let abzug = verlustabzug(e.verlustvortrag, gewinn, &s.verlustabzug);
+    let zve = abzug.map(|a| gewinn - a);
     // The loss deduction of § 10d EStG does not reduce the Gewinn aus Gewerbebetrieb (R 7.1 Abs. 4
     // Satz 2 GewStR 2009); the Gewerbeverlust is its own deduction.
-    let vor = gewinn + hinzu - e.kuerzungen_gewerbesteuer - e.fehlbetrag_gewerbesteuer;
-    let (ertrag, mess, steuer) = gewerbesteuer(vor, e.hebesatz, s);
-    let (kst, soli) = koerperschaftsteuer(zve, s);
-    let v = e.vorauszahlungen;
-    Ergebnis {
-        gewerbesteuer: Gewerbesteuer {
+    let massgebend = gewinn + hinzu - e.kuerzungen_gewerbesteuer;
+    let kuerzung = verlustabzug(e.fehlbetrag, massgebend, &s.gewerbeverlust);
+    let gew = kuerzung.map(|k| {
+        let (ertrag, mess, steuer) = gewerbesteuer(massgebend - k, e.hebesatz, s);
+        Gewerbesteuer {
             summe_finanzierungsanteile: summe,
             hinzurechnung: hinzu,
             gewerbeertrag: ertrag,
             steuermessbetrag: mess,
             steuer,
-        },
+        }
+    });
+    let ks = zve.map(|z| koerperschaftsteuer(z, s));
+    let v = e.vorauszahlungen;
+    Ergebnis {
+        rueckstellung_gewerbesteuer: gew.as_ref().and_then(|g| g.steuer).map(|g| g - v.gewerbesteuer),
+        gewerbesteuer: gew,
+        kuerzung_gewerbeverlust: kuerzung,
+        verlustabzug: abzug,
         zu_versteuerndes_einkommen: zve,
-        koerperschaftsteuer: kst,
-        solidaritaetszuschlag: soli,
-        rueckstellung_gewerbesteuer: steuer.map(|g| g - v.gewerbesteuer),
-        rueckstellung_koerperschaftsteuer: kst - v.koerperschaftsteuer,
-        rueckstellung_solidaritaetszuschlag: soli - v.solidaritaetszuschlag,
+        koerperschaftsteuer: ks.map(|k| k.0),
+        solidaritaetszuschlag: ks.map(|k| k.1),
+        rueckstellung_koerperschaftsteuer: ks.map(|k| k.0 - v.koerperschaftsteuer),
+        rueckstellung_solidaritaetszuschlag: ks.map(|k| k.1 - v.solidaritaetszuschlag),
     }
 }

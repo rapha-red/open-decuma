@@ -12,6 +12,7 @@ mod einnahmen;
 mod fristen;
 mod grenze;
 mod invarianten;
+mod jahresabschluss;
 mod katalog;
 mod katalog_bankformate;
 mod katalog_datev;
@@ -293,13 +294,14 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
 
 // einnahmen first: its writer cases produce the files the oracle checks (target/orakel/).
-const DOMAENEN: [(&str, Runner); 6] = [
+const DOMAENEN: [(&str, Runner); 7] = [
     ("einnahmen", einnahmen::fall),
     ("ausgaben", ausgaben::fall),
     ("lohn", katalog_lohn::eigener_fall),
     ("ustva", ustva::fall),
     ("fristen", fristen::fall),
     ("kleinunternehmer", grenze::fall),
+    ("jahresabschluss", jahresabschluss::fall),
 ];
 
 fn main() {

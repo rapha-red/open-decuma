@@ -1084,6 +1084,74 @@ async fn a_loss_year_declines_the_tax_provisions() {
         .await;
 }
 
+/// Found by the scenario runs: the provisions ignored a loss carried forward. Outside the founding
+/// year the taxes wait for the Vortrag of the last Feststellungsbescheid (never assumed 0), then
+/// deduct it, each tax with its own (§ 10d EStG, § 10a GewStG).
+#[tokio::test]
+async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    assert_eq!(i.buchen(&t, &m, "2026-03-31", "1800", "4400", "30000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "10000.00").await.0, 200);
+    let angabe = |s: &'static str, w: Value| json!({ "jahr": 2026, "schluessel": s, "wert": w });
+    for (s, w) in [
+        ("vorjahr", json!({ "neugruendung": false })),
+        ("hebesatz", json!({ "prozent": "400" })),
+        ("verzicht_rueckstellung_abschlusskosten", json!({ "grund": "keine" })),
+    ] {
+        i.ok(&t, &m, "abschluss.angabe", angabe(s, w)).await;
+    }
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    for (s, k) in [
+        ("koerperschaftsteuer", "verlustvortrag_koerperschaftsteuer"),
+        ("solidaritaetszuschlag", "verlustvortrag_koerperschaftsteuer"),
+        ("gewerbesteuer", "verlustvortrag_gewerbesteuer"),
+    ] {
+        let x = vorschlag(&w, s);
+        assert_eq!(
+            (&x["zustand"], &x["frage"]["schluessel"]),
+            (&json!("frage"), &json!(k)),
+            "{x}"
+        );
+        assert!(
+            x["zeilen"].as_array().unwrap().is_empty() && x["frage"]["vorschlag"].is_null(),
+            "{x}"
+        );
+    }
+    let (st, _) = i
+        .cmd(
+            &t,
+            &m,
+            "abschluss.angabe",
+            angabe("verlustvortrag_gewerbesteuer", json!({ "betrag": "-1.00" })),
+        )
+        .await;
+    assert_eq!(st, 422);
+    i.ok(
+        &t,
+        &m,
+        "abschluss.angabe",
+        angabe("verlustvortrag_koerperschaftsteuer", json!({ "betrag": "5000.00" })),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "abschluss.angabe",
+        angabe("verlustvortrag_gewerbesteuer", json!({ "betrag": "8000.00" })),
+    )
+    .await;
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    // 20,000 - 5,000 = 15,000 x 15 % = 2,250; 5.5 % = 123.75; 20,000 - 8,000 = 12,000 x 3.5 % x 400 % = 1,680.
+    for (s, b) in [
+        ("koerperschaftsteuer", "2250.00"),
+        ("solidaritaetszuschlag", "123.75"),
+        ("gewerbesteuer", "1680.00"),
+    ] {
+        assert_eq!(vorschlag(&w, s)["zeilen"][0]["betrag"], json!(b), "{s}: {w}");
+    }
+}
+
 /// Found by the scenario runs: a Buchung by hand that cites a Beleg books that Beleg's Vorgang, so
 /// it no longer counts as open for the Freigabe of the Voranmeldung; a Storno opens it again.
 #[tokio::test]
