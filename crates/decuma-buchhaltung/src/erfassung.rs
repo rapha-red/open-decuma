@@ -125,6 +125,7 @@ impl BelegdatenEingabe {
                     brutto: feld(&z.brutto),
                 })
                 .collect(),
+            lohnsteuerbescheinigung: Default::default(),
         }
     }
 }

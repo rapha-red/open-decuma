@@ -3525,6 +3525,38 @@
         ],
         "type": "object"
       },
+      "AusBelegOut": {
+        "properties": {
+          "hinweise": {
+            "items": {
+              "$ref": "#/components/schemas/HinweisOut"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hinweise"
+        ],
+        "type": "object"
+      },
+      "AusBelegPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "beleg_id"
+        ],
+        "type": "object"
+      },
       "AusbuchenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -4875,6 +4907,13 @@
           },
           "da": {
             "type": "boolean"
+          },
+          "gelesen": {
+            "description": "What the reading port read from the newest linked Beleg, as fields of the Angabe; empty\nwhen nothing was read. A proposal only: it becomes the Angabe by `angabe.setzen` with\nherkunft beleg (\"Übernehmen\").",
+            "items": {
+              "$ref": "#/components/schemas/GelesenerWert"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -4882,7 +4921,8 @@
           "belegart",
           "angabe_id",
           "da",
-          "beleg_ids"
+          "beleg_ids",
+          "gelesen"
         ],
         "type": "object"
       },
@@ -10102,6 +10142,10 @@
           "haelftig": {
             "type": "boolean"
           },
+          "hinweis_lesung": {
+            "description": "The installation has a provider for Hinweise from a reading (`hinweis.aus_beleg`).",
+            "type": "boolean"
+          },
           "hinweise": {
             "items": {
               "$ref": "#/components/schemas/EstHinweis"
@@ -10178,7 +10222,8 @@
           "meldungen",
           "frist",
           "schaetzung",
-          "belege_hinweis"
+          "belege_hinweis",
+          "hinweis_lesung"
         ],
         "type": "object"
       },
@@ -10644,6 +10689,14 @@
       },
       "EstHinweis": {
         "properties": {
+          "beleg_id": {
+            "description": "The Beleg a provider read for this Hinweis.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "code": {
             "type": [
               "string",
@@ -11970,6 +12023,13 @@
                 "type": "null"
               }
             ]
+          },
+          "lohnsteuerbescheinigung": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Feld4"
+            },
+            "description": "A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout (\"3\",\n\"4\", \"22a\", ...).",
+            "type": "object"
           },
           "rechnungsnummer": {
             "anyOf": [
@@ -13323,6 +13383,43 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "GelesenerWert": {
+        "properties": {
+          "feld": {
+            "description": "The field of the Angabe's werte (bruttoarbeitslohn, lohnsteuer, betrag, ...).",
+            "type": "string"
+          },
+          "nummer": {
+            "description": "The number on the Lohnsteuerbescheinigung, where the field has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uebernommen": {
+            "description": "The Angabe holds this value already.",
+            "type": "boolean"
+          },
+          "wert": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zustand": {
+            "description": "gelesen, bitte_pruefen.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feld",
+          "wert",
+          "zustand",
+          "uebernommen"
+        ],
         "type": "object"
       },
       "Geloescht": {
@@ -43569,6 +43666,86 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/hinweis.aus_beleg": {
+      "post": {
+        "operationId": "hinweis.aus_beleg",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AusBelegPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AusBelegOut"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.",
+        "tags": [
+          "hinweis"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",

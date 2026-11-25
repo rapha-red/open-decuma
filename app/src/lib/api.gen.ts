@@ -2061,6 +2061,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/hinweis.aus_beleg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none. */
+        post: operations["hinweis.aus_beleg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/hinweis.beiseite": {
         parameters: {
             query?: never;
@@ -7973,6 +7990,15 @@ export interface components {
         AufnehmenPayload: {
             pflicht: string;
         };
+        AusBelegOut: {
+            hinweise: components["schemas"]["HinweisOut"][];
+        };
+        AusBelegPayload: {
+            /** Format: uuid */
+            beleg_id: string;
+            /** Format: int32 */
+            jahr: number;
+        };
         AusbuchenPayload: {
             /**
              * @description With `vorlaeufiger_verwalter`: the powers the court order names.
@@ -8444,6 +8470,12 @@ export interface components {
              */
             belegart: string;
             da: boolean;
+            /**
+             * @description What the reading port read from the newest linked Beleg, as fields of the Angabe; empty
+             *     when nothing was read. A proposal only: it becomes the Angabe by `angabe.setzen` with
+             *     herkunft beleg ("Übernehmen").
+             */
+            gelesen: components["schemas"]["GelesenerWert"][];
         };
         BelegId: {
             /** Format: uuid */
@@ -10211,6 +10243,8 @@ export interface components {
             frist: components["schemas"]["EstFrist"];
             gewaehlt: components["schemas"]["Veranlagungsart"];
             haelftig: boolean;
+            /** @description The installation has a provider for Hinweise from a reading (`hinweis.aus_beleg`). */
+            hinweis_lesung: boolean;
             hinweise: components["schemas"]["EstHinweis"][];
             /** Format: int32 */
             jahr: number;
@@ -10366,6 +10400,11 @@ export interface components {
             text: string;
         };
         EstHinweis: {
+            /**
+             * Format: uuid
+             * @description The Beleg a provider read for this Hinweis.
+             */
+            beleg_id?: string | null;
             code?: string | null;
             /**
              * Format: uuid
@@ -10710,6 +10749,13 @@ export interface components {
             /** @description quantity and kind of the goods, or extent and kind of the service. */
             leistung?: components["schemas"]["Feld2"] | null;
             leistungsdatum?: components["schemas"]["Feld3"] | null;
+            /**
+             * @description A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
+             *     "4", "22a", ...).
+             */
+            lohnsteuerbescheinigung?: {
+                [key: string]: components["schemas"]["Feld4"];
+            };
             rechnungsnummer?: components["schemas"]["Feld2"] | null;
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["Feld5"] | null;
@@ -11161,6 +11207,17 @@ export interface components {
              * @default null
              */
             ids?: string[] | null;
+        };
+        GelesenerWert: {
+            /** @description The field of the Angabe's werte (bruttoarbeitslohn, lohnsteuer, betrag, ...). */
+            feld: string;
+            /** @description The number on the Lohnsteuerbescheinigung, where the field has one. */
+            nummer?: string | null;
+            /** @description The Angabe holds this value already. */
+            uebernommen: boolean;
+            wert: string | number;
+            /** @description gelesen, bitte_pruefen. */
+            zustand: string;
         };
         Geloescht: {
             mandanten: string[];
@@ -22471,6 +22528,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gruendungscheckliste"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "hinweis.aus_beleg": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AusBelegPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AusBelegOut"];
                 };
             };
             /** @description Problem */

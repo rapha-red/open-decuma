@@ -27,6 +27,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::AngabeSetzen>(),
         entry::<befehle::AngabeEntfernen>(),
         entry::<befehle::HinweisErfassen>(),
+        entry::<befehle::HinweisAusBeleg>(),
         entry::<befehle::HinweisUebernehmen>(),
         entry::<befehle::HinweisBeiseite>(),
         entry::<befehle::ErklaerungLesen>(),

@@ -806,28 +806,125 @@ impl Command for HinweisErfassen {
     async fn handle(p: HinweisPayload, ctx: &mut Ctx) -> Result<HinweisOut, Error> {
         natuerlich(ctx).await?;
         erklaerung_da(ctx, p.jahr).await?;
-        let wirkung = wirkung_vorschlag(ctx, p.jahr, &p.vorschlag).await?;
-        let id = Uuid::new_v4();
         let quelle = if matches!(ctx.actor, decuma_commands::Actor::System { .. }) {
             "port"
         } else {
             "api"
         };
-        sqlx::query(
-            "insert into est_hinweis (mandant_id, id, jahr, quelle, titel, norm, vorschlag, zustand, erstellt_am)
-             values ($1, $2, $3, $4, $5, $6, $7, 'offen', $8)",
+        hinweis_speichern(ctx, p.jahr, quelle, &p.titel, &p.norm, &p.vorschlag, None).await
+    }
+}
+
+/// Stores a Hinweis with its proposal; the effect is the engine's.
+async fn hinweis_speichern(
+    ctx: &mut Ctx,
+    jahr: i32,
+    quelle: &str,
+    titel: &str,
+    norm: &str,
+    vorschlag: &Vorschlag,
+    beleg_id: Option<Uuid>,
+) -> Result<HinweisOut, Error> {
+    let wirkung = wirkung_vorschlag(ctx, jahr, vorschlag).await?;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into est_hinweis (mandant_id, id, jahr, quelle, titel, norm, vorschlag, zustand, erstellt_am, beleg_id)
+         values ($1, $2, $3, $4, $5, $6, $7, 'offen', $8, $9)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(jahr)
+    .bind(quelle)
+    .bind(titel)
+    .bind(norm)
+    .bind(sqlx::types::Json(vorschlag))
+    .bind(ctx.now)
+    .bind(beleg_id)
+    .execute(ctx.db())
+    .await?;
+    Ok(HinweisOut { id, wirkung })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AusBelegPayload {
+    pub jahr: i32,
+    pub beleg_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AusBelegOut {
+    pub hinweise: Vec<HinweisOut>,
+}
+
+pub struct HinweisAusBeleg;
+
+impl Command for HinweisAusBeleg {
+    const NAME: &'static str = "hinweis.aus_beleg";
+    const DESCRIPTION: &'static str = "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.";
+    type Payload = AusBelegPayload;
+    type Output = AusBelegOut;
+    async fn handle(p: AusBelegPayload, ctx: &mut Ctx) -> Result<AusBelegOut, Error> {
+        natuerlich(ctx).await?;
+        erklaerung_da(ctx, p.jahr).await?;
+        let Ok(quelle) = ctx.services.get::<decuma_ports::Hinweisquelle>() else {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "this installation has no Hinweis provider; rule Hinweise come without one",
+            )
+            .de("Diese Installation liest keine Belege für Hinweise.")
+            .next(
+                "Enter the values of the Beleg in the interview; the Hinweise from your entries appear by themselves.",
+            )
+            .next_de(
+                "Trag die Werte des Belegs im Interview ein; die Hinweise aus deinen Angaben erscheinen von selbst.",
+            ));
+        };
+        let seiten: Option<Vec<Vec<u8>>> = sqlx::query_scalar("select seiten from beleg where id = $1")
+            .bind(p.beleg_id)
+            .fetch_optional(ctx.db())
+            .await?;
+        let Some(seiten) = seiten else {
+            return Err(Error::new(Code::NotFound, "no such Beleg").de("Diesen Beleg gibt es nicht."));
+        };
+        let ablage = ctx.services.get::<decuma_belege::Ablage>()?;
+        let decuma_commands::Target::Mandant(m) = ctx.target else {
+            return Err(internal("a Beleg belongs to a Mandant"));
+        };
+        let mut s = vec![];
+        for h in &seiten {
+            let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
+            let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
+            s.push(decuma_ports::Seite {
+                hash: hex::encode(h),
+                medientyp: d.medientyp,
+                inhalt,
+            });
+        }
+        let angaben: Value = sqlx::query_scalar(
+            "select coalesce(jsonb_agg(jsonb_build_object('id', id, 'art', art, 'bezug', bezug, 'werte', werte)), '[]')
+             from est_angabe where jahr = $1",
         )
-        .bind(ctx.target.id())
-        .bind(id)
         .bind(p.jahr)
-        .bind(quelle)
-        .bind(&p.titel)
-        .bind(&p.norm)
-        .bind(sqlx::types::Json(&p.vorschlag))
-        .bind(ctx.now)
-        .execute(ctx.db())
+        .fetch_one(ctx.db())
         .await?;
-        Ok(HinweisOut { id, wirkung })
+        // ponytail: the provider is asked inside the Command's transaction, as the OCR port is.
+        let vorschlaege = quelle.0.hinweise(p.jahr, &angaben, &s).await.map_err(|grund| {
+            Error::new(
+                Code::Conflict,
+                format!("the Beleg could not be read for Hinweise: {grund}"),
+            )
+            .de(format!("Der Beleg konnte für Hinweise nicht gelesen werden: {grund}"))
+            .next("Enter the values of the Beleg in the interview.")
+            .next_de("Trag die Werte des Belegs im Interview ein")
+        })?;
+        let mut hinweise = vec![];
+        for h in vorschlaege {
+            let v: Vorschlag = serde_json::from_value(h.vorschlag)
+                .map_err(|e| internal(format!("the Hinweis provider proposed an Angabe of another shape: {e}")))?;
+            hinweise.push(hinweis_speichern(ctx, p.jahr, "port", &h.titel, &h.norm, &v, Some(p.beleg_id)).await?);
+        }
+        Ok(AusBelegOut { hinweise })
     }
 }
 
@@ -960,6 +1057,8 @@ pub struct Hinweis {
     pub norm: String,
     pub wirkung: Decimal,
     pub zustand: String,
+    /// The Beleg a provider read for this Hinweis.
+    pub beleg_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1027,6 +1126,23 @@ pub struct BelegErwartet {
     pub da: bool,
     /// The Belege linked to the Angabe.
     pub beleg_ids: Vec<Uuid>,
+    /// What the reading port read from the newest linked Beleg, as fields of the Angabe; empty
+    /// when nothing was read. A proposal only: it becomes the Angabe by `angabe.setzen` with
+    /// herkunft beleg ("Übernehmen").
+    pub gelesen: Vec<GelesenerWert>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GelesenerWert {
+    /// The field of the Angabe's werte (bruttoarbeitslohn, lohnsteuer, betrag, ...).
+    pub feld: String,
+    /// The number on the Lohnsteuerbescheinigung, where the field has one.
+    pub nummer: Option<String>,
+    pub wert: Decimal,
+    /// gelesen, bitte_pruefen.
+    pub zustand: String,
+    /// The Angabe holds this value already.
+    pub uebernommen: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1075,6 +1191,8 @@ pub struct Erklaerung {
     pub schaetzung: String,
     /// Belege are kept and handed in only on request.
     pub belege_hinweis: String,
+    /// The installation has a provider for Hinweise from a reading (`hinweis.aus_beleg`).
+    pub hinweis_lesung: bool,
 }
 
 pub struct ErklaerungLesen;
@@ -1101,13 +1219,14 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             h.zustand = "beiseite".into();
         }
     }
-    let gespeichert: Vec<(Uuid, String, String, String, sqlx::types::Json<Vorschlag>, String)> = sqlx::query_as(
-        "select id, quelle, titel, norm, vorschlag, zustand from est_hinweis where jahr = $1 order by erstellt_am, id",
+    #[allow(clippy::type_complexity)]
+    let gespeichert: Vec<(Uuid, String, String, String, sqlx::types::Json<Vorschlag>, String, Option<Uuid>)> = sqlx::query_as(
+        "select id, quelle, titel, norm, vorschlag, zustand, beleg_id from est_hinweis where jahr = $1 order by erstellt_am, id",
     )
     .bind(jahr)
     .fetch_all(ctx.db())
     .await?;
-    for (id, quelle, titel, norm, vorschlag, zustand) in gespeichert {
+    for (id, quelle, titel, norm, vorschlag, zustand, beleg_id) in gespeichert {
         let wirkung = if zustand == "offen" {
             wirkung_vorschlag(ctx, jahr, &vorschlag.0).await.unwrap_or(Z)
         } else {
@@ -1122,6 +1241,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             norm,
             wirkung,
             zustand,
+            beleg_id,
         });
     }
     let mut offene = vec![];
@@ -1144,7 +1264,18 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             });
         }
     }
-    let belege = belege_erwartet(&g, sp);
+    let mut belege = belege_erwartet(&g, sp);
+    for b in belege.iter_mut().filter(|b| b.da) {
+        let felder: Option<Value> = sqlx::query_scalar(
+            "select felder from belegdaten where beleg_id = any($1) and quelle = 'port' order by erfasst_am desc limit 1",
+        )
+        .bind(&b.beleg_ids)
+        .fetch_optional(ctx.db())
+        .await?;
+        if let (Some(f), Some(a)) = (felder, g.angaben.iter().find(|a| a.id == b.angabe_id)) {
+            b.gelesen = gelesen(&a.art, &a.werte, &f);
+        }
+    }
     for b in belege.iter().filter(|b| !b.da) {
         offene.push(Punkt {
             code: "beleg_fehlt".into(),
@@ -1258,6 +1389,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             "Belege are kept and handed in only when the Finanzamt asks for them.",
             "Belege werden aufbewahrt und nur auf Anforderung des Finanzamts eingereicht.",
         ),
+        hinweis_lesung: ctx.services.get::<decuma_ports::Hinweisquelle>().is_ok(),
         personen: g.personen,
         stamm: g.stamm,
         angaben: g.angaben,
@@ -1353,9 +1485,80 @@ fn belege_erwartet(g: &Geladen, sp: Sprache) -> Vec<BelegErwartet> {
                 angabe_id: a.id,
                 da: !a.beleg_ids.is_empty(),
                 beleg_ids: a.beleg_ids.clone(),
+                gelesen: vec![],
             })
         })
         .collect()
+}
+
+/// The numbers of the Lohnsteuerbescheinigung the Angabe takes, by field (kb
+/// einkommensteuer/anlage-n-arbeitnehmer.md, table "Lohnsteuerbescheinigung und ihr Weg in die
+/// Erklärung"; BMF, Muster für den Ausdruck der elektronischen Lohnsteuerbescheinigung 2025 vom
+/// 20.02.2025). Nr. 17 and 18 both reduce the Entfernungspauschale and are one field.
+const LSTB_NUMMERN: &[(&str, &[&str])] = &[
+    ("bruttoarbeitslohn", &["3"]),
+    ("lohnsteuer", &["4"]),
+    ("solidaritaetszuschlag", &["5"]),
+    ("kirchensteuer", &["6"]),
+    ("arbeitgeber_fahrten", &["17", "18"]),
+    ("rv_arbeitgeber", &["22a"]),
+    ("rv_arbeitnehmer", &["23a"]),
+    ("kv", &["25"]),
+    ("pv", &["26"]),
+    ("av", &["27"]),
+];
+
+/// The read fields of a Belegdaten record as fields of the Angabe they support: the numbers of a
+/// Lohnsteuerbescheinigung (`felder.lohnsteuerbescheinigung`), else the amount (`felder.brutto`)
+/// of a cost or of a Rente.
+fn gelesen(art: &str, werte: &Value, felder: &Value) -> Vec<GelesenerWert> {
+    let wert = |f: &Value| -> Option<(Decimal, String)> {
+        let w = match &f["wert"] {
+            Value::String(x) => x.parse().ok()?,
+            Value::Number(x) => x.to_string().parse().ok()?,
+            _ => return None,
+        };
+        Some((w, f["zustand"].as_str().unwrap_or("bitte_pruefen").to_string()))
+    };
+    let mut out = vec![];
+    let mut push = |feld: &str, nummer: Option<String>, (w, zustand): (Decimal, String)| {
+        let da = werte[feld]
+            .as_str()
+            .and_then(|x| x.parse::<Decimal>().ok())
+            .or_else(|| werte[feld].as_f64().and_then(|x| Decimal::try_from(x).ok()));
+        out.push(GelesenerWert {
+            feld: feld.into(),
+            nummer,
+            wert: w,
+            zustand,
+            uebernommen: da == Some(w),
+        });
+    };
+    match art {
+        "lohnsteuerbescheinigung" => {
+            let l = &felder["lohnsteuerbescheinigung"];
+            for (feld, nummern) in LSTB_NUMMERN {
+                let teile: Vec<(Decimal, String)> = nummern.iter().filter_map(|n| wert(&l[*n])).collect();
+                if teile.is_empty() {
+                    continue;
+                }
+                let summe = teile.iter().map(|t| t.0).sum();
+                let zustand = if teile.iter().all(|t| t.1 == "gelesen") {
+                    "gelesen"
+                } else {
+                    "bitte_pruefen"
+                };
+                push(feld, Some(nummern.join(", ")), (summe, zustand.into()));
+            }
+        }
+        "aufwand" | "rente_jahr" => {
+            if let Some(x) = wert(&felder["brutto"]) {
+                push(if art == "aufwand" { "betrag" } else { "jahresbetrag" }, None, x);
+            }
+        }
+        _ => {}
+    }
+    out
 }
 
 /// The rule Hinweise (computed on read): each with title, norm and its effect in euro.
@@ -1376,6 +1579,7 @@ fn regel_hinweise(
             norm: norm.into(),
             wirkung,
             zustand: "offen".into(),
+            beleg_id: None,
         });
     };
     if let Some(u) = e.unterschied {

@@ -885,11 +885,13 @@ name = "decuma-privat"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "decuma-belege",
  "decuma-commands",
  "decuma-core",
  "decuma-einkommensteuer",
  "decuma-mandant",
  "decuma-meldung",
+ "decuma-ports",
  "hex",
  "rust_decimal",
  "schemars",
