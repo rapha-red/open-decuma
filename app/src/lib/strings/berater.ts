@@ -10,6 +10,7 @@ export const BERATER = {
   'team.wer': { de: 'Als', en: 'As' },
   'team.beruf': { de: 'Beruf', en: 'Profession' },
   'team.beruf.tip': { de: 'Der Beruf ist eine eigene Angabe der Person. Er steht am Prüfvermerk mit dem Zusatz „selbst angegeben“ und schränkt nichts ein.', en: 'The profession is the person\'s own statement. It is shown on the Prüfvermerk as "self-declared" and limits nothing.' },
+  'beruf.waehlen': { de: 'Bitte wählen', en: 'Please choose' },
   'beruf.selbst': { de: 'Beruf selbst angegeben', en: 'profession self-declared' },
   'beruf.steuerberater': { de: 'Steuerberater:in', en: 'Steuerberater:in (tax advisor)' },
   'beruf.wirtschaftspruefer': { de: 'Wirtschaftsprüfer:in', en: 'Wirtschaftsprüfer:in (auditor)' },

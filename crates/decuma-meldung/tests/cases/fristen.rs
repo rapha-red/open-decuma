@@ -134,6 +134,9 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 fristen::Lage::Abgelaufen => gedeckt.insert("frist.folge_abgelaufen".into()),
                 fristen::Lage::Offen => false,
             };
+            if fr.folge_ohne_zahllast.is_some() {
+                gedeckt.insert(format!("frist.folge_{}_ohne_zahllast", code(fr.lage)));
+            }
             (fr.verschoben, fr.abgabe_bis)
         };
         let gruende: Vec<String> = verschoben.iter().map(|v| v.grund.clone()).collect();

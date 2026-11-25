@@ -42,6 +42,8 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
   const sheet = page.getByRole('dialog', { name: 'Zugriff erteilen' })
   await sheet.getByLabel('E-Mail-Adresse').fill(email)
   await sheet.getByRole('radio', { name: 'Berater' }).check()
+  // No profession is preselected: the person states it.
+  await expect(sheet.getByLabel(/^Beruf/)).toHaveValue('')
   await sheet.getByLabel(/^Beruf/).selectOption('steuerberater')
   await expect(sheet.getByRole('switch', { name: 'Darf Meldungen freigeben' })).toHaveCount(0)
   await expect(sheet).toContainText('verantwortet er selbst')

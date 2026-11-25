@@ -14,7 +14,7 @@
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
   import Vorgang from './Vorgang.svelte'
-  import { fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { fristKey, fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -92,10 +92,10 @@
       <section class="naechste-fristen" aria-labelledby="fristen-h">
         <h2 id="fristen-h" class="list-head"><span>{t('start.fristen')}</span><a class="link-btn" href="#/steuern/fristen">{t('start.fristen.alle')}</a></h2>
         <ul class="rows">
-          {#each fristen as { f, z } (meldungVon(f))}
+          {#each fristen as { f, z } (fristKey(f))}
             <li class="row frist" data-testid="start-frist">
               <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}{fristTitel(f)}{/if}</span>
-              <span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>
+              {#if meldungVon(f)}<span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>{:else}<span></span>{/if}
               <strong class="row-value">{datum(f.abgabe_bis)}</strong>
             </li>
           {/each}

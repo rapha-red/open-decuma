@@ -237,8 +237,9 @@ async fn muster_januar_end_to_end() {
     stati.sort();
     assert_eq!(stati, [200, 409], "{x:?} {y:?}");
     let (erster, zweiter) = if x.0 == 409 { (y.1, x.1) } else { (x.1, y.1) };
+    // The Kirchensteuer method is stated on the Abrechnung, not warned on every run.
     assert!(
-        codes(&erster).contains(&"kirchensteuer_ohne_kappung".to_string()),
+        !codes(&erster).contains(&"kirchensteuer_ohne_kappung".to_string()),
         "{erster}"
     );
     assert_eq!(zweiter["next_step"], "Lauf korrigieren", "{zweiter}");

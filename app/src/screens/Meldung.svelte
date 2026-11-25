@@ -102,7 +102,7 @@
           · <span class="status {zustandKlasse(m.zustand)}" data-testid="zustand"><span use:tip={m.zustand === 'freigegeben' ? t('zustand.freigegeben.tip') : m.zustand === 'entfaellt' ? t('zustand.entfaellt.tip') : undefined}>{zustandText(m.zustand)}</span></span>
           {#if m.berichtigte_anmeldung}{' · '}{t('meldung.berichtigt')}{/if}
         </p>
-        {#if m.frist}<FristZeile frist={m.frist} />{/if}
+        {#if m.frist}<FristZeile frist={m.frist} zahllast={Number(m.ergebnis.gemeldet) > 0} />{/if}
       </div>
     </div>
 

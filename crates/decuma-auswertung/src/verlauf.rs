@@ -157,6 +157,27 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
             Actor::Anonymous => (None, sp.pick("anonymous", "anonym").to_string()),
         };
         let satz = decuma_commands::bezeichnung::bezeichnung_oder_aktion(&command, sp).to_string();
+        // A Regel's run records its trigger as "Regel <id>: Event <id>, Tiefe <n>" (the engine's
+        // key against running twice); a person reads which Regel acted, never ids.
+        let begruendung = match begruendung {
+            Some(b) if b.starts_with("Regel ") && b.contains(": Event ") => {
+                let name = b
+                    .strip_prefix("Regel ")
+                    .and_then(|r| r.split(':').next())
+                    .and_then(|id| id.parse::<Uuid>().ok())
+                    .and_then(|id| regeln.get(&id));
+                Some(match name {
+                    Some(n) => format!(
+                        "{} „{n}“",
+                        sp.pick("Run automatically by the Regel", "Automatisch ausgeführt von der Regel")
+                    ),
+                    None => sp
+                        .pick("Run automatically by a Regel", "Automatisch ausgeführt von einer Regel")
+                        .into(),
+                })
+            }
+            b => b,
+        };
         let (objekt, objekt_id) = objekte(&command, &payload, &result);
         let warnungen: Vec<Warnung> =
             serde_json::from_value(result.get("warnungen").cloned().unwrap_or(Value::Array(vec![])))
@@ -261,11 +282,11 @@ impl Command for VerlaufLesen {
         {
             return Err(Error::new(
                 Code::NotAllowed,
-                "this entry of the Verlauf needs the capability lohn, which your Zugriff does not include",
+                "this entry of the Verlauf needs the right \"Sees payroll\", which your Zugriff does not include",
             )
-            .de("Dieser Eintrag des Verlaufs braucht das Recht lohn; dein Zugriff enthält es nicht.")
+            .de("Dieser Eintrag des Verlaufs braucht das Recht „Sieht Lohn“; dein Zugriff enthält es nicht.")
             .next("Ask the Inhaber for the capability.")
-            .next_de("den Inhaber um das Recht bitten"));
+            .next_de("Bitte den Inhaber um das Recht."));
         }
         let aenderung = match eintrag.command.as_str() {
             "belegdaten.korrigieren" => {

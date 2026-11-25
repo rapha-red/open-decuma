@@ -15,6 +15,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import Sicherheit from './Sicherheit.svelte'
   import Icon from '../lib/Icon.svelte'
+  import { PUBLIC } from '../lib/routes'
   import { toast } from '../lib/toast.svelte'
 
   const s = seg()
@@ -70,7 +71,9 @@
   async function angemeldet() {
     merk.passwort = ''
     await laden()
-    const ziel = route.query.zurueck
+    // Only an app route counts as the way back, never a sign-in screen.
+    const z = route.query.zurueck
+    const ziel = z && !PUBLIC.includes(z.split(/[/?]/).filter(Boolean)[0]) ? z : undefined
     go(app.mandanten.length ? (ziel ?? '/startseite') : '/start')
   }
 

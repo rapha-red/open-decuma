@@ -902,6 +902,7 @@ export const S = {
   'frist.oeffnen': { de: 'Öffnen', en: 'Open' },
   'frist.titel.monat': { de: 'Voranmeldung {monat} {jahr}', en: 'Voranmeldung {monat} {jahr}' },
   'frist.titel.quartal': { de: 'Voranmeldung {q}. Quartal {jahr}', en: 'Voranmeldung Q{q} {jahr}' },
+  'frist.titel.einspruch': { de: 'Einspruchsfrist: {bescheid}', en: 'Einspruch deadline: {bescheid}' },
   'frist.jahr': { de: 'Jahr', en: 'Year' },
 
   'meldungen.jahr': { de: 'Jahr', en: 'Year' },

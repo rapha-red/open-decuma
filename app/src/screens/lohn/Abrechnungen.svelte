@@ -147,6 +147,7 @@
         </tfoot>
       </table>
     </div>
+    {#if ergebnis.abrechnungen.some((a) => Number(a.kirchensteuer) > 0)}<p class="small quiet" data-testid="kist-methode">{t('lohn.kist.methode')}</p>{/if}
   {:else}
     <p class="lead">{t('lohn.lauf.niemand')}</p>
   {/if}

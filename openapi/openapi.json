@@ -12117,6 +12117,13 @@
               "null"
             ]
           },
+          "folge_ohne_zahllast": {
+            "description": "The same consequence for a Meldung without an amount to pay (nil or a refund), where the\nrule data word one; else `folge` holds for both.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hinweis": {
             "description": "Tooltip of the mark: what was and was not checked, in the caller's language.",
             "type": "string"

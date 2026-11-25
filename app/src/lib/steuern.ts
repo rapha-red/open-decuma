@@ -26,14 +26,23 @@ export const ausfuehren = command
 export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
 export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
 
-/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`. */
-export const meldungVon = (f: Frist) => (f.meldungsart === 'einkommensteuer' ? 'est-' : f.meldungsart === 'zusammenfassende_meldung' ? 'zm-' : 'ustva-') + f.zeitraum.kennung
+/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`; none for a Frist without a Meldung (an Einspruchsfrist). */
+export function meldungVon(f: Frist): string | undefined {
+  if (f.meldungsart === 'einkommensteuer') return 'est-' + f.zeitraum.kennung
+  if (f.meldungsart === 'zusammenfassende_meldung') return 'zm-' + f.zeitraum.kennung
+  if (f.meldungsart === 'umsatzsteuer_voranmeldung') return 'ustva-' + f.zeitraum.kennung
+}
+/** A key unique among the Fristen of every kind. */
+export const fristKey = (f: Frist) => meldungVon(f) ?? `${f.meldungsart}-${f.zeitraum.kennung}-${f.abgabe_bis}`
 
-/** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
+/** The name of the Meldung of a Frist, for a period that has no Meldung yet; any other kind names itself. */
 export function fristTitel(f: Frist) {
-  if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: f.zeitraum.kennung })
-  if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: f.zeitraum.kennung })
-  const [j, p] = f.zeitraum.kennung.split('-')
+  const k = f.zeitraum.kennung
+  if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: k })
+  if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: k })
+  if (f.meldungsart === 'einspruchsfrist') return t('frist.titel.einspruch', { bescheid: k })
+  const [j, p] = k.split('-')
+  if (f.meldungsart !== 'umsatzsteuer_voranmeldung' || !p) return k
   return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })
 }
 
