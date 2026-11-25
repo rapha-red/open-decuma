@@ -156,13 +156,14 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let links = app.clone();
                 serve(app, router, jobs, listen, move |a| {
                     links.listening_on(a);
-                    println!("address http://{a}");
-                    println!("database {name}");
+                    // Before "database": a reader that stops at that line must not break the pipe.
                     if let Some(key) = &api_key {
                         println!(
                             "first call: curl -s -X POST http://{a}/v1/queries/journal.liste -H 'Authorization: Bearer {key}' -H 'Content-Type: application/json' -d '{{\"payload\": {{\"pro_seite\": 5}}}}'"
                         );
                     }
+                    println!("address http://{a}");
+                    println!("database {name}");
                 })
                 .await?;
                 pool.close().await;
