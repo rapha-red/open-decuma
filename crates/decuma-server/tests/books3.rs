@@ -397,9 +397,14 @@ async fn parallel_issuing_is_gapless() {
     i.ok(&t, &m, "rechnung.entwurf_loeschen", json!({ "rechnung_id": ids[100] }))
         .await;
     let mut set = tokio::task::JoinSet::new();
+    // 100 issuings race for the number, but no more than the pool serves at once: the rest would wait
+    // for a connection past its acquire timeout on a loaded host, which is not what the test proves.
+    let frei = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
     for id in &ids[..100] {
         let (http, url, t, m, id) = (i.http.clone(), i.url.clone(), t.clone(), m.clone(), id.clone());
+        let frei = frei.clone();
         set.spawn(async move {
+            let _platz = frei.acquire().await.unwrap();
             let r = http
                 .post(format!("{url}/v1/commands/rechnung.ausstellen"))
                 .bearer_auth(t)
