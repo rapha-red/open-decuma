@@ -70,6 +70,13 @@ export const ROUTES = [
   '/steuern/meldungen',
   '/steuern/meldungen/extern',
   '/steuern/einstellungen',
+  '/steuern/jahresabschluss',
+  '/steuern/jahresabschluss/:jahr',
+  '/steuern/jahresabschluss/:jahr/:schritt',
+  // the drill-down of Bilanz and GuV: Konto, bu-<nr>, beleg
+  '/steuern/jahresabschluss/:jahr/:schritt/:a',
+  '/steuern/jahresabschluss/:jahr/:schritt/:a/:b',
+  '/steuern/jahresabschluss/:jahr/:schritt/:a/:b/:c',
   '/steuern/:meldung',
   '/steuern/:meldung/buchung/:id',
   '/steuern/:meldung/freigabe',
