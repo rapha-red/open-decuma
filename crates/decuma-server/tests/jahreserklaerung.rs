@@ -644,7 +644,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     assert!(r["next_step"].as_str().unwrap().contains("extern abgegeben"), "{r}");
 
     // 2025 (D-286): not refused as a year. The scheme answers 200 and waits for a Jahresabschluss
-    // that Decuma cannot set up (its rule data starts 2026: neutral conflict, like 2028); a return
+    // that Decuma cannot set up (its rule data starts 2026: a neutral conflict with the opening values as next step; 2028 is not loaded); a return
     // filed elsewhere is recorded with its values.
     let (s, r) = i
         .query(&t, &m, "gewerbesteuererklaerung.lesen", json!({ "jahr": 2025 }))
@@ -654,13 +654,10 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         (200, Some("wartet_auf_jahresabschluss")),
         "{r}"
     );
-    for jahr in [2025, 2028] {
+    for (jahr, text) in [(2025, "führt die Bücher ab 2026"), (2028, "nicht geladen")] {
         let (s, r) = i.query(&t, &m, "jahresabschluss.lesen", json!({ "jahr": jahr })).await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
-        assert!(
-            r["detail"].as_str().is_some_and(|m| m.contains("nicht geladen")),
-            "{jahr}: {r}"
-        );
+        assert!(r["detail"].as_str().is_some_and(|m| m.contains(text)), "{jahr}: {r}");
     }
     i.ok(
         &t,

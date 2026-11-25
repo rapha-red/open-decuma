@@ -2397,12 +2397,17 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "account.zweiter_faktor.ausschalten",
         "api_schluessel.anlegen",
         "dauerfristverlaengerung.freigeben",
+        "ebilanz.freigeben",
         "est.freigeben",
+        "euer.freigeben",
+        "gewerbesteuererklaerung.freigeben",
         "inhaberschaft.uebertragen",
         "kapitalertragsteuer_anmeldung.freigeben",
+        "koerperschaftsteuererklaerung.freigeben",
         "lohnsteuer_anmeldung.freigeben",
         "mandant.loeschen",
         "meldung.freigeben",
+        "umsatzsteuererklaerung.freigeben",
         "zusammenfassende_meldung.freigeben",
     ];
     // ponytail: matched by name fragment; a planned Command named otherwise needs adding here.
