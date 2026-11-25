@@ -427,6 +427,8 @@ Commands:
           Puts the Mandant in Gründung with the days known (Beurkundung, Eintragung, Beginn der Tätigkeit, first employment); called again it changes them.
   gruendung.checkliste
           The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.
+  hinweis.aus_beleg
+          Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.
   hinweis.beiseite
           Sets a Hinweis aside ("Nicht relevant"), or takes that back.
   hinweis.erfassen

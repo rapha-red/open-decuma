@@ -430,6 +430,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Transmission of the Gewerbesteuererklärung begun",
         "Übermittlung der Gewerbesteuererklärung begonnen",
     ),
+    (
+        "hinweis.aus_beleg",
+        "Hinweise read from a Beleg",
+        "Hinweise aus einem Beleg gelesen",
+    ),
     ("hinweis.beiseite", "Hinweis put aside", "Hinweis beiseitegelegt"),
     ("hinweis.erfassen", "Hinweis recorded", "Hinweis erfasst"),
     ("hinweis.uebernehmen", "Hinweis taken over", "Hinweis übernommen"),

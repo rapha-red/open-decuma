@@ -278,6 +278,10 @@ pub struct Felder {
     pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
+    /// A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
+    /// "4", "22a", ...).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
 }
 
 impl Felder {
@@ -290,6 +294,10 @@ impl Felder {
             || z(self.leistungsdatum.as_ref().map(|f| f.zustand))
             || z(self.rechnungsnummer.as_ref().map(|f| f.zustand))
             || z(self.brutto.as_ref().map(|f| f.zustand))
+            || self
+                .lohnsteuerbescheinigung
+                .values()
+                .any(|f| f.zustand == Zustand::BittePruefen)
             || self.zeilen.iter().any(|l| {
                 [&l.netto, &l.steuersatz, &l.steuer, &l.brutto]
                     .iter()

@@ -224,6 +224,58 @@ impl Lesen for LesungFake {
     }
 }
 
+/// One Hinweis a provider derived from reading a Beleg: a title, the norm, and the proposed
+/// Angabe (`{art, bezug?, werte}` as `angabe.setzen` takes it). Its effect in euro is never the
+/// provider's: the engine computes it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct HinweisVorschlag {
+    pub titel: String,
+    pub norm: String,
+    pub vorschlag: serde_json::Value,
+}
+
+/// The port for Hinweise from a reading (Privat 1): reads the pages of one Beleg of the
+/// Einkommensteuererklärung of `jahr`, with the household's Angaben for context, and proposes
+/// Hinweise. Open build: only the fake of `decuma dev`; a hosted or self-hosted provider with its
+/// own model endpoint plugs in here. Without a provider only rule-computed Hinweise exist. `Err`
+/// is a reading the provider refused or could not do, in words for the person.
+pub trait HinweisQuelle: Send + Sync {
+    fn hinweise<'a>(
+        &'a self,
+        jahr: i32,
+        angaben: &'a serde_json::Value,
+        seiten: &'a [Seite],
+    ) -> BoxFuture<'a, Result<Vec<HinweisVorschlag>, String>>;
+}
+
+/// The Hinweis port of the installation, as a service of the command layer.
+#[derive(Clone)]
+pub struct Hinweisquelle(pub Arc<dyn HinweisQuelle>);
+
+/// The fake of `decuma dev` and the tests: answers with what was set for the hash of a Beleg's
+/// first page (`PUT /dev/hinweisquelle/{hash}`), else no Hinweis.
+#[derive(Default)]
+pub struct HinweisquelleFake(Mutex<std::collections::HashMap<String, Vec<HinweisVorschlag>>>);
+
+impl HinweisquelleFake {
+    pub fn setzen(&self, hash: &str, hinweise: Vec<HinweisVorschlag>) {
+        self.0.lock().expect("fake lock").insert(hash.to_string(), hinweise);
+    }
+}
+
+impl HinweisQuelle for HinweisquelleFake {
+    fn hinweise<'a>(
+        &'a self,
+        _: i32,
+        _: &'a serde_json::Value,
+        seiten: &'a [Seite],
+    ) -> BoxFuture<'a, Result<Vec<HinweisVorschlag>, String>> {
+        let hash = seiten.first().map(|s| s.hash.as_str()).unwrap_or_default();
+        let antwort = self.0.lock().expect("fake lock").get(hash).cloned().unwrap_or_default();
+        Box::pin(async move { Ok(antwort) })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Smtp;

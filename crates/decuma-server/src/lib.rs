@@ -386,6 +386,18 @@ impl App {
                 "DECUMA_LESUNG={other:?}: this build has no such reading provider; the fake runs only under decuma dev"
             ),
         };
+        // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
+        // dev` offers the fake with DECUMA_HINWEISQUELLE=fake. Without one only rule Hinweise exist.
+        let services = match (std::env::var("DECUMA_HINWEISQUELLE").unwrap_or_default().as_str(), dev) {
+            ("", _) => services,
+            ("fake", true) => {
+                let fake = Arc::new(decuma_ports::HinweisquelleFake::default());
+                services.with(decuma_ports::Hinweisquelle(fake.clone())).with_arc(fake)
+            }
+            (other, _) => bail!(
+                "DECUMA_HINWEISQUELLE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
+            ),
+        };
         // Web push needs the browser vendor's push service: only with the flag web_push.
         let push_an = registry.flags().iter().any(|(f, on)| f.name == "web_push" && *on);
         let services = match (push_an, dev) {
@@ -418,6 +430,17 @@ impl App {
         let services = (*self.exec.services)
             .clone()
             .with(Lesung(fake.clone()))
+            .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
+    /// The installation with the fake as its port for Hinweise from a reading (tests).
+    pub fn mit_hinweisquelle_fake(mut self) -> (Self, Arc<decuma_ports::HinweisquelleFake>) {
+        let fake = Arc::new(decuma_ports::HinweisquelleFake::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(decuma_ports::Hinweisquelle(fake.clone()))
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
@@ -525,6 +548,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
             Router::new()
                 .route("/dev/lesung", get(dateien::lesung_liste))
                 .route("/dev/lesung/{hash}", put(dateien::lesung_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::HinweisquelleFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/hinweisquelle/{hash}", put(dateien::hinweisquelle_setzen))
                 .with_state(fake),
         );
     }

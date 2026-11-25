@@ -11,7 +11,9 @@ decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 decuma-einkommensteuer = { version = "0.1.0", path = "../decuma-einkommensteuer" }
 decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
+decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
+decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
 hex = "0.4.3"
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }
