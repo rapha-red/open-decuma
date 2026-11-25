@@ -1669,26 +1669,37 @@ td.betrag {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--s3);
+    gap: 0;
     position: sticky;
     top: 0;
     z-index: 10;
-    padding: calc(var(--s2) + env(safe-area-inset-top)) var(--s4) var(--s2);
+    padding: calc(var(--s2) + env(safe-area-inset-top)) var(--s2) var(--s2) var(--s4);
     background: var(--bg);
     border-bottom: var(--hairline);
   }
+  /* the name shortens with an ellipsis; the wordmark, the bell and the search keep their room */
+  .mtop .wordmark {
+    flex: none;
+  }
   .mtop .who {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: var(--s1);
+    min-width: 0;
     min-height: 44px;
     margin-left: auto;
+    padding-left: var(--s2);
+    font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
     text-decoration: none;
-    max-width: 50%;
+  }
+  .mtop .who .name {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .mtop .who svg {
+    flex: none;
   }
   .mbar {
     display: flex;

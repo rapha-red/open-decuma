@@ -231,6 +231,12 @@ test('Ohne Mandant: kein Bildschirm ruft den Server ohne Mandanten an, keiner ze
     await page.goto(`/#${pfad}`)
     await page.waitForLoadState('networkidle')
     for (const a of await page.getByRole('alert').all()) expect(await a.getAttribute('data-code'), `${pfad}: ${await a.textContent()}`).toBe('kein_mandant')
+    // the step "create your company" is said once per screen, never once per query
+    expect((await page.locator('main .naechster').count()) + (await page.getByRole('alert').count()), pfad).toBeLessThanOrEqual(1)
   }
   expect(abgelehnt).toEqual([])
+  // the phone header names the missing Mandant in full
+  await page.goto('/#/konto/du')
+  const name = page.locator('.mtop .who .name')
+  if (await name.isVisible()) expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), await name.innerText()).toBe(true)
 })

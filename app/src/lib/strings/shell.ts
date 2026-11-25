@@ -3,7 +3,7 @@
 export const SHELL = {
   // Startseite: tabs and loading
   'start.tab.suche': { de: 'Suche und Befehle', en: 'Search and commands' },
-  'start.tab.scannen.tip': { de: 'Belege fotografieren oder hochladen. Danach liegen sie im Eingang.', en: 'Photograph or upload Belege. Afterwards they are in the Eingang.' },
+  'start.tab.scannen.tip': { de: 'Belege fotografieren oder hochladen. Danach liegen sie im Eingang.', en: 'Photograph or upload Belege. Afterwards they are in the Inbox.' },
   'start.tab.erledigen.tip': { de: 'Das Dringendste steht oben: erst Rückfragen, dann Vorschläge, dann Neues.', en: 'Most urgent first: Rückfragen, then Vorschläge, then new items.' },
   'start.verlauf.tip': { de: 'Wer was getan hat und warum: du, eine Regel, ein API-Schlüssel oder ein Berater.', en: 'Who did what and why: you, a Regel, an API-Schlüssel or a Berater.' },
   'start.laedt': { de: 'Wird geladen', en: 'Loading' },
@@ -19,7 +19,7 @@ export const SHELL = {
   'cmd.befehl': { de: 'Befehl', en: 'Command' },
   'cmd.alle': { de: 'Alle Treffer für „{q}“ ansehen', en: 'View all results for "{q}"' },
   'cmd.ablegen': { de: 'Loslassen, dann wählst du im Scannen, was damit geschieht.', en: 'Release to continue in Scan.' },
-  'cmd.c.eingang': { de: 'Eingang öffnen', en: 'Open the Eingang' },
+  'cmd.c.eingang': { de: 'Eingang öffnen', en: 'Open the Inbox' },
   'cmd.c.scannen': { de: 'Beleg scannen', en: 'Scan a Beleg' },
   'cmd.c.erledigen': { de: 'Zu erledigen öffnen', en: 'Open To do' },
   'cmd.c.rechnungen': { de: 'Rechnungen ansehen', en: 'View invoices' },
@@ -47,7 +47,7 @@ export const SHELL = {
   'scan.art.beleg': { de: 'Beleg', en: 'Beleg' },
   'scan.art.rechnung': { de: 'Rechnung an einen Kunden', en: 'Invoice to a customer' },
   'scan.mail': { de: 'Aus E-Mail weiterleiten', en: 'Forward from e-mail' },
-  'scan.mail.zeile': { de: 'Leite Rechnungen an diese Adresse weiter. Jeder Anhang kommt als Beleg im Eingang an.', en: 'Forward invoices to this address. Every attachment arrives as a Beleg in the Eingang.' },
+  'scan.mail.zeile': { de: 'Leite Rechnungen an diese Adresse weiter. Jeder Anhang kommt als Beleg im Eingang an.', en: 'Forward invoices to this address. Every attachment arrives as a Beleg in the Inbox.' },
   'scan.mail.ohne': { de: 'Du hast noch keine Adresse zum Weiterleiten.', en: 'You have no address to forward to yet.' },
   'scan.mail.einrichten': { de: 'Adresse einrichten', en: 'Set up an address' },
 

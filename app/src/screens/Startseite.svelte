@@ -19,7 +19,7 @@
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
   import Vorgang from './Vorgang.svelte'
-  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungListe, meldungVon, fristStand, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -113,7 +113,7 @@
             {#each fristen as { f, z } (fristKey(f))}
               <li class="row frist" data-testid="start-frist">
                 <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>
-                {#if meldungVon(f)}<span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>{:else}<span></span>{/if}
+                {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}" data-testid="start-frist-stand">{st.text}</span>{:else}<span></span>{/if}
                 <span class="row-value"><strong>{tag(f.abgabe_bis)}</strong>{#if z?.betrag != null && Number(z.betrag) !== 0}<span class="quiet">&nbsp;·&nbsp;{geld(z.betrag)}</span>{/if}</span>
               </li>
             {/each}

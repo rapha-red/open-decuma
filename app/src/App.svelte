@@ -43,6 +43,7 @@
   import { jahrMeldung } from './lib/jahr'
   import { siehtLohn } from './lib/lohn'
   import Kanzlei from './screens/Kanzlei.svelte'
+  import Naechster from './lib/Naechster.svelte'
 
   const s = $derived(seg())
   // A public page of an extension is shown bare and needs no session.
@@ -88,6 +89,8 @@
     if (app.installiert && !offen && !bereit && (!REDIRECTS[route.path] || route.path === '/belege')) start()
   })
 
+  /** Screens of a Mandant's books: without a Mandant they show one next step, not a refusal per query. */
+  const BUCHSEITE = { eingang: 'nav.eingang', einnahmen: 'nav.einnahmen', ausgaben: 'nav.ausgaben', belege: 'nav.belege', auswertungen: 'nav.auswertungen', steuern: 'nav.steuern', lohn: 'nav.lohn' } as const
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
   const nav = $derived([
     ...((kanzleiDa() ? [['/kanzlei', 'erledigen', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, IconName, string, string][]),
@@ -209,7 +212,7 @@
 
     <header class="mtop">
       {@render wordmark()}
-      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
+      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span><span class="name">{app.mandant?.anzeigename ?? t('mandant.keiner')}</span><Icon name="down" size={14} /></a>
       {@render bell()}
       <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
     </header>
@@ -226,6 +229,11 @@
             <h1>{t('notfound.titel')}</h1>
             <p>{t('notfound.text')}</p>
             <p><a class="btn primary" href="#/startseite">{t('notfound.aktion')}</a></p>
+          </section>
+        {:else if !app.mandant && s[0] in BUCHSEITE}
+          <section class="page">
+            <div class="page-head"><h1>{t(BUCHSEITE[s[0] as keyof typeof BUCHSEITE])}</h1></div>
+            <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
           </section>
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />

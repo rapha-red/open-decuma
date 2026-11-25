@@ -30,6 +30,12 @@ test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung',
   await page.goto('/#/konto/beispiel')
   await expect(page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'Beispiel' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Seite /konto/beispiel de mit Sitzung' })).toBeVisible()
+  // five groups (a hosted build's Tarif is such a fifth tab) fit a phone: no tab is cut at the edge
+  const breite = page.viewportSize()!.width
+  for (const a of await page.getByRole('navigation', { name: 'Konto' }).getByRole('link').all()) {
+    const b = (await a.boundingBox())!
+    expect(b.x + b.width, await a.innerText()).toBeLessThanOrEqual(breite)
+  }
   await a11y(page)
 })
 
