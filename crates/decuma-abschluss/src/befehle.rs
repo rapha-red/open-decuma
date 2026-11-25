@@ -2366,14 +2366,14 @@ fn ug_vorschlaege(
     let frage = match (&lesarten, lesart.as_deref()) {
         (Some((stichtag, beginn)), None) if fertig => Some(tx(
             ctx,
-            &format!(
+            format!(
                 "The Verlustvortrag vor Verwendung was {} at the beginning of the year and is {} on the Stichtag: a Buchung other than the Saldenvortrag moved it. Read by the Stichtag the Einstellung is {}, read by the beginning of the year (the Ausgleich as an Entnahme of the year) {}. Which reading applies? (abschluss.angabe ug_verlustvortrag, lesart stichtag or jahresbeginn)",
                 euro(vv_beginn),
                 euro(vv),
                 euro(*stichtag),
                 euro(*beginn)
             ),
-            &format!(
+            format!(
                 "Der Verlustvortrag vor Verwendung betrug zu Jahresbeginn {} und am Stichtag {}: Eine andere Buchung als der Saldenvortrag hat ihn bewegt. Nach dem Stand am Stichtag ist die Einstellung {}, nach dem Vortrag zu Jahresbeginn (der Ausgleich als Entnahme des Jahres) {}. Welche Lesart gilt?",
                 euro(vv_beginn),
                 euro(vv),
