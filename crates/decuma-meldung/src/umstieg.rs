@@ -35,6 +35,7 @@ fn nicht_gefunden() -> Error {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "UmstiegArt")]
 pub enum Art {
     /// At the start of a Wirtschaftsjahr: opening balances only.
     Jahresbeginn,
@@ -179,6 +180,7 @@ pub async fn vor_dem_stichtag(ctx: &mut Ctx, bis: NaiveDate) -> Result<(), Error
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegAnlegenPayload")]
 pub struct AnlegenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
@@ -189,6 +191,7 @@ pub struct AnlegenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegAngelegt")]
 pub struct Angelegt {
     pub umstieg_id: Uuid,
     /// The last day of the old program's books.
@@ -271,6 +274,7 @@ impl Command for Anlegen {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegDateiPayload")]
 pub struct DateiPayload {
     pub umstieg_id: Uuid,
     /// The file name, for the messages.
@@ -532,6 +536,7 @@ pub fn saldenuebernahme(
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegZuordnenPayload")]
 pub struct ZuordnenPayload {
     pub umstieg_id: Uuid,
     /// A BU-Schlüssel of the files, or
@@ -547,6 +552,7 @@ pub struct ZuordnenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegZugeordnet")]
 pub struct Zugeordnet {
     pub umstieg_id: Uuid,
 }
@@ -699,6 +705,7 @@ impl Command for DifferenzAkzeptieren {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegMeldungPayload")]
 pub struct MeldungPayload {
     pub umstieg_id: Uuid,
     /// The Meldung of a Voranmeldungszeitraum before the cut, as the analysis names it.
@@ -910,6 +917,7 @@ pub struct MeldungZeile {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegBestaetigung")]
 pub struct Bestaetigung {
     /// The BU-Schlüssel or the account.
     pub schluessel: String,
@@ -1647,6 +1655,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegIdPayload")]
 pub struct IdPayload {
     pub umstieg_id: Uuid,
 }
@@ -1676,6 +1685,7 @@ pub struct UmstiegKurz {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegLeer")]
 pub struct Leer {}
 
 pub struct Liste;
@@ -1924,11 +1934,13 @@ impl Command for Anwenden {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegZuruecknehmenPayload")]
 pub struct ZuruecknehmenPayload {
     pub umstieg_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegZurueckgenommen")]
 pub struct Zurueckgenommen {
     pub umstieg_id: Uuid,
     pub stornos: usize,

@@ -756,6 +756,70 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Tax payment matched with a Bankumsatz",
         "Steuerzahlung mit Bankumsatz abgeglichen",
     ),
+    (
+        "umstieg.anlegen",
+        "Switch from another program started",
+        "Umstieg aus einem anderen Programm begonnen",
+    ),
+    (
+        "umstieg.datei_hinzufuegen",
+        "File added to the Umstieg",
+        "Datei zum Umstieg hinzugefügt",
+    ),
+    (
+        "umstieg.datei_entfernen",
+        "File removed from the Umstieg",
+        "Datei aus dem Umstieg entfernt",
+    ),
+    (
+        "umstieg.salden_setzen",
+        "Balances of the old program set",
+        "Salden des alten Programms eingetragen",
+    ),
+    (
+        "umstieg.zuordnen",
+        "Mapping of the Umstieg answered",
+        "Zuordnung des Umstiegs beantwortet",
+    ),
+    (
+        "umstieg.konto_festlegen",
+        "Konto of the Umstieg set",
+        "Konto des Umstiegs festgelegt",
+    ),
+    (
+        "umstieg.zeile_beantworten",
+        "Line of the Umstieg answered",
+        "Zeile des Umstiegs beantwortet",
+    ),
+    (
+        "umstieg.differenz_akzeptieren",
+        "Difference of the Umstieg accepted",
+        "Differenz des Umstiegs akzeptiert",
+    ),
+    (
+        "umstieg.meldung_beantworten",
+        "Earlier Voranmeldung answered",
+        "Frühere Voranmeldung beantwortet",
+    ),
+    (
+        "umstieg.checkliste_setzen",
+        "Checklist of the Umstieg updated",
+        "Checkliste des Umstiegs aktualisiert",
+    ),
+    ("umstieg.anwenden", "Umstieg applied", "Umstieg angewendet"),
+    ("umstieg.zuruecknehmen", "Umstieg taken back", "Umstieg zurückgenommen"),
+    ("betrieb.datev_setzen", "DATEV numbers set", "DATEV-Nummern festgelegt"),
+    ("datev.exportieren", "DATEV export created", "DATEV-Export erstellt"),
+    (
+        "verfahrensdokumentation.exportieren",
+        "Verfahrensdokumentation exported",
+        "Verfahrensdokumentation exportiert",
+    ),
+    (
+        "pruefung.exportieren",
+        "Data for a tax audit exported",
+        "Daten für eine Betriebsprüfung exportiert",
+    ),
 ];
 
 /// What `command` did, in `sp`; None for a Command without words (a query, or one not listed).

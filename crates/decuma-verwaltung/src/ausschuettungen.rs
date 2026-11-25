@@ -33,7 +33,6 @@ pub struct Kirchensteuermerkmal {
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AusschuettungGesellschafter")]
 #[serde(deny_unknown_fields)]
-#[schemars(rename = "AusschuettungGesellschafter")]
 pub struct Gesellschafter {
     pub name: String,
     pub anteil_prozent: Betrag,

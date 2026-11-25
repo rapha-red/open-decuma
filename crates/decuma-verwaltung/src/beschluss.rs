@@ -516,6 +516,7 @@ impl Command for Unterschrieben {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "BeschlussIdPayload")]
 pub struct IdPayload {
     pub id: Uuid,
 }

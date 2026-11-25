@@ -381,6 +381,7 @@ fn frist(
         dauerfristverlaengerung: false,
         abgabe_bis: bis,
         zahlung_bis: None,
+        schonfrist_bis: None,
         verschoben: vec![],
         feiertagspruefung: fristen::Feiertagspruefung::VerschiebungNichtAngewandt,
         hinweis: String::new(),

@@ -143,9 +143,11 @@ pub fn verfahrensdokumentation(mandant: &str, version: &str, stand: NaiveDate) -
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PruefungLeer")]
 pub struct Leer {}
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PruefungDateien")]
 pub struct Dateien {
     pub dateien: Vec<Datei>,
 }

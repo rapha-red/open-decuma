@@ -446,6 +446,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             dauerfristverlaengerung: false,
             abgabe_bis: bis,
             zahlung_bis: None,
+            schonfrist_bis: None,
             verschoben: vec![],
             feiertagspruefung: fristen::Feiertagspruefung::OhneFeiertagspruefung,
             hinweis: String::new(),
@@ -462,6 +463,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "AntragLeer")]
 pub struct Leer {}
 
 #[derive(Serialize, schemars::JsonSchema)]

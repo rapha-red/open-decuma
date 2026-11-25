@@ -382,6 +382,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         folge,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url,
+        antrag_id: None,
     })
 }
 
