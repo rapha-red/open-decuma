@@ -39,6 +39,8 @@ export const JE = {
   'je.herkunft.angabe': { de: 'deine Angabe', en: 'your entry' },
   'je.herkunft.markierung': { de: 'dein Betrag', en: 'your amount' },
   'je.herkunft.rechenschritt': { de: 'Summe', en: 'sum' },
+  'je.euer.art.2': { de: 'Gewerbebetrieb', en: 'Gewerbebetrieb (trade)' },
+  'je.euer.art.3': { de: 'Selbständige Arbeit', en: 'Self-employment' },
   'je.ohne_wert': { de: 'entfällt', en: 'n/a' },
   'je.leer': { de: 'Für dieses Jahr gibt es noch keine Zeilen.', en: 'There are no lines for this year yet.' },
   'je.abschluss.zahlen': { de: 'Nachzahlung', en: 'Amount to pay' },

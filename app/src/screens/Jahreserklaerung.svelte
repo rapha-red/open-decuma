@@ -6,7 +6,7 @@
   // table. The Umsatzsteuererklärung adds the Abstimmung with the Voranmeldungen.
   import { t, datum } from '../lib/i18n.svelte'
   import { geld } from '../lib/buch'
-  import { jahrMeldung, sichtLesen, angabeSetzen, JANEIN, type Sicht } from '../lib/jahr'
+  import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, JANEIN, type Sicht } from '../lib/jahr'
   import { zustandText, zustandKlasse } from '../lib/steuern'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
@@ -36,7 +36,7 @@
   const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
   const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
   const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
-  const zahl = (s: string | null) => (s === null ? t('je.ohne_wert') : geld(s))
+  const zahl = (z: { nr: number | null; wert: string | null }) => (z.wert === null ? t('je.ohne_wert') : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
   const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
   const ergebnis = $derived(m && m.abschluss !== null ? geld(m.art === 'euer' ? m.abschluss : m.abschluss.replace('-', '')) : '')
   const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
@@ -158,7 +158,7 @@
           <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
             <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
             <td class="first" class:mono={j.art === 'ebilanz'}>{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
-            <td class="num amount">{zahl(z.wert)}</td>
+            <td class="num amount">{zahl(z)}</td>
           </tr>
         {/each}
       </tbody>

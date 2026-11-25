@@ -167,7 +167,7 @@ test.describe('Einnahmenüberschussrechnung', () => {
     expect((await api(page.request, 'commands', 'sitzung.anmelden', { email: 'mia.muster@example.com', passwort: PW })).status).toBe(200)
     await page.goto('/#/steuern/euer-2026')
     await expect(page.getByRole('heading', { name: 'Einnahmenüberschussrechnung 2026' })).toBeVisible()
-    await expect(page.getByTestId('ergebnis')).toBeVisible()
+    await expect(page.getByRole('table')).toContainText('Gewinn')
     await expect(page.getByTestId('rueckfragen')).toHaveCount(0)
     await keinQuerscrollen(page)
     await a11y(page)

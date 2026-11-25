@@ -127,3 +127,6 @@ export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknow
   run('meldung.angabe_setzen', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], jahr, zeile, wert, grund })
 /** What `meldung.angabe_setzen` takes as true or false instead of an amount. */
 export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'investitionsabzug', 'steuerfrei']
+
+/** Line 8 of the Anlage EÜR is the code of the Einkunftsart (2 Gewerbebetrieb, 3 selbständige Arbeit), no amount. */
+export const einkunftsart = (art: Art, z: { nr: number | null; wert: string | null }) => (art === 'euer' && z.nr === 8 && z.wert !== null ? Number(z.wert) : null)
