@@ -501,7 +501,23 @@ fn validation(e: serde_json::Error) -> Error {
             .next(format!("Use one of {werte}."))
             .next_de(format!("Nimm einen dieser Werte: {werte}."));
     }
+    // The German caller gets a German sentence for the common shapes of serde's message.
+    let feld = |marker: &str| {
+        text.split_once(marker)
+            .and_then(|(_, r)| r.split_once('`'))
+            .map(|(f, _)| f.to_string())
+    };
+    let de = if let Some(f) = feld("missing field `") {
+        format!("Die Angabe „{f}“ fehlt.")
+    } else if let Some(f) = feld("unknown field `") {
+        format!("Die Angabe „{f}“ gibt es hier nicht.")
+    } else if text.contains("invalid") {
+        "Eine Angabe hat nicht die erwartete Form, zum Beispiel ein Betrag, ein Datum oder eine Zahl.".to_string()
+    } else {
+        "Die Anfrage enthält eine ungültige Angabe.".to_string()
+    };
     Error::new(Code::Validation, text)
+        .de(de)
         .next("Correct the field named above: its allowed values and fields are in decuma <command> --help and the OpenAPI document (/v1/openapi.json).")
         .next_de("Korrigiere das oben genannte Feld: erlaubte Werte und Felder stehen in decuma <befehl> --help und im OpenAPI-Dokument (/v1/openapi.json).")
 }
