@@ -196,6 +196,7 @@ class AccountInfo(TypedDict):
     anzeigename: NotRequired[str | None]
     email: str
     email_bestaetigt: bool
+    nutzung: NotRequired[Nutzung | None]
     rechtstexte: list[Annahme]
     rechtstexte_offen: list[Rechtstext]
     sprache: NotRequired[Sprache | None]
@@ -1308,7 +1309,7 @@ class BilanzAusgabe(TypedDict):
     csv: NotRequired[str | None]
     datei: NotRequired[Datei | None]
     differenz: Decimal | str
-    ergebnis: Ergebnis
+    ergebnis: Ergebnis2
     form: Form
     geprueft: bool
     hinweise: list[Hinweis]
@@ -2089,13 +2090,13 @@ class ErgaenzenPayload(TypedDict):
     fixkosten_id: str
 
 
-class Ergebnis(TypedDict):
+class Ergebnis2(TypedDict):
     guv: Zeitraum
     vergleich: Decimal | str
     wert: Decimal | str
 
 
-class Ergebnis2(TypedDict):
+class Ergebnis3(TypedDict):
     anlagen_v: list[AnlageV]
     betriebe: list[BetriebErgebnis]
     einzeln: list[EstRechnung]
@@ -2109,7 +2110,7 @@ class Ergebnis2(TypedDict):
     zusammen: NotRequired[EstRechnung | None]
 
 
-class Ergebnis3(TypedDict):
+class Ergebnis4(TypedDict):
     abziehbare_zuwendungen: Decimal | str
     einkommen: Decimal | str
     gesamtbetrag_der_einkuenfte: Decimal | str
@@ -2124,10 +2125,10 @@ class Ergebnis3(TypedDict):
     zuwendungsvortrag: Decimal | str
 
 
-class Ergebnis4(TypedDict):
+class Ergebnis5(TypedDict):
     "The result for one invoice."
     kleinbetrag: bool
-    pruefungen: list[Pruefung3]
+    pruefungen: list[Pruefung4]
 
 
 class Erklaerung(TypedDict):
@@ -2139,7 +2140,7 @@ class Erklaerung(TypedDict):
     belege: list[BelegErwartet]
     belege_hinweis: str
     einfach: Einfach
-    ergebnis: Ergebnis2
+    ergebnis: Ergebnis3
     frist: EstFrist
     gewaehlt: Veranlagungsart
     haelftig: bool
@@ -2166,7 +2167,7 @@ class Erklaerung2(TypedDict):
     meldung: str
     naechster_schritt: str
     nicht_unterstuetzt: list[tuple[str, str, str]]
-    pruefungen: list[Pruefung2]
+    pruefungen: list[Pruefung3]
     stand: Any
     stand_hash: str
     steuerkonten: NotRequired[Differenz2 | None]
@@ -2231,7 +2232,7 @@ class ErsatzErfassung(TypedDict):
 class Ertragsteuern(TypedDict):
     gewerbesteuer: NotRequired[GewErgebnis | None]
     jahr: int
-    koerperschaftsteuer: NotRequired[Ergebnis3 | None]
+    koerperschaftsteuer: NotRequired[Ergebnis4 | None]
     naechster_schritt: str
     vergleich_jahresabschluss: NotRequired[tuple[Decimal | str, Decimal | str] | None]
     vordrucke: list[tuple[str, str]]
@@ -4609,7 +4610,7 @@ class Meldung(TypedDict):
     offene_vorgaenge: list[OffenerVorgang]
     ohne_buchungen: bool
     organkreis: str
-    pruefungen: list[Pruefung2]
+    pruefungen: list[Pruefung3]
     regeln: list[RegelVersion]
     stand: Any
     stand_hash: str
@@ -4824,6 +4825,10 @@ class NurLesenPayload(TypedDict):
 
 class NurPasswort(TypedDict):
     passwort: str
+
+
+class NutzungPayload(TypedDict):
+    nutzung: Nutzung
 
 
 class NutzungsdauerAendern(TypedDict):
@@ -5179,6 +5184,12 @@ class ProfilNeu(TypedDict):
 
 
 class PruefenPayload(TypedDict):
+    befehl: str
+    begruendung: NotRequired[str | None]
+    payload: Any
+
+
+class PruefenPayload2(TypedDict):
     geschaeftspartner_id: NotRequired[str | None]
     ust_idnr: str
 
@@ -5195,13 +5206,21 @@ class Pruefung(TypedDict):
 
 
 class Pruefung2(TypedDict):
+    code: NotRequired[str | None]
+    detail: NotRequired[str | None]
+    ergebnis: Ergebnis
+    freigabeklasse: NotRequired[Freigabeklasse | None]
+    next_step: NotRequired[str | None]
+
+
+class Pruefung3(TypedDict):
     code: str
     kennzahl: NotRequired[str | None]
     ok: bool
     text: str
 
 
-class Pruefung3(TypedDict):
+class Pruefung4(TypedDict):
     "One requirement and whether the Belegdaten state it."
     angabe: str
     code: str
@@ -6849,6 +6868,19 @@ class Weg2(TypedDict):
     weg: str
 
 
+class Werkzeug(TypedDict):
+    "One tool of the catalogue: a Command or query with its schemas and marks."
+    art: Kind
+    begruendung_pflicht: bool
+    beschreibung: str
+    freigabeklasse: NotRequired[Freigabeklasse | None]
+    idempotent: bool
+    name: str
+    nur_mensch: bool
+    output_schema: Any
+    payload_schema: Any
+
+
 class Werte(TypedDict):
     aktiva: Any
     anlagenspiegel: list[Spiegelzeile]
@@ -7487,6 +7519,7 @@ Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
+Ergebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
@@ -7505,6 +7538,7 @@ Herkunft = Literal["tabelle", "bmf_computer", "eigene_schaetzung"]
 Herkunft2 = Literal["berechnet", "angabe", "markierung", "rechenschritt"]
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
+Kind = Literal["command", "query"]
 Klasse = Literal["kleinst", "klein", "mittelgross", "gross"]
 Kodierung = Literal["utf-8", "iso-8859-1", "windows-1252"]
 Konfession = Literal["ev", "rk"]
@@ -7514,6 +7548,7 @@ Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Markierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
+Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
@@ -7577,6 +7612,10 @@ class Methods:
     def account_loeschen(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geloescht:
         "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone."
         return self.command("account.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def account_nutzung_setzen(self, payload: NutzungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountInfo:
+        "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several."
+        return self.command("account.nutzung_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def account_passwort_aendern(self, payload: PasswortAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ok_:
         "Change your password; needs the current one."
@@ -8566,7 +8605,7 @@ class Methods:
         "Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew."
         return self.command("umstieg.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
+    def ustidnr_pruefen(self, payload: PruefenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
         "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer."
         return self.command("ustidnr.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -8721,6 +8760,10 @@ class Methods:
     def bankumsatz_liste(self, payload: Listenabfrage | None = None) -> Umsatzliste:
         "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums."
         return self.query("bankumsatz.liste", payload)
+
+    def befehl_pruefen(self, payload: PruefenPayload) -> Pruefung2:
+        "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it."
+        return self.query("befehl.pruefen", payload)
 
     def beleg_lesen(self, payload: BelegId) -> Beleg:
         "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen."
@@ -9122,7 +9165,7 @@ class Methods:
         "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent."
         return self.query("rechnungsangaben.lesen", payload)
 
-    def rechnungspruefung_lesen(self, payload: BelegPayload2) -> Ergebnis4:
+    def rechnungspruefung_lesen(self, payload: BelegPayload2) -> Ergebnis5:
         "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing."
         return self.query("rechnungspruefung.lesen", payload)
 
@@ -9249,6 +9292,10 @@ class Methods:
     def zugang_befehle(self, payload: Leer3 | None = None) -> list[str]:
         "List the Commands and queries you can use on this Mandant (MCP tools follow it)."
         return self.query("zugang.befehle", payload)
+
+    def zugang_werkzeuge(self, payload: Leer3 | None = None) -> list[Werkzeug]:
+        "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen."
+        return self.query("zugang.werkzeuge", payload)
 
     def zugriff_lesen(self, payload: ZugriffId) -> ZugriffDetail:
         "One Zugriff with its rights and what the person did in the Mandant."
