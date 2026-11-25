@@ -285,11 +285,8 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
         .map(|e| {
             let schema = inline_schema(e.payload_schema);
             let required = required(&schema);
-            // The list of `decuma --help` shows the first sentence; `decuma <name> --help` all of it.
-            let kurz = e.description.split(". ").next().unwrap_or(e.description);
             let mut cmd = clap::Command::new(e.name)
-                .about(kurz.trim_end_matches('.').to_string())
-                .long_about(e.description)
+                .about(e.description)
                 .after_help(EXIT_CODES)
                 .arg(
                     Arg::new("payload")
@@ -317,6 +314,10 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
                         .value_parser(["json", "text"])
                         .help("json for scripts, text for people (default: text on a terminal)"),
                 );
+            // The list of `decuma --help` shows the first sentence; `decuma <name> --help` all of it.
+            if let Some((kurz, _)) = e.description.split_once(". ") {
+                cmd = cmd.about(format!("{kurz}.")).long_about(e.description);
+            }
             if e.kind == Kind::Query {
                 cmd = cmd.arg(
                     Arg::new("ausgabe")
