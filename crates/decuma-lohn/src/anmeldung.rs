@@ -321,7 +321,7 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             None if crate::befehle::niemand_beschaeftigt(ctx, b, &monat).await => {}
             None => {
                 return Err(Error::new(Code::NotFound, format!("{monat} has no settled run"))
-                    .de(format!("{monat} ist nicht abgerechnet."))
+                    .de(format!("{} ist nicht abgerechnet.", Sprache::De.monat(m)))
                     .next("Settle the month first (lohnlauf.abrechnen).")
                     .next_de("Zuerst den Monat abrechnen"));
             }

@@ -4,7 +4,7 @@
 
 use chrono::{Datelike, Months, NaiveDate};
 use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile as JZeile};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -987,7 +987,7 @@ impl Command for Korrigieren {
         }
         let (id, _, buchungen) = aktiver_lauf(ctx, b, m).await?.ok_or_else(|| {
             Error::new(Code::NotFound, format!("{} has no settled run", p.monat))
-                .de(format!("{} ist nicht abgerechnet.", p.monat))
+                .de(format!("{} ist nicht abgerechnet.", Sprache::De.monat(m)))
         })?;
         let mut storno = Vec::new();
         for bu in buchungen {

@@ -228,7 +228,7 @@ impl Lage {
             if soll == betrag {
                 g.push(Grund {
                     code: "betrag".into(),
-                    text: format!("Betrag {betrag} wie offen"),
+                    text: format!("Betrag {} wie offen", DE.eur(betrag)),
                 });
             }
             // The end-to-end reference the payer gave comes before the reference text.
@@ -407,7 +407,7 @@ impl Lage {
                         0,
                         Grund {
                             code: "betrag".into(),
-                            text: format!("Betrag {betrag} wie die Rate"),
+                            text: format!("Betrag {} wie die Rate", DE.eur(betrag)),
                         },
                     );
                 }
@@ -418,7 +418,7 @@ impl Lage {
                     umsatz_id: None,
                     lauf_id: Some(f.lauf_id),
                     datum: f.termin,
-                    text: format!("Wiederkehrende Ausgabe {} vom {}", f.lieferant, f.termin),
+                    text: format!("Wiederkehrende Ausgabe {} vom {}", f.lieferant, DE.tag(f.termin)),
                     betrag: f.brutto,
                     gruende: g,
                     passt: f.brutto == betrag && f.klar,
