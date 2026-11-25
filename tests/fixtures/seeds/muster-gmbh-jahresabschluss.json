@@ -24,7 +24,8 @@
    "command": "mandant.anlegen",
    "payload": {
     "anzeigename": "Muster GmbH",
-    "mandantenart": "juristische_person"
+    "mandantenart": "juristische_person",
+    "rechtsform": "gmbh"
    },
    "merke": {
     "mandant": "mandant_id"

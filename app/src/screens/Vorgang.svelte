@@ -436,7 +436,8 @@
             <Zeilen bind:zeilen {liste} id="vg" waehrung={text(fe.waehrung) || undefined} />
             {#if zeilenPruefen}<p class="note">{t('vorgang.zeilen_pruefen')} <button type="button" class="btn" onclick={() => (bestaetigt.zeilen = true)}>{t('karte.stimmt')}</button></p>{/if}
           {:else}
-            <div class="rahmen-quer">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region is reached by keyboard) -->
+            <div class="rahmen-quer" tabindex="0" role="region" aria-label={t('vorgang.betraege')}>
             <table class="zeilen" aria-label={t('vorgang.betraege')}>
               <thead><tr><th scope="col">{t('beleg.feld.kategorie')}</th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
               <tbody>

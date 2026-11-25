@@ -413,6 +413,7 @@ test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansich
   await konto(page)
   await page.goto('/#/start')
   await page.getByRole('button', { name: /^Unternehmen/ }).click()
+  await page.getByRole('button', { name: 'GmbH', exact: true }).click()
   await page.getByLabel('Vorname').fill('Erika')
   await page.getByLabel('Nachname').fill('Muster')
   await page.getByRole('button', { name: 'Weiter' }).click()
