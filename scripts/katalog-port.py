@@ -20,6 +20,7 @@ KATALOGE = {
     "jahresabschluss": "katalog-jahresabschluss",
     "verwaltung": "katalog-verwaltung",
     "bankformate": "katalog-bankformate",
+    "datev-format": "katalog-datev-format",
 }
 PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "kalender", "hinweis", "beschreibung"}
 # The category catalog keeps its class sentence and reasons (its runner reads them); help texts,
@@ -104,6 +105,8 @@ def main():
             # Synthetic patterns the catalog marks for the leak check keep the marker.
             erlaubt = {w for z in text.splitlines() if "leakguard: allow" in z for w in z.split('"')[1::2] if len(w) > 3}
             out = [f"# Ported by scripts/katalog-port.py from `{pfad}` of the knowledge base (commit in", "# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is", "# not ported, read it in the catalog by id.", ""]
+            # Top-level given facts shared by the cases of a file (the DATEV catalog's header line).
+            out += [f"{k} = {toml_wert(v)}" for k, v in daten.items() if k != "fall"]
             for fall in daten["fall"]:
                 n += 1
                 out.append("[[fall]]")

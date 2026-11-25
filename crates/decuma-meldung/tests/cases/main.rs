@@ -14,6 +14,7 @@ mod grenze;
 mod invarianten;
 mod katalog;
 mod katalog_bankformate;
+mod katalog_datev;
 mod katalog_fristen;
 mod katalog_jahresabschluss;
 mod katalog_jahreserklaerung;
@@ -410,6 +411,7 @@ fn main() {
         "katalog-jahresabschluss",
         "katalog-verwaltung",
         "katalog-bankformate",
+        "katalog-datev-format",
     ]
     .into_iter()
     .map(|d| (d, katalog_fristen::alle(&r, d)))

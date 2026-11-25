@@ -69,6 +69,7 @@ umrechnung = "the conversion of an immutable Buchung"
 forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchung"
 kasse = "a Kasse with its fixed opening balance (kb buchfuehrung/kassenbuch-und-bargeld.md)"
 kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno entry"
+buchung_generalumkehr = "the mark that an immutable Buchung is a Generalumkehr"
 gesellschafter = "a Gesellschafter of a Personengesellschaft with the Konten given to them; their Buchungen cite those Konten"
 # Verwaltung 1 (#134)
 einreichung = "an Einreichung is a fact; its steps are rows of their own"
@@ -76,6 +77,9 @@ einreichung_schritt = "each step of an Einreichung (content, Freigabe, eingereic
 bescheid = "a recorded Bescheid is a fact; a correction is a new record"
 bescheid_bestaetigung = "the confirmation of a Bescheid is a fact"
 steuerzahlung = "a recorded tax payment is a fact; a row of the plan is settled once"
+pflicht_angabe = "an answer to the calendar of duties is appended; the newest row holds"
+ausschuettung_beschluss = "a prepared Gesellschafterbeschluss is a fact"
+ausschuettung_unterschrift = "the signature of a resolution with its document is a fact"
 ausschuettung = "a posted distribution is a fact with its immutable Buchungen"
 # Berater (D-282)
 pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
@@ -96,6 +100,9 @@ meldung_angabe = "an Angabe of a yearly return; a change is a new row, the newes
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
+umstieg = "the reference seed switches from no other program"
+umstieg_zuordnung = "the reference seed maps no key of another program"
+buchung_generalumkehr = "the reference seed imports no Generalumkehr"
 anlage = "the reference seed records no Anlagen yet"
 anlage_aenderung = "the reference seed changes no Anlage"
 gwg_wahl = "the reference seed makes no choice of a year"
@@ -136,6 +143,9 @@ einreichung_schritt = "the Verwaltung is not part of the reference seed yet (#13
 bescheid = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
 bescheid_bestaetigung = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
 steuerzahlung = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
+pflicht_angabe = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
+ausschuettung_beschluss = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
+ausschuettung_unterschrift = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
 ausschuettung = "the Verwaltung is not part of the reference seed yet (#134 screens follow)"
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"

@@ -1367,6 +1367,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
             .as_array()
             .unwrap()
             .iter()
+            .filter(|f| f["meldungsart"] == "umsatzsteuer_voranmeldung")
             .map(|f| f["abgabe_bis"].clone())
             .collect()
     };
@@ -1378,6 +1379,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
             .as_array()
             .unwrap()
             .iter()
+            .filter(|f| f["meldungsart"] == "umsatzsteuer_voranmeldung")
             .all(|f| f["feiertagspruefung"] == "landesfeiertage")
     );
     let r2027 = fristen(2027).await;
@@ -1385,6 +1387,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
         .as_array()
         .unwrap()
         .iter()
+        .filter(|f| f["meldungsart"] == "umsatzsteuer_voranmeldung")
         .map(|f| {
             (
                 f["zeitraum"]["kennung"].as_str().unwrap().to_string(),

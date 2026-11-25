@@ -2910,8 +2910,14 @@ async fn sperren(ctx: &mut Ctx, j: &Jahr, berichtigung: Option<Uuid>) -> Result<
             "the stored Jahresabschluss is out of date: a later Buchung changed the year",
             "Der aufgestellte Jahresabschluss ist überholt: Eine spätere Buchung hat das Jahr verändert.",
         )
-        .next(format!("Prepare it again: #/steuern/jahresabschluss/{}/bilanz", j.jahr))
-        .next_de(format!("Neu aufstellen: #/steuern/jahresabschluss/{}/bilanz", j.jahr)));
+        .next(format!(
+            "Prepare the Jahresabschluss again: #/steuern/jahresabschluss/{}/bilanz",
+            j.jahr
+        ))
+        .next_de(format!(
+            "Jahresabschluss neu aufstellen: #/steuern/jahresabschluss/{}/bilanz",
+            j.jahr
+        )));
     }
     let b = basis(ctx, j).await?;
     let (v, _) = vorschlaege(ctx, j, &b).await?;
@@ -3080,6 +3086,7 @@ pub struct JahrBerichtigungAbschliessen;
 
 impl Command for JahrBerichtigungAbschliessen {
     const NAME: &'static str = "jahr.berichtigung_abschliessen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = JahrPayload;
@@ -3271,4 +3278,68 @@ impl Command for AbschlussArbeitsmappe {
 /// The `Linear` of a recorded asset, for callers outside (the screens' AfA-Plan).
 pub fn linear(a: &Anlage) -> Option<Linear> {
     a.linear()
+}
+
+// ---------- read by the Verwaltung ----------
+
+/// What the Verwaltung reads of the year-end of a year (its Fristen in `fristen.liste`, the
+/// calendar, the Ausschüttung): the single record of Feststellung and Offenlegung is here.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Stand {
+    pub jahr: i32,
+    pub stichtag: NaiveDate,
+    /// Of the stored Jahresabschluss; none before it is aufgestellt.
+    pub groessenklasse: Option<Klasse>,
+    /// Without a stored size class the Feststellung is the earlier day of a larger company.
+    pub termine: fristen::Termine,
+    pub festgestellt_am: Option<NaiveDate>,
+    /// The distribution the Feststellung resolved.
+    pub ausschuettung: Option<Betrag>,
+    pub offengelegt_am: Option<NaiveDate>,
+    /// hinterlegung or veroeffentlichung.
+    pub offenlegung_weg: Option<String>,
+}
+
+/// None for a year without rule data or Betrieb.
+pub async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Option<Stand>, Error> {
+    let Ok(j) = jahr_laden(ctx, jahr, false).await else {
+        return Ok(None);
+    };
+    let klasse: Option<Value> = sqlx::query_scalar(
+        "select werte->'groessenklasse'->'klasse' from jahresabschluss where betrieb_id = $1 and jahr = $2 order by version desc limit 1",
+    )
+    .bind(j.betrieb)
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
+    let klasse: Option<Klasse> = klasse.and_then(|v| serde_json::from_value(v).ok());
+    let Some(termine) = fristen::termine(&j.r, j.stichtag, klasse.unwrap_or(Klasse::Gross), false) else {
+        return Ok(None);
+    };
+    let fest: Option<(NaiveDate, Betrag)> = sqlx::query_as(
+        "select f.beschluss_am, f.ausschuettung from feststellung f join jahresabschluss a on a.id = f.jahresabschluss_id
+          where a.betrieb_id = $1 and a.jahr = $2 order by f.erfasst_am desc limit 1",
+    )
+    .bind(j.betrieb)
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
+    let offen: Option<(NaiveDate, String)> = sqlx::query_as(
+        "select o.am, o.weg from offenlegung o join jahresabschluss a on a.id = o.jahresabschluss_id
+          where a.betrieb_id = $1 and a.jahr = $2 order by o.erfasst_am desc limit 1",
+    )
+    .bind(j.betrieb)
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(Some(Stand {
+        jahr,
+        stichtag: j.stichtag,
+        groessenklasse: klasse,
+        termine,
+        festgestellt_am: fest.as_ref().map(|f| f.0),
+        ausschuettung: fest.map(|f| f.1),
+        offengelegt_am: offen.as_ref().map(|o| o.0),
+        offenlegung_weg: offen.map(|o| o.1),
+    }))
 }

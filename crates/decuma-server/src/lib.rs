@@ -371,7 +371,8 @@ impl App {
         let services = services
             .with(Postausgang(post))
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
-            .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen));
+            .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen))
+            .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
         // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
         // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
@@ -1010,8 +1011,15 @@ impl decuma_ports::UstId for Evatr {
     }
 }
 
+/// Granted Fristverlängerungen (Verwaltung 1b) move the Frist they name.
+fn fristanpassungen(
+    ctx: &mut decuma_commands::Ctx,
+) -> decuma_commands::BoxFuture<'_, Result<Vec<decuma_mandant::fristen::Fristanpassung>, decuma_commands::Error>> {
+    Box::pin(decuma_verwaltung::antrag::fristanpassungen(ctx))
+}
+
 /// The Fristen of crates the Fristen part cannot depend on: the Einkommensteuererklärung, the
-/// Zusammenfassende Meldung and the Einspruchsfristen of open Bescheide (Verwaltung 1).
+/// Zusammenfassende Meldung, the Einspruchsfristen of open Bescheide, Feststellung, Offenlegung and the further duties (Verwaltung 1).
 fn weitere_fristen(
     ctx: &mut decuma_commands::Ctx,
     jahr: i32,
@@ -1020,6 +1028,8 @@ fn weitere_fristen(
         let mut v = decuma_privat::weitere_fristen(ctx, jahr).await?;
         v.extend(decuma_meldung::zm::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::bescheide::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         Ok(v)
     })
 }

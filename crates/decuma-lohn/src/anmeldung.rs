@@ -1134,6 +1134,7 @@ pub struct Vermerken;
 
 impl Command for Vermerken {
     const NAME: &'static str = "lohnsteuer_anmeldung.als_uebermittelt_vermerken";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the Transferticket of the Lohnsteuer-Anmeldung typed into Mein ELSTER: the version is transmitted and its Freigabe used up. Refused when a value changed since the Freigabe.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = VermerkenPayload;

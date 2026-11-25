@@ -265,11 +265,17 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
             Some(b) if b.year() == jahr => im_gruendungsjahr(b, &eingaben)?,
             Some(b) if b.year() == jahr - 1 && b > NaiveDate::from_ymd_opt(jahr - 1, 1, 1).unwrap_or(b) => {
                 SvzGrundlage::TeilDesVorjahres {
-                    summe: crate::befehle::vorjahr_summe(ctx, &v, jahr - 1).await?,
+                    summe: crate::befehle::vorjahr_summe(ctx, &v, jahr - 1)
+                        .await
+                        .map_err(|e| vorjahr_fehlt(e, jahr - 1))?,
                     monate: angefangene_monate(b),
                 }
             }
-            _ => SvzGrundlage::Vorjahr(crate::befehle::vorjahr_summe(ctx, &v, jahr - 1).await?),
+            _ => SvzGrundlage::Vorjahr(
+                crate::befehle::vorjahr_summe(ctx, &v, jahr - 1)
+                    .await
+                    .map_err(|e| vorjahr_fehlt(e, jahr - 1))?,
+            ),
         };
         Some(formular::sondervorauszahlung_aus(&d, g))
     };
@@ -866,4 +872,25 @@ impl Command for Beenden {
         }
         Ok(Beendet { ab: p.ab, abzug_in })
     }
+}
+
+/// The Antrag computes Kennzahl 38 from every Voranmeldung of the year before; its own words and
+/// way when one is missing (the amount is never typed here).
+fn vorjahr_fehlt(e: Error, vorjahr: i32) -> Error {
+    if e.code != decuma_commands::Code::Validation {
+        return e;
+    }
+    Error::new(
+        decuma_commands::Code::Validation,
+        format!("not every Voranmeldung of {vorjahr} is recorded; the Sondervorauszahlung is one eleventh of all of them"),
+    )
+    .de(format!(
+        "Für die Sondervorauszahlung fehlen Voranmeldungen {vorjahr}: Sie ist ein Elftel aus allen Voranmeldungen des Vorjahres."
+    ))
+    .next(format!(
+        "Record the missing Voranmeldungen of {vorjahr} (those filed elsewhere as filed elsewhere, under Steuern, Alle Meldungen); then the Antrag is prepared here."
+    ))
+    .next_de(format!(
+        "Fehlende Voranmeldungen {vorjahr} unter Steuern, Alle Meldungen erfassen (anderswo abgegebene als „extern abgegeben“); danach bereitet Decuma den Antrag hier vor"
+    ))
 }

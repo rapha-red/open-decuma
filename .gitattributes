@@ -1,3 +1,5 @@
 * text=auto eol=lf
 # MT940 fixtures keep the CR LF line ends of the format.
 tests/fixtures/bank/*.mt940.txt -text
+# DATEV-Format fixtures are Windows-1252 with CR LF.
+tests/fixtures/umstieg/EXTF_*.csv -text

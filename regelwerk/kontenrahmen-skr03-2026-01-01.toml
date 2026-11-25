@@ -323,6 +323,24 @@ nummer_geprueft = true
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24
 
+# kb accounting/konten-je-funktion-skr03-skr04.md, group Abrechnung: the Sondervorauszahlung (1/11)
+# paid by steuerzahlung.vermerken; SKR04 3830, SKR03 1781 (lists 2026, page 14 / 11).
+[[eintrag]]
+schluessel = "1781"
+bezeichnung = "Umsatzsteuer, Sondervorauszahlung 1/11"
+klasse = 1
+art = "steuer"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3830"
+seitenwechsel = "saldiert_finanzamt"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
 # kb umsatzsteuer/storno-und-14c.md, "Buchung der Steuer nach § 14c UStG": SKR03 1783 beside SKR04 3851.
 [[eintrag]]
 schluessel = "1783"
@@ -400,6 +418,65 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-24
+
+# kb jahresabschluss/abschlussbuchungen.md, section 9 (Konten der Steuern für Vorjahre; lists 2026, SKR04 page 28,
+# SKR03 page 14, read again on 25.11.2026): a final payment above its Rückstellung, the release of a Gewerbesteuer-
+# rückstellung (steuerzahlung.vermerken). On GuV 14 like the taxes of the year.
+[[eintrag]]
+schluessel = "2203"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Körperschaftsteuer für Vorjahre"
+klasse = 2
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7603"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "2209"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Solidaritätszuschlag für Vorjahre"
+klasse = 2
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7609"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "2281"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Gewerbesteuer für Vorjahre (Nachzahlung und Erstattung)"
+klasse = 2
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7641"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "2283"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Auflösung der Gewerbesteuerrückstellung"
+klasse = 2
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+skr04 = "7643"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
 
 [[eintrag]]
 schluessel = "2208"
@@ -1972,6 +2049,22 @@ nummer_geprueft = true
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
 
+# Vortragskonto of the Personenkonten (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Einstieg während des Geschäftsjahrs": the lists 2026, page 30, Vortragskonten without a position).
+[[eintrag]]
+schluessel = "9008"
+bezeichnung = "Saldenvorträge Debitoren"
+klasse = 9
+art = "vortrag"
+posten = "kein Posten (Saldenvortrag)"
+position = "vortrag"
+norm = "kein Abschlussposten (kb jahresabschluss/gliederung-bilanz-und-guv.md)"
+skr04 = "9008"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
 [[eintrag]]
 schluessel = "1746"
 bezeichnung = "Verbindlichkeiten aus Einbehaltungen für offene Ausschüttungen"
@@ -1981,6 +2074,22 @@ posten = "Passiva C. 8."
 position = "passiva.C.8"
 norm = "§ 266 Abs. 3 C. 8. HGB (davon aus Steuern); § 44 Abs. 1 EStG"
 skr04 = "3760"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+# Vortragskonto of the Personenkonten (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Einstieg während des Geschäftsjahrs": the lists 2026, page 30, Vortragskonten without a position).
+[[eintrag]]
+schluessel = "9009"
+bezeichnung = "Saldenvorträge Kreditoren"
+klasse = 9
+art = "vortrag"
+posten = "kein Posten (Saldenvortrag)"
+position = "vortrag"
+norm = "kein Abschlussposten (kb jahresabschluss/gliederung-bilanz-und-guv.md)"
+skr04 = "9009"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"

@@ -160,3 +160,111 @@ norm = "§ 152 Abs. 10 AO"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
 abgerufen_am = 2026-11-23
+
+# The Konto (SKR04; a Betrieb on SKR03 posts to its counterpart) of the payment Buchung per kind of row
+# and Steuerart, "<Konto> an Bank" (steuerzahlung.vermerken). kb accounting/konten-je-funktion-skr03-skr04.md
+# ("Anwendung": Zahlung der Voranmeldung 3820 an Bank; group Abrechnung 3830), kb
+# jahresabschluss/beispiel-muster-gmbh-2026.md (Vorauszahlungen booked as Steueraufwand 7600, 7608,
+# 7610; Steuerrückstellungen 3040, 3020, 3035), kb jahresabschluss/abschlussbuchungen.md (section 2:
+# "im Folgejahr Verbrauch gegen die Rückstellung") and kb verwaltung/steuerzahlungen-und-vorauszahlungen.md
+# ("Die Abschlusszahlungen ... die Rückstellungen des Beispiels"). A final payment against its Rückstellung
+# (konto_bescheid_*) by kb jahresabschluss/abschlussbuchungen.md, section 9, "Abschlusszahlung für ein Vorjahr":
+# above it the excess goes on the Konto of the tax for previous years (konto_vorjahr_*); below it the rest of a
+# Gewerbesteuerrückstellung is released (konto_aufloesung_gewerbesteuer); for Körperschaftsteuer and
+# Solidaritätszuschlag the release is asked (no Konto in the kb). A kind without an entry (Säumniszuschlag,
+# interest, Verspätungszuschlag) is asked for its Konto.
+[[eintrag]]
+schluessel = "konto_meldung_umsatzsteuer"
+wert = "3820"
+norm = "§ 18 Abs. 1 Satz 4 UStG"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "konto_sondervorauszahlung_umsatzsteuer"
+wert = "3830"
+norm = "§ 48 Abs. 2 UStDV"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "konto_vorauszahlung_koerperschaftsteuer"
+wert = "7600"
+norm = "§ 275 Abs. 2 Nr. 14 HGB; § 31 Abs. 1 KStG mit § 37 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "konto_vorauszahlung_solidaritaetszuschlag"
+wert = "7608"
+norm = "§ 275 Abs. 2 Nr. 14 HGB; § 3 Abs. 1 Nr. 2 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "konto_vorauszahlung_gewerbesteuer"
+wert = "7610"
+norm = "§ 275 Abs. 2 Nr. 14 HGB; § 19 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "konto_bescheid_koerperschaftsteuer"
+wert = "3040"
+norm = "§ 249 Abs. 1 Satz 1, § 266 Abs. 3 B. 2. HGB"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_bescheid_solidaritaetszuschlag"
+wert = "3020"
+norm = "§ 249 Abs. 1 Satz 1, § 266 Abs. 3 B. 2. HGB"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_bescheid_gewerbesteuer"
+wert = "3035"
+norm = "§ 249 Abs. 1 Satz 1, § 266 Abs. 3 B. 2. HGB"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_vorjahr_koerperschaftsteuer"
+wert = "7603"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_vorjahr_solidaritaetszuschlag"
+wert = "7609"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_vorjahr_gewerbesteuer"
+wert = "7641"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_aufloesung_gewerbesteuer"
+wert = "7643"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25

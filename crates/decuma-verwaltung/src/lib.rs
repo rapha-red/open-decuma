@@ -5,11 +5,15 @@
 
 use decuma_commands::{Code, Entry, Error, entry};
 
+pub mod antrag;
 pub mod ausschuettung;
 pub mod ausschuettungen;
 pub mod bescheid;
 pub mod bescheide;
+pub mod beschluss;
 pub mod einreichung;
+pub mod gruendung;
+pub mod kalender;
 pub mod offenlegung;
 pub mod pflichten;
 pub mod zahlung;
@@ -17,6 +21,11 @@ pub mod zahlungsplan;
 
 pub fn commands() -> Vec<Entry> {
     vec![
+        entry::<gruendung::ChecklisteLesen>(),
+        entry::<gruendung::Beginnen>(),
+        entry::<gruendung::Abschliessen>(),
+        entry::<antrag::Vorbereiten>(),
+        entry::<antrag::Katalog>(),
         entry::<einreichung::Vorbereiten>(),
         entry::<einreichung::Aendern>(),
         entry::<einreichung::Freigeben>(),
@@ -31,6 +40,15 @@ pub fn commands() -> Vec<Entry> {
         entry::<bescheide::EinspruchVorbereiten>(),
         entry::<zahlungsplan::PlanLesen>(),
         entry::<zahlungsplan::Vermerken>(),
+        entry::<zahlungsplan::Abgleichen>(),
+        entry::<kalender::KalenderLesen>(),
+        entry::<kalender::AngabenSetzen>(),
+        entry::<kalender::Zuruecklegen>(),
+        entry::<kalender::Aufnehmen>(),
+        entry::<beschluss::RahmenLesen>(),
+        entry::<beschluss::Beschliessen>(),
+        entry::<beschluss::Unterschrieben>(),
+        entry::<beschluss::BeschlussLesen>(),
         entry::<ausschuettungen::Buchen>(),
         entry::<ausschuettungen::AnmeldungLesen>(),
         entry::<ausschuettungen::AnmeldungFreigeben>(),

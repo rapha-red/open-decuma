@@ -90,6 +90,8 @@ pub enum Feiertagspruefung {
     /// The holidays of every Land were applied (Zusammenfassende Meldung, filed with the
     /// Bundeszentralamt für Steuern).
     Bundesfeiertage,
+    /// Not moved at all (a Frist of the HGB or GmbHG): the day stands; a neutral mark, no text.
+    VerschiebungNichtAngewandt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -98,6 +100,8 @@ pub enum Lage {
     Offen,
     Heute,
     Abgelaufen,
+    /// The Meldung of the Frist is transmitted (by any way, also recorded as filed elsewhere).
+    Erledigt,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -126,6 +130,9 @@ pub struct Frist {
     pub folge: Option<String>,
     pub norm: String,
     pub quelle_url: String,
+    /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
+    #[serde(default)]
+    pub antrag_id: Option<decuma_core::Uuid>,
 }
 
 /// One entry of the Fristen or holiday rule data (one shape for both files).
@@ -344,7 +351,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
     let heute = ctx.heute();
     let lage = lage_am(heute, abgabe_bis);
     let folge = match lage {
-        Lage::Offen => None,
+        Lage::Offen | Lage::Erledigt => None,
         Lage::Heute => Some(eintrag(e, "folge_heute")?),
         Lage::Abgelaufen => Some(eintrag(e, "folge_abgelaufen")?),
     }
@@ -375,6 +382,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         folge,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url,
+        antrag_id: None,
     })
 }
 
@@ -441,7 +449,7 @@ pub fn berechnen(
     let (feiertagspruefung, hinweis) = pruefung(kal, land, abgabe_roh, s);
     let lage = lage_am(heute, abgabe_spaet);
     let folge = match lage {
-        Lage::Offen => None,
+        Lage::Offen | Lage::Erledigt => None,
         Lage::Heute => Some(eintrag(e, "folge_heute")?),
         Lage::Abgelaufen => Some(eintrag(e, "folge_abgelaufen")?),
     }
@@ -484,6 +492,7 @@ pub fn berechnen(
         folge,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),
+        antrag_id: None,
     })
 }
 
@@ -540,6 +549,16 @@ pub fn lage_am(heute: NaiveDate, d: NaiveDate) -> Lage {
 /// Einkommensteuererklärung of `decuma-privat`); the server registers the function and
 /// `fristen.liste` lists what it returns for the year.
 pub struct WeitereFristen(pub FristenFn);
+
+/// A granted Fristverlängerung: the Frist of (meldungsart, kennung) ends on `bis`, naming the Antrag.
+pub struct Fristanpassung {
+    pub meldungsart: String,
+    pub kennung: String,
+    pub bis: NaiveDate,
+    pub antrag_id: decuma_core::Uuid,
+}
+pub struct Fristanpassungen(pub AnpassungenFn);
+pub type AnpassungenFn = for<'a> fn(&'a mut Ctx) -> decuma_commands::BoxFuture<'a, Result<Vec<Fristanpassung>, Error>>;
 pub type FristenFn = for<'a> fn(&'a mut Ctx, i32) -> decuma_commands::BoxFuture<'a, Result<Vec<Frist>, Error>>;
 
 /// A Frist on a fixed day of rule data (the Einkommensteuererklärung), moved past Saturdays,
@@ -581,6 +600,7 @@ pub async fn feste_frist(
         folge: folge(lage),
         norm: norm.into(),
         quelle_url: quelle_url.into(),
+        antrag_id: None,
     })
 }
 
@@ -850,8 +870,49 @@ impl Command for Liste {
         if let Ok(w) = ctx.services.get::<WeitereFristen>() {
             fristen.extend((w.0)(ctx, jahr).await?);
         }
+        if let Ok(a) = ctx.services.get::<Fristanpassungen>() {
+            let heute = ctx.heute();
+            for x in (a.0)(ctx).await? {
+                for f in fristen
+                    .iter_mut()
+                    .filter(|f| f.meldungsart == x.meldungsart && f.zeitraum.kennung == x.kennung)
+                {
+                    f.abgabe_bis = x.bis;
+                    f.lage = lage_am(heute, x.bis);
+                    f.tage = (x.bis - heute).num_days();
+                    f.verschoben.clear();
+                    f.antrag_id = Some(x.antrag_id);
+                }
+            }
+        }
+        for f in &mut fristen {
+            if erledigt(ctx, f).await? {
+                f.lage = Lage::Erledigt;
+                f.folge = None;
+            }
+        }
         Ok(FristenListe { jahr, fristen })
     }
+}
+
+/// The Meldung of a Frist is transmitted: one row in `uebermittelt`, whichever way it went
+/// (ERiC, by hand, recorded as filed elsewhere). The Einkommensteuererklärung of spouses with
+/// Einzelveranlagung is two Meldungen (`-a`, `-b`): both. Other Fristen (Einspruchsfrist) leave the
+/// list at their own step.
+async fn erledigt(ctx: &mut Ctx, f: &Frist) -> Result<bool, Error> {
+    let praefix = match f.meldungsart.as_str() {
+        UMSATZSTEUER_VORANMELDUNG => "ustva",
+        ZUSAMMENFASSENDE_MELDUNG => "zm",
+        "einkommensteuer" => "est",
+        _ => return Ok(false),
+    };
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from uebermittelt where meldung = $1)
+             or (select count(distinct meldung) from uebermittelt where meldung in ($1 || '-a', $1 || '-b')) = 2",
+    )
+    .bind(format!("{praefix}-{}", f.zeitraum.kennung))
+    .fetch_one(ctx.db())
+    .await?)
 }
 
 #[cfg(test)]

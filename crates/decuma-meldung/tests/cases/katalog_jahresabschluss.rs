@@ -1832,6 +1832,114 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("A.IV {a4}"));
             }
         }
+        // Starting during the year (Migration 1): the Rückfrage of the Bankkonto and Weg C.
+        "ja-wechsel-015" => {
+            let a = &g["auszug"];
+            let differenz = b(a, "anfangssaldo").unwrap() - b(&g["bankkonto"], "buchsaldo_vor_import").unwrap();
+            let tag: chrono::NaiveDate = s(a, "von").unwrap().parse().unwrap();
+            let bilanz = s(&g["mandant"], "gewinnermittlung") == Some("Bilanz");
+            if decuma_buchhaltung::bank::anfangssaldo_frage(differenz, tag, bilanz).map(|x| x.len()) != Some(3) {
+                diff.push("no Rückfrage with three answers".into());
+            }
+        }
+        "ja-wechsel-016" => {
+            let e = e.ok_or("erwartet")?;
+            let m: BTreeMap<String, Betrag> = g["salden"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| (s(x, "konto").unwrap().to_string(), b(x, "saldo").unwrap()))
+                .collect();
+            let z =
+                decuma_meldung::umstieg::saldenuebernahme(&m, "9000", &["1800".into()], decuma_commands::Sprache::De)
+                    .map_err(|e| format!("refused: {}", e.message))?;
+            let seite = |k: Option<&str>, soll: bool| -> Betrag {
+                z.iter()
+                    .filter(|x| {
+                        k.is_none_or(|k| x.konto == k) && (x.seite == decuma_buchhaltung::journal::Seite::Soll) == soll
+                    })
+                    .map(|x| x.betrag)
+                    .sum()
+            };
+            let ohne_vortrag = |soll| seite(None, soll) - seite(Some("9000"), soll);
+            let bank = seite(Some("1800"), true) - seite(Some("1800"), false);
+            for (k, ist) in [
+                ("summe_soll", ohne_vortrag(true)),
+                ("summe_haben", ohne_vortrag(false)),
+                (
+                    "saldo_vortragskonto_nach_uebernahme",
+                    seite(Some("9000"), true) - seite(Some("9000"), false),
+                ),
+                ("buchsaldo_bank", bank),
+                ("differenz_zum_auszug", b(&g["auszug"], "anfangssaldo").unwrap() - bank),
+            ] {
+                if b(e, k) != Some(ist) {
+                    diff.push(format!("{k} {ist}"));
+                }
+            }
+            let tag: chrono::NaiveDate = s(&g["auszug"], "von").unwrap().parse().unwrap();
+            let hinweis = decuma_buchhaltung::bank::anfangssaldo_frage(
+                b(&g["auszug"], "anfangssaldo").unwrap() - bank,
+                tag,
+                true,
+            )
+            .is_some();
+            if Some(hinweis) != e.get("hinweis_anfangssaldo").and_then(Value::as_bool) {
+                diff.push(format!("hinweis_anfangssaldo {hinweis}"));
+            }
+        }
+        "ja-wechsel-017" => {
+            let e = e.ok_or("erwartet")?;
+            let tag: chrono::NaiveDate = "2026-07-01".parse().unwrap();
+            for (x, w) in g["eingaben"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(e["ergebnis"].as_array().unwrap())
+            {
+                let nr = x["nr"].as_integer().unwrap_or_default();
+                let ist = match nr {
+                    // "Das Konto ist neu": no Buchung; the hint stays while the balance is not 0,00.
+                    1 | 2 => {
+                        let a = b(x, "anfangssaldo_auszug").unwrap();
+                        let hinweis = decuma_buchhaltung::bank::anfangssaldo_frage(a, tag, true).is_some()
+                            && !decuma_buchhaltung::bank::konto_neu_zulaessig(a);
+                        (Some("keine"), None, Some(hinweis))
+                    }
+                    3 => {
+                        let m = BTreeMap::from([("1800".to_string(), Betrag::from(12500))]);
+                        let r = decuma_meldung::umstieg::saldenuebernahme(
+                            &m,
+                            "9000",
+                            &["1800".into()],
+                            decuma_commands::Sprache::De,
+                        );
+                        (None, Some(if r.is_err() { "abgelehnt" } else { "angenommen" }), None)
+                    }
+                    _ => {
+                        let m = BTreeMap::from([
+                            ("1800".to_string(), b(x, "summe_soll").unwrap()),
+                            ("2900".to_string(), -b(x, "summe_haben").unwrap()),
+                        ]);
+                        let r = decuma_meldung::umstieg::saldenuebernahme(
+                            &m,
+                            "9000",
+                            &["1800".into()],
+                            decuma_commands::Sprache::De,
+                        );
+                        (None, Some(if r.is_err() { "abgelehnt" } else { "angenommen" }), None)
+                    }
+                };
+                let soll = (
+                    s(w, "buchung"),
+                    s(w, "eingabe"),
+                    w.get("hinweis_anfangssaldo").and_then(Value::as_bool),
+                );
+                if ist != soll {
+                    diff.push(format!("nr {nr}: {ist:?}, expected {soll:?}"));
+                }
+            }
+        }
         id if id.starts_with("ja-wechsel-") => {
             return Err("Not built: the opening balance of a Bankkonto when starting during the year belongs to the import (Migration 1, #126)".into());
         }

@@ -132,7 +132,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             match fr.lage {
                 fristen::Lage::Heute => gedeckt.insert("frist.folge_heute".into()),
                 fristen::Lage::Abgelaufen => gedeckt.insert("frist.folge_abgelaufen".into()),
-                fristen::Lage::Offen => false,
+                fristen::Lage::Offen | fristen::Lage::Erledigt => false,
             };
             (fr.verschoben, fr.abgabe_bis)
         };
