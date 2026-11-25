@@ -52,7 +52,7 @@
   /** Upcoming, plus what is passed and still waits on the person; the next twelve. */
   const kommende = $derived(
     fristen
-      .filter((f) => f.lage !== 'abgelaufen' || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
+      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
       .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis))
       .slice(0, 12),
   )

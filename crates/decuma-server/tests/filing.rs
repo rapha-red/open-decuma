@@ -918,6 +918,19 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
         .map(|a| a["kennzahl"].as_str().unwrap())
         .collect();
     assert_eq!(abw, ["81", "83"]);
+    // #153: the filed period is erledigt in fristen.liste, without the consequence; April is not.
+    let f = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2026 })).await;
+    let lage = |k: &str| {
+        let x = f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["zeitraum"]["kennung"] == k)
+            .unwrap();
+        (x["lage"].as_str().unwrap().to_string(), x["folge"].is_null())
+    };
+    assert_eq!(lage("2026-03"), ("erledigt".into(), true));
+    assert_eq!(lage("2026-04"), ("abgelaufen".into(), false));
     let l = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
         .await;

@@ -827,7 +827,7 @@ pub(crate) async fn est_frist(
         &format!("{}; {}", e.pflicht.fall, norm.unwrap_or_default()),
         &url.unwrap_or_default(),
         |lage| match lage {
-            decuma_mandant::fristen::Lage::Offen => None,
+            decuma_mandant::fristen::Lage::Offen | decuma_mandant::fristen::Lage::Erledigt => None,
             decuma_mandant::fristen::Lage::Heute => Some(tx(sp, "Due today.", "Heute ist der letzte Tag der Abgabe.")),
             decuma_mandant::fristen::Lage::Abgelaufen => Some(tx(
                 sp,

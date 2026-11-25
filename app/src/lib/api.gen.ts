@@ -11393,8 +11393,7 @@ export interface components {
             /** @default null */
             waehrung?: string | null;
         };
-        /** @enum {string} */
-        Lage: "offen" | "heute" | "abgelaufen";
+        Lage: ("offen" | "heute" | "abgelaufen") | "erledigt";
         /**
          * @description The Land of the Finanzamt; its holidays move a Frist.
          * @enum {string}

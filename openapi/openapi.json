@@ -16207,12 +16207,21 @@
         "type": "object"
       },
       "Lage": {
-        "enum": [
-          "offen",
-          "heute",
-          "abgelaufen"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "offen",
+              "heute",
+              "abgelaufen"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "erledigt",
+            "description": "The Meldung of the Frist is transmitted (by any way, also recorded as filed elsewhere).",
+            "type": "string"
+          }
+        ]
       },
       "Land": {
         "description": "The Land of the Finanzamt; its holidays move a Frist.",

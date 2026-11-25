@@ -98,6 +98,8 @@ pub enum Lage {
     Offen,
     Heute,
     Abgelaufen,
+    /// The Meldung of the Frist is transmitted (by any way, also recorded as filed elsewhere).
+    Erledigt,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -344,7 +346,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
     let heute = ctx.heute();
     let lage = lage_am(heute, abgabe_bis);
     let folge = match lage {
-        Lage::Offen => None,
+        Lage::Offen | Lage::Erledigt => None,
         Lage::Heute => Some(eintrag(e, "folge_heute")?),
         Lage::Abgelaufen => Some(eintrag(e, "folge_abgelaufen")?),
     }
@@ -441,7 +443,7 @@ pub fn berechnen(
     let (feiertagspruefung, hinweis) = pruefung(kal, land, abgabe_roh, s);
     let lage = lage_am(heute, abgabe_spaet);
     let folge = match lage {
-        Lage::Offen => None,
+        Lage::Offen | Lage::Erledigt => None,
         Lage::Heute => Some(eintrag(e, "folge_heute")?),
         Lage::Abgelaufen => Some(eintrag(e, "folge_abgelaufen")?),
     }
@@ -850,8 +852,34 @@ impl Command for Liste {
         if let Ok(w) = ctx.services.get::<WeitereFristen>() {
             fristen.extend((w.0)(ctx, jahr).await?);
         }
+        for f in &mut fristen {
+            if erledigt(ctx, f).await? {
+                f.lage = Lage::Erledigt;
+                f.folge = None;
+            }
+        }
         Ok(FristenListe { jahr, fristen })
     }
+}
+
+/// The Meldung of a Frist is transmitted: one row in `uebermittelt`, whichever way it went
+/// (ERiC, by hand, recorded as filed elsewhere). The Einkommensteuererklärung of spouses with
+/// Einzelveranlagung is two Meldungen (`-a`, `-b`): both. Other Fristen (Einspruchsfrist) leave the
+/// list at their own step.
+async fn erledigt(ctx: &mut Ctx, f: &Frist) -> Result<bool, Error> {
+    let praefix = match f.meldungsart.as_str() {
+        UMSATZSTEUER_VORANMELDUNG => "ustva",
+        ZUSAMMENFASSENDE_MELDUNG => "zm",
+        "einkommensteuer" => "est",
+        _ => return Ok(false),
+    };
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from uebermittelt where meldung = $1)
+             or (select count(distinct meldung) from uebermittelt where meldung in ($1 || '-a', $1 || '-b')) = 2",
+    )
+    .bind(format!("{praefix}-{}", f.zeitraum.kennung))
+    .fetch_one(ctx.db())
+    .await?)
 }
 
 #[cfg(test)]
