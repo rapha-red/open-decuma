@@ -32,7 +32,7 @@ case "${1:-}" in
     echo "instance at $url"
     (cd sdk/python && python3 -m unittest -v tests/test_instanz.py && python3 examples/muster.py)
     (cd sdk/typescript && npm test && node examples/muster.ts)
-    cargo test -p decuma-sdk -- --ignored
+    cargo test -p decuma-sdk -- --include-ignored
     cargo run -q -p decuma-sdk --example muster
     cargo run -q -p decuma-sdk --example agent
     ;;
