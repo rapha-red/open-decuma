@@ -1402,16 +1402,14 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     // Balance check against the old program's list.
     let mut neu: BTreeMap<String, Betrag> = BTreeMap::new();
     let (mut summe_soll, mut summe_haben) = (Betrag::ZERO, Betrag::ZERO);
+    // The same report basis as the SuSa (journal::verkehr), the Generalumkehr included.
     for e in &entwuerfe {
+        let gu = e.herkunft["generalumkehr"] == json!(true);
         for z in &e.zeilen {
-            let v = neu.entry(z.konto.clone()).or_default();
-            if z.seite == Seite::Soll {
-                *v += z.betrag;
-                summe_soll += z.betrag;
-            } else {
-                *v -= z.betrag;
-                summe_haben += z.betrag;
-            }
+            let (so, ha) = journal::verkehr(z.seite, z.betrag, gu);
+            *neu.entry(z.konto.clone()).or_default() += so - ha;
+            summe_soll += so;
+            summe_haben += ha;
         }
     }
     let alt: Option<BTreeMap<String, Betrag>> = r.salden.as_ref().map(von);
@@ -2081,7 +2079,8 @@ impl Command for DatevExportieren {
         let plan = journal::plan(ctx, betrieb, p.von, true).await?;
         let (zu, _, _) = zuordnung(ctx, betrieb, &plan).await?;
         let rows: Vec<ExportZeile> = sqlx::query_as(
-            "select b.id as buchung_id, b.nummer, b.datum, b.text, (b.storno_von is not null or exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)) as storno, b.erfassung,
+            "select b.id as buchung_id, b.nummer, b.datum, b.text, (exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)
+                     or (b.storno_von is not null and not exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.storno_von))) as storno, b.erfassung,
                     (select min(x.nummer) from buchung_beleg bb join beleg x on x.id = bb.beleg_id where bb.buchung_id = b.id) as beleg,
                     z.konto, z.seite, z.betrag, z.steuerschluessel, z.rolle
              from buchung b join buchungszeile z on z.buchung_id = b.id

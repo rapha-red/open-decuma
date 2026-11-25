@@ -1582,6 +1582,23 @@ pub struct Buchungszeile {
     /// For a line posted at payment: the deciding day of the Rechnung under Soll.
     pub leistung_meldedatum: Option<NaiveDate>,
     pub kostenstelle_id: Option<Uuid>,
+    /// The Buchung is a Generalumkehr (imported, insert-only mark): this line counts as a minus
+    /// on the other side in every Verkehrszahl (`verkehr`). Shown only when set.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub generalumkehr: bool,
+}
+
+/// The one rule for Verkehrszahlen of a line: (Soll, Haben). A line of a Generalumkehr counts as a
+/// minus on the other side (kb datev-format-export-und-import.md, "Generalumkehr": same side as the
+/// original, with a minus), so the totals go down and the balance moves as for the plain line.
+/// The SuSa and every report, the account sheet, the audit export and the Umstieg read it.
+pub fn verkehr(seite: Seite, betrag: Betrag, generalumkehr: bool) -> (Betrag, Betrag) {
+    match (seite, generalumkehr) {
+        (Seite::Soll, false) => (betrag, Betrag::ZERO),
+        (Seite::Haben, false) => (Betrag::ZERO, betrag),
+        (Seite::Soll, true) => (Betrag::ZERO, -betrag),
+        (Seite::Haben, true) => (-betrag, Betrag::ZERO),
+    }
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -1640,6 +1657,7 @@ type ZeileVoll = (
     bool,
     Option<NaiveDate>,
     Option<Uuid>,
+    bool,
 );
 
 /// Every Buchung of the Mandant (or one), with lines, Belege and the Begründung of the log.
@@ -1653,7 +1671,8 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
     .await?;
     let zeilen: Vec<ZeileVoll> = sqlx::query_as(
         "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum,
-                bei_zahlung, leistung_meldedatum, kostenstelle_id
+                bei_zahlung, leistung_meldedatum, kostenstelle_id,
+                exists(select 1 from buchung_generalumkehr g where g.buchung_id = buchungszeile.buchung_id)
              from buchungszeile where ($1::uuid is null or buchung_id = $1) order by buchung_id, pos",
     )
     .bind(nur)
@@ -1704,7 +1723,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
             .iter()
             .filter(|z| z.0 == id)
             .map(
-                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Buchungszeile {
+                |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks, gu)| Buchungszeile {
                     pos: *pos,
                     konto_bezeichnung: namen.get(&betrieb_id).and_then(|n| n.get(konto)).cloned(),
                     konto: konto.clone(),
@@ -1717,6 +1736,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
                     bei_zahlung: *bz,
                     leistung_meldedatum: *lmd,
                     kostenstelle_id: *ks,
+                    generalumkehr: *gu,
                 },
             )
             .collect();
@@ -2082,10 +2102,7 @@ impl Command for KontoBlatt {
             b.betrieb_id == betrieb && p.von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
         }) {
             for z in b.zeilen.iter().filter(|z| z.konto == p.konto) {
-                let (soll, haben) = match z.seite {
-                    Seite::Soll => (z.betrag, Betrag::ZERO),
-                    Seite::Haben => (Betrag::ZERO, z.betrag),
-                };
+                let (soll, haben) = verkehr(z.seite, z.betrag, z.generalumkehr);
                 let gegen: BTreeSet<String> = b
                     .zeilen
                     .iter()

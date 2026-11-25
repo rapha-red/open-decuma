@@ -7889,6 +7889,11 @@ export interface components {
             /** @description Posted at payment under Istversteuerung (Books 2). */
             bei_zahlung: boolean;
             betrag: string | number;
+            /**
+             * @description The Buchung is a Generalumkehr (imported, insert-only mark): this line counts as a minus
+             *     on the other side in every Verkehrszahl (`verkehr`). Shown only when set.
+             */
+            generalumkehr?: boolean;
             konto: string;
             konto_bezeichnung?: string | null;
             /** Format: uuid */

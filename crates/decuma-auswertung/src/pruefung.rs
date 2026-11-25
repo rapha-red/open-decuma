@@ -11,9 +11,10 @@
 //!   description, which is what this writes).
 
 use chrono::NaiveDate;
+use decuma_buchhaltung::journal::{self, Seite};
 use decuma_commands::export::Datei;
 use decuma_commands::{Command, Ctx, Error};
-use decuma_core::Uuid;
+use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -198,7 +199,7 @@ async fn tabelle(
     bis: NaiveDate,
     betrieb: Uuid,
 ) -> Result<(String, Vec<(String, String)>), Error> {
-    let typen: Vec<(String, String)> = sqlx::query_as(
+    let mut typen: Vec<(String, String)> = sqlx::query_as(
         "select column_name::text, data_type::text from information_schema.columns where table_name = $1 order by ordinal_position",
     )
     .bind(tabelle)
@@ -208,12 +209,32 @@ async fn tabelle(
     // The Mandant is the one exported; a Rechnung's own file is among the Belege.
     .filter(|(c, _): &(String, String)| c != "mandant_id" && !(tabelle == "rechnung" && c == "datei"))
     .collect();
-    let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
+    let mut rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
         .bind(von)
         .bind(bis)
         .bind(betrieb)
         .fetch_all(ctx.db())
         .await?;
+    // The mark of a Generalumkehr, and for each line its Verkehrszahlen by the one rule of the
+    // reports (journal::verkehr): a marked line is a minus on the other side.
+    if matches!(tabelle, "buchung" | "buchungszeile") {
+        typen.push(("generalumkehr".into(), "boolean".into()));
+    }
+    if tabelle == "buchungszeile" {
+        typen.push(("verkehr_soll".into(), "numeric".into()));
+        typen.push(("verkehr_haben".into(), "numeric".into()));
+        for r in &mut rows {
+            let seite = if r["seite"] == "soll" {
+                Seite::Soll
+            } else {
+                Seite::Haben
+            };
+            let betrag: Betrag = r["betrag"].to_string().trim_matches('"').parse().unwrap_or_default();
+            let (so, ha) = journal::verkehr(seite, betrag, r["generalumkehr"] == Value::Bool(true));
+            r["verkehr_soll"] = Value::String(format!("{so:.2}"));
+            r["verkehr_haben"] = Value::String(format!("{ha:.2}"));
+        }
+    }
     let feld = |v: &Value| -> String {
         let t = match v {
             Value::Null => String::new(),
@@ -244,12 +265,13 @@ impl Command for PruefungExportieren {
     async fn handle(p: PruefungPayload, ctx: &mut Ctx) -> Result<Dateien, Error> {
         let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
         let im = "b.betrieb_id = $3 and b.datum between $1 and $2";
+        let gu = "exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)";
         let tabellen: [(&str, &str, String); 7] = [
-            ("buchung", "Buchungen des Zeitraums", format!("select to_jsonb(b) - 'mandant_id' from buchung b where {im} order by b.nummer")),
+            ("buchung", "Buchungen des Zeitraums", format!("select (to_jsonb(b) - 'mandant_id') || jsonb_build_object('generalumkehr', {gu}) from buchung b where {im} order by b.nummer")),
             (
                 "buchungszeile",
                 "Zeilen der Buchungen",
-                format!("select to_jsonb(z) - 'mandant_id' from buchungszeile z join buchung b on b.id = z.buchung_id where {im} order by b.nummer, z.pos"),
+                format!("select (to_jsonb(z) - 'mandant_id') || jsonb_build_object('generalumkehr', {gu}) from buchungszeile z join buchung b on b.id = z.buchung_id where {im} order by b.nummer, z.pos"),
             ),
             (
                 "buchung_beleg",

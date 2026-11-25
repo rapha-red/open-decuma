@@ -5835,6 +5835,10 @@
               "number"
             ]
           },
+          "generalumkehr": {
+            "description": "The Buchung is a Generalumkehr (imported, insert-only mark): this line counts as a minus\non the other side in every Verkehrszahl (`verkehr`). Shown only when set.",
+            "type": "boolean"
+          },
           "konto": {
             "type": "string"
           },

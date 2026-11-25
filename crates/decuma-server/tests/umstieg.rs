@@ -920,5 +920,123 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         .map(|k| (k.clone(), ist.get(k).cloned().unwrap_or_else(|| null.clone())))
         .collect();
     assert_eq!(ist, erwartet);
+
+    // (1) One report basis: the account sheet and the audit export give the same totals.
+    let betrag = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+    for (k, (so, ha, _)) in &erwartet {
+        let bl = i.q(&t, &m, "konto.blatt", json!({ "konto": k })).await;
+        let summe = |f: &str| {
+            format!(
+                "{:.2}",
+                bl["zeilen"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|z| betrag(&z[f]))
+                    .sum::<decuma_core::Betrag>()
+            )
+        };
+        assert_eq!(
+            (summe("soll"), summe("haben")),
+            (so.clone(), ha.clone()),
+            "konto.blatt {k}"
+        );
+    }
+    let pr = i
+        .ok(
+            &t,
+            &m,
+            "pruefung.exportieren",
+            json!({ "von": "2026-01-01", "bis": "2026-12-31" }),
+        )
+        .await;
+    let d = pr["dateien"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["dateiname"] == "buchungszeile.csv")
+        .unwrap();
+    let csv = decuma_commands::export::csv_lesen(
+        &String::from_utf8(
+            base64::engine::general_purpose::STANDARD
+                .decode(d["inhalt"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap(),
+    );
+    let sp = |n: &str| csv[0].iter().position(|c| c == n).unwrap();
+    let (kk, vs, vh, gu) = (
+        sp("konto"),
+        sp("verkehr_soll"),
+        sp("verkehr_haben"),
+        sp("generalumkehr"),
+    );
+    for (k, (so, ha, _)) in &erwartet {
+        let summe = |c: usize| {
+            format!(
+                "{:.2}",
+                csv[1..]
+                    .iter()
+                    .filter(|r| &r[kk] == k)
+                    .map(|r| r[c].parse::<decuma_core::Betrag>().unwrap())
+                    .sum::<decuma_core::Betrag>()
+            )
+        };
+        assert_eq!((summe(vs), summe(vh)), (so.clone(), ha.clone()), "audit export {k}");
+    }
+    // (2) The mark on the line: the audit export and the Journal view (three marked Buchungen).
+    assert_eq!(csv[1..].iter().filter(|r| r[gu] == "true").count(), 6);
+    let j = i.q(&t, &m, "journal.liste", json!({ "pro_seite": 500 })).await;
+    let markiert: Vec<String> = j["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| {
+            b["zeilen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|z| z["generalumkehr"] == true)
+        })
+        .map(|b| b["datum"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(markiert, ["2026-03-16", "2026-03-18", "2026-03-20"]);
+    // (3) The mark is immutable with the Buchung ...
+    let mut admin = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for sql in [
+        "update buchung_generalumkehr set buchung_id = buchung_id",
+        "delete from buchung_generalumkehr",
+    ] {
+        assert!(sqlx::query(sql).execute(&mut admin).await.is_err(), "{sql}");
+    }
+    // ... and the Storno of a marked Buchung reverses its effect: 4930 and 70000 stand as after the
+    // original alone (Soll 119,00 on 4930, Haben 119,00 on 70000).
+    let gu_id = j["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["datum"] == "2026-03-16")
+        .unwrap()["buchung_id"]
+        .clone();
+    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": gu_id })).await;
+    for (k, w) in [("4930", ("119.00", "0.00")), ("70000", ("0.00", "119.00"))] {
+        let bl = i.q(&t, &m, "konto.blatt", json!({ "konto": k })).await;
+        let summe = |f: &str| {
+            format!(
+                "{:.2}",
+                bl["zeilen"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|z| betrag(&z[f]))
+                    .sum::<decuma_core::Betrag>()
+            )
+        };
+        assert_eq!(
+            (summe("soll"), summe("haben")),
+            (w.0.to_string(), w.1.to_string()),
+            "after the Storno, {k}"
+        );
+    }
     i.ende().await;
 }

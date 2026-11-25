@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{Datelike, Duration, NaiveDate};
-use decuma_buchhaltung::journal::{self, Plan};
+use decuma_buchhaltung::journal::{self, Plan, Seite};
 use decuma_buchhaltung::regeln::{self, PositionRegel};
 use decuma_commands::liste::{Format, Listenabfrage, csv_text};
 use decuma_commands::{Code, Command, Ctx, Entry, Error, Kind, entry};
@@ -421,13 +421,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
         .into_iter()
         .map(
             |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr, gu)| {
-                // A Generalumkehr counts as a minus on the other side: same balance, lower totals.
-                let (soll, haben) = match (seite == "soll", gu) {
-                    (true, false) => (betrag, Betrag::ZERO),
-                    (false, false) => (Betrag::ZERO, betrag),
-                    (true, true) => (Betrag::ZERO, -betrag),
-                    (false, true) => (-betrag, Betrag::ZERO),
-                };
+                let seite = if seite == "soll" { Seite::Soll } else { Seite::Haben };
+                let (soll, haben) = journal::verkehr(seite, betrag, gu);
                 // A Buchung is an Offener Posten when it is no payment and has the line of a
                 // Posten on this Konto (Soll on Forderungen, Haben on Verbindlichkeiten).
                 let eigen = !zahlung
