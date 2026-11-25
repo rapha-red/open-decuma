@@ -30,6 +30,17 @@ konto = "4400"
 zeile = 15
 norm = "Anleitung zur Anlage EÜR 2026, Zeile 15 (umsatzsteuerpflichtige Betriebseinnahmen)"
 
+# Kleinunternehmer revenue (Kategorie erloes_kleinunternehmer, Konto 4184): Zeile 12 with the amount
+# received; lines 15 to 17 stay empty (kb jahresabschluss/euer-und-anlage-aveuer.md, "Anlage EÜR 2026"
+# and "Die EÜR als Bericht über ein doppeltes Journal"; catalog case ja-euer-012).
+[[eintrag]]
+schluessel = "skr04.4184"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "4184"
+zeile = 12
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 12 (Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer)"
+
 [[eintrag]]
 schluessel = "skr04.6310"
 typ = "konto"

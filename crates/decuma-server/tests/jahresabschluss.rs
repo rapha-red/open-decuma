@@ -968,3 +968,163 @@ async fn wechsel_verwaltung() {
         "the excess on the tax for previous years"
     );
 }
+
+/// Found by the scenario runs: a Zusammenfassende Meldung in the year (an EU customer) made the
+/// workbook of the closing refuse, because the Umsatzsteuer check read it as a Voranmeldung; and
+/// the Verprobung of an input key (Vorsteuer) or of reverse charge reported a difference of the
+/// whole tax, because it read only the Umsatzsteuer line and its sign.
+#[tokio::test]
+async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_charge() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    i.ok(
+        &t,
+        &m,
+        "rechnungsangaben.setzen",
+        json!({ "absender": { "strasse": "Musterweg 1", "plz": "12345", "ort": "Musterstadt", "ust_idnr": format!("DE{}", "0".repeat(9)) } }),
+    )
+    .await;
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.anlegen",
+            json!({ "name": "Kunde FR", "strasse": "Rue 1", "plz": "75000", "ort": "Paris", "land": "FR", "sitz": "eu", "ust_idnr": format!("FR{}", "0".repeat(11)), "rollen": ["kunde"], "kundenart": "unternehmer" }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k["geschaeftspartner_id"], "leistungsdatum": "2026-11-10",
+                "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "kategorie": "erloes_eu_unternehmer" }] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": r["rechnung_id"] }),
+    )
+    .await;
+    for (nr, kat, satz) in [("ER-1", "buerobedarf", Some("19")), ("ER-2", "software_eu", None)] {
+        let d: Value = i
+            .http
+            .post(format!("{}/v1/dateien", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {nr}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+        let mut zeile = json!({ "kategorie": kat, "netto": "1000.00" });
+        if let Some(s) = satz {
+            zeile["steuersatz"] = json!(s);
+        }
+        i.ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": { "belegart": "rechnung",
+                "aussteller": format!("Lieferant {nr}"), "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
+                "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-11-12", "zeilen": [zeile] } }),
+        )
+        .await;
+    }
+    let l = i.q(&t, &m, "meldung.liste", json!({})).await;
+    assert!(l.to_string().contains("zm-2026-Q4"), "{l}");
+    let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    let v = pruefung(&w, "verprobung");
+    assert_eq!(v.len(), 2, "VST_19 and RC_EU_19: {v:?}");
+    assert!(v.iter().all(|p| p["stand"] == "geprueft"), "{v:?}");
+}
+
+/// Found by the scenario runs: in a loss year the tax provisions read 0.00 and could neither be
+/// posted nor declined, so the Jahresabschluss waited for them. Nothing to book is no entry.
+#[tokio::test]
+async fn a_loss_year_declines_the_tax_provisions() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "12000.00").await.0, 200);
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("hebesatz", json!({ "prozent": "400" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "abschluss.angabe",
+        json!({ "jahr": 2026, "schluessel": "verzicht_rueckstellung_abschlusskosten", "wert": { "grund": "keine" } }),
+    )
+    .await;
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    for s in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
+        assert!(vorschlag(&w, s).is_null(), "{s}: {w}");
+    }
+    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        .await;
+}
+
+/// Found by the scenario runs: a Buchung by hand that cites a Beleg books that Beleg's Vorgang, so
+/// it no longer counts as open for the Freigabe of the Voranmeldung; a Storno opens it again.
+#[tokio::test]
+async fn a_buchung_citing_a_beleg_books_its_vorgang() {
+    let i = start("2026-03-20T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Messgeraet\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    i.ok(
+        &t,
+        &m,
+        "belegdaten.korrigieren",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Lieferant", "belegdatum": "2026-03-06",
+            "leistungsdatum": "2026-03-06", "rechnungsnummer": "MT-1", "rechnung_erhalten_am": "2026-03-06", "zeilen": [] } }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.buchen",
+            json!({ "datum": "2026-03-06", "text": "Messgerät", "belege": [b["beleg_id"]], "zeilen": [
+                { "konto": "0690", "seite": "soll", "betrag": "1000.00", "steuerschluessel": "VST_19" },
+                { "konto": "1800", "seite": "haben", "betrag": "1190.00" }] }),
+        )
+        .await;
+    let zustand = || i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }));
+    assert_eq!(zustand().await["zustand"], "gebucht");
+    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_ne!(zustand().await["zustand"], "gebucht");
+}
