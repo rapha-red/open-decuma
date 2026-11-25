@@ -9,6 +9,7 @@ pub mod befehle;
 pub mod buchungen;
 pub mod fristen;
 pub mod groesse;
+pub mod pruefen;
 pub mod regeln;
 pub mod steuern;
 pub mod verzeichnis;
