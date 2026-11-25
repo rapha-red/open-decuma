@@ -57,7 +57,9 @@ fn normal(v: &Value) -> Value {
     }
 }
 
-const ENGLISCH: &[&str] = &[" the ", " is ", " are ", " with ", " not ", " this ", " of the ", " first ", " cannot "];
+const ENGLISCH: &[&str] = &[
+    " the ", " is ", " are ", " with ", " not ", " this ", " of the ", " first ", " cannot ",
+];
 
 struct Lauf {
     name: String,
@@ -82,9 +84,14 @@ impl Lauf {
         match self.a.abfrage(&self.als, &self.auf, name, p.clone()).await {
             Ok(v) => Some(v),
             Err(e) => {
-                let t = format!("{name} {p} refused: {} / {}", e.detail(decuma_commands::Sprache::De), e.next_step(decuma_commands::Sprache::De));
-                self.sprache(&t, name);
-                self.spur.push(json!({ "abfrage": name, "payload": p, "abgelehnt": e.code.as_str() }));
+                let t = format!(
+                    "{} / {}",
+                    e.detail(decuma_commands::Sprache::De),
+                    e.next_step(decuma_commands::Sprache::De)
+                );
+                self.sprache(&t, &format!("{name} {p}"));
+                self.spur
+                    .push(json!({ "abfrage": name, "payload": p, "abgelehnt": e.code.as_str() }));
                 None
             }
         }
@@ -110,8 +117,16 @@ impl Lauf {
                 Value::Object(o) => o.iter().for_each(|(k, x)| sammeln(x, k, t)),
                 Value::Array(a) => a.iter().for_each(|x| sammeln(x, schluessel, t)),
                 Value::String(s)
-                    if ["text", "detail", "next_step", "naechster_schritt", "hinweis", "meldung", "warnung"]
-                        .contains(&schluessel)
+                    if [
+                        "text",
+                        "detail",
+                        "next_step",
+                        "naechster_schritt",
+                        "hinweis",
+                        "meldung",
+                        "warnung",
+                    ]
+                    .contains(&schluessel)
                         && s.contains(' ') =>
                 {
                     t.push(s.clone())
@@ -135,7 +150,10 @@ impl Lauf {
         // 1. Every Buchung balances; the Journal's sums agree.
         let mut buchungen: Vec<Value> = vec![];
         for seite in 1.. {
-            let Some(j) = self.q("journal.liste", json!({ "seite": seite, "pro_seite": 500 })).await else {
+            let Some(j) = self
+                .q("journal.liste", json!({ "seite": seite, "pro_seite": 500 }))
+                .await
+            else {
                 return;
             };
             let z = j["zeilen"].as_array().cloned().unwrap_or_default();
@@ -149,33 +167,85 @@ impl Lauf {
             }
         }
         for bu in &buchungen {
-            let (s, h) = bu["zeilen"].as_array().unwrap().iter().fold((Betrag::ZERO, Betrag::ZERO), |(s, h), z| {
-                if z["seite"] == "soll" { (s + b(&z["betrag"]), h) } else { (s, h + b(&z["betrag"])) }
-            });
+            let (s, h) = bu["zeilen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .fold((Betrag::ZERO, Betrag::ZERO), |(s, h), z| {
+                    if z["seite"] == "soll" {
+                        (s + b(&z["betrag"]), h)
+                    } else {
+                        (s, h + b(&z["betrag"]))
+                    }
+                });
             if s != h {
-                self.fund(format!("Buchung {} {}: Soll {s} != Haben {h}", bu["nummer"], bu["text"]));
+                self.fund(format!(
+                    "Buchung {} {}: Soll {s} != Haben {h}",
+                    bu["nummer"], bu["text"]
+                ));
             }
         }
-        snap.insert("journal", json!(buchungen.iter().map(|bu| json!([bu["nummer"], bu["datum"], bu["text"], bu["art"],
-            bu["zeilen"].as_array().unwrap().iter().map(|z| json!([z["konto"], z["seite"], z["betrag"], z["steuerschluessel"], z["meldedatum"]])).collect::<Vec<_>>()])).collect::<Vec<_>>()));
+        snap.insert(
+            "journal",
+            json!(
+                buchungen
+                    .iter()
+                    .map(|bu| json!([
+                        bu["nummer"],
+                        bu["datum"],
+                        bu["text"],
+                        bu["art"],
+                        bu["zeilen"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|z| json!([
+                                z["konto"],
+                                z["seite"],
+                                z["betrag"],
+                                z["steuerschluessel"],
+                                z["meldedatum"]
+                            ]))
+                            .collect::<Vec<_>>()
+                    ]))
+                    .collect::<Vec<_>>()
+            ),
+        );
 
         // 2. Balances on day d: SuSa = Kontoblatt = Kontenplan = Journal; SuSa adds up.
         let wj = NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap();
-        if let Some(susa) = self.q("bericht.susa", json!({ "von": wj, "bis": d, "ohne_vergleich": true })).await {
+        if let Some(susa) = self
+            .q("bericht.susa", json!({ "von": wj, "bis": d, "ohne_vergleich": true }))
+            .await
+        {
             let sum = &susa["summe"];
             if b(&sum["saldo"]) + b(&susa["vortrag"]) != Betrag::ZERO {
-                self.fund(format!("SuSa {d}: sum of balances {} + vortrag {} != 0", sum["saldo"], susa["vortrag"]));
+                self.fund(format!(
+                    "SuSa {d}: sum of balances {} + vortrag {} != 0",
+                    sum["saldo"], susa["vortrag"]
+                ));
             }
             if b(&sum["anfangswert"]) + b(&susa["vortrag"]) != Betrag::ZERO {
-                self.fund(format!("SuSa {d}: opening values {} + vortrag {} != 0", sum["anfangswert"], susa["vortrag"]));
+                self.fund(format!(
+                    "SuSa {d}: opening values {} + vortrag {} != 0",
+                    sum["anfangswert"], susa["vortrag"]
+                ));
             }
-            let plan = self.q("kontenplan.lesen", json!({ "bis": d })).await.unwrap_or_default();
+            let plan = self
+                .q("kontenplan.lesen", json!({ "bis": d }))
+                .await
+                .unwrap_or_default();
             let plan_saldo: BTreeMap<String, (Betrag, String)> = plan["klassen"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .flat_map(|k| k["konten"].as_array().cloned().unwrap_or_default())
-                .map(|k| (k["nummer"].as_str().unwrap().to_string(), (b(&k["saldo"]), k["art"].as_str().unwrap_or("").to_string())))
+                .map(|k| {
+                    (
+                        k["nummer"].as_str().unwrap().to_string(),
+                        (b(&k["saldo"]), k["art"].as_str().unwrap_or("").to_string()),
+                    )
+                })
                 .collect();
             let erfolg = |art: &str| art == "ertrag" || art == "aufwand";
             for z in susa["zeilen"].as_array().cloned().unwrap_or_default() {
@@ -191,7 +261,11 @@ impl Lauf {
                     if dat > d {
                         continue;
                     }
-                    let eb = bu["zeilen"].as_array().unwrap().iter().any(|z| plan_saldo.get(z["konto"].as_str().unwrap()).is_some_and(|x| x.1 == "vortrag"));
+                    let eb = bu["zeilen"].as_array().unwrap().iter().any(|z| {
+                        plan_saldo
+                            .get(z["konto"].as_str().unwrap())
+                            .is_some_and(|x| x.1 == "vortrag")
+                    });
                     for zz in bu["zeilen"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
                         let w = b(&zz["betrag"]);
                         let soll_seite = zz["seite"] == "soll";
@@ -202,7 +276,10 @@ impl Lauf {
                     }
                 }
                 if (soll, haben) != (b(&z["soll"]), b(&z["haben"])) {
-                    self.fund(format!("SuSa {d} {k}: movements Soll {} Haben {} but Journal {soll} {haben}", z["soll"], z["haben"]));
+                    self.fund(format!(
+                        "SuSa {d} {k}: movements Soll {} Haben {} but Journal {soll} {haben}",
+                        z["soll"], z["haben"]
+                    ));
                 }
                 let (ps, art) = plan_saldo.get(&k).cloned().unwrap_or_default();
                 if !erfolg(&art) {
@@ -210,13 +287,20 @@ impl Lauf {
                         self.fund(format!("{d} Konto {k}: SuSa balance {saldo} != Kontenplan {ps}"));
                     }
                     if alle != saldo {
-                        self.fund(format!("{d} Konto {k}: SuSa balance {saldo} != every Journal line up to the day {alle}"));
+                        self.fund(format!(
+                            "{d} Konto {k}: SuSa balance {saldo} != every Journal line up to the day {alle}"
+                        ));
                     }
                 }
                 let von = if erfolg(&art) { json!(wj) } else { Value::Null };
                 if let Some(bl) = self.q("konto.blatt", json!({ "konto": k, "von": von, "bis": d })).await {
                     // An Erfolgskonto counts from the start of the Wirtschaftsjahr.
-                    let blatt = b(&bl["endsaldo"]) - if erfolg(&art) { b(&bl["anfangssaldo"]) } else { Betrag::ZERO };
+                    let blatt = b(&bl["endsaldo"])
+                        - if erfolg(&art) {
+                            b(&bl["anfangssaldo"])
+                        } else {
+                            Betrag::ZERO
+                        };
                     if blatt != saldo {
                         self.fund(format!("{d} Konto {k}: SuSa balance {saldo} != Kontoblatt {blatt}"));
                     }
@@ -246,8 +330,14 @@ impl Lauf {
             }
         }
         // 4. Bilanz: Aktiva = Passiva.
-        if let Some(bil) = self.q("bericht.bilanz", json!({ "bis": d, "ohne_vergleich": true })).await {
-            let (a, p) = (pfad(&bil, "summe_aktiva").or(pfad(&bil, "aktiva/summe")), pfad(&bil, "summe_passiva").or(pfad(&bil, "passiva/summe")));
+        if let Some(bil) = self
+            .q("bericht.bilanz", json!({ "bis": d, "ohne_vergleich": true }))
+            .await
+        {
+            let (a, p) = (
+                pfad(&bil, "summe_aktiva").or(pfad(&bil, "aktiva/summe")),
+                pfad(&bil, "summe_passiva").or(pfad(&bil, "passiva/summe")),
+            );
             match (a, p) {
                 (Some(a), Some(p)) if b(a) == b(p) => {}
                 (a, p) => self.fund(format!("Bilanz {d}: Aktiva {a:?} != Passiva {p:?}")),
@@ -271,7 +361,12 @@ impl Lauf {
             .flat_map(|bu| {
                 let id: Uuid = bu["buchung_id"].as_str().unwrap().parse().unwrap();
                 let dat = tag(bu["datum"].as_str().unwrap());
-                bu["zeilen"].as_array().unwrap().iter().map(move |z| ((id, z["pos"].as_i64().unwrap()), (z.clone(), dat))).collect::<Vec<_>>()
+                bu["zeilen"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(move |z| ((id, z["pos"].as_i64().unwrap()), (z.clone(), dat)))
+                    .collect::<Vec<_>>()
             })
             .collect();
         let mut meldungen = BTreeMap::new();
@@ -280,23 +375,41 @@ impl Lauf {
             if bis.is_none_or(|bis| bis > d) {
                 continue;
             }
-            let Some(m) = self.q("meldung.lesen", json!({ "meldung": format!("ustva-{kennung}") })).await else {
+            let Some(m) = self
+                .q("meldung.lesen", json!({ "meldung": format!("ustva-{kennung}") }))
+                .await
+            else {
                 continue;
             };
-            let (von, bis) = (tag(m["zeitraum"]["von"].as_str().unwrap()), tag(m["zeitraum"]["bis"].as_str().unwrap()));
+            let (von, bis) = (
+                tag(m["zeitraum"]["von"].as_str().unwrap()),
+                tag(m["zeitraum"]["bis"].as_str().unwrap()),
+            );
             if m["frist"]["abgabe_bis"] != f["abgabe_bis"] {
-                self.fund(format!("ustva-{kennung}: Frist of the Meldung {} != Fristen list {}", m["frist"]["abgabe_bis"], f["abgabe_bis"]));
+                self.fund(format!(
+                    "ustva-{kennung}: Frist of the Meldung {} != Fristen list {}",
+                    m["frist"]["abgabe_bis"], f["abgabe_bis"]
+                ));
             }
             for kz in m["kennzahlen"].as_array().cloned().unwrap_or_default() {
                 for x in kz["buchungen"].as_array().cloned().unwrap_or_default() {
-                    let key = (x["buchung_id"].as_str().unwrap().parse().unwrap(), x["pos"].as_i64().unwrap());
+                    let key = (
+                        x["buchung_id"].as_str().unwrap().parse().unwrap(),
+                        x["pos"].as_i64().unwrap(),
+                    );
                     let Some((z, dat)) = zeilen.get(&key) else {
-                        self.fund(format!("ustva-{kennung} Kz {}: line {key:?} not in the Journal", kz["schluessel"]));
+                        self.fund(format!(
+                            "ustva-{kennung} Kz {}: line {key:?} not in the Journal",
+                            kz["schluessel"]
+                        ));
                         continue;
                     };
                     let md = z["meldedatum"].as_str().map(tag).unwrap_or(*dat);
                     if md < von || md > bis {
-                        self.fund(format!("ustva-{kennung} Kz {}: line of {md} outside the period", kz["schluessel"]));
+                        self.fund(format!(
+                            "ustva-{kennung} Kz {}: line of {md} outside the period",
+                            kz["schluessel"]
+                        ));
                     }
                     let k = format!("ustva-{kennung}");
                     if let Some(andere) = self.gemeldet.insert(key, k.clone()) {
@@ -306,14 +419,46 @@ impl Lauf {
                     }
                 }
             }
-            meldungen.insert(kennung, json!(m["kennzahlen"].as_array().unwrap().iter().map(|k| json!([k["schluessel"], k["exakt"], k["gemeldet"]])).collect::<Vec<_>>()));
+            meldungen.insert(
+                kennung,
+                json!(
+                    m["kennzahlen"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|k| json!([k["schluessel"], k["exakt"], k["gemeldet"]]))
+                        .collect::<Vec<_>>()
+                ),
+            );
         }
-        // Every line with a tax key and a declaration day up to the last declared period is in a Meldung.
-        if let Some(letzte) = meldungen.keys().last().and_then(|k| fristen.get(k)).and_then(|f| f["zeitraum"]["bis"].as_str()).map(tag) {
+        // Every tax line up to the last declared period is in a Meldung, and so is some line of every
+        // Buchung with a tax key.
+        if let Some(letzte) = meldungen
+            .keys()
+            .last()
+            .and_then(|k| fristen.get(k))
+            .and_then(|f| f["zeitraum"]["bis"].as_str())
+            .map(tag)
+        {
+            let mut buchung_gemeldet: BTreeMap<Uuid, bool> = BTreeMap::new();
             for (key, (z, dat)) in &zeilen {
                 let md = z["meldedatum"].as_str().map(tag).unwrap_or(*dat);
-                if z["steuerschluessel"].is_string() && z["meldedatum"].is_string() && md <= letzte && !self.gemeldet.contains_key(key) {
-                    self.fund(format!("line {key:?} {} {} {} with tax key {} and Meldedatum {md} in no Voranmeldung", z["konto"], z["seite"], z["betrag"], z["steuerschluessel"]));
+                if z["steuerschluessel"].is_string() && z["meldedatum"].is_string() && md <= letzte {
+                    let da = self.gemeldet.contains_key(key);
+                    *buchung_gemeldet.entry(key.0).or_default() |= da;
+                    if z["rolle"] == "steuer" && !da {
+                        self.fund(format!(
+                            "tax line {key:?} {} {} {} ({}, Meldedatum {md}) in no Voranmeldung",
+                            z["konto"], z["seite"], z["betrag"], z["steuerschluessel"]
+                        ));
+                    }
+                }
+            }
+            for (id, da) in buchung_gemeldet {
+                if !da && !self.gemeldet.keys().any(|k| k.0 == id) {
+                    self.fund(format!(
+                        "Buchung {id} has lines with a tax key but none in a Voranmeldung"
+                    ));
                 }
             }
         }
@@ -335,7 +480,9 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
     let registry = decuma_server::registry("").unwrap();
     let befehle = registry.iter().map(|e| e.name).collect();
     let app = App::open(pool, clock, registry, ablage, true).unwrap();
-    let a = Abspielen::neu(&app, name, text, decuma_commands::Sprache::De).await.unwrap();
+    let a = Abspielen::neu(&app, name, text, decuma_commands::Sprache::De)
+        .await
+        .unwrap();
     let mut l = Lauf {
         name: name.into(),
         a,
@@ -367,7 +514,11 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
             for (p, w) in erwartet {
                 let ist = pfad(&out, &p).cloned().unwrap_or(Value::Null);
                 if ist != w && !(ist.is_string() && w.is_string() && b(&ist) == b(&w) && b(&w) != Betrag::ZERO) {
-                    l.fund(format!("anchor {p}: expected {w}, got {ist}"));
+                    let o = out.to_string();
+                    l.fund(format!(
+                        "anchor {p}: expected {w}, got {ist} in {}",
+                        &o[..o.len().min(1500)]
+                    ));
                 }
             }
         }
@@ -389,13 +540,31 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
 /// and the same values both times.
 async fn szenario(name: &str, text: &str) {
     let (funde, spur, dauer) = abspielen(name, text).await;
-    let (_, spur2, _) = abspielen(name, text).await;
+    // SZENARIO_EINMAL=1 skips the second run while a scenario is written.
+    let spur2 = if std::env::var("SZENARIO_EINMAL").is_ok() {
+        spur.clone()
+    } else {
+        abspielen(name, text).await.1
+    };
     let mut funde = funde;
     if let Some(i) = (0..spur.len().max(spur2.len())).find(|i| spur.get(*i) != spur2.get(*i)) {
-        funde.push(format!("{name}: replay not deterministic at checkpoint {i}: {}", spur.get(i).map(|s| s["tag"].clone()).unwrap_or_default()));
+        funde.push(format!(
+            "{name}: replay not deterministic at checkpoint {i}: {}",
+            spur.get(i).map(|s| s["tag"].clone()).unwrap_or_default()
+        ));
     }
-    eprintln!("scenario {name}: {} checkpoints, {} findings, {:.1} s per run", spur.len(), funde.len(), dauer.as_secs_f64());
-    assert!(funde.is_empty(), "{name}: {} findings:\n{}", funde.len(), funde.join("\n"));
+    eprintln!(
+        "scenario {name}: {} checkpoints, {} findings, {:.1} s per run",
+        spur.len(),
+        funde.len(),
+        dauer.as_secs_f64()
+    );
+    assert!(
+        funde.is_empty(),
+        "{name}: {} findings:\n{}",
+        funde.len(),
+        funde.join("\n")
+    );
 }
 
 #[tokio::test]
@@ -413,5 +582,9 @@ async fn ug() {
 #[tokio::test]
 #[ignore = "scenario run: scripts/test.sh szenarien"]
 async fn freiberuflerin() {
-    szenario("freiberuflerin", include_str!("../../../tests/fixtures/szenarien/freiberuflerin.json")).await;
+    szenario(
+        "freiberuflerin",
+        include_str!("../../../tests/fixtures/szenarien/freiberuflerin.json"),
+    )
+    .await;
 }

@@ -697,3 +697,45 @@ async fn no_buchung_before_the_opening_values() {
     );
     assert_eq!(i.buchen(&t, &m, "2026-07-01", "6815", "1800", "10.00").await.0, 200);
 }
+
+/// Found by the scenario runs: a Zusammenfassende Meldung in the year (an EU customer) made the
+/// workbook of the closing refuse, because the Umsatzsteuer check read it as a Voranmeldung.
+#[tokio::test]
+async fn the_workbook_opens_with_a_zusammenfassende_meldung_in_the_year() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    i.ok(
+        &t,
+        &m,
+        "rechnungsangaben.setzen",
+        json!({ "absender": { "strasse": "Musterweg 1", "plz": "12345", "ort": "Musterstadt", "ust_idnr": format!("DE{}", "0".repeat(9)) } }),
+    )
+    .await;
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.anlegen",
+            json!({ "name": "Kunde FR", "strasse": "Rue 1", "plz": "75000", "ort": "Paris", "land": "FR", "sitz": "eu", "ust_idnr": format!("FR{}", "0".repeat(11)), "rollen": ["kunde"], "kundenart": "unternehmer" }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k["geschaeftspartner_id"], "leistungsdatum": "2026-11-10",
+                "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "kategorie": "erloes_eu_unternehmer" }] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": r["rechnung_id"] }),
+    )
+    .await;
+    let l = i.q(&t, &m, "meldung.liste", json!({})).await;
+    assert!(l.to_string().contains("zm-2026-Q4"), "{l}");
+    i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+}

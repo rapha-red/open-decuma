@@ -929,7 +929,15 @@ impl Abspielen {
     }
 
     /// A call as the Account of variable `als` on the Mandant of variable `auf`.
-    fn call(&self, als: Option<&str>, auf: Option<&str>, konto: Option<&str>, name: &str, payload: serde_json::Value, begruendung: Option<String>) -> Result<Call> {
+    fn call(
+        &self,
+        als: Option<&str>,
+        auf: Option<&str>,
+        konto: Option<&str>,
+        name: &str,
+        payload: serde_json::Value,
+        begruendung: Option<String>,
+    ) -> Result<Call> {
         let actor = match als {
             Some("system") => Actor::System { name: "seed".into() },
             Some(n) => Actor::Human {
@@ -957,7 +965,13 @@ impl Abspielen {
     }
 
     /// A query as `als` on `auf` at the current clock.
-    pub async fn abfrage(&self, als: &str, auf: &str, name: &str, payload: serde_json::Value) -> Result<serde_json::Value, decuma_commands::Error> {
+    pub async fn abfrage(
+        &self,
+        als: &str,
+        auf: &str,
+        name: &str,
+        payload: serde_json::Value,
+    ) -> Result<serde_json::Value, decuma_commands::Error> {
         let call = self
             .call(Some(als), Some(auf), None, name, payload, None)
             .map_err(|e| decuma_commands::Error::new(decuma_commands::Code::Validation, e.to_string()))?;
@@ -974,7 +988,14 @@ impl Abspielen {
             self.clock.set(z);
         }
         einsetzen(&mut s.payload, &self.vars)?;
-        let call = self.call(s.als.as_deref(), s.auf.as_deref(), s.konto.as_deref(), &s.command, s.payload, s.begruendung)?;
+        let call = self.call(
+            s.als.as_deref(),
+            s.auf.as_deref(),
+            s.konto.as_deref(),
+            &s.command,
+            s.payload,
+            s.begruendung,
+        )?;
         let out = if s.abfrage {
             self.exec.query(call).await
         } else {
@@ -982,12 +1003,20 @@ impl Abspielen {
         };
         // A step meant to be refused yields the refusal as the caller reads it.
         let out = match (out, s.abgelehnt) {
-            (Err(e), true) => serde_json::json!({ "code": e.code.as_str(), "detail": e.detail(self.sprache), "next_step": e.next_step(self.sprache) }),
+            (Err(e), true) => {
+                serde_json::json!({ "code": e.code.as_str(), "detail": e.detail(self.sprache), "next_step": e.next_step(self.sprache) })
+            }
             (Ok(r), true) => bail!("seed step {} was not refused: {r}", s.command),
             (r, false) => r.with_context(|| format!("seed step {}", s.command))?,
         };
         if s.zustellen {
-            while self.dispatcher.run_once().await.map_err(|e| anyhow::anyhow!(e.message))? > 0 {}
+            while self
+                .dispatcher
+                .run_once()
+                .await
+                .map_err(|e| anyhow::anyhow!(e.message))?
+                > 0
+            {}
         }
         for (var_name, field) in s.merke {
             let v = out
