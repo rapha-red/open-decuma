@@ -26,6 +26,12 @@ impl Werte {
             .and_then(|w| w.parse().ok())
             .unwrap_or_else(|| panic!("rule data verwaltung lack {k}"))
     }
+    pub fn text(&self, k: &str) -> String {
+        self.eintrag(k)
+            .and_then(|e| e["wert"].as_str())
+            .unwrap_or_else(|| panic!("rule data verwaltung lack {k}"))
+            .to_string()
+    }
     pub fn ganz(&self, k: &str) -> u32 {
         use rust_decimal::prelude::ToPrimitive;
         self.betrag(k)

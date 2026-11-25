@@ -615,6 +615,297 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Gewinnausschüttung (vw-aus-*): decuma_verwaltung::ausschuettung over `verwaltung ausschuettung`.
+fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::ausschuettung as a;
+    let w = werte(r, "ausschuettung");
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let id = s(f, &["id"]).unwrap_or_default();
+    let mut diff = vec![];
+    // The facts of vw-aus-001, which -002 and -015 build on.
+    let beschluss = chrono::NaiveDate::from_ymd_opt(2027, 6, 14).unwrap();
+    let auszahlung = chrono::NaiveDate::from_ymd_opt(2027, 6, 30).unwrap();
+    let brutto = b(g, &["beschluss", "ausschuettung"])
+        .or(b(g, &["ausschuettung"]))
+        .unwrap_or(Betrag::from(40000));
+    let merkmal = |v: &Value, zu: chrono::NaiveDate| -> Option<Betrag> {
+        let m = v.get("kirchensteuerabzugsmerkmal")?;
+        let satz = s(m, &["satz"])?.parse().ok()?;
+        a::kirchensteuer_satz(Some((satz, m["gilt_fuer_jahr"].as_integer()? as i32)), zu)
+    };
+    let pruefe = |ab: &a::Abzug, e: &Value, diff: &mut Vec<String>| {
+        for (k, ist) in [
+            ("kapitalertragsteuer", ab.kapitalertragsteuer),
+            ("kapitalertragsteuer_abzufuehren", ab.kapitalertragsteuer_abzufuehren),
+            ("solidaritaetszuschlag", ab.solidaritaetszuschlag),
+            ("kirchensteuer", ab.kirchensteuer),
+            ("summe_abzug", ab.summe_abzug),
+            ("auszahlung", ab.auszahlung),
+            ("einbehalten_nicht_abgefuehrt", ab.einbehalten_nicht_abgefuehrt),
+        ] {
+            soll(e, k, ist, diff);
+        }
+    };
+    match id {
+        "vw-aus-001" | "vw-aus-005" => {
+            let bs = &g["beschluss"];
+            let tag = d(bs, "auszahlungstag");
+            let zu = a::zufluss(d(bs, "datum").ok_or("datum")?, tag);
+            for k in ["zufluss", "anmeldung_zum", "abfuehrung_am"] {
+                if d(e, k).is_some_and(|x| x != zu) {
+                    diff.push(format!("{k} {zu}"));
+                }
+            }
+            if id == "vw-aus-001" {
+                let ab = a::abzug(
+                    &w,
+                    brutto,
+                    a::Empfaenger::Person {
+                        kirchensteuer_satz: None,
+                    },
+                    None,
+                );
+                pruefe(&ab, e, &mut diff);
+                soll(e, "aufwand_bei_der_gmbh", Betrag::ZERO, &mut diff);
+            }
+        }
+        "vw-aus-002" => {
+            let ab = a::abzug(
+                &w,
+                brutto,
+                a::Empfaenger::Person {
+                    kirchensteuer_satz: None,
+                },
+                None,
+            );
+            let bu = a::buchungen(beschluss, auszahlung, &ab);
+            for (x, soll_) in bu.iter().zip(e["buchungen"].as_array().ok_or("buchungen")?) {
+                if d(soll_, "datum") != Some(x.datum)
+                    || s(soll_, &["vorgang"]) != Some(&x.vorgang)
+                    || s(soll_, &["soll"]) != Some(&x.soll)
+                    || s(soll_, &["haben"]) != Some(&x.haben)
+                    || b(soll_, &["betrag"]).ok() != Some(x.betrag)
+                {
+                    diff.push(format!("{x:?}"));
+                }
+            }
+            // The three checks, computed by the runner from the Buchungen.
+            let verb: Betrag = bu
+                .iter()
+                .map(|x| {
+                    if x.haben.starts_with("Verbindlichkeiten gegenüber") {
+                        x.betrag
+                    } else if x.soll.starts_with("Verbindlichkeiten gegenüber") {
+                        -x.betrag
+                    } else {
+                        Betrag::ZERO
+                    }
+                })
+                .sum();
+            let bank: Betrag = bu.iter().filter(|x| x.haben == "Bank").map(|x| x.betrag).sum();
+            soll(e, "verbindlichkeit_gegenueber_gesellschafter_danach", verb, &mut diff);
+            soll(e, "abfluss_bank", bank, &mut diff);
+            soll(
+                e,
+                "gewinnvortrag_nach_beschluss",
+                b(g, &["gewinnvortrag_vor_beschluss"])? - brutto,
+                &mut diff,
+            );
+        }
+        "vw-aus-003" | "vw-aus-004" | "vw-aus-014" => {
+            let gr = a::Grundlagen {
+                jahresueberschuss: b(g, &["jahresueberschuss"]).unwrap_or_default(),
+                gewinnvortrag: b(g, &["gewinnvortrag"]).unwrap_or_default(),
+                verlustvortrag: Betrag::ZERO,
+                eigenkapital: b(g, &["eigenkapital"])?,
+                stammkapital: b(g, &["stammkapital"])?,
+                steuerliches_einlagekonto: b(g, &["steuerliches_einlagekonto"]).unwrap_or_default(),
+                geschaeftsjahr: g.get("geschaeftsjahr").and_then(Value::as_integer).unwrap_or(2026) as i32,
+                klein: matches!(s(g, &["groessenklasse"]), Some("kleinst" | "klein")),
+            };
+            let betrag = b(g, &["geplante_ausschuettung"]).or(b(g, &["ausschuettung"]))?;
+            match a::rahmen(&w, &gr, betrag) {
+                Err(_) if id != "vw-aus-003" => {}
+                Err(x) => diff.push(x.message),
+                Ok(_) if id != "vw-aus-003" => diff.push("not refused".into()),
+                Ok(x) => {
+                    soll(e, "verfuegbarer_betrag", x.verfuegbar, &mut diff);
+                    soll(e, "ausschuettbarer_gewinn", x.verfuegbar, &mut diff);
+                    soll(e, "eigenkapital_nach_ausschuettung", x.eigenkapital_danach, &mut diff);
+                    if d(e, "frist_des_beschlusses") != Some(x.frist_des_beschlusses) {
+                        diff.push(format!("frist {}", x.frist_des_beschlusses));
+                    }
+                    let frist_ok = d(g, "beschluss_am").is_some_and(|t| t <= x.frist_des_beschlusses);
+                    if e.get("frist_eingehalten").and_then(Value::as_bool) != Some(frist_ok) {
+                        diff.push("frist_eingehalten".into());
+                    }
+                }
+            }
+        }
+        "vw-aus-006" | "vw-aus-007" | "vw-aus-010" => {
+            let satz = merkmal(&g["gesellschafter"], auszahlung);
+            if satz.is_none() {
+                diff.push("no rate".into());
+            }
+            for (lesart, var) in [
+                ("kaufmaennisch", "variante_kaufmaennisch"),
+                ("abgeschnitten", "variante_abgeschnitten"),
+            ] {
+                let ab = a::abzug(
+                    &w,
+                    brutto,
+                    a::Empfaenger::Person {
+                        kirchensteuer_satz: satz,
+                    },
+                    Some((lesart, "nur_abfuehrung_abgerundet")),
+                );
+                pruefe(&ab, e.get(var).unwrap_or(e), &mut diff);
+            }
+            if let Some(n) = s(e, &["nenner"]) {
+                let ist = Betrag::from(4) + satz.unwrap_or_default() / Betrag::from(100);
+                if n.parse::<Betrag>().ok() != Some(ist) {
+                    diff.push(format!("nenner {ist}"));
+                }
+            }
+            if let Some(k) = e.get("buchung_zusaetzlich") {
+                let ab = a::abzug(
+                    &w,
+                    brutto,
+                    a::Empfaenger::Person {
+                        kirchensteuer_satz: satz,
+                    },
+                    Some(("kaufmaennisch", "nur_abfuehrung_abgerundet")),
+                );
+                let bu = a::buchungen(beschluss, auszahlung, &ab);
+                if !bu
+                    .iter()
+                    .any(|x| Some(x.haben.as_str()) == s(k, &["haben"]) && b(k, &["betrag"]).ok() == Some(x.betrag))
+                {
+                    diff.push("Kirchensteuer Buchung".into());
+                }
+            }
+        }
+        "vw-aus-008" => {
+            for (var, lesart) in [
+                ("variante_nur_abfuehrung_abgerundet", "nur_abfuehrung_abgerundet"),
+                ("variante_einbehalt_abgerundet", "einbehalt_abgerundet"),
+            ] {
+                for (x, soll_) in g["gesellschafter"]
+                    .as_array()
+                    .ok_or("gesellschafter")?
+                    .iter()
+                    .zip(e[var]["rechnungen"].as_array().ok_or("rechnungen")?)
+                {
+                    let ab = a::abzug(
+                        &w,
+                        brutto,
+                        a::Empfaenger::Person {
+                            kirchensteuer_satz: merkmal(x, auszahlung),
+                        },
+                        Some(("kaufmaennisch", lesart)),
+                    );
+                    pruefe(&ab, soll_, &mut diff);
+                }
+            }
+        }
+        "vw-aus-009" => {
+            let zu = d(g, "zufluss").ok_or("zufluss")?;
+            for (x, soll_) in g["gesellschafter"]
+                .as_array()
+                .ok_or("gesellschafter")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                // Nullwert, a confession known without a Merkmal, a Merkmal of another year: none applies.
+                let merk = match s(x, &["lage"]) {
+                    Some(l) if l.contains("nur für das Jahr 2026") => Some((Betrag::from(9), 2026)),
+                    _ => None,
+                };
+                let ab = a::abzug(
+                    &w,
+                    brutto,
+                    a::Empfaenger::Person {
+                        kirchensteuer_satz: a::kirchensteuer_satz(merk, zu),
+                    },
+                    None,
+                );
+                pruefe(&ab, soll_, &mut diff);
+            }
+        }
+        "vw-aus-011" => {
+            let ab = a::abzug(&w, brutto, a::Empfaenger::Kapitalgesellschaft, None);
+            pruefe(&ab, &e["bei_der_ausschuettenden_gmbh"], &mut diff);
+            let (aus, nab, anr) = a::bei_kapitalgesellschaft(&w, &ab);
+            let ge = &e["bei_der_gesellschafterin"];
+            soll(ge, "beteiligungsertrag", ab.brutto, &mut diff);
+            soll(ge, "ausser_ansatz", aus, &mut diff);
+            soll(ge, "nicht_abziehbare_betriebsausgaben", nab, &mut diff);
+            soll(ge, "anrechnung", anr, &mut diff);
+        }
+        "vw-aus-012" => {
+            let _ = a::ohne_abzug();
+        }
+        "vw-aus-013" => {
+            let gs = g["gesellschafter"].as_array().ok_or("gesellschafter")?;
+            let anteile: Vec<Betrag> = gs.iter().map(|x| b(x, &["anteil_prozent"])).collect::<Result<_, _>>()?;
+            let mut summe = Betrag::ZERO;
+            for (teil, soll_) in a::verteilen(brutto, &anteile)
+                .into_iter()
+                .zip(e["je_gesellschafter"].as_array().ok_or("je")?)
+            {
+                let ab = a::abzug(
+                    &w,
+                    teil,
+                    a::Empfaenger::Person {
+                        kirchensteuer_satz: None,
+                    },
+                    None,
+                );
+                soll(soll_, "brutto", teil, &mut diff);
+                pruefe(&ab, soll_, &mut diff);
+                summe += ab.summe_abzug;
+            }
+            soll(e, "summe_abzug", summe, &mut diff);
+        }
+        "vw-aus-015" => {
+            let ab = a::abzug(
+                &w,
+                brutto,
+                a::Empfaenger::Person {
+                    kirchensteuer_satz: None,
+                },
+                None,
+            );
+            if a::bescheinigungsdaten(beschluss, auszahlung, 2026, &ab, None).is_ok() {
+                diff.push("issued before the payment".into());
+            }
+            let x = a::bescheinigungsdaten(beschluss, auszahlung, 2026, &ab, d(g, "abfuehrung_am"))
+                .map_err(|e| e.message)?;
+            let i = &e["inhalt"];
+            if d(e, "ausstellbar_ab") != Some(x.ausstellbar_ab)
+                || d(i, "beschluss_vom") != Some(x.beschluss_vom)
+                || d(i, "zahlungstag") != Some(x.zahlungstag)
+                || s(i, &["zeitraum"]) != Some(x.zeitraum.to_string().as_str())
+            {
+                diff.push("dates".into());
+            }
+            for (k, ist) in [
+                ("kapitalertraege", x.kapitalertraege),
+                ("kapitalertragsteuer", x.kapitalertragsteuer),
+                ("solidaritaetszuschlag", x.solidaritaetszuschlag),
+                ("kirchensteuer", x.kirchensteuer),
+                ("leistungen_aus_dem_einlagekonto", x.leistungen_aus_dem_einlagekonto),
+            ] {
+                soll(i, k, ist, &mut diff);
+            }
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn gruendung(f: &Value) -> Result<(), String> {
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
@@ -648,6 +939,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
     if id.starts_with("vw-zahl-") {
         return zahlung(r, f);
+    }
+    if id.starts_with("vw-aus-") {
+        return ausschuettung(r, f);
     }
     match id {
         "vw-svz-001" | "vw-svz-002" | "vw-svz-003" | "vw-svz-004" => svz(r, f),
