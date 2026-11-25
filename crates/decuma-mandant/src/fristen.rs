@@ -128,6 +128,9 @@ pub struct Eintrag {
     pub tage_nach_ablauf: Option<u64>,
     #[serde(default)]
     pub monate: Option<u32>,
+    /// A limit in Euro (Zusammenfassende Meldung: Warenlieferungen per quarter).
+    #[serde(default)]
+    pub betrag: Option<decuma_core::Betrag>,
     /// Dauerfristverlängerung: the days the month runs from, as candidates while the rule is
     /// unsettled: `unverschoben` (the end before § 108 Abs. 3 AO) and `verschoben` (after it).
     #[serde(default)]
@@ -182,7 +185,23 @@ impl Kalender {
     fn deckt(&self, d: NaiveDate) -> bool {
         self.ab <= d && d <= self.bis
     }
+    /// `land` "bund": a holiday in the entry "bund" or in every Land (nationwide).
     fn feiertag(&self, land: &str, d: NaiveDate) -> Option<&str> {
+        if land == "bund" {
+            fn tag(e: &Eintrag, d: NaiveDate) -> Option<&str> {
+                e.tage.iter().find(|t| t.datum == d).map(|t| t.name.as_str())
+            }
+            let mut laender = self.eintraege.iter().filter(|e| e.schluessel != "bund");
+            return self
+                .eintraege
+                .iter()
+                .filter(|e| e.schluessel == "bund")
+                .find_map(|e| tag(e, d))
+                .or_else(|| {
+                    let erster = tag(laender.next()?, d)?;
+                    laender.all(|e| tag(e, d).is_some()).then_some(erster)
+                });
+        }
         self.eintraege
             .iter()
             .filter(|e| e.schluessel == "bund" || e.schluessel == land)
@@ -193,13 +212,18 @@ impl Kalender {
 }
 
 /// Moves `d` past Saturdays, Sundays and the holidays of `land` (none: weekends only).
-pub fn verschieben(mut d: NaiveDate, kalender: Option<(&Kalender, Land)>) -> (NaiveDate, Vec<Verschiebung>) {
+pub fn verschieben(d: NaiveDate, kalender: Option<(&Kalender, Land)>) -> (NaiveDate, Vec<Verschiebung>) {
+    verschieben_in(d, kalender.map(|(k, l)| (k, land_code(l))))
+}
+
+/// `code` "bund": the nationwide holidays only.
+fn verschieben_in(mut d: NaiveDate, kalender: Option<(&Kalender, String)>) -> (NaiveDate, Vec<Verschiebung>) {
     let mut v = Vec::new();
     loop {
         let (grund, feiertag) = match d.weekday() {
             Weekday::Sat => ("sonnabend", None),
             Weekday::Sun => ("sonntag", None),
-            _ => match kalender.and_then(|(k, l)| k.feiertag(&land_code(l), d)) {
+            _ => match kalender.as_ref().and_then(|(k, l)| k.feiertag(l, d)) {
                 Some(n) => ("feiertag", Some(n.to_string())),
                 None => return (d, v),
             },
@@ -211,6 +235,57 @@ pub fn verschieben(mut d: NaiveDate, kalender: Option<(&Kalender, Land)>) -> (Na
         });
         d = d + Days::new(1);
     }
+}
+
+/// The Frist of the Zusammenfassende Meldung for a Meldezeitraum ending on `ende` (rule data
+/// `frist.zusammenfassende_meldung`): no Dauerfristverlängerung, moved over nationwide holidays only.
+pub fn zm_frist(ende: NaiveDate, regel: &Regel, kalender: &Kalender) -> Result<NaiveDate, Error> {
+    let tage = eintrag(&regel.eintraege, "abgabe")?.tage_nach_ablauf.unwrap_or_default();
+    Ok(verschieben_in(ende + Days::new(tage), Some((kalender, "bund".into()))).0)
+}
+
+/// The Meldezeiträume of one quarter of a quarterly filer of the Zusammenfassende Meldung, from its
+/// Warenlieferungen and Dreiecksgeschäfte per month (`monate`: first day of the month, sum of the
+/// Bemessungsgrundlagen; § 18a Abs. 1 Satz 2 and 3 UStG): over the limit in a month, the months up
+/// to it are reported together after that month, the later ones each on its own. Returns the month
+/// of the crossing and per Meldung its months (first days) and the day of its end. The earlier
+/// quarters are below the limit (the caller checks them).
+pub fn zm_quartal(
+    monate: &[(NaiveDate, decuma_core::Betrag)],
+    regel: &Regel,
+) -> Result<(Option<NaiveDate>, Vec<(Vec<NaiveDate>, NaiveDate)>), Error> {
+    let grenze = eintrag(&regel.eintraege, "grenze_warenlieferungen")?
+        .betrag
+        .ok_or_else(|| internal("grenze_warenlieferungen"))?;
+    let ende = |m: NaiveDate| m + Months::new(1) - Days::new(1);
+    let mut summe = decuma_core::Betrag::ZERO;
+    let mut ueber = None;
+    let mut meldungen: Vec<(Vec<NaiveDate>, NaiveDate)> = vec![(vec![], NaiveDate::MIN)];
+    for (m, b) in monate {
+        summe += *b;
+        meldungen.last_mut().expect("one Meldung").0.push(*m);
+        if ueber.is_some() || summe > grenze {
+            ueber.get_or_insert(*m);
+            meldungen.last_mut().expect("one Meldung").1 = ende(*m);
+            meldungen.push((vec![], NaiveDate::MIN));
+        }
+    }
+    meldungen.retain(|(ms, _)| !ms.is_empty());
+    if let Some(last) = meldungen.last_mut().filter(|m| m.1 == NaiveDate::MIN) {
+        // Not crossed: the quarter is the Meldezeitraum.
+        let e = last.0[0];
+        let q = NaiveDate::from_ymd_opt(e.year(), e.month0() / 3 * 3 + 1, 1).ok_or_else(|| internal("quarter"))?;
+        last.1 = q + Months::new(3) - Days::new(1);
+    }
+    Ok((ueber, meldungen))
+}
+
+/// The last day of the Schonfrist of a payment due on `faelligkeit` (§ 240 Abs. 3 Satz 1 AO): three
+/// days, counted by § 108 Abs. 1 AO with § 188 Abs. 1 BGB, the end moved by § 108 Abs. 3 AO
+/// (Bundesfinanzhof, V B 16/09, 17/09; kb fristen/feiertage-und-fristverschiebung.md,
+/// "Zahlungsschonfrist"). None for cash and cheque (§ 240 Abs. 3 Satz 2, § 224 Abs. 2 Nr. 1 AO).
+pub fn schonfrist(faelligkeit: NaiveDate, bar_oder_scheck: bool, kalender: Option<(&Kalender, Land)>) -> Option<NaiveDate> {
+    (!bar_oder_scheck).then(|| verschieben(faelligkeit + Days::new(3), kalender).0)
 }
 
 /// The Frist of one Meldezeitraum from rule data and master data; pure, for the query, the engine

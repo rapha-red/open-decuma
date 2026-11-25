@@ -991,6 +991,42 @@ fn idnr_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         }
         "re-idnr-001" | "re-idnr-002" | "re-idnr-003" | "re-idnr-005" | "re-idnr-006" | "re-idnr-007" => Ok(()),
         "re-idnr-008" => Ok(()),
+        // The answer by its status, never by the HTTP code; a non-confirmation warns with its meaning.
+        "re-idnr-012" => {
+            for a in liste(g, "antworten") {
+                let n = a.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let antwort = json!({ "status": s(a, "status") });
+                let (ergebnis, _, _) = partner::auswerten(&antwort);
+                let e = nr(e, n)?;
+                let zustand = match ergebnis {
+                    "bestaetigt" => "bestätigt",
+                    "ungueltig" => "ungültig",
+                    _ => "nicht geprüft",
+                };
+                soll(&format!("nr {n}"), zustand, s(e, "zustand").unwrap_or_default())?;
+                if e.get("warnung_mit_statustext").and_then(Value::as_bool) == Some(true) {
+                    soll(
+                        &format!("nr {n} status text"),
+                        partner::statustext(&antwort, decuma_commands::Sprache::De).is_some(),
+                        true,
+                    )?;
+                }
+            }
+            Ok(())
+        }
+        // A confirmation only after the day of the service, or none: the warning at issuing.
+        "re-idnr-013" => {
+            let leistung = tag(g, "leistungsdatum")?;
+            for b in liste(g, "bestaetigungen") {
+                let n = b.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                let am = s(b, "anfrage_zeitpunkt")
+                    .and_then(|x| x.parse().ok())
+                    .filter(|_| s(b, "status") == Some("evatr-0000"));
+                let warnung = nr(e, n)?.get("warnung").and_then(Value::as_bool);
+                soll(&format!("nr {n}"), Some(!partner::rechtzeitig(am, leistung)), warnung)?;
+            }
+            Ok(())
+        }
         x => Err(format!("not expressible: no rule for {x}")),
     }
 }

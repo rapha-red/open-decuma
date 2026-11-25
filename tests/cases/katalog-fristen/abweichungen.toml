@@ -262,31 +262,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung\"."
 
 [[abweichung]]
-id = "fristen-zm-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
-
-[[abweichung]]
-id = "fristen-zm-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
-
-[[abweichung]]
-id = "fristen-zm-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
-
-[[abweichung]]
-id = "fristen-zm-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
-
-[[abweichung]]
-id = "fristen-zm-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
-
-[[abweichung]]
 id = "fristen-zm-006"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
@@ -315,21 +290,6 @@ herleitung = "Not built: the product has no rule \"Lohnnachweis zur Unfallversic
 id = "fristen-sv-013"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Anmeldung zur Sozialversicherung\"."
-
-[[abweichung]]
-id = "fristen-ustva-012"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"."
-
-[[abweichung]]
-id = "fristen-ustva-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"."
-
-[[abweichung]]
-id = "fristen-ustva-014"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"."
 
 [[abweichung]]
 id = "fristen-ustva-015"

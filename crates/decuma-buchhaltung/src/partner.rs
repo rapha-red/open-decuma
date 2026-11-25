@@ -406,6 +406,47 @@ pub fn auswerten(antwort: &Value) -> (&'static str, Option<String>, std::collect
     (ergebnis, status, abgleich)
 }
 
+/// The meaning of a status that is no confirmation (statusmeldungen of the BZSt, kb
+/// ust-idnr-pruefung.md, "Bestätigungsverfahren des BZSt"), for the warning: the number is not
+/// valid, and since when or until when.
+pub fn statustext(antwort: &Value, sp: decuma_commands::Sprache) -> Option<String> {
+    let tag = |k: &str| {
+        antwort[k]
+            .as_str()
+            .and_then(|s| s.get(..10)?.parse::<chrono::NaiveDate>().ok())
+            .map(|d| sp.tag(d))
+            .unwrap_or_else(|| "?".into())
+    };
+    Some(match antwort["status"].as_str()? {
+        "evatr-2001" => sp
+            .pick("The number is not issued.", "Die Nummer ist nicht vergeben.")
+            .to_string(),
+        "evatr-2002" => match sp {
+            decuma_commands::Sprache::De => format!("Die Nummer ist erst ab dem {} gültig.", tag("gueltigAb")),
+            decuma_commands::Sprache::En => format!("The number is valid only from {}.", tag("gueltigAb")),
+        },
+        "evatr-2006" => match sp {
+            decuma_commands::Sprache::De => format!(
+                "Die Nummer war vom {} bis zum {} gültig.",
+                tag("gueltigAb"),
+                tag("gueltigBis")
+            ),
+            decuma_commands::Sprache::En => format!(
+                "The number was valid from {} to {}.",
+                tag("gueltigAb"),
+                tag("gueltigBis")
+            ),
+        },
+        _ => return None,
+    })
+}
+
+/// A confirmation from the day of the service or before it (Abschnitt 6a.8 Abs. 6 Satz 1 UStAE: a
+/// later one does not show the care at the time of the turnover).
+pub fn rechtzeitig(bestaetigt_am: Option<chrono::NaiveDate>, leistung: chrono::NaiveDate) -> bool {
+    bestaetigt_am.is_some_and(|d| d <= leistung)
+}
+
 const STATUS_DE: &str = "Die Bestätigung des BZSt weicht ab";
 
 /// What was asked and answered, for the record of the query.
@@ -471,6 +512,14 @@ pub(crate) async fn pruefen(
         });
     }
     match (ergebnis, quelle) {
+        ("bestaetigt", _) if status.as_deref() == Some("evatr-2008") => folge.push(
+            ctx.sprache
+                .pick(
+                    "Valid; the BZSt reports a special case for the qualified confirmation: ask the BZSt.",
+                    "Gültig; das BZSt meldet bei der qualifizierten Bestätigung eine Besonderheit: frag beim BZSt nach.",
+                )
+                .to_string(),
+        ),
         ("bestaetigt", _) => {}
         (_, "nur_formatpruefung") if nummer.starts_with("DE") => folge.push(if en {
             "A German USt-IdNr. is checked for its format only; the BZSt confirms it to platform operators only (§ 18e Nr. 3 UStG).".into()
@@ -483,9 +532,12 @@ pub(crate) async fn pruefen(
             "Nur das Format wurde geprüft: die Bestätigung braucht deine eigene deutsche USt-IdNr. (Konto > Unternehmen).".into()
         }),
         ("ungueltig", _) => folge.push(format!(
-            "{} ({}). {}",
-            ctx.sprache.pick("The BZSt does not confirm the number", "Das BZSt bestätigt die Nummer nicht"),
-            status.clone().unwrap_or_default(),
+            "{} {}{}",
+            ctx.sprache.pick("The BZSt does not confirm the number.", "Das BZSt bestätigt die Nummer nicht."),
+            match &antwort {
+                Some(Ok(v)) => statustext(v, ctx.sprache).map(|t| t + " ").unwrap_or_default(),
+                _ => String::new(),
+            },
             ctx.sprache.pick(FOLGE_EN, FOLGE_DE)
         )),
         _ => folge.push(format!(
@@ -586,11 +638,12 @@ pub(crate) fn warnen_format(ctx: &mut Ctx, g: &Geschaeftspartner) {
 /// At issuing: a confirmation must exist from before the day of the service (kb
 /// ust-idnr-pruefung.md, "Folgen für die Software"); else the warning, never a refusal.
 pub(crate) fn warnen_ustid_am(ctx: &mut Ctx, g: &Geschaeftspartner, leistung: chrono::NaiveDate) {
-    let rechtzeitig = g
+    let am = g
         .ustid_pruefung
         .as_ref()
-        .is_some_and(|p| p.ergebnis == "bestaetigt" && p.geprueft_am.date_naive() <= leistung);
-    if g.ust_idnr.is_some() && !rechtzeitig {
+        .filter(|p| p.ergebnis == "bestaetigt")
+        .map(|p| ctx.zeitzone().tag(p.geprueft_am));
+    if g.ust_idnr.is_some() && !rechtzeitig(am, leistung) {
         let n = g.ust_idnr.clone().unwrap_or_default();
         ctx.warn(
             "ustidnr_nicht_bestaetigt",
