@@ -48,6 +48,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 eprintln!("{fix}");
                 return Ok(1);
             }
+            let limits = crate::ratenbegrenzung::Limits::aus_umgebung().map_err(anyhow::Error::msg)?;
             let registrierung =
                 decuma_mandant::Registrierung::from_env(build.registrierung()).map_err(anyhow::Error::msg)?;
             let pool = decuma_store::connect(&database_url).await?;
@@ -62,6 +63,10 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let app = app.mit_registrierung(registrierung);
             // Plain http (this machine, the home network) cannot carry a Secure cookie.
             let router = crate::routes(app.clone(), !public_url.trim().starts_with("http://")).merge(extra);
+            let router = crate::ratenbegrenzung::begrenzen(
+                router,
+                crate::ratenbegrenzung::Begrenzer::neu(limits, Arc::new(SystemClock)),
+            );
             let jobs = build.jobs(&app);
             let links = app.clone();
             serve(app, router, jobs, listen, move |a| {
@@ -94,6 +99,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             ablage,
         } => {
             let registry = registry_of(build, &flags)?;
+            let limits = crate::ratenbegrenzung::Limits::aus_umgebung().map_err(anyhow::Error::msg)?;
             let db = decuma_store::DevDatabase::create_with(&postgres_url, &build.migrator()).await?;
             let ablage_dir = std::env::temp_dir().join(&db.name);
             let ablage = ablage.unwrap_or_else(|| format!("file:{}", ablage_dir.display()));
@@ -112,7 +118,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                     println!("seed {name}: sign in as {email} with password {passwort}");
                 }
                 let name = db.name.clone();
-                let router = dev_router(app.clone(), clock).merge(extra);
+                let router = dev_router(app.clone(), clock.clone()).merge(extra);
+                let router =
+                    crate::ratenbegrenzung::begrenzen(router, crate::ratenbegrenzung::Begrenzer::neu(limits, clock));
                 let jobs = build.jobs(&app);
                 let links = app.clone();
                 serve(app, router, jobs, listen, move |a| {

@@ -23,6 +23,7 @@ use sqlx::PgPool;
 mod dateien;
 pub mod einmal;
 pub mod export;
+pub mod ratenbegrenzung;
 mod run;
 mod web;
 pub use run::run;
@@ -993,7 +994,10 @@ pub async fn serve(
         tracing::info!(%addr, "e-mail receiver listening");
         jobs.push(tokio::spawn(decuma_arbeit::smtp::dienen(smtp, app.exec.clone())));
     }
-    let served = axum::serve(listener, router).with_graceful_shutdown(shutdown()).await;
+    // The peer address counts for the rate limits when no proxy names the caller.
+    let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown())
+        .await;
     worker.abort();
     jobs.iter().for_each(|j| j.abort());
     Ok(served?)
