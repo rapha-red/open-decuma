@@ -50,7 +50,7 @@ fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
 }
 
 /// The rule data of the year-end valid for the Wirtschaftsjahr `jahr` (calendar year), from the build.
-fn jahr(j: i32) -> Jahr {
+pub(crate) fn jahr(j: i32) -> Jahr {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let tag = NaiveDate::from_ymd_opt(j, 12, 31).unwrap();
     let eine = |k: &str, d: NaiveDate| -> Vec<serde_json::Value> {
@@ -243,6 +243,9 @@ fn muster_steuern(ersetzen: Option<(usize, Vec<BZeile>)>) -> (Betrag, steuern::E
         &Eingaben {
             ergebnis_vor_ertragsteuern: e,
             hebesatz: Some(Betrag::from(400)),
+            // The kb's Muster GmbH has no loss from earlier years (gewerbesteuer-erklaerung.md, Rechenschema).
+            verlustvortrag: Some(Betrag::ZERO),
+            fehlbetrag: Some(Betrag::ZERO),
             vorauszahlungen: Vorauszahlungen {
                 koerperschaftsteuer: salden["7600"],
                 solidaritaetszuschlag: salden["7608"],
@@ -1137,9 +1140,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             // The engine computes the tax itself from the Muster GmbH after entries 1 to 7.
             let (_, erg) = muster_steuern(None);
             let ist = match steuer {
-                "gewerbesteuer" => erg.gewerbesteuer.steuer.unwrap_or_default(),
-                "koerperschaftsteuer" => erg.koerperschaftsteuer,
-                _ => erg.solidaritaetszuschlag,
+                "gewerbesteuer" => erg.gewerbesteuer.unwrap().steuer.unwrap_or_default(),
+                "koerperschaftsteuer" => erg.koerperschaftsteuer.unwrap(),
+                _ => erg.solidaritaetszuschlag.unwrap(),
             };
             if b(g, steuer) != Some(ist) {
                 diff.push(format!("{steuer}: engine {ist}"));
@@ -1157,22 +1160,24 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 5,
                 buchungen::aufwand_an(&art.aufwand, &art.rueckstellung, Betrag::from(2500)),
             )));
-            let jue = ev - erg.gewerbesteuer.steuer.unwrap() - erg.koerperschaftsteuer - erg.solidaritaetszuschlag;
+            let gw = erg.gewerbesteuer.clone().unwrap();
+            let (kst, soli) = (erg.koerperschaftsteuer.unwrap(), erg.solidaritaetszuschlag.unwrap());
+            let jue = ev - gw.steuer.unwrap() - kst - soli;
             for (k, ist) in [
                 ("ergebnis_vor_ertragsteuern", ev),
-                ("gewerbeertrag", erg.gewerbesteuer.gewerbeertrag),
-                ("steuermessbetrag", erg.gewerbesteuer.steuermessbetrag),
-                ("gewerbesteuer", erg.gewerbesteuer.steuer.unwrap()),
-                ("koerperschaftsteuer", erg.koerperschaftsteuer),
-                ("solidaritaetszuschlag", erg.solidaritaetszuschlag),
+                ("gewerbeertrag", gw.gewerbeertrag),
+                ("steuermessbetrag", gw.steuermessbetrag),
+                ("gewerbesteuer", gw.steuer.unwrap()),
+                ("koerperschaftsteuer", kst),
+                ("solidaritaetszuschlag", soli),
                 ("rueckstellung_gewerbesteuer", erg.rueckstellung_gewerbesteuer.unwrap()),
                 (
                     "rueckstellung_koerperschaftsteuer",
-                    erg.rueckstellung_koerperschaftsteuer,
+                    erg.rueckstellung_koerperschaftsteuer.unwrap(),
                 ),
                 (
                     "rueckstellung_solidaritaetszuschlag",
-                    erg.rueckstellung_solidaritaetszuschlag,
+                    erg.rueckstellung_solidaritaetszuschlag.unwrap(),
                 ),
                 ("jahresueberschuss", jue),
             ] {
@@ -1381,12 +1386,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         rechte: b(g, "rechteueberlassung").unwrap(),
                         ..Default::default()
                     },
-                    fehlbetrag_gewerbesteuer: b(g, "fehlbetrag_aus_vorjahren").unwrap(),
+                    fehlbetrag: b(g, "fehlbetrag_aus_vorjahren"),
                     ..Default::default()
                 },
                 &j.saetze,
             );
-            let gw = &erg.gewerbesteuer;
+            let gw = erg.gewerbesteuer.as_ref().ok_or("Gewerbeverlust asked")?;
             for (k, ist) in [
                 ("summe_finanzierungsanteile", gw.summe_finanzierungsanteile),
                 ("hinzurechnung", gw.hinzurechnung),
@@ -1433,13 +1438,15 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let e = e.ok_or("erwartet")?;
             let (_, erg) = muster_steuern(None);
             let v = &g["vorauszahlungen"];
-            let summe = erg.gewerbesteuer.steuer.unwrap() + erg.koerperschaftsteuer + erg.solidaritaetszuschlag;
+            let summe = erg.gewerbesteuer.clone().unwrap().steuer.unwrap()
+                + erg.koerperschaftsteuer.unwrap()
+                + erg.solidaritaetszuschlag.unwrap();
             let vz = b(v, "koerperschaftsteuer").unwrap()
                 + b(v, "solidaritaetszuschlag").unwrap()
                 + b(v, "gewerbesteuer").unwrap();
             let rueck = erg.rueckstellung_gewerbesteuer.unwrap()
-                + erg.rueckstellung_koerperschaftsteuer
-                + erg.rueckstellung_solidaritaetszuschlag;
+                + erg.rueckstellung_koerperschaftsteuer.unwrap()
+                + erg.rueckstellung_solidaritaetszuschlag.unwrap();
             for (k, ist) in [
                 ("steuern_vom_einkommen_und_vom_ertrag", summe),
                 ("vorauszahlungen_summe", vz),
@@ -1487,11 +1494,15 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 &Eingaben {
                     ergebnis_vor_ertragsteuern: Betrag::from(60100),
                     hebesatz: None,
+                    fehlbetrag: Some(Betrag::ZERO),
                     ..Default::default()
                 },
                 &j.saetze,
             );
-            return if ablehnung && erg.gewerbesteuer.steuer.is_none() && erg.rueckstellung_gewerbesteuer.is_none() {
+            return if ablehnung
+                && erg.gewerbesteuer.as_ref().is_some_and(|g| g.steuer.is_none())
+                && erg.rueckstellung_gewerbesteuer.is_none()
+            {
                 Ok(())
             } else {
                 Err(format!("engine {erg:?}"))

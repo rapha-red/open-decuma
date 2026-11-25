@@ -239,6 +239,8 @@
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "holding", "wert": {"nur_beteiligungen": false}}, "zeit": "2027-03-02T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "hebesatz", "wert": {"prozent": "400"}}, "zeit": "2027-03-02T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "rueckstellung_abschlusskosten", "wert": {"betrag": "2500.00"}}, "zeit": "2027-03-02T09:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "verlustvortrag_koerperschaftsteuer", "wert": {"betrag": "0.00"}}, "zeit": "2027-03-02T09:00:00Z"},
+  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "verlustvortrag_gewerbesteuer", "wert": {"betrag": "0.00"}}, "zeit": "2027-03-02T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschluss.vorschlaege", "payload": {"jahr": 2026}, "abfrage": true},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026}},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026, "schluessel": "rueckstellung_abschlusskosten"}},

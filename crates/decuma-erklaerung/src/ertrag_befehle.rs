@@ -421,6 +421,21 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             })
                 .and_then(|x| x.parse().ok())
         });
+        // The loss carried forward the person already gave for the Steuerrückstellungen of the year-end.
+        let mut vortrag = [None, None];
+        for (i, s) in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]
+            .iter()
+            .enumerate()
+        {
+            let w: Option<Value> = sqlx::query_scalar(
+                "select wert from abschluss_angabe where jahr = $1 and schluessel = $2 order by erfasst_am desc limit 1",
+            )
+            .bind(p.jahr)
+            .bind(s)
+            .fetch_optional(ctx.db())
+            .await?;
+            vortrag[i] = w.and_then(|w| w["betrag"].as_str()?.parse::<Betrag>().ok());
+        }
         // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter in
         // their label, and every Buchung of the year with a Geschäftspartner who is Gesellschafter,
         // Geschäftsführer or nahestehende Person (buchung_partner).
@@ -468,7 +483,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             einlagen: betrag(&kst_a, "einlagen").unwrap_or_default(),
             steuerfrei: betrag(&kst_a, "steuerfrei").unwrap_or_default(),
             vga: betrag(&kst_a, "verdeckte_gewinnausschuettung").unwrap_or_default(),
-            verlustvortrag: betrag(&kst_a, "verlustvortrag"),
+            verlustvortrag: betrag(&kst_a, "verlustvortrag").or(vortrag[0]),
             zuwendungsvortrag: betrag(&kst_a, "zuwendungsvortrag").unwrap_or_default(),
             gesamtbetrag_vorjahr: betrag(&kst_a, "gesamtbetrag_vorjahr"),
             verzicht_ruecktrag: ja(&kst_a, "verzicht_ruecktrag"),
@@ -495,7 +510,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
                 zuwendungen: x.zuwendungen,
                 umsaetze: x.umsaetze,
                 loehne: x.loehne,
-                fehlbetrag: betrag(&gew_a, "fehlbetrag"),
+                fehlbetrag: betrag(&gew_a, "fehlbetrag").or(vortrag[1]),
                 hebesatz,
                 vorauszahlungen: betrag(&gew_a, "vorauszahlungen")
                     .unwrap_or(vz(gew_b, &kn.gewerbesteuer_rueckstellung)),

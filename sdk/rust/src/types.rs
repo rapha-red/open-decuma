@@ -518,7 +518,9 @@ pub struct AngabeOut {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AngabePayload {
     pub jahr: i32,
-    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
+    /// remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
+    /// gwg_als_abgang, rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, forderung.ausbuchen).
@@ -560,6 +562,16 @@ pub struct AngabePayload3 {
     /// solidaritaetszuschlag, bescheinigung }.
     pub wert: serde_json::Value,
     pub zeile: String,
+}
+
+/// The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
+/// of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Angabefrage {
+    pub feld: String,
+    pub schluessel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<rust_decimal::Decimal>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -11126,6 +11138,9 @@ pub struct Vorschlag {
     /// What the person still has to give (none when the entry can be posted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eingabe: Option<String>,
+    /// The Angabe that answers `eingabe`, when it is one of abschluss.angabe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frage: Option<Angabefrage>,
     pub markierungen: Vec<Markierung>,
     pub norm: String,
     pub nr: u32,

@@ -309,7 +309,10 @@ def gmbh():
     for k, w in [("arbeitnehmer", {"anzahl": "2"}), ("vorjahr", {"neugruendung": False, "klasse": "kleinst", "merkmale": {
                      "bilanzsumme": "80000.00", "umsatzerloese": "110000.00", "arbeitnehmer": "0"}}),
                  ("holding", {"nur_beteiligungen": False}), ("hebesatz", {"prozent": "400"}),
-                 ("rueckstellung_abschlusskosten", {"betrag": "2500.00"})]:
+                 ("rueckstellung_abschlusskosten", {"betrag": "2500.00"}),
+                 # No loss was ever assessed (§ 10d Abs. 4 EStG, § 10a Satz 6 GewStG): 0, asked all the same.
+                 ("verlustvortrag_koerperschaftsteuer", {"betrag": "0.00"}),
+                 ("verlustvortrag_gewerbesteuer", {"betrag": "0.00"})]:
         s("abschluss.angabe", {"jahr": 2026, "schluessel": k, "wert": w}, zeit="2027-03-02")
     s("abschluss.vorschlaege", {"jahr": 2026}, abfrage=True)
     s("abschlussbuchung.uebernehmen", {"jahr": 2026})
@@ -392,6 +395,16 @@ def ug():
                      ("holding", {"nur_beteiligungen": False}), ("hebesatz", {"prozent": "400"}),
                      ("rueckstellung_abschlusskosten", {"betrag": "800.00"})]:
             s("abschluss.angabe", {"jahr": jahr, "schluessel": k, "wert": w}, zeit=zeit)
+        if jahr == 2027:
+            # The loss carried forward is asked; Decuma proposes the loss of its own 2026 books (a
+            # founding year: no carry-back, nothing earlier), the person confirms it.
+            s("abschluss.vorschlaege", {"jahr": jahr}, abfrage=True, erwartet={
+                "vorschlaege[schluessel=koerperschaftsteuer]/zustand": "frage",
+                "vorschlaege[schluessel=koerperschaftsteuer]/frage/vorschlag": "16895.00",
+                "vorschlaege[schluessel=gewerbesteuer]/frage/schluessel": "verlustvortrag_gewerbesteuer",
+                "vorschlaege[schluessel=gewerbesteuer]/frage/vorschlag": "16895.00"})
+            for k in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]:
+                s("abschluss.angabe", {"jahr": jahr, "schluessel": k, "wert": {"betrag": "16895.00"}}, zeit=zeit)
         s("abschlussbuchung.uebernehmen", {"jahr": jahr})
         s("abschlussbuchung.uebernehmen", {"jahr": jahr, "schluessel": "rueckstellung_abschlusskosten"})
         # A loss year has no tax to book (no entry); then the entries of the UG reserve.
