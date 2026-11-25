@@ -121,7 +121,11 @@ pub(crate) async fn einzugsstelle(
 }
 
 /// What the settled run of a month owes, with the state of each item.
-pub(crate) async fn posten(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Option<(NaiveDate, Uuid, Vec<Posten>)>, Error> {
+pub(crate) async fn posten(
+    ctx: &mut Ctx,
+    b: Uuid,
+    m: NaiveDate,
+) -> Result<Option<(NaiveDate, Uuid, Vec<Posten>)>, Error> {
     let sp = ctx.sprache;
     let Some((_, lohnzahlung, e, beleg)) = lauf(ctx, b, m).await? else {
         return Ok(None);
@@ -169,11 +173,15 @@ pub(crate) async fn posten(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Optio
             Some(art) => {
                 let (von, monate) = match art {
                     Anmeldungszeitraum::Monat => (m, 1),
-                    Anmeldungszeitraum::Vierteljahr => (NaiveDate::from_ymd_opt(m.year(), m.month0() / 3 * 3 + 1, 1).unwrap(), 3),
+                    Anmeldungszeitraum::Vierteljahr => {
+                        (NaiveDate::from_ymd_opt(m.year(), m.month0() / 3 * 3 + 1, 1).unwrap(), 3)
+                    }
                     Anmeldungszeitraum::Jahr => (NaiveDate::from_ymd_opt(m.year(), 1, 1).unwrap(), 12),
                 };
                 let bis = monatsende(von + chrono::Months::new(monate - 1));
-                let land = es.as_ref().and_then(|e| serde_json::from_value(Value::String(e.land.clone())).ok());
+                let land = es
+                    .as_ref()
+                    .and_then(|e| serde_json::from_value(Value::String(e.land.clone())).ok());
                 let f = fristen::frist_mit_land(ctx, "lohnsteuer_anmeldung", fristen::Zeitraum { von, bis }, land)
                     .await
                     .ok();
@@ -309,7 +317,10 @@ async fn finden(ctx: &mut Ctx, b: Uuid, monat: &str, schluessel: &str) -> Result
     let m = monat_parse(monat)?;
     let (_, beleg, alle) = posten(ctx, b, m).await?.ok_or_else(|| {
         Error::new(Code::Conflict, format!("{monat} is not settled; nothing is owed yet"))
-            .de(format!("{} ist nicht abgerechnet; es ist noch nichts zu zahlen.", Sprache::De.monat(m)))
+            .de(format!(
+                "{} ist nicht abgerechnet; es ist noch nichts zu zahlen.",
+                Sprache::De.monat(m)
+            ))
             .next("Settle the month first (lohnlauf.abrechnen).")
             .next_de("Zuerst den Monat abrechnen")
     })?;
@@ -428,7 +439,8 @@ pub struct ZahlungZuruecknehmen;
 
 impl Command for ZahlungZuruecknehmen {
     const NAME: &'static str = "lohn.zahlung_zuruecknehmen";
-    const DESCRIPTION: &'static str = "Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.";
+    const DESCRIPTION: &'static str =
+        "Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuruecknehmenPayload;
     type Output = ZahlungZurueckgenommen;
@@ -437,9 +449,7 @@ impl Command for ZahlungZuruecknehmen {
             .bind(p.lohn_zahlung_id)
             .fetch_optional(ctx.db())
             .await?;
-        let b = b.ok_or_else(|| {
-            Error::new(Code::NotFound, "no such payment").de("Diese Zahlung gibt es nicht.")
-        })?;
+        let b = b.ok_or_else(|| Error::new(Code::NotFound, "no such payment").de("Diese Zahlung gibt es nicht."))?;
         Ok(ZahlungZurueckgenommen {
             storno_id: journal::stornieren(ctx, b).await?.storno_id,
         })
@@ -505,8 +515,9 @@ impl Command for DateiLesen {
             .filter(|x| x.gruppe == p.gruppe && x.bezahlt.is_none())
             .collect();
         if offen.is_empty() {
-            return Err(Error::new(Code::Validation, "nothing of this group is open")
-                .de("In dieser Gruppe ist nichts offen."));
+            return Err(
+                Error::new(Code::Validation, "nothing of this group is open").de("In dieser Gruppe ist nichts offen.")
+            );
         }
         let konto: Vec<(String, String)> = sqlx::query_as(
             "select name, iban from bankkonto where betrieb_id = $1 and geschlossen_am is null and ($2::uuid is null or id = $2)",

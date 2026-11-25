@@ -1,6 +1,6 @@
 //! The one writer of SEPA credit transfer files (ISO 20022 pain.001.001.09): a batch of transfers
 //! from one account of the Mandant, executed on one day. The product initiates no payment; the
-//! person uploads the file to the bank. Golden file and schema oracle: `tests/cases/golden/sepa/`,
+//! person uploads the file to the bank. Golden file and schema oracle: `tests/cases/golden/sepa-*.sha256`,
 //! `scripts/orakel/sepa-pruefen.py`.
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -32,24 +32,30 @@ pub struct Sammler {
 /// Upper case without spaces, two letters, two check digits, 11 to 30 letters or digits, and the
 /// ISO 7064 check (mod 97 = 1).
 pub fn iban(s: &str, wessen: &str) -> Result<String, Error> {
-    let i: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+    let i: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
     let form = (15..=34).contains(&i.len())
         && i[..2].bytes().all(|c| c.is_ascii_uppercase())
         && i.bytes().all(|c| c.is_ascii_alphanumeric());
     let pruefung = form
-        && i[4..]
-            .bytes()
-            .chain(i[..4].bytes())
-            .fold(0u32, |r, c| {
-                let v = if c.is_ascii_digit() { (c - b'0') as u32 } else { (c - b'A') as u32 + 10 };
-                if v >= 10 { (r * 100 + v) % 97 } else { (r * 10 + v) % 97 }
-            })
-            == 1;
+        && i[4..].bytes().chain(i[..4].bytes()).fold(0u32, |r, c| {
+            let v = if c.is_ascii_digit() {
+                (c - b'0') as u32
+            } else {
+                (c - b'A') as u32 + 10
+            };
+            if v >= 10 { (r * 100 + v) % 97 } else { (r * 10 + v) % 97 }
+        }) == 1;
     if !pruefung {
-        return Err(Error::new(Code::Validation, format!("{wessen}: {s:?} is no valid IBAN"))
-            .de(format!("{wessen}: {s:?} ist keine gültige IBAN."))
-            .next("Enter the IBAN as the bank states it.")
-            .next_de("IBAN so eintragen, wie die Bank sie nennt"));
+        return Err(
+            Error::new(Code::Validation, format!("{wessen}: {s:?} is no valid IBAN"))
+                .de(format!("{wessen}: {s:?} ist keine gültige IBAN."))
+                .next("Enter the IBAN as the bank states it.")
+                .next_de("IBAN so eintragen, wie die Bank sie nennt"),
+        );
     }
     Ok(i)
 }
@@ -74,8 +80,14 @@ pub fn pain001(s: &Sammler) -> Result<String, Error> {
     let mut tx = String::new();
     for p in &s.posten {
         if p.betrag <= Decimal::ZERO || p.betrag.round_dp(2) != p.betrag {
-            return Err(Error::new(Code::Validation, format!("{}: {} is no amount to transfer", p.empfaenger, p.betrag))
-                .de(format!("{}: {} ist kein Betrag für eine Überweisung.", p.empfaenger, p.betrag)));
+            return Err(Error::new(
+                Code::Validation,
+                format!("{}: {} is no amount to transfer", p.empfaenger, p.betrag),
+            )
+            .de(format!(
+                "{}: {} ist kein Betrag für eine Überweisung.",
+                p.empfaenger, p.betrag
+            )));
         }
         tx += &format!(
             "<CdtTrfTxInf><PmtId><EndToEndId>{}</EndToEndId></PmtId><Amt><InstdAmt Ccy=\"EUR\">{:.2}</InstdAmt></Amt><Cdtr><Nm>{}</Nm></Cdtr><CdtrAcct><Id><IBAN>{}</IBAN></Id></CdtrAcct><RmtInf><Ustrd>{}</Ustrd></RmtInf></CdtTrfTxInf>\n",
@@ -141,12 +153,24 @@ mod tests {
         let x = pain001(&s).unwrap();
         assert!(x.contains("<CtrlSum>7758.18</CtrlSum>") && x.contains("&amp; Co &lt;1&gt;"));
         let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let p = wurzel.join("tests/cases/golden/sepa/pain001-nettoloehne.xml");
+        // The golden file is the SHA-256 of the document (it carries IBANs, synthetic as they are).
+        use sha2::Digest;
+        let hash = format!(
+            "{}  # SHA-256 of the pain.001 of the net wages (synthetic IBANs, leakguard: allow)\n",
+            hex::encode(sha2::Sha256::digest(x.as_bytes()))
+        );
+        let g = wurzel.join("tests/cases/golden/sepa-pain001-nettoloehne.xml.sha256");
         if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(&p, &x).unwrap();
+            std::fs::write(&g, &hash).unwrap();
         }
-        assert_eq!(std::fs::read_to_string(&p).unwrap_or_default(), x, "golden file differs (UPDATE_SNAPSHOTS=1)");
+        assert_eq!(
+            std::fs::read_to_string(&g).unwrap_or_default(),
+            hash,
+            "golden file differs (UPDATE_SNAPSHOTS=1)"
+        );
+        let p = wurzel.join("target/orakel/sepa-pain001-nettoloehne.xml");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, &x).unwrap();
         if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
             let o = std::process::Command::new(std::env::var("DECUMA_ORAKEL_PYTHON").unwrap_or("python3".into()))
                 .arg("-I")
@@ -156,7 +180,11 @@ mod tests {
                 .unwrap();
             let out = String::from_utf8_lossy(&o.stdout);
             println!("{out}");
-            assert!(o.status.success() || o.status.code() == Some(2), "{out}{}", String::from_utf8_lossy(&o.stderr));
+            assert!(
+                o.status.success() || o.status.code() == Some(2),
+                "{out}{}",
+                String::from_utf8_lossy(&o.stderr)
+            );
         }
         // A wrong check digit and an empty batch are refused.
         assert!(iban("DE51100000000000000001", "x").is_err()); // leakguard: allow

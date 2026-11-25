@@ -3,7 +3,7 @@
   // and the set-up of payroll with the one lohnsteuerliche Betriebsstätte ("Finanzamt und
   // Steuernummer für die Lohnsteuer", preset with the Mandant's, overwritable). There is exactly
   // one Betriebsstätte; a second cannot be entered.
-  import { command, query, type Schemas } from '../../lib/api'
+  import { command, query, type Schemas, type QueryResult } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import type { Key } from '../../lib/strings'
   import { geld } from '../../lib/buch'
@@ -30,7 +30,7 @@
   }
   // The proposal of the Anmeldungszeitraum (§ 41a Abs. 2 EStG): the person confirms it by saving.
   const v = $state({ jahr: String(jahr), art: 'vorjahr', lohnsteuer: '', monate: '12' })
-  let vorschlag = $state<Schemas['Vorschlag'] | null>(null)
+  let vorschlag = $state<QueryResult<'lohnsteuer_anmeldung.zeitraum_vorschlag'> | null>(null)
   let vFehler = $state<unknown>(null)
   const zahl = (x: string) => x.trim().replace(/\./g, '').replace(',', '.')
   async function vorschlagen(e: SubmitEvent) {
@@ -151,7 +151,7 @@
   </form>
   <Refusal error={vFehler} />
   {#if vorschlag}
-    <p class="note" data-testid="vorschlag">{t('lohn.v.ergebnis', { betrag: geld(vorschlag.massgebende_lohnsteuer), zeitraum: t(`lohn.e.zeitraum.${vorschlag.vorschlag}`) })}
+    <p class="note" data-testid="vorschlag">{t('lohn.v.ergebnis', { betrag: geld(vorschlag.massgebende_lohnsteuer), zeitraum: t(`lohn.e.zeitraum.${vorschlag.vorschlag}` as Key) })}
       <button type="button" class="link-btn" onclick={() => (f.zeitraum = vorschlag!.vorschlag)}>{t('lohn.v.uebernehmen')}</button></p>
   {/if}
 </section>

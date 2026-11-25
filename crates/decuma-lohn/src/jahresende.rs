@@ -149,8 +149,11 @@ impl Command for LsbLesen {
         }
         let (Some(erster), Some(letzter), Some(stand)) = (monate.first(), monate.last(), stand) else {
             return Err(if pauschal {
-                Error::new(Code::Validation, "flat-rate taxed pay gets no Lohnsteuerbescheinigung (§ 41b Abs. 6 EStG)")
-                    .de("Für pauschal besteuerten Arbeitslohn entsteht keine Lohnsteuerbescheinigung (§ 41b Abs. 6 EStG).")
+                Error::new(
+                    Code::Validation,
+                    "flat-rate taxed pay gets no Lohnsteuerbescheinigung (§ 41b Abs. 6 EStG)",
+                )
+                .de("Für pauschal besteuerten Arbeitslohn entsteht keine Lohnsteuerbescheinigung (§ 41b Abs. 6 EStG).")
             } else {
                 Error::new(Code::NotFound, format!("no settled month of {} in {}", name, p.jahr))
                     .de(format!("Für {name} ist in {} kein Monat abgerechnet.", p.jahr))
@@ -185,7 +188,11 @@ impl Command for LsbLesen {
             zeilen.push(z("22a", "Arbeitgeberanteil zur gesetzlichen Rentenversicherung", rv_ag));
         }
         if !rv_an.is_zero() {
-            zeilen.push(z("23a", "Arbeitnehmeranteil zur gesetzlichen Rentenversicherung", rv_an));
+            zeilen.push(z(
+                "23a",
+                "Arbeitnehmeranteil zur gesetzlichen Rentenversicherung",
+                rv_an,
+            ));
         }
         let teile = !(kv + zb + pv + kl).is_zero();
         if !(kv + zb).is_zero() {
@@ -334,7 +341,11 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
                 }
                 .into(),
                 empfaenger: name,
-                frist: sitz.and_then(|l| fristen::sv_termine(*m, &kalender, l).ok().map(|t| t.beitragsnachweis_bis)),
+                frist: sitz.and_then(|l| {
+                    fristen::sv_termine(*m, &kalender, l)
+                        .ok()
+                        .map(|t| t.beitragsnachweis_bis)
+                }),
                 felder: f,
                 vermerk: None,
             });
@@ -424,7 +435,13 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
             f.push(feld("Beginn der Beschäftigung", Some(tag(s.beginn))));
             f.push(feld("Anschrift", None));
             f.push(feld("Staatsangehörigkeit", None));
-            neu(format!("an-{id}"), SvArt::Anmeldung, format!("Anmeldung {name}"), sechs_wochen(s.beginn), f);
+            neu(
+                format!("an-{id}"),
+                SvArt::Anmeldung,
+                format!("Anmeldung {name}"),
+                sechs_wochen(s.beginn),
+                f,
+            );
         }
         let von = s.beginn.max(jan);
         match s.ende {
@@ -432,7 +449,13 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
                 let mut f = kopf("30");
                 f.push(feld("Zeitraum", Some(format!("{} bis {}", tag(von), tag(ende)))));
                 f.push(feld("Beitragspflichtiges Arbeitsentgelt", Some(euro(entgelt))));
-                neu(format!("ab-{id}"), SvArt::Abmeldung, format!("Abmeldung {name}"), sechs_wochen(ende), f);
+                neu(
+                    format!("ab-{id}"),
+                    SvArt::Abmeldung,
+                    format!("Abmeldung {name}"),
+                    sechs_wochen(ende),
+                    f,
+                );
             }
             Some(ende) if ende < dez => {}
             _ if dezember && s.beginn <= dez => {
@@ -458,10 +481,10 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
     .fetch_all(ctx.db())
     .await?;
     for x in &mut out {
-        x.vermerk = vermerke
-            .iter()
-            .find(|v| v.1 == x.schluessel)
-            .map(|v| Vermerk { vermerk_id: v.0, am: v.2 });
+        x.vermerk = vermerke.iter().find(|v| v.1 == x.schluessel).map(|v| Vermerk {
+            vermerk_id: v.0,
+            am: v.2,
+        });
     }
     out.sort_by_key(|x| x.frist);
     Ok(out)
@@ -508,14 +531,24 @@ impl Command for SvVermerken {
     const NAME: &'static str = "sv_meldung.vermerken";
     const DESCRIPTION: &'static str = "Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    const HUMAN_INHABER_ONLY: bool = true;
     type Payload = SvVermerkenPayload;
     type Output = SvVermerkt;
     async fn handle(p: SvVermerkenPayload, ctx: &mut Ctx) -> Result<SvVermerkt, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
-        let m = liste(ctx, b, p.jahr).await?.into_iter().find(|m| m.schluessel == p.schluessel);
+        let m = liste(ctx, b, p.jahr)
+            .await?
+            .into_iter()
+            .find(|m| m.schluessel == p.schluessel);
         let m = m.ok_or_else(|| {
-            Error::new(Code::NotFound, format!("no prepared report {} in {}", p.schluessel, p.jahr))
-                .de(format!("Eine vorbereitete Meldung {} gibt es in {} nicht.", p.schluessel, p.jahr))
+            Error::new(
+                Code::NotFound,
+                format!("no prepared report {} in {}", p.schluessel, p.jahr),
+            )
+            .de(format!(
+                "Eine vorbereitete Meldung {} gibt es in {} nicht.",
+                p.schluessel, p.jahr
+            ))
         })?;
         if m.vermerk.is_some() {
             return Err(Error::new(Code::Conflict, "this report is recorded as sent already")
@@ -560,7 +593,8 @@ pub struct SvZuruecknehmen;
 
 impl Command for SvZuruecknehmen {
     const NAME: &'static str = "sv_meldung.zuruecknehmen";
-    const DESCRIPTION: &'static str = "Take back the record that a report was sent in the SV-Meldeportal; the report is open again.";
+    const DESCRIPTION: &'static str =
+        "Take back the record that a report was sent in the SV-Meldeportal; the report is open again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = SvZuruecknehmenPayload;
     type Output = crate::befehle::Ok_;

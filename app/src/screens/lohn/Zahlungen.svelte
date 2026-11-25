@@ -128,7 +128,7 @@
     <p class="actions left">
       {#each ['nettolohn', 'lohnsteuer'] as const as g (g)}
         {@const tag = ersterTag(g)}
-        {#if tag}<button type="button" class="btn" onclick={() => datei(g, tag)}><Icon name="download" size={16} />{t(`lohn.z.datei.${g}`)}</button>{/if}
+        {#if tag}<button type="button" class="btn" onclick={() => datei(g, tag)}>{t(`lohn.z.datei.${g}`)}</button>{/if}
       {/each}
     </p>
   </section>
