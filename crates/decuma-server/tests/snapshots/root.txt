@@ -521,6 +521,8 @@ Commands:
           Archive a Produkt: no longer offered in the editor.
   produkt.liste
           Produkte and Leistungen with search, filters, sorting and CSV.
+  pruefung.exportieren
+          The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.
   pruefvermerk.festhalten
           Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.
   pruefvermerk.liste
@@ -671,6 +673,8 @@ Commands:
           Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.
   verbindlichkeit.ausbuchen
           The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
+  verfahrensdokumentation.exportieren
+          The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template.
   verlauf.lesen
           One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
   verlauf.liste

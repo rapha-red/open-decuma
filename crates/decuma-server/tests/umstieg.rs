@@ -626,6 +626,64 @@ async fn umstieg_im_laufenden_jahr() {
     quelle.retain(|_, v| v != "0.00");
     assert_eq!(neu, quelle);
 
+    // Tax audit: the Journal of the period unverdichtet; its lines add up to the SuSa per Konto.
+    let pr = i
+        .ok(
+            &t,
+            &m,
+            "pruefung.exportieren",
+            json!({ "von": "2026-01-01", "bis": "2026-12-31" }),
+        )
+        .await;
+    let csv = |name: &str| -> Vec<Vec<String>> {
+        let d = pr["dateien"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["dateiname"] == name)
+            .unwrap();
+        let t = String::from_utf8(
+            base64::engine::general_purpose::STANDARD
+                .decode(d["inhalt"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        decuma_commands::export::csv_lesen(&t)
+    };
+    let zeilen = csv("buchungszeile.csv");
+    let spalte = |n: &str| zeilen[0].iter().position(|c| c == n).unwrap();
+    let (k, sd, b) = (spalte("konto"), spalte("seite"), spalte("betrag"));
+    let mut je: BTreeMap<String, decuma_core::Betrag> = BTreeMap::new();
+    for z in &zeilen[1..] {
+        let v: decuma_core::Betrag = z[b].parse().unwrap();
+        *je.entry(z[k].clone()).or_default() += if z[sd] == "soll" { v } else { -v };
+    }
+    let je: BTreeMap<String, String> = je
+        .into_iter()
+        .filter(|(_, v)| !v.is_zero())
+        .map(|(k, v)| (k, format!("{v:.2}")))
+        .collect();
+    let mut s1 = i.saldo(&t, &m).await;
+    s1.retain(|_, v| v != "0.00");
+    assert_eq!(je, s1);
+    assert!(
+        csv("beschreibung.csv")
+            .iter()
+            .any(|r| r[0] == "buchungszeile.csv" && r[2] == "betrag")
+    );
+    let vd = i.ok(&t, &m, "verfahrensdokumentation.exportieren", json!({})).await;
+    let vd = String::from_utf8(
+        base64::engine::general_purpose::STANDARD
+            .decode(vd["dateien"][0]["inhalt"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        vd.contains("Nachweis: Test database_refuses_changes_to_the_records_of_the_journal_and_the_eingang")
+            && vd.contains("Muster GmbH"),
+        "{vd}"
+    );
+
     // A Buchung before the cut lands in a period recorded as filed.
     let eb = json!({ "begruendung": "Nachtrag", "empfaenger": "Muster GmbH", "zweck": "Test" });
     let r = i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-01-20", "text": "Nachtrag", "eigenbeleg": eb, "leistungsdatum": "2026-01-20",

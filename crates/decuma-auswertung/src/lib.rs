@@ -15,6 +15,7 @@ use decuma_mandant::mandant::Gewinnermittlung;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod pruefung;
 pub mod suche;
 pub mod verlauf;
 
@@ -30,6 +31,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<verlauf::VerlaufListe>(),
         entry::<verlauf::VerlaufLesen>(),
         entry::<suche::Suche>(),
+        entry::<pruefung::VerfahrensdokumentationExportieren>(),
+        entry::<pruefung::PruefungExportieren>(),
     ]
 }
 

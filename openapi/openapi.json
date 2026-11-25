@@ -6398,6 +6398,20 @@
         "properties": {
           "dateien": {
             "items": {
+              "$ref": "#/components/schemas/Datei"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dateien"
+        ],
+        "type": "object"
+      },
+      "Dateien2": {
+        "properties": {
+          "dateien": {
+            "items": {
               "$ref": "#/components/schemas/RechnungDatei"
             },
             "type": "array"
@@ -15614,6 +15628,10 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "Leer21": {
+        "additionalProperties": false,
+        "type": "object"
+      },
       "Leer3": {
         "additionalProperties": false,
         "type": "object"
@@ -21620,6 +21638,32 @@
           "ok",
           "norm",
           "angabe"
+        ],
+        "type": "object"
+      },
+      "PruefungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis"
         ],
         "type": "object"
       },
@@ -42573,6 +42617,86 @@
         }
       }
     },
+    "/v1/commands/pruefung.exportieren": {
+      "post": {
+        "operationId": "pruefung.exportieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PruefungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dateien"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.",
+        "tags": [
+          "pruefung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/pruefvermerk.festhalten": {
       "post": {
         "operationId": "pruefvermerk.festhalten",
@@ -46464,6 +46588,86 @@
         }
       }
     },
+    "/v1/commands/verfahrensdokumentation.exportieren": {
+      "post": {
+        "operationId": "verfahrensdokumentation.exportieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer18"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dateien"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template.",
+        "tags": [
+          "verfahrensdokumentation"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/voranmeldungszeitraum.pruefen": {
       "post": {
         "operationId": "voranmeldungszeitraum.pruefen",
@@ -46490,7 +46694,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"
@@ -55190,7 +55394,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Dateien"
+                  "$ref": "#/components/schemas/Dateien2"
                 }
               }
             },
@@ -57713,7 +57917,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer19"
+                    "$ref": "#/components/schemas/Leer20"
                   }
                 },
                 "type": "object"
@@ -58039,7 +58243,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer20"
+                    "$ref": "#/components/schemas/Leer21"
                   }
                 },
                 "type": "object"

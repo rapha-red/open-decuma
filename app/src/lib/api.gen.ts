@@ -2639,6 +2639,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/pruefung.exportieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. */
+        post: operations["pruefung.exportieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/pruefvermerk.festhalten": {
         parameters: {
             query?: never;
@@ -3466,6 +3483,23 @@ export interface paths {
         put?: never;
         /** The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again. */
         post: operations["verbindlichkeit.ausbuchen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/verfahrensdokumentation.exportieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template. */
+        post: operations["verfahrensdokumentation.exportieren"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8022,6 +8056,9 @@ export interface components {
             umstieg_id: string;
         };
         Dateien: {
+            dateien: components["schemas"]["Datei"][];
+        };
+        Dateien2: {
             dateien: components["schemas"]["RechnungDatei"][];
         };
         DatenPayload: {
@@ -10763,6 +10800,7 @@ export interface components {
         Leer19: Record<string, never>;
         Leer2: Record<string, never>;
         Leer20: Record<string, never>;
+        Leer21: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
@@ -12709,6 +12747,17 @@ export interface components {
             code: string;
             norm: string;
             ok: boolean;
+        };
+        PruefungPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: date */
+            bis: string;
+            /** Format: date */
+            von: string;
         };
         Pruefvermerk: {
             /** @description The Actor that recorded it (the person or their API-Schlüssel). */
@@ -21632,6 +21681,46 @@ export interface operations {
             };
         };
     };
+    "pruefung.exportieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["PruefungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dateien"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "pruefvermerk.festhalten": {
         parameters: {
             query?: never;
@@ -23582,7 +23671,7 @@ export interface operations {
             };
         };
     };
-    "voranmeldungszeitraum.pruefen": {
+    "verfahrensdokumentation.exportieren": {
         parameters: {
             query?: never;
             header?: {
@@ -23598,6 +23687,46 @@ export interface operations {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
                     payload?: components["schemas"]["Leer18"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dateien"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "voranmeldungszeitraum.pruefen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer19"];
                 };
             };
         };
@@ -27963,7 +28092,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Dateien"];
+                    "application/json": components["schemas"]["Dateien2"];
                 };
             };
             /** @description Problem */
@@ -29220,7 +29349,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer19"];
+                    payload?: components["schemas"]["Leer20"];
                 };
             };
         };
@@ -29380,7 +29509,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer20"];
+                    payload?: components["schemas"]["Leer21"];
                 };
             };
         };
