@@ -129,6 +129,7 @@
   $effect(() => {
     void neu
     if (teil !== 'antraege' || id === 'dfv') return
+    error = null
     query('antrag.katalog', {}).then((r) => (katalog = r), (e) => (error = e))
     const e = route.query.e
     if (e) query('einreichung.lesen', { id: e }).then((r) => (einr = r), (x) => (error = x))
