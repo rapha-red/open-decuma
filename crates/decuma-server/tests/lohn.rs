@@ -958,6 +958,21 @@ async fn anmeldung_als_meldung() {
         json!({ "zeitraum": "2026-Q3", "anzahl": 3 }),
     )
     .await;
+    // Several answers at the same instant (the clock is set): the last one recorded counts.
+    for n in [5, 4, 3] {
+        i.ok(
+            &t,
+            &m,
+            "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
+            json!({ "zeitraum": "2026-Q3", "anzahl": n }),
+        )
+        .await;
+    }
+    let r = i
+        .q(&t, &m, "lohnsteuer_anmeldung.lesen", json!({ "zeitraum": "2026-Q3" }))
+        .await
+        .1;
+    assert_eq!(kz(&r, "86"), &json!("3"), "{r}");
     i.ende().await;
 }
 
