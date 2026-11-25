@@ -7434,6 +7434,12 @@ export interface components {
             /** @default null */
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /**
+             * @description The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid
+             *     leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).
+             * @default null
+             */
+            bundesfinanzamtsnummer?: string | null;
+            /**
              * @description Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
              * @default null
              */
@@ -7458,6 +7464,13 @@ export interface components {
             gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             /** Format: date */
             gueltig_ab: string;
+            /**
+             * @description Whether a GWG written off at once also shows as an Abgang in the Anlagenspiegel of its year
+             *     (the one of § 284 Abs. 3 HGB and the one of the E-Bilanz alike). Without a value: no; the book
+             *     value and the result are the same either way.
+             * @default null
+             */
+            gwg_als_abgang?: boolean | null;
             /** @default null */
             kleinunternehmer?: boolean | null;
             /**
@@ -7926,7 +7939,7 @@ export interface components {
             /** Format: int32 */
             jahr: number;
             /**
-             * @description hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+             * @description hebesatz, arbeitnehmer, vorjahr, holding, rueckstellung_<art>,
              *     rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
              *     einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
              *     year takes the posted amount first, forderung.ausbuchen).
@@ -13114,6 +13127,12 @@ export interface components {
         };
         Knoten: {
             bezeichnung: string;
+            /**
+             * @description The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
+             *     Satz 2 HGB; kb abschlussbuchungen.md, section 10): "davon Gewinnvortrag" or "davon
+             *     Verlustvortrag" with the amount; not in the Kleinst form.
+             */
+            davon?: components["schemas"]["KontoWert"] | null;
             /** Format: uint8 */
             ebene: number;
             kinder: components["schemas"]["Knoten"][];
@@ -16322,8 +16341,6 @@ export interface components {
             anschaffungskosten_ende: string | number;
             buchwert_ende: string | number;
             buchwert_vorjahr: string | number;
-            /** @description A GWG of the year: whether it also shows as an Abgang is the person's answer (Rückfrage). */
-            frage_gwg_als_abgang: boolean;
             position: string;
             zugaenge: string | number;
         };
@@ -16368,7 +16385,8 @@ export interface components {
         };
         /**
          * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-         *     USt-IdNr. are stored as entered: no format check without a documented primary source.
+         *     USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
+         *     formal checks (decuma_mandant::steuernummer).
          *     The Mandantenart is not among them; it is fixed at creation.
          */
         StammdatenGesetzt: {
@@ -16397,7 +16415,8 @@ export interface components {
         };
         /**
          * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-         *     USt-IdNr. are stored as entered: no format check without a documented primary source.
+         *     USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
+         *     formal checks (decuma_mandant::steuernummer).
          *     The Mandantenart is not among them; it is fixed at creation.
          */
         StammdatenPayload: {
@@ -17541,8 +17560,6 @@ export interface components {
         Verzeichnis: {
             anlagen: components["schemas"]["AnlageZeile"][];
             anlagenspiegel: components["schemas"]["Spiegelzeile"][];
-            /** @description Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang). */
-            fragen: string[];
             grenzen: unknown;
             /** Format: int32 */
             jahr: number;

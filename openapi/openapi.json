@@ -24,6 +24,14 @@
             ],
             "default": null
           },
+          "bundesfinanzamtsnummer": {
+            "default": null,
+            "description": "The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid\nleaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dauerfristverlaengerung": {
             "default": null,
             "description": "Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.",
@@ -69,6 +77,14 @@
           "gueltig_ab": {
             "format": "date",
             "type": "string"
+          },
+          "gwg_als_abgang": {
+            "default": null,
+            "description": "Whether a GWG written off at once also shows as an Abgang in the Anlagenspiegel of its year\n(the one of § 284 Abs. 3 HGB and the one of the E-Bilanz alike). Without a value: no; the book\nvalue and the result are the same either way.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "kleinunternehmer": {
             "default": null,
@@ -1625,7 +1641,7 @@
             "type": "integer"
           },
           "schluessel": {
-            "description": "hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,\neinzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later\nyear takes the posted amount first, forderung.ausbuchen).",
+            "description": "hebesatz, arbeitnehmer, vorjahr, holding, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,\neinzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later\nyear takes the posted amount first, forderung.ausbuchen).",
             "type": "string"
           },
           "wert": true
@@ -17992,6 +18008,17 @@
           "bezeichnung": {
             "type": "string"
           },
+          "davon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KontoWert"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1\nSatz 2 HGB; kb abschlussbuchungen.md, section 10): \"davon Gewinnvortrag\" or \"davon\nVerlustvortrag\" with the amount; not in the Kleinst form."
+          },
           "ebene": {
             "format": "uint8",
             "maximum": 255,
@@ -28155,10 +28182,6 @@
               "number"
             ]
           },
-          "frage_gwg_als_abgang": {
-            "description": "A GWG of the year: whether it also shows as an Abgang is the person's answer (Rückfrage).",
-            "type": "boolean"
-          },
           "position": {
             "type": "string"
           },
@@ -28181,8 +28204,7 @@
           "abschreibungen_abgaenge",
           "abschreibungen_ende",
           "buchwert_ende",
-          "buchwert_vorjahr",
-          "frage_gwg_als_abgang"
+          "buchwert_vorjahr"
         ],
         "type": "object"
       },
@@ -28335,7 +28357,7 @@
         "type": "object"
       },
       "StammdatenGesetzt": {
-        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation.",
+        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation.",
         "properties": {
           "anzeigename": {
             "default": null,
@@ -28412,7 +28434,7 @@
       },
       "StammdatenPayload": {
         "additionalProperties": false,
-        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation.",
+        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation.",
         "properties": {
           "anzeigename": {
             "default": null,
@@ -31817,13 +31839,6 @@
             },
             "type": "array"
           },
-          "fragen": {
-            "description": "Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang).",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "grenzen": true,
           "jahr": {
             "format": "int32",
@@ -31848,7 +31863,6 @@
           "anlagen",
           "offene_kaeufe",
           "anlagenspiegel",
-          "fragen",
           "grenzen"
         ],
         "type": "object"
