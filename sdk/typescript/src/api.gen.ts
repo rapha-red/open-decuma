@@ -3167,6 +3167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/oauth.zustimmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours. */
+        post: operations["oauth.zustimmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/organkreis.beantworten": {
         parameters: {
             query?: never;
@@ -6499,6 +6516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/oauth.anfrage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check an app's request to connect over OAuth and say who asks for what (the consent screen). */
+        post: operations["oauth.anfrage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/offene_posten.liste": {
         parameters: {
             query?: never;
@@ -7801,6 +7835,35 @@ export interface components {
              * @description The Rückfrage `anfangsdatum_fehlt` of the import.
              */
             rueckfrage_id: string;
+        };
+        /** @description The parameters of an authorization request, as the client sent them to /oauth/authorize. */
+        Anfrage: {
+            client_id: string;
+            /** @default null */
+            code_challenge?: string | null;
+            /** @default null */
+            code_challenge_method?: string | null;
+            redirect_uri: string;
+            /** @default null */
+            resource?: string | null;
+            /** @default null */
+            response_type?: string | null;
+            /** @default null */
+            scope?: string | null;
+            /** @default null */
+            state?: string | null;
+        };
+        AnfrageInfo: {
+            /** @description Where the browser goes when the person declines. */
+            ablehnen: string;
+            /** @description The Freigabeklassen the app asks for; reading is always included. */
+            angefragt: components["schemas"]["Freigabeklasse"][];
+            client_id: string;
+            client_name: string;
+            /** @description Only a program on this computer receives the answer (loopback): any local program could. */
+            nur_lokal: boolean;
+            /** @description The host the browser returns to after consent. */
+            redirect_host: string;
         };
         AnfragePayload: {
             /** @description The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`). */
@@ -12499,6 +12562,8 @@ export interface components {
             zeile: number;
         };
         Info: {
+            /** @description The app connected over OAuth (its client_id); none for a key created by hand. */
+            app?: string | null;
             bezeichnung: string;
             /** Format: date-time */
             erstellt_am: string;
@@ -12547,6 +12612,8 @@ export interface components {
              */
             gehostet: boolean;
             impressum?: string | null;
+            /** @description The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps). */
+            mcp: components["schemas"]["Mcp"];
             registrierung: components["schemas"]["Registrierung"];
             zustellung: components["schemas"]["Zustellung2"];
         };
@@ -14351,6 +14418,12 @@ export interface components {
                 string | number
             ][];
         };
+        /**
+         * @description The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
+         *     `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
+         * @enum {string}
+         */
+        Mcp: "aus" | "an" | "oauth";
         Meiner: {
             /** @description inhaber, teammitglied or berater. */
             art: string;
@@ -17782,6 +17855,10 @@ export interface components {
         };
         /** @enum {string} */
         Weg3: "bank" | "bar" | "privat_ausgelegt";
+        Weiterleitung: {
+            /** @description The address the browser goes to: the app's redirect with the authorization code. */
+            weiterleitung: string;
+        };
         /** @description One tool of the catalogue: a Command or query with its schemas and marks. */
         Werkzeug: {
             art: components["schemas"]["Kind"];
@@ -18690,6 +18767,11 @@ export interface components {
         };
         /** @description How mail leaves this installation. */
         Zustellung2: "smtp" | "dev_post" | "protokoll";
+        ZustimmenPayload: {
+            anfrage: components["schemas"]["Anfrage"];
+            /** @description What the app may do on its own on this Mandant; reading is always included. */
+            freigabeklassen: components["schemas"]["Freigabeklasse"][];
+        };
         ZustimmungErfasst: {
             betrag: string | number;
             /** Format: uuid */
@@ -26142,6 +26224,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Uebermittelt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "oauth.zustimmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZustimmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Weiterleitung"];
                 };
             };
             /** @description Problem */
@@ -33934,6 +34056,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeldungsListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "oauth.anfrage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Anfrage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnfrageInfo"];
                 };
             };
             /** @description Problem */

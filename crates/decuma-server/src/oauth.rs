@@ -464,7 +464,7 @@ async fn authorize(State(app): State<App>, Query(q): Query<HashMap<String, Strin
         Ok(c) => c,
         Err(e) => return text(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    match pruefen(&mut *db, &netz_app(&app), &b, &a).await {
+    match pruefen(&mut db, &netz_app(&app), &b, &a).await {
         Ok(_) => {}
         Err((false, e)) => return text(StatusCode::BAD_REQUEST, &e.message),
         Err((true, e)) => {
