@@ -114,7 +114,7 @@ test.describe('in English', () => {
     await expect(page.getByText('ist bereit zur Freigabe')).toHaveCount(0)
     if (!isMobile) for (const n of ['Income', 'Expenses', 'Reports']) await expect(page.locator('nav.side').getByRole('link', { name: n })).toBeVisible()
     // the bottom bar (phone) and the side navigation speak English too
-    for (const n of ['Home', 'Inbox']) await expect(page.locator(isMobile ? 'nav.mbar' : 'nav.side').getByRole('link', { name: new RegExp(`^${n}`) })).toBeVisible()
+    for (const n of ['Home', 'Inbox']) await expect(page.locator(isMobile ? 'nav.mbar' : 'nav.side').getByRole('link', { name: new RegExp(`\\b${n}\\b`) })).toBeVisible()
     await a11y(page)
   })
 })
