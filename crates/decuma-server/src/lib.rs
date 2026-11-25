@@ -49,6 +49,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_meldung::commands());
     entries.extend(decuma_auswertung::commands());
     entries.extend(decuma_abschluss::commands());
+    entries.extend(decuma_erklaerung::commands());
     entries.extend(decuma_privat::commands());
     entries.extend(decuma_lohn::befehle::commands());
     entries.extend(decuma_verwaltung::commands());

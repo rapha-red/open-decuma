@@ -796,10 +796,12 @@ dependencies = [
  "decuma-core",
  "decuma-mandant",
  "decuma-meldung",
+ "hex",
  "rust_decimal",
  "schemars",
  "serde",
  "serde_json",
+ "sqlx",
 ]
 
 [[package]]
@@ -964,6 +966,7 @@ dependencies = [
  "decuma-cli",
  "decuma-commands",
  "decuma-core",
+ "decuma-erklaerung",
  "decuma-lohn",
  "decuma-mandant",
  "decuma-mcp",

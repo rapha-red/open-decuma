@@ -666,6 +666,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Tax payment recorded",
         "Steuerzahlung vermerkt",
     ),
+    (
+        "umsatzsteuererklaerung.als_uebermittelt_vermerken",
+        "Umsatzsteuererklärung recorded as transmitted",
+        "Umsatzsteuererklärung als übermittelt vermerkt",
+    ),
+    (
+        "umsatzsteuererklaerung.extern_erfassen",
+        "Umsatzsteuererklärung filed elsewhere recorded",
+        "Umsatzsteuererklärung als extern abgegeben erfasst",
+    ),
+    (
+        "umsatzsteuererklaerung.freigeben",
+        "Umsatzsteuererklärung released",
+        "Umsatzsteuererklärung freigegeben",
+    ),
+    (
+        "umsatzsteuererklaerung.uebermitteln",
+        "Transmission of the Umsatzsteuererklärung begun",
+        "Übermittlung der Umsatzsteuererklärung begonnen",
+    ),
     ("ustidnr.pruefen", "USt-IdNr. checked", "USt-IdNr. geprüft"),
     (
         "verbindlichkeit.ausbuchen",
