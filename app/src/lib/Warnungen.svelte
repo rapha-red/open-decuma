@@ -7,7 +7,7 @@
 {#if warnungen?.length}
   <div role="status">
     <ul class="warnungen">
-      {#each warnungen as w (w.code)}<li data-code={w.code}>{ohneBefehle(w.text)}</li>{/each}
+      {#each warnungen as w}<li data-code={w.code}>{ohneBefehle(w.text)}</li>{/each}
     </ul>
   </div>
 {/if}

@@ -224,8 +224,8 @@
       <h1>{t('ja.titel', { jahr })}</h1>
       <p class="quiet">
         {t('ja.meta', { von: datum(`${jahr}-01-01`), bis: datum(`${jahr}-12-31`) })}
-        {#if gk?.klasse} · <span use:tip={t('ja.gr.tip')}>{t(`ja.gr.${gk.klasse}` as Key)}</span>{/if}
-        {#if gesperrt} · <span class="status an">{t('ja.gesperrt')}</span>{:else if berichtigung} · <span class="status attn">{t('ja.berichtigung')}</span>{/if}
+        {#if gk?.klasse}{' · '}<span use:tip={t('ja.gr.tip')}>{t(`ja.gr.${gk.klasse}` as Key)}</span>{/if}
+        {#if gesperrt}{' · '}<span class="status an">{t('ja.gesperrt')}</span>{:else if berichtigung}{' · '}<span class="status attn">{t('ja.berichtigung')}</span>{/if}
       </p>
     </div>
     <div class="jahre" role="group" aria-label={t('av.jahr')}>

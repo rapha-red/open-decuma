@@ -540,6 +540,16 @@ async fn bescheid_vergleich_und_einspruch() {
             ("Solidaritätszuschlag", "16.50")
         ]
     );
+    // the lines that agree stay in "verglichen", so "no difference" has its figures
+    assert!(
+        b["verglichen"].as_array().unwrap().len() > abw.len()
+            && b["verglichen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|z| z["abweichung"].as_str().is_some_and(|a| a.parse::<f64>() == Ok(0.0))),
+        "{b}"
+    );
     let zahl: Vec<(&str, &str, &str)> = b["zahlungen"]
         .as_array()
         .unwrap()
@@ -572,6 +582,15 @@ async fn bescheid_vergleich_und_einspruch() {
         frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
         ["2027-04-05"]
     );
+    // the Einspruchsfrist names its Bescheid, so the app links the single Bescheid
+    let liste = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let ef = liste["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["meldungsart"] == "einspruchsfrist")
+        .unwrap();
+    assert_eq!(ef["bescheid_id"], b["id"], "{liste}");
 
     let e = i
         .ok(&t, &m, "einspruch.vorbereiten", json!({ "bescheid_id": b["id"] }))
@@ -604,6 +623,14 @@ async fn bescheid_vergleich_und_einspruch() {
             json!({ "id": ein["id"], "inhalt": { "felder": felder, "text": ein["inhalt"]["text"] } }),
         )
         .await;
+    // the text to copy carries what the person filled in, whatever text came with the change
+    assert!(
+        e2["inhalt"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Begründung: Die Aufwendungen sind Betriebsausgaben."),
+        "{e2}"
+    );
     i.ok(
         &t,
         &m,
@@ -804,6 +831,10 @@ async fn steuerzahlung_bucht_einmal() {
     };
     let u1 = zeile(&p, "ustva-2026-12")["kandidat"].clone();
     assert!(u1.is_string(), "the Bankumsatz is offered: {p}");
+    assert!(
+        zeile(&p, "ustva-2026-12")["kandidat_datum"].is_string(),
+        "with its day: {p}"
+    );
     let a = i
         .ok(
             &t,
@@ -1397,6 +1428,9 @@ async fn gruendung_checkliste() {
     ] {
         assert!(bis.contains(&(a, Some(d))), "{a} {d} in {bis:?}");
     }
+    // the calendar and the Fristen read the same table and must not trip over the Gründung entry
+    i.q(&t, &m, "pflichten.kalender", json!({ "jahr": 2027 })).await;
+    i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
     let c = i.ok(&t, &m, "gruendung.abschliessen", json!({})).await;
     assert_eq!(c["in_gruendung"], false);
     i.ende().await;

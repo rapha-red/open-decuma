@@ -142,7 +142,7 @@
         <h1>{t('hand.titel')}</h1>
         <p class="status attn"><span use:tip={t('zustand.freigegeben.tip')}>{t('hand.stand', { datum: datum(m.freigabe?.am ?? '') })}</span></p>
       </div>
-      {#each warnungen as w (w.code)}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
+      {#each warnungen as w}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
       <Naechster text={t('hand.naechster')} attn />
       {#if blatt.veraltet}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       <section>

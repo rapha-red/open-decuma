@@ -5930,6 +5930,13 @@
           "steuerart": {
             "type": "string"
           },
+          "verglichen": {
+            "description": "Every line compared, also where it agrees: the figures behind \"no difference\".",
+            "items": {
+              "$ref": "#/components/schemas/Zeile2"
+            },
+            "type": "array"
+          },
           "wege": {
             "description": "Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.",
             "items": {
@@ -5954,6 +5961,7 @@
           "bekanntgabeweg",
           "angaben",
           "abweichungen",
+          "verglichen",
           "erklaert_herkunft",
           "zahlungen",
           "wege",
@@ -14041,6 +14049,15 @@
           "antrag_id": {
             "default": null,
             "description": "The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bescheid_id": {
+            "default": null,
+            "description": "The Bescheid an Einspruchsfrist belongs to.",
             "format": "uuid",
             "type": [
               "string",
@@ -33576,6 +33593,14 @@
           "kandidat": {
             "description": "An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.",
             "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kandidat_datum": {
+            "description": "The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.",
+            "format": "date",
             "type": [
               "string",
               "null"

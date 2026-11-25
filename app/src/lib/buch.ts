@@ -59,7 +59,7 @@ export function geld(v: string | number | null | undefined): string {
   const [g, f] = s.replace('-', '').split('.')
   const de = lang() === 'de'
   const gruppiert = g.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',')
-  return `${c < 0 ? '-' : ''}${gruppiert}${de ? ',' : '.'}${f} €`
+  return `${c < 0 ? '-' : ''}${gruppiert}${de ? ',' : '.'}${f}\u00a0€`
 }
 /** An amount for a field: "1234,56" in German, "1234.56" in English. */
 export const eingabe = (c: number | null) => (c === null ? '' : lang() === 'de' ? dezimal(c).replace('.', ',') : dezimal(c))

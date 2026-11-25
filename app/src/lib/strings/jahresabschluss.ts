@@ -23,7 +23,7 @@ export const JA = {
   'av.col.nd': { de: 'Nutzungsdauer', en: 'Useful life' },
   'av.col.afa': { de: 'Abschreibung {jahr}', en: 'Abschreibung {jahr}' },
   'av.col.bw': { de: 'Buchwert {datum}', en: 'Book value {datum}' },
-  'av.jahre': { de: '{n} Jahre', en: '{n} years' },
+  'av.jahre': { de: '{n} {n?Jahr|Jahre}', en: '{n} {n?year|years}' },
   'av.jahr1': { de: '1 Jahr', en: '1 year' },
   'av.summe': { de: 'Summe', en: 'Total' },
   'av.g.anlage': { de: 'Abschreibung über die Nutzungsdauer', en: 'Abschreibung over the useful life' },
@@ -370,5 +370,5 @@ export const JA = {
   'jw.a.buecher': { de: 'Bücher, Jahresabschluss', en: 'Books, Jahresabschluss' },
   'jw.a.belege': { de: 'Buchungsbelege', en: 'Vouchers' },
   'jw.a.jahresabschluss': { de: 'Aufgestellter Jahresabschluss', en: 'Jahresabschluss drawn up' },
-  'jw.a.bis': { de: '{n} Jahre, bis {datum}', en: '{n} years, until {datum}' },
+  'jw.a.bis': { de: '{n} {n?Jahr|Jahre}, bis {datum}', en: '{n} {n?year|years}, until {datum}' },
 } satisfies Record<string, Entry>

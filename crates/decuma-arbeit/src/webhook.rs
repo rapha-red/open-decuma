@@ -273,7 +273,7 @@ fn typen_pruefen(e: &[String]) -> Result<(), Error> {
         return Err(Error::new(Code::Validation, format!("unknown event type {t:?}"))
             .de(format!("Unbekannter Ereignistyp {t:?}."))
             .next("Use the types of ereignis.typen.")
-            .next_de("Nimm die Typen aus ereignis.typen."));
+            .next_de("Nimm die Typen aus der Liste der Ereignistypen (ereignis.typen)."));
     }
     Ok(())
 }

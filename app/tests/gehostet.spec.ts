@@ -25,6 +25,7 @@ test('gehostet: Anmeldung ohne Einrichtungshinweis und Befehl, Registrierung ges
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
   await expect(page.getByText('Konten legen wir im Moment nur auf Anfrage an.')).toBeVisible()
   await expect(page.getByText(/noch keinen Account|einrichtungslink|docker/)).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Zur Website' })).toHaveAttribute('href', 'https://decuma.de')
   await page.goto('/#/registrieren')
   await expect(page.getByRole('heading', { name: 'Registrierung ist geschlossen' })).toBeVisible()
   await expect(page.getByText('Schreib uns, dann melden wir uns bei dir.')).toBeVisible()

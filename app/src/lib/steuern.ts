@@ -41,7 +41,7 @@ export const fristZiel = (f: Frist) =>
   f.meldungsart === 'umsatzsteuer_voranmeldung' || f.meldungsart === 'einkommensteuer'
     ? undefined
     : f.meldungsart === 'einspruchsfrist'
-      ? '#/steuern/verwaltung/post'
+      ? `#/steuern/verwaltung/post${f.bescheid_id ? '/' + f.bescheid_id : ''}`
       : f.meldungsart === 'feststellung' || f.meldungsart === 'offenlegung'
         ? '#/steuern/jahresabschluss'
         : '#/steuern/verwaltung'

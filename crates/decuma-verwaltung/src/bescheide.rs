@@ -112,6 +112,8 @@ pub struct Bescheid {
     pub frist_bis: Option<NaiveDate>,
     /// Lines that differ from the declared values (declared side: typed, "eingegeben").
     pub abweichungen: Vec<Zeile>,
+    /// Every line compared, also where it agrees: the figures behind "no difference".
+    pub verglichen: Vec<Zeile>,
     pub erklaert_herkunft: String,
     /// The payments it asks for, into the payment plan once confirmed.
     pub zahlungen: Vec<Zahlung>,
@@ -182,9 +184,10 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     } else {
         einspruchsfrist.as_ref().map(|e| e.fristende)
     };
-    let abweichungen = bs::vergleich(&|k| angaben.erklaert.get(k).copied(), &|k| {
+    let verglichen = bs::vergleich_alle(&|k| angaben.erklaert.get(k).copied(), &|k| {
         angaben.zeilen.get(k).copied()
     });
+    let abweichungen: Vec<Zeile> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
     let faellig = match (&einspruchsfrist, k, l) {
         (Some(e), Some(k), Some(l)) => Some(bs::ein_monat_nach(
@@ -251,6 +254,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         einspruchsfrist,
         frist_bis,
         abweichungen,
+        verglichen,
         erklaert_herkunft: "eingegeben".into(),
         zahlungen,
         wege: bs::WEGE.iter().map(|w| w.to_string()).collect(),
@@ -465,8 +469,8 @@ impl Command for EinspruchVorbereiten {
             felder.push(("Antrag auf Aussetzung der Vollziehung".into(), sp.eur(a)));
         }
         let inhalt = Inhalt {
+            text: einreichung::einspruch_text(&felder),
             felder,
-            text: format!("Hiermit lege ich Einspruch ein gegen den {name}."),
             anlagen: b.beleg_id.into_iter().collect(),
         };
         let id = einreichung::anlegen(ctx, "einspruch", "einspruch", json!({ "bescheid_id": b.id }), &inhalt).await?;
@@ -537,6 +541,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             },
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__355.html".into(),
             antrag_id: None,
+            bescheid_id: Some(id),
         });
     }
     Ok(out)

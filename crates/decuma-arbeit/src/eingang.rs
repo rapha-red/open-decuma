@@ -702,7 +702,9 @@ impl Command for EmailEmpfangen {
         let _ = adresse;
         let raw = base64::engine::general_purpose::STANDARD
             .decode(p.nachricht.as_bytes())
-            .map_err(|_| Error::new(Code::Validation, "nachricht is not base64"))?;
+            .map_err(|_| {
+                Error::new(Code::Validation, "nachricht is not base64").de("Die Nachricht ist nicht Base64-kodiert.")
+            })?;
         let von = adresse_von(&p.von);
         let m = mime::parse(&raw);
         let authserv = empfang(ctx).and_then(|e| e.authserv_id);
@@ -833,7 +835,7 @@ pub async fn zustellen(
     raw: Option<&[u8]>,
     zu_gross: bool,
 ) -> Result<Value, Error> {
-    let unbekannt = || Error::new(Code::NotFound, "no such address");
+    let unbekannt = || Error::new(Code::NotFound, "no such address").de("Diese Adresse gibt es nicht.");
     let empfang = exec.services.get::<EmailEmpfang>().map_err(|_| unbekannt())?;
     let an = adresse_von(an);
     let (lokal, domain) = an.rsplit_once('@').ok_or_else(unbekannt)?;

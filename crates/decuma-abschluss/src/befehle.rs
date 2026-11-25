@@ -3911,12 +3911,24 @@ impl Command for AbschlussArbeitsmappe {
             naechster_schritt: naechster,
             pruefungen: pr,
             vorschlaege: v,
-            termine: fristen::termine(
-                &j.r,
-                j.stichtag,
-                w.groessenklasse.klasse.unwrap_or(Klasse::Klein),
-                false,
-            ),
+            termine: {
+                let mut t = fristen::termine(
+                    &j.r,
+                    j.stichtag,
+                    w.groessenklasse.klasse.unwrap_or(Klasse::Klein),
+                    false,
+                );
+                // While the size class is open the Feststellung shows the earlier day, as `stand` does
+                // (the later day of a small company would be the unsafe side).
+                if let (None, Some(t), Some(g)) = (
+                    w.groessenklasse.klasse,
+                    t.as_mut(),
+                    fristen::termine(&j.r, j.stichtag, Klasse::Gross, false),
+                ) {
+                    t.feststellung = g.feststellung;
+                }
+                t
+            },
             termine_ohne_verschiebung: true,
             groessenklasse: w.groessenklasse,
             jahresabschluss: g,

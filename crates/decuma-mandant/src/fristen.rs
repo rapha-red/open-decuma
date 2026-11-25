@@ -137,6 +137,9 @@ pub struct Frist {
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default)]
     pub antrag_id: Option<decuma_core::Uuid>,
+    /// The Bescheid an Einspruchsfrist belongs to.
+    #[serde(default)]
+    pub bescheid_id: Option<decuma_core::Uuid>,
 }
 
 /// One entry of the Fristen or holiday rule data (one shape for both files).
@@ -346,8 +349,8 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         None => (
             Feiertagspruefung::OhneFeiertagspruefung,
             s.pick(
-                &format!("Without holiday check: no public holidays are on record for {}, so only Saturday and Sunday move the Frist.", roh.year()),
-                &format!("Ohne Feiertagsprüfung: Für {} sind keine Feiertage hinterlegt, deshalb verschieben nur Sonnabend und Sonntag die Frist.", roh.year()),
+                "Saturday and Sunday considered.",
+                "Sonnabend und Sonntag berücksichtigt.",
             )
             .to_string(),
         ),
@@ -388,6 +391,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         norm: norm.join(", "),
         quelle_url: regel.quelle_url,
         antrag_id: None,
+        bescheid_id: None,
     })
 }
 
@@ -449,9 +453,8 @@ pub fn berechnen(
     };
     let (abgabe_bis, abgabe_spaet, verschoben) = enden(abgabe_ohne);
     let (zahlung_bis, _, _) = enden(zahlung_ohne);
-    let abgabe_roh = verschoben.first().map_or(abgabe_bis, |v| v.datum);
     let kal = kal.filter(|(k, _)| k.deckt(abgabe_bis) && k.deckt(zahlung_bis));
-    let (feiertagspruefung, hinweis) = pruefung(kal, land, abgabe_roh, s);
+    let (feiertagspruefung, hinweis) = pruefung(kal, land, s);
     let lage = lage_am(heute, abgabe_spaet);
     let text = |f: &Eintrag| {
         s.pick(f.en.as_deref().unwrap_or_default(), f.de.as_deref().unwrap_or_default())
@@ -503,16 +506,12 @@ pub fn berechnen(
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),
         antrag_id: None,
+        bescheid_id: None,
     })
 }
 
 /// Which holidays moved a Frist, and the tooltip of its mark.
-fn pruefung(
-    kal: Option<(&Kalender, Land)>,
-    land: Option<Land>,
-    abgabe_roh: NaiveDate,
-    s: Sprache,
-) -> (Feiertagspruefung, String) {
+fn pruefung(kal: Option<(&Kalender, Land)>, land: Option<Land>, s: Sprache) -> (Feiertagspruefung, String) {
     match kal {
         Some((k, l)) => {
             let land = k.eintraege.iter().find(|e| e.schluessel == land_code(l));
@@ -531,16 +530,16 @@ fn pruefung(
         None if land.is_none() => (
             Feiertagspruefung::OhneFeiertagspruefung,
             s.pick(
-                "Without holiday check: the Land of the Finanzamt is missing, so only Saturday and Sunday move the Frist. Enter the Land under Steuern > Einstellungen.",
-                "Ohne Feiertagsprüfung: Das Land des Finanzamts fehlt, deshalb verschieben nur Sonnabend und Sonntag die Frist. Trag das Land unter Steuern > Einstellungen ein.",
+                "Saturday and Sunday considered. Enter the Land of the Finanzamt under Steuern > Einstellungen to consider its holidays too.",
+                "Sonnabend und Sonntag berücksichtigt. Trag das Land des Finanzamts unter Steuern > Einstellungen ein, dann gelten auch seine Feiertage.",
             )
             .to_string(),
         ),
         None => (
             Feiertagspruefung::OhneFeiertagspruefung,
             s.pick(
-                &format!("Without holiday check: no public holidays are on record for {}, so only Saturday and Sunday move the Frist.", abgabe_roh.year()),
-                &format!("Ohne Feiertagsprüfung: Für {} sind keine Feiertage hinterlegt, deshalb verschieben nur Sonnabend und Sonntag die Frist.", abgabe_roh.year()),
+                "Saturday and Sunday considered.",
+                "Sonnabend und Sonntag berücksichtigt.",
             )
             .to_string(),
         ),
@@ -588,7 +587,7 @@ pub async fn feste_frist(
     let land = verlauf.am("finanzamt_land", roh);
     let kal = kalender.iter().find(|k| k.deckt(roh)).zip(land);
     let (abgabe_bis, verschoben) = verschieben(roh, kal);
-    let (feiertagspruefung, hinweis) = pruefung(kal.filter(|(k, _)| k.deckt(abgabe_bis)), land, roh, ctx.sprache);
+    let (feiertagspruefung, hinweis) = pruefung(kal.filter(|(k, _)| k.deckt(abgabe_bis)), land, ctx.sprache);
     let heute = ctx.heute();
     let lage = lage_am(heute, abgabe_bis);
     Ok(Frist {
@@ -612,6 +611,7 @@ pub async fn feste_frist(
         norm: norm.into(),
         quelle_url: quelle_url.into(),
         antrag_id: None,
+        bescheid_id: None,
     })
 }
 
