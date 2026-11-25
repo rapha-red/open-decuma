@@ -55,16 +55,12 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
 
 test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei Mandant', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Erste Muster GmbH' })
-  await page.goto('/#/startseite')
-  if (!isMobile) await expect(page.getByRole('combobox', { name: 'Unternehmen' })).toBeVisible()
-  else {
-    await page.goto('/#/mehr')
-    await expect(page.getByRole('heading', { name: 'Unternehmen', exact: true })).toBeVisible()
-  }
+  const seite = isMobile ? '/#/mehr' : '/#/startseite' // on the phone the switcher sits on Mehr
+  await page.goto(seite)
+  await expect(page.getByRole('combobox', { name: 'Unternehmen' })).toBeVisible()
   await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.reload()
-  if (!isMobile) await expect(page.getByRole('combobox', { name: 'Mandant' })).toBeVisible()
-  else await expect(page.getByRole('heading', { name: 'Mandanten', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Mandant' })).toBeVisible()
 })
 
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {
