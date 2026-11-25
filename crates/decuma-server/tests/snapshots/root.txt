@@ -241,6 +241,20 @@ Commands:
           Withdraw an open invitation; its link stops working.
   einnahmen.faellig
           What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
+  einreichung.aendern
+          Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.
+  einreichung.als_eingereicht_vermerken
+          Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.
+  einreichung.antwort_erfassen
+          Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.
+  einreichung.freigeben
+          Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.
+  einreichung.lesen
+          One Einreichung with its content, hash, state and next step.
+  einreichung.liste
+          Every Einreichung of the Mandant, newest first, with its state.
+  einreichung.vorbereiten
+          Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.
   email.empfangen
           A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason.
   email_empfang.absender_setzen
@@ -288,7 +302,7 @@ Commands:
   freigaberichtlinie.setzen
           Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
   freigaberichtlinie.tabelle
-          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
+          The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.
   freigaberichtlinie.zelle_setzen
           Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
   fristen.liste

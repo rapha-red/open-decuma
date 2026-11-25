@@ -120,7 +120,7 @@ fn svz_neu(r: &Regeln, f: &Value) -> Result<(), String> {
     let datum = |k: &str| {
         s(g, &[k])
             .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
-            .ok_or(format!("{k}"))
+            .ok_or(k.to_string())
     };
     let pruefe = |svz: &formular::Svz, e: &Value| -> Result<(), String> {
         let mut diff = vec![];

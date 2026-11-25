@@ -1228,6 +1228,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/einreichung.aendern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses. */
+        post: operations["einreichung.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einreichung.als_eingereicht_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content. */
+        post: operations["einreichung.als_eingereicht_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einreichung.antwort_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document. */
+        post: operations["einreichung.antwort_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einreichung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung. */
+        post: operations["einreichung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/einreichung.vorbereiten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe. */
+        post: operations["einreichung.vorbereiten"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/email.empfangen": {
         parameters: {
             query?: never;
@@ -3829,6 +3914,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/einreichung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One Einreichung with its content, hash, state and next step. */
+        post: operations["einreichung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/einreichung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every Einreichung of the Mandant, newest first, with its state. */
+        post: operations["einreichung.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/email_empfang.lesen": {
         parameters: {
             query?: never;
@@ -4025,7 +4144,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel. */
+        /** The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel. */
         post: operations["freigaberichtlinie.tabelle"];
         delete?: never;
         options?: never;
@@ -5555,11 +5674,16 @@ export interface components {
             name?: string | null;
         };
         AendernPayload: {
+            /** Format: uuid */
+            id: string;
+            inhalt: components["schemas"]["Inhalt"];
+        };
+        AendernPayload2: {
             regel: components["schemas"]["RegelDaten"];
             /** Format: uuid */
             regel_id: string;
         };
-        AendernPayload2: {
+        AendernPayload3: {
             /** @default null */
             beschreibung?: string | null;
             /** @default null */
@@ -5916,6 +6040,25 @@ export interface components {
         /** @enum {string} */
         Antwort: "beleg_folgt" | "kein_beleg" | "privat";
         AntwortPayload: {
+            /** Format: date */
+            am: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            beleg_id?: string | null;
+            /** @description bewilligt or abgelehnt. */
+            ergebnis: string;
+            /**
+             * Format: date
+             * @description For an Antrag auf Fristverlängerung: the day granted.
+             * @default null
+             */
+            gewaehrter_tag?: string | null;
+            /** Format: uuid */
+            id: string;
+        };
+        AntwortPayload2: {
             /** @description One of the Rückfrage's answer codes. */
             antwort: string;
             /** Format: uuid */
@@ -7352,6 +7495,17 @@ export interface components {
             /** Format: uuid */
             einlieferung_id?: string | null;
         };
+        EingereichtPayload: {
+            /**
+             * Format: date
+             * @description The day it was filed.
+             */
+            am: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The Transferticket, or for a portal without one the reference it returns. */
+            referenz: string;
+        };
         Eingestellt: {
             ausserhalb: string[];
             haelftig: boolean;
@@ -7439,6 +7593,26 @@ export interface components {
             gueltig_bis: string;
             /** @description The link; shown once, never logged. */
             link: string;
+        };
+        Einreichung: {
+            antwort?: unknown;
+            /** @description antrag, einspruch, fragebogen or registermitteilung. */
+            art: string;
+            bezug: unknown;
+            /** Format: date */
+            eingereicht_am?: string | null;
+            formular: string;
+            /** Format: date-time */
+            freigegeben_am?: string | null;
+            /** @description Hash of the content: what a Freigabe binds. */
+            hash: string;
+            /** Format: uuid */
+            id: string;
+            inhalt: components["schemas"]["Inhalt"];
+            naechster_schritt: string;
+            referenz?: string | null;
+            /** @description vorbereitet, freigegeben, eingereicht, bewilligt or abgelehnt. */
+            zustand: string;
         };
         EinstellenPayload: {
             /**
@@ -8402,7 +8576,7 @@ export interface components {
             zustand: string;
         };
         /** @description How much consent a Command needs. */
-        Freigabeklasse: ("ledger_write" | "filing" | "money" | "external_communication") | "sammelkorrektur";
+        Freigabeklasse: ("ledger_write" | "filing" | "money" | "external_communication") | "sammelkorrektur" | "einreichung";
         FreigebenPayload: {
             /**
              * @default {
@@ -8421,6 +8595,14 @@ export interface components {
             jahr: number;
         };
         FreigebenPayload2: {
+            /** @description "Ich habe den Inhalt geprüft". */
+            geprueft: boolean;
+            /** @description `hash` of the content the person saw. */
+            hash: string;
+            /** Format: uuid */
+            id: string;
+        };
+        FreigebenPayload3: {
             /** @description "Ich habe die Werte geprüft". */
             geprueft: boolean;
             /** @description `stand_hash` of the Meldung the person saw. */
@@ -8828,6 +9010,10 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        IdPayload2: {
+            /** Format: uuid */
+            id: string;
+        };
         Import: {
             /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
             anfangssaldo?: components["schemas"]["Saldo"] | null;
@@ -8906,7 +9092,25 @@ export interface components {
             /** Format: date-time */
             widerrufen_am?: string | null;
         };
+        /** @description The prepared content: the data as a list, the text to copy, the attachments. */
         Inhalt: {
+            /**
+             * @description Belege attached (ids of the Belegablage).
+             * @default []
+             */
+            anlagen?: string[];
+            /**
+             * @description Label to value, in the order to enter them.
+             * @default []
+             */
+            felder?: [
+                string,
+                string
+            ][];
+            /** @default  */
+            text?: string;
+        };
+        Inhalt2: {
             /** @description base64. */
             inhalt: string;
             medientyp: string;
@@ -9541,6 +9745,7 @@ export interface components {
         Leer18: Record<string, never>;
         Leer19: Record<string, never>;
         Leer2: Record<string, never>;
+        Leer20: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
@@ -12903,6 +13108,25 @@ export interface components {
          * @enum {string}
          */
         Voranmeldungszeitraum: "monat" | "quartal" | "befreit";
+        VorbereitenPayload: {
+            /** @description antrag, einspruch, fragebogen or registermitteilung. */
+            art: string;
+            /** @default null */
+            bezug?: unknown;
+            /**
+             * @description The form of the portal (for example fristverlaengerung, vorauszahlung_anpassen,
+             *     bankverbindung, adresse, sonstige_nachricht).
+             */
+            formular: string;
+            /**
+             * @default {
+             *       "anlagen": [],
+             *       "felder": [],
+             *       "text": ""
+             *     }
+             */
+            inhalt?: components["schemas"]["Inhalt"];
+        };
         Vorgang: {
             /** @description Its Belege, and further Belege of its Buchungen. */
             belege: components["schemas"]["Beleg"][];
@@ -16659,6 +16883,206 @@ export interface operations {
             };
         };
     };
+    "einreichung.aendern": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AendernPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einreichung.als_eingereicht_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["EingereichtPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einreichung.antwort_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AntwortPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einreichung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FreigebenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einreichung.vorbereiten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorbereitenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email.empfangen": {
         parameters: {
             query?: never;
@@ -17557,7 +17981,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -18883,7 +19307,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload2"];
+                    payload?: components["schemas"]["FreigebenPayload3"];
                 };
             };
         };
@@ -19845,7 +20269,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["AendernPayload"];
+                    payload?: components["schemas"]["AendernPayload2"];
                 };
             };
         };
@@ -20127,7 +20551,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["AntwortPayload"];
+                    payload?: components["schemas"]["AntwortPayload2"];
                 };
             };
         };
@@ -20757,7 +21181,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer17"];
+                    payload?: components["schemas"]["Leer18"];
                 };
             };
         };
@@ -20837,7 +21261,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["AendernPayload2"];
+                    payload?: components["schemas"]["AendernPayload3"];
                 };
             };
         };
@@ -22767,6 +23191,86 @@ export interface operations {
             };
         };
     };
+    "einreichung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["IdPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "einreichung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer8"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einreichung"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email_empfang.lesen": {
         parameters: {
             query?: never;
@@ -22859,7 +23363,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer8"];
+                    payload?: components["schemas"]["Leer9"];
                 };
             };
         };
@@ -23173,7 +23677,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer9"];
+                    payload?: components["schemas"]["Leer10"];
                 };
             };
         };
@@ -23213,7 +23717,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer9"];
+                    payload?: components["schemas"]["Leer10"];
                 };
             };
         };
@@ -23373,7 +23877,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer10"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -23484,7 +23988,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -23561,7 +24065,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer12"];
+                    payload?: components["schemas"]["Leer13"];
                 };
             };
         };
@@ -23601,7 +24105,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer14"];
                 };
             };
         };
@@ -24438,7 +24942,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -24478,7 +24982,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -25003,7 +25507,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Inhalt"];
+                    "application/json": components["schemas"]["Inhalt2"];
                 };
             };
             /** @description Problem */
@@ -25392,7 +25896,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer15"];
+                    payload?: components["schemas"]["Leer16"];
                 };
             };
         };
@@ -25663,7 +26167,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -25703,7 +26207,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer16"];
+                    payload?: components["schemas"]["Leer17"];
                 };
             };
         };
@@ -26060,7 +26564,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer18"];
+                    payload?: components["schemas"]["Leer19"];
                 };
             };
         };
@@ -26220,7 +26724,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer19"];
+                    payload?: components["schemas"]["Leer20"];
                 };
             };
         };

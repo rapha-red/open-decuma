@@ -765,6 +765,23 @@
       "AendernPayload": {
         "additionalProperties": false,
         "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/Inhalt"
+          }
+        },
+        "required": [
+          "id",
+          "inhalt"
+        ],
+        "type": "object"
+      },
+      "AendernPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "regel": {
             "$ref": "#/components/schemas/RegelDaten"
           },
@@ -779,7 +796,7 @@
         ],
         "type": "object"
       },
-      "AendernPayload2": {
+      "AendernPayload3": {
         "additionalProperties": false,
         "properties": {
           "beschreibung": {
@@ -1866,6 +1883,46 @@
         "type": "string"
       },
       "AntwortPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "am": {
+            "format": "date",
+            "type": "string"
+          },
+          "beleg_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ergebnis": {
+            "description": "bewilligt or abgelehnt.",
+            "type": "string"
+          },
+          "gewaehrter_tag": {
+            "default": null,
+            "description": "For an Antrag auf Fristverlängerung: the day granted.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ergebnis",
+          "am"
+        ],
+        "type": "object"
+      },
+      "AntwortPayload2": {
         "additionalProperties": false,
         "properties": {
           "antwort": {
@@ -6279,6 +6336,30 @@
         ],
         "type": "object"
       },
+      "EingereichtPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "am": {
+            "description": "The day it was filed.",
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "referenz": {
+            "description": "The Transferticket, or for a portal without one the reference it returns.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "am",
+          "referenz"
+        ],
+        "type": "object"
+      },
       "Eingestellt": {
         "properties": {
           "ausserhalb": {
@@ -6575,6 +6656,68 @@
         "required": [
           "link",
           "gueltig_bis"
+        ],
+        "type": "object"
+      },
+      "Einreichung": {
+        "properties": {
+          "antwort": true,
+          "art": {
+            "description": "antrag, einspruch, fragebogen or registermitteilung.",
+            "type": "string"
+          },
+          "bezug": true,
+          "eingereicht_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "formular": {
+            "type": "string"
+          },
+          "freigegeben_am": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hash": {
+            "description": "Hash of the content: what a Freigabe binds.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/Inhalt"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "referenz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zustand": {
+            "description": "vorbereitet, freigegeben, eingereicht, bewilligt or abgelehnt.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "art",
+          "formular",
+          "bezug",
+          "zustand",
+          "inhalt",
+          "hash",
+          "naechster_schritt"
         ],
         "type": "object"
       },
@@ -9916,6 +10059,11 @@
             "const": "sammelkorrektur",
             "description": "The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the\nFreigaberichtlinie; an API-Schlüssel needs ledger_write for it.",
             "type": "string"
+          },
+          {
+            "const": "einreichung",
+            "description": "An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register;\nVerwaltung 1, D-255): its Freigabe and \"eingereicht am\". Its own row of the\nFreigaberichtlinie, open to an API-Schlüssel or the Agent, never to a Regel. Not a Meldung:\nthe Freigabe of a Meldung stays a human's whatever this row says.",
+            "type": "string"
           }
         ]
       },
@@ -9952,6 +10100,29 @@
         "type": "object"
       },
       "FreigebenPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "geprueft": {
+            "description": "\"Ich habe den Inhalt geprüft\".",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "`hash` of the content the person saw.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hash",
+          "geprueft"
+        ],
+        "type": "object"
+      },
+      "FreigebenPayload3": {
         "additionalProperties": false,
         "properties": {
           "geprueft": {
@@ -11371,6 +11542,19 @@
         ],
         "type": "object"
       },
+      "IdPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "Import": {
         "properties": {
           "anfangssaldo": {
@@ -11614,6 +11798,44 @@
         "type": "object"
       },
       "Inhalt": {
+        "additionalProperties": false,
+        "description": "The prepared content: the data as a list, the text to copy, the attachments.",
+        "properties": {
+          "anlagen": {
+            "default": [],
+            "description": "Belege attached (ids of the Belegablage).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "felder": {
+            "default": [],
+            "description": "Label to value, in the order to enter them.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "text": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Inhalt2": {
         "properties": {
           "inhalt": {
             "description": "base64.",
@@ -13816,6 +14038,10 @@
         "type": "object"
       },
       "Leer2": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer20": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -24242,6 +24468,35 @@
         ],
         "type": "string"
       },
+      "VorbereitenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "description": "antrag, einspruch, fragebogen or registermitteilung.",
+            "type": "string"
+          },
+          "bezug": {
+            "default": null
+          },
+          "formular": {
+            "description": "The form of the portal (for example fristverlaengerung, vorauszahlung_anpassen,\nbankverbindung, adresse, sonstige_nachricht).",
+            "type": "string"
+          },
+          "inhalt": {
+            "$ref": "#/components/schemas/Inhalt",
+            "default": {
+              "anlagen": [],
+              "felder": [],
+              "text": ""
+            }
+          }
+        },
+        "required": [
+          "art",
+          "formular"
+        ],
+        "type": "object"
+      },
       "Vorgang": {
         "properties": {
           "belege": {
@@ -32764,6 +33019,406 @@
         }
       }
     },
+    "/v1/commands/einreichung.aendern": {
+      "post": {
+        "operationId": "einreichung.aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AendernPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einreichung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/einreichung.als_eingereicht_vermerken": {
+      "post": {
+        "operationId": "einreichung.als_eingereicht_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EingereichtPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einreichung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "einreichung",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/einreichung.antwort_erfassen": {
+      "post": {
+        "operationId": "einreichung.antwort_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AntwortPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einreichung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/einreichung.freigeben": {
+      "post": {
+        "operationId": "einreichung.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FreigebenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einreichung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "einreichung",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/einreichung.vorbereiten": {
+      "post": {
+        "operationId": "einreichung.vorbereiten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VorbereitenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einreichung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/email.empfangen": {
       "post": {
         "operationId": "email.empfangen",
@@ -34566,7 +35221,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -37232,7 +37887,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload2"
+                    "$ref": "#/components/schemas/FreigebenPayload3"
                   }
                 },
                 "type": "object"
@@ -39166,7 +39821,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AendernPayload"
+                    "$ref": "#/components/schemas/AendernPayload2"
                   }
                 },
                 "type": "object"
@@ -39735,7 +40390,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AntwortPayload"
+                    "$ref": "#/components/schemas/AntwortPayload2"
                   }
                 },
                 "type": "object"
@@ -40981,7 +41636,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"
@@ -41141,7 +41796,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AendernPayload2"
+                    "$ref": "#/components/schemas/AendernPayload3"
                   }
                 },
                 "type": "object"
@@ -44990,6 +45645,169 @@
         }
       }
     },
+    "/v1/queries/einreichung.lesen": {
+      "post": {
+        "operationId": "einreichung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IdPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Einreichung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One Einreichung with its content, hash, state and next step.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/einreichung.liste": {
+      "post": {
+        "operationId": "einreichung.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer8"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Einreichung"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every Einreichung of the Mandant, newest first, with its state.",
+        "tags": [
+          "einreichung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/email_empfang.lesen": {
       "post": {
         "operationId": "email_empfang.lesen",
@@ -45165,7 +45983,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer8"
+                    "$ref": "#/components/schemas/Leer9"
                   }
                 },
                 "type": "object"
@@ -45792,7 +46610,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer9"
+                    "$ref": "#/components/schemas/Leer10"
                   }
                 },
                 "type": "object"
@@ -45875,7 +46693,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer9"
+                    "$ref": "#/components/schemas/Leer10"
                   }
                 },
                 "type": "object"
@@ -45914,7 +46732,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.",
+        "summary": "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.",
         "tags": [
           "freigaberichtlinie"
         ],
@@ -46195,7 +47013,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -46410,7 +47228,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -46560,7 +47378,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -46643,7 +47461,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -48322,7 +49140,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -48405,7 +49223,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -49441,7 +50259,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Inhalt"
+                  "$ref": "#/components/schemas/Inhalt2"
                 }
               }
             },
@@ -50233,7 +51051,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -50768,7 +51586,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -50851,7 +51669,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -51561,7 +52379,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"
@@ -51887,7 +52705,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer19"
+                    "$ref": "#/components/schemas/Leer20"
                   }
                 },
                 "type": "object"

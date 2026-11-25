@@ -366,3 +366,120 @@ async fn dauerfristverlaengerung_als_meldung() {
     );
     i.ende().await;
 }
+
+/// Einreichungen (D-255, R10): "eingereicht am" is refused before the Freigabe; an API-Schlüssel
+/// may prepare and change one but releases it only once the Mandant opened the row Einreichung;
+/// a change of the content voids the Freigabe; the cell Regel is fixed; the same key stays refused
+/// on the Freigabe of the Dauerfristverlängerung, row opened or not (it is a Meldung).
+#[tokio::test]
+async fn einreichung_braucht_freigabe() {
+    let i = start("2027-01-20T09:00:00Z").await;
+    let (t, m) = i.gmbh("einreichung@example.com", "monat").await;
+    voranmeldungen_2026(&i, &t, &m).await;
+    let k = i.schluessel(&t, &m, json!(["einreichung", "filing"])).await;
+    let e = i
+        .ok(
+            &k,
+            &m,
+            "einreichung.vorbereiten",
+            json!({ "art": "antrag", "formular": "fristverlaengerung",
+                    "inhalt": { "felder": [["Steuerart", "Körperschaftsteuer"], ["Jahr", "2026"]], "text": "Entwurf" } }),
+        )
+        .await;
+    let id = e["id"].clone();
+    assert_eq!(e["zustand"], "vorbereitet");
+    let eingereicht = json!({ "id": id, "am": "2027-01-20", "referenz": "et-antrag" });
+    let (s, r) = i
+        .cmd(&t, &m, "einreichung.als_eingereicht_vermerken", eingereicht.clone())
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (409, Some("conflict")),
+        "before the Freigabe: {r}"
+    );
+
+    let frei = |h: &Value| json!({ "id": id, "hash": h, "geprueft": true });
+    let (s, r) = i.cmd(&k, &m, "einreichung.freigeben", frei(&e["hash"])).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "row closed: {r}");
+
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "freigaberichtlinie.zelle_setzen",
+            json!({ "freigabeklasse": "einreichung", "spalte": "regel", "entscheidung": "darf_allein" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "the cell Regel is fixed: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "freigaberichtlinie.zelle_setzen",
+        json!({ "freigabeklasse": "einreichung", "spalte": "api_schluessel", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    i.ok(&k, &m, "einreichung.freigeben", frei(&e["hash"])).await;
+
+    // A change voids it; released again, filed, the answer recorded.
+    let e2 = i
+        .ok(
+            &k,
+            &m,
+            "einreichung.aendern",
+            json!({ "id": id, "inhalt": { "text": "Begründung" } }),
+        )
+        .await;
+    assert_eq!(e2["zustand"], "vorbereitet");
+    let (s, _) = i
+        .cmd(&k, &m, "einreichung.als_eingereicht_vermerken", eingereicht.clone())
+        .await;
+    assert_eq!(s, 409);
+    i.ok(&k, &m, "einreichung.freigeben", frei(&e2["hash"])).await;
+    let r = i.ok(&k, &m, "einreichung.als_eingereicht_vermerken", eingereicht).await;
+    assert_eq!(
+        (r["zustand"].as_str(), r["referenz"].as_str()),
+        (Some("eingereicht"), Some("et-antrag"))
+    );
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "einreichung.antwort_erfassen",
+            json!({ "id": id, "ergebnis": "bewilligt", "am": "2027-01-20" }),
+        )
+        .await;
+    assert_eq!(r["zustand"], "bewilligt");
+
+    // The row Einreichung never covers the Dauerfristverlängerung.
+    let d = i
+        .q(&t, &m, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
+        .await;
+    let (s, r) = i
+        .cmd(
+            &k,
+            &m,
+            "dauerfristverlaengerung.freigeben",
+            json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let tab = i.q(&t, &m, "freigaberichtlinie.tabelle", json!({})).await;
+    let zeile = tab["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["freigabeklasse"] == "einreichung")
+        .unwrap();
+    assert_eq!(
+        (
+            zeile["zellen"]["api_schluessel"]["entscheidung"].as_str(),
+            zeile["zellen"]["regel"]["fest"].as_bool()
+        ),
+        (Some("darf_allein"), Some(true))
+    );
+    i.ende().await;
+}

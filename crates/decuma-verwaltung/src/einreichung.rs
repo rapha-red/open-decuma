@@ -1,0 +1,441 @@
+//! Einreichung von Hand (D-255): an Antrag, an Einspruch, the Fragebogen or a notification to a
+//! register, prepared here and filed by the person in the official portal. States: vorbereitet,
+//! freigegeben, eingereicht, then bewilligt or abgelehnt where the authority answers. The Freigabe
+//! binds the hash of the prepared content; "eingereicht am" needs a valid one. Its Freigabeklasse
+//! `einreichung` is a row of the Freigaberichtlinie of its own: the shipped policy asks for an
+//! API-Schlüssel and the Agent, the Mandant can open it, a Regel never. Every step is an
+//! insert-only row of `einreichung_schritt`.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_core::Uuid;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{conflict, internal, validation};
+
+const ARTEN: [&str; 4] = ["antrag", "einspruch", "fragebogen", "registermitteilung"];
+
+/// The prepared content: the data as a list, the text to copy, the attachments.
+#[derive(Clone, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Inhalt {
+    /// Label to value, in the order to enter them.
+    #[serde(default)]
+    pub felder: Vec<(String, String)>,
+    #[serde(default)]
+    pub text: String,
+    /// Belege attached (ids of the Belegablage).
+    #[serde(default)]
+    pub anlagen: Vec<Uuid>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Einreichung {
+    pub id: Uuid,
+    /// antrag, einspruch, fragebogen or registermitteilung.
+    pub art: String,
+    pub formular: String,
+    pub bezug: Value,
+    /// vorbereitet, freigegeben, eingereicht, bewilligt or abgelehnt.
+    pub zustand: String,
+    pub inhalt: Inhalt,
+    /// Hash of the content: what a Freigabe binds.
+    pub hash: String,
+    pub freigegeben_am: Option<DateTime<Utc>>,
+    pub eingereicht_am: Option<NaiveDate>,
+    pub referenz: Option<String>,
+    pub antwort: Option<Value>,
+    pub naechster_schritt: String,
+}
+
+struct Schritt {
+    art: String,
+    daten: Value,
+    hash: Vec<u8>,
+    am: DateTime<Utc>,
+}
+
+fn hash(i: &Inhalt) -> Vec<u8> {
+    decuma_meldung::hash(&serde_json::to_value(i).expect("serialises"))
+}
+
+fn nicht_gefunden() -> Error {
+    Error::new(Code::NotFound, "no such Einreichung").de("Diese Einreichung gibt es nicht.")
+}
+
+async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Einreichung, Error> {
+    let kopf: Option<(String, String, Value)> =
+        sqlx::query_as("select art, formular, bezug from einreichung where id = $1")
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?;
+    let (art, formular, bezug) = kopf.ok_or_else(nicht_gefunden)?;
+    let rows: Vec<(String, Value, Vec<u8>, DateTime<Utc>)> =
+        sqlx::query_as("select art, daten, hash, am from einreichung_schritt where einreichung_id = $1 order by nr")
+            .bind(id)
+            .fetch_all(ctx.db())
+            .await?;
+    let schritte: Vec<Schritt> = rows
+        .into_iter()
+        .map(|(art, daten, hash, am)| Schritt { art, daten, hash, am })
+        .collect();
+    let letzte = |a: &str| schritte.iter().rev().find(|s| s.art == a);
+    let inhalt_s = letzte("inhalt").ok_or_else(|| internal("an Einreichung without content"))?;
+    let inhalt: Inhalt = serde_json::from_value(inhalt_s.daten.clone()).map_err(internal)?;
+    let h = inhalt_s.hash.clone();
+    let freigabe = letzte("freigabe").filter(|f| f.hash == h);
+    let eingereicht = letzte("eingereicht");
+    let antwort = letzte("antwort");
+    let zustand = match (antwort, eingereicht, freigabe) {
+        (Some(a), _, _) => a.daten["ergebnis"].as_str().unwrap_or("bewilligt").to_string(),
+        (None, Some(_), _) => "eingereicht".into(),
+        (None, None, Some(_)) => "freigegeben".into(),
+        _ => "vorbereitet".into(),
+    };
+    let sp = ctx.sprache;
+    let naechster_schritt = match zustand.as_str() {
+        "vorbereitet" => sp.pick("Check the content and release it.", "Inhalt prüfen und freigeben"),
+        "freigegeben" => sp.pick(
+            "File it in the portal and record the day with the Transferticket.",
+            "Im Portal einreichen und den Tag mit dem Transferticket festhalten",
+        ),
+        "eingereicht" => sp.pick(
+            "Record the answer when it arrives.",
+            "Die Antwort festhalten, wenn sie eintrifft",
+        ),
+        _ => sp.pick("Nothing to do.", "Nichts zu tun"),
+    }
+    .to_string();
+    Ok(Einreichung {
+        id,
+        art,
+        formular,
+        bezug,
+        zustand,
+        inhalt,
+        hash: hex::encode(&h),
+        freigegeben_am: freigabe.map(|f| f.am),
+        eingereicht_am: eingereicht.and_then(|e| e.daten["am"].as_str()?.parse().ok()),
+        referenz: eingereicht.and_then(|e| e.daten["referenz"].as_str().map(String::from)),
+        antwort: antwort.map(|a| a.daten.clone()),
+        naechster_schritt,
+    })
+}
+
+async fn schritt(ctx: &mut Ctx, id: Uuid, art: &str, daten: Value, hash: &[u8]) -> Result<(), Error> {
+    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+    sqlx::query(
+        "insert into einreichung_schritt (mandant_id, id, einreichung_id, art, daten, hash, actor, am)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(id)
+    .bind(art)
+    .bind(daten)
+    .bind(hash)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+fn schon_eingereicht() -> Error {
+    conflict(
+        "this Einreichung is filed already",
+        "Diese Einreichung ist schon eingereicht.",
+        "Record the answer when it arrives.",
+        "Die Antwort festhalten, wenn sie eintrifft",
+    )
+}
+
+/// Prepares an Einreichung with its content and the record it refers to (a Bescheid, a Meldung).
+/// The content is prepared by the product, by a person or by an API-Schlüssel; it never files.
+pub async fn anlegen(ctx: &mut Ctx, art: &str, formular: &str, bezug: Value, inhalt: &Inhalt) -> Result<Uuid, Error> {
+    if !ARTEN.contains(&art) {
+        return Err(validation(
+            "art is antrag, einspruch, fragebogen or registermitteilung",
+            "Die Art ist Antrag, Einspruch, Fragebogen oder Registermitteilung.",
+        ));
+    }
+    if formular.trim().is_empty() {
+        return Err(validation("formular is empty", "Das Formular fehlt."));
+    }
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "insert into einreichung (mandant_id, id, art, formular, bezug, erstellt_am) values ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(ctx.target.id())
+    .bind(id)
+    .bind(art)
+    .bind(formular)
+    .bind(bezug)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    schritt(
+        ctx,
+        id,
+        "inhalt",
+        serde_json::to_value(inhalt).map_err(internal)?,
+        &hash(inhalt),
+    )
+    .await?;
+    Ok(id)
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VorbereitenPayload {
+    /// antrag, einspruch, fragebogen or registermitteilung.
+    pub art: String,
+    /// The form of the portal (for example fristverlaengerung, vorauszahlung_anpassen,
+    /// bankverbindung, adresse, sonstige_nachricht).
+    pub formular: String,
+    #[serde(default)]
+    pub bezug: Option<Value>,
+    #[serde(default)]
+    pub inhalt: Inhalt,
+}
+
+pub struct Vorbereiten;
+
+impl Command for Vorbereiten {
+    const NAME: &'static str = "einreichung.vorbereiten";
+    const DESCRIPTION: &'static str = "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.";
+    type Payload = VorbereitenPayload;
+    type Output = Einreichung;
+    async fn handle(p: VorbereitenPayload, ctx: &mut Ctx) -> Result<Einreichung, Error> {
+        let id = anlegen(ctx, &p.art, &p.formular, p.bezug.unwrap_or(json!({})), &p.inhalt).await?;
+        laden(ctx, id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AendernPayload {
+    pub id: Uuid,
+    pub inhalt: Inhalt,
+}
+
+pub struct Aendern;
+
+impl Command for Aendern {
+    const NAME: &'static str = "einreichung.aendern";
+    const DESCRIPTION: &'static str = "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.";
+    type Payload = AendernPayload;
+    type Output = Einreichung;
+    async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Einreichung, Error> {
+        let e = laden(ctx, p.id).await?;
+        if e.eingereicht_am.is_some() {
+            return Err(schon_eingereicht());
+        }
+        schritt(
+            ctx,
+            p.id,
+            "inhalt",
+            serde_json::to_value(&p.inhalt).map_err(internal)?,
+            &hash(&p.inhalt),
+        )
+        .await?;
+        laden(ctx, p.id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FreigebenPayload {
+    pub id: Uuid,
+    /// `hash` of the content the person saw.
+    pub hash: String,
+    /// "Ich habe den Inhalt geprüft".
+    pub geprueft: bool,
+}
+
+pub struct Freigeben;
+
+impl Command for Freigeben {
+    const NAME: &'static str = "einreichung.freigeben";
+    const DESCRIPTION: &'static str = "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Einreichung);
+    const FREIGABE_ORT: Option<&'static str> = Some("#/steuern/verwaltung/antraege");
+    type Payload = FreigebenPayload;
+    type Output = Einreichung;
+    async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Einreichung, Error> {
+        let e = laden(ctx, p.id).await?;
+        if e.eingereicht_am.is_some() {
+            return Err(schon_eingereicht());
+        }
+        if p.hash != e.hash {
+            return Err(conflict(
+                "the content changed since you saw it",
+                "Der Inhalt hat sich geändert, seit du ihn gesehen hast.",
+                "Read it again and release again.",
+                "Neu ansehen und erneut freigeben",
+            ));
+        }
+        if !p.geprueft {
+            return Err(validation(
+                "confirm that you checked the content (geprueft: true)",
+                "Bestätige, dass du den Inhalt geprüft hast.",
+            ));
+        }
+        let h = hex::decode(&e.hash).map_err(internal)?;
+        schritt(ctx, p.id, "freigabe", json!({}), &h).await?;
+        laden(ctx, p.id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EingereichtPayload {
+    pub id: Uuid,
+    /// The day it was filed.
+    pub am: NaiveDate,
+    /// The Transferticket, or for a portal without one the reference it returns.
+    pub referenz: String,
+}
+
+pub struct Eingereicht;
+
+impl Command for Eingereicht {
+    const NAME: &'static str = "einreichung.als_eingereicht_vermerken";
+    const DESCRIPTION: &'static str = "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Einreichung);
+    type Payload = EingereichtPayload;
+    type Output = Einreichung;
+    async fn handle(p: EingereichtPayload, ctx: &mut Ctx) -> Result<Einreichung, Error> {
+        let e = laden(ctx, p.id).await?;
+        if e.eingereicht_am.is_some() {
+            return Err(schon_eingereicht());
+        }
+        if e.freigegeben_am.is_none() {
+            return Err(conflict(
+                "the Einreichung has no Freigabe of its current content",
+                "Die Einreichung ist in dieser Fassung nicht freigegeben.",
+                "Release it (again) first.",
+                "erneut freigeben",
+            ));
+        }
+        if p.referenz.trim().is_empty() {
+            return Err(validation(
+                "referenz is empty: the Transferticket or the reference of the portal",
+                "Das Transferticket oder die Referenz des Portals fehlt.",
+            ));
+        }
+        if p.am > ctx.heute() {
+            return Err(validation(
+                "the day lies in the future",
+                "Der Tag liegt in der Zukunft.",
+            ));
+        }
+        let h = hex::decode(&e.hash).map_err(internal)?;
+        schritt(
+            ctx,
+            p.id,
+            "eingereicht",
+            json!({ "am": p.am, "referenz": p.referenz.trim() }),
+            &h,
+        )
+        .await?;
+        laden(ctx, p.id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AntwortPayload {
+    pub id: Uuid,
+    /// bewilligt or abgelehnt.
+    pub ergebnis: String,
+    pub am: NaiveDate,
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
+    /// For an Antrag auf Fristverlängerung: the day granted.
+    #[serde(default)]
+    pub gewaehrter_tag: Option<NaiveDate>,
+}
+
+pub struct Antwort;
+
+impl Command for Antwort {
+    const NAME: &'static str = "einreichung.antwort_erfassen";
+    const DESCRIPTION: &'static str = "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.";
+    type Payload = AntwortPayload;
+    type Output = Einreichung;
+    async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Einreichung, Error> {
+        if !["bewilligt", "abgelehnt"].contains(&p.ergebnis.as_str()) {
+            return Err(validation(
+                "ergebnis is bewilligt or abgelehnt",
+                "Das Ergebnis ist bewilligt oder abgelehnt.",
+            ));
+        }
+        let e = laden(ctx, p.id).await?;
+        if e.eingereicht_am.is_none() {
+            return Err(conflict(
+                "the Einreichung is not filed yet",
+                "Die Einreichung ist noch nicht eingereicht.",
+                "Record the day it was filed first.",
+                "erst „eingereicht am“ festhalten",
+            ));
+        }
+        if e.antwort.is_some() {
+            return Err(conflict(
+                "the answer is recorded already",
+                "Die Antwort ist schon festgehalten.",
+                "Nothing to do.",
+                "Nichts zu tun",
+            ));
+        }
+        let h = hex::decode(&e.hash).map_err(internal)?;
+        let daten =
+            json!({ "ergebnis": p.ergebnis, "am": p.am, "beleg_id": p.beleg_id, "gewaehrter_tag": p.gewaehrter_tag });
+        schritt(ctx, p.id, "antwort", daten, &h).await?;
+        laden(ctx, p.id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IdPayload {
+    pub id: Uuid,
+}
+
+pub struct Lesen;
+
+impl Command for Lesen {
+    const NAME: &'static str = "einreichung.lesen";
+    const DESCRIPTION: &'static str = "One Einreichung with its content, hash, state and next step.";
+    const KIND: Kind = Kind::Query;
+    type Payload = IdPayload;
+    type Output = Einreichung;
+    async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<Einreichung, Error> {
+        laden(ctx, p.id).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+pub struct Liste;
+
+impl Command for Liste {
+    const NAME: &'static str = "einreichung.liste";
+    const DESCRIPTION: &'static str = "Every Einreichung of the Mandant, newest first, with its state.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Vec<Einreichung>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Einreichung>, Error> {
+        let ids: Vec<Uuid> = sqlx::query_scalar("select id from einreichung order by erstellt_am desc, id")
+            .fetch_all(ctx.db())
+            .await?;
+        let mut out = vec![];
+        for id in ids {
+            out.push(laden(ctx, id).await?);
+        }
+        Ok(out)
+    }
+}

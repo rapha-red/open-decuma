@@ -58,7 +58,6 @@
         "voranmeldungszeitraum": "monat",
         "kleinunternehmer": false,
         "wirtschaftsjahr_beginn_monat": 1,
-        "dauerfristverlaengerung": false,
         "finanzamt_land": "NW"
       }
     },

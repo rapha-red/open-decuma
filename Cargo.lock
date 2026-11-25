@@ -927,6 +927,7 @@ dependencies = [
  "decuma-privat",
  "decuma-regelwerk",
  "decuma-store",
+ "decuma-verwaltung",
  "futures-util",
  "hex",
  "include_dir",
@@ -953,6 +954,23 @@ dependencies = [
  "sqlx",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "decuma-verwaltung"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-mandant",
+ "decuma-meldung",
+ "hex",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
 ]
 
 [[package]]

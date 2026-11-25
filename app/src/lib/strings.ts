@@ -435,6 +435,8 @@ export const S = {
   'klasse.external_communication.tip': { de: 'Rechnungen oder Nachrichten an andere senden', en: 'Send invoices or messages to others' },
   'klasse.sammelkorrektur': { de: 'Sammelkorrektur', en: 'Sammelkorrektur' },
   'klasse.sammelkorrektur.tip': { de: 'Alles zurücknehmen, was eine Regel gebucht hat. Eine Regel löst das nie aus.', en: 'Take back everything a Regel booked (bulk correction). A Regel never triggers it.' },
+  'klasse.einreichung': { de: 'Einreichung', en: 'Einreichung' },
+  'klasse.einreichung.tip': { de: 'Anträge, Einsprüche und Fragebogen freigeben und als eingereicht festhalten. Eine Regel tut das nie; Meldungen gibt nur ein Mensch frei.', en: 'Release Anträge, Einsprüche and the Fragebogen and record them as filed. A Regel never does; Meldungen are released by a human only.' },
 
   // Konto > Automatisierung: Regeln, Rücknahme (Work 1b, processes 6a), Freigaberichtlinie
   'auto.regeln': { de: 'Regeln', en: 'Regeln' },
@@ -1788,6 +1790,7 @@ export const S = {
   'fp.zeile.external_communication': { de: 'Externe Kommunikation', en: 'External communication' },
   'fp.zeile.filing': { de: 'Übermittlung', en: 'Übermittlung' },
   'fp.zeile.sammelkorrektur': { de: 'Sammelkorrektur', en: 'Sammelkorrektur' },
+  'fp.zeile.einreichung': { de: 'Einreichung', en: 'Einreichung' },
   'fp.spalte.teammitglied': { de: 'Teammitglied', en: 'Team member' },
   'fp.spalte.teammitglied.tip': { de: 'Eine Person mit Zugriff auf diesen Mandanten.', en: 'A person with a Zugriff on this Mandant.' },
   'fp.spalte.regel': { de: 'Regel', en: 'Regel' },
