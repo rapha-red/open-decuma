@@ -1598,7 +1598,7 @@
             "type": "integer"
           },
           "schluessel": {
-            "description": "hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,\neinzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later\nyear takes the posted amount first, forderung.ausbuchen).",
+            "description": "hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the\nremaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,\ngwg_als_abgang, rueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,\neinzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later\nyear takes the posted amount first, forderung.ausbuchen).",
             "type": "string"
           },
           "wert": true
@@ -1700,6 +1700,30 @@
           "zeile",
           "wert",
           "grund"
+        ],
+        "type": "object"
+      },
+      "Angabefrage": {
+        "description": "The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books\nof the previous year (`vorschlag`): shown to be confirmed, never used before it is given.",
+        "properties": {
+          "feld": {
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "vorschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schluessel",
+          "feld"
         ],
         "type": "object"
       },
@@ -32286,6 +32310,17 @@
               "string",
               "null"
             ]
+          },
+          "frage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Angabefrage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Angabe that answers `eingabe`, when it is one of abschluss.angabe."
           },
           "markierungen": {
             "items": {

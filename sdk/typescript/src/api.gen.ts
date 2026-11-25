@@ -7796,7 +7796,9 @@ export interface components {
             /** Format: int32 */
             jahr: number;
             /**
-             * @description hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+             * @description hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
+             *     remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
+             *     gwg_als_abgang, rueckstellung_<art>,
              *     rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
              *     einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
              *     year takes the posted amount first, forderung.ausbuchen).
@@ -7850,6 +7852,15 @@ export interface components {
              */
             wert: unknown;
             zeile: string;
+        };
+        /**
+         * @description The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
+         *     of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+         */
+        Angabefrage: {
+            feld: string;
+            schluessel: string;
+            vorschlag?: string | number | null;
         };
         /** @description What is recorded of a Bescheid besides its head. */
         Angaben: {
@@ -9282,6 +9293,8 @@ export interface components {
             jahr: number;
             naechster_schritt: string;
             steuerart: string;
+            /** @description Every line compared, also where it agrees: the figures behind "no difference". */
+            verglichen: components["schemas"]["Zeile2"][];
             /** @description Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen. */
             wege: string[];
             /** @description The payments it asks for, into the payment plan once confirmed. */
@@ -11851,6 +11864,12 @@ export interface components {
              * @default null
              */
             antrag_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The Bescheid an Einspruchsfrist belongs to.
+             * @default null
+             */
+            bescheid_id?: string | null;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
@@ -17580,6 +17599,8 @@ export interface components {
             differenz?: string | number | null;
             /** @description What the person still has to give (none when the entry can be posted). */
             eingabe?: string | null;
+            /** @description The Angabe that answers `eingabe`, when it is one of abschluss.angabe. */
+            frage?: components["schemas"]["Angabefrage"] | null;
             markierungen: components["schemas"]["Markierung"][];
             norm: string;
             /** Format: uint32 */
@@ -17993,6 +18014,11 @@ export interface components {
              * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
              */
             kandidat?: string | null;
+            /**
+             * Format: date
+             * @description The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+             */
+            kandidat_datum?: string | null;
             naechster_schritt?: string | null;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;

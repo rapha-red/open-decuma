@@ -506,7 +506,9 @@ pub struct AngabeOut {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AngabePayload {
     pub jahr: i32,
-    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
+    /// remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
+    /// gwg_als_abgang, rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, forderung.ausbuchen).
@@ -548,6 +550,16 @@ pub struct AngabePayload3 {
     /// solidaritaetszuschlag, bescheinigung }.
     pub wert: serde_json::Value,
     pub zeile: String,
+}
+
+/// The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
+/// of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Angabefrage {
+    pub feld: String,
+    pub schluessel: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<rust_decimal::Decimal>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -1998,6 +2010,8 @@ pub struct Bescheid {
     pub jahr: i32,
     pub naechster_schritt: String,
     pub steuerart: String,
+    /// Every line compared, also where it agrees: the figures behind "no difference".
+    pub verglichen: Vec<Zeile2>,
     /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
     pub wege: Vec<String>,
     /// The payments it asks for, into the payment plan once confirmed.
@@ -4648,6 +4662,9 @@ pub struct Frist {
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antrag_id: Option<uuid::Uuid>,
+    /// The Bescheid an Einspruchsfrist belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bescheid_id: Option<uuid::Uuid>,
     pub dauerfristverlaengerung: bool,
     pub feiertagspruefung: Feiertagspruefung,
     /// The consequence when the Frist is today or passed, in the caller's language.
@@ -10659,6 +10676,9 @@ pub struct Vorschlag {
     /// What the person still has to give (none when the entry can be posted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eingabe: Option<String>,
+    /// The Angabe that answers `eingabe`, when it is one of abschluss.angabe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frage: Option<Angabefrage>,
     pub markierungen: Vec<Markierung>,
     pub norm: String,
     pub nr: u32,
@@ -11082,6 +11102,9 @@ pub struct Zeile9 {
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kandidat: Option<uuid::Uuid>,
+    /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kandidat_datum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
     /// Stable key of the row, to record it as paid.

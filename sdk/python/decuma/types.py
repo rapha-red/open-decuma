@@ -357,6 +357,13 @@ class AngabePayload3(TypedDict):
     zeile: str
 
 
+class Angabefrage(TypedDict):
+    "The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books\nof the previous year (`vorschlag`): shown to be confirmed, never used before it is given."
+    feld: str
+    schluessel: str
+    vorschlag: NotRequired[Decimal | str | None]
+
+
 class Angaben(TypedDict):
     "What is recorded of a Bescheid besides its head."
     aufgabe_am: NotRequired[str | None]
@@ -1173,6 +1180,7 @@ class Bescheid(TypedDict):
     jahr: int
     naechster_schritt: str
     steuerart: str
+    verglichen: list[Zeile2]
     wege: list[str]
     zahlungen: list[Zahlung]
 
@@ -2841,6 +2849,7 @@ class Freigegeben3(TypedDict):
 class Frist(TypedDict):
     abgabe_bis: str
     antrag_id: NotRequired[str | None]
+    bescheid_id: NotRequired[str | None]
     dauerfristverlaengerung: bool
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
@@ -6654,6 +6663,7 @@ class Vorschlag(TypedDict):
     buchung_id: NotRequired[str | None]
     differenz: NotRequired[Decimal | str | None]
     eingabe: NotRequired[str | None]
+    frage: NotRequired[Angabefrage | None]
     markierungen: list[Markierung]
     norm: str
     nr: int
@@ -6954,6 +6964,7 @@ class Zeile9(TypedDict):
     gezahlt_am: NotRequired[str | None]
     jahr: int
     kandidat: NotRequired[str | None]
+    kandidat_datum: NotRequired[str | None]
     naechster_schritt: NotRequired[str | None]
     schluessel: str
     solidaritaetszuschlag: NotRequired[Decimal | str | None]

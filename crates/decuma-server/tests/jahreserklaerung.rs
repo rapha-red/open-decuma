@@ -382,8 +382,6 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     for (s, w) in [
         ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
         ("hebesatz", json!({ "prozent": "400" })),
-        ("verlustvortrag_koerperschaftsteuer", json!({ "betrag": "0.00" })),
-        ("verlustvortrag_gewerbesteuer", json!({ "betrag": "0.00" })),
         ("haftungsverhaeltnisse", json!({ "keine": true })),
         ("vorschuesse_geschaeftsfuehrer", json!({ "keine": true })),
     ] {
