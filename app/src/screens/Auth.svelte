@@ -34,6 +34,8 @@
   let codeStand = $state('')
   // Self-hosted without SMTP or with closed registration (ADR 0036).
   const zu = $derived(app.links.registrierung === 'geschlossen')
+  // The hosted edition (DECUMA_EDITION=gehostet): hosted texts, never a command for a server.
+  const gehostet = $derived(app.links.gehostet === true)
   const ohneMail = $derived(app.links.zustellung === 'protokoll')
   const dev = $derived(app.links.zustellung === 'dev_post')
   const LINK_BEFEHL = 'docker compose exec decuma decuma einrichtungslink'
@@ -45,6 +47,7 @@
 
   onMount(() => {
     heading?.focus()
+    if (gehostet && schritt === 'einrichtung') go('/anmelden')
     if (schritt === 'anmelden/code' && !merk.passwort) go('/anmelden')
     if (schritt === 'registrieren/bestaetigen' && route.query.token) bestaetigen(route.query.token)
     if (schritt === 'einrichtung')
@@ -184,7 +187,7 @@
 
 <!-- a command for the server: one line to copy -->
 {#snippet befehl(cmd: string)}
-  <div class="cmd"><code>{cmd}</code><button type="button" class="btn" onclick={() => kopieren(cmd)}><Icon name="kopieren" size={16} /> {t('aktion.kopieren')}</button></div>
+  {#if !gehostet}<div class="cmd"><code>{cmd}</code><button type="button" class="btn" onclick={() => kopieren(cmd)}><Icon name="kopieren" size={16} /> {t('aktion.kopieren')}</button></div>{/if}
 {/snippet}
 
 <!-- `decuma dev` collects the mail instead of sending it -->
@@ -214,12 +217,12 @@
       <p class="right"><a href="#/anmelden/passwort">{t('anmelden.vergessen')}</a></p>
       <button class="btn primary wide" disabled={busy}>{t('anmelden.aktion')}</button>
     </form>
-    {#if app.links.eingerichtet === false}
+    {#if !gehostet && app.links.eingerichtet === false}
       <h2 class="label">{t('sh.set.ohne.title')}</h2>
       <p class="quiet">{t('sh.set.ohne.line')}</p>
       {@render befehl(LINK_BEFEHL)}
     {:else if zu}
-      <p class="quiet">{t('sh.in.zu')}</p>
+      <p class="quiet">{t(gehostet ? 'hg.in.zu' : 'sh.in.zu')}</p>
     {:else}
       <p>{t('anmelden.neu')} <a href="#/registrieren">{t('anmelden.registrieren')}</a></p>
     {/if}
@@ -325,7 +328,11 @@
     {/if}
   {:else if schritt === 'registrieren' && zu}
     <h1 tabindex="-1" bind:this={heading}>{t('sh.reg.zu.title')}</h1>
-    <p>{t('sh.reg.zu.line')}</p>
+    {#if gehostet}
+      <p>{t('hg.reg.zu.line')}{#if app.links.impressum}{' '}<a href={app.links.impressum} target="_blank" rel="noopener">{t('hg.kontakt')}</a>{/if}</p>
+    {:else}
+      <p>{t('sh.reg.zu.line')}</p>
+    {/if}
     <a class="btn primary wide" href="#/anmelden">{t('code.zurueck')}</a>
   {:else if schritt === 'registrieren'}
     <h1 tabindex="-1" bind:this={heading}>{t('registrieren.titel')}</h1>
