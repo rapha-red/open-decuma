@@ -26,7 +26,8 @@ fi
 [ "$app" = 1 ] && step app-check bash -c 'cd app && npm run check'
 [ "$level" = check ] && { step_end; exit 0; }
 
-[ -n "$nextest" ] && step nextest cargo nextest run --workspace --no-fail-fast --ignore-default-filter -E "$nextest"
+# shellcheck disable=SC2086
+[ -n "$nextest" ] && step nextest cargo nextest run $nextest_build --no-fail-fast --ignore-default-filter -E "$nextest"
 [ "$katalog" = 1 ] && step katalog cargo test -q -p decuma-einkommensteuer --test katalog
 [ "$regel" = 1 ] && step regelwerk cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
 if [ "$oracles" = 1 ]; then step oracles env DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases

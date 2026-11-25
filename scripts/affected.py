@@ -123,6 +123,11 @@ regel = any(f.startswith("regelwerk/") for f in files)
 clippy = sorted(whole | {c for c, _ in binaries})
 filt = [f"package({c})" for c in sorted(tested)] + [f"binary_id({c}::{t})" for c, t in sorted(binaries - NO_NEXTEST)]
 nextest = f"({' | '.join(filt)}) & not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))" if filt else ""
+# Build and list only what the filter can select: the packages, and for test binaries alone just those.
+nx_bins = binaries - NO_NEXTEST
+nextest_build = " ".join(f"-p {c}" for c in sorted(tested | {c for c, _ in nx_bins}))
+if nx_bins and not tested:
+    nextest_build += "".join(f" --test {t}" for t in sorted({t for _, t in nx_bins}))
 
 # ---- Playwright ----------------------------------------------------------------------------------
 specs_dir = ROOT / "app/tests"
@@ -345,5 +350,5 @@ if level == "affected":
         say(f"    ... and {len(why) - 40} more paths")
 elif app:
     say("  app check:  yes")
-for k, v in dict(clippy=" ".join(clippy), nextest=nextest, cases=int(cases), katalog=int(katalog), oracles=int(oracles), regel=int(regel), app=int(app), specs=" ".join(sorted(specs))).items():
+for k, v in dict(clippy=" ".join(clippy), nextest=nextest, nextest_build=nextest_build, cases=int(cases), katalog=int(katalog), oracles=int(oracles), regel=int(regel), app=int(app), specs=" ".join(sorted(specs))).items():
     print(f"{k}={shlex.quote(str(v))}")
