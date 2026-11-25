@@ -1,9 +1,9 @@
 // Year-end 1 in the browser (#131), following the prototype routes #/auswertungen/anlagen and
 // #/steuern/jahresabschluss/:jahr: on the seed muster-gmbh-jahresabschluss (the year 2026 ready to
 // close) an Anlage from its purchase, its useful life changed, an Abgang with its Rückfrage, the
-// closing entries with the taxes last, aufstellen, Feststellung, Offenlegung, the lock and the
-// Berichtigung. The figures are proven by the instance's tests; this proves the path a person
-// walks. Every worker has its own instance at a fixed clock; every test runs at 390 and 1280 px.
+// closing entries with the taxes last, aufstellen, Feststellung, Offenlegung, the checks with their
+// items, the lock confirmed with a reason while a check is open, and the Berichtigung. The figures
+// are proven by the instance's tests; this proves the path a person walks. Every worker has its own instance at a fixed clock; every test runs at 390 and 1280 px.
 import type { Page } from '@playwright/test'
 import { test as basis, expect, a11y, api, keinQuerscrollen } from './hilfe'
 import { starte } from './instanz'
@@ -111,10 +111,26 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await page.getByRole('button', { name: 'Offenlegung vermerken' }).click()
   await expect(page.getByTestId('offengelegt')).toBeVisible()
 
-  // The lock, by a person; then a Buchung dated in the year is refused with the next step.
+  // The checks list what differs with its next step: the Abgang of the Server is not booked.
+  await page.goto('/#/steuern/jahresabschluss/2026/vorbereiten')
+  await expect(page.getByTestId('pruefung-anlagen')).toContainText('Abgang am 15.10.2026')
+  await expect(page.getByTestId('pruefung-anlagen')).toContainText('Nächster Schritt:')
+  await keinQuerscrollen(page)
+  await a11y(page)
+
+  // The lock, by a person, with the open check confirmed and its reason; then a Buchung dated in
+  // the year is refused with the next step.
   await page.goto('/#/steuern/jahresabschluss/2026/jahreswechsel')
   await page.getByRole('button', { name: 'Jahr 2026 festschreiben' }).click()
-  await page.getByRole('dialog', { name: 'Das Jahr 2026 festschreiben?' }).getByRole('button', { name: 'Jahr 2026 festschreiben' }).click()
+  const fest = page.getByRole('dialog', { name: 'Das Jahr 2026 festschreiben?' })
+  await expect(fest.getByText(/Prüfungen sind noch offen/)).toBeVisible()
+  await expect(fest.getByRole('button', { name: 'Jahr 2026 festschreiben' })).toBeDisabled()
+  await fest.getByTestId('fest-bestaetigt').check()
+  await expect(fest.getByRole('button', { name: 'Jahr 2026 festschreiben' })).toBeDisabled()
+  await fest.getByLabel('Grund').fill('Der Abgang des Servers wird im Februar gebucht')
+  await a11y(page)
+  await fest.getByRole('button', { name: 'Jahr 2026 festschreiben' }).click()
+  await expect(page.getByTestId('fest-bestaetigung')).toContainText('Der Abgang des Servers wird im Februar gebucht')
   await expect(page.getByTestId('saldenvortrag')).toBeVisible()
   await expect(page.getByText('gebucht', { exact: true })).toBeVisible()
   await expect(page.getByText('festgeschrieben', { exact: true })).toBeVisible()
