@@ -21,11 +21,12 @@
   import Einstellungen from './SteuernEinstellungen.svelte'
   import Jahresabschluss from './Jahresabschluss.svelte'
   import Jahreserklaerung from './Jahreserklaerung.svelte'
-  import { jahrMeldung } from '../lib/jahr'
+  import { jahrMeldung, sichtLesen, type Art } from '../lib/jahr'
   import { app } from '../lib/app.svelte'
   import Verwaltung from './Verwaltung.svelte'
+  import Hinweise from './Hinweise.svelte'
 
-  const TABS = ['fristen', 'meldungen', 'einstellungen', 'verwaltung'] as const
+  const TABS = ['fristen', 'meldungen', 'hinweise', 'einstellungen', 'verwaltung'] as const
   const s = $derived(seg())
   const tab = $derived(TABS.find((x) => x === s[1]))
 
@@ -33,19 +34,58 @@
   let zuerst = $state<Schritt | null>(null)
   let fristen = $state<Frist[]>([])
   let error = $state<unknown>(null)
+  let zeilenGeladen = $state(false)
+  let fristenGeladen = $state(false)
   const jahr = Number(heute().slice(0, 4))
   let neu = $state(0)
   /** The yearly returns of this Mandant: a Kapitalgesellschaft keeps books; a natural person with an EÜR has the EÜR. */
   const jahresarten = $derived(app.info?.mandantenart === 'juristische_person' ? (['ust', 'kst', 'gewst', 'ebilanz'] as const) : app.info?.bilanz === false ? (['ust', 'euer'] as const) : (['ust', 'ebilanz'] as const))
   $effect(() => {
     void neu
-    if (tab === 'einstellungen' || tab === 'verwaltung' || !tab) return
-    meldungListe().then((r) => ((zeilen = r.zeilen), (zuerst = r.naechster_schritt), (error = null)), (e) => (error = e))
+    if (tab === 'einstellungen' || tab === 'verwaltung' || tab === 'hinweise' || !tab) return
+    meldungListe().then((r) => ((zeilen = r.zeilen), (zuerst = r.naechster_schritt), (error = null), (zeilenGeladen = true)), (e) => ((error = e), (zeilenGeladen = true)))
+  })
+  // The yearly returns and the Jahresabschluss of the last two years, one row each with state, amount and next step;
+  // a return the instance does not offer for the year (a year before the books) is left out.
+  type JahrZeile = { key: string; jahr: number; href: string; titel: string; frist: string | null; zustand: string; text: string; betrag: string | null; schritt: string; gesperrt: boolean }
+  let jahresZeilen = $state<JahrZeile[]>([])
+  const ja = $derived(app.info?.bilanz !== false && app.info?.mandantenart === 'juristische_person')
+  $effect(() => {
+    void neu
+    if (tab !== 'meldungen') return
+    const lesen = (j: number, a: Art) =>
+      sichtLesen(a, j).then(
+        (m): JahrZeile => ({
+          key: `${a}-${j}`,
+          jahr: j,
+          href: `#/steuern/${a}-${j}`,
+          titel: t(`je.titel.${a}` as Key, { jahr: j }),
+          frist: m.frist,
+          zustand: m.zustand,
+          text: m.zustand === 'wartet_auf_jahresabschluss' ? t('je.zustand.wartet') : zustandText(m.zustand as never, !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined),
+          betrag: m.abschluss,
+          // the instance names the open Voranmeldungen by id; the row says how many
+          schritt: m.offen.length ? t('steuern.offene_ustva', { n: m.offen.length }) : m.naechster,
+          gesperrt: false,
+        }),
+        () => null,
+      )
+    const abschluss = (j: number) =>
+      query('abschluss.arbeitsmappe', { jahr: j }).then(
+        (am): JahrZeile => {
+          const n = am.schritte.filter((x) => x.zustand === 'erledigt').length
+          const z = am.naechster_schritt
+          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.schritte.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
+        },
+        () => null,
+      )
+    const alle = [jahr, jahr - 1].flatMap((j) => [...(ja ? [abschluss(j)] : []), ...jahresarten.map((a) => lesen(j, a))])
+    Promise.all(alle).then((r) => (jahresZeilen = r.filter((x): x is JahrZeile => !!x)))
   })
   $effect(() => {
     if (tab !== 'fristen') return
     // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
-    Promise.all([jahr - 1, jahr].map((j) => query('fristen.liste', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => (fristen = fs.flat()))
+    Promise.all([jahr - 1, jahr].map((j) => query('fristen.liste', { jahr: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
   })
   // Back from the sheet "extern abgegeben": the list shows the new state.
   $effect(() => {
@@ -59,6 +99,8 @@
       .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
       .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis)),
   )
+  /** Passed and still open: the consequence of filing late is said once above the list, not on every row. */
+  const verspaetet = $derived(kommende.filter((f) => f.tage < 0 && f.folge && !zeile(f)?.transferticket && zeile(f)?.zustand !== 'entfaellt'))
   let alleFristen = $state(false)
   const gezeigt = $derived(alleFristen ? kommende : kommende.slice(0, 12))
   /** "bereit zur Freigabe" is an Entwurf whose step is the Freigabe. */
@@ -70,7 +112,7 @@
   // Meldungen: grouped by year, filtered in the URL.
   const fJahr = $derived(route.query['f.jahr'] ?? '')
   const fZustand = $derived(route.query['f.zustand'] ?? '')
-  const jahre = $derived([...new Set(zeilen.map((z) => z.jahr))].sort((a, b) => b.localeCompare(a)))
+  const jahre = $derived([...new Set([...zeilen.map((z) => z.jahr), ...jahresZeilen.map((z) => String(z.jahr))])].sort((a, b) => b.localeCompare(a)))
   const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
   // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
   const sort = $derived(route.query.sort ?? '')
@@ -91,26 +133,35 @@
   }
   const sortBy = (k: string) => setQuery({ sort: sort === k ? '-' + k : sort === '-' + k ? undefined : k })
   const ariaSort = (k: string) => (sort === k ? 'ascending' : sort === '-' + k ? 'descending' : undefined)
-  const gruppen = $derived(jahre.map((j) => [j, sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, g]) => g.length))
+  const jGefiltert = $derived(jahresZeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand)))
+  /** Per year: the yearly returns and the Jahresabschluss first, then the Voranmeldungen. */
+  const gruppen = $derived(jahre.map((j) => [j, jGefiltert.filter((z) => String(z.jahr) === j), sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, a, b]) => a.length || b.length))
   let zu = $state<Record<string, boolean>>({})
   const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
 </script>
 
+{#snippet tabNav()}
+  <nav class="tabs" aria-label={t('nav.steuern')}>
+    {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
+    {#if ja}<a href="#/steuern/jahresabschluss" aria-current={s[1] === 'jahresabschluss' ? 'page' : undefined} use:tip={t('steuern.jahresabschluss.tip')}>{t('steuern.jahresabschluss')}</a>{/if}
+  </nav>
+{/snippet}
 {#if s[1] === 'jahresabschluss'}
-  {#key s[2]}<Jahresabschluss />{/key}
+  {#key s[2]}<Jahresabschluss tabs={tabNav} />{/key}
 {:else if !tab}
   {#key s[1]}{#if s[1].startsWith('zm-')}<Zm id={s[1]} />{:else if jahrMeldung(s[1])}<Jahreserklaerung id={s[1]} />{:else}<Meldung id={s[1]} />{/if}{/key}
 {:else}
   <section class="page">
     <div class="page-head"><h1>{t('nav.steuern')}</h1></div>
-    <nav class="tabs" aria-label={t('nav.steuern')}>
-      {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
-      {#if app.info?.bilanz !== false && app.info?.mandantenart === 'juristische_person'}<a href="#/steuern/jahresabschluss" use:tip={t('steuern.jahresabschluss.tip')}>{t('steuern.jahresabschluss')}</a>{/if}
-    </nav>
+    {@render tabNav()}
     <Refusal {error} />
     {#if tab === 'fristen' || tab === 'meldungen'}<Klein kurz />{/if}
 
     {#if tab === 'fristen'}
+      {#if !(fristenGeladen && zeilenGeladen)}
+        <p class="quiet" aria-live="polite" data-testid="fristen-laedt">{t('steuern.laedt')}</p>
+      {:else}
+      {#if verspaetet.length}<p class="note attn" data-testid="verspaetet">{t('frist.ueberfaellig', { n: verspaetet.length })} {verspaetet[0].folge}</p>{/if}
       <ol class="achse" aria-label={t('steuern.fristen')}>
         {#each gezeigt as f, i (fristKey(f))}
           {@const z = zeile(f)}
@@ -125,7 +176,6 @@
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.dauerfristverlaengerung}<p class="quiet klein">{t('frist.dfv')}</p>{/if}
-                {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{(z && Number(z.betrag) <= 0 && f.folge_ohne_zahllast) || f.folge}</p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
                 <a class="btn" class:primary={i === 0} href={ziel(z.aktion.href)} use:tip={z.aktion.text}>{aktion(z.aktion)}</a>
@@ -139,13 +189,9 @@
         {/each}
       </ol>
       {#if kommende.length > gezeigt.length}<p><button type="button" class="btn" onclick={() => (alleFristen = true)}>{t('frist.weitere', { n: kommende.length - gezeigt.length })}</button></p>{/if}
+      {/if}
     {:else if tab === 'meldungen'}
       {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
-      <section class="jahres" data-testid="jahreserklaerungen">
-        {#each [jahr - 1, jahr] as j (j)}
-          <p><span class="term" use:tip={t('je.liste.tip')}>{t('je.liste', { jahr: j })}</span>{#each jahresarten as a (a)}{' · '}<a href={`#/steuern/${a}-${j}`}>{t(`je.titel.${a}` as Key, { jahr: '' }).trim()}</a>{/each}</p>
-        {/each}
-      </section>
       <div class="toolbar">
         <label class="field inline"><span class="sr">{t('meldungen.jahr')}</span>
           <select value={fJahr} onchange={(e) => setQuery({ 'f.jahr': e.currentTarget.value || undefined })}>
@@ -159,7 +205,7 @@
             {#each ZUSTAENDE as z}<option value={z}>{zustandText(z)}</option>{/each}
           </select>
         </label>
-        <span class="quiet treffer" aria-live="polite">{fJahr || fZustand ? t('tabelle.n_von_m', { n: gefiltert.length, m: zeilen.length }) : t('tabelle.n', { n: zeilen.length })}</span>
+        <span class="quiet treffer" aria-live="polite">{fJahr || fZustand ? t('tabelle.n_von_m', { n: gefiltert.length + jGefiltert.length, m: zeilen.length + jahresZeilen.length }) : t('tabelle.n', { n: zeilen.length + jahresZeilen.length })}</span>
       </div>
       {#snippet kopf(k: string, label: string, num = false, tipText?: string)}
         <th scope="col" class:num aria-sort={ariaSort(k)}>
@@ -178,7 +224,27 @@
                 <th scope="col">{t('meldungen.schritt')}</th>
               </tr>
             </thead>
-            {#each gruppen as [j, g] (j)}
+            {#each gruppen as [j, jg, g] (j)}
+              {#if jg.length}
+                <tbody>
+                  <tr class="gruppe">
+                    <th scope="rowgroup" colspan="5">
+                      <button type="button" class="fold" aria-expanded={!zu['j' + j]} onclick={() => (zu['j' + j] = !zu['j' + j])}><Icon name={zu['j' + j] ? 'right' : 'down'} size={14} />{t('meldungen.gruppe.jahr', { jahr: j })}</button>
+                      <span class="anzahl">{t('tabelle.n', { n: jg.length })}</span>
+                    </th>
+                  </tr>
+                  {#each zu['j' + j] ? [] : jg as z (z.key)}
+                    <tr data-testid="zeile-{z.key}">
+                      <td class="first"><a href={z.href}>{z.titel}</a><br /><span class="small quiet">{z.schritt}</span></td>
+                      <td data-label={t('meldungen.frist')}>{z.frist ? datum(z.frist) : ''}</td>
+                      <td data-label={t('meldungen.zustand')}><span class="status {zustandKlasse(z.zustand as never)}">{z.text}</span></td>
+                      <td class="num amount" data-label={t('meldungen.betrag')}>{z.betrag === null ? '' : geld(z.betrag)}</td>
+                      <td class="act"><a class="btn" href={z.href}>{t('frist.oeffnen')}</a></td>
+                    </tr>
+                  {/each}
+                </tbody>
+              {/if}
+              {#if g.length}
               <tbody>
                 <tr class="gruppe">
                   <th scope="rowgroup" colspan="5">
@@ -198,13 +264,16 @@
                   </tr>
                 {/each}
               </tbody>
+              {/if}
             {/each}
           </table>
         </div>
       {:else}
-        <p class="quiet">{zeilen.length ? t('meldungen.leer') : t('steuern.leer')}</p>
+        <p class="quiet">{zeilen.length || jahresZeilen.length ? t('meldungen.leer') : t('steuern.leer')}</p>
       {/if}
       <p class="actions left extern"><a class="btn" href="#/steuern/meldungen/extern">{t('extern.knopf')}</a><span class="quiet">{t('extern.wozu')}</span></p>
+    {:else if tab === 'hinweise'}
+      <Hinweise />
     {:else if tab === 'verwaltung'}
       <Verwaltung />
     {:else}
@@ -290,9 +359,6 @@
   }
   .klein {
     font-size: var(--fs-xs);
-  }
-  .jahres p {
-    margin: var(--s1) 0;
   }
   .extern {
     margin-top: var(--s5);

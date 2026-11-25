@@ -937,7 +937,13 @@ pub async fn im_jahr(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Ve
     };
     let ml = <Liste as Command>::handle(abfrage, ctx).await?;
     let mut out = vec![];
-    for m in ml.liste.zeilen.into_iter().filter(|m| m.von >= von && m.bis <= bis) {
+    // Only Voranmeldungen carry Kennzahl 83; the list holds the Zusammenfassende Meldungen too.
+    for m in ml
+        .liste
+        .zeilen
+        .into_iter()
+        .filter(|m| m.meldung.starts_with("ustva-") && m.von >= von && m.bis <= bis)
+    {
         let s = stand(ctx, &m.meldung).await?;
         out.push(ImJahr {
             uebermittelt: s

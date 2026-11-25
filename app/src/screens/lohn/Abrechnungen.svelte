@@ -99,8 +99,15 @@
   <a class="icon-btn" href={href('/lohn/abrechnungen', { monat: naechster(monat, 1) })} aria-label={t('lohn.lauf.nachher')}><Icon name="right" /></a>
 </nav>
 
-<!-- a month without payroll settings: the step leads to them (Meldungen holds the form) -->
-<Refusal {error} href={ohneEinstellungen ? '#/lohn/meldungen' : undefined} />
+<!-- a month without payroll settings: our own sentence and a link to the form (Meldungen holds it) -->
+{#if ohneEinstellungen}
+  <div class="refusal" role="alert" data-code="lohn_ohne_einstellungen" data-testid="lohn-ohne-einstellungen">
+    <p>{t('lohn.ohne_einstellungen', { monat: monatName(monat) })}</p>
+    <p class="next"><a class="btn" href="#/lohn/meldungen">{t('lohn.ohne_einstellungen.zu')}</a></p>
+  </div>
+{:else}
+  <Refusal {error} />
+{/if}
 <Warnungen {warnungen} />
 
 {#if geladen && ergebnis}
