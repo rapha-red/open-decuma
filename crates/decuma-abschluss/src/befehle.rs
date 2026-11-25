@@ -3080,6 +3080,7 @@ pub struct JahrBerichtigungAbschliessen;
 
 impl Command for JahrBerichtigungAbschliessen {
     const NAME: &'static str = "jahr.berichtigung_abschliessen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = JahrPayload;

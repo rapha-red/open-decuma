@@ -302,6 +302,7 @@ pub struct Eingereicht;
 
 impl Command for Eingereicht {
     const NAME: &'static str = "einreichung.als_eingereicht_vermerken";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the day an Einreichung was filed with its Transferticket or reference. Refused without a Freigabe of exactly the current content.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Einreichung);
     type Payload = EingereichtPayload;
@@ -362,6 +363,7 @@ pub struct Antwort;
 
 impl Command for Antwort {
     const NAME: &'static str = "einreichung.antwort_erfassen";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.";
     type Payload = AntwortPayload;
     type Output = Einreichung;

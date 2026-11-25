@@ -509,6 +509,7 @@ pub struct AnmeldungVermerken;
 
 impl Command for AnmeldungVermerken {
     const NAME: &'static str = "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken";
+    const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str =
         "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
