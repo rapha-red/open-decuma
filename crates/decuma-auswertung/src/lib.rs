@@ -79,6 +79,10 @@ pub struct Berichtsabfrage {
     pub kostenstelle_id: Option<Uuid>,
     #[serde(default)]
     pub format: Format,
+    /// Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
+    /// stand before the closing entries.
+    #[serde(default)]
+    pub ohne_abschlussbuchungen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -427,7 +431,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
                 exists(select 1 from buchung sv where sv.id = o.id and sv.erfassung -> 'saldenvortrag' is not null)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
-         where b.betrieb_id = $1 and b.datum <= $2",
+         where b.betrieb_id = $1 and b.datum <= $2
+           and not ($7 and exists(select 1 from abschlussbuchung a where a.buchung_id = o.id))",
     )
     .bind(betrieb)
     .bind(bis)
@@ -435,6 +440,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
     .bind(&je_posten)
     .bind(&je_bank)
     .bind(&finanzamt)
+    .bind(q.ohne_abschlussbuchungen)
     .fetch_all(ctx.db())
     .await?;
     let posten_seite = |konto: &str| match b.plan.konten.get(konto).and_then(|k| k.rolle.as_deref()) {
