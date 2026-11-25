@@ -6,6 +6,21 @@ use crate::Sprache;
 
 /// (Command, English, German).
 const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
+    (
+        "abschluss.angabe",
+        "Year-end answer recorded",
+        "Angabe zum Jahresabschluss gemacht",
+    ),
+    (
+        "abschlussbuchung.anpassen",
+        "Year-end entry adjusted",
+        "Abschlussbuchung angepasst",
+    ),
+    (
+        "abschlussbuchung.uebernehmen",
+        "Year-end entry posted",
+        "Abschlussbuchung übernommen",
+    ),
     ("account.daten_setzen", "Account details changed", "Kontodaten geändert"),
     (
         "account.email_bestaetigen",
@@ -74,6 +89,17 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "angebot.status_setzen",
         "Status of an Angebot set",
         "Status des Angebots gesetzt",
+    ),
+    (
+        "anlage.abgang_erfassen",
+        "Asset disposal recorded",
+        "Abgang der Anlage erfasst",
+    ),
+    ("anlage.anlegen", "Asset added", "Anlage angelegt"),
+    (
+        "anlage.nutzungsdauer_aendern",
+        "Useful life changed",
+        "Nutzungsdauer geändert",
     ),
     (
         "api_schluessel.anlegen",
@@ -180,6 +206,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("buchung.erfassen", "Beleg booked", "Beleg gebucht"),
     ("buchung.korrigieren", "Buchung corrected", "Buchung korrigiert"),
     ("buchung.stornieren", "Buchung reversed", "Buchung storniert"),
+    ("darlehen.anlegen", "Loan added", "Darlehen angelegt"),
     ("datei.ablegen", "File stored", "Datei abgelegt"),
     (
         "eingang.einstellungen_setzen",
@@ -246,6 +273,30 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Übermittlung of the Einkommensteuererklärung begun",
         "Übermittlung der Einkommensteuererklärung begonnen",
     ),
+    (
+        "fixkosten.abweichung_klaeren",
+        "Different amount clarified",
+        "Abweichenden Betrag geklärt",
+    ),
+    ("fixkosten.aendern", "Recurring expense changed", "Fixkosten geändert"),
+    (
+        "fixkosten.angaben_ergaenzen",
+        "Contract details completed",
+        "Angaben zum Vertrag ergänzt",
+    ),
+    ("fixkosten.anlegen", "Recurring expense added", "Fixkosten angelegt"),
+    ("fixkosten.ausfuehren", "Recurring expense due", "Fixkosten fällig"),
+    ("fixkosten.beenden", "Recurring expense ended", "Fixkosten beendet"),
+    (
+        "fixkosten.beleg_zuordnen",
+        "Beleg added to a recurring expense",
+        "Beleg den Fixkosten zugeordnet",
+    ),
+    (
+        "fixkosten.bezug_bestaetigen",
+        "Service received confirmed",
+        "Erhalt der Leistung bestätigt",
+    ),
     ("forderung.ausbuchen", "Forderung written off", "Forderung ausgebucht"),
     ("freigabe.anfragen", "Freigabe requested", "Freigabe angefragt"),
     (
@@ -295,6 +346,32 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "installation.einrichtungscode_erzeugen",
         "Setup code created",
         "Einrichtungscode erzeugt",
+    ),
+    (
+        "jahr.berichtigung_abschliessen",
+        "Correction of a locked year completed",
+        "Berichtigung eines festgeschriebenen Jahres abgeschlossen",
+    ),
+    (
+        "jahr.berichtigung_beginnen",
+        "Correction of a locked year begun",
+        "Berichtigung eines festgeschriebenen Jahres begonnen",
+    ),
+    ("jahr.festschreiben", "Year locked", "Jahr festgeschrieben"),
+    (
+        "jahresabschluss.aufstellen",
+        "Jahresabschluss prepared",
+        "Jahresabschluss aufgestellt",
+    ),
+    (
+        "jahresabschluss.feststellung_vermerken",
+        "Adoption of the Jahresabschluss recorded",
+        "Feststellung des Jahresabschlusses vermerkt",
+    ),
+    (
+        "jahresabschluss.offenlegung_vermerken",
+        "Publication of the Jahresabschluss recorded",
+        "Offenlegung des Jahresabschlusses vermerkt",
     ),
     ("kasse.anlegen", "Kasse added", "Kasse angelegt"),
     (
@@ -403,6 +480,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("produkt.anlegen", "Product created", "Produkt angelegt"),
     ("produkt.archivieren", "Product archived", "Produkt archiviert"),
     (
+        "pruefvermerk.festhalten",
+        "Prüfvermerk recorded",
+        "Prüfvermerk festgehalten",
+    ),
+    (
         "push.abbestellen",
         "Push notifications turned off",
         "Push-Benachrichtigungen abbestellt",
@@ -447,6 +529,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Invoice details set",
         "Rechnungsangaben festgelegt",
     ),
+    ("rechtsform.setzen", "Rechtsform set", "Rechtsform angegeben"),
     ("regel.aendern", "Regel changed", "Regel geändert"),
     ("regel.aktivieren", "Regel activated", "Regel aktiviert"),
     ("regel.anlegen", "Regel created", "Regel angelegt"),
@@ -536,6 +619,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("webhook.pausieren", "Webhook paused", "Webhook pausiert"),
     ("webhook.senden", "Webhook sent", "Webhook gesendet"),
     ("zahlung.erfassen", "Payment recorded", "Zahlung erfasst"),
+    (
+        "zugriff.beruf_aendern",
+        "Stated profession changed",
+        "Angegebenen Beruf geändert",
+    ),
     ("zugriff.einladen", "Person invited", "Person eingeladen"),
     ("zugriff.entziehen", "Access removed", "Zugriff entzogen"),
     (
