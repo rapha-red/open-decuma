@@ -2724,6 +2724,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/meldung.angabe_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only. */
+        post: operations["meldung.angabe_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/meldung.extern_erfassen": {
         parameters: {
             query?: never;
@@ -4781,6 +4798,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/ertragsteuern.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss. */
+        post: operations["ertragsteuern.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/est.eingabeblatt": {
         parameters: {
             query?: never;
@@ -6782,6 +6816,10 @@ export interface components {
             /** @default null */
             notiz?: string | null;
         };
+        AngabeGesetzt: {
+            /** Format: uuid */
+            angabe_id: string;
+        };
         AngabeInfo: {
             art: string;
             beleg_ids: string[];
@@ -6832,6 +6870,26 @@ export interface components {
             /** Format: int32 */
             jahr: number;
             werte: unknown;
+        };
+        AngabePayload3: {
+            /**
+             * Format: uuid
+             * @description The document it comes from (an assessment notice, a tax certificate).
+             * @default null
+             */
+            beleg_id?: string | null;
+            grund: string;
+            /** Format: int32 */
+            jahr: number;
+            /** @description koerperschaftsteuererklaerung or gewerbesteuererklaerung. */
+            meldungsart: string;
+            /**
+             * @description An amount as a decimal string, true or false, or for `beteiligungen` a list of
+             *     { dividende, quote_kalenderjahr, quote_erhebungszeitraum, erwerb_im_jahr, kapitalertragsteuer,
+             *     solidaritaetszuschlag, bescheinigung }.
+             */
+            wert: unknown;
+            zeile: string;
         };
         /** @description What is recorded of a Bescheid besides its head. */
         Angaben: {
@@ -7796,7 +7854,7 @@ export interface components {
         };
         Beitraege: {
             beitragsgruppe: string;
-            zeilen: components["schemas"]["Zeile5"][];
+            zeilen: components["schemas"]["Zeile6"][];
             zuschuss?: components["schemas"]["Zuschuss"] | null;
             /**
              * @description Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
@@ -9481,8 +9539,25 @@ export interface components {
             /** @description The Zusammenveranlagung, when two Personen may be assessed together. */
             zusammen?: components["schemas"]["EstRechnung"] | null;
         };
-        /** @description The result for one invoice. */
         Ergebnis3: {
+            abziehbare_zuwendungen: string | number;
+            einkommen: string | number;
+            gesamtbetrag_der_einkuenfte: string | number;
+            markierungen: components["schemas"]["Markierung2"][];
+            rueckfragen: components["schemas"]["Rueckfrage2"][];
+            ruecktrag: string | number;
+            /** @description None while a Rückfrage is open. */
+            steuer?: components["schemas"]["Steuer"] | null;
+            /** @description R 7.1 Nr. 31: the start of the Gewerbesteuer. */
+            summe_der_einkuenfte: string | number;
+            verlustabzug: string | number;
+            /** @description Carried to the next year as a proposal the person confirms against the notice. */
+            verlustvortrag: string | number;
+            zeilen: components["schemas"]["Zeile3"][];
+            zuwendungsvortrag: string | number;
+        };
+        /** @description The result for one invoice. */
+        Ergebnis4: {
             kleinbetrag: boolean;
             pruefungen: components["schemas"]["Pruefung3"][];
         };
@@ -9606,6 +9681,30 @@ export interface components {
             buchung: components["schemas"]["ManuelleBuchung"];
         } | {
             erfassung: components["schemas"]["Erfassung"];
+        };
+        Ertragsteuern: {
+            gewerbesteuer?: components["schemas"]["GewErgebnis"] | null;
+            /** Format: int32 */
+            jahr: number;
+            koerperschaftsteuer?: components["schemas"]["Ergebnis3"] | null;
+            naechster_schritt: string;
+            /**
+             * @description The tax computed here against the tax expense of the Jahresabschluss (Vorauszahlungen plus
+             *     provision): (tax, booked).
+             */
+            vergleich_jahresabschluss?: [
+                string | number,
+                string | number
+            ] | null;
+            /** @description The forms the returns need, with the case each is needed in. */
+            vordrucke: [
+                string,
+                string
+            ][];
+            /** @description How the returns hang together, in three lines. */
+            zusammenhang: string[];
+            /** @description wartet_auf_jahresabschluss or berechnet. */
+            zustand: string;
         };
         EstAbweichung: {
             berechnet?: string | null;
@@ -10664,6 +10763,23 @@ export interface components {
             /** Format: uuid */
             saldenvortrag_buchung?: string | null;
         };
+        GewErgebnis: {
+            abschluss?: string | number | null;
+            fehlbetrag: string | number;
+            gewerbeertrag: string | number;
+            hinzurechnung_8_nr_1: string | number;
+            hinzurechnung_8_nr_5: string | number;
+            kuerzung_gewerbeverlust: string | number;
+            kuerzungen: string | number;
+            markierungen: components["schemas"]["Markierung2"][];
+            massgebender_gewerbeertrag: string | number;
+            rueckfragen: components["schemas"]["Rueckfrage2"][];
+            /** @description None while a Rückfrage is open. */
+            steuer?: string | number | null;
+            steuermessbetrag: string | number;
+            summe_finanzierungsanteile: string | number;
+            zeilen: components["schemas"]["Zeile3"][];
+        };
         Gewerbesteuer: {
             freibetrag: string | number;
             gewerbeertrag: string | number;
@@ -10805,8 +10921,10 @@ export interface components {
         };
         /** @description Where a useful life comes from (kept with its reason). */
         Herkunft: "tabelle" | "bmf_computer" | "eigene_schaetzung";
+        /** @description Where the value of a line comes from. */
+        Herkunft2: "berechnet" | "angabe" | "markierung" | "rechenschritt";
         /** @description One Abrechnung behind a Kennzahl. */
-        Herkunft2: {
+        Herkunft3: {
             betrag: string | number;
             monat: string;
             /** Format: uint32 */
@@ -11003,17 +11121,21 @@ export interface components {
             jahr: number;
         };
         JahrPayload3: {
+            /** Format: int32 */
+            jahr: number;
+        };
+        JahrPayload4: {
             /**
              * Format: int32
              * @default null
              */
             jahr?: number | null;
         };
-        JahrPayload4: {
+        JahrPayload5: {
             /** Format: int32 */
             jahr: number;
         };
-        JahrPayload5: {
+        JahrPayload6: {
             /** Format: int32 */
             jahr: number;
         };
@@ -11222,7 +11344,7 @@ export interface components {
         };
         Kennzahl2: {
             /** @description The Abrechnungen behind it (the persons for Kennzahl 86). */
-            abrechnungen: components["schemas"]["Herkunft2"][];
+            abrechnungen: components["schemas"]["Herkunft3"][];
             bezeichnung: string;
             kz: string;
             wert: string | number;
@@ -11771,7 +11893,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Zeile3"][];
+            zeilen: components["schemas"]["Zeile5"][];
         };
         /** @description One page of a list. */
         Liste12: {
@@ -12676,6 +12798,20 @@ export interface components {
         };
         /** @description A question of judgement the product flags and never decides (the text is the Command's). */
         Markierung: "fremdueblichkeit" | "vertrag_fehlt" | "soll_saldo_gesellschafter" | "verzicht_kleinbetrag" | "bestaende" | "rechteueberlassung" | "forderungsbewertung";
+        /**
+         * @description A question of judgement with what triggered it and, where the result depends on it, the
+         *     results of each reading.
+         */
+        Markierung2: {
+            ausloeser: string[];
+            norm: string;
+            schluessel: string;
+            /** @description (reading, amount of the line under it). */
+            varianten: [
+                string,
+                string | number
+            ][];
+        };
         Meiner: {
             /** @description inhaber, teammitglied or berater. */
             art: string;
@@ -12927,7 +13063,7 @@ export interface components {
                     string | number
                 ][];
             };
-            buchungen: components["schemas"]["Zeile6"][];
+            buchungen: components["schemas"]["Zeile7"][];
             /** @description Lohnsteuer-Anmeldung: Kennzahl and value. */
             lohnsteuer_anmeldung: [
                 string,
@@ -13367,7 +13503,7 @@ export interface components {
              * @description Statutory days without amounts: the Vorauszahlungsbescheid is missing.
              */
             ohne_betrag: number;
-            zeilen: components["schemas"]["Zeile7"][];
+            zeilen: components["schemas"]["Zeile8"][];
         };
         PlanZeile: {
             afa: string | number;
@@ -14026,6 +14162,16 @@ export interface components {
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };
+        /** @description A required Angabe that is missing: the line is a Rückfrage and blocks the Freigabe. */
+        Rueckfrage2: {
+            /**
+             * Format: uint
+             * @description For a shareholding: its index in the input.
+             */
+            index?: number | null;
+            norm: string;
+            schluessel: string;
+        };
         RueckfrageId: {
             /** Format: uuid */
             rueckfrage_id: string;
@@ -14450,6 +14596,15 @@ export interface components {
             /** Format: uuid */
             angebot_id: string;
             zustand: components["schemas"]["AngebotZustand"];
+        };
+        Steuer: {
+            /** @description Positive: to pay; negative: refund. */
+            abschluss_kst: string | number;
+            abschluss_soli: string | number;
+            anrechnung_kapitalertragsteuer: string | number;
+            anrechnung_solidaritaetszuschlag: string | number;
+            koerperschaftsteuer: string | number;
+            solidaritaetszuschlag: string | number;
         };
         SteuerZeile: {
             netto: string | number;
@@ -15239,7 +15394,7 @@ export interface components {
         Vermerkt2: {
             /** @description The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO). */
             saeumniszuschlag?: string | number | null;
-            zeile: components["schemas"]["Zeile7"];
+            zeile: components["schemas"]["Zeile8"];
         };
         Vermerkt3: {
             /** @description Line 126: positive to pay, negative a refund. */
@@ -15913,6 +16068,23 @@ export interface components {
             erklaert: string | number;
         };
         Zeile3: {
+            /** @description None: the line does not apply ("entfällt"). */
+            betrag?: string | number | null;
+            herkunft: components["schemas"]["Herkunft2"];
+            norm: string;
+            /**
+             * Format: uint8
+             * @description The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.
+             */
+            nr?: number | null;
+            schluessel: string;
+        };
+        Zeile4: {
+            betrag: string | number;
+            label: string;
+            teile: components["schemas"]["EstTeil"][];
+        };
+        Zeile5: {
             /** Format: date-time */
             angelegt_am: string;
             /** Format: date-time */
@@ -15924,12 +16096,7 @@ export interface components {
             /** @description aktiv or archiviert. */
             zustand: string;
         };
-        Zeile4: {
-            betrag: string | number;
-            label: string;
-            teile: components["schemas"]["EstTeil"][];
-        };
-        Zeile5: {
+        Zeile6: {
             arbeitgeber: string | number;
             arbeitnehmer: string | number;
             bemessungsgrundlage: string | number;
@@ -15938,7 +16105,7 @@ export interface components {
             zweig: components["schemas"]["Zweig"];
         };
         /** @description One line of a Buchungssatz: Soll or Haben of one Funktion. */
-        Zeile6: {
+        Zeile7: {
             betrag: string | number;
             funktion: components["schemas"]["Funktion"];
             /** Format: uint32 */
@@ -15946,7 +16113,7 @@ export interface components {
             soll: boolean;
             text: string;
         };
-        Zeile7: {
+        Zeile8: {
             /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
             art: string;
             /** @description None until a Vorauszahlungsbescheid is recorded and confirmed. */
@@ -22999,6 +23166,46 @@ export interface operations {
             };
         };
     };
+    "meldung.angabe_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngabePayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AngabeGesetzt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "meldung.extern_erfassen": {
         parameters: {
             query?: never;
@@ -25046,7 +25253,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload5"];
+                    payload?: components["schemas"]["JahrPayload6"];
                 };
             };
         };
@@ -27815,6 +28022,46 @@ export interface operations {
             };
         };
     };
+    "ertragsteuern.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ertragsteuern"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "est.eingabeblatt": {
         parameters: {
             query?: never;
@@ -28769,7 +29016,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload3"];
+                    payload?: components["schemas"]["JahrPayload4"];
                 };
             };
         };
@@ -30174,7 +30421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ergebnis3"];
+                    "application/json": components["schemas"]["Ergebnis4"];
                 };
             };
             /** @description Problem */
@@ -30871,7 +31118,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload4"];
+                    payload?: components["schemas"]["JahrPayload5"];
                 };
             };
         };
@@ -30991,7 +31238,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload5"];
+                    payload?: components["schemas"]["JahrPayload6"];
                 };
             };
         };

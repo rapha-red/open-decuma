@@ -523,6 +523,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Meldung als übermittelt vermerkt",
     ),
     (
+        "meldung.angabe_setzen",
+        "Angabe of a yearly return recorded",
+        "Angabe zu einer Jahreserklärung erfasst",
+    ),
+    (
         "meldung.extern_erfassen",
         "Meldung filed elsewhere recorded",
         "Extern abgegebene Meldung erfasst",

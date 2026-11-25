@@ -309,6 +309,8 @@ Commands:
           The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
   erklaerung.wirkung
           The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
+  ertragsteuern.lesen
+          The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
   est.als_uebermittelt_vermerken
           Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
   est.eingabeblatt
@@ -531,6 +533,8 @@ Commands:
           Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.
   meldung.als_uebermittelt_vermerken
           Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe.
+  meldung.angabe_setzen
+          Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.
   meldung.datei
           The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.
   meldung.eingabeblatt

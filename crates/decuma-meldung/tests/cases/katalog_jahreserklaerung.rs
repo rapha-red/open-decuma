@@ -620,10 +620,10 @@ fn zeilen_pruefen(d: &Definition, e: &Ergebnis, soll: &[Value], diff: &mut Vec<S
             ("steuer", im(&|f| f.art != "bemessungsgrundlage" && f.einheit == "cent")),
             ("wert", im(&|f| f.art == "angabe")),
         ] {
-            if let Some(x) = b(z, k) {
-                if ist != Some(x) {
-                    diff.push(format!("Zeile {n} {k}: engine {ist:?}, expected {x}"));
-                }
+            if let Some(x) = b(z, k)
+                && ist != Some(x)
+            {
+                diff.push(format!("Zeile {n} {k}: engine {ist:?}, expected {x}"));
             }
         }
     }
@@ -858,10 +858,10 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 if !traegt(kz, z.get("zeile").and_then(Value::as_integer)) {
                     diff.push(format!("{key} -> Kz {kz}"));
                 }
-                if let Some(vk) = s(z, "vorsteuer_kz") {
-                    if !traegt(vk, None) {
-                        diff.push(format!("{key} -> Vorsteuer Kz {vk}"));
-                    }
+                if let Some(vk) = s(z, "vorsteuer_kz")
+                    && !traegt(vk, None)
+                {
+                    diff.push(format!("{key} -> Vorsteuer Kz {vk}"));
                 }
                 let va = s(z, "voranmeldung").unwrap().split([',', ' ']).next().unwrap();
                 if !r.def.felder.iter().any(|f| {

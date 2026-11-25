@@ -1286,6 +1286,18 @@
         ],
         "type": "object"
       },
+      "AngabeGesetzt": {
+        "properties": {
+          "angabe_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "angabe_id"
+        ],
+        "type": "object"
+      },
       "AngabeInfo": {
         "properties": {
           "art": {
@@ -1406,6 +1418,45 @@
           "jahr",
           "art",
           "werte"
+        ],
+        "type": "object"
+      },
+      "AngabePayload3": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "default": null,
+            "description": "The document it comes from (an assessment notice, a tax certificate).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grund": {
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "meldungsart": {
+            "description": "koerperschaftsteuererklaerung or gewerbesteuererklaerung.",
+            "type": "string"
+          },
+          "wert": {
+            "description": "An amount as a decimal string, true or false, or for `beteiligungen` a list of\n{ dividende, quote_kalenderjahr, quote_erhebungszeitraum, erwerb_im_jahr, kapitalertragsteuer,\nsolidaritaetszuschlag, bescheinigung }."
+          },
+          "zeile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldungsart",
+          "jahr",
+          "zeile",
+          "wert",
+          "grund"
         ],
         "type": "object"
       },
@@ -4244,7 +4295,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile5"
+              "$ref": "#/components/schemas/Zeile6"
             },
             "type": "array"
           },
@@ -9293,6 +9344,111 @@
         "type": "object"
       },
       "Ergebnis3": {
+        "properties": {
+          "abziehbare_zuwendungen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einkommen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "gesamtbetrag_der_einkuenfte": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "markierungen": {
+            "items": {
+              "$ref": "#/components/schemas/Markierung2"
+            },
+            "type": "array"
+          },
+          "rueckfragen": {
+            "items": {
+              "$ref": "#/components/schemas/Rueckfrage2"
+            },
+            "type": "array"
+          },
+          "ruecktrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "steuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Steuer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None while a Rückfrage is open."
+          },
+          "summe_der_einkuenfte": {
+            "description": "R 7.1 Nr. 31: the start of the Gewerbesteuer.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "verlustabzug": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "verlustvortrag": {
+            "description": "Carried to the next year as a proposal the person confirms against the notice.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile3"
+            },
+            "type": "array"
+          },
+          "zuwendungsvortrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "zeilen",
+          "markierungen",
+          "rueckfragen",
+          "summe_der_einkuenfte",
+          "abziehbare_zuwendungen",
+          "zuwendungsvortrag",
+          "gesamtbetrag_der_einkuenfte",
+          "verlustabzug",
+          "ruecktrag",
+          "verlustvortrag",
+          "einkommen"
+        ],
+        "type": "object"
+      },
+      "Ergebnis4": {
         "description": "The result for one invoice.",
         "properties": {
           "kleinbetrag": {
@@ -9769,6 +9925,98 @@
             "type": "object"
           }
         ]
+      },
+      "Ertragsteuern": {
+        "properties": {
+          "gewerbesteuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GewErgebnis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "koerperschaftsteuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ergebnis3"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "vergleich_jahresabschluss": {
+            "description": "The tax computed here against the tax expense of the Jahresabschluss (Vorauszahlungen plus\nprovision): (tax, booked).",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            ],
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "vordrucke": {
+            "description": "The forms the returns need, with the case each is needed in.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "zusammenhang": {
+            "description": "How the returns hang together, in three lines.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zustand": {
+            "description": "wartet_auf_jahresabschluss or berechnet.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "zustand",
+          "zusammenhang",
+          "vordrucke",
+          "naechster_schritt"
+        ],
+        "type": "object"
       },
       "EstAbweichung": {
         "properties": {
@@ -13295,6 +13543,123 @@
         ],
         "type": "object"
       },
+      "GewErgebnis": {
+        "properties": {
+          "abschluss": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "fehlbetrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "gewerbeertrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hinzurechnung_8_nr_1": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hinzurechnung_8_nr_5": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kuerzung_gewerbeverlust": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kuerzungen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "markierungen": {
+            "items": {
+              "$ref": "#/components/schemas/Markierung2"
+            },
+            "type": "array"
+          },
+          "massgebender_gewerbeertrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "rueckfragen": {
+            "items": {
+              "$ref": "#/components/schemas/Rueckfrage2"
+            },
+            "type": "array"
+          },
+          "steuer": {
+            "description": "None while a Rückfrage is open.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuermessbetrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_finanzierungsanteile": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile3"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "markierungen",
+          "rueckfragen",
+          "summe_finanzierungsanteile",
+          "hinzurechnung_8_nr_1",
+          "hinzurechnung_8_nr_5",
+          "kuerzungen",
+          "massgebender_gewerbeertrag",
+          "kuerzung_gewerbeverlust",
+          "fehlbetrag",
+          "gewerbeertrag",
+          "steuermessbetrag"
+        ],
+        "type": "object"
+      },
       "Gewerbesteuer": {
         "properties": {
           "freibetrag": {
@@ -13915,6 +14280,31 @@
         ]
       },
       "Herkunft2": {
+        "description": "Where the value of a line comes from.",
+        "oneOf": [
+          {
+            "const": "berechnet",
+            "description": "From the Journal (the Konten are named on the line).",
+            "type": "string"
+          },
+          {
+            "const": "angabe",
+            "description": "A fact only the Mandant knows.",
+            "type": "string"
+          },
+          {
+            "const": "markierung",
+            "description": "A question of judgement: triggers shown, never computed; the person may state an amount.",
+            "type": "string"
+          },
+          {
+            "const": "rechenschritt",
+            "description": "A sum or step of the scheme.",
+            "type": "string"
+          }
+        ]
+      },
+      "Herkunft3": {
         "description": "One Abrechnung behind a Kennzahl.",
         "properties": {
           "betrag": {
@@ -14526,6 +14916,19 @@
         "additionalProperties": false,
         "properties": {
           "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "JahrPayload4": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
             "default": null,
             "format": "int32",
             "type": [
@@ -14536,7 +14939,7 @@
         },
         "type": "object"
       },
-      "JahrPayload4": {
+      "JahrPayload5": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -14549,7 +14952,7 @@
         ],
         "type": "object"
       },
-      "JahrPayload5": {
+      "JahrPayload6": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -15257,7 +15660,7 @@
           "abrechnungen": {
             "description": "The Abrechnungen behind it (the persons for Kennzahl 86).",
             "items": {
-              "$ref": "#/components/schemas/Herkunft2"
+              "$ref": "#/components/schemas/Herkunft3"
             },
             "type": "array"
           },
@@ -17158,7 +17561,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile3"
+              "$ref": "#/components/schemas/Zeile5"
             },
             "type": "array"
           }
@@ -19790,6 +20193,51 @@
           }
         ]
       },
+      "Markierung2": {
+        "description": "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading.",
+        "properties": {
+          "ausloeser": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "varianten": {
+            "description": "(reading, amount of the line under it).",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schluessel",
+          "norm",
+          "ausloeser",
+          "varianten"
+        ],
+        "type": "object"
+      },
       "Meiner": {
         "properties": {
           "art": {
@@ -20676,7 +21124,7 @@
           },
           "buchungen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile6"
+              "$ref": "#/components/schemas/Zeile7"
             },
             "type": "array"
           },
@@ -22011,7 +22459,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile7"
+              "$ref": "#/components/schemas/Zeile8"
             },
             "type": "array"
           }
@@ -24126,6 +24574,31 @@
         ],
         "type": "object"
       },
+      "Rueckfrage2": {
+        "description": "A required Angabe that is missing: the line is a Rückfrage and blocks the Freigabe.",
+        "properties": {
+          "index": {
+            "description": "For a shareholding: its index in the input.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "norm": {
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "norm"
+        ],
+        "type": "object"
+      },
       "RueckfrageId": {
         "additionalProperties": false,
         "properties": {
@@ -25497,6 +25970,62 @@
         "required": [
           "angebot_id",
           "zustand"
+        ],
+        "type": "object"
+      },
+      "Steuer": {
+        "properties": {
+          "abschluss_kst": {
+            "description": "Positive: to pay; negative: refund.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "abschluss_soli": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anrechnung_kapitalertragsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anrechnung_solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "koerperschaftsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "koerperschaftsteuer",
+          "solidaritaetszuschlag",
+          "anrechnung_kapitalertragsteuer",
+          "anrechnung_solidaritaetszuschlag",
+          "abschluss_kst",
+          "abschluss_soli"
         ],
         "type": "object"
       },
@@ -27957,7 +28486,7 @@
             ]
           },
           "zeile": {
-            "$ref": "#/components/schemas/Zeile7"
+            "$ref": "#/components/schemas/Zeile8"
           }
         },
         "required": [
@@ -30054,6 +30583,70 @@
       },
       "Zeile3": {
         "properties": {
+          "betrag": {
+            "description": "None: the line does not apply (\"entfällt\").",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "herkunft": {
+            "$ref": "#/components/schemas/Herkunft2"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "nr": {
+            "description": "The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "schluessel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "norm",
+          "herkunft"
+        ],
+        "type": "object"
+      },
+      "Zeile4": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/EstTeil"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "betrag",
+          "teile"
+        ],
+        "type": "object"
+      },
+      "Zeile5": {
+        "properties": {
           "angelegt_am": {
             "format": "date-time",
             "type": "string"
@@ -30089,33 +30682,7 @@
         ],
         "type": "object"
       },
-      "Zeile4": {
-        "properties": {
-          "betrag": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "teile": {
-            "items": {
-              "$ref": "#/components/schemas/EstTeil"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "label",
-          "betrag",
-          "teile"
-        ],
-        "type": "object"
-      },
-      "Zeile5": {
+      "Zeile6": {
         "properties": {
           "arbeitgeber": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -30162,7 +30729,7 @@
         ],
         "type": "object"
       },
-      "Zeile6": {
+      "Zeile7": {
         "description": "One line of a Buchungssatz: Soll or Haben of one Funktion.",
         "properties": {
           "betrag": {
@@ -30196,7 +30763,7 @@
         ],
         "type": "object"
       },
-      "Zeile7": {
+      "Zeile8": {
         "properties": {
           "art": {
             "description": "meldung, sondervorauszahlung, vorauszahlung or bescheid.",
@@ -45070,6 +45637,86 @@
         }
       }
     },
+    "/v1/commands/meldung.angabe_setzen": {
+      "post": {
+        "operationId": "meldung.angabe_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AngabePayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AngabeGesetzt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.",
+        "tags": [
+          "meldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/meldung.extern_erfassen": {
       "post": {
         "operationId": "meldung.extern_erfassen",
@@ -49156,7 +49803,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload5"
+                    "$ref": "#/components/schemas/JahrPayload6"
                   }
                 },
                 "type": "object"
@@ -54693,6 +55340,86 @@
         }
       }
     },
+    "/v1/queries/ertragsteuern.lesen": {
+      "post": {
+        "operationId": "ertragsteuern.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ertragsteuern"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
+        "tags": [
+          "ertragsteuern"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/est.eingabeblatt": {
       "post": {
         "operationId": "est.eingabeblatt",
@@ -56586,7 +57313,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload3"
+                    "$ref": "#/components/schemas/JahrPayload4"
                   }
                 },
                 "type": "object"
@@ -59391,7 +60118,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ergebnis3"
+                  "$ref": "#/components/schemas/Ergebnis4"
                 }
               }
             },
@@ -60791,7 +61518,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload4"
+                    "$ref": "#/components/schemas/JahrPayload5"
                   }
                 },
                 "type": "object"
@@ -61031,7 +61758,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload5"
+                    "$ref": "#/components/schemas/JahrPayload6"
                   }
                 },
                 "type": "object"

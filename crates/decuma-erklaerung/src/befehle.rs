@@ -67,7 +67,7 @@ pub fn vor_dem_ersten_jahr(jahr: i32, ab: i32) -> Error {
     )
 }
 
-async fn pruefe_jahr(ctx: &mut Ctx, jahr: i32) -> Result<(), Error> {
+pub(crate) async fn pruefe_jahr(ctx: &mut Ctx, jahr: i32) -> Result<(), Error> {
     if let Some(ab) = erstes_jahr(ctx).await?.filter(|ab| jahr < *ab) {
         return Err(vor_dem_ersten_jahr(jahr, ab));
     }

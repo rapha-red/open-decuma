@@ -214,3 +214,53 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .await;
     assert_eq!(l["zustand"], "uebermittelt");
 }
+
+/// Körperschaftsteuer and Gewerbesteuer before the Jahresabschluss is aufgestellt wait for it; an
+/// Angabe on a computed line and a Hebesatz below the floor of its year are refused; the amount on
+/// the flag of a verdeckte Gewinnausschüttung is taken from a person.
+#[tokio::test]
+async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let (s, r) = i.query(&t, &m, "ertragsteuern.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["zustand"], "wartet_auf_jahresabschluss");
+    let angabe = |zeile: &str, art: &str, wert: Value| json!({ "meldungsart": art, "jahr": 2026, "zeile": zeile, "wert": wert, "grund": "Bescheid 2025" });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.angabe_setzen",
+            angabe("jahresueberschuss", "koerperschaftsteuererklaerung", json!("1.00")),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "meldung.angabe_setzen",
+            angabe("hebesatz", "gewerbesteuererklaerung", json!("150")),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("200 Prozent"), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "meldung.angabe_setzen",
+        angabe("verlustvortrag", "koerperschaftsteuererklaerung", json!("0.00")),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.angabe_setzen",
+        angabe(
+            "verdeckte_gewinnausschuettung",
+            "koerperschaftsteuererklaerung",
+            json!("0.00"),
+        ),
+    )
+    .await;
+}

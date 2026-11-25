@@ -268,6 +268,10 @@ class AnfragePayload(TypedDict):
     notiz: NotRequired[str | None]
 
 
+class AngabeGesetzt(TypedDict):
+    angabe_id: str
+
+
 class AngabeInfo(TypedDict):
     art: str
     beleg_ids: list[str]
@@ -295,6 +299,15 @@ class AngabePayload2(TypedDict):
     id: NotRequired[str | None]
     jahr: int
     werte: Any
+
+
+class AngabePayload3(TypedDict):
+    beleg_id: NotRequired[str | None]
+    grund: str
+    jahr: int
+    meldungsart: str
+    wert: Any
+    zeile: str
 
 
 class Angaben(TypedDict):
@@ -834,7 +847,7 @@ class Beispiele(TypedDict):
 
 class Beitraege(TypedDict):
     beitragsgruppe: str
-    zeilen: list[Zeile5]
+    zeilen: list[Zeile6]
     zuschuss: NotRequired[Zuschuss | None]
     zuschuss_versorgung: NotRequired[tuple[Decimal | str, Decimal | str] | None]
 
@@ -1837,6 +1850,21 @@ class Ergebnis2(TypedDict):
 
 
 class Ergebnis3(TypedDict):
+    abziehbare_zuwendungen: Decimal | str
+    einkommen: Decimal | str
+    gesamtbetrag_der_einkuenfte: Decimal | str
+    markierungen: list[Markierung2]
+    rueckfragen: list[Rueckfrage2]
+    ruecktrag: Decimal | str
+    steuer: NotRequired[Steuer | None]
+    summe_der_einkuenfte: Decimal | str
+    verlustabzug: Decimal | str
+    verlustvortrag: Decimal | str
+    zeilen: list[Zeile3]
+    zuwendungsvortrag: Decimal | str
+
+
+class Ergebnis4(TypedDict):
     "The result for one invoice."
     kleinbetrag: bool
     pruefungen: list[Pruefung3]
@@ -1928,6 +1956,17 @@ class ErsatzBuchung(TypedDict):
 
 class ErsatzErfassung(TypedDict):
     erfassung: Erfassung
+
+
+class Ertragsteuern(TypedDict):
+    gewerbesteuer: NotRequired[GewErgebnis | None]
+    jahr: int
+    koerperschaftsteuer: NotRequired[Ergebnis3 | None]
+    naechster_schritt: str
+    vergleich_jahresabschluss: NotRequired[tuple[Decimal | str, Decimal | str] | None]
+    vordrucke: list[tuple[str, str]]
+    zusammenhang: list[str]
+    zustand: str
 
 
 class EstAbweichung(TypedDict):
@@ -2677,6 +2716,23 @@ class Gesperrt(TypedDict):
     saldenvortrag_buchung: NotRequired[str | None]
 
 
+class GewErgebnis(TypedDict):
+    abschluss: NotRequired[Decimal | str | None]
+    fehlbetrag: Decimal | str
+    gewerbeertrag: Decimal | str
+    hinzurechnung_8_nr_1: Decimal | str
+    hinzurechnung_8_nr_5: Decimal | str
+    kuerzung_gewerbeverlust: Decimal | str
+    kuerzungen: Decimal | str
+    markierungen: list[Markierung2]
+    massgebender_gewerbeertrag: Decimal | str
+    rueckfragen: list[Rueckfrage2]
+    steuer: NotRequired[Decimal | str | None]
+    steuermessbetrag: Decimal | str
+    summe_finanzierungsanteile: Decimal | str
+    zeilen: list[Zeile3]
+
+
 class Gewerbesteuer(TypedDict):
     freibetrag: Decimal | str
     gewerbeertrag: Decimal | str
@@ -2794,7 +2850,7 @@ class HashPayload(TypedDict):
     hash: str
 
 
-class Herkunft2(TypedDict):
+class Herkunft3(TypedDict):
     "One Abrechnung behind a Kennzahl."
     betrag: Decimal | str
     monat: str
@@ -2939,14 +2995,18 @@ class JahrPayload2(TypedDict):
 
 
 class JahrPayload3(TypedDict):
-    jahr: NotRequired[int | None]
-
-
-class JahrPayload4(TypedDict):
     jahr: int
 
 
+class JahrPayload4(TypedDict):
+    jahr: NotRequired[int | None]
+
+
 class JahrPayload5(TypedDict):
+    jahr: int
+
+
+class JahrPayload6(TypedDict):
     jahr: int
 
 
@@ -3083,7 +3143,7 @@ class Kennzahl(TypedDict):
 
 
 class Kennzahl2(TypedDict):
-    abrechnungen: list[Herkunft2]
+    abrechnungen: list[Herkunft3]
     bezeichnung: str
     kz: str
     wert: Decimal | str
@@ -3540,7 +3600,7 @@ class Liste11(TypedDict):
     gesamt: int
     pro_seite: int
     seite: int
-    zeilen: list[Zeile3]
+    zeilen: list[Zeile5]
 
 
 class Liste12(TypedDict):
@@ -4069,6 +4129,14 @@ class ManuelleBuchung(TypedDict):
     zeilen: list[ZeileEingabe]
 
 
+class Markierung2(TypedDict):
+    "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading."
+    ausloeser: list[str]
+    norm: str
+    schluessel: str
+    varianten: list[tuple[str, Decimal | str]]
+
+
 class Meiner(TypedDict):
     art: str
     beruf: NotRequired[Beruf | None]
@@ -4236,7 +4304,7 @@ class Monat(TypedDict):
 class Monat2(TypedDict):
     abrechnungen: list[Abrechnung]
     beitragsnachweise: dict[str, list[tuple[str, Decimal | str]]]
-    buchungen: list[Zeile6]
+    buchungen: list[Zeile7]
     lohnsteuer_anmeldung: list[tuple[str, Decimal | str]]
     ueber_versicherungspflichtgrenze: list[int]
 
@@ -4527,7 +4595,7 @@ class Pflicht(TypedDict):
 class Plan(TypedDict):
     jahr: int
     ohne_betrag: int
-    zeilen: list[Zeile7]
+    zeilen: list[Zeile8]
 
 
 class PlanZeile(TypedDict):
@@ -4949,6 +5017,13 @@ class Rueckfrage(TypedDict):
     zustand: str
 
 
+class Rueckfrage2(TypedDict):
+    "A required Angabe that is missing: the line is a Rückfrage and blocks the Freigabe."
+    index: NotRequired[int | None]
+    norm: str
+    schluessel: str
+
+
 class RueckfrageId(TypedDict):
     rueckfrage_id: str
 
@@ -5222,6 +5297,15 @@ class StandAb(TypedDict):
 class StatusPayload(TypedDict):
     angebot_id: str
     zustand: AngebotZustand
+
+
+class Steuer(TypedDict):
+    abschluss_kst: Decimal | str
+    abschluss_soli: Decimal | str
+    anrechnung_kapitalertragsteuer: Decimal | str
+    anrechnung_solidaritaetszuschlag: Decimal | str
+    koerperschaftsteuer: Decimal | str
+    solidaritaetszuschlag: Decimal | str
 
 
 class SteuerZeile(TypedDict):
@@ -5736,7 +5820,7 @@ class Vermerkt(TypedDict):
 
 class Vermerkt2(TypedDict):
     saeumniszuschlag: NotRequired[Decimal | str | None]
-    zeile: Zeile7
+    zeile: Zeile8
 
 
 class Vermerkt3(TypedDict):
@@ -6207,12 +6291,11 @@ class Zeile2(TypedDict):
 
 
 class Zeile3(TypedDict):
-    angelegt_am: str
-    archiviert_am: NotRequired[str | None]
-    bezeichnung: str
-    kostenstelle_id: str
-    nummer: str
-    zustand: str
+    betrag: NotRequired[Decimal | str | None]
+    herkunft: Herkunft2
+    norm: str
+    nr: NotRequired[int | None]
+    schluessel: str
 
 
 class Zeile4(TypedDict):
@@ -6222,6 +6305,15 @@ class Zeile4(TypedDict):
 
 
 class Zeile5(TypedDict):
+    angelegt_am: str
+    archiviert_am: NotRequired[str | None]
+    bezeichnung: str
+    kostenstelle_id: str
+    nummer: str
+    zustand: str
+
+
+class Zeile6(TypedDict):
     arbeitgeber: Decimal | str
     arbeitnehmer: Decimal | str
     bemessungsgrundlage: Decimal | str
@@ -6230,7 +6322,7 @@ class Zeile5(TypedDict):
     zweig: Zweig
 
 
-class Zeile6(TypedDict):
+class Zeile7(TypedDict):
     "One line of a Buchungssatz: Soll or Haben of one Funktion."
     betrag: Decimal | str
     funktion: Funktion
@@ -6239,7 +6331,7 @@ class Zeile6(TypedDict):
     text: str
 
 
-class Zeile7(TypedDict):
+class Zeile8(TypedDict):
     art: str
     betrag: NotRequired[Decimal | str | None]
     bezeichnung: str
@@ -6708,6 +6800,7 @@ Grund4 = Literal["kein_geschaeftsvorfall", "privat", "doppelt", "kein_beleg", "s
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
 Herkunft = Literal["tabelle", "bmf_computer", "eigene_schaetzung"]
+Herkunft2 = Literal["berechnet", "angabe", "markierung", "rechenschritt"]
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
 Klasse = Literal["kleinst", "klein", "mittelgross", "gross"]
@@ -7390,6 +7483,10 @@ class Methods:
         "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
         return self.command("meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def meldung_angabe_setzen(self, payload: AngabePayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AngabeGesetzt:
+        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
+        return self.command("meldung.angabe_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def meldung_extern_erfassen(self, payload: ExternPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
         "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
         return self.command("meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -7594,7 +7691,7 @@ class Methods:
         "Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while a Voranmeldung of the year is neither transmitted nor recorded as filed elsewhere, while the Zusammenfassenden Meldungen differ, and while a check of the form is open; a Voranmeldung that differs from the books needs abweichungen_bestaetigt."
         return self.command("umsatzsteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def umsatzsteuererklaerung_uebermitteln(self, payload: JahrPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
+    def umsatzsteuererklaerung_uebermitteln(self, payload: JahrPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
         "Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket."
         return self.command("umsatzsteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7866,6 +7963,10 @@ class Methods:
         "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations)."
         return self.query("erklaerung.wirkung", payload)
 
+    def ertragsteuern_lesen(self, payload: JahrPayload3) -> Ertragsteuern:
+        "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
+        return self.query("ertragsteuern.lesen", payload)
+
     def est_eingabeblatt(self, payload: EstMeldungPayload) -> EstEingabeblatt:
         "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER."
         return self.query("est.eingabeblatt", payload)
@@ -7962,7 +8063,7 @@ class Methods:
         "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
         return self.query("kategorie.liste", payload)
 
-    def kleinunternehmer_status(self, payload: JahrPayload3 | None = None) -> KleinunternehmerStatus:
+    def kleinunternehmer_status(self, payload: JahrPayload4 | None = None) -> KleinunternehmerStatus:
         "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
         return self.query("kleinunternehmer.status", payload)
 
@@ -8102,7 +8203,7 @@ class Methods:
         "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent."
         return self.query("rechnungsangaben.lesen", payload)
 
-    def rechnungspruefung_lesen(self, payload: BelegPayload2) -> Ergebnis3:
+    def rechnungspruefung_lesen(self, payload: BelegPayload2) -> Ergebnis4:
         "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing."
         return self.query("rechnungspruefung.lesen", payload)
 
@@ -8174,7 +8275,7 @@ class Methods:
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
         return self.query("steuerschluessel.gueltig", payload)
 
-    def steuerzahlungen_plan(self, payload: JahrPayload4) -> Plan:
+    def steuerzahlungen_plan(self, payload: JahrPayload5) -> Plan:
         "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
         return self.query("steuerzahlungen.plan", payload)
 
@@ -8186,7 +8287,7 @@ class Methods:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."
         return self.query("team.liste", payload)
 
-    def umsatzsteuererklaerung_lesen(self, payload: JahrPayload5) -> Erklaerung2:
+    def umsatzsteuererklaerung_lesen(self, payload: JahrPayload6) -> Erklaerung2:
         "The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release."
         return self.query("umsatzsteuererklaerung.lesen", payload)
 

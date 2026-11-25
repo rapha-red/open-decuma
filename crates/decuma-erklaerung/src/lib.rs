@@ -4,6 +4,7 @@
 
 pub mod befehle;
 pub mod ebilanz;
+pub mod ertrag_befehle;
 pub mod ertragsteuer;
 pub mod euer;
 pub mod fristen;
@@ -18,5 +19,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<Uebermitteln>(),
         entry::<Vermerken>(),
         entry::<ExternErfassen>(),
+        entry::<ertrag_befehle::AngabeSetzen>(),
+        entry::<ertrag_befehle::ErtragsteuernLesen>(),
     ]
 }
