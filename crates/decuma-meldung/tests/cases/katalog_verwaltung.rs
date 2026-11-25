@@ -906,6 +906,126 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Offenlegung, Ordnungsgeld, Transparenzregister (vw-offen-*).
+fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::offenlegung as o;
+    let w = werte(r, "offenlegung");
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let mut diff = vec![];
+    match s(f, &["id"]).unwrap_or_default() {
+        "vw-offen-001" => {
+            for (k, soll_) in g["groessenklassen"]
+                .as_array()
+                .ok_or("groessenklassen")?
+                .iter()
+                .zip(e["umfang"].as_array().ok_or("umfang")?)
+            {
+                let u = o::umfang(k.as_str().unwrap_or_default()).ok_or("umfang")?;
+                let bt: Vec<&str> = soll_["bestandteile"]
+                    .as_array()
+                    .ok_or("bestandteile")?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if bt != u.bestandteile
+                    || soll_["hinterlegung_waehlbar"].as_bool() != Some(u.hinterlegung_waehlbar)
+                    || soll_["gewinn_und_verlustrechnung"].as_bool() != Some(u.gewinn_und_verlustrechnung)
+                {
+                    diff.push(format!("{k}: {u:?}"));
+                }
+            }
+        }
+        "vw-offen-002" => {
+            if o::offenlegung_pruefen(false).is_ok() {
+                diff.push("not refused".into());
+            }
+        }
+        "vw-offen-003" | "vw-offen-004" => {
+            let angedroht = b(g, &["angedrohtes_ordnungsgeld"])?;
+            let faelle: Vec<(Value, Value)> = match g.get("verlaeufe").and_then(Value::as_array) {
+                Some(a) => a
+                    .iter()
+                    .cloned()
+                    .zip(e["ergebnis"].as_array().ok_or("ergebnis")?.iter().cloned())
+                    .collect(),
+                None => vec![(g.clone(), e.clone())],
+            };
+            for (x, soll_) in faelle {
+                let text = s(&x, &["erfuellt"]).unwrap_or_default();
+                let erf = if text.starts_with("nicht") {
+                    o::Erfuellt::Nicht
+                } else if text.contains("innerhalb") {
+                    o::Erfuellt::InDerNachfrist
+                } else if text.starts_with("Hinterlegung") {
+                    o::Erfuellt::Hinterlegt
+                } else {
+                    o::Erfuellt::Veroeffentlicht
+                };
+                let gk = match s(&x, &["gesellschaft"]).unwrap_or_default() {
+                    "mittelgroß" => "mittelgross",
+                    k => k,
+                };
+                soll(
+                    &soll_,
+                    "ordnungsgeld",
+                    o::ordnungsgeld(&w, angedroht, gk, erf),
+                    &mut diff,
+                );
+            }
+            if let Some(k) = e.get("hoehe_der_verfahrenskosten") {
+                let (summe, gemahnt) = o::kosten(&w);
+                soll(k, "summe", summe, &mut diff);
+                soll(k, "summe_nach_mahnung", gemahnt, &mut diff);
+            }
+            if let Some(rahmen) = e.get("rahmen") {
+                soll(rahmen, "mindestens", w.betrag("ordnungsgeld_mindestens"), &mut diff);
+                soll(rahmen, "hoechstens", w.betrag("ordnungsgeld_hoechstens"), &mut diff);
+            }
+        }
+        "vw-offen-005" => {
+            let ende = o::nachfrist(&w, d(g, "zugang_der_androhung").ok_or("zugang")?);
+            if d(e, "frist_ende") != Some(ende) {
+                diff.push(format!("frist_ende {ende}"));
+            }
+        }
+        "vw-offen-006" => {
+            for (x, soll_) in g["gesellschaften"]
+                .as_array()
+                .ok_or("gesellschaften")?
+                .iter()
+                .zip(e["wirtschaftlich_berechtigte"].as_array().ok_or("wb")?)
+            {
+                let anteile: Vec<(String, Betrag)> = x["anteile"]
+                    .as_array()
+                    .ok_or("anteile")?
+                    .iter()
+                    .map(|a| Ok((s(a, &["person"]).unwrap_or_default().to_string(), b(a, &["prozent"])?)))
+                    .collect::<Result<_, String>>()?;
+                let ist = o::wirtschaftlich_berechtigte(&w, &anteile);
+                let soll_p: Vec<&str> = soll_["personen"]
+                    .as_array()
+                    .ok_or("personen")?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if ist != soll_p {
+                    diff.push(format!("nr {}: {ist:?}", x["nr"]));
+                }
+            }
+            soll(
+                e,
+                "jahresgebuehr",
+                w.betrag("transparenzregister_jahresgebuehr"),
+                &mut diff,
+            );
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn gruendung(f: &Value) -> Result<(), String> {
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
@@ -939,6 +1059,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
     if id.starts_with("vw-zahl-") {
         return zahlung(r, f);
+    }
+    if id.starts_with("vw-offen-") {
+        return offenlegung(r, f);
     }
     if id.starts_with("vw-aus-") {
         return ausschuettung(r, f);

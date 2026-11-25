@@ -7,6 +7,7 @@ use decuma_commands::{Code, Entry, Error, entry};
 
 pub mod ausschuettung;
 pub mod einreichung;
+pub mod offenlegung;
 pub mod zahlung;
 
 pub fn commands() -> Vec<Entry> {
