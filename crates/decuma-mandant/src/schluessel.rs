@@ -36,8 +36,8 @@ pub struct Neu {
     pub token: String,
 }
 
-/// A human issues keys: the Inhaber, or a team member within the capabilities; a key cannot
-/// issue another.
+/// A human issues keys: the Inhaber, or a team member with Verwalten within the capabilities; a
+/// key cannot issue another.
 pub struct Anlegen;
 
 fn nur_menschen(ctx: &Ctx) -> Result<Uuid, Error> {
@@ -77,6 +77,16 @@ impl Command for Anlegen {
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Neu, Error> {
         let account = nur_menschen(ctx)?;
         if let Some(r) = mitglied_rechte(ctx, account).await? {
+            // Keys are administration: a team member needs Verwalten (existing keys stay).
+            if !r.hat("verwalten") {
+                return Err(Error::new(
+                    Code::NotAllowed,
+                    "creating an API-Schlüssel needs the capability verwalten",
+                )
+                .de("Einen API-Schlüssel anzulegen braucht das Recht „Verwalten“.")
+                .next("Ask the Inhaber for the capability Verwalten.")
+                .next_de("Bitte den Inhaber um das Recht „Verwalten“."));
+            }
             for k in &p.freigabeklassen {
                 let ok = match k {
                     Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
@@ -165,9 +175,27 @@ impl Command for Liste {
     type Payload = Listenabfrage;
     type Output = Liste_<Info>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<Info>, Error> {
+        // A team member (or their key) sees only their own keys; the Inhaber sees every key.
+        let person = match ctx.actor.clone() {
+            Actor::Human { account_id } => Some(account_id.0),
+            Actor::ApiSchluessel { id } => {
+                sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
+                    .bind(id)
+                    .fetch_optional(ctx.db())
+                    .await?
+                    .flatten()
+            }
+            _ => None,
+        };
+        let nur_von = match person {
+            Some(a) if mitglied_rechte(ctx, a).await?.is_some() => Some(a),
+            _ => None,
+        };
         let rows: Vec<Row> = sqlx::query_as(
-            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel order by erstellt_am",
+            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel
+             where $1::uuid is null or erstellt_von = $1 order by erstellt_am",
         )
+        .bind(nur_von)
         .fetch_all(ctx.db())
         .await?;
         let now = ctx.now;
