@@ -91,6 +91,7 @@
   <div class="page-head">
     <h1>{t('nav.auswertungen')}</h1>
     {#if tab === 'journal' && app.profi}<a class="btn primary" href="#/auswertungen/journal/neu">{t('journal.manuell')}</a>{/if}
+    {#if bericht && bericht !== 'uebersicht' && bericht !== 'liquiditaet'}<a class="btn" href="#/konto/unternehmen/daten">{t('au.datev')}</a>{/if}
   </div>
   <nav class="tabs" aria-label={t('nav.auswertungen')}>
     {#each TABS as x (x)}<a href={tabHref(x)} aria-current={tab === x ? 'page' : undefined}>{t(`tab.${x}` as Key)}</a>{/each}

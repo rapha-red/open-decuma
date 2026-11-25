@@ -42,6 +42,9 @@
   }
 
   let ziel = $state('')
+  $effect(() => {
+    if (!fehlt.some((b) => b.angabe_id === ziel)) ziel = fehlt[0]?.angabe_id ?? ''
+  })
   let busy = $state(false)
   async function ablegen(files: FileList | null, b?: B) {
     const z = b ?? fehlt.find((x) => x.angabe_id === ziel) ?? fehlt[0]
@@ -93,9 +96,13 @@
         <select id="eb-ziel" bind:value={ziel}>{#each fehlt as b (b.angabe_id)}<option value={b.angabe_id}>{b.art}{wer(b) ? ', ' + wer(b) : ''}</option>{/each}</select>
       </label>
     {/if}
-    <label class="btn primary">{t('eb.hoch')}<input class="sr" type="file" accept={TYPEN} multiple disabled={busy} data-testid="eb-datei" onchange={(ev) => ablegen(ev.currentTarget.files)} /></label>
+    <span class="knoepfe">
+      <label class="btn primary">{t('eb.hoch')}<input class="sr" type="file" accept={TYPEN} multiple disabled={busy} data-testid="eb-datei" onchange={(ev) => ablegen(ev.currentTarget.files)} /></label>
+      <label class="btn"><Icon name="kamera" size={16} />{t('eb.foto')}<input class="sr" type="file" accept="image/*" capture="environment" disabled={busy} onchange={(ev) => ablegen(ev.currentTarget.files)} /></label>
+    </span>
   </div>
 
+  {#if !e && !est.error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
   {#if e}
     {#each gruppen as [art, list] (art)}
       <section class="block" data-art={art}>
@@ -158,17 +165,27 @@
     max-width: 70ch;
   }
   .ablage {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s3) var(--s4);
-    align-items: center;
-    padding: var(--s4);
+    display: grid;
+    justify-items: center;
+    gap: var(--s3);
+    text-align: center;
+    padding: var(--s6) var(--s4);
     border: 1px dashed var(--line-strong, var(--line));
     border-radius: 8px;
   }
+  .knoepfe {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--s2) var(--s3);
+  }
+  .knoepfe .btn {
+    min-height: 48px;
+    padding-inline: var(--s5);
+  }
   .ablage .field {
-    flex: 1 1 220px;
-    min-width: 0;
+    width: min(100%, 360px);
+    text-align: left;
   }
   .ablage select {
     width: 100%;
@@ -176,7 +193,6 @@
   }
   .ablage p {
     margin: 0;
-    flex: 1 1 220px;
   }
   .block {
     margin-top: var(--s5);
