@@ -214,6 +214,7 @@ Everything comes from the environment.
 | `DECUMA_TEAM_MAX` | `serve` | Ceiling of persons per Mandant (unset: none) |
 | `DECUMA_EDITION` | `serve` | `selbst` (default) or `gehostet`: the hosted edition names its operator as "uns" in refusals |
 | `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
+| `DECUMA_RATE_ANMELDUNG`, `_REGISTRIERUNG`, `_RESET`, `_MAIL`, `_KONTAKT`, `_API` | `serve`, `dev` | Rate limit per path class as `N/MINUTES` (like `10/15`) or `off`. Unset: no limit in this edition; with `DECUMA_EDITION=gehostet` the defaults are 10/15, 5/60, 5/60, 10/60, 5/60, 600/1. Counters are per source address (first hop of `X-Forwarded-For`, else the peer), for `_MAIL`, `_KONTAKT` and `_API` per session or API-Schlüssel. Refusal: `not_allowed`, HTTP 429, `Retry-After`. Counters live in the process |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
 | `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_SEITEN` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
