@@ -9,7 +9,7 @@
   import { route, href } from '../lib/router.svelte'
   import { geld, cent } from '../lib/buch'
   import { speichern } from '../lib/liste'
-  import { abfrage } from '../lib/zeitraum.svelte'
+  import { abfrage, spanne } from '../lib/zeitraum.svelte'
   import Baum, { ids, type Knoten } from '../lib/Baum.svelte'
   import Refusal from '../lib/Refusal.svelte'
 
@@ -48,12 +48,21 @@
   const lq = $derived(tab === 'liquiditaet' && r ? (r as unknown as Schemas['LiquiditaetAusgabe']) : null)
   const knoten = $derived.by((): Knoten[] => {
     if (g) return [...g.knoten.map(baum), ...(g.nicht_zugeordnet.length ? [{ id: 'nicht_zugeordnet', bezeichnung: t('au.nicht_zugeordnet'), wert: '', vergleich: '', kinder: [], konten: g.nicht_zugeordnet }] : [])]
-    if (bwa)
-      return bwa.zeilen.map((z) => ({ id: z.zeile, bezeichnung: z.bezeichnung, wert: z.art === 'ueberschrift' ? '' : z.wert, vergleich: z.art === 'ueberschrift' ? '' : z.vergleich, summe: z.art === 'summe' || z.art === 'ueberschrift', kinder: [], konten: z.konten }))
+    if (bwa) {
+      // Short form: a line without a value and without Konten stays out, and a heading with nothing under it.
+      type Z = (typeof bwa.zeilen)[number]
+      const posten = (z: Z) => z.art !== 'summe' && z.art !== 'ueberschrift'
+      const voll = (z: Z) => posten(z) && (n(z.wert) || n(z.vergleich) || z.konten.length)
+      const unter = (i: number) => bwa.zeilen.slice(i + 1).findIndex((x) => !posten(x)) // rows up to the next sum or heading
+      const zeilen = bwa.zeilen.filter((z, i, all) => alle || (z.art === 'summe' ? true : z.art === 'ueberschrift' ? all.slice(i + 1, unter(i) < 0 ? undefined : i + 1 + unter(i)).some(voll) : voll(z)))
+      return zeilen.map((z) => ({ id: z.zeile, bezeichnung: z.bezeichnung, wert: z.art === 'ueberschrift' ? '' : z.wert, vergleich: z.art === 'ueberschrift' ? '' : z.vergleich, summe: z.art === 'summe' || z.art === 'ueberschrift', kinder: [], konten: z.konten }))
+    }
     if (kst) return kst.kostenstellen.map((k) => ({ id: 'ks-' + (k.kostenstelle_id ?? 'ohne'), bezeichnung: k.kostenstelle_id ? `${k.nummer} ${k.bezeichnung}${k.archiviert ? ` (${t('kst.archiviert')})` : ''}` : t('kst.ohne'), wert: k.ergebnis, vergleich: k.ergebnis_vergleich, kinder: [], konten: k.konten }))
     if (bil) return [...bil.aktiva.map(baum), ...bil.passiva.map(baum)]
     return []
   })
+  const n = (v: unknown) => Number(v ?? 0)
+  let alle = $state(false)
   let auf = $state<Record<string, boolean>>({})
   const alleIds = $derived(ids(knoten).filter((i) => knoten.length))
   const alleAuf = $derived(alleIds.length > 0 && alleIds.every((i) => auf[i]))
@@ -61,6 +70,11 @@
   const cols = $derived<[string, string?]>([kurz(r?.zeitraum) ?? '', r?.vergleich ? kurz(r.vergleich) : undefined])
   const bilCols = $derived<[string, string?]>([bil ? datum(bil.stichtag) : '', bil?.vergleich_stichtag ? datum(bil.vergleich_stichtag) : undefined])
   const guvHref = (v: string) => (v === 'ergebnis' && bil ? href('/auswertungen/guv', { zr: 'eigen', von: bil.ergebnis.guv.von, bis: bil.ergebnis.guv.bis }) : undefined)
+
+  /** nothing booked in the period: a note instead of a table of zeros (Bilanz and Liquidität are Stichtag reports) */
+  const keinWert = (list: Knoten[]): boolean => list.every((k) => !n(k.wert) && keinWert(k.kinder) && k.konten.every((x) => !n(x.wert)))
+  const leer = $derived(!!r && (tab === 'susa' ? !!su && su.zeilen.every((z) => !n(z.soll) && !n(z.haben)) : ['guv', 'bwa', 'kostenstellen'].includes(tab) && keinWert(knoten)))
+  const wjHref = $derived(href(`/auswertungen/${tab}`, { zr: 'wj', ...spanne('wj') } as Record<string, string>))
 
   // ---- exports: the same query with a format, produced by the instance ----
   let menu = $state(false)
@@ -74,6 +88,7 @@
 </script>
 
 <div class="bericht-kopf">
+  {#if bwa}<button type="button" class="btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'au.bwa.leere.zu' : 'au.bwa.leere')}</button>{/if}
   {#if knoten.length}<button type="button" class="btn" aria-pressed={alleAuf} onclick={() => setAlle(!alleAuf)}>{t(alleAuf ? 'au.zu' : 'au.auf')}</button>{/if}
   <div class="menu">
     <button type="button" class="btn" aria-expanded={menu} onclick={() => (menu = !menu)}>{t('tabelle.export')}</button>
@@ -88,12 +103,14 @@
 </div>
 
 <Refusal {error} />
+{#if !r && !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
+{#if leer && r}<p class="note leer" data-testid="bericht-leer">{t('au.leer', { von: datum(r.zeitraum.von), bis: datum(r.zeitraum.bis) })} <a href={wjHref}>{t('au.leer.wj')}</a></p>{/if}
 {#if r?.hinweise.some((h) => h.code !== 'letzte_bankdaten')}<p class="note hinweise" data-testid="hinweise">{r.hinweise.filter((h) => h.code !== 'letzte_bankdaten').map((h) => h.text).join(' ')}</p>{/if}
 
 {#if bil}
   <div class="seiten">
-    <div><Baum knoten={bil.aktiva.map(baum)} cols={bilCols} bind:auf titel={t('au.aktiva')} {kontoHref} fuss={{ label: t('au.summe_aktiva'), wert: bil.summe_aktiva, vergleich: bil.summe_aktiva_vergleich }} /></div>
-    <div><Baum knoten={bil.passiva.map(baum)} cols={bilCols} bind:auf titel={t('au.passiva')} {kontoHref} virtHref={guvHref} fuss={{ label: t('au.summe_passiva'), wert: bil.summe_passiva, vergleich: bil.summe_passiva_vergleich }} /></div>
+    <div><Baum eng knoten={bil.aktiva.map(baum)} cols={bilCols} bind:auf titel={t('au.aktiva')} {kontoHref} fuss={{ label: t('au.summe_aktiva'), wert: bil.summe_aktiva, vergleich: bil.summe_aktiva_vergleich }} /></div>
+    <div><Baum eng knoten={bil.passiva.map(baum)} cols={bilCols} bind:auf titel={t('au.passiva')} {kontoHref} virtHref={guvHref} fuss={{ label: t('au.summe_passiva'), wert: bil.summe_passiva, vergleich: bil.summe_passiva_vergleich }} /></div>
   </div>
   <p class="check-zeile" class:attn={!bil.geprueft}>
     <strong data-testid="bilanz-check">{bil.geprueft ? t('au.check.ok') : t('au.check.fail', { amount: geld(bil.differenz) })}</strong>
@@ -186,7 +203,8 @@
     justify-content: flex-end;
     margin: calc(-1 * var(--s2)) 0 var(--s3);
   }
-  .hinweise {
+  .hinweise,
+  .leer {
     margin-bottom: var(--s4);
   }
   .seiten {

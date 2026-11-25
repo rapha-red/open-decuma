@@ -36,8 +36,11 @@
   <input type="date" value={stichtag} onchange={(e) => setQuery({ stichtag: e.currentTarget.value || undefined, seite: undefined })} />
 </label>
 {#if summen}
-  <ul class="plain alter" aria-label={t('op.alter')}>
-    {#each summen.altersklassen as k (k.klasse)}<li><span class="quiet">{t(`op.alter.${k.klasse}` as Key)}</span> <strong>{k.anzahl}</strong> · <span class="betrag">{geld(k.summe)}</span></li>{/each}
+  <ul class="plain alter" aria-label={t('op.filter')}>
+    {#each summen.altersklassen as k (k.klasse)}
+      {@const an = route.query['f.altersklasse'] === k.klasse}
+      <li><button type="button" class="chip" aria-pressed={an} onclick={() => setQuery({ 'f.altersklasse': an ? undefined : k.klasse, seite: undefined })}><span class="quiet">{t(`op.alter.${k.klasse}` as Key)}</span> <strong>{k.anzahl}</strong> <span class="betrag">{geld(k.summe)}</span></button></li>
+    {/each}
   </ul>
 {/if}
 <Table label={t('auswertungen.offene_posten')} columns={cols} liste="offene_posten.liste" csv="offene-posten.csv" fest={{ zustand: ['offen', 'guthaben'] }} bis={stichtag} {reload} onpage={(p) => (summen = p.roh as Postensummen)}>
@@ -63,13 +66,32 @@
   .stichtag {
     margin-bottom: var(--s3);
   }
+  .stichtag input {
+    width: auto;
+  }
   .alter {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--s2) var(--s5);
+    gap: var(--s2);
     margin: 0 0 var(--s3);
   }
-  .alter li {
+  .chip {
+    display: inline-flex;
+    gap: var(--s2);
+    align-items: baseline;
+    padding: var(--s1) var(--s3);
+    min-height: 36px;
+    align-items: center;
+    border: var(--hairline);
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    font-size: var(--fs-sm);
     white-space: nowrap;
+    cursor: pointer;
+  }
+  .chip[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--chrome);
   }
 </style>

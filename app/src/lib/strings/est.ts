@@ -3,7 +3,7 @@
 type Entry = { de: string; en: string; quelle?: string }
 
 export const EST = {
-  'nav.est': { de: 'Einkommensteuer', en: 'Income tax' },
+  'nav.est': { de: 'Steuererklärung', en: 'Tax return' },
   'nav.est.tip': { de: 'Die Einkommensteuererklärung, Ergebnis und Anlagen', en: 'The Einkommensteuererklärung (income tax return), result and Anlagen' },
   'frist.titel.est': { de: 'Einkommensteuererklärung {jahr}', en: 'Einkommensteuererklärung {jahr}' },
   'es.zurueck.fragen': { de: 'Dafür fehlt noch eine Antwort:', en: 'An answer is still missing for:' },
