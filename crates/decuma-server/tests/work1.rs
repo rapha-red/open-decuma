@@ -761,8 +761,8 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
     i.ende().await;
 }
 
-/// Exactly one Command reverses several Buchungen of a Regel at once (the Rücknahme, its own row
-/// of the Freigaberichtlinie), and no Regel can issue it.
+/// Only the Rücknahme of a Regel and the Rücknahme of an Umstieg reverse several Buchungen at once
+/// (Sammelkorrektur, its own row of the Freigaberichtlinie), and no Regel can issue them.
 #[test]
 fn one_command_reverses_several_buchungen_and_no_regel_issues_it() {
     let reg = decuma_server::registry("").unwrap();
@@ -775,11 +775,14 @@ fn one_command_reverses_several_buchungen_and_no_regel_issues_it() {
         })
         .map(|e| e.name)
         .collect();
-    assert_eq!(viele, ["regel.zuruecknehmen"]);
-    let r: decuma_arbeit::regel::RegelDaten = serde_json::from_value(json!({ "name": "x", "art": "automatisierung",
-        "ausloeser": "regel.pausiert", "aktion": { "command": "regel.zuruecknehmen", "payload": {} } }))
-    .unwrap();
-    assert!(matches!(r.pruefen(&reg), Err(e) if e.code == decuma_commands::Code::Validation));
+    assert_eq!(viele, ["regel.zuruecknehmen", "umstieg.zuruecknehmen"]);
+    for c in viele {
+        let r: decuma_arbeit::regel::RegelDaten =
+            serde_json::from_value(json!({ "name": "x", "art": "automatisierung",
+            "ausloeser": "regel.pausiert", "aktion": { "command": c, "payload": {} } }))
+            .unwrap();
+        assert!(matches!(r.pruefen(&reg), Err(e) if e.code == decuma_commands::Code::Validation));
+    }
 }
 
 /// A Regel whose action triggers itself stops at the depth limit and is paused; switching it on
