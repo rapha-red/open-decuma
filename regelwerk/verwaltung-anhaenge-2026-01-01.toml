@@ -1,0 +1,51 @@
+# The limits of the attachments of a form filed by hand in Mein ELSTER (Verwaltung 1, #134 block 1;
+# kb verwaltung/antraege-ueber-elster.md, "Belegnachreichung"): the Anleitung of the
+# Belegnachreichung names them, and the same limits name the Anleitungen of the Einspruchsnachtrag,
+# the Stundungsantrag and the Fragebogen zur steuerlichen Erfassung. Checked when an Einreichung
+# is prepared or changed, before the person meets them in the portal. "MB" is read as 1024 x 1024
+# bytes, the larger reading, so that no file the portal takes is refused here. Read by
+# decuma-verwaltung::einreichung.
+art = "verwaltung"
+kennung = "anhaenge"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_belegnachreichung"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "seiten_je_anhang"
+wert = "200"
+norm = "Je Anhang sind maximal 200 PDF-Seiten zulässig"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_belegnachreichung"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "mb_je_anhang"
+wert = "10"
+norm = "maximale Dateigröße je Anhang: 10 MB"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_belegnachreichung"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "mb_gesamt"
+wert = "36.91"
+norm = "maximale Dateigröße aller Anhänge: 36,91 MB"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_belegnachreichung"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "anzahl"
+wert = "20"
+norm = "maximale Anzahl an Anhängen: 20"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_belegnachreichung"
+abgerufen_am = 2026-11-23
