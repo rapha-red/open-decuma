@@ -12,6 +12,7 @@
   import { bestaetigungen, bestaetigungenLaden, gruppiert, offenGesamt, type Gruppe } from '../lib/startseite.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Empty from '../lib/Empty.svelte'
+  import Term from '../lib/Term.svelte'
 
   type Z = Schemas['Vorgangszeile']
   let zeilen = $state<Z[] | null>(null)
@@ -79,7 +80,7 @@
     {#each zeilen.filter((z) => z.rueckfrage_offen) as z (z.vorgang_id)}
       {@const frage = fragen[z.vorgang_id]?.rueckfragen.find((r) => r.zustand === 'offen')}
       <li class="antworten" data-testid="erledigen-zeile">
-        <span class="status attn">{t('zustand.rueckfrage')}</span>
+        <span class="status attn"><Term k="term.rueckfrage" /></span>
         <span class="was"><a href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{z.zeile}</a>{#if frage}<span class="quiet"><span class="sep">&nbsp;·&nbsp;</span>{frage.frage}</span>{/if}</span>
         <span class="num">{z.betrag != null ? geld(z.betrag) : '–'}</span>
         <span class="aktion">
@@ -93,7 +94,7 @@
     {/each}
     {#each regeln as g (g.schluessel)}
       <li class="regel antworten" data-testid="bestaetigung">
-        <span class="status attn" use:tip={t('erl.regel.tip')}>{t('erl.regel')}</span>
+        <span class="status attn"><Term k="term.regel" /></span>
         <span class="was"><a href={`#/konto/automatisierung/regeln/${g.regel_id}`}>{g.satz}</a>{#if g.liste.length > 1}<span class="quiet"><span class="sep">&nbsp;·&nbsp;</span>{t('erl.n_mal', { n: g.liste.length })}</span>{/if}</span>
         <span class="num">–</span>
         <span class="aktion">
@@ -104,7 +105,7 @@
     {/each}
     {#each zeilen.filter((z) => !z.rueckfrage_offen) as z (z.vorgang_id)}
       <li data-testid="erledigen-zeile">
-        <span class="status" class:an={z.zustand === 'vorgeschlagen'}>{t(`zustand.${z.zustand}` as Key)}</span>
+        <span class="status" class:an={z.zustand === 'vorgeschlagen'}>{#if z.zustand === 'vorgeschlagen'}<Term k="term.vorschlag" />{:else}{t(`zustand.${z.zustand}` as Key)}{/if}</span>
         <span class="was"><a href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{z.zeile}</a></span>
         <span class="num">{z.betrag != null ? geld(z.betrag) : '–'}</span>
         <span class="aktion"><a class="btn" href={href(`/startseite/erledigen/${z.vorgang_id}`)}>{t(`schritt.${schritt(z)}` as Key)}<span class="sr"> {z.zeile}</span></a></span>
@@ -168,7 +169,8 @@
       grid-column: 2;
       text-align: left;
     }
-    .queue > li .aktion {
+    .queue > li .aktion,
+    .queue > li.antworten .aktion {
       grid-row: 3;
       grid-column: 1 / -1;
       justify-content: flex-start;

@@ -130,6 +130,18 @@
     margin-left: auto;
     font-weight: var(--fw-regular);
   }
+  @media (max-width: 760px) {
+    /* the bottom bar and Mehr reach Verlauf; the three tabs and the count must fit */
+    .leise {
+      display: none;
+    }
+    .tabs {
+      gap: var(--s4);
+    }
+    .tabs :global(svg) {
+      display: none;
+    }
+  }
   .laedt {
     margin: var(--s4) 0;
   }
