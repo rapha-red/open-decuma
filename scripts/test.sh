@@ -20,6 +20,8 @@ case "${1:-quick}" in
   full) exec scripts/gate.sh ;;
   sdk) scripts/sdk.sh check && scripts/sdk.sh test ;;
   selfhost) exec scripts/selfhost-check.sh ;;
+  # E-Bilanz: Arelle 2.47.5 (DECUMA_ARELLE or arelleCmdLine on the PATH) with the taxonomy 6.9 fetched
+  # by scripts/ebilanz-taxonomie.py; without it the E-Bilanz cases print the reason and run the pre-check only.
   oracles) DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases ;;
   *) echo "usage: scripts/test.sh quick|full|oracles|sdk|selfhost" >&2; exit 2 ;;
 esac

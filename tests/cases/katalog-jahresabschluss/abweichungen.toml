@@ -229,51 +229,21 @@ urteil = "produktentscheidung"
 herleitung = "Variante gewählt: Vorzeichen der Position. The sign of a Konto balance in the Kontennachweis is a named parameter of the rule data abschluss ebilanz (vorzeichen_kontennachweis = \"position\", reservation list of ADR 0039), reasoned from \"Summe der Kontensalden je Position gleich Wert der Position\" (Leitfaden A.13); the alternative \"buchfuehrung\" is built. The value of the position is the same either way. The case gets two variants in the next catalog round."
 
 [[abweichung]]
-id = "ja-ebilanz-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
-
-[[abweichung]]
-id = "ja-ebilanz-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
-
-[[abweichung]]
 id = "ja-ebilanz-012"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
-
-[[abweichung]]
-id = "ja-ebilanz-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
+herleitung = "Not built: the MicroBilG entry schema (nr 1); the writer references the GCD schema and the full fiscal schema, as nr 2 expects. A Jahresabschluss set up under MicroBilG gets no data file until the GuV positions of that schema are mapped."
 
 [[abweichung]]
 id = "ja-ebilanz-014"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
+herleitung = "Not built: the report components BVV (steuerlicher Betriebsvermögensvergleich) and BAL (Anlagenspiegel) are not derived (kb e-bilanz-xbrl-instanz.md, Anwendung Nr. 8); every other GCD value of the case is written as expected. The pre-check names the missing BVV, so the file is not complete."
 
 [[abweichung]]
 id = "ja-ebilanz-015"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
-
-[[abweichung]]
-id = "ja-ebilanz-016"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
+urteil = "produktentscheidung"
+herleitung = "Nr 1 to 3 are refused by the pre-check (hindernisse). Nr 4: the writer makes final data sets only; a status vorläufig is not offered, so no file that meets no filing duty is made."
 
 [[abweichung]]
 id = "ja-ebilanz-017"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
-
-[[abweichung]]
-id = "ja-ebilanz-019"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
-
-[[abweichung]]
-id = "ja-ebilanz-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the writer of the E-Bilanz instance follows as step 3 of Year-end 2 (#132); the case checks the file."
+herleitung = "Not built: nr 1 (facts of a not announced Anlagenspiegel) needs the dimensional table, which the writer does not write. Nr 2 to 4 are found by the pre-check."

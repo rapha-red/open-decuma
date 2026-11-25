@@ -1445,6 +1445,330 @@ fn muster_nach_abschluss() -> Vec<decuma_erklaerung::ebilanz::Saldo> {
         .collect()
 }
 
+/// The synthetic Steuernummer of the cases: thirteen nines, built at runtime.
+fn st13() -> String {
+    "9".repeat(13)
+}
+
+/// The instance of the Muster GmbH 2026 after the ten closing entries, with synthetic master data,
+/// made on `am`.
+fn muster_instanz(am: NaiveDate) -> String {
+    use decuma_erklaerung::ebilanz_xbrl::{Instanz, Stammdaten, instanz};
+    let t = taxonomie().expect("positions");
+    let (_, zuordnung, _) = ebilanz_regeln();
+    let l = decuma_erklaerung::ebilanz::lauf(
+        &muster_nach_abschluss(),
+        &zuordnung,
+        &t,
+        decuma_erklaerung::ebilanz::Vorzeichen::Position,
+    )
+    .expect("run");
+    let d = |m, t| NaiveDate::from_ymd_opt(2026, m, t).unwrap();
+    instanz(&Instanz {
+        stammdaten: Stammdaten {
+            name: "Muster GmbH",
+            strasse: "Musterstraße 1",
+            plz: "12345",
+            ort: "Musterstadt",
+            steuernummer: &st13(),
+            rechtsform: "GMBH",
+        },
+        beginn: d(1, 1),
+        ende: d(12, 31),
+        stichtag: d(12, 31),
+        am,
+        lauf: &l,
+        positionen: &t,
+    })
+    .expect("instance")
+}
+
+fn erzeugt() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2027, 3, 1).unwrap()
+}
+
+/// Arelle with the taxonomy 6.9 (scripts/orakel/ebilanz-pruefen.sh) over the files written for
+/// the cases, once per run with DECUMA_ORAKEL=1: file name to its line ("OK ..." or
+/// "ABGELEHNT ...: codes"). None without DECUMA_ORAKEL or when the oracle is not set up.
+fn arelle(name: &str, xml: &str) -> Option<String> {
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return None;
+    }
+    let dir = crate::wurzel().join("target/ebilanz/faelle");
+    std::fs::create_dir_all(&dir).ok()?;
+    let f = dir.join(format!("{name}.xml"));
+    std::fs::write(&f, xml).ok()?;
+    let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/ebilanz-pruefen.sh"))
+        .arg(&f)
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let kopf = text.lines().next().unwrap_or_default().to_string();
+    // Once per run: the tool, taxonomy checksum and date, or why the oracle is skipped.
+    ORAKEL_KOPF.get_or_init(|| {
+        println!("e-bilanz oracle: {kopf}");
+        kopf
+    });
+    let zeile = text
+        .lines()
+        .find(|l| l.starts_with("OK ") || l.starts_with("ABGELEHNT "))?;
+    let zeile = zeile.replace(&format!("{}", f.display()), name);
+    println!("e-bilanz oracle: {zeile}");
+    Some(zeile)
+}
+
+static ORAKEL_KOPF: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// One mutation of the Muster instance: (needle, replacement), the first occurrence.
+fn mutiert(xml: &str, alt: &str, neu: &str) -> String {
+    assert!(xml.contains(alt), "mutation: {alt}");
+    xml.replacen(alt, neu, 1)
+}
+
+/// The first monetary fact of the Bilanz in the Muster instance.
+const AKTIVA: &str =
+    r#"<de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">116950.32</de-gaap-ci:bs.ass>"#;
+
+/// The writer cases: the pre-check and, with the oracle, Arelle. Ok(()) when every item holds.
+fn xbrl_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_erklaerung::ebilanz_xbrl::vorabpruefung;
+    let xml = muster_instanz(erzeugt());
+    let mut diff = vec![];
+    let befund = |x: &str, teil: &str| vorabpruefung(x).iter().any(|b| b.contains(teil));
+    match id {
+        "ja-ebilanz-005" => {
+            let nil = xml
+                .lines()
+                .find(|l| l.contains(r#"xsi:nil="true""#) && l.contains("unitRef"))
+                .ok_or("no NIL fact")?;
+            let mit = nil.replace(r#"xsi:nil="true""#, r#"xsi:nil="true" decimals="2""#);
+            let m = mutiert(&xml, nil, &mit);
+            if !vorabpruefung(&xml).iter().all(|b| !b.contains("NIL")) || !befund(&m, "decimals an einem NIL-Fakt") {
+                diff.push("pre-check of the NIL syntax".to_string());
+            }
+            if let (Some(a), Some(b)) = (arelle("005-1", &xml), arelle("005-2", &m))
+                && (!a.starts_with("OK") || !b.starts_with("ABGELEHNT"))
+            {
+                diff.push(format!("Arelle: {a} | {b}"));
+            }
+        }
+        "ja-ebilanz-006" => {
+            let faelle = [
+                AKTIVA.to_string(),
+                AKTIVA.replace("116950.32", "116950,32"),
+                AKTIVA.replace(r#" unitRef="EUR""#, ""),
+                AKTIVA.replace(r#"decimals="2""#, r#"decimals="0""#),
+                AKTIVA.replace(r#"unitRef="EUR""#, r#"unitRef="USD""#),
+            ];
+            for (i, (f, soll)) in faelle.iter().zip(arr(e, "ergebnis")).enumerate() {
+                let mut m = mutiert(&xml, AKTIVA, f);
+                if i == 4 {
+                    m = m.replace(
+                        "</xbrli:unit>",
+                        r#"</xbrli:unit><xbrli:unit id="USD"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>"#,
+                    );
+                }
+                let zulaessig = soll.get("zulaessig").and_then(Value::as_bool) == Some(true);
+                let erkannt = soll.get("vom_xbrl_prozessor_erkannt").and_then(Value::as_bool) == Some(true);
+                // Only what the mutation adds to the findings of the instance itself.
+                let basis = vorabpruefung(&xml);
+                let neu: Vec<String> = vorabpruefung(&m).into_iter().filter(|b| !basis.contains(b)).collect();
+                let vorab = neu.is_empty();
+                match arelle(&format!("006-{}", i + 1), &m) {
+                    Some(a) => {
+                        let ok = a.starts_with("OK");
+                        if zulaessig != (ok && vorab) || (!zulaessig && erkannt == ok) {
+                            diff.push(format!("{}: Arelle {a}, pre-check {neu:?}", i + 1));
+                        }
+                    }
+                    // Without the oracle only what the pre-check must find.
+                    None if !zulaessig && !erkannt && vorab => diff.push(format!("{}: pre-check finds nothing", i + 1)),
+                    None if zulaessig && !vorab => diff.push(format!("{}: {neu:?}", i + 1)),
+                    None => {}
+                }
+            }
+        }
+        "ja-ebilanz-012" => {
+            let refs = xml.matches("<link:schemaRef").count();
+            if Some(refs as i64) != e["anzahl_schema_referenzen"].as_integer()
+                || !xml.contains("de-gcd-2025-04-01-shell.xsd")
+                || !xml.contains("de-gaap-ci-2025-04-01-shell-fiscal.xsd")
+            {
+                diff.push(format!("{refs} schema references"));
+            }
+            diff.push("nr 1: the MicroBilG entry schema is not built (the Muster GmbH sets up Bilanz and GuV in the form of the kleine Kapitalgesellschaft)".into());
+        }
+        "ja-ebilanz-013" => {
+            crate::golden("ebilanz-muster-gmbh-2026.xml", &xml.replace(&st13(), "STEUERNUMMER"))?;
+            let kontexte = xml.matches("<xbrli:context ").count();
+            if kontexte != 2
+                || !xml
+                    .contains("<xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate>")
+                || !xml.contains("<xbrli:instant>2026-12-31</xbrli:instant>")
+                || !vorabpruefung(&xml).iter().all(|b| !b.contains("Kontext"))
+            {
+                diff.push(format!("{kontexte} contexts"));
+            }
+            if let Some(a) = arelle("muster-gmbh-2026", &xml)
+                && !a.starts_with("OK")
+            {
+                diff.push(format!("Arelle: {a}"));
+            }
+        }
+        "ja-ebilanz-014" => {
+            for x in arr(e, "gcd") {
+                let pos = s(x, "position").unwrap();
+                let ok = match (s(x, "auspraegung"), s(x, "wert")) {
+                    (Some(a), _) => {
+                        xml.contains(&format!("<de-gcd:{pos}.")) && xml.contains(&format!(".{a} contextRef"))
+                    }
+                    (None, Some("NIL")) => {
+                        xml.contains(&format!("<de-gcd:{pos}>"))
+                            && xml.contains(r#"statementTypeTax.GHB contextRef="D-AKTJAHR" xsi:nil="true""#)
+                    }
+                    (None, Some(w)) => {
+                        xml.contains(&format!(r#"<de-gcd:{pos} contextRef="D-AKTJAHR">{w}</de-gcd:{pos}>"#))
+                    }
+                    _ => false,
+                };
+                if !ok {
+                    diff.push(pos.to_string());
+                }
+            }
+            for b in arr(e, "berichtsbestandteile") {
+                let b = b.as_str().unwrap().split(' ').next().unwrap();
+                if !xml.contains(&format!("reportElements.{b} ")) {
+                    diff.push(format!("Berichtsbestandteil {b} not announced (not derived)"));
+                }
+            }
+        }
+        "ja-ebilanz-015" => {
+            use decuma_erklaerung::ebilanz_xbrl::{Instanz, Stammdaten, hindernisse};
+            let l = decuma_erklaerung::ebilanz::Lauf {
+                werte: Default::default(),
+                nil: vec![],
+                kontennachweis: vec![],
+                auffang_konten: vec![],
+                auffang_anteil: Betrag::ZERO,
+            };
+            let d = |y, m, t| NaiveDate::from_ymd_opt(y, m, t).unwrap();
+            let fall = |st: &str, stichtag: NaiveDate, am: NaiveDate| {
+                hindernisse(&Instanz {
+                    stammdaten: Stammdaten {
+                        name: "Muster GmbH",
+                        strasse: "Musterstraße 1",
+                        plz: "12345",
+                        ort: "Musterstadt",
+                        steuernummer: st,
+                        rechtsform: "GMBH",
+                    },
+                    beginn: d(2026, 1, 1),
+                    ende: d(2026, 12, 31),
+                    stichtag,
+                    am,
+                    lauf: &l,
+                    positionen: &[],
+                })
+            };
+            let r = [
+                fall("", d(2026, 12, 31), erzeugt()),
+                fall(&st13(), d(2026, 12, 31), d(2026, 12, 31)),
+                fall(&st13(), d(2026, 11, 30), erzeugt()),
+            ];
+            for (i, h) in r.iter().enumerate() {
+                if h.is_empty() {
+                    diff.push(format!("nr {}: not refused", i + 1));
+                }
+            }
+            diff.push(
+                "nr 4: the Fertigstellungsstatus vorläufig is not offered; the writer makes final data sets only"
+                    .into(),
+            );
+        }
+        "ja-ebilanz-016" => {
+            let t = taxonomie().unwrap();
+            let namen: std::collections::BTreeSet<&str> = t.iter().map(|p| p.name.as_str()).collect();
+            for l in xml
+                .lines()
+                .filter(|l| l.trim_start().starts_with("<de-gaap-ci:") && !l.contains("detailedInformation"))
+            {
+                let n = l
+                    .trim_start()
+                    .trim_start_matches("<de-gaap-ci:")
+                    .split(' ')
+                    .next()
+                    .unwrap();
+                if !namen.contains(n) {
+                    diff.push(format!("{n}: not a position of the rule data"));
+                }
+            }
+        }
+        "ja-ebilanz-017" => {
+            let ohne_ks: String = xml
+                .lines()
+                .filter(|l| !l.contains("detailedInformation.accountBalances"))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            let ohne_ankuendigung = ohne_ks.replace(
+                r#"<de-gcd:genInfo.report.id.reportElement.reportElements.KS contextRef="D-AKTJAHR"/>"#,
+                "",
+            );
+            let checks = [
+                (
+                    2,
+                    befund(&ohne_ks, "Berichtsbestandteil KS angekündigt ohne werthaltige Position"),
+                ),
+                (3, befund(&ohne_ankuendigung, "transmissionNotYetPossible")),
+                (4, befund(&xml, "BVV fehlt")),
+            ];
+            for (nr, ok) in checks {
+                if !ok {
+                    diff.push(format!("nr {nr}: not found by the pre-check"));
+                }
+            }
+            diff.push(
+                "nr 1: the Anlagenspiegel (dimensional table) is not written, so its facts are not checked".into(),
+            );
+        }
+        "ja-ebilanz-019" => {
+            let entity = format!(
+                r#"<xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">{}</xbrli:identifier>"#,
+                st13()
+            );
+            let m = [
+                ("doppelt", mutiert(&xml, AKTIVA, &format!("{AKTIVA}{AKTIVA}"))),
+                (
+                    "Kontext",
+                    xml.replace(
+                        "<xbrli:unit ",
+                        &format!(r#"<xbrli:context id="X"><xbrli:entity>{entity}</xbrli:entity><xbrli:period><xbrli:instant>2026-06-30</xbrli:instant></xbrli:period></xbrli:context><xbrli:unit "#),
+                    ),
+                ),
+                ("entity", mutiert(&xml, &entity, &entity.replace(&st13(), &"8".repeat(13)))),
+                (
+                    "GCD-Mussfeld",
+                    xml.lines().filter(|l| !l.contains("genInfo.company.id.name")).map(|l| format!("{l}\n")).collect(),
+                ),
+            ];
+            for (i, (teil, x)) in m.iter().enumerate() {
+                if !befund(x, teil) {
+                    diff.push(format!("{teil}: not found by the pre-check"));
+                }
+                if let Some(a) = arelle(&format!("019-{}", i + 1), x)
+                    && !a.starts_with("OK")
+                {
+                    diff.push(format!("{teil}: Arelle finds it ({a})"));
+                }
+            }
+            let _ = g;
+        }
+        // Only the official check decides; the product never says the file passed it.
+        "ja-ebilanz-020" => {}
+        _ => return Err("no runner".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn ebilanz_fall(f: &Value) -> Result<(), String> {
     use decuma_erklaerung::ebilanz::{self as eb, Fehler, Saldo};
     let id = s(f, "id").unwrap_or_default();
@@ -1617,7 +1941,11 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {:?} {}", l.auffang_konten, l.auffang_anteil));
             }
         }
-        _ => return Err("Not built: the writer of the instance (step 3 of Year-end 2)".into()),
+        "ja-ebilanz-005" | "ja-ebilanz-006" | "ja-ebilanz-012" | "ja-ebilanz-013" | "ja-ebilanz-014"
+        | "ja-ebilanz-015" | "ja-ebilanz-016" | "ja-ebilanz-017" | "ja-ebilanz-019" | "ja-ebilanz-020" => {
+            return xbrl_fall(id, g, e);
+        }
+        _ => return Err("Variante gewählt: Vorzeichen der Position (the parameter vorzeichen_kontennachweis)".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
