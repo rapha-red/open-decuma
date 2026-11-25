@@ -809,11 +809,7 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             entscheidung: Entscheidung::FragtNach,
                             bis_betrag: None,
                             fest: true,
-                            text: Some(
-                                ctx.sprache
-                                    .pick("only a human of the Mandant", "nur ein Mensch")
-                                    .into(),
-                            ),
+                            text: Some(ctx.sprache.pick("only a human of the Mandant", "nur ein Mensch").into()),
                         }
                     } else if matches!(k, Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung)
                         && *s == Spalte::Regel

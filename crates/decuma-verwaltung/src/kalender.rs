@@ -147,10 +147,7 @@ fn nicht_grund(sp: Sprache, id: &str) -> &'static str {
             "Trade in goods with other member states not above the thresholds.",
             "Warenverkehr mit anderen Mitgliedstaaten nicht über den Schwellen.",
         ),
-        _ => sp.pick(
-            "Does not apply to this Mandant.",
-            "Trifft hier nicht zu.",
-        ),
+        _ => sp.pick("Does not apply to this Mandant.", "Trifft hier nicht zu."),
     }
 }
 

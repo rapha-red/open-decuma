@@ -124,7 +124,9 @@ pub enum Nutzung {
 
 impl Nutzung {
     fn from_tag(t: &str) -> Option<Self> {
-        [Nutzung::Unternehmen, Nutzung::Haushalt, Nutzung::Mehrere].into_iter().find(|n| n.as_str() == t)
+        [Nutzung::Unternehmen, Nutzung::Haushalt, Nutzung::Mehrere]
+            .into_iter()
+            .find(|n| n.as_str() == t)
     }
 
     fn as_str(self) -> &'static str {
