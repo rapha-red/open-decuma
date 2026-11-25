@@ -110,7 +110,11 @@ type Dokumente = std::sync::Mutex<HashMap<String, (DateTime<Utc>, Klient)>>;
 // with more than one server.
 static DOKUMENTE: std::sync::LazyLock<Dokumente> = std::sync::LazyLock::new(Default::default);
 
-async fn metadokument(netz: &decuma_arbeit::webhook::Netz, client_id: &str, now: DateTime<Utc>) -> Result<Klient, Error> {
+async fn metadokument(
+    netz: &decuma_arbeit::webhook::Netz,
+    client_id: &str,
+    now: DateTime<Utc>,
+) -> Result<Klient, Error> {
     if let Some((bis, k)) = DOKUMENTE.lock().unwrap().get(client_id)
         && *bis > now
     {
@@ -128,12 +132,17 @@ async fn metadokument(netz: &decuma_arbeit::webhook::Netz, client_id: &str, now:
     if d.len() >= 1000 {
         d.clear();
     }
-    d.insert(client_id.to_string(), (now + Duration::minutes(DOKUMENT_MINUTEN), k.clone()));
+    d.insert(
+        client_id.to_string(),
+        (now + Duration::minutes(DOKUMENT_MINUTEN), k.clone()),
+    );
     Ok(k)
 }
 
 async fn dokument_laden(netz: &decuma_arbeit::webhook::Netz, client_id: &str) -> Result<Klient, String> {
-    let (u, addr) = decuma_arbeit::webhook::ziel(netz, client_id).await.map_err(|e| e.message)?;
+    let (u, addr) = decuma_arbeit::webhook::ziel(netz, client_id)
+        .await
+        .map_err(|e| e.message)?;
     if u.path() == "/" || u.fragment().is_some() {
         return Err("a client_id URL needs a path and no fragment".into());
     }
@@ -408,7 +417,7 @@ impl Command for Zustimmen {
         .await?;
         sqlx::query("update oauth_client set verbunden_am = $2 where client_id::text = $1 and verbunden_am is null")
             .bind(&a.client_id)
-            .bind(ctx.now)
+            .bind(now)
             .execute(ctx.db())
             .await?;
         abgelaufene_loeschen(ctx.db(), now).await?;
@@ -692,8 +701,8 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
 
 /// Expired codes and tokens of the Mandant go whenever it issues new ones (like download
 /// references). A used code or refresh token stays until it expires, so a second use is caught.
-// ponytail: swept per Mandant on issue; a connection nobody uses again keeps its last rows (at
-// most one refresh token's lifetime). A sweep over all Mandanten only if that ever matters.
+// ponytail: swept per Mandant on issue; a Mandant that never issues again keeps its last rows.
+// A sweep over all Mandanten only if that ever matters.
 async fn abgelaufene_loeschen(db: &mut PgConnection, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
     sqlx::query("delete from oauth_token where laeuft_ab_am <= $1")
         .bind(now)
