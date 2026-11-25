@@ -74,7 +74,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
 
   // Abschlussbuchungen: the taxes wait until the rest is posted; the asked amounts are given.
   await page.goto('/#/steuern/jahresabschluss/2026/buchungen')
-  await expect(page.getByTestId('ab-koerperschaftsteuer')).toContainText('ändert sich noch')
+  await expect(page.getByTestId('ab-koerperschaftsteuer')).toContainText('rechnet mit')
   await page.getByLabel('Betrag').fill('1.500,00')
   await page.getByRole('button', { name: 'Angeben' }).first().click()
   await expect(page.getByTestId('ab-rueckstellung_abschlusskosten')).toContainText('1.500,00 €')
@@ -123,7 +123,7 @@ test('Jahresabschluss: Anlage aus dem Kauf, Abgang mit Rückfrage, Abschlussbuch
   await page.goto('/#/steuern/jahresabschluss/2026/jahreswechsel')
   await page.getByRole('button', { name: 'Jahr 2026 festschreiben' }).click()
   const fest = page.getByRole('dialog', { name: 'Das Jahr 2026 festschreiben?' })
-  await expect(fest.getByText(/Prüfungen sind noch offen/)).toBeVisible()
+  await expect(fest.getByText(/Noch offene Prüfungen/)).toBeVisible()
   await expect(fest.getByRole('button', { name: 'Jahr 2026 festschreiben' })).toBeDisabled()
   await fest.getByTestId('fest-bestaetigt').check()
   await expect(fest.getByRole('button', { name: 'Jahr 2026 festschreiben' })).toBeDisabled()

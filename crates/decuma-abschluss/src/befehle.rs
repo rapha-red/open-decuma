@@ -1273,6 +1273,68 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         }
         out.push(p);
     }
+    // Tax provisions with a final payment in the year whose balance is not zero: the rest is
+    // neither paid nor released.
+    // ponytail: the final payment is a debit Buchung on the provision Konto in the year; the
+    // record of the payment (steuerzahlung art bescheid) names it once it is on this base.
+    for (skr04, en, de) in [
+        (
+            &j.r.konten.koerperschaftsteuer_rueckstellung,
+            "Körperschaftsteuer",
+            "Körperschaftsteuer",
+        ),
+        (
+            &j.r.konten.solidaritaetszuschlag_rueckstellung,
+            "Solidaritätszuschlag",
+            "Solidaritätszuschlag",
+        ),
+        (
+            &j.r.konten.gewerbesteuer_rueckstellung,
+            "Gewerbesteuer",
+            "Gewerbesteuer",
+        ),
+    ] {
+        let Ok(k) = j.k(skr04) else { continue };
+        let gezahlt: Betrag = sqlx::query_scalar(
+            "select coalesce(sum(l.betrag), 0) from buchungszeile l join buchung b on b.id = l.buchung_id
+             where b.betrieb_id = $1 and l.konto = $2 and l.seite = 'soll' and b.datum between $3 and $4
+               and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)",
+        )
+        .bind(j.betrieb)
+        .bind(&k)
+        .bind(j.beginn)
+        .bind(j.stichtag)
+        .fetch_one(ctx.db())
+        .await?;
+        let s = salden.get(&k).copied().unwrap_or_default();
+        if gezahlt.is_zero() || s.is_zero() {
+            continue;
+        }
+        let mut p = neu(
+            ctx,
+            "rueckstellungen",
+            true,
+            false,
+            format!(
+                "Provision for {en} (Konto {k}): final payment {} booked, balance still {}.",
+                euro(gezahlt),
+                euro(-s)
+            ),
+            format!(
+                "Rückstellung für {de} (Konto {k}): Abschlusszahlung {} Euro gebucht, Saldo noch {} Euro.",
+                euro(gezahlt),
+                euro(-s)
+            ),
+            Some(-s),
+            "#/buchungen",
+        );
+        p.naechster_schritt = Some(tx(
+            ctx,
+            "Book the rest: a provision not used is released, a payment above it is tax for an earlier year. Decuma books nothing by itself.",
+            "Buche den Rest: Was von der Rückstellung nicht gebraucht wurde, wird aufgelöst; was die Zahlung darüber hinaus kostet, ist Steuer für ein Vorjahr. Decuma bucht nichts von sich aus.",
+        ));
+        out.push(p);
+    }
     if let Ok(k) = j.plan.konto_der_rolle("gesellschafter")
         && let Some(s) = salden.get(&k).filter(|s| **s > Betrag::ZERO)
     {
@@ -1307,6 +1369,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         let afa_konto = j.k(&j.r.konten.abschreibung_sachanlagen)?;
         let mut sa = salden.clone();
         let mut eintraege = vec![];
+        let mut vorgeschlagen = false;
         for a in &alle {
             let (aufwand, schluessel) = match a.anlage.behandlung() {
                 Behandlung::Gwg => (j.k("6260")?, "gwg"),
@@ -1323,6 +1386,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 &aufwand,
             );
             if !gebucht.contains_key(schluessel) {
+                vorgeschlagen |= !e.afa.is_zero();
                 *sa.entry(e.konto.clone()).or_default() -= e.afa;
                 *sa.entry(e.aufwand.clone()).or_default() += e.afa;
             }
@@ -1352,15 +1416,25 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             p.posten.push(tx(
                 ctx,
                 format!(
-                    "Konto {}: Journal {}, Anlagenverzeichnis {}, difference {}.",
+                    "Konto {}: Journal{} {}, Anlagenverzeichnis {}, difference {}.",
                     x.konto,
+                    if vorgeschlagen {
+                        " with the proposed Abschreibung of the year"
+                    } else {
+                        ""
+                    },
                     euro(x.journal),
                     euro(x.verzeichnis),
                     euro(x.differenz)
                 ),
                 format!(
-                    "Konto {}: Journal {} Euro, Anlagenverzeichnis {} Euro, Differenz {} Euro.",
+                    "Konto {}: Journal{} {} Euro, Anlagenverzeichnis {} Euro, Differenz {} Euro.",
                     x.konto,
+                    if vorgeschlagen {
+                        " mit der vorgeschlagenen Abschreibung des Jahres"
+                    } else {
+                        ""
+                    },
                     euro(x.journal),
                     euro(x.verzeichnis),
                     euro(x.differenz)
@@ -2964,6 +3038,10 @@ pub struct FeststellungPayload {
     pub ausschuettung: Betrag,
     #[serde(default)]
     pub einstellung_gewinnruecklagen: Betrag,
+    /// With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the
+    /// person chooses it (the Kontenrahmen offers a range).
+    #[serde(default)]
+    pub ruecklagenkonto: Option<String>,
     #[serde(default)]
     pub beleg_id: Option<Uuid>,
 }
@@ -2973,6 +3051,8 @@ pub struct Festgestellt {
     pub id: Uuid,
     #[serde(flatten)]
     pub verwendung: buchungen::Verwendung,
+    /// The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.
+    pub ruecklage_buchung: Option<Uuid>,
 }
 
 pub struct FeststellungVermerken;
@@ -3019,6 +3099,90 @@ impl Command for FeststellungVermerken {
                 ),
             )
         })?;
+        // The Einstellung is booked on the day of the resolution: Gewinnvortrag vor Verwendung an
+        // the Gewinnrücklage (kb jahreswechsel-eroeffnung-und-festschreibung.md, "Nach dem
+        // Beschluss"); the Vortrag needs no Buchung; the Ausschüttung with its withheld taxes is
+        // booked in the administration of the company.
+        let ruecklage = if x.einstellung_gewinnruecklagen > Betrag::ZERO {
+            let plan = journal::plan(ctx, j.betrieb, p.beschluss_am, true).await?;
+            let Some(k) = p.ruecklagenkonto.as_deref().filter(|k| {
+                plan.konten
+                    .get(*k)
+                    .and_then(|x| x.position.as_deref())
+                    .is_some_and(|x| x.starts_with("passiva.A.III"))
+            }) else {
+                return Err(err(
+                    Code::Validation,
+                    "an Einstellung in Gewinnrücklagen needs the Konto of the reserve (ruecklagenkonto, Passiva A.III)",
+                    "Für die Einstellung in Gewinnrücklagen fehlt das Konto der Rücklage.",
+                )
+                .next("Which reserve depends on your case; Decuma does not decide it. Give the Konto of the Gewinnrücklage (Passiva A.III) as ruecklagenkonto.")
+                .next_de("Welche Rücklage, hängt von deinem Fall ab. Decuma entscheidet das nicht. Wähle das Konto der Gewinnrücklage."));
+            };
+            let beleg = match p.beleg_id {
+                Some(b) => b,
+                None => {
+                    journal::eigenbeleg_anlegen(
+                        ctx,
+                        &EigenbelegEingabe {
+                            begruendung: tx(
+                                ctx,
+                                "Resolution of the Gesellschafter on the Ergebnisverwendung",
+                                "Beschluss der Gesellschafter über die Ergebnisverwendung",
+                            ),
+                            empfaenger: "-".into(),
+                            zweck: tx(
+                                ctx,
+                                format!("Einstellung in Gewinnrücklagen from {}", j.jahr),
+                                format!("Einstellung in Gewinnrücklagen aus {}", j.jahr),
+                            ),
+                        },
+                        p.beschluss_am,
+                        x.einstellung_gewinnruecklagen,
+                        None,
+                    )
+                    .await?
+                }
+            };
+            let z = |konto: String, seite: Seite| Zeile {
+                konto,
+                seite,
+                betrag: x.einstellung_gewinnruecklagen,
+                steuerschluessel: None,
+                steuerschluessel_ab: None,
+                rolle: None,
+                meldedatum: None,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+            };
+            let (id, _) = journal::buchen(
+                ctx,
+                &plan,
+                Neu {
+                    betrieb: j.betrieb,
+                    datum: p.beschluss_am,
+                    text: tx(
+                        ctx,
+                        format!("Einstellung in Gewinnrücklagen from {}", j.jahr),
+                        format!("Einstellung in Gewinnrücklagen aus {}", j.jahr),
+                    ),
+                    zeilen: vec![
+                        z(plan.konto_der_regel(&j.r.konten.ergebnisvortrag_gewinn)?, Seite::Soll),
+                        z(k.to_string(), Seite::Haben),
+                    ],
+                    belege: vec![beleg],
+                    vorgang: None,
+                    storno_von: None,
+                    korrektur_von: None,
+                    erfassung: Some(json!({ "ergebnisverwendung": j.jahr })),
+                },
+            )
+            .await?;
+            Some(id)
+        } else {
+            None
+        };
         if x.ausschuettung > Betrag::ZERO {
             ctx.warn("ausschuettung_pruefen", "A distribution: whether capital maintenance (§ 30 GmbHG) allows it depends on your case; Decuma does not decide it. The distribution and its withholding tax are booked in the administration of the company.", "Eine Ausschüttung: Ob die Kapitalerhaltung (§ 30 GmbHG) sie zulässt, hängt von deinem Fall ab. Decuma entscheidet das nicht. Gebucht werden sie und die Kapitalertragsteuer in der Verwaltung der Gesellschaft.");
         }
@@ -3040,7 +3204,11 @@ impl Command for FeststellungVermerken {
         .execute(ctx.db())
         .await?;
         frist_warnen(ctx, &j, w.groessenklasse.klasse, "feststellung").await;
-        Ok(Festgestellt { id, verwendung: x })
+        Ok(Festgestellt {
+            id,
+            verwendung: x,
+            ruecklage_buchung: ruecklage,
+        })
     }
 }
 

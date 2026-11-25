@@ -3378,6 +3378,9 @@ pub struct Festgestellt {
     pub ausschuettung: rust_decimal::Decimal,
     pub einstellung_gewinnruecklagen: rust_decimal::Decimal,
     pub id: uuid::Uuid,
+    /// The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruecklage_buchung: Option<uuid::Uuid>,
     pub verwendbar: rust_decimal::Decimal,
     /// Gewinnvortrag (negative: Verlustvortrag) after the resolution.
     pub vortrag: rust_decimal::Decimal,
@@ -3417,6 +3420,10 @@ pub struct FeststellungPayload {
     /// The hash of the stored Jahresabschluss the resolution refers to.
     pub hash: String,
     pub jahr: i32,
+    /// With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the
+    /// person chooses it (the Kontenrahmen offers a range).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruecklagenkonto: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

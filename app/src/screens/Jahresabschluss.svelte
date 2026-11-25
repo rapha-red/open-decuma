@@ -64,7 +64,13 @@
     untrack(() => ((aktionError = null), (warn = undefined)))
   })
   const namen = $state<Record<string, string>>({})
-  query('kontenplan.lesen', {}).then((p) => p.klassen.flatMap((k) => k.konten).forEach((k) => (namen[k.nummer] = k.bezeichnung)), () => {})
+  // Konten of the Gewinnrücklagen (Passiva A.III), for the Einstellung of the resolution
+  let ruecklagenkonten = $state<{ nummer: string; bezeichnung: string }[]>([])
+  query('kontenplan.lesen', {}).then((p) => {
+    const alle = p.klassen.flatMap((k) => k.konten)
+    alle.forEach((k) => (namen[k.nummer] = k.bezeichnung))
+    ruecklagenkonten = alle.filter((k) => k.position?.startsWith('passiva.A.III'))
+  }, () => {})
   const kname = (k: string) => namen[k] ?? k
 
   const gesperrt = $derived(am?.sperre === 'gesperrt')
@@ -164,6 +170,7 @@
   let beschlussAm = $state(heute())
   let ausschuettung = $state('')
   let ruecklage = $state('')
+  let ruecklagenkonto = $state('')
   let festErgebnis = $state<{ verwendbar: string | number; vortrag: string | number } | null>(null)
   async function feststellen(e: SubmitEvent) {
     e.preventDefault()
@@ -175,7 +182,7 @@
           hash: am!.jahresabschluss!.hash,
           beschluss_am: beschlussAm,
           ...(c(ausschuettung) ? { ausschuettung: dezimal(c(ausschuettung)!) } : {}),
-          ...(c(ruecklage) ? { einstellung_gewinnruecklagen: dezimal(c(ruecklage)!) } : {}),
+          ...(c(ruecklage) ? { einstellung_gewinnruecklagen: dezimal(c(ruecklage)!), ruecklagenkonto } : {}),
         }),
       t('ja.f.done'),
     )) as { verwendbar: string | number; vortrag: string | number } | undefined
@@ -321,7 +328,7 @@
             <span class="status {STAND[p.stand]}">{t(`ja.p.${p.stand}` as Key)}</span>
             <span>{p.text}{#if p.markierung}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.markierung}` as Key)}</span>{/if}
               {#if p.posten.length}<ul class="posten">{#each p.posten as x, k (k)}<li>{x}</li>{/each}</ul>{/if}
-              {#if p.naechster_schritt}<br /><span class="small"><strong>{t('ja.p.naechster')}</strong> {p.naechster_schritt}</span>{/if}</span>
+              {#if p.naechster_schritt}<span class="small schritt"><strong>{t('ja.p.naechster')}</strong> {p.naechster_schritt}</span>{/if}</span>
             {#if p.stand !== 'geprueft' && ort(p.ort) && !gesperrt}<a class="btn" href={ort(p.ort)}>{t('ja.p.oeffnen')}</a>{/if}
           </li>
         {/each}
@@ -460,6 +467,15 @@
               <p class="small quiet">{t('ja.f.verwendung.line')}</p>
               <div class="field"><label for="f-aus">{t('ja.f.ausschuettung')}</label><input id="f-aus" inputmode="decimal" bind:value={ausschuettung} placeholder="0,00" /></div>
               <div class="field"><label for="f-rl">{t('ja.f.ruecklage')}</label><input id="f-rl" inputmode="decimal" bind:value={ruecklage} placeholder="0,00" /></div>
+              {#if c(ruecklage)}
+                <div class="field">
+                  <label for="f-rk"><span use:tip={t('ja.f.ruecklagenkonto.tip')}>{t('ja.f.ruecklagenkonto')}</span></label>
+                  <select id="f-rk" bind:value={ruecklagenkonto} required>
+                    <option value="" disabled>{t('ja.f.ruecklagenkonto.wahl')}</option>
+                    {#each ruecklagenkonten as k (k.nummer)}<option value={k.nummer}>{k.nummer} {k.bezeichnung}</option>{/each}
+                  </select>
+                </div>
+              {/if}
             </fieldset>
             {#if c(ausschuettung)}<p class="small"><span class="mark">{t('ja.m.label')}:</span> {t('ja.f.ausschuettung.hinweis')}</p>{/if}
             <div class="actions left"><button class="btn primary">{t('ja.f.do')}</button></div>
@@ -531,7 +547,7 @@
                 {#each sv.zeilen as z (z.konto)}
                   {@const n = c(z.saldo) ?? 0}
                   <tr>
-                    <td class="first">{z.ergebnisvortrag ? t('jw.eb.ergebnis', { jahr }) : kname(z.konto)}</td>
+                    <td class="first">{kname(z.konto)}</td>
                     <td class="num" class:amount={n > 0}>{#if n > 0}<span class="m-lab">{t('ja.b.soll')}:&nbsp;</span>{geld(n)}{/if}</td>
                     <td class="num" class:amount={n < 0}>{#if n < 0}<span class="m-lab">{t('ja.b.haben')}:&nbsp;</span>{geld(-n)}{/if}</td>
                   </tr>
@@ -607,6 +623,10 @@
 {/if}
 
 <style>
+  .schritt {
+    display: block;
+    margin-top: var(--s1);
+  }
   .posten {
     margin: var(--s1) 0 0;
     padding-left: 1.2em;

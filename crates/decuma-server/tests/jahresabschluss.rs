@@ -436,7 +436,8 @@ fn pruefung<'a>(w: &'a Value, s: &str) -> Vec<&'a Value> {
 /// listed with their next step and block neither the closing entries nor the Jahresabschluss; the
 /// close is refused while they are open, refused with a confirmation but no reason, and done with
 /// the reason, which the lock keeps with the open checks. A Voranmeldung whose Kennzahl 83 the
-/// books do not carry is listed by the Umsatzsteuer check. Two answers at the same instant keep
+/// books do not carry is listed by the Umsatzsteuer check. A provision with its final payment and a rest is listed. The Einstellung in Gewinnrücklagen
+/// of the resolution is booked on its day. Two answers at the same instant keep
 /// their order (nr).
 #[tokio::test]
 async fn open_checks_are_listed_and_the_close_needs_a_reason() {
@@ -477,6 +478,9 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
         )
         .await;
     }
+    // A provision of the previous year with its final payment of 800 leaves 200 (direct Buchungen).
+    assert_eq!(i.buchen(&t, &m, "2026-01-05", "1800", "3040", "1000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-08-20", "3040", "1800", "800.00").await.0, 200);
     // A Voranmeldung filed elsewhere whose Kennzahl 83 the books do not carry.
     i.ok(
         &t,
@@ -486,6 +490,14 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
     )
     .await;
     let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    let rs = pruefung(&w, "rueckstellungen");
+    assert!(
+        rs[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Abschlusszahlung 800,00 Euro gebucht, Saldo noch 200,00 Euro"),
+        "{rs:?}"
+    );
     let u = pruefung(&w, "umsatzsteuer");
     assert_eq!(u[0]["stand"], "offen", "{u:?}");
     assert!(u[0]["posten"].to_string().contains("100,00"), "{u:?}");
@@ -529,8 +541,43 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
         )
         .await;
     }
-    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+    let auf = i
+        .ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
         .await;
+    // The Einstellung in Gewinnrücklagen asks for the reserve's Konto and is booked on the day of
+    // the resolution: Gewinnvortrag vor Verwendung an Gewinnrücklage.
+    let mut f = json!({ "jahr": 2026, "hash": auf["hash"], "beschluss_am": "2027-02-15", "ausschuettung": "10000.00", "einstellung_gewinnruecklagen": "20000.00" });
+    assert_eq!(
+        i.cmd(&t, &m, "jahresabschluss.feststellung_vermerken", f.clone())
+            .await
+            .0,
+        422
+    );
+    f["ruecklagenkonto"] = json!("2960");
+    let fe = i.ok(&t, &m, "jahresabschluss.feststellung_vermerken", f).await;
+    let bu = i
+        .q(
+            &t,
+            &m,
+            "buchung.lesen",
+            json!({ "buchung_id": fe["ruecklage_buchung"] }),
+        )
+        .await;
+    assert_eq!(bu["datum"], "2027-02-15", "{bu}");
+    let z: Vec<String> = bu["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| {
+            format!(
+                "{} {} {}",
+                z["konto"].as_str().unwrap(),
+                z["seite"].as_str().unwrap(),
+                z["betrag"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(z, ["2970 soll 20000.00", "2960 haben 20000.00"], "{bu}");
     // The close: refused naming the checks, refused without a reason, done with one.
     let (s, r) = i.cmd(&t, &m, "jahr.festschreiben", json!({ "jahr": 2026 })).await;
     assert_eq!(s, 409, "{r}");

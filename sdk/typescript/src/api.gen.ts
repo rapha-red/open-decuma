@@ -8866,6 +8866,11 @@ export interface components {
             einstellung_gewinnruecklagen: string | number;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.
+             */
+            ruecklage_buchung?: string | null;
             verwendbar: string | number;
             /** @description Gewinnvortrag (negative: Verlustvortrag) after the resolution. */
             vortrag: string | number;
@@ -8907,6 +8912,12 @@ export interface components {
             hash: string;
             /** Format: int32 */
             jahr: number;
+            /**
+             * @description With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the
+             *     person chooses it (the Kontenrahmen offers a range).
+             * @default null
+             */
+            ruecklagenkonto?: string | null;
         };
         FixLauf: {
             brutto: string | number;

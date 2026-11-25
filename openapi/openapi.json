@@ -10108,6 +10108,14 @@
             "format": "uuid",
             "type": "string"
           },
+          "ruecklage_buchung": {
+            "description": "The Buchung of the Einstellung in Gewinnrücklagen on the day of the resolution.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "verwendbar": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -10225,6 +10233,14 @@
           "jahr": {
             "format": "int32",
             "type": "integer"
+          },
+          "ruecklagenkonto": {
+            "default": null,
+            "description": "With an Einstellung: the Konto of the Gewinnrücklage (Passiva A.III) it goes to; the\nperson chooses it (the Kontenrahmen offers a range).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

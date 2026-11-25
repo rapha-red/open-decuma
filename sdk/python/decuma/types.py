@@ -2043,6 +2043,7 @@ class Festgestellt(TypedDict):
     ausschuettung: Decimal | str
     einstellung_gewinnruecklagen: Decimal | str
     id: str
+    ruecklage_buchung: NotRequired[str | None]
     verwendbar: Decimal | str
     vortrag: Decimal | str
 
@@ -2067,6 +2068,7 @@ class FeststellungPayload(TypedDict):
     einstellung_gewinnruecklagen: NotRequired[Decimal | str]
     hash: str
     jahr: int
+    ruecklagenkonto: NotRequired[str | None]
 
 
 class FixLauf(TypedDict):
