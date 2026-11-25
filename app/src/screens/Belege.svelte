@@ -7,9 +7,9 @@
   import { command, datei, type Schemas } from '../lib/api'
   import { privat, zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, href } from '../lib/router.svelte'
+  import { seg, route, href, setQuery } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { speichern } from '../lib/liste'
+  import { speichern, liste as alle } from '../lib/liste'
   import { heute } from '../lib/mandant'
   import { geld, zurueck } from '../lib/buch'
   import type { Key } from '../lib/strings'
@@ -39,8 +39,22 @@
   ])
   let anzahl = $state<number | null>(null)
   let reload = $state(0)
+  // Open Belege, for the count on the tab (also while the other tab is shown).
+  let ohne = $state<number | null>(null)
+  const zaehle = () => alle('belege.liste', { filter: { status: 'ohne_buchung' }, seite: 1, pro: 1 }).then((p) => (ohne = p.gefiltert), () => {})
+  // Newest first, as a person looks for the latest Beleg; the header sorts the other way.
+  let sortiert = false
   $effect(() => {
-    if (!s[2]) untrack(() => reload++)
+    if (sortiert) return
+    sortiert = true
+    if (!route.query.sort) untrack(() => setQuery({ sort: '-eingang_am' }))
+  })
+  $effect(() => {
+    if (!s[2])
+      untrack(() => {
+        reload++
+        zaehle()
+      })
   })
   const offen = (id: string) => href(`/belege/${tab}/${id}`, route.query)
   const schliessen = $derived(zurueck(`/belege/${tab}`))
@@ -68,7 +82,7 @@
   {#if !privat()}
     <nav class="tabs" aria-label={t('nav.belege')}>
       <a href="#/belege/alle" aria-current={tab === 'alle' ? 'page' : undefined}>{t('belege.tab.alle')}</a>
-      <a href="#/belege/ohne-buchung" aria-current={tab === 'ohne-buchung' ? 'page' : undefined}>{t('belege.tab.ohne')}{tab === 'ohne-buchung' && anzahl !== null ? ` · ${anzahl}` : ''}</a>
+      <a href="#/belege/ohne-buchung" aria-current={tab === 'ohne-buchung' ? 'page' : undefined}>{t('belege.tab.ohne')}{ohne ? ` · ${ohne}` : ''}</a>
     </nav>
   {/if}
   {#if tab === 'ohne-buchung'}<p class="lead">{t('belege.ohne.zeile')}</p>{/if}
@@ -87,6 +101,7 @@
         {#if c.key === 'nummer'}<a href={offen(b.beleg_id)}>{name(b)}</a>
         {:else if c.key === 'brutto'}<span class="betrag">{c.value(b)}</span>
         {:else if c.key === 'warum_offen'}<span class="status" class:attn={b.warum_offen === 'rueckfrage_offen'}>{c.value(b)}</span>
+        {:else if c.key === 'status'}<span class="status" class:an={b.status === 'ohne_buchung'}>{c.value(b)}</span>
         {:else}{c.value(b)}{/if}
       {/snippet}
       {#snippet actions(b)}

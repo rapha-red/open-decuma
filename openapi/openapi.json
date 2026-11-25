@@ -31596,6 +31596,15 @@
             },
             "type": "array"
           },
+          "betrag": {
+            "description": "Its amount: the gross amount of the Beleg, or the Bankumsatz.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "buchungen": {
             "items": {
               "$ref": "#/components/schemas/BuchungVerweis"
@@ -31633,6 +31642,13 @@
               "$ref": "#/components/schemas/Rueckfrage"
             },
             "type": "array"
+          },
+          "titel": {
+            "description": "What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the\nBankumsatz it asks about; null while nothing is known (an unread Beleg).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "umrechnung": {
             "description": "The conversion of its current Buchung from a foreign currency (Books 4), else null."
@@ -60859,7 +60875,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Eingang: the Vorgänge with state, one line, amount and the next step.",
+        "summary": "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.",
         "tags": [
           "eingang"
         ],
@@ -66790,7 +66806,7 @@
             "cookie": []
           }
         ],
-        "summary": "Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.",
+        "summary": "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.",
         "tags": [
           "rechnung"
         ],
@@ -69247,7 +69263,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.",
+        "summary": "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.",
         "tags": [
           "vorgang"
         ],

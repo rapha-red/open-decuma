@@ -5351,7 +5351,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Eingang: the Vorgänge with state, one line, amount and the next step. */
+        /** The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each. */
         post: operations["eingang.liste"];
         delete?: never;
         options?: never;
@@ -6626,7 +6626,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows. */
+        /** Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows. */
         post: operations["rechnung.liste"];
         delete?: never;
         options?: never;
@@ -7153,7 +7153,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step. */
+        /** Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step. */
         post: operations["vorgang.lesen"];
         delete?: never;
         options?: never;
@@ -17366,6 +17366,8 @@ export interface components {
         Vorgang: {
             /** @description Its Belege, and further Belege of its Buchungen. */
             belege: components["schemas"]["Beleg"][];
+            /** @description Its amount: the gross amount of the Beleg, or the Bankumsatz. */
+            betrag?: string | number | null;
             buchungen: components["schemas"]["BuchungVerweis"][];
             erledigt?: components["schemas"]["Erledigt"] | null;
             /** Format: date-time */
@@ -17376,6 +17378,11 @@ export interface components {
             gebucht_von?: unknown;
             naechster_schritt: components["schemas"]["Schritt2"];
             rueckfragen: components["schemas"]["Rueckfrage"][];
+            /**
+             * @description What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the
+             *     Bankumsatz it asks about; null while nothing is known (an unread Beleg).
+             */
+            titel?: string | null;
             /** @description The conversion of its current Buchung from a foreign currency (Books 4), else null. */
             umrechnung?: unknown;
             /**
