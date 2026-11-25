@@ -793,6 +793,7 @@ dependencies = [
  "decuma-abschluss",
  "decuma-commands",
  "decuma-core",
+ "decuma-mandant",
  "decuma-meldung",
  "rust_decimal",
  "schemars",

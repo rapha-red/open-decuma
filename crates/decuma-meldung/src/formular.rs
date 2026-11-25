@@ -61,9 +61,14 @@ pub struct Feld {
     pub plus: Vec<String>,
     #[serde(default)]
     pub minus: Vec<String>,
-    /// berichtigte_anmeldung or sondervorauszahlung.
+    /// berichtigte_anmeldung, sondervorauszahlung, datum_wechsel, or eingabe: a value from
+    /// outside the lines, keyed by this field (`Eingabe::eingaben`; a yearly return's
+    /// Vorauszahlungssoll, Besteuerungsart or an Angabe of the person).
     #[serde(default)]
     pub quelle_wert: Option<String>,
+    /// The Kennzahl of the Voranmeldung a yearly field is reconciled with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voranmeldung: Option<String>,
     #[serde(default)]
     pub hinweis: Option<String>,
     #[serde(default, skip_serializing)]
@@ -86,10 +91,14 @@ pub struct Parameter {
 #[serde(deny_unknown_fields)]
 pub struct PruefRegel {
     pub schluessel: String,
-    /// vorzeichen (not negative), pflicht (always filled) or paar (a Bemessungsgrundlage and its
-    /// tax, entered together).
+    /// vorzeichen (not negative), pflicht (always filled), paar (a Bemessungsgrundlage and its
+    /// tax, entered together) or rueckfrage (a line of one of `steuerschluessel` in the period
+    /// needs a split the key does not carry: the period is asked, not computed).
     pub code: String,
+    #[serde(default)]
     pub felder: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steuerschluessel: Vec<String>,
     pub fundstelle: String,
     #[serde(default)]
     pub quelle: Option<Quelle>,
@@ -293,6 +302,8 @@ pub struct Eingabe<'a> {
     pub sondervorauszahlung: Option<Betrag>,
     /// The language of the texts of the checks.
     pub sprache: Sprache,
+    /// Values of fields with `quelle_wert = "eingabe"`, by field key (absent: zero).
+    pub eingaben: BTreeMap<String, Betrag>,
 }
 
 /// The value of one field: exact sum and reported value, with the lines behind it (index into
@@ -540,6 +551,10 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                     let v = e.sondervorauszahlung.unwrap_or_default();
                     (v, v)
                 }
+                Some("eingabe") => {
+                    let v = e.eingaben.get(&f.schluessel).copied().unwrap_or_default();
+                    (v, v)
+                }
                 Some("datum_wechsel") => {
                     let v = if e.datum_wechsel.is_some() {
                         Betrag::ONE
@@ -563,6 +578,35 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         });
     }
     let mut pruefungen = Vec::new();
+    for p in d.pruefungen.iter().filter(|p| p.code == "rueckfrage") {
+        let n = e
+            .zeilen
+            .iter()
+            .filter(|z| {
+                z.steuerschluessel
+                    .as_ref()
+                    .is_some_and(|k| p.steuerschluessel.contains(k))
+                    && z.meldedatum.is_some_and(|d| d >= e.von && d <= e.bis)
+            })
+            .count();
+        if n > 0 {
+            pruefungen.push(Pruefung {
+                code: "rueckfrage".into(),
+                kennzahl: None,
+                ok: false,
+                text: match e.sprache {
+                    Sprache::De => format!(
+                        "{n} Buchungszeile(n) brauchen eine Aufteilung, die ihr Steuerschlüssel nicht trägt ({}). Diese Erklärung kann Decuma deshalb noch nicht berechnen; gib sie von Hand ab und erfasse sie hier als extern abgegeben.",
+                        p.fundstelle
+                    ),
+                    Sprache::En => format!(
+                        "{n} Buchungszeile(n) need a split their Steuerschlüssel does not carry ({}). Decuma cannot compute this return yet; file it by hand and record it here as filed elsewhere.",
+                        p.fundstelle
+                    ),
+                },
+            });
+        }
+    }
     for p in &d.pruefungen {
         for k in &p.felder {
             let w = werte.iter().find(|w| &w.feld.schluessel == k).expect("checked on load");
@@ -868,6 +912,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
             berichtigt: false,
             sondervorauszahlung: None,
             sprache: Sprache::De,
+            eingaben: Default::default(),
         }
     }
 

@@ -10,6 +10,7 @@ chrono = { version = "0.4.45", features = ["serde"] }
 decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
 decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }

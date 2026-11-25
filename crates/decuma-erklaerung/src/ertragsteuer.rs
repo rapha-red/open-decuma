@@ -240,7 +240,13 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
             ausloeser: e.vga_ausloeser.clone(),
             varianten: vec![],
         });
-        zeilen.push(z("verdeckte_gewinnausschuettung", 10, "§ 8 Abs. 3 Satz 2 KStG", Herkunft::Markierung, e.vga));
+        zeilen.push(z(
+            "verdeckte_gewinnausschuettung",
+            10,
+            "§ 8 Abs. 3 Satz 2 KStG",
+            Herkunft::Markierung,
+            e.vga,
+        ));
     }
     if !e.einlagen.is_zero() {
         zeilen.push(z("einlagen", 13, "§ 8 Abs. 3 Satz 3 bis 6 KStG", Angabe, -e.einlagen));
@@ -310,7 +316,13 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
         + aufsichtsrat
         + e.zuwendungen
         - kuerzung_8b;
-    zeilen.push(z("summe_der_einkuenfte", 31, "R 7.1 Abs. 1 KStR 2022", Rechenschritt, summe));
+    zeilen.push(z(
+        "summe_der_einkuenfte",
+        31,
+        "R 7.1 Abs. 1 KStR 2022",
+        Rechenschritt,
+        summe,
+    ));
     // Donations: all added back (Nr. 15), the deductible part taken off (Nr. 32), the rest carried
     // forward (§ 9 Abs. 1 Nr. 2 Satz 9 KStG).
     let hoechst = (summe * r.zuwendungen_prozent / Betrag::ONE_HUNDRED)
@@ -318,9 +330,21 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
         .max(Betrag::ZERO);
     let pool = e.zuwendungen + e.zuwendungsvortrag;
     let abziehbar = pool.min(hoechst).round_dp(2);
-    zeilen.push(z("abziehbare_zuwendungen", 32, "§ 9 Abs. 1 Nr. 2 KStG", Rechenschritt, -abziehbar));
+    zeilen.push(z(
+        "abziehbare_zuwendungen",
+        32,
+        "§ 9 Abs. 1 Nr. 2 KStG",
+        Rechenschritt,
+        -abziehbar,
+    ));
     let gesamt = summe - abziehbar;
-    zeilen.push(z("gesamtbetrag_der_einkuenfte", 40, "§ 10d EStG", Rechenschritt, gesamt));
+    zeilen.push(z(
+        "gesamtbetrag_der_einkuenfte",
+        40,
+        "§ 10d EStG",
+        Rechenschritt,
+        gesamt,
+    ));
     if e.anteilsuebertragung && e.verlustvortrag.is_some_and(|v| v > Betrag::ZERO) {
         let v = e.verlustvortrag.unwrap_or_default();
         markierungen.push(Markierung {
@@ -350,7 +374,9 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
             ruecktrag = if e.verzicht_ruecktrag {
                 Betrag::ZERO
             } else {
-                verlust.min(r.ruecktrag).min(e.gesamtbetrag_vorjahr.unwrap_or_default().max(Betrag::ZERO))
+                verlust
+                    .min(r.ruecktrag)
+                    .min(e.gesamtbetrag_vorjahr.unwrap_or_default().max(Betrag::ZERO))
             };
             rest = v + verlust - ruecktrag;
         }
@@ -482,7 +508,13 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
     }
     let (summe, nr1) = steuern::hinzurechnung(&f, h);
     let mut zeilen = vec![
-        z("gewinn", 1, "§ 7 Satz 1 GewStG; R 7.1 Abs. 4 GewStR 2009", Rechenschritt, e.gewinn),
+        z(
+            "gewinn",
+            1,
+            "§ 7 Satz 1 GewStG; R 7.1 Abs. 4 GewStR 2009",
+            Rechenschritt,
+            e.gewinn,
+        ),
         z("summe_finanzierungsanteile", 2, "§ 8 Nr. 1 GewStG", Berechnet, summe),
         z("hinzurechnung_8_nr_1", 2, "§ 8 Nr. 1 GewStG", Rechenschritt, nr1),
     ];
@@ -528,13 +560,31 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
         .round_dp(2);
     let kuerzungen = e.grundsteuer + spenden;
     if !e.grundsteuer.is_zero() {
-        zeilen.push(z("kuerzung_grundbesitz", 3, "§ 9 Nr. 1 Satz 1 GewStG", Berechnet, -e.grundsteuer));
+        zeilen.push(z(
+            "kuerzung_grundbesitz",
+            3,
+            "§ 9 Nr. 1 Satz 1 GewStG",
+            Berechnet,
+            -e.grundsteuer,
+        ));
     }
     if !spenden.is_zero() {
-        zeilen.push(z("kuerzung_zuwendungen", 3, "§ 9 Nr. 5 GewStG", Rechenschritt, -spenden));
+        zeilen.push(z(
+            "kuerzung_zuwendungen",
+            3,
+            "§ 9 Nr. 5 GewStG",
+            Rechenschritt,
+            -spenden,
+        ));
     }
     let massgebend = vor_spenden - kuerzungen;
-    zeilen.push(z("massgebender_gewerbeertrag", 4, "§ 10 GewStG", Rechenschritt, massgebend));
+    zeilen.push(z(
+        "massgebender_gewerbeertrag",
+        4,
+        "§ 10 GewStG",
+        Rechenschritt,
+        massgebend,
+    ));
     let (kuerzung, rest) = match e.fehlbetrag {
         None => {
             rueckfragen.push(Rueckfrage {
@@ -553,7 +603,13 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
     };
     zeilen.push(z("gewerbeverlust", 5, "§ 10a GewStG", Angabe, -kuerzung));
     let (ertrag, mess, _) = steuern::gewerbesteuer(massgebend - kuerzung, None, &r.saetze);
-    zeilen.push(z("gewerbeertrag", 6, "§ 11 Abs. 1 Satz 3 GewStG", Rechenschritt, ertrag));
+    zeilen.push(z(
+        "gewerbeertrag",
+        6,
+        "§ 11 Abs. 1 Satz 3 GewStG",
+        Rechenschritt,
+        ertrag,
+    ));
     zeilen.push(Zeile {
         schluessel: "freibetrag",
         nr: Some(7),
@@ -561,7 +617,13 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
         herkunft: Rechenschritt,
         betrag: None,
     });
-    zeilen.push(z("steuermessbetrag", 8, "§ 11 Abs. 2 GewStG; R 14.1 Satz 3 GewStR 2009", Rechenschritt, mess));
+    zeilen.push(z(
+        "steuermessbetrag",
+        8,
+        "§ 11 Abs. 2 GewStG; R 14.1 Satz 3 GewStR 2009",
+        Rechenschritt,
+        mess,
+    ));
     if e.hebesatz.is_none() {
         rueckfragen.push(Rueckfrage {
             schluessel: "hebesatz",

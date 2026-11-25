@@ -402,6 +402,7 @@ pub(crate) async fn berechnen(
             berichtigt: nummer > 1,
             sondervorauszahlung: abzug,
             sprache: ctx.sprache,
+            eingaben: Default::default(),
         },
     );
     let mut ergebnis = ergebnis;
