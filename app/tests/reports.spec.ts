@@ -147,3 +147,21 @@ test('Suche: Enter im Feld der Shell führt zu #/suche/<text>; Vorgang nach Name
   await page.reload()
   await expect(page.getByTestId('such-stand')).toContainText('Kein Treffer')
 })
+
+test('Bilanz und Zeitraum ohne Buchungen: die Positionsspalte bleibt lesbar breit, ein leerer Zeitraum sagt es, Offene Posten filtert nach Alter', async ({ page, isMobile }) => {
+  await muster(page)
+  await page.goto(`/#/auswertungen/bilanz?zr=eigen&${JAHR}`)
+  const spalte = page.locator('.baum .pos > .first').first()
+  await expect(spalte).toBeVisible()
+  // two trees side by side from 1280 px: the comparison stands under the value, the position keeps its width
+  if (!isMobile) expect((await spalte.boundingBox())!.width).toBeGreaterThan(200)
+  await keinQuerscrollen(page)
+
+  await page.goto('/#/auswertungen/bwa?zr=eigen&von=2026-11-01&bis=2026-11-30')
+  await expect(page.getByTestId('bericht-leer')).toContainText('keine Buchungen')
+
+  await page.goto('/#/auswertungen/offene-posten')
+  await page.getByRole('button', { name: /über 90 Tage/ }).click()
+  await expect(page).toHaveURL(/f\.altersklasse=ueber_90/)
+  await a11y(page)
+})

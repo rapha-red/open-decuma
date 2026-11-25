@@ -82,7 +82,13 @@
     gap: var(--s2);
     margin: 0 0 var(--s3);
   }
+  .alter li {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
   .chip {
+    margin: 0;
     display: inline-flex;
     gap: var(--s2);
     align-items: baseline;
