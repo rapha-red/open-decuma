@@ -543,6 +543,14 @@ Commands:
           The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
   lohn.einstellungen_setzen
           Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+  lohn.zahlung_vermerken
+          Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
+  lohn.zahlung_zuruecknehmen
+          Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.
+  lohn.zahlungen
+          What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.
+  lohn.zahlungsdatei
+          The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.
   lohnkonto.lesen
           The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
   lohnlauf.abrechnen
@@ -573,6 +581,8 @@ Commands:
           Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again.
   lohnsteuer_anmeldung.zeitraum_vorschlag
           The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen.
+  lohnsteuerbescheinigung.lesen
+          The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing.
   mahnfall.aussetzen
           Suspend the Mahnung case of a Rechnung, with a required reason.
   mahnfall.fortsetzen
@@ -781,6 +791,12 @@ Commands:
           The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read.
   suche
           One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
+  sv_meldung.liste
+          The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal.
+  sv_meldung.vermerken
+          Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it.
+  sv_meldung.zuruecknehmen
+          Take back the record that a report was sent in the SV-Meldeportal; the report is open again.
   team.liste
           The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
   umsatzsteuererklaerung.als_uebermittelt_vermerken

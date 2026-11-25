@@ -1930,6 +1930,7 @@ class Einstellungen(TypedDict):
 
 class Einstellungen2(TypedDict):
     anmeldungszeitraum: NotRequired[Anmeldungszeitraum | None]
+    finanzamt_iban: NotRequired[str | None]
     land: str
     lohnsteuer_finanzamt: NotRequired[str | None]
     lohnsteuer_steuernummer: NotRequired[str | None]
@@ -4253,6 +4254,13 @@ class LohnBetriebPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
 
 
+class LohnBezahlt(TypedDict):
+    betrag: Decimal | str
+    buchung_id: str
+    datum: str
+    lohn_zahlung_id: str
+
+
 class LohnEinstellungen(TypedDict):
     betrieb_id: str
     mandant_finanzamt: NotRequired[str | None]
@@ -4262,6 +4270,59 @@ class LohnEinstellungen(TypedDict):
 
 class LohnLeer(TypedDict):
     pass
+
+
+class LohnZahlungVermerkenPayload(TypedDict):
+    bankkonto_id: NotRequired[str | None]
+    betrieb_id: NotRequired[str | None]
+    datum: str
+    monat: str
+    posten: str
+
+
+class LohnZahlungVermerkt(TypedDict):
+    buchung_id: str
+    lohn_zahlung_id: str
+
+
+class LohnZahlungZurueckgenommen(TypedDict):
+    storno_id: str
+
+
+class LohnZahlungZuruecknehmenPayload(TypedDict):
+    lohn_zahlung_id: str
+
+
+class LohnZahlungen(TypedDict):
+    abgerechnet: bool
+    lohnzahlung: NotRequired[str | None]
+    monat: str
+    posten: list[LohnZahlungsposten]
+
+
+class LohnZahlungsdatei(TypedDict):
+    anzahl: int
+    dateiname: str
+    inhalt: str
+    summe: Decimal | str
+
+
+class LohnZahlungsdateiPayload(TypedDict):
+    ausfuehrung: str
+    bankkonto_id: NotRequired[str | None]
+    betrieb_id: NotRequired[str | None]
+    gruppe: LohnZahlungsgruppe
+    monat: str
+
+
+class LohnZahlungsposten(TypedDict):
+    betrag: Decimal | str
+    bezahlt: NotRequired[LohnBezahlt | None]
+    empfaenger: str
+    faellig: NotRequired[str | None]
+    gruppe: LohnZahlungsgruppe
+    regel: str
+    schluessel: str
 
 
 class Lohnkonto(TypedDict):
@@ -4291,6 +4352,34 @@ class LohnkontoZeile(TypedDict):
     pflegeversicherung: Decimal | str
     rentenversicherung: Decimal | str
     solidaritaetszuschlag: Decimal | str
+
+
+class Lohnsteuerbescheinigung(TypedDict):
+    arbeitnehmer_id: str
+    bis: str
+    finanzamt: NotRequired[str | None]
+    frist: str
+    geburtsdatum: NotRequired[str | None]
+    jahr: int
+    merkmale: Merkmale2
+    name: str
+    personalnummer: int
+    rueckfrage: NotRequired[str | None]
+    steuernummer: NotRequired[str | None]
+    von: str
+    zeilen: list[LohnsteuerbescheinigungZeile]
+
+
+class LohnsteuerbescheinigungPayload(TypedDict):
+    arbeitnehmer_id: str
+    jahr: int
+
+
+class LohnsteuerbescheinigungZeile(TypedDict):
+    bestandteile: list[tuple[str, Decimal | str]]
+    betrag: NotRequired[Decimal | str | None]
+    bezeichnung: str
+    nr: str
 
 
 class LstaAbweichung(TypedDict):
@@ -5877,6 +5966,7 @@ class Stand(TypedDict):
     elstam_abgerufen_am: str
     ende: NotRequired[str | None]
     geburtsdatum: NotRequired[str | None]
+    iban: NotRequired[str | None]
     krankenkasse_id: NotRequired[str | None]
     lohnsteuer: Merkmale2
     status_herkunft: NotRequired[str | None]
@@ -6024,6 +6114,52 @@ class SusaZeile(TypedDict):
     position: NotRequired[str | None]
     saldo: Decimal | str
     soll: Decimal | str
+
+
+class SvMeldung(TypedDict):
+    art: SvMeldungsart
+    empfaenger: str
+    felder: list[SvMeldungFeld]
+    formular: str
+    frist: NotRequired[str | None]
+    schluessel: str
+    titel: str
+    vermerk: NotRequired[SvMeldungVermerk | None]
+
+
+class SvMeldungFeld(TypedDict):
+    feld: str
+    wert: NotRequired[str | None]
+
+
+class SvMeldungListePayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    jahr: int
+
+
+class SvMeldungVermerk(TypedDict):
+    am: str
+    vermerk_id: str
+
+
+class SvMeldungVermerkenPayload(TypedDict):
+    am: str
+    betrieb_id: NotRequired[str | None]
+    jahr: int
+    schluessel: str
+
+
+class SvMeldungVermerkt(TypedDict):
+    vermerk_id: str
+
+
+class SvMeldungZuruecknehmenPayload(TypedDict):
+    vermerk_id: str
+
+
+class SvMeldungen(TypedDict):
+    jahr: int
+    meldungen: list[SvMeldung]
 
 
 class Svz(TypedDict):
@@ -7582,6 +7718,7 @@ Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "f
 Kundenart = Literal["unternehmer", "verbraucher"]
 Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
+LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Markierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
 Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
@@ -7597,6 +7734,7 @@ Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
+SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
@@ -9153,6 +9291,14 @@ class Methods:
         "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1."
         return self.command("lohn.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def lohn_zahlung_vermerken(self, payload: LohnZahlungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungVermerkt:
+        "Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
+        return self.command("lohn.zahlung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def lohn_zahlung_zuruecknehmen(self, payload: LohnZahlungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungZurueckgenommen:
+        "Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again."
+        return self.command("lohn.zahlung_zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def lohnlauf_abrechnen(self, payload: AbrechnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Abgerechnet:
         "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren."
         return self.command("lohnlauf.abrechnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -9444,6 +9590,14 @@ class Methods:
     def steuerzahlung_vermerken(self, payload: VermerkenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt3:
         "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def sv_meldung_vermerken(self, payload: SvMeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SvMeldungVermerkt:
+        "Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it."
+        return self.command("sv_meldung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def sv_meldung_zuruecknehmen(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ok_2:
+        "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
+        return self.command("sv_meldung.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt4:
         "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
@@ -9961,6 +10115,14 @@ class Methods:
         "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte."
         return self.query("lohn.einstellungen", payload)
 
+    def lohn_zahlungen(self, payload: MonatPayload) -> LohnZahlungen:
+        "What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid."
+        return self.query("lohn.zahlungen", payload)
+
+    def lohn_zahlungsdatei(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
+        "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment."
+        return self.query("lohn.zahlungsdatei", payload)
+
     def lohnkonto_lesen(self, payload: LohnkontoPayload) -> Lohnkonto:
         "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year."
         return self.query("lohnkonto.lesen", payload)
@@ -9992,6 +10154,10 @@ class Methods:
     def lohnsteuer_anmeldung_zeitraum_vorschlag(self, payload: VorschlagPayload) -> Vorschlag2:
         "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen."
         return self.query("lohnsteuer_anmeldung.zeitraum_vorschlag", payload)
+
+    def lohnsteuerbescheinigung_lesen(self, payload: LohnsteuerbescheinigungPayload) -> Lohnsteuerbescheinigung:
+        "The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing."
+        return self.query("lohnsteuerbescheinigung.lesen", payload)
 
     def mahnfall_lesen(self, payload: MahnfallId) -> Mahnfall:
         "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage."
@@ -10156,6 +10322,10 @@ class Methods:
     def suche(self, payload: SuchePayload) -> SucheAusgabe:
         "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
         return self.query("suche", payload)
+
+    def sv_meldung_liste(self, payload: SvMeldungListePayload) -> SvMeldungen:
+        "The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal."
+        return self.query("sv_meldung.liste", payload)
 
     def team_liste(self, payload: Listenabfrage | None = None) -> Liste16:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."

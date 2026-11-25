@@ -548,6 +548,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Payroll settings changed",
         "Einstellungen der Lohnabrechnung geändert",
     ),
+    (
+        "lohn.zahlung_vermerken",
+        "Payroll payment recorded",
+        "Zahlung der Lohnabrechnung vermerkt",
+    ),
+    (
+        "lohn.zahlung_zuruecknehmen",
+        "Payroll payment taken back",
+        "Zahlung der Lohnabrechnung zurückgenommen",
+    ),
     ("lohnlauf.abrechnen", "Payroll run settled", "Lohnlauf abgerechnet"),
     ("lohnlauf.korrigieren", "Payroll run corrected", "Lohnlauf korrigiert"),
     (
@@ -757,6 +767,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "steuerzahlung.vermerken",
         "Tax payment recorded",
         "Steuerzahlung vermerkt",
+    ),
+    (
+        "sv_meldung.vermerken",
+        "Report to the Sozialversicherung recorded as sent",
+        "Meldung zur Sozialversicherung als abgegeben vermerkt",
+    ),
+    (
+        "sv_meldung.zuruecknehmen",
+        "Record of a sent report taken back",
+        "Vermerk einer abgegebenen Meldung zurückgenommen",
     ),
     (
         "umsatzsteuererklaerung.als_uebermittelt_vermerken",

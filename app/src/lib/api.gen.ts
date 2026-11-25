@@ -2843,6 +2843,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/lohn.zahlung_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day. */
+        post: operations["lohn.zahlung_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/lohn.zahlung_zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again. */
+        post: operations["lohn.zahlung_zuruecknehmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/lohnlauf.abrechnen": {
         parameters: {
             query?: never;
@@ -4078,6 +4112,40 @@ export interface paths {
         put?: never;
         /** Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect. */
         post: operations["steuerzahlung.vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/sv_meldung.vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it. */
+        post: operations["sv_meldung.vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/sv_meldung.zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back the record that a report was sent in the SV-Meldeportal; the report is open again. */
+        post: operations["sv_meldung.zuruecknehmen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6311,6 +6379,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/lohn.zahlungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid. */
+        post: operations["lohn.zahlungen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohn.zahlungsdatei": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment. */
+        post: operations["lohn.zahlungsdatei"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/lohnkonto.lesen": {
         parameters: {
             query?: never;
@@ -6441,6 +6543,23 @@ export interface paths {
         put?: never;
         /** The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen. */
         post: operations["lohnsteuer_anmeldung.zeitraum_vorschlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/lohnsteuerbescheinigung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing. */
+        post: operations["lohnsteuerbescheinigung.lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7138,6 +7257,23 @@ export interface paths {
         put?: never;
         /** One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link. */
         post: operations["suche"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/sv_meldung.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal. */
+        post: operations["sv_meldung.liste"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10651,6 +10787,11 @@ export interface components {
              * @default null
              */
             anmeldungszeitraum?: components["schemas"]["Anmeldungszeitraum"] | null;
+            /**
+             * @description IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
+             * @default null
+             */
+            finanzamt_iban?: string | null;
             /** @description Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen. */
             land: string;
             /**
@@ -14061,6 +14202,15 @@ export interface components {
              */
             betrieb_id?: string | null;
         };
+        LohnBezahlt: {
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            /** Format: uuid */
+            lohn_zahlung_id: string;
+        };
         LohnEinstellungen: {
             /** Format: uuid */
             betrieb_id: string;
@@ -14071,6 +14221,97 @@ export interface components {
             staende: components["schemas"]["EinstellungAb"][];
         };
         LohnLeer: Record<string, never>;
+        LohnZahlungVermerkenPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            bankkonto_id?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: date
+             * @description The day of the payment (value date); never assumed.
+             */
+            datum: string;
+            /** @description YYYY-MM */
+            monat: string;
+            /** @description The `schluessel` of the item (lohn.zahlungen). */
+            posten: string;
+        };
+        LohnZahlungVermerkt: {
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: uuid */
+            lohn_zahlung_id: string;
+        };
+        LohnZahlungZurueckgenommen: {
+            /** Format: uuid */
+            storno_id: string;
+        };
+        LohnZahlungZuruecknehmenPayload: {
+            /** Format: uuid */
+            lohn_zahlung_id: string;
+        };
+        LohnZahlungen: {
+            /** @description False while the month is not settled: nothing is owed yet. */
+            abgerechnet: boolean;
+            /** Format: date */
+            lohnzahlung?: string | null;
+            monat: string;
+            posten: components["schemas"]["LohnZahlungsposten"][];
+        };
+        LohnZahlungsdatei: {
+            /** Format: uint */
+            anzahl: number;
+            dateiname: string;
+            /** @description ISO 20022 pain.001.001.09, UTF-8. */
+            inhalt: string;
+            summe: string | number;
+        };
+        LohnZahlungsdateiPayload: {
+            /**
+             * Format: date
+             * @description The requested execution day.
+             */
+            ausfuehrung: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            bankkonto_id?: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            gruppe: components["schemas"]["LohnZahlungsgruppe"];
+            /** @description YYYY-MM */
+            monat: string;
+        };
+        /** @enum {string} */
+        LohnZahlungsgruppe: "nettolohn" | "lohnsteuer" | "beitraege";
+        LohnZahlungsposten: {
+            betrag: string | number;
+            bezahlt?: components["schemas"]["LohnBezahlt"] | null;
+            empfaenger: string;
+            /**
+             * Format: date
+             * @description None when the day cannot be computed (`regel` says why).
+             */
+            faellig?: string | null;
+            gruppe: components["schemas"]["LohnZahlungsgruppe"];
+            /** @description The rule behind the day, in words with its norm. */
+            regel: string;
+            /**
+             * @description Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
+             *     `beitraege-<Einzugsstelle>`.
+             */
+            schluessel: string;
+        };
         Lohnkonto: {
             /** Format: uuid */
             arbeitnehmer_id: string;
@@ -14106,6 +14347,54 @@ export interface components {
             pflegeversicherung: string | number;
             rentenversicherung: string | number;
             solidaritaetszuschlag: string | number;
+        };
+        Lohnsteuerbescheinigung: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: date */
+            bis: string;
+            finanzamt?: string | null;
+            /**
+             * Format: date
+             * @description Last day of February of the next year, moved past a weekend or holiday (§ 93c Abs. 1 Nr. 1,
+             *     § 108 Abs. 3 AO).
+             */
+            frist: string;
+            /** Format: date */
+            geburtsdatum?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            /** @description The Lohnsteuerabzugsmerkmale of the last Lohnzahlungszeitraum. */
+            merkmale: components["schemas"]["Merkmale2"];
+            name: string;
+            /** Format: int32 */
+            personalnummer: number;
+            /** @description A neutral question for the numbers shown by their parts. */
+            rueckfrage?: string | null;
+            steuernummer?: string | null;
+            /**
+             * Format: date
+             * @description Bescheinigungszeitraum (number 1).
+             */
+            von: string;
+            zeilen: components["schemas"]["LohnsteuerbescheinigungZeile"][];
+        };
+        LohnsteuerbescheinigungPayload: {
+            /** Format: uuid */
+            arbeitnehmer_id: string;
+            /** Format: int32 */
+            jahr: number;
+        };
+        LohnsteuerbescheinigungZeile: {
+            bestandteile: [
+                string,
+                string | number
+            ][];
+            /** @description None: the person enters it from `bestandteile` (see `rueckfrage`). */
+            betrag?: string | number | null;
+            bezeichnung: string;
+            /** @description The number of the official Muster. */
+            nr: string;
         };
         LstaAbweichung: {
             berechnet?: string | null;
@@ -16526,6 +16815,11 @@ export interface components {
              */
             geburtsdatum?: string | null;
             /**
+             * @description Bank account of the person for the transfer file of the net wages.
+             * @default null
+             */
+            iban?: string | null;
+            /**
              * Format: uuid
              * @default null
              */
@@ -16772,6 +17066,72 @@ export interface components {
             saldo: string | number;
             soll: string | number;
         };
+        SvMeldung: {
+            art: components["schemas"]["SvMeldungsart"];
+            empfaenger: string;
+            felder: components["schemas"]["SvMeldungFeld"][];
+            /** @description The form of the SV-Meldeportal. */
+            formular: string;
+            /** Format: date */
+            frist?: string | null;
+            /**
+             * @description Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
+             *     `jm-<jahr>-<arbeitnehmer_id>`.
+             */
+            schluessel: string;
+            titel: string;
+            vermerk?: components["schemas"]["SvMeldungVermerk"] | null;
+        };
+        SvMeldungFeld: {
+            feld: string;
+            /** @description None: the product does not hold it; the person enters it in the portal. */
+            wert?: string | null;
+        };
+        SvMeldungListePayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: int32 */
+            jahr: number;
+        };
+        SvMeldungVermerk: {
+            /** Format: date */
+            am: string;
+            /** Format: uuid */
+            vermerk_id: string;
+        };
+        SvMeldungVermerkenPayload: {
+            /**
+             * Format: date
+             * @description The day the person sent the report in the portal.
+             */
+            am: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            schluessel: string;
+        };
+        SvMeldungVermerkt: {
+            /** Format: uuid */
+            vermerk_id: string;
+        };
+        SvMeldungZuruecknehmenPayload: {
+            /** Format: uuid */
+            vermerk_id: string;
+        };
+        SvMeldungen: {
+            /** Format: int32 */
+            jahr: number;
+            meldungen: components["schemas"]["SvMeldung"][];
+        };
+        /** @enum {string} */
+        SvMeldungsart: "beitragsnachweis" | "anmeldung" | "abmeldung" | "jahresmeldung";
         /** @description Kennzahl 38 with the steps behind it. */
         Svz: {
             /** @description The base of the eleventh (Abs. 1 and 2); none for an estimate of the current year. */
@@ -25701,6 +26061,86 @@ export interface operations {
             };
         };
     };
+    "lohn.zahlung_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnZahlungVermerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnZahlungVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohn.zahlung_zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnZahlungZuruecknehmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnZahlungZurueckgenommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "lohnlauf.abrechnen": {
         parameters: {
             query?: never;
@@ -28600,6 +29040,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Vermerkt3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "sv_meldung.vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SvMeldungVermerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SvMeldungVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "sv_meldung.zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SvMeldungZuruecknehmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok_2"];
                 };
             };
             /** @description Problem */
@@ -33816,6 +34336,86 @@ export interface operations {
             };
         };
     };
+    "lohn.zahlungen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MonatPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnZahlungen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohn.zahlungsdatei": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnZahlungsdateiPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LohnZahlungsdatei"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "lohnkonto.lesen": {
         parameters: {
             query?: never;
@@ -34123,6 +34723,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Vorschlag2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "lohnsteuerbescheinigung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["LohnsteuerbescheinigungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lohnsteuerbescheinigung"];
                 };
             };
             /** @description Problem */
@@ -35745,6 +36385,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SucheAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "sv_meldung.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SvMeldungListePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SvMeldungen"];
                 };
             };
             /** @description Problem */
