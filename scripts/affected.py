@@ -155,14 +155,17 @@ STRINGS = re.compile(r"^app/src/lib/(strings\.ts|strings-[^/]+\.ts|strings/[^/]+
 code = {f: t for f, t in src.items() if not STRINGS.match(f) and f.endswith((".svelte", ".ts"))}
 
 
-def screen_specs(f):
+def screen_specs(f, primary=False):
+    """The specs that visit a screen (`/<name>` in the spec); primary: only the one(s) visiting it most."""
     if not f.startswith("app/src/screens/") or not f.endswith(".svelte"):
         return set()
     n = re.escape(Path(f).stem)
-    return {s for s, t in spec_text.items() if re.search(rf"/{n}\b", t, re.I)}
+    hits = {s: len(re.findall(rf"/{n}\b", t, re.I)) for s, t in spec_text.items()}
+    top = max(hits.values())
+    return {s for s, c in hits.items() if c and (c == top or not primary)}
 
 
-def walk(start):
+def walk(start, primary=False):
     """Specs reached from these app files through their importers; (specs, [reasons for every spec])."""
     seen, todo, out, broad = set(start), deque(start), set(), []
     while todo:
@@ -173,7 +176,7 @@ def walk(start):
                 broad.append(f"{f} is mapped to every spec")
             out |= {s for s in m if s not in ("*", "-")}
             continue
-        hit = screen_specs(f)
+        hit = screen_specs(f, primary)
         if hit:
             out |= hit
             continue
@@ -293,16 +296,18 @@ for f in files:
     elif STRINGS.match(f):
         keys, stray = keys_changed(f)
         got, b = set(), [f"{s} is not inside a strings entry" for s in stray]
+        # A text breaks the specs that assert on it (old or new wording) and, at most, the layout of the
+        # screens showing it: those take the spec that visits each screen most.
         for k in sorted(keys):
             users = refs(k)
             if not users:
                 b.append(f"{f}: key {k} is named nowhere literally")
-            g, bb = walk(users)
+            g, bb = walk(users, primary=True)
             g, _ = narrow(f, g, texts(k))
-            got |= g
+            got |= g | named_by(texts(k))
             b += bb
         shown = ", ".join(sorted(keys)[:4]) + (f" and {len(keys) - 4} more" if len(keys) > 4 else "")
-        note = f"keys {shown or 'none'}, each through the screens using it"
+        note = f"keys {shown or 'none'}: the specs naming their texts, the main spec of each screen using them"
     elif f in src:
         got, b = walk([f])
         got, note = narrow(f, got, {t for k in keys_of(f) for t in texts(k)}, re.findall(r"""data-testid=["']([\w-]+)""", src[f]))
