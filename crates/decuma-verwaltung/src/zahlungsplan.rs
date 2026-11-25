@@ -19,6 +19,8 @@ pub struct Zeile {
     /// Stable key of the row, to record it as paid.
     pub schluessel: String,
     pub steuerart: String,
+    /// The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
+    pub jahr: i32,
     /// meldung, sondervorauszahlung, vorauszahlung or bescheid.
     pub art: String,
     pub bezeichnung: String,
@@ -138,6 +140,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         verwendungszweck: format!("{stnr} {} {zeitraum}", steuer(steuerart)).trim().to_string(),
         schluessel,
         steuerart: steuerart.into(),
+        jahr,
         art: art.into(),
         bezeichnung,
         gesetzlicher_tag: gesetzlich,
@@ -193,6 +196,9 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             Some(b),
             &k,
         ));
+        if let Some(z) = zeilen.last_mut() {
+            z.jahr = von.year();
+        }
     }
 
     // The Sondervorauszahlung of the year (with the Antrag of the year, § 48 UStDV).
@@ -277,6 +283,9 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
                     Some(z.betrag),
                     &b.jahr.to_string(),
                 ));
+                if let Some(z) = zeilen.last_mut() {
+                    z.jahr = b.jahr;
+                }
             }
         }
     }
@@ -377,9 +386,13 @@ pub struct VermerkenPayload {
     /// A Buchung of the payment made by hand: linked, never booked twice.
     #[serde(default)]
     pub buchung_id: Option<Uuid>,
-    /// The Konto of the tax, for a kind of payment whose Konto the rule data do not name.
+    /// The Konto of the tax instead of the rule data (a kind they do not name, SKR03, or an
+    /// amount that differs from its Rückstellung); needs `begruendung`, never from a Regel.
     #[serde(default)]
     pub konto: Option<String>,
+    /// Why the payment goes on `konto`; kept with the Buchung.
+    #[serde(default)]
+    pub begruendung: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -409,6 +422,7 @@ async fn buchen(
     bank: &str,
     beleg: Uuid,
     konto: Option<String>,
+    begruendung: Option<&str>,
 ) -> Result<Uuid, Error> {
     use decuma_buchhaltung::journal::{self, Neu, Seite, Zeile as JZeile};
     let betrag = z.betrag.ok_or_else(|| {
@@ -435,25 +449,20 @@ async fn buchen(
         kostenstelle_id: None,
     };
     let regel = |k: &str| w.text_opt(&format!("konto_{}_{k}", z.art));
-    let haupt = match (konto, regel(&z.steuerart)) {
-        (Some(k), _) => k,
-        // A final payment against its Rückstellung: only on SKR04 and only for exactly its amount;
-        // a difference is never put silently on the tax expense or left on the Rückstellung.
+    let text = match begruendung {
+        Some(g) => format!("Zahlung {}, {}; Konto von Hand: {g}", z.bezeichnung, z.verwendungszweck),
+        None => format!("Zahlung {}, {}", z.bezeichnung, z.verwendungszweck),
+    };
+    let mut zeilen = vec![];
+    // The release of an unused Gewerbesteuerrückstellung, a second Buchung.
+    let mut aufloesung = None;
+    match (konto, regel(&z.steuerart)) {
+        (Some(k), _) => zeilen.push(zeile(k, Seite::Soll, betrag)),
+        // A final payment of a previous year against its Rückstellung (kb jahresabschluss/abschlussbuchungen.md,
+        // section 9): the Rückstellung up to its amount, an excess on the tax for previous years; an
+        // unused rest is released for the Gewerbesteuer and asked for the others, never left silently.
         (None, Some(k)) if z.art == "bescheid" => {
-            if kplan.version.kennung != decuma_buchhaltung::regeln::KONTENRAHMEN {
-                return Err(validation(
-                    format!(
-                        "the Konto of the Rückstellung on {} is not set for this payment",
-                        kplan.version.kennung
-                    ),
-                    format!(
-                        "Für deinen Kontenplan ({}) ist das Konto der Rückstellung für diese Zahlung nicht festgelegt.",
-                        kplan.version.kennung
-                    ),
-                )
-                .next("Give the Konto the payment belongs on (konto).")
-                .next_de("Gib das Konto an, auf das die Zahlung gehört."));
-            }
+            let k = kplan.konto_der_regel(&k)?;
             let rueckstellung: Betrag = sqlx::query_scalar(
                 "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
                    from buchungszeile l join buchung b on b.id = l.buchung_id where l.konto = $1 and b.datum <= $2",
@@ -462,78 +471,109 @@ async fn buchen(
             .bind(datum)
             .fetch_one(ctx.db())
             .await?;
-            if rueckstellung != betrag {
-                let de = decuma_commands::Sprache::De;
-                return Err(validation(
-                    format!("the payment {betrag} differs from the Rückstellung {rueckstellung} on Konto {k}"),
-                    format!(
-                        "Die Zahlung über {} weicht von der Rückstellung über {} auf Konto {k} ab (Unterschied {}).",
-                        de.eur(betrag),
-                        de.eur(rueckstellung),
-                        de.eur(betrag - rueckstellung)
-                    ),
-                )
-                .next("Decide how the difference is booked, then give the Konto of the payment (konto) or book it by hand.")
-                .next_de("Kläre, wie der Unterschied gebucht wird, und gib dann das Konto der Zahlung an oder buche sie von Hand."));
+            let verbraucht = betrag.min(rueckstellung.max(Betrag::ZERO));
+            if verbraucht > Betrag::ZERO {
+                zeilen.push(zeile(k.clone(), Seite::Soll, verbraucht));
             }
-            k
+            if betrag > verbraucht {
+                let v = w
+                    .text_opt(&format!("konto_vorjahr_{}", z.steuerart))
+                    .ok_or_else(|| internal("rule data lack the Konto of the tax for previous years"))?;
+                zeilen.push(zeile(kplan.konto_der_regel(&v)?, Seite::Soll, betrag - verbraucht));
+            }
+            let rest = rueckstellung - verbraucht;
+            if rest > Betrag::ZERO {
+                let Some(a) = w.text_opt(&format!("konto_aufloesung_{}", z.steuerart)) else {
+                    let de = decuma_commands::Sprache::De;
+                    return Err(validation(
+                        format!("the payment {betrag} is below the Rückstellung {rueckstellung} on Konto {k}: how is the rest of {rest} released?"),
+                        format!(
+                            "Die Zahlung über {} ist kleiner als die Rückstellung über {} auf Konto {k}; offen ist, wie der Rest von {} aufgelöst wird.",
+                            de.eur(betrag),
+                            de.eur(rueckstellung),
+                            de.eur(rest)
+                        ),
+                    )
+                    .next("Book the release of the rest by hand, then record the payment with its Konto (konto) and a Begründung.")
+                    .next_de("Buche die Auflösung des Rests von Hand und halte die Zahlung dann mit Konto und Begründung fest."));
+                };
+                aufloesung = Some((k, kplan.konto_der_regel(&a)?, rest));
+            }
         }
-        (None, Some(k)) => kplan.konto_der_regel(&k)?,
+        (None, Some(k)) => {
+            let soli = z.solidaritaetszuschlag.unwrap_or_default();
+            zeilen.push(zeile(kplan.konto_der_regel(&k)?, Seite::Soll, betrag - soli));
+            if soli > Betrag::ZERO {
+                let k = regel("solidaritaetszuschlag")
+                    .ok_or_else(|| internal("rule data lack the Konto of the Solidaritätszuschlag"))?;
+                zeilen.push(zeile(kplan.konto_der_regel(&k)?, Seite::Soll, soli));
+            }
+        }
         (None, None) => {
             return Err(validation(
                 format!("no Konto is set for a payment of kind {} ({})", z.art, z.steuerart),
                 format!("Für diese Zahlung ({}) ist kein Konto festgelegt.", z.bezeichnung),
             )
-            .next("Give the Konto of the tax (konto).")
-            .next_de("Gib das Konto an, auf das die Zahlung gehört."));
+            .next("Give the Konto of the tax (konto) and a Begründung.")
+            .next_de("Gib das Konto an, auf das die Zahlung gehört, mit einer Begründung."));
         }
-    };
-    let soli = z.solidaritaetszuschlag.unwrap_or_default();
-    let mut zeilen = vec![zeile(haupt, Seite::Soll, betrag - soli)];
-    if soli > Betrag::ZERO {
-        let k = regel("solidaritaetszuschlag")
-            .ok_or_else(|| internal("rule data lack the Konto of the Solidaritätszuschlag"))?;
-        zeilen.push(zeile(kplan.konto_der_regel(&k)?, Seite::Soll, soli));
     }
     zeilen.push(zeile(bank.into(), Seite::Haben, betrag));
-    let (id, _) = journal::buchen(
-        ctx,
-        &kplan,
-        Neu {
-            betrieb: b,
-            datum,
-            text: format!("Zahlung {}, {}", z.bezeichnung, z.verwendungszweck),
-            zeilen,
-            belege: vec![beleg],
-            vorgang: None,
-            storno_von: None,
-            korrektur_von: None,
-            erfassung: None,
-        },
-    )
-    .await?;
+    let neu = |text: String, zeilen| Neu {
+        betrieb: b,
+        datum,
+        text,
+        zeilen,
+        belege: vec![beleg],
+        vorgang: None,
+        storno_von: None,
+        korrektur_von: None,
+        erfassung: None,
+    };
+    let (id, _) = journal::buchen(ctx, &kplan, neu(text, zeilen)).await?;
+    if let Some((rs, ertrag, rest)) = aufloesung {
+        journal::buchen(
+            ctx,
+            &kplan,
+            neu(
+                format!("Auflösung der nicht verbrauchten Rückstellung, {}", z.bezeichnung),
+                vec![zeile(rs, Seite::Soll, rest), zeile(ertrag, Seite::Haben, rest)],
+            ),
+        )
+        .await?;
+    }
     Ok(id)
 }
 
+/// The record of a payment, with what it paid (art, Steuerart, Jahr) so that the year-end checks
+/// find the final payment of a year: `art = 'bescheid'`, `steuerart`, `jahr` of the Bescheid.
 async fn festhalten(
     ctx: &mut Ctx,
-    schluessel: &str,
+    z: &Zeile,
     gezahlt_am: NaiveDate,
     umsatz: Option<Uuid>,
     buchung: Option<Uuid>,
+    konto: Option<&str>,
+    begruendung: Option<&str>,
 ) -> Result<(), Error> {
     let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
     sqlx::query(
-        "insert into steuerzahlung (mandant_id, schluessel, gezahlt_am, bankumsatz_id, buchung_id, actor, erfasst_am)
-         values ($1, $2, $3, $4, $5, $6, $7)",
+        "insert into steuerzahlung (mandant_id, schluessel, gezahlt_am, bankumsatz_id, buchung_id, actor, erfasst_am,
+                                    art, steuerart, jahr, konto, begruendung)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(ctx.target.id())
-    .bind(schluessel)
+    .bind(&z.schluessel)
     .bind(gezahlt_am)
     .bind(umsatz)
     .bind(buchung)
     .bind(actor)
     .bind(ctx.now)
+    .bind(&z.art)
+    .bind(&z.steuerart)
+    .bind(z.jahr)
+    .bind(konto)
+    .bind(begruendung)
     .execute(ctx.db())
     .await?;
     Ok(())
@@ -552,6 +592,25 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
     let z = zeile_im_plan(ctx, p.jahr, &p.schluessel).await?;
     if z.zustand == "bezahlt" {
         return Err(schon_bezahlt());
+    }
+    let begruendung = p.begruendung.as_deref().map(str::trim).filter(|g| !g.is_empty());
+    if p.konto.is_some() {
+        if matches!(ctx.actor, decuma_commands::Actor::Regel { .. }) {
+            return Err(
+                Error::new(Code::NotAllowed, "a Regel never chooses the Konto of a tax payment")
+                    .de("Eine Regel wählt das Konto einer Steuerzahlung nie.")
+                    .next("A person or an agent records the payment with the Konto and its Begründung.")
+                    .next_de("Die Zahlung mit Konto und Begründung selbst festhalten"),
+            );
+        }
+        if begruendung.is_none() {
+            return Err(validation(
+                "a Konto given by hand needs a Begründung",
+                "Ein selbst gewähltes Konto braucht eine Begründung.",
+            )
+            .next("Say why the payment goes on this Konto (begruendung).")
+            .next_de("Begründung angeben"));
+        }
     }
     let buchung = if let Some(b) = p.buchung_id {
         // Booked by hand: linked, never booked twice.
@@ -600,7 +659,16 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
             .bind(umsatz.bankkonto_id)
             .fetch_one(ctx.db())
             .await?;
-        let id = buchen(ctx, &z, umsatz.buchungstag, &bank, umsatz.beleg_id, p.konto).await?;
+        let id = buchen(
+            ctx,
+            &z,
+            umsatz.buchungstag,
+            &bank,
+            umsatz.beleg_id,
+            p.konto.clone(),
+            begruendung,
+        )
+        .await?;
         decuma_buchhaltung::abgleich::an_buchung(ctx, u, id).await?;
         Some(id)
     } else {
@@ -629,9 +697,18 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
                 decuma_buchhaltung::journal::eigenbeleg_anlegen(ctx, &e, p.gezahlt_am, betrag, None).await?
             }
         };
-        Some(buchen(ctx, &z, p.gezahlt_am, &bank, beleg, p.konto).await?)
+        Some(buchen(ctx, &z, p.gezahlt_am, &bank, beleg, p.konto.clone(), begruendung).await?)
     };
-    festhalten(ctx, &p.schluessel, p.gezahlt_am, p.bankumsatz_id, buchung).await?;
+    festhalten(
+        ctx,
+        &z,
+        p.gezahlt_am,
+        p.bankumsatz_id,
+        buchung,
+        p.konto.as_deref(),
+        begruendung,
+    )
+    .await?;
     let mut saeumniszuschlag = None;
     if let (Some(f), Some(b)) = (z.faellig, z.betrag) {
         let w = werte(ctx, "zahlungen", f).await?;
@@ -686,6 +763,8 @@ pub struct AbgleichenPayload {
     pub gezahlt_am: Option<NaiveDate>,
     #[serde(default)]
     pub konto: Option<String>,
+    #[serde(default)]
+    pub begruendung: Option<String>,
 }
 
 pub struct Abgleichen;
@@ -716,6 +795,7 @@ impl Command for Abgleichen {
                     bankumsatz_id: Some(p.umsatz_id),
                     buchung_id: None,
                     konto: p.konto,
+                    begruendung: p.begruendung,
                 },
             )
             .await;

@@ -890,13 +890,16 @@ async fn steuerzahlung_bucht_einmal() {
     i.ende().await;
 }
 
-/// An Abschlusszahlung of the previous year against its Rückstellung (kb jahresabschluss/beispiel-muster-gmbh-2026.md,
-/// rows 9 and 10: 3040 5.018,00, 3020 275,99; abschlussbuchungen.md: Verbrauch gegen die Rückstellung): on SKR04 the
-/// amount equal to the Rückstellung books "3040 an Bank"; a different amount is asked, never put on the expense or
-/// left on the Rückstellung; on SKR03 the Konto is asked.
+/// Abschlusszahlungen of the previous year against their Rückstellungen (kb jahresabschluss/abschlussbuchungen.md,
+/// section 9, "Abschlusszahlung für ein Vorjahr"; ja-abschluss-041..043 at plugin 06a810f): equal consumes the
+/// Rückstellung (041, SKR03 0963); above it the excess goes on the tax for previous years (042: 300,00 on 7603,
+/// 16,50 on 7609); below it a Gewerbesteuerrückstellung releases the rest (043: 212,00 to 7643 / 2283), a
+/// Solidaritätszuschlag below its Rückstellung is asked. A Konto given by hand needs a Begründung, kept in the
+/// Buchung, and is refused to a Regel. The record carries art, Steuerart and Jahr for the year-end checks.
 #[tokio::test]
 async fn abschlusszahlung_gegen_rueckstellung() {
-    let i = start("2027-05-20T09:00:00Z").await;
+    use decuma_commands::{Actor, Call, Target};
+    let i = start("2027-10-20T09:00:00Z").await;
     for (kr, email) in [("skr04", "rs4@example.com"), ("skr03", "rs3@example.com")] {
         let (t, m) = i.gmbh_mit(email, "monat", kr).await;
         let bk = i
@@ -908,47 +911,104 @@ async fn abschlusszahlung_gegen_rueckstellung() {
             )
             .await["bankkonto_id"]
             .clone();
-        if kr == "skr04" {
+        let k = |a: &'static str, b: &'static str| if kr == "skr04" { a } else { b };
+        for (aufwand, rs, betrag) in [
+            (k("7600", "2200"), k("3040", "0963"), "5018.00"),
+            (k("7608", "2208"), k("3020", "0955"), "275.99"),
+            (k("7610", "4320"), k("3035", "0956"), "4412.00"),
+        ] {
             i.ok(
                 &t,
                 &m,
                 "buchung.buchen",
-                json!({ "datum": "2026-12-31", "text": "Körperschaftsteuerrückstellung", "zeilen": [
-                    { "konto": "7600", "seite": "soll", "betrag": "5018.00" }, { "konto": "3040", "seite": "haben", "betrag": "5018.00" } ],
+                json!({ "datum": "2026-12-31", "text": "Steuerrückstellung 2026", "zeilen": [
+                    { "konto": aufwand, "seite": "soll", "betrag": betrag }, { "konto": rs, "seite": "haben", "betrag": betrag } ],
                     "eigenbeleg": { "begruendung": "Berechnungsblatt", "empfaenger": "Finanzamt", "zweck": "Rückstellung 2026" } }),
             )
             .await;
         }
-        let b = i
-            .ok(
-                &t,
-                &m,
-                "bescheid.erfassen",
-                json!({ "steuerart": "koerperschaftsteuer", "jahr": 2026, "art": "jahresbescheid", "datum": "2027-04-14", "bekanntgabeweg": "post",
-                        "angaben": { "zeilen": { "abschlusszahlung_koerperschaftsteuer": "5018.00", "abschlusszahlung_solidaritaetszuschlag": "300.00" } } }),
-            )
-            .await;
-        i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
-        let id = b["id"].as_str().unwrap();
-        let zahle = |n: u8| json!({ "jahr": 2027, "schluessel": format!("bescheid-{id}-{n}"), "gezahlt_am": "2027-05-18", "bankkonto_id": bk });
-        if kr == "skr04" {
-            i.ok(&t, &m, "steuerzahlung.vermerken", zahle(0)).await;
-            assert_eq!(
-                i.q(&t, &m, "konto.blatt", json!({ "konto": "3040" })).await["endsaldo"],
-                "0.00"
-            );
-            let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", zahle(1)).await;
-            assert_eq!(
-                (s, r["code"].as_str()),
-                (422, Some("validation")),
-                "300,00 against 0,00: {r}"
-            );
-            assert!(r["detail"].as_str().unwrap().contains("300,00 €"), "{r}");
+        let (kst, soli) = if kr == "skr04" {
+            ("5318.00", "292.49")
         } else {
-            let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", zahle(0)).await;
-            assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
-            assert!(r["next_step"].is_string(), "{r}");
+            ("5018.00", "250.00")
+        };
+        let mut ids = vec![];
+        for (steuerart, zeilen) in [
+            (
+                "koerperschaftsteuer",
+                json!({ "abschlusszahlung_koerperschaftsteuer": kst, "abschlusszahlung_solidaritaetszuschlag": soli }),
+            ),
+            ("gewerbesteuer", json!({ "abschlusszahlung_gewerbesteuer": "4200.00" })),
+        ] {
+            let b = i
+                .ok(
+                    &t,
+                    &m,
+                    "bescheid.erfassen",
+                    json!({ "steuerart": steuerart, "jahr": 2026, "art": "jahresbescheid", "datum": "2027-08-20", "bekanntgabeweg": "post",
+                            "angaben": { "zeilen": zeilen } }),
+                )
+                .await;
+            i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+            ids.push(b["id"].as_str().unwrap().to_string());
         }
+        let zahle = |b: &str, n: u8| json!({ "jahr": 2027, "schluessel": format!("bescheid-{b}-{n}"), "gezahlt_am": "2027-09-15", "bankkonto_id": bk });
+        let blatt = |konto: &'static str| i.q(&t, &m, "konto.blatt", json!({ "konto": konto }));
+        i.ok(&t, &m, "steuerzahlung.vermerken", zahle(&ids[0], 0)).await;
+        i.ok(&t, &m, "steuerzahlung.vermerken", zahle(&ids[1], 0)).await;
+        assert_eq!(blatt(k("3040", "0963")).await["endsaldo"], "0.00");
+        assert_eq!(blatt(k("3035", "0956")).await["endsaldo"], "0.00");
+        assert_eq!(blatt(k("7643", "2283")).await["endsaldo"], "-212.00", "043");
+        if kr == "skr04" {
+            i.ok(&t, &m, "steuerzahlung.vermerken", zahle(&ids[0], 1)).await;
+            assert_eq!(blatt("7603").await["endsaldo"], "300.00", "042");
+            assert_eq!(blatt("7609").await["endsaldo"], "16.50", "042");
+            assert_eq!(blatt("3020").await["endsaldo"], "0.00");
+            continue;
+        }
+        // SKR03: the Solidaritätszuschlag 250,00 below its Rückstellung 275,99 is asked.
+        let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", zahle(&ids[0], 1)).await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+        assert!(r["detail"].as_str().unwrap().contains("25,99 €"), "{r}");
+        let mut von_hand = zahle(&ids[0], 1);
+        von_hand["konto"] = json!("0955");
+        let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", von_hand.clone()).await;
+        assert_eq!((s, r["next_step"].as_str()), (422, Some("Begründung angeben")), "{r}");
+        von_hand["begruendung"] = json!("Rest von 25,99 von Hand aufgelöst");
+        let e = i
+            .app
+            .exec
+            .execute(Call {
+                actor: Actor::Regel { id: Uuid::new_v4() },
+                session: None,
+                address: None,
+                sprache: Default::default(),
+                target: Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
+                name: "steuerzahlung.vermerken".into(),
+                payload: von_hand.clone(),
+                idempotency_key: None,
+                begruendung: None,
+            })
+            .await
+            .unwrap_err();
+        assert!(
+            e.code == decuma_commands::Code::NotAllowed && e.message.contains("Regel never"),
+            "a Regel never chooses the Konto: {e:?}"
+        );
+        let v = i.ok(&t, &m, "steuerzahlung.vermerken", von_hand).await;
+        let j = i.q(&t, &m, "journal.liste", json!({ "text": "Konto von Hand" })).await;
+        assert_eq!(j["gesamt"], 1, "the Begründung is kept in the Buchung: {j}");
+        assert_eq!(v["zeile"]["jahr"], 2026);
+        let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        let rec: (String, String, i32) =
+            sqlx::query_as("select art, steuerart, jahr from steuerzahlung where schluessel = $1")
+                .bind(format!("bescheid-{}-1", ids[0]))
+                .fetch_one(&mut admin)
+                .await
+                .unwrap();
+        assert_eq!(rec, ("bescheid".into(), "solidaritaetszuschlag".into(), 2026));
     }
     i.ende().await;
 }

@@ -85,6 +85,8 @@ pub struct Abgleich {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AbgleichenPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begruendung: Option<String>,
     /// For a row not recorded as paid yet: the day of the credit at the Finanzamt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gezahlt_am: Option<chrono::NaiveDate>,
@@ -8324,6 +8326,9 @@ pub struct VermerkenPayload4 {
     /// The imported Bankumsatz it was paid with: the Buchung is posted for it and linked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bankumsatz_id: Option<uuid::Uuid>,
+    /// Why the payment goes on `konto`; kept with the Buchung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begruendung: Option<String>,
     /// The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_id: Option<uuid::Uuid>,
@@ -8333,7 +8338,8 @@ pub struct VermerkenPayload4 {
     /// The day the payment counts as made (the credit at the Finanzamt).
     pub gezahlt_am: chrono::NaiveDate,
     pub jahr: i32,
-    /// The Konto of the tax, for a kind of payment whose Konto the rule data do not name.
+    /// The Konto of the tax instead of the rule data (a kind they do not name, SKR03, or an
+    /// amount that differs from its Rückstellung); needs `begruendung`, never from a Regel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub konto: Option<String>,
     /// `schluessel` of the row.
@@ -8973,6 +8979,8 @@ pub struct Zeile6 {
     pub gesetzlicher_tag: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gezahlt_am: Option<chrono::NaiveDate>,
+    /// The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
+    pub jahr: i32,
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kandidat: Option<uuid::Uuid>,

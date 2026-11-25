@@ -1271,6 +1271,61 @@ nummer_geprueft = true
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-24
 
+# kb jahresabschluss/abschlussbuchungen.md, section 9 (Konten der Steuern für Vorjahre; lists 2026, SKR04 page 28,
+# SKR03 page 14, read again on 25.11.2026): a final payment above its Rückstellung, the release of a Gewerbesteuer-
+# rückstellung (steuerzahlung.vermerken). On GuV 14 like the taxes of the year.
+[[eintrag]]
+schluessel = "7603"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Körperschaftsteuer für Vorjahre"
+klasse = 7
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "7609"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Solidaritätszuschlag für Vorjahre"
+klasse = 7
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "7641"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Gewerbesteuer für Vorjahre (Nachzahlung und Erstattung)"
+klasse = 7
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "7643"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Auflösung der Gewerbesteuerrückstellung"
+klasse = 7
+art = "aufwand"
+posten = "GuV 14"
+position = "guv.14"
+norm = "§ 275 Abs. 2 Nr. 14 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__275.html"
+abgerufen_am = 2026-11-25
+
 [[eintrag]]
 schluessel = "7610"
 bezeichnung = "Steuern vom Einkommen und vom Ertrag, Gewerbesteuer"

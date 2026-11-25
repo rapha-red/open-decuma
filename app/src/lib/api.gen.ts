@@ -5778,6 +5778,8 @@ export interface components {
             zustand: string;
         };
         AbgleichenPayload: {
+            /** @default null */
+            begruendung?: string | null;
             /**
              * Format: date
              * @description For a row not recorded as paid yet: the day of the credit at the Finanzamt.
@@ -13595,6 +13597,11 @@ export interface components {
              */
             bankumsatz_id?: string | null;
             /**
+             * @description Why the payment goes on `konto`; kept with the Buchung.
+             * @default null
+             */
+            begruendung?: string | null;
+            /**
              * Format: uuid
              * @description The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.
              * @default null
@@ -13614,7 +13621,8 @@ export interface components {
             /** Format: int32 */
             jahr: number;
             /**
-             * @description The Konto of the tax, for a kind of payment whose Konto the rule data do not name.
+             * @description The Konto of the tax instead of the rule data (a kind they do not name, SKR03, or an
+             *     amount that differs from its Rückstellung); needs `begruendung`, never from a Regel.
              * @default null
              */
             konto?: string | null;
@@ -14265,6 +14273,11 @@ export interface components {
             gesetzlicher_tag?: string | null;
             /** Format: date */
             gezahlt_am?: string | null;
+            /**
+             * Format: int32
+             * @description The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
+             */
+            jahr: number;
             /**
              * Format: uuid
              * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.

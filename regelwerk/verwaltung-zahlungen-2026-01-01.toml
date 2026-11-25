@@ -167,8 +167,11 @@ abgerufen_am = 2026-11-23
 # jahresabschluss/beispiel-muster-gmbh-2026.md (Vorauszahlungen booked as Steueraufwand 7600, 7608,
 # 7610; Steuerrückstellungen 3040, 3020, 3035), kb jahresabschluss/abschlussbuchungen.md (section 2:
 # "im Folgejahr Verbrauch gegen die Rückstellung") and kb verwaltung/steuerzahlungen-und-vorauszahlungen.md
-# ("Die Abschlusszahlungen ... die Rückstellungen des Beispiels"). The three Rückstellungen hold for SKR04
-# only and only for a payment equal to the Rückstellung; SKR03 and a difference are asked. A kind without an entry (Säumniszuschlag,
+# ("Die Abschlusszahlungen ... die Rückstellungen des Beispiels"). A final payment against its Rückstellung
+# (konto_bescheid_*) by kb jahresabschluss/abschlussbuchungen.md, section 9, "Abschlusszahlung für ein Vorjahr":
+# above it the excess goes on the Konto of the tax for previous years (konto_vorjahr_*); below it the rest of a
+# Gewerbesteuerrückstellung is released (konto_aufloesung_gewerbesteuer); for Körperschaftsteuer and
+# Solidaritätszuschlag the release is asked (no Konto in the kb). A kind without an entry (Säumniszuschlag,
 # interest, Verspätungszuschlag) is asked for its Konto.
 [[eintrag]]
 schluessel = "konto_meldung_umsatzsteuer"
@@ -215,21 +218,53 @@ schluessel = "konto_bescheid_koerperschaftsteuer"
 wert = "3040"
 norm = "§ 249 Abs. 1 Satz 1, § 266 Abs. 3 B. 2. HGB"
 [eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__266.html"
-abgerufen_am = 2026-11-24
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
 
 [[eintrag]]
 schluessel = "konto_bescheid_solidaritaetszuschlag"
 wert = "3020"
 norm = "§ 249 Abs. 1 Satz 1, § 266 Abs. 3 B. 2. HGB"
 [eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__266.html"
-abgerufen_am = 2026-11-24
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
 
 [[eintrag]]
 schluessel = "konto_bescheid_gewerbesteuer"
 wert = "3035"
 norm = "§ 249 Abs. 1 Satz 1, § 266 Abs. 3 B. 2. HGB"
 [eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/hgb/__266.html"
-abgerufen_am = 2026-11-24
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_vorjahr_koerperschaftsteuer"
+wert = "7603"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_vorjahr_solidaritaetszuschlag"
+wert = "7609"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_vorjahr_gewerbesteuer"
+wert = "7641"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "konto_aufloesung_gewerbesteuer"
+wert = "7643"
+norm = "§ 249 Abs. 1 Satz 1 und Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB (kb jahresabschluss/abschlussbuchungen.md, section 9)"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25

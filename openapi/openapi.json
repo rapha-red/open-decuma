@@ -247,6 +247,13 @@
       "AbgleichenPayload": {
         "additionalProperties": false,
         "properties": {
+          "begruendung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "gezahlt_am": {
             "default": null,
             "description": "For a row not recorded as paid yet: the day of the credit at the Finanzamt.",
@@ -25085,6 +25092,14 @@
               "null"
             ]
           },
+          "begruendung": {
+            "default": null,
+            "description": "Why the payment goes on `konto`; kept with the Buchung.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "beleg_id": {
             "default": null,
             "description": "The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.",
@@ -25114,7 +25129,7 @@
           },
           "konto": {
             "default": null,
-            "description": "The Konto of the tax, for a kind of payment whose Konto the rule data do not name.",
+            "description": "The Konto of the tax instead of the rule data (a kind they do not name, SKR03, or an\namount that differs from its Rückstellung); needs `begruendung`, never from a Regel.",
             "type": [
               "string",
               "null"
@@ -27095,6 +27110,11 @@
               "null"
             ]
           },
+          "jahr": {
+            "description": "The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).",
+            "format": "int32",
+            "type": "integer"
+          },
           "kandidat": {
             "description": "An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.",
             "format": "uuid",
@@ -27137,6 +27157,7 @@
         "required": [
           "schluessel",
           "steuerart",
+          "jahr",
           "art",
           "bezeichnung",
           "empfaenger",

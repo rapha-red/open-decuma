@@ -53,6 +53,7 @@ class Abgleich(TypedDict):
 
 
 class AbgleichenPayload(TypedDict):
+    begruendung: NotRequired[str | None]
     gezahlt_am: NotRequired[str | None]
     jahr: int
     konto: NotRequired[str | None]
@@ -5187,6 +5188,7 @@ class VermerkenPayload3(TypedDict):
 class VermerkenPayload4(TypedDict):
     bankkonto_id: NotRequired[str | None]
     bankumsatz_id: NotRequired[str | None]
+    begruendung: NotRequired[str | None]
     beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
     gezahlt_am: str
@@ -5635,6 +5637,7 @@ class Zeile6(TypedDict):
     faellig: NotRequired[str | None]
     gesetzlicher_tag: NotRequired[str | None]
     gezahlt_am: NotRequired[str | None]
+    jahr: int
     kandidat: NotRequired[str | None]
     naechster_schritt: NotRequired[str | None]
     schluessel: str
