@@ -485,7 +485,15 @@ fn rate_pruefen(r: &Rate, satz: Option<Betrag>, k: &KategorieRegel, vorsteuer: b
     match (r.netto, r.steuer) {
         (Some(n), Some(s)) if n + s != r.brutto => Err(validation(
             format!("netto {n} and steuer {s} do not add up to brutto {}", r.brutto),
-            format!("Netto {n} und Steuer {s} ergeben nicht den Bruttobetrag {}.", r.brutto),
+            {
+                let de = decuma_commands::Sprache::De;
+                format!(
+                    "Netto {} und Steuer {} ergeben nicht den Bruttobetrag {}.",
+                    de.eur(n),
+                    de.eur(s),
+                    de.eur(r.brutto)
+                )
+            },
         )),
         (Some(_), None) | (None, Some(_)) => Err(validation(
             "give netto and steuer together, as the contract shows them",

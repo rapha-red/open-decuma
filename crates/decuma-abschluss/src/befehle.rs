@@ -2869,10 +2869,14 @@ fn nur_mensch(ctx: &Ctx, name: &str, jahr: i32) -> Result<(), Error> {
     Err(err(
         Code::NeedsHuman,
         format!("{name} needs a person of the Mandant; an API-Schlüssel, a Regel or the Agent cannot do it"),
-        format!("Das braucht einen Menschen des Mandanten; ein API-Schlüssel, eine Regel oder der Agent kann es nicht ({name})."),
+        "Das braucht einen Menschen des Mandanten; ein API-Schlüssel, eine Regel oder der Agent kann es nicht.",
     )
-    .next(format!("A person does it on the screen #/steuern/jahresabschluss/{jahr}/jahreswechsel"))
-    .next_de(format!("Ein Mensch erledigt das im Bildschirm #/steuern/jahresabschluss/{jahr}/jahreswechsel")))
+    .next(format!(
+        "A person does it on the screen #/steuern/jahresabschluss/{jahr}/jahreswechsel"
+    ))
+    .next_de(format!(
+        "Ein Mensch erledigt das im Bildschirm #/steuern/jahresabschluss/{jahr}/jahreswechsel"
+    )))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

@@ -1607,7 +1607,7 @@ impl Command for Klaeren {
                 "Dieser Bankumsatz hat keine offene Rückfrage.",
             )
             .next("Link it with bankumsatz.zuordnen.")
-            .next_de("Ordne ihn mit bankumsatz.zuordnen zu.")
+            .next_de("Ordne ihn einer Buchung oder einem offenen Posten zu.")
         })?;
         if !l.offen(&u) {
             return Err(voll_zugeordnet());

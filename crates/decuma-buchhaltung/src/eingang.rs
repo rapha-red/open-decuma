@@ -593,7 +593,7 @@ impl Command for Einliefern {
                 format!("Keine abgelegte Datei {}.", fehlt.0),
             )
             .next("Upload the file first (POST /v1/dateien or datei.ablegen).")
-            .next_de("Lade die Datei zuerst hoch (POST /v1/dateien oder datei.ablegen)."));
+            .next_de("Lade die Datei zuerst hoch."));
         }
         let betrieb = if hat_betrieb(ctx).await? {
             Some(betrieb(ctx, p.betrieb_id).await?)
