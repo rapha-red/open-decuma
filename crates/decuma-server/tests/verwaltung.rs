@@ -110,13 +110,16 @@ impl I {
     }
     /// A GmbH under Soll with a Steuernummer, the Land NW and the Organkreis answered "nein".
     async fn gmbh(&self, email: &str, vaz: &str) -> (String, String) {
+        self.gmbh_mit(email, vaz, "skr04").await
+    }
+    async fn gmbh_mit(&self, email: &str, vaz: &str, kontenrahmen: &str) -> (String, String) {
         let t = self.account(email).await;
         let (_, r) = self
             .post(
                 "/v1/commands/mandant.anlegen",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "kontenrahmen": kontenrahmen }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
@@ -884,6 +887,69 @@ async fn steuerzahlung_bucht_einmal() {
         )
         .await;
     assert_eq!(s, 409, "settled once");
+    i.ende().await;
+}
+
+/// An Abschlusszahlung of the previous year against its Rückstellung (kb jahresabschluss/beispiel-muster-gmbh-2026.md,
+/// rows 9 and 10: 3040 5.018,00, 3020 275,99; abschlussbuchungen.md: Verbrauch gegen die Rückstellung): on SKR04 the
+/// amount equal to the Rückstellung books "3040 an Bank"; a different amount is asked, never put on the expense or
+/// left on the Rückstellung; on SKR03 the Konto is asked.
+#[tokio::test]
+async fn abschlusszahlung_gegen_rueckstellung() {
+    let i = start("2027-05-20T09:00:00Z").await;
+    for (kr, email) in [("skr04", "rs4@example.com"), ("skr03", "rs3@example.com")] {
+        let (t, m) = i.gmbh_mit(email, "monat", kr).await;
+        let bk = i
+            .ok(
+                &t,
+                &m,
+                "bankkonto.anlegen",
+                json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 9), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            )
+            .await["bankkonto_id"]
+            .clone();
+        if kr == "skr04" {
+            i.ok(
+                &t,
+                &m,
+                "buchung.buchen",
+                json!({ "datum": "2026-12-31", "text": "Körperschaftsteuerrückstellung", "zeilen": [
+                    { "konto": "7600", "seite": "soll", "betrag": "5018.00" }, { "konto": "3040", "seite": "haben", "betrag": "5018.00" } ],
+                    "eigenbeleg": { "begruendung": "Berechnungsblatt", "empfaenger": "Finanzamt", "zweck": "Rückstellung 2026" } }),
+            )
+            .await;
+        }
+        let b = i
+            .ok(
+                &t,
+                &m,
+                "bescheid.erfassen",
+                json!({ "steuerart": "koerperschaftsteuer", "jahr": 2026, "art": "jahresbescheid", "datum": "2027-04-14", "bekanntgabeweg": "post",
+                        "angaben": { "zeilen": { "abschlusszahlung_koerperschaftsteuer": "5018.00", "abschlusszahlung_solidaritaetszuschlag": "300.00" } } }),
+            )
+            .await;
+        i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+        let id = b["id"].as_str().unwrap();
+        let zahle = |n: u8| json!({ "jahr": 2027, "schluessel": format!("bescheid-{id}-{n}"), "gezahlt_am": "2027-05-18", "bankkonto_id": bk });
+        if kr == "skr04" {
+            i.ok(&t, &m, "steuerzahlung.vermerken", zahle(0)).await;
+            assert_eq!(
+                i.q(&t, &m, "konto.blatt", json!({ "konto": "3040" })).await["endsaldo"],
+                "0.00"
+            );
+            let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", zahle(1)).await;
+            assert_eq!(
+                (s, r["code"].as_str()),
+                (422, Some("validation")),
+                "300,00 against 0,00: {r}"
+            );
+            assert!(r["detail"].as_str().unwrap().contains("300,00 €"), "{r}");
+        } else {
+            let (s, r) = i.cmd(&t, &m, "steuerzahlung.vermerken", zahle(0)).await;
+            assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+            assert!(r["next_step"].is_string(), "{r}");
+        }
+    }
     i.ende().await;
 }
 

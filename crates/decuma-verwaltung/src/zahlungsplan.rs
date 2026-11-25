@@ -437,6 +437,47 @@ async fn buchen(
     let regel = |k: &str| w.text_opt(&format!("konto_{}_{k}", z.art));
     let haupt = match (konto, regel(&z.steuerart)) {
         (Some(k), _) => k,
+        // A final payment against its Rückstellung: only on SKR04 and only for exactly its amount;
+        // a difference is never put silently on the tax expense or left on the Rückstellung.
+        (None, Some(k)) if z.art == "bescheid" => {
+            if kplan.version.kennung != decuma_buchhaltung::regeln::KONTENRAHMEN {
+                return Err(validation(
+                    format!(
+                        "the Konto of the Rückstellung on {} is not set for this payment",
+                        kplan.version.kennung
+                    ),
+                    format!(
+                        "Für deinen Kontenplan ({}) ist das Konto der Rückstellung für diese Zahlung nicht festgelegt.",
+                        kplan.version.kennung
+                    ),
+                )
+                .next("Give the Konto the payment belongs on (konto).")
+                .next_de("Gib das Konto an, auf das die Zahlung gehört."));
+            }
+            let rueckstellung: Betrag = sqlx::query_scalar(
+                "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+                   from buchungszeile l join buchung b on b.id = l.buchung_id where l.konto = $1 and b.datum <= $2",
+            )
+            .bind(&k)
+            .bind(datum)
+            .fetch_one(ctx.db())
+            .await?;
+            if rueckstellung != betrag {
+                let de = decuma_commands::Sprache::De;
+                return Err(validation(
+                    format!("the payment {betrag} differs from the Rückstellung {rueckstellung} on Konto {k}"),
+                    format!(
+                        "Die Zahlung über {} weicht von der Rückstellung über {} auf Konto {k} ab (Unterschied {}).",
+                        de.eur(betrag),
+                        de.eur(rueckstellung),
+                        de.eur(betrag - rueckstellung)
+                    ),
+                )
+                .next("Decide how the difference is booked, then give the Konto of the payment (konto) or book it by hand.")
+                .next_de("Kläre, wie der Unterschied gebucht wird, und gib dann das Konto der Zahlung an oder buche sie von Hand."));
+            }
+            k
+        }
         (None, Some(k)) => kplan.konto_der_regel(&k)?,
         (None, None) => {
             return Err(validation(

@@ -167,7 +167,8 @@ abgerufen_am = 2026-11-23
 # jahresabschluss/beispiel-muster-gmbh-2026.md (Vorauszahlungen booked as Steueraufwand 7600, 7608,
 # 7610; Steuerrückstellungen 3040, 3020, 3035), kb jahresabschluss/abschlussbuchungen.md (section 2:
 # "im Folgejahr Verbrauch gegen die Rückstellung") and kb verwaltung/steuerzahlungen-und-vorauszahlungen.md
-# ("Die Abschlusszahlungen ... die Rückstellungen des Beispiels"). A kind without an entry (Säumniszuschlag,
+# ("Die Abschlusszahlungen ... die Rückstellungen des Beispiels"). The three Rückstellungen hold for SKR04
+# only and only for a payment equal to the Rückstellung; SKR03 and a difference are asked. A kind without an entry (Säumniszuschlag,
 # interest, Verspätungszuschlag) is asked for its Konto.
 [[eintrag]]
 schluessel = "konto_meldung_umsatzsteuer"
