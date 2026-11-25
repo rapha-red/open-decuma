@@ -161,7 +161,7 @@ export const S = {
   'sh.set2.title': { de: 'Zweiten Faktor einrichten', en: 'Set up the second factor' },
   'sh.set2.line': { de: 'Dein Account ist angelegt. Mit dem zweiten Faktor fragt Decuma zusätzlich zum Passwort einen 6-stelligen Code aus deiner Authenticator-App ab. Danach richtest du Decuma ein.', en: 'Your Account is created. With the second factor Decuma asks for a 6-digit code from your authenticator app in addition to the password. After that you set up Decuma.' },
   'sh.zf.spaeter': { de: 'Später einrichten', en: 'Set up later' },
-  'sh.zf.spaeter.line': { de: 'Später richtest du den zweiten Faktor unter Konto > Du > Sicherheit ein. Ohne ihn hast du keine Wiederherstellungscodes, und Decuma fragt ihn ab, bevor du eine Meldung freigibst, dein Passwort änderst, einen API-Schlüssel anlegst oder {m_ein_akk} löschst.', en: 'Later you set up the second factor under Konto > Du > Sicherheit. Without it you have no recovery codes, and Decuma asks for it before you release a Meldung, change your password, create an API-Schlüssel or delete {m_ein_akk}.' },
+  'sh.zf.spaeter.line': { de: 'Später richtest du den zweiten Faktor unter Konto > Du > Sicherheit ein. Ohne ihn hast du keine Wiederherstellungscodes, und einige Schritte gehen erst, wenn er eingerichtet ist: eine Meldung freigeben, dein Passwort ändern, einen API-Schlüssel anlegen, {m_ein_akk} oder deinen Account löschen.', en: 'Later you set up the second factor under Konto > Du > Sicherheit. Without it you have no recovery codes, and some steps work only once it is set up: releasing a Meldung, changing your password, creating an API-Schlüssel, deleting {m_ein_akk} or your Account.' },
   'stepup.titel': { de: 'Erst den zweiten Faktor einrichten', en: 'Set up the second factor first' },
   'stepup.text': { de: 'Dieser Schritt braucht den zweiten Faktor. Richte ihn jetzt ein; danach geht es dort weiter, wo du warst.', en: 'This step needs the second factor. Set it up now; afterwards you continue where you were.' },
   'sh.set.abgelaufen.title': { de: 'Dieser Einrichtungslink ist abgelaufen', en: 'This set-up link has expired' },
@@ -239,8 +239,8 @@ export const S = {
 
   // konto
   'konto.titel': { de: 'Konto', en: 'Account' },
-  'konto.tab.unternehmen': { de: 'Unternehmen', en: 'Unternehmen' },
-  'konto.tab.unternehmen.tip': { de: 'Stammdaten, Daten und {mn}', en: 'Company: master data, data and {mn}' },
+  'konto.tab.unternehmen': { de: 'Unternehmen', en: 'Company' },
+  'konto.tab.unternehmen.tip': { de: 'Stammdaten, Daten und {mn}', en: 'Master data, data and {mn}' },
   'konto.tab.privat': { de: 'Privat', en: 'Privat' },
   'konto.tab.privat.tip': { de: 'Personen, Steuernummer, Betriebe, Daten und {mn}', en: 'Private: persons, Steuernummer, Betriebe, data and {mn}' },
   'konto.tab.automatisierung': { de: 'Automatisierung', en: 'Automation' },
@@ -452,8 +452,7 @@ export const S = {
   // api keys
   'schnittstellen.titel': { de: 'Schnittstellen', en: 'Interfaces' },
   'schluessel.titel': { de: 'API-Schlüssel', en: 'API-Schlüssel' },
-  'schluessel.text.1': { de: 'Ein API-Schlüssel lässt ein eigenes Programm oder einen Agenten in diesem ', en: 'An API-Schlüssel (API key) lets your own program or agent work in this ' },
-  'schluessel.text.2': { de: ' arbeiten, begrenzt auf die Freigabeklassen, die du erlaubst.', en: ', limited to the Freigabeklassen you allow.' },
+  'schluessel.text': { de: 'Ein API-Schlüssel lässt ein eigenes Programm oder einen Agenten in {m_dem_dat} arbeiten, begrenzt auf die Freigabeklassen, die du erlaubst.', en: 'An API-Schlüssel (API key) lets your own program or agent work in {m_dem_nom}, limited to the Freigabeklassen you allow.' },
   'schluessel.nie': { de: 'Eine Freigabe für eine Übermittlung gibt nie ein Schlüssel, nur ein Mensch {m_def_gen}.', en: 'A key never gives the Freigabe (release) for an Übermittlung (transmission); only a human of {m_def_nom} does.' },
   'schluessel.leer.titel': { de: 'Noch kein API-Schlüssel', en: 'No API-Schlüssel yet' },
   'schluessel.leer.text': { de: 'Erstell einen, damit ein eigenes Programm über REST, CLI oder MCP arbeitet.', en: 'Create one so your own program works through REST, CLI or MCP.' },

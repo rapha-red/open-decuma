@@ -1,6 +1,7 @@
 <script lang="ts">
   // Konto > Unternehmen: the company card with what is still missing, the questionnaire as
   // topics, Daten and the Mandanten of the Account. Every fact and topic opens its sheet.
+  import Glosse from '../lib/Glosse.svelte'
   import { query } from '../lib/api'
   import { app, flag } from '../lib/app.svelte'
   import { t, monat } from '../lib/i18n.svelte'
@@ -108,7 +109,7 @@
           <dl class="facts">
             {#each facts as [label, value, feld, thema] (label)}
               <div class="fact">
-                <dt>{t(label)}</dt>
+                <dt><Glosse text={t(label)} /></dt>
                 <!-- the value, or a dash; what to enter is the link's tooltip, never the value -->
                 <dd class:missing={!value}>{#if value}<a href={`#/konto/unternehmen/${thema}`}>{value}</a>{:else}<a href={`#/konto/unternehmen/${thema}`} use:tip={fehlt(feld) || t(`leer.${feld}` as Key)}>–<span class="sr"> {fehlt(feld) || t(`leer.${feld}` as Key)}</span></a>{/if}</dd>
               </div>

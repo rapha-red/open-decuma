@@ -2,12 +2,14 @@
   // Konto > Automatisierung > Schnittstellen: tabs for the API-Schlüssel, the webhooks (outbound and
   // the inbound address), the Ereignisse with their deliveries, and how to connect CLI and MCP.
   // Technical lists: no export menu.
+  import { reiter } from '../lib/reiter'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
   import { app } from '../lib/app.svelte'
+  import { begriff } from '../lib/begriff'
   import Table, { type Col } from '../lib/Table.svelte'
   import Schluessel from './Schluessel.svelte'
   import Webhooks from './Webhooks.svelte'
@@ -41,7 +43,7 @@
 </script>
 
 <h2 class="section-title">{t('schnittstellen.titel')}</h2>
-<nav class="tabs sub" aria-label={t('schnittstellen.titel')}>
+<nav class="tabs sub" use:reiter aria-label={t('schnittstellen.titel')}>
   {#each TABS as k (k)}<a href={`#/konto/automatisierung/schnittstellen/${k}`} aria-current={tab === k ? 'page' : undefined} use:tip={t(`schnittstellen.tab.${k}.tip` as Key)}>{t(`schnittstellen.tab.${k}` as Key)}</a>{/each}
 </nav>
 {#if tab === 'webhooks'}
@@ -57,7 +59,7 @@
       <li class="row static"><span class="row-label">{was}</span><code class="row-value mono">{cmd}</code><button type="button" class="btn" onclick={() => kopieren(cmd)}>{t('aktion.kopieren')}<span class="sr"> {was}</span></button></li>
     {/each}
   </ul>
-  {#if app.links.mcp === 'oauth'}<p class="quiet">{t('cli.remote.text')}</p>{/if}
+  {#if app.links.mcp === 'oauth'}<p class="quiet">{t(begriff() === 'mandant' ? 'cli.remote.text' : 'cli.remote.text.einer')}</p>{/if}
   <p class="quiet">{t('cli.schluessel')} <a href="#/konto/automatisierung/schnittstellen/schluessel">{t('schluessel.titel')}</a></p>
 {:else}
   <Schluessel />

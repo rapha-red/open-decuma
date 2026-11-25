@@ -4,6 +4,7 @@
   // payment plan) and the Antrag auf Dauerfristverlängerung (a Meldung: released by a person
   // with the second factor, filed by hand). Routes follow the prototype:
   // #/steuern/verwaltung, /post, /post/:id, /zahlungen, /antraege/dfv.
+  import { reiter } from '../lib/reiter'
   import { command, query, hochladen, type Schemas } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, route, setQuery } from '../lib/router.svelte'
@@ -453,6 +454,9 @@
     {:else if b.frist_bis}
       <p>{t('vw.frist', { tag: datum(b.frist_bis) })}</p>
     {/if}
+    {#if b.angaben.vorbehalt_der_nachpruefung || b.angaben.vorlaeufig}
+      <p data-testid="nebenbestimmungen">{t('vw.neben', { liste: [...(b.angaben.vorbehalt_der_nachpruefung ? [t('vw.neben.vorbehalt')] : []), ...(b.angaben.vorlaeufig ? [t('vw.neben.vorlaeufig', { umfang: b.angaben.vorlaeufig })] : [])].join(', ') })}</p>
+    {/if}
     <h3>{t('vw.vergleich')}</h3>
     {#if b.verglichen.length}
       <div class="table">
@@ -479,7 +483,7 @@
     </p>
   {:else if teil === 'zahlungen'}
     <h2 class="titel">{t('vw.zahlungen.titel')} {jahr}</h2>
-    <nav class="tabs" aria-label={t('vw.zahlungen.titel')}>
+    <nav class="tabs" use:reiter aria-label={t('vw.zahlungen.titel')}>
       {#each ['offen', 'bezahlt', 'alle'] as f}<a href={'#/steuern/verwaltung/zahlungen?f.zustand=' + f} aria-current={filter === f ? 'page' : undefined} onclick={(e) => (e.preventDefault(), setQuery({ 'f.zustand': f }))}>{t(`vw.f.${f}` as Key)}</a>{/each}
     </nav>
     {#if zahlZeilen.length}

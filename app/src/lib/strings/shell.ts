@@ -7,6 +7,7 @@ export const SHELL = {
   'start.tab.erledigen.tip': { de: 'Das Dringendste steht oben: erst Rückfragen, dann Vorschläge, dann Neues.', en: 'Most urgent first: Rückfragen, then Vorschläge, then new items.' },
   'start.verlauf.tip': { de: 'Wer was getan hat und warum: du, eine Regel, ein API-Schlüssel oder ein Berater.', en: 'Who did what and why: you, a Regel, an API-Schlüssel or a Berater.' },
   'start.laedt': { de: 'Wird geladen', en: 'Loading' },
+  'start.fristen.seit': { de: 'seit', en: 'since' },
   'start.fristen.laedt': { de: 'Fristen werden geladen', en: 'Loading the Fristen' },
 
   // the one field of the Startseite (D-155, D-166, D-011)
@@ -65,5 +66,9 @@ export const SHELL = {
   'mehr.blick': { de: 'Auf einen Blick', en: 'At a glance' },
 
   // Konto > Du
-  'du.daten_link': { de: 'Deine Daten exportieren oder das Konto löschen', en: 'Export your data or delete the Account' },
+  'du.daten_link': { de: 'Deine Daten exportieren', en: 'Export your data' },
+  'du.loeschen': { de: 'Account löschen', en: 'Delete the Account' },
+  'du.loeschen.text': { de: 'Mit dem Account löschst du alles, wovon du Inhaber bist, und deine Zugriffe enden.', en: 'Deleting the Account deletes everything you are the Inhaber of, and your access ends.' },
+  'du.loeschen.export': { de: 'Willst du die Daten behalten, exportiere sie vorher:', en: 'To keep the data, export it first:' },
+  'du.loeschen.keine': { de: 'Zu deinem Account gehört kein {m} mehr.', en: 'No {m} belongs to your Account any more.' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>

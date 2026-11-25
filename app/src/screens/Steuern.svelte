@@ -2,6 +2,7 @@
   // Steuern with the tabs Fristen (a time axis of the Meldezeiträume with Frist, state and next
   // step), Meldungen (every Meldung grouped by year, filters by year and state, the most important
   // step above) and Einstellungen (sentences). Any other segment is one Meldung.
+  import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { query } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
@@ -141,7 +142,7 @@
 </script>
 
 {#snippet tabNav()}
-  <nav class="tabs" aria-label={t('nav.steuern')}>
+  <nav class="tabs" use:reiter aria-label={t('nav.steuern')}>
     {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
     {#if ja}<a href="#/steuern/jahresabschluss" aria-current={s[1] === 'jahresabschluss' ? 'page' : undefined} use:tip={t('steuern.jahresabschluss.tip')}>{t('steuern.jahresabschluss')}</a>{/if}
   </nav>
