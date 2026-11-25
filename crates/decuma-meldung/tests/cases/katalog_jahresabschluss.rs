@@ -152,7 +152,7 @@ fn fall_von(name: &str, id: &str) -> Value {
 }
 
 /// The trial balance of the Muster GmbH before the closing entries (ja-bilanz-001).
-fn muster_salden() -> BTreeMap<String, Betrag> {
+pub(crate) fn muster_salden() -> BTreeMap<String, Betrag> {
     let f = fall_von("bilanz-guv.toml", "ja-bilanz-001");
     arr(&f["gegeben"], "salden_vor_abschluss")
         .iter()
@@ -161,7 +161,7 @@ fn muster_salden() -> BTreeMap<String, Betrag> {
 }
 
 /// The ten closing entries as the catalog states them (ja-abschluss-001 to -010), as lines.
-fn muster_buchungen() -> Vec<Vec<BZeile>> {
+pub(crate) fn muster_buchungen() -> Vec<Vec<BZeile>> {
     let alle = datei("abschlussbuchungen.toml");
     (1..=10)
         .map(|n| {
@@ -188,7 +188,7 @@ fn zeilen_von(bu: &Value) -> Vec<BZeile> {
     out
 }
 
-fn anwenden(salden: &mut BTreeMap<String, Betrag>, z: &[BZeile]) {
+pub(crate) fn anwenden(salden: &mut BTreeMap<String, Betrag>, z: &[BZeile]) {
     for l in z {
         let v = if l.seite == "soll" { l.betrag } else { -l.betrag };
         *salden.entry(l.konto.clone()).or_insert(Betrag::ZERO) += v;

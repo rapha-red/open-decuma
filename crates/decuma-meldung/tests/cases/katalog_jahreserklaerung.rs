@@ -1365,9 +1365,279 @@ fn euer_fall(f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The rule data `abschluss ebilanz` of the build.
+fn ebilanz_regeln() -> (
+    Vec<decuma_erklaerung::ebilanz::Version>,
+    Vec<decuma_erklaerung::ebilanz::Zuordnung>,
+    Vec<bool>,
+) {
+    use decuma_erklaerung::ebilanz::{Version, Zuordnung};
+    let e = abschluss("ebilanz", 2026).expect("abschluss ebilanz");
+    let d = |v: &serde_json::Value, k: &str| v[k].as_str().unwrap().parse::<NaiveDate>().unwrap();
+    let versionen = e
+        .iter()
+        .filter(|x| x["typ"] == "version")
+        .map(|x| Version {
+            kennung: x["schluessel"].as_str().unwrap().into(),
+            regel_beginn_nach: d(x, "regel_beginn_nach"),
+            auch_beginn_nach: d(x, "auch_beginn_nach"),
+            letztmalig_ende_vor: d(x, "letztmalig_ende_vor"),
+            echtfaelle_ab: d(x, "echtfaelle_ab"),
+        })
+        .collect();
+    let z: Vec<&serde_json::Value> = e.iter().filter(|x| x["typ"] == "zuordnung").collect();
+    (
+        versionen,
+        z.iter()
+            .map(|x| Zuordnung {
+                konto: x["konto"].as_str().unwrap().into(),
+                steuerschluessel: x["steuerschluessel"].as_str().map(Into::into),
+                soll: x["soll"].as_str().unwrap().into(),
+                haben: x["haben"].as_str().unwrap().into(),
+            })
+            .collect(),
+        z.iter().map(|x| x["auffang"].as_bool() == Some(true)).collect(),
+    )
+}
+
+/// The positions of the taxonomy 6.9 derived by `scripts/ebilanz-taxonomie.py positionen` into
+/// target/ebilanz (the taxonomy is fetched, never committed). None: not fetched.
+fn taxonomie() -> Option<Vec<decuma_erklaerung::ebilanz::Position>> {
+    let p = std::env::var("DECUMA_EBILANZ_POSITIONEN")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| crate::wurzel().join("target/ebilanz/positionen-6.9.json"));
+    let v: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
+    Some(
+        v.iter()
+            .map(|x| decuma_erklaerung::ebilanz::Position {
+                name: x["name"].as_str().unwrap().into(),
+                eltern: x["eltern"].as_str().map(Into::into),
+                gewicht: x["gewicht"].as_i64().unwrap() as i32,
+                soll: x["soll"].as_bool().unwrap(),
+                mussfeld: x["mussfeld"].as_bool().unwrap(),
+                auffang: x["auffang"].as_bool().unwrap(),
+            })
+            .collect(),
+    )
+}
+
+/// The flat positions of the mapping rows (for the checks that need no tree).
+fn flach(z: &[decuma_erklaerung::ebilanz::Zuordnung], auffang: &[bool]) -> Vec<decuma_erklaerung::ebilanz::Position> {
+    z.iter()
+        .zip(auffang)
+        .map(|(z, a)| decuma_erklaerung::ebilanz::Position {
+            name: z.soll.clone(),
+            eltern: None,
+            gewicht: 1,
+            soll: z.soll.starts_with("bs.ass") || !z.soll.starts_with("bs."),
+            mussfeld: false,
+            auffang: *a,
+        })
+        .collect()
+}
+
+/// The Sachkonten of the Muster GmbH after the ten closing entries, with the keys of the revenue.
+fn muster_nach_abschluss() -> Vec<decuma_erklaerung::ebilanz::Saldo> {
+    let mut salden = crate::katalog_jahresabschluss::muster_salden();
+    for bu in crate::katalog_jahresabschluss::muster_buchungen() {
+        crate::katalog_jahresabschluss::anwenden(&mut salden, &bu);
+    }
+    salden
+        .into_iter()
+        .filter(|(_, v)| !v.is_zero())
+        .map(|(k, v)| decuma_erklaerung::ebilanz::Saldo {
+            steuerschluessel: match k.as_str() {
+                "4400" => Some("UST_19".into()),
+                "4336" => Some("NSTB_EU_B2B".into()),
+                _ => None,
+            },
+            bezeichnung: format!("Konto {k}"),
+            konto: k,
+            saldo: v,
+        })
+        .collect()
+}
+
+fn ebilanz_fall(f: &Value) -> Result<(), String> {
+    use decuma_erklaerung::ebilanz::{self as eb, Fehler, Saldo};
+    let id = s(f, "id").unwrap_or_default();
+    let g = f.get("gegeben").ok_or("gegeben")?;
+    let leer = Value::Table(Default::default());
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let (versionen, zuordnung, auffang) = ebilanz_regeln();
+    let saldo = |konto: &str, b: Betrag, key: Option<&str>| Saldo {
+        konto: konto.into(),
+        bezeichnung: konto.into(),
+        saldo: b,
+        steuerschluessel: key.map(Into::into),
+    };
+    let mut diff = vec![];
+    match id {
+        "ja-ebilanz-001" | "ja-ebilanz-004" => {
+            let Some(t) = taxonomie() else {
+                return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
+            };
+            let l = eb::lauf(&muster_nach_abschluss(), &zuordnung, &t).map_err(|x| format!("{x:?}"))?;
+            if id == "ja-ebilanz-001" {
+                for p in arr(e, "positionen") {
+                    let n = s(p, "name").unwrap();
+                    gleich(&mut diff, p, "wert", l.werte.get(n).copied().unwrap_or_default());
+                }
+                // No row targets a sum: every target is a leaf of the tree.
+                let summen: std::collections::BTreeSet<&str> = t.iter().filter_map(|p| p.eltern.as_deref()).collect();
+                // The kb names the two equity positions; their children are the development of
+                // the equity (previous year, movements), not parts of the value.
+                let kb = ["bs.eqLiab.equity.subscribed.corp", "bs.eqLiab.equity.retainedEarnings"];
+                if zuordnung
+                    .iter()
+                    .any(|z| summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
+                {
+                    diff.push("a row targets a sum".into());
+                }
+            } else {
+                let red = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.reducedRateVAT";
+                if !l.nil.iter().any(|n| n == red)
+                    || l.werte.contains_key(red)
+                    || e["als_null"].as_bool() != Some(false)
+                {
+                    diff.push(format!("NIL: {:?}", l.nil));
+                }
+            }
+        }
+        "ja-ebilanz-002" => {
+            return match eb::pruefen(
+                b(g, "summe_aktiva").unwrap(),
+                b(g, "summe_passiva").unwrap(),
+                Betrag::ZERO,
+                Betrag::ZERO,
+            ) {
+                Err(Fehler::AktivaPassiva { .. }) => Ok(()),
+                x => Err(format!("engine {x:?}")),
+            };
+        }
+        "ja-ebilanz-003" => {
+            return match eb::pruefen(
+                Betrag::ONE,
+                Betrag::ONE,
+                b(g, "guv_jahresueberschuss").unwrap(),
+                b(g, "bilanzposten_jahresueberschuss").unwrap(),
+            ) {
+                Err(Fehler::Jahresergebnis { .. }) => Ok(()),
+                x => Err(format!("engine {x:?}")),
+            };
+        }
+        "ja-ebilanz-007" => {
+            let k = &g["konto"];
+            let mut sa = muster_nach_abschluss();
+            sa.push(saldo(s(k, "nummer").unwrap(), b(k, "saldo").unwrap(), None));
+            return match eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang)) {
+                Err(Fehler::OhneZuordnung(k)) if k == ["6999"] => Ok(()),
+                x => Err(format!("engine {:?}", x.err())),
+            };
+        }
+        "ja-ebilanz-008" => {
+            let sa: Vec<Saldo> = arr(g, "konten")
+                .iter()
+                .map(|k| {
+                    let nr = s(k, "konto").unwrap();
+                    let key = match nr {
+                        "4400" => Some("UST_19"),
+                        "4336" => Some("NSTB_EU_B2B"),
+                        _ => None,
+                    };
+                    // Revenue and capital are credit balances.
+                    let v = b(k, "saldo").unwrap();
+                    saldo(
+                        nr,
+                        if nr.starts_with('2') || nr.starts_with('4') {
+                            -v
+                        } else {
+                            v
+                        },
+                        key,
+                    )
+                })
+                .collect();
+            let l = eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang)).map_err(|x| format!("{x:?}"))?;
+            if Some(l.kontennachweis.len() as i64) != e["anzahl_tupel"].as_integer() {
+                diff.push(format!("{} lines", l.kontennachweis.len()));
+            }
+            for n in &l.kontennachweis {
+                let summe: Betrag = l
+                    .kontennachweis
+                    .iter()
+                    .filter(|x| x.position == n.position)
+                    .map(|x| x.saldo)
+                    .sum();
+                if l.werte.get(&n.position) != Some(&summe) {
+                    diff.push(format!("{}: sum", n.position));
+                }
+            }
+        }
+        // Unverdichtet: three bank Konten stay three lines; Personenkonten are not passed.
+        "ja-ebilanz-009" => {
+            let sa: Vec<Saldo> = ["1800", "1810", "1820"]
+                .iter()
+                .zip(arr(g, "sachkonten"))
+                .map(|(k, x)| saldo(k, b(x, "saldo").unwrap(), None))
+                .collect();
+            let z = vec![eb::Zuordnung {
+                konto: "1800-1820".into(),
+                steuerschluessel: None,
+                soll: "bs.ass.currAss.cashEquiv.bank".into(),
+                haben: "bs.ass.currAss.cashEquiv.bank".into(),
+            }];
+            let l = eb::lauf(&sa, &z, &flach(&z, &[false])).map_err(|x| format!("{x:?}"))?;
+            if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
+                diff.push(format!("{} lines", l.kontennachweis.len()));
+            }
+        }
+        "ja-ebilanz-011" => {
+            for (w, soll) in arr(g, "wirtschaftsjahre").iter().zip(arr(e, "ergebnis")) {
+                let (ok, vorschlag) = eb::versionen(
+                    &versionen,
+                    tag(w, "beginn").unwrap(),
+                    tag(w, "ende").unwrap(),
+                    tag(w, "erzeugt_am").unwrap_or(tag(w, "ende").unwrap()),
+                );
+                match (s(w, "gewuenschte_version"), soll["zulaessig"].as_array()) {
+                    (Some(v), _) => {
+                        if ok.iter().any(|x| x == v) == (soll["zulaessig"].as_bool() == Some(false)) {
+                            diff.push(format!("{v}: {ok:?}"));
+                        }
+                    }
+                    (None, Some(z)) => {
+                        let z: Vec<&str> = z.iter().filter_map(Value::as_str).collect();
+                        if ok != z || s(soll, "vorschlag").is_some_and(|v| vorschlag.as_deref() != Some(v)) {
+                            diff.push(format!("{ok:?} {vorschlag:?}"));
+                        }
+                    }
+                    _ => diff.push("case".into()),
+                }
+            }
+        }
+        // The key decides the revenue position; without one the catch-all, its share shown.
+        "ja-ebilanz-018" => {
+            let sa = vec![
+                saldo("4400", -Betrag::from(200000), Some("UST_19")),
+                saldo("4499", -Betrag::from(5000), None),
+            ];
+            let l = eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang)).map_err(|x| format!("{x:?}"))?;
+            if l.auffang_konten != ["4499"] || l.auffang_anteil.is_zero() {
+                diff.push(format!("engine {:?} {}", l.auffang_konten, l.auffang_anteil));
+            }
+        }
+        _ => return Err("Not built: the writer of the instance (step 3 of Year-end 2)".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 /// The cases of Year-end 2; None for every other id of the catalog.
 pub fn fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
     let id = s(f, "id")?;
+    if id.starts_with("ja-ebilanz-") {
+        return Some(ebilanz_fall(f));
+    }
     if id.starts_with("ja-euer-") {
         return Some(euer_fall(f));
     }
@@ -1383,7 +1653,19 @@ pub fn fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
 
 /// The coverage items a passing case of Year-end 2 proves.
 pub fn deckt(id: &str) -> &'static [&'static str] {
+    static ZEILEN: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    let ebilanz = |typ: &str| -> Vec<&'static str> {
+        abschluss("ebilanz", 2026)
+            .unwrap_or_default()
+            .iter()
+            .filter(|x| x["typ"] == typ)
+            .map(|x| &*Box::leak(format!("abschluss.ebilanz.{}", x["schluessel"].as_str().unwrap()).into_boxed_str()))
+            .collect()
+    };
     match id {
+        // The run of the Muster GmbH reads every mapping row; the version table, every version.
+        "ja-ebilanz-001" => ZEILEN.get_or_init(|| ebilanz("zuordnung")),
+        "ja-ebilanz-011" => Box::leak(ebilanz("version").into_boxed_slice()),
         "ja-steuer-023" => &["abschluss.erklaerung.mindestbesteuerung"],
         "ja-steuer-027" => &["abschluss.erklaerung.verlustruecktrag"],
         "ja-steuer-026" => &["abschluss.erklaerung.gewerbeverlust"],
