@@ -376,7 +376,20 @@ impl Error {
         };
         given.map_or_else(|| self.code.next_step(sprache), String::as_str)
     }
+    /// The Command the English next step names, for an agent whatever the language of the text
+    /// (`next_command` of a problem): the first word of it that is the name of a registered Command.
+    pub fn next_command(&self) -> Option<&'static str> {
+        let namen = BEFEHLE.get()?;
+        self.next_step
+            .as_deref()?
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+            .find_map(|w| namen.get(w.trim_matches('.')).copied())
+    }
 }
+
+/// The names of every Command and query a registry of this process holds: what
+/// [`Error::next_command`] recognises.
+static BEFEHLE: std::sync::OnceLock<std::collections::BTreeSet<&'static str>> = std::sync::OnceLock::new();
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -603,6 +616,7 @@ impl Registry {
             assert!(map.insert(e.name, e).is_none(), "Command registered twice");
         }
         let flags = declared.iter().map(|f| (*f, on.contains(&f.name))).collect();
+        BEFEHLE.get_or_init(|| map.keys().copied().collect());
         Self { entries: map, flags }
     }
     pub fn get(&self, name: &str) -> Option<&Entry> {
