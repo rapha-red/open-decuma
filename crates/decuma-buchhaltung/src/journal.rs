@@ -687,6 +687,51 @@ pub fn saldo(zeilen: &[Zeile]) -> Betrag {
         .sum()
 }
 
+/// Umsatzsteuer nicht fällig per Umsatzsteuer Konto, in SKR04 (SKR03 1776/1766, 1771/1761 through
+/// `skr04`): kb jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 1;
+/// accounting/konten-je-funktion-skr03-skr04.md, Gruppe Ist-Versteuerung. 3810 (no rate) has no key
+/// with own tax and a rate that would use it.
+const NICHT_FAELLIG: [(&str, &str); 2] = [("3806", "3816"), ("3801", "3811")];
+
+/// The Konten „Umsatzsteuer nicht fällig“ of this Kontenplan with the Umsatzsteuer Konto of their rate.
+pub fn nicht_faellig(plan: &Plan) -> BTreeMap<String, String> {
+    NICHT_FAELLIG
+        .iter()
+        .filter_map(|(u, n)| Some((plan.konto_der_regel(n).ok()?, plan.konto_der_regel(u).ok()?)))
+        .collect()
+}
+
+/// A Rechnung under Istversteuerung that creates a Forderung: the tax of own turnover is not due
+/// yet (§ 13 Abs. 1 Nr. 1 Buchst. b, § 16 Abs. 1 Satz 3 UStG). It goes to „Umsatzsteuer nicht fällig“
+/// of its rate without a Meldedatum (no Voranmeldungs- and no Besteuerungszeitraum); its Soll
+/// deciding day stays in `leistung_meldedatum` for the payment that makes it due (kb
+/// jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 1 and 2).
+/// `ist`: Istversteuerung on a deciding day.
+pub fn nicht_faellig_buchen(plan: &Plan, zeilen: &mut [Zeile], ist: impl Fn(NaiveDate) -> bool) {
+    let Ok(forderungen) = plan.konto_der_rolle("forderungen") else {
+        return;
+    };
+    if !zeilen.iter().any(|z| z.konto == forderungen && z.seite == Seite::Soll) {
+        return;
+    }
+    let paare = nicht_faellig(plan);
+    for z in zeilen {
+        let Some(md) = z.meldedatum.filter(|d| z.rolle == Some(Rolle::Steuer) && !z.bei_zahlung && ist(*d)) else {
+            continue;
+        };
+        let eigene = z
+            .steuerschluessel
+            .as_deref()
+            .and_then(|k| plan.regel(k).ok())
+            .is_some_and(|r| r.eigene_steuer());
+        if let Some((nf, _)) = paare.iter().find(|(_, u)| **u == z.konto).filter(|_| eigene) {
+            z.konto = nf.clone();
+            z.leistung_meldedatum = Some(md);
+            z.meldedatum = None;
+        }
+    }
+}
+
 /// A Buchung to post.
 pub struct Neu {
     pub betrieb: Uuid,
@@ -761,7 +806,16 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
     }
 }
 
-pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64), Error> {
+pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i64), Error> {
+    if neu.storno_von.is_none() {
+        let mut ist = BTreeMap::new();
+        for d in neu.zeilen.iter().filter_map(|z| z.meldedatum) {
+            if let std::collections::btree_map::Entry::Vacant(e) = ist.entry(d) {
+                e.insert(regeln::status(ctx, d).await?.ist);
+            }
+        }
+        nicht_faellig_buchen(plan, &mut neu.zeilen, |d| ist[&d]);
+    }
     if neu.zeilen.len() < 2 {
         return Err(validation(
             "a Buchung has at least two lines",

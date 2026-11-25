@@ -352,6 +352,9 @@ impl App {
             .with(email)
             .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
+            .with(decuma_abschluss::VortragAusErklaerung(
+                decuma_erklaerung::ertrag_befehle::vortrag_aus_erklaerung,
+            ))
             .with_arc(ablage);
         let richtlinie = decuma_mandant::Richtlinie {
             rechtstexte: einstellungen.rechtstexte.clone(),

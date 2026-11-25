@@ -285,6 +285,31 @@ impl Command for ErtragsteuernLesen {
     }
 }
 
+/// The remaining loss carried forward of the Körperschaftsteuer and the Gewerbeverlust of a year's
+/// returns as computed here (Anlage Verluste, GewSt 1 A), each None while its return is not computed
+/// (no stored Jahresabschluss, an open Rückfrage, several Gemeinden): the proposal of the year-end
+/// of the next year ([`decuma_abschluss::VortragAusErklaerung`]).
+pub fn vortrag_aus_erklaerung(
+    ctx: &mut Ctx,
+    jahr: i32,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(Option<Betrag>, Option<Betrag>), Error>> + Send + '_>> {
+    Box::pin(async move {
+        let Ok((e, mehrere)) = rechnen(ctx, jahr).await else {
+            return Ok((None, None));
+        };
+        Ok((
+            e.koerperschaftsteuer
+                .as_ref()
+                .filter(|k| k.steuer.is_some())
+                .map(|k| k.verlustvortrag),
+            e.gewerbesteuer
+                .as_ref()
+                .filter(|g| !mehrere && g.rueckfragen.is_empty())
+                .map(|g| g.fehlbetrag),
+        ))
+    })
+}
+
 fn mehrere_gemeinden() -> Error {
     Error::new(
         Code::Conflict,
@@ -435,6 +460,17 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             .fetch_optional(ctx.db())
             .await?;
             vortrag[i] = w.and_then(|w| w["betrag"].as_str()?.parse::<Betrag>().ok());
+        }
+        // The year the company was founded has no loss carried forward (kb jahresabschluss/
+        // abschlussbuchungen.md, Abschnitt 9, Verlustvortrag Nummer 1; Angabe vorjahr of the year-end).
+        let gegruendet: Option<Value> = sqlx::query_scalar(
+            "select wert from abschluss_angabe where jahr = $1 and schluessel = 'vorjahr' order by erfasst_am desc limit 1",
+        )
+        .bind(p.jahr)
+        .fetch_optional(ctx.db())
+        .await?;
+        if gegruendet.is_some_and(|v| v["neugruendung"].as_bool() == Some(true)) {
+            vortrag = [Some(Betrag::ZERO), Some(Betrag::ZERO)];
         }
         // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter in
         // their label, and every Buchung of the year with a Geschäftspartner who is Gesellschafter,

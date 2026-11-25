@@ -627,13 +627,15 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         }
     }
     // Lines of a key whose Meldezeitraum no source settles carry no deciding day; posted in this
-    // period, they block it rather than being left out silently.
+    // period, they block it rather than being left out silently. The tax of an unpaid Rechnung
+    // under Ist (on „Umsatzsteuer nicht fällig“) has none on purpose: it is in no period.
     for f in &d.felder {
         let offen = e
             .zeilen
             .iter()
             .filter(|z| {
                 z.meldedatum.is_none()
+                    && !(z.ist && z.ist_bei_zahlung && !z.bei_zahlung)
                     && z.datum >= e.von
                     && z.datum <= e.bis
                     && f.auswahl.iter().any(|a| {

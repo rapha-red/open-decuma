@@ -189,15 +189,18 @@ pub fn verlustabzug(vortrag: Option<Betrag>, basis: Betrag, m: &Mindestbesteueru
     mindestabzug(vortrag?, basis, m.sockel, Some(m.prozent))
 }
 
-/// The loss carried forward after a year, from the books of that year: what was not deducted plus a
-/// loss of the year. A proposal only, the Feststellungsbescheid decides. None for the
-/// Körperschaftsteuer after a loss year that has a previous year: the Finanzamt carries the loss back
-/// without an application unless waived in full (§ 10d Abs. 1 EStG), so the rest is not known.
-pub fn verbleibend(vortrag: Betrag, basis: Betrag, m: &Mindestbesteuerung, ruecktrag_moeglich: bool) -> Option<Betrag> {
-    if basis < Betrag::ZERO && ruecktrag_moeglich {
-        return None;
+/// The loss carried forward of one tax for the Steuerrückstellung (kb jahresabschluss/
+/// abschlussbuchungen.md, Abschnitt 9, "Verlustvortrag in der Rückstellung", Nummern 1 to 4): (used,
+/// proposed). The founding year deducts nothing without a question; a recorded Feststellungsbescheid
+/// of the previous year is used as it is; otherwise nothing is used (no provision) and the remaining
+/// amount of the previous year's return computed in Decuma, if any, is proposed for the person to
+/// confirm. The books' Jahresfehlbetrag is never proposed.
+pub fn vortrag(gruendungsjahr: bool, bescheid: Option<Betrag>, erklaerung_vorjahr: Option<Betrag>) -> (Option<Betrag>, Option<Betrag>) {
+    match (gruendungsjahr, bescheid) {
+        (true, _) => (Some(Betrag::ZERO), None),
+        (false, Some(b)) => (Some(b), None),
+        (false, None) => (None, erklaerung_vorjahr),
     }
-    Some(vortrag - verlustabzug(Some(vortrag), basis, m)? + (-basis).max(Betrag::ZERO))
 }
 
 /// Gewerbesteuer of a Gewerbeertrag before rounding.

@@ -26,6 +26,7 @@ pub mod kategorie_vorschlag;
 pub mod kleinunternehmer;
 pub mod kostenstelle;
 pub mod mahnung;
+pub mod nicht_faellig;
 pub mod partner;
 pub mod pdf;
 pub mod rechnung;
@@ -105,6 +106,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<zahlung::ZahlungErfassen>(),
         entry::<zahlung::OffenePostenListe>(),
         entry::<zahlung::OffenerPostenLesen>(),
+        entry::<nicht_faellig::Umbuchen>(),
         entry::<kleinunternehmer::Status>(),
         entry::<kostenstelle::Anlegen>(),
         entry::<kostenstelle::Archivieren>(),

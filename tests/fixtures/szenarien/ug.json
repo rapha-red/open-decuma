@@ -10,16 +10,6 @@
  "als": "account",
  "auf": "mandant",
  "zeit": "2026-01-05T09:00:00Z",
- "offen": [
-  {
-   "befund": "Bilanz: Konto 3806 shows 570.00 on the aktiva side though its balance is 0",
-   "verweis": "ja-abschluss-044, ticket ust-ist"
-  },
-  {
-   "befund": "Bilanz: Konto 3806 shows 570.00 on the passiva side though its balance is 0",
-   "verweis": "ja-abschluss-044, ticket ust-ist"
-  }
- ],
  "schritte": [
   {"command": "account.registrieren", "payload": {"email": "gruenderin.apps@example.com", "passwort": "szenario-passwort-2026", "anzeigename": "Beispiel Apps UG (haftungsbeschränkt)"}, "merke": {"account": "account_id"}},
   {"als": "system", "command": "account.email_bestaetigt_markieren", "payload": {}, "konto": "account"},

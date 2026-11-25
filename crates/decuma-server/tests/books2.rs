@@ -255,6 +255,10 @@ impl I {
     async fn posten(&self, t: &str, m: &str, id: &Value) -> Value {
         self.q(t, m, "offener_posten.lesen", json!({ "posten_id": id })).await
     }
+    /// Soll minus Haben of a Konto up to a day.
+    async fn saldo(&self, t: &str, m: &str, konto: &str, bis: &str) -> Betrag {
+        dec(&self.q(t, m, "konto.blatt", json!({ "konto": konto, "bis": bis })).await["endsaldo"])
+    }
     async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Value {
         let l = self.q(t, m, "meldung.lesen", json!({ "meldung": meldung })).await;
         l["kennzahlen"]
@@ -745,6 +749,12 @@ async fn istversteuerung_golden() {
         )
         .await;
     assert!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]).is_zero());
+    // The tax of the unpaid Rechnung is not due: on „nicht fällig“, in no period, no open period
+    // (ja-abschluss-044).
+    assert_eq!(i.saldo(&t, &m, "3816", "2026-03-31").await, b("-190.00"));
+    assert!(i.saldo(&t, &m, "3806", "2026-03-31").await.is_zero());
+    let maerz = i.q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" })).await;
+    assert!(!maerz.to_string().contains("zeitraum_offen"), "{maerz}");
     let z = i
         .ok(&t, &m, "zahlung.erfassen", json!({ "posten": [{ "posten_id": re["buchung_id"], "betrag": "595.00" }], "datum": "2026-04-05", "weg": "bank" }))
         .await;
@@ -755,6 +765,11 @@ async fn istversteuerung_golden() {
         json!({ "posten": [{ "posten_id": re["buchung_id"] }], "datum": "2026-05-04", "weg": "bank" }),
     )
     .await;
+    // Each payment moves its share to the Umsatzsteuer Konto.
+    assert_eq!(i.saldo(&t, &m, "3816", "2026-04-30").await, b("-95.00"));
+    assert_eq!(i.saldo(&t, &m, "3806", "2026-04-30").await, b("-95.00"));
+    assert!(i.saldo(&t, &m, "3816", "2026-05-31").await.is_zero());
+    assert_eq!(i.saldo(&t, &m, "3806", "2026-05-31").await, b("-190.00"));
     let april = i.kz(&t, &m, "ustva-2026-04", "81").await;
     assert_eq!(dec(&april["exakt"]), b("500.00"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "83").await["gemeldet"]), b("95.00"));
@@ -845,6 +860,59 @@ async fn istversteuerung_golden() {
         b("3000.00"),
         "RE-11 counted once, RE-12 at payment"
     );
+    i.ende().await;
+}
+
+/// An Ist Rechnung posted before the Konten „nicht fällig“ (its tax on 3806): the year-end check
+/// lists it, umsatzsteuer.nicht_faellig_umbuchen moves its open tax once, and the payment moves it
+/// back with the day of the payment (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 8).
+#[tokio::test(flavor = "multi_thread")]
+async fn ist_tax_posted_before_nicht_faellig_is_moved() {
+    let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
+    let (t, m) = i.mandant("istalt@example.com", "juristische_person", "ist", false).await;
+    let (_, re) = i
+        .erfassen(&t, &m, "RE-20", "2026-12-10", "erloes_inland_19", "1000.00", None, "noch_offen")
+        .await;
+    // Test only: the line as the earlier version posted it (insert-only tables, triggers off).
+    let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for q in [
+        "set session_replication_role = replica",
+        "update buchungszeile set konto = '3806', meldedatum = leistung_meldedatum, leistung_meldedatum = null where konto = '3816'",
+        "set session_replication_role = default",
+    ] {
+        sqlx::query(q).execute(&mut db).await.unwrap();
+    }
+    let pruefung = |v: &Value| {
+        v["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["schluessel"] == "umsatzsteuer_nicht_faellig")
+            .cloned()
+            .unwrap_or_default()
+    };
+    let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    assert_eq!(pruefung(&v)["stand"], "offen", "{v}");
+    let u = i.ok(&t, &m, "umsatzsteuer.nicht_faellig_umbuchen", json!({})).await;
+    assert_eq!(u["buchungen"].as_array().unwrap().len(), 1, "{u}");
+    assert_eq!(dec(&u["buchungen"][0]["betrag"]), b("190.00"));
+    let u = i.ok(&t, &m, "umsatzsteuer.nicht_faellig_umbuchen", json!({})).await;
+    assert!(u["buchungen"].as_array().unwrap().is_empty(), "once: {u}");
+    assert_eq!(i.saldo(&t, &m, "3816", "2026-12-31").await, b("-190.00"));
+    assert!(i.saldo(&t, &m, "3806", "2026-12-31").await.is_zero());
+    let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    assert_eq!(pruefung(&v)["stand"], "geprueft", "{v}");
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": re["buchung_id"] }], "datum": "2027-01-14", "weg": "bank" }),
+    )
+    .await;
+    assert!(i.saldo(&t, &m, "3816", "2027-01-31").await.is_zero());
+    assert_eq!(i.saldo(&t, &m, "3806", "2027-01-31").await, b("-190.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2027-01", "81").await["exakt"]), b("1000.00"));
+    assert!(dec(&i.kz(&t, &m, "ustva-2026-12", "81").await["exakt"]).is_zero());
     i.ende().await;
 }
 

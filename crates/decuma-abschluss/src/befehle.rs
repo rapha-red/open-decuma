@@ -1666,6 +1666,85 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             out.push(p);
         }
     }
+    // Umsatzsteuer nicht fällig (Istversteuerung) against the tax of the open Ist Forderungen (kb
+    // jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 3), tolerance zero.
+    {
+        let konten: Vec<(String, Betrag)> = decuma_buchhaltung::journal::nicht_faellig(&j.plan)
+            .into_keys()
+            .map(|k| {
+                let s = -salden.get(&k).copied().unwrap_or_default();
+                (k, s)
+            })
+            .collect();
+        let offen = decuma_buchhaltung::nicht_faellig::offen(ctx, j.stichtag).await?;
+        let je = pruefen::nicht_faellig(
+            &konten,
+            &offen.iter().map(|o| (o.konto.clone(), o.steuer)).collect::<Vec<_>>(),
+        );
+        if !je.is_empty() {
+            let (k, f): (Betrag, Betrag) = je.iter().fold((Betrag::ZERO, Betrag::ZERO), |x, y| (x.0 + y.1, x.1 + y.2));
+            let stimmt = je.iter().all(|x| x.1 == x.2);
+            let mut p = neu(
+                ctx,
+                "umsatzsteuer_nicht_faellig",
+                !stimmt,
+                false,
+                format!(
+                    "Umsatzsteuer nicht fällig (Istversteuerung): Konten {}, tax of the unpaid Rechnungen {}; difference {}.",
+                    euro(k),
+                    euro(f),
+                    euro(k - f)
+                ),
+                format!(
+                    "Umsatzsteuer nicht fällig (Istversteuerung): Konten {} Euro, Steuer der unbezahlten Rechnungen {} Euro; Differenz {} Euro.",
+                    euro(k),
+                    euro(f),
+                    euro(k - f)
+                ),
+                Some(k - f),
+                "#/steuern",
+            );
+            for o in &offen {
+                p.posten.push(tx(
+                    ctx,
+                    format!(
+                        "Buchung {} of {} ({}): tax not yet due {} (Konto {}){}.",
+                        o.nummer,
+                        o.datum,
+                        o.text,
+                        euro(o.steuer),
+                        o.konto,
+                        if o.auf_umsatzsteuerkonto { ", still on the Umsatzsteuer Konto" } else { "" }
+                    ),
+                    format!(
+                        "Buchung {} vom {} ({}): Steuer noch nicht fällig {} Euro (Konto {}){}.",
+                        o.nummer,
+                        ctx.sprache.tag(o.datum),
+                        o.text,
+                        euro(o.steuer),
+                        o.konto,
+                        if o.auf_umsatzsteuerkonto { ", noch auf dem Umsatzsteuerkonto" } else { "" }
+                    ),
+                ));
+            }
+            if !stimmt {
+                p.naechster_schritt = Some(if offen.iter().any(|o| o.auf_umsatzsteuerkonto) {
+                    tx(
+                        ctx,
+                        "Move the tax of the unpaid Rechnungen to „Umsatzsteuer nicht fällig“ (umsatzsteuer.nicht_faellig_umbuchen), then clarify what is left.",
+                        "Buche die Steuer der unbezahlten Rechnungen auf „Umsatzsteuer nicht fällig“ um und kläre, was danach bleibt.",
+                    )
+                } else {
+                    tx(
+                        ctx,
+                        "Clarify each listed item; a difference is never booked away.",
+                        "Kläre jeden genannten Posten; eine Differenz wird nie ausgebucht.",
+                    )
+                });
+            }
+            out.push(p);
+        }
+    }
     // Umsatzsteuer-Verprobung per Steuerschlüssel: the tax of the year against its base. The
     // Umsatzsteuer of a key, or where it has none its Vorsteuer (deductible or not); compared by
     // amount, since base and tax of an input key or of reverse charge sit on different sides.
@@ -1747,8 +1826,8 @@ pub struct Vorschlag {
     pub differenz: Option<Betrag>,
 }
 
-/// The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
-/// of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+/// The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's
+/// return computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Angabefrage {
     pub schluessel: String,
@@ -2266,12 +2345,12 @@ pub async fn vorschlaege(
                 let aus_buechern = vorschlag.map_or((String::new(), String::new()), |v| {
                     (
                         format!(
-                            "; from your own books of {}: {}, confirm it or give the figure of the Bescheid",
+                            "; from your return of {} in Decuma: {}, confirm it or give the figure of the Bescheid",
                             j.jahr - 1,
                             euro(v)
                         ),
                         format!(
-                            "; aus deinen Büchern {}: {} Euro, bestätige ihn oder gib den Betrag des Bescheids an",
+                            "; aus deiner Erklärung {} in Decuma: {} Euro, bestätige ihn oder gib den Betrag des Bescheids an",
                             j.jahr - 1,
                             euro(v)
                         ),
@@ -2391,45 +2470,27 @@ async fn gegruendet(ctx: &mut Ctx, j: &Jahr) -> Result<bool, Error> {
 /// The loss carried forward into the year, Körperschaftsteuer and Gewerbesteuer: the Angaben of the
 /// last Feststellungsbescheid, or 0 in the year the company was founded; None while not answered.
 async fn verlustvortraege(ctx: &mut Ctx, j: &Jahr) -> Result<(Option<Betrag>, Option<Betrag>), Error> {
-    if gegruendet(ctx, j).await? {
-        return Ok((Some(Betrag::ZERO), Some(Betrag::ZERO)));
-    }
+    let g = gegruendet(ctx, j).await?;
     let mut v = [None, None];
     for (i, s) in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]
         .iter()
         .enumerate()
     {
-        v[i] = angabe(ctx, j, s)
+        let bescheid = angabe(ctx, j, s)
             .await?
             .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+        v[i] = steuern::vortrag(g, bescheid, None).0;
     }
     Ok((v[0], v[1]))
 }
 
-/// The loss carried forward after the previous year as Decuma's own books show it, a proposal for the
-/// Angabe: only when Decuma drew up that year (a stored Jahresabschluss) and knows what it started
-/// with. The Feststellungsbescheid decides; the proposal is never used before it is confirmed.
+/// The remaining loss carried forward of the previous year's returns as Decuma computed them, the
+/// proposal for the Angabe ([`crate::VortragAusErklaerung`]); never used before it is confirmed.
 async fn vortrag_aus_vorjahr(ctx: &mut Ctx, j: &Jahr) -> Result<(Option<Betrag>, Option<Betrag>), Error> {
-    let aufgestellt: bool =
-        sqlx::query_scalar("select exists(select 1 from jahresabschluss where betrieb_id = $1 and jahr = $2)")
-            .bind(j.betrieb)
-            .bind(j.jahr - 1)
-            .fetch_one(ctx.db())
-            .await?;
-    if !aufgestellt {
-        return Ok((None, None));
-    }
-    let Ok(v) = jahr_laden(ctx, j.jahr - 1, false).await else {
+    let Ok(f) = ctx.services.get::<crate::VortragAusErklaerung>() else {
         return Ok((None, None));
     };
-    let gruendung = gegruendet(ctx, &v).await?;
-    let (k, g) = verlustvortraege(ctx, &v).await?;
-    let b = basis(ctx, &v).await?;
-    let e = vor_ertragsteuern(&v, &b.salden_bis(v.stichtag));
-    Ok((
-        k.and_then(|k| steuern::verbleibend(k, e, &v.r.saetze.verlustabzug, !gruendung)),
-        g.and_then(|g| steuern::verbleibend(g, e, &v.r.saetze.gewerbeverlust, false)),
-    ))
+    (f.0)(ctx, j.jahr - 1).await
 }
 
 /// The closing entries of the statutory reserve of a UG, `ug_gewinnvortrag` then `ug_ruecklage`. Both
