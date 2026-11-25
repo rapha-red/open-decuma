@@ -194,8 +194,7 @@ pub struct Meldung {
     pub formular: Formular,
     pub regeln: Vec<RegelVersion>,
     pub offene_vorgaenge: Vec<OffenerVorgang>,
-    /// Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need
-    /// a confirmation at the Freigabe (`bestaetigen`).
+    /// Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe.
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     pub freigabe: Option<Freigabe>,
     pub versionen: Vec<Version>,
@@ -392,18 +391,14 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz
             Some(r),
         ));
     }
-    let n = bank.iter().filter(|b| b.bestaetigen).count();
+    let n = bank.len();
     if n > 0 {
         return Some(schritt(
             "bankumsaetze_bestaetigen",
             tx(
                 sp,
-                format!(
-                    "{n} incoming payments without a link: link them first or confirm without them, each with a reason"
-                ),
-                format!(
-                    "{n} eingegangene Zahlungen ohne Zuordnung: erst zuordnen oder ohne sie bestätigen, jeweils mit Grund"
-                ),
+                format!("{n} Bankumsätze not resolved: resolve them first or confirm without them, each with a reason"),
+                format!("{n} Bankumsätze nicht geklärt: erst klären oder ohne sie bestätigen, jeweils mit Grund"),
             ),
             Some(r),
         ));
@@ -1373,7 +1368,7 @@ pub struct FreigebenPayload {
     #[serde(default)]
     pub ohne_vorgaenge: Vec<Uuid>,
     /// Under Istversteuerung: every incoming Bankumsatz of the period without a link
-    /// (`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.
+    /// (`offene_bankumsaetze`) the person releases without, each with the reason.
     #[serde(default)]
     pub ohne_bankumsaetze: Vec<OhneBankumsatz>,
 }
@@ -1497,24 +1492,18 @@ impl Command for Freigeben {
         let fehlen: Vec<&OffenerBankumsatz> = bank
             .iter()
             .filter(|b| {
-                b.bestaetigen
-                    && !p
-                        .ohne_bankumsaetze
-                        .iter()
-                        .any(|o| o.umsatz_id == b.umsatz_id && !o.grund.trim().is_empty())
+                !p.ohne_bankumsaetze
+                    .iter()
+                    .any(|o| o.umsatz_id == b.umsatz_id && !o.grund.trim().is_empty())
             })
             .collect();
         if !fehlen.is_empty() {
             let namen = fehlen.iter().map(|b| b.zeile.clone()).collect::<Vec<_>>().join("; ");
             return Err(conflict(
-                format!(
-                    "under Istversteuerung every incoming payment of the period counts: these are not linked and not confirmed with a reason: {namen}"
-                ),
-                format!(
-                    "Bei Istversteuerung zählt jede eingegangene Zahlung des Zeitraums: diese sind weder zugeordnet noch mit Grund bestätigt: {namen}."
-                ),
-                "Link them (bankumsatz.zuordnen) or release without them, each in ohne_bankumsaetze with umsatz_id and grund.",
-                "erst zuordnen oder ohne sie bestätigen, jeweils mit Grund",
+                format!("unresolved Bankumsätze of the period are not confirmed with a reason: {namen}"),
+                format!("Ungeklärte Bankumsätze des Zeitraums sind nicht mit Grund bestätigt: {namen}."),
+                "Resolve them (bankumsatz.klaeren, bankumsatz.zuordnen) or release without them, each in ohne_bankumsaetze with umsatz_id and grund.",
+                "erst klären oder ohne sie bestätigen, jeweils mit Grund",
             ));
         }
         if !p.geprueft {
@@ -1562,14 +1551,6 @@ impl Command for Freigeben {
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        let ungeklaert = bank.iter().filter(|b| !b.bestaetigen).count();
-        if ungeklaert > 0 {
-            ctx.warn(
-                "bankumsaetze_offen",
-                &bank_text(ungeklaert, Sprache::En),
-                &bank_text(ungeklaert, Sprache::De),
-            );
-        }
         // A Berichtigung has no Frist of its own: the period was filed, and a correction is due
         // without delay (§ 153 Abs. 1 AO), not late (kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md).
         if let Some(f) = &s.frist

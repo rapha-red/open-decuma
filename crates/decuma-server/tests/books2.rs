@@ -1562,11 +1562,11 @@ async fn the_first_status_applies_from_the_taetigkeitsbeginn() {
     i.ende().await;
 }
 
-/// #141: unresolved Bankumsätze of a period. Under Soll the Meldung and the Freigabe warn with
-/// their count and the next step is never plain "ready"; under Ist the Freigabe needs every
-/// incoming payment without a link set aside with a reason.
+/// #141: unresolved Bankumsätze of a period are open items like open Vorgänge: the next step is
+/// never plain "ready" and the Freigabe needs each one resolved or set aside with a reason, under
+/// Soll (Rückfrage without Beleg) and under Ist (also an incoming payment without a link).
 #[tokio::test(flavor = "multi_thread")]
-async fn unresolved_bankumsaetze_warn_under_soll_and_need_a_reason_under_ist() {
+async fn unresolved_bankumsaetze_need_a_reason_at_the_freigabe() {
     let i = start("2026-04-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let freigeben = |t: String, m: String, ohne: Value| {
         let i = &i;
@@ -1611,9 +1611,17 @@ async fn unresolved_bankumsaetze_warn_under_soll_and_need_a_reason_under_ist() {
         l["offene_vorgaenge"].as_array().unwrap().is_empty(),
         "counted once, by its Buchungstag"
     );
+    assert_eq!(l["freigabe_fehlt"]["code"], "bankumsaetze_bestaetigen", "{l}");
     let (s, r) = freigeben(t.clone(), m.clone(), json!([])).await;
+    assert_eq!(s, 409, "{r}");
+    let u = l["offene_bankumsaetze"][0]["umsatz_id"].clone();
+    let (s, r) = freigeben(
+        t.clone(),
+        m.clone(),
+        json!([{ "umsatz_id": u, "grund": "Beleg folgt nach der Frist" }]),
+    )
+    .await;
     assert_eq!(s, 200, "{r}");
-    assert!(codes(&r).contains(&"bankumsaetze_offen".to_string()), "{r}");
 
     let (t, m) = i
         .mandant("ist141@example.com", "juristische_person", "ist", false)
@@ -1625,7 +1633,6 @@ async fn unresolved_bankumsaetze_warn_under_soll_and_need_a_reason_under_ist() {
     let l = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-03" }))
         .await;
-    assert_eq!(l["offene_bankumsaetze"][0]["bestaetigen"], true, "{l}");
     assert_eq!(l["freigabe_fehlt"]["code"], "bankumsaetze_bestaetigen", "{l}");
     let (s, r) = freigeben(t.clone(), m.clone(), json!([{ "umsatz_id": u[0], "grund": " " }])).await;
     assert_eq!(s, 409, "a reason is required: {r}");

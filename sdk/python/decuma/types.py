@@ -4534,8 +4534,7 @@ class OffeneSaldenpruefung(TypedDict):
 
 
 class OffenerBankumsatz(TypedDict):
-    "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full."
-    bestaetigen: bool
+    "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`)."
     betrag: Decimal | str
     buchungstag: str
     umsatz_id: str
