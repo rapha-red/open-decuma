@@ -143,7 +143,10 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
         .query(&t, &m, "umsatzsteuererklaerung.lesen", json!({ "jahr": 2025 }))
         .await;
     assert_eq!(s, 409, "{r}");
-    assert!(r["detail"].as_str().is_some_and(|m| m.contains("noch kein Formular")), "{r}");
+    assert!(
+        r["detail"].as_str().is_some_and(|m| m.contains("noch kein Formular")),
+        "{r}"
+    );
     assert!(!r.to_string().contains("ab 2026"), "{r}");
 
     let (s, l) = i
@@ -241,9 +244,13 @@ async fn adviser_engaged_moves_the_abgabefrist() {
     for art in ["umsatzsteuererklaerung", "gewerbesteuererklaerung"] {
         assert_eq!(frist(&i, &t, &m, art).await.as_deref(), Some("2028-02-29"), "{art}");
     }
-    let (_, g) = i.query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-12-31" })).await;
+    let (_, g) = i
+        .query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-12-31" }))
+        .await;
     assert_eq!(g["berater_fuer_erklaerungen"], true, "{g}");
-    let (_, g) = i.query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-05-31" })).await;
+    let (_, g) = i
+        .query(&t, &m, "stammdaten.gueltig", json!({ "datum": "2026-05-31" }))
+        .await;
     assert!(g["berater_fuer_erklaerungen"].is_null(), "{g}");
 }
 
@@ -490,7 +497,8 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // The vGA trigger: a Buchung with a Geschäftspartner who is Gesellschafter is listed on the flag
     // (never an amount); a partner without beziehung is not.
     let partner = |name: &str, extra: Value| {
-        let mut p = json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" });
+        let mut p =
+            json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" });
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
@@ -512,7 +520,9 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         )
         .await;
     }
-    let (_, k3) = i.query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone()).await;
+    let (_, k3) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
     let vga = k3["markierungen"]
         .as_array()
         .unwrap()
@@ -530,8 +540,16 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         .find(|x| x["name"] == "Erika Muster")
         .unwrap()["geschaeftspartner_id"]
         .clone();
-    i.ok(&t, &m, "geschaeftspartner.aendern", json!({ "geschaeftspartner_id": id, "beziehung": "keine" })).await;
-    let (_, k4) = i.query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "geschaeftspartner.aendern",
+        json!({ "geschaeftspartner_id": id, "beziehung": "keine" }),
+    )
+    .await;
+    let (_, k4) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
     assert!(!k4["markierungen"].to_string().contains("Erika Muster"), "{k4}");
 
     let f = json!({ "jahr": 2026, "hash": k2["stand_hash"], "geprueft": true, "markierungen_gesehen": true });
@@ -631,11 +649,18 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (s, r) = i
         .query(&t, &m, "gewerbesteuererklaerung.lesen", json!({ "jahr": 2025 }))
         .await;
-    assert_eq!((s, r["zustand"].as_str()), (200, Some("wartet_auf_jahresabschluss")), "{r}");
+    assert_eq!(
+        (s, r["zustand"].as_str()),
+        (200, Some("wartet_auf_jahresabschluss")),
+        "{r}"
+    );
     for jahr in [2025, 2028] {
         let (s, r) = i.query(&t, &m, "jahresabschluss.lesen", json!({ "jahr": jahr })).await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{jahr}: {r}");
-        assert!(r["detail"].as_str().is_some_and(|m| m.contains("nicht geladen")), "{jahr}: {r}");
+        assert!(
+            r["detail"].as_str().is_some_and(|m| m.contains("nicht geladen")),
+            "{jahr}: {r}"
+        );
     }
     i.ok(
         &t,
