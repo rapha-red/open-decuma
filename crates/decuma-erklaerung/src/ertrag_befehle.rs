@@ -400,14 +400,32 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             })
                 .and_then(|x| x.parse().ok())
         });
-        // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter.
-        // ponytail: by the Kontobezeichnung; the Geschäftspartner of a Gesellschafter joins later.
-        let ausloeser: Vec<String> = plan
+        // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter in
+        // their label, and every Buchung of the year with a Geschäftspartner who is Gesellschafter,
+        // Geschäftsführer or nahestehende Person (buchung_partner).
+        let mut ausloeser: Vec<String> = plan
             .konten
             .values()
             .filter(|x| x.bezeichnung.contains("Gesellschafter") && s.get(&x.nummer).is_some_and(|b| !b.is_zero()))
             .map(|x| format!("{} {}", x.nummer, x.bezeichnung))
             .collect();
+        let partner: Vec<(i64, NaiveDate, String, String, String)> = sqlx::query_as(
+            "select b.nummer, b.datum, b.text, g.name, g.beziehung from buchung b
+               join buchung_partner p on p.buchung_id = b.id join geschaeftspartner g on g.id = p.geschaeftspartner_id
+              where b.betrieb_id = $1 and b.datum between $2 and $3 and g.beziehung is not null order by b.nummer",
+        )
+        .bind(betrieb)
+        .bind(von)
+        .bind(bis)
+        .fetch_all(ctx.db())
+        .await?;
+        for (nr, d, text, name, bz) in partner {
+            ausloeser.push(format!(
+                "Buchung {nr} vom {}: {text} ({name}, {})",
+                sp.tag(d),
+                bz.replace('_', " ")
+            ));
+        }
         let jue: Betrag = werte["jahresergebnis"]
             .as_str()
             .and_then(|x| x.parse().ok())

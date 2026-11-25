@@ -641,6 +641,10 @@ pub struct AbPayload {
     /// (Reports 1). A juristische Person always keeps books (kb jahresabschluss/euer-und-anlage-aveuer.md).
     #[serde(default)]
     pub gewinnermittlung: Option<Gewinnermittlung>,
+    /// Someone who advises the Mandant (§ 149 Abs. 3 AO) prepares the yearly returns from this
+    /// year on: the later Abgabefrist applies (Steuern > Einstellungen).
+    #[serde(default)]
+    pub berater_fuer_erklaerungen: Option<bool>,
     /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
     /// activity began in it), valid from 1 January of the year it decides the period of
     /// (§ 18 Abs. 2 UStG).
@@ -861,6 +865,10 @@ impl Command for StammdatenAbSetzen {
             (
                 "gewinnermittlung",
                 serde_json::to_value(p.gewinnermittlung).map_err(internal)?,
+            ),
+            (
+                "berater_fuer_erklaerungen",
+                serde_json::to_value(p.berater_fuer_erklaerungen).map_err(internal)?,
             ),
         ];
         let mut any = false;

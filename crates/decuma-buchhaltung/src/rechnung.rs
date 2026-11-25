@@ -1406,6 +1406,7 @@ pub fn zugferd(
         ustid_pruefung: None,
         leitweg_id: None,
         e_rechnung: None,
+        beziehung: None,
         erstellt_am: chrono::DateTime::UNIX_EPOCH,
         archiviert_am: None,
     };
