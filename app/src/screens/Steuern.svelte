@@ -64,7 +64,8 @@
           zustand: m.zustand,
           text: m.zustand === 'wartet_auf_jahresabschluss' ? t('je.zustand.wartet') : zustandText(m.zustand as never, !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined),
           betrag: m.abschluss,
-          schritt: m.naechster,
+          // the instance names the open Voranmeldungen by id; the row says how many
+          schritt: m.offen.length ? t('steuern.offene_ustva', { n: m.offen.length }) : m.naechster,
           gesperrt: false,
         }),
         () => null,

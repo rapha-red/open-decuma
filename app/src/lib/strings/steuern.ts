@@ -21,4 +21,5 @@ export const STEUERN = {
   'vw.do.aus': { de: 'Beschluss vorbereiten', en: 'Prepare the resolution' },
   'vw.do.an': { de: 'Anträge ansehen', en: 'View the Anträge' },
   'vw.do.gruendung': { de: 'Checkliste ansehen', en: 'View the checklist' },
+  'steuern.offene_ustva': { de: '{n} {n?Voranmeldung ist|Voranmeldungen sind} noch nicht übermittelt oder als extern abgegeben vermerkt', en: '{n} {n?Voranmeldung is|Voranmeldungen are} not transmitted yet or noted as filed elsewhere' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>
