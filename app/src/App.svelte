@@ -101,9 +101,9 @@
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
           ['/einnahmen', 'einnahmen', t('nav.einnahmen'), t('nav.einnahmen.tip')],
           ['/ausgaben', 'ausgaben', t('nav.ausgaben'), t('nav.ausgaben.tip')],
+          ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
-          ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
           ...(siehtLohn() ? [['/lohn', 'lohn', t('nav.lohn'), t('nav.lohn.tip')]] : []),
         ]) as [string, IconName, string, string][]),
   ])
@@ -207,8 +207,8 @@
     <header class="mtop">
       {@render wordmark()}
       <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
-      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
       {@render bell()}
+      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
     </header>
 
     <main class="main" bind:this={main} id="main">

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Konto > Du: Persönliche Daten, Sprache, Sicherheit, each a row that opens its sheet; "Abmelden" once.
   import { command } from '../lib/api'
-  import { app, abgemeldet } from '../lib/app.svelte'
+  import { app, abgemeldet, verwaltet } from '../lib/app.svelte'
   import { t, lang, setLang, type Lang } from '../lib/i18n.svelte'
   import { go, seg } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -51,6 +51,9 @@
   {/each}
 </ul>
 <p><button type="button" class="btn" onclick={abmelden}>{t('du.abmelden')}</button></p>
+{#if verwaltet()}
+  <p class="quiet small"><a href="#/konto/unternehmen/daten">{t('du.daten_link')}</a></p>
+{/if}
 
 {#if s[2] === 'daten'}
   <Sheet title={t('du.daten')} close={basis} {trail}>

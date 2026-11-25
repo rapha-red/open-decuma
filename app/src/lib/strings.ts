@@ -14,6 +14,10 @@ import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
+import { SHELL } from './strings/shell.ts'
+import { BUECHER } from './strings/buecher.ts'
+import { STEUERN } from './strings/steuern.ts'
+import { BERICHTE } from './strings/berichte.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -587,8 +591,8 @@ export const S = {
   'nav.offen': { de: 'offen', en: 'open' },
   'nav.belege': { de: 'Belege', en: 'Belege' },
   'nav.belege.tip': { de: 'Alle Belege mit ihren Originaldateien', en: 'Belege (documents): every document with its original files' },
-  'nav.auswertungen': { de: 'Auswertungen', en: 'Auswertungen' },
-  'nav.auswertungen.tip': { de: 'Übersicht, SuSa, BWA, GuV, Bilanz, Liquidität, Journal', en: 'Auswertungen (reports): overview, SuSa, BWA, GuV, Bilanz, Liquidität, Journal' },
+  'nav.auswertungen': { de: 'Auswertungen', en: 'Reports' },
+  'nav.auswertungen.tip': { de: 'Übersicht, SuSa, BWA, GuV, Bilanz, Liquidität, Journal', en: 'Reports: overview, SuSa, BWA, GuV, Bilanz, Liquidität, Journal' },
   'nav.kamera': { de: 'Beleg scannen', en: 'Scan a Beleg' },
   'mehr.buecher': { de: 'Bücher', en: 'Books' },
   'mehr.ansicht': { de: 'Ansicht', en: 'View' },
@@ -1173,7 +1177,7 @@ export const S = {
   'ustva.kz83': { de: 'Zahllast', en: 'VAT payable' },
   // Books 2: bank import, Zahlungen, Abgleich, Offene Posten, Bank, profiles, Kleinunternehmer
   'eingang.tab.vorgaenge': { de: 'Vorgänge', en: 'Vorgänge' },
-  'zahlungen.titel': { de: 'Zahlungen', en: 'Zahlungen' },
+  'zahlungen.titel': { de: 'Zahlungen', en: 'Payments' },
   'zahlungen.tip': { de: 'Jeder Bankumsatz, ein- und ausgehend, mit seinem Abgleich', en: 'Zahlungen (payments): every Bankumsatz in and out with its Abgleich (reconciliation)' },
   'zahlungen.wer': { de: 'Wer', en: 'Who' },
   'zahlungen.datum': { de: 'Datum', en: 'Date' },
@@ -1958,6 +1962,10 @@ export const S = {
   ...RECHTSFORM,
   ...ZM,
   ...VERWALTUNG,
+  ...SHELL,
+  ...BUECHER,
+  ...STEUERN,
+  ...BERICHTE,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

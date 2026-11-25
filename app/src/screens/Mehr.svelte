@@ -1,49 +1,109 @@
 <script lang="ts">
-  // Phone: what the bottom bar does not reach, as one grouped list. The switcher sits at the top.
-  import { app, wechseln, privat, setProfi, verwaltet, zaehler, kanzleiDa } from '../lib/app.svelte'
+  // Phone: what the bottom bar does not reach, as one grouped list: the Mandant switch, Bücher,
+  // "Auf einen Blick" (Zu erledigen, Benachrichtigungen, Verlauf), Ansicht and Konto.
+  import { app, privat, setProfi, verwaltet, zaehler, kanzleiDa } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
-  import Icon from '../lib/Icon.svelte'
+  import Icon, { type IconName } from '../lib/Icon.svelte'
+  import Mandantwahl from './Mandantwahl.svelte'
   import { siehtLohn } from '../lib/lohn'
+  import { offenGesamt } from '../lib/startseite.svelte'
+
+  type Zeile = [href: string, label: string, icon: IconName | 'uhr' | null, n?: number]
+  const buecher = $derived<Zeile[]>([
+    ...(privat() ? [] : ([
+      ['#/einnahmen', t('nav.einnahmen'), 'einnahmen'],
+      ['#/ausgaben', t('nav.ausgaben'), 'ausgaben'],
+    ] as Zeile[])),
+    ['#/belege', t('nav.belege'), 'belege'],
+    ...(privat() ? [] : ([['#/auswertungen', t('nav.auswertungen'), 'auswertungen']] as Zeile[])),
+    ...(!privat() && siehtLohn() ? ([['#/lohn', t('nav.lohn'), 'lohn']] as Zeile[]) : []),
+  ])
+  const blick = $derived<Zeile[]>([
+    ...(privat() ? [] : ([['#/startseite/erledigen', t('start.tab.erledigen'), 'erledigen', offenGesamt()]] as Zeile[])),
+    ['#/benachrichtigungen', t('nt.titel'), 'glocke', zaehler.glocke],
+    ...(privat() ? [] : ([['#/verlauf', t('start.verlauf'), 'uhr']] as Zeile[])),
+  ])
+  const konto = $derived<Zeile[]>([
+    ...(kanzleiDa() ? ([['#/kanzlei', t('nav.kanzlei'), null]] as Zeile[]) : []),
+    ...(verwaltet()
+      ? ([
+          ['#/konto/unternehmen', app.mandant?.mandantenart === 'natuerliche_person' ? t('konto.tab.privat') : t('konto.tab.unternehmen'), null],
+          ['#/konto/team', t('konto.tab.team'), null],
+          ['#/konto/automatisierung', t('konto.tab.automatisierung'), null],
+        ] as Zeile[])
+      : []),
+    ['#/konto/du', t('konto.tab.du'), null],
+  ])
+  const gruppen = $derived<[string, Zeile[]][]>([
+    [t('mehr.buecher'), buecher],
+    [t('mehr.blick'), blick],
+    [t('nav.konto'), konto],
+  ])
 </script>
 
-<section class="page">
+<section class="page mehr">
   <h1>{t('nav.mehr')}</h1>
-  {#if kanzleiDa()}<ul class="rows"><li><a class="row" href="#/kanzlei"><span class="row-label"><Icon name="erledigen" size={16} /> {t('nav.kanzlei')}</span><Icon name="right" size={16} /></a></li></ul>{/if}
-  <h2 class="list-head">{t('mehr.mandanten')}</h2>
-  <ul class="rows">
-    {#each app.mandanten as m (m.mandant_id)}
-      <li>
-        <button type="button" class="row" aria-current={m.mandant_id === app.mandant?.mandant_id ? 'true' : undefined} onclick={() => wechseln(m.mandant_id)}>
-          <span class="row-label">{m.anzeigename}</span>
-          {#if m.mandant_id === app.mandant?.mandant_id}<span class="row-value"><Icon name="check" size={16} /> {t('mandanten.aktiv')}</span>{/if}
-        </button>
-      </li>
-    {/each}
-    <li><a class="row" href="#/konto/unternehmen/mandanten/neu"><span class="row-label"><Icon name="plus" size={16} /> {t('mandant.anlegen')}</span></a></li>
-  </ul>
-  <h2 class="list-head">{t('mehr.buecher')}</h2>
-  <ul class="rows">
-    {#if !privat()}<li><a class="row" href="#/eingang"><span class="row-label"><Icon name="eingang" size={16} /> {t('nav.eingang')}</span><Icon name="right" size={16} /></a></li>{/if}
-    {#if !privat()}<li><a class="row" href="#/einnahmen"><span class="row-label"><Icon name="einnahmen" size={16} /> {t('nav.einnahmen')}</span><Icon name="right" size={16} /></a></li>
-    <li><a class="row" href="#/ausgaben"><span class="row-label"><Icon name="ausgaben" size={16} /> {t('nav.ausgaben')}</span><Icon name="right" size={16} /></a></li>{/if}
-    <li><a class="row" href="#/belege"><span class="row-label"><Icon name="belege" size={16} /> {t('nav.belege')}</span><Icon name="right" size={16} /></a></li>
-    {#if !privat()}<li><a class="row" href="#/auswertungen"><span class="row-label"><Icon name="auswertungen" size={16} /> {t('nav.auswertungen')}</span><Icon name="right" size={16} /></a></li>{/if}
-    {#if !privat() && siehtLohn()}<li><a class="row" href="#/lohn"><span class="row-label"><Icon name="lohn" size={16} /> {t('nav.lohn')}</span><Icon name="right" size={16} /></a></li>{/if}
-  </ul>
+  <div class="du-arbeitest">
+    <label class="label" for="mandant-mehr">{t('mehr.du_arbeitest')}</label>
+    <Mandantwahl id="mandant-mehr" />
+  </div>
+  {#each gruppen as [titel, zeilen] (titel)}
+    {#if zeilen.length}
+      <h2 class="list-head">{titel}</h2>
+      <ul class="rows mehr-liste">
+        {#each zeilen as [href, label, icon, n] (href)}
+          <li>
+            <a class="row" {href}>
+              <span class="row-label">{#if icon === 'uhr'}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" /></svg>{:else if icon}<Icon name={icon} size={20} />{/if}{label}</span>
+              {#if n}<span class="count attn">{n}</span>{/if}
+              <Icon name="right" size={16} />
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/each}
   {#if !privat()}
     <h2 class="list-head">{t('mehr.ansicht')}</h2>
     <ul class="rows">
       <li><label class="row switch"><span class="row-label">{t('profi.label')}</span><input type="checkbox" role="switch" checked={app.profi} onchange={(e) => setProfi(e.currentTarget.checked)} /></label></li>
     </ul>
   {/if}
-  <h2 class="list-head">{t('nav.konto')}</h2>
-  <ul class="rows">
-    <li><a class="row" href="#/benachrichtigungen"><span class="row-label"><Icon name="glocke" size={16} /> {t('nt.titel')}</span>{#if zaehler.glocke}<span class="row-value">{t('nt.n_ungelesen', { n: zaehler.glocke })}</span>{/if}<Icon name="right" size={16} /></a></li>
-    {#if verwaltet()}
-    <li><a class="row" href="#/konto/unternehmen"><span class="row-label">{app.mandant?.mandantenart === 'natuerliche_person' ? t('konto.tab.privat') : t('konto.tab.unternehmen')}</span><Icon name="right" size={16} /></a></li>
-    <li><a class="row" href="#/konto/team"><span class="row-label">{t('konto.tab.team')}</span><Icon name="right" size={16} /></a></li>
-    <li><a class="row" href="#/konto/automatisierung"><span class="row-label">{t('konto.tab.automatisierung')}</span><Icon name="right" size={16} /></a></li>
-    {/if}
-    <li><a class="row" href="#/konto/du"><span class="row-label">{t('konto.tab.du')}</span><Icon name="right" size={16} /></a></li>
-  </ul>
 </section>
+
+<style>
+  .du-arbeitest {
+    display: grid;
+    gap: var(--s1);
+    margin-bottom: var(--s5);
+  }
+  .du-arbeitest :global(select) {
+    min-height: 48px;
+    font-size: 1rem;
+  }
+  /* rows of one thumb: 52 px, a 20 px icon, bold labels */
+  .mehr-liste .row {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    min-height: 52px;
+  }
+  .mehr-liste .row-label {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    flex: 1;
+    color: var(--ink);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
+  }
+  .mehr-liste .row-label :global(svg) {
+    color: var(--ink-2);
+  }
+  .mehr-liste .row > :global(svg:last-child) {
+    color: var(--dot);
+  }
+  .mehr-liste .count {
+    margin-left: 0;
+  }
+</style>

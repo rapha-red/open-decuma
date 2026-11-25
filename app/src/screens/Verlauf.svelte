@@ -11,6 +11,8 @@
   import Table, { type Col } from '../lib/Table.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
+  import { tip } from '../lib/tip'
 
   type E = Omit<Schemas['VerlaufDetail'], 'payload' | 'result' | 'aenderung'>
   const s = $derived(seg())
@@ -20,12 +22,16 @@
     { key: 'zeit', label: t('log.zeit'), sort: true, date: true, value: (e) => datum(e.zeit, true) },
     { key: 'satz', label: t('log.was'), main: true, value: (e) => e.satz },
     { key: 'actor_art', label: t('log.actor'), options: ARTEN.map((a) => [a, t(`log.actor.${a}` as Key)]), value: (e) => e.actor.name },
+    { key: 'begruendung', label: t('log.begruendung.spalte'), value: (e) => e.begruendung ?? '' },
     { key: 'objekt_art', label: t('log.objekt'), options: OBJEKTE.map((o) => [o, t(`log.objekt.${o}` as Key)]), value: (e) => (e.objekt_art ? t(`log.objekt.${e.objekt_art}` as Key) : '') },
   ]
   /** The screen of an object the log names. */
   const ZIEL: Record<string, string> = { buchung: '/auswertungen/journal/', beleg: '/belege/alle/', vorgang: '/eingang/', posten: '/auswertungen/offene-posten/', meldung: '/steuern/' }
   const objektHref = (o: E['objekt']) => (o && ZIEL[o.art] ? `#${ZIEL[o.art]}${o.id}` : undefined)
   const close = $derived(href('/verlauf', route.query))
+  // What a person audits: without the housekeeping of the system, unless a Wer is chosen.
+  const ohneSystem = $derived(!route.query['f.actor_art'] && !route.query['f.objekt_id'])
+  const fest = $derived<Record<string, string[]>>(ohneSystem ? { actor_art: ARTEN.filter((a) => a !== 'system') } : {})
 
   let detail = $state<Schemas['VerlaufDetail'] | null>(null)
   let error = $state<unknown>(null)
@@ -39,13 +45,15 @@
 </script>
 
 <section class="page">
+  <Crumbs trail={[[t('nav.startseite'), '#/startseite']]} current={t('log.title')} />
   <div class="page-head">
-    <h1>{t('log.title')}</h1>
+    <h1><span use:tip={t('log.tip')}>{t('log.title')}</span></h1>
     <button type="button" class="btn" onclick={pruefen}>{t('log.pruefen')}</button>
   </div>
   {#if kette}<p class={kette.fault ? 'note attn' : 'note'} role="status" data-testid="kette">{kette.fault ? t('log.kette.fehler', { n: kette.entries }) : t('log.kette.ok', { n: kette.entries })}</p>{/if}
   <Refusal {error} />
-  <Table label={t('log.title')} columns={cols} liste="verlauf.liste" csv="verlauf.csv">
+  {#if ohneSystem}<p class="quiet small">{t('log.ohne_system')}</p>{/if}
+  <Table label={t('log.title')} columns={cols} liste="verlauf.liste" csv="verlauf.csv" {fest}>
     {#snippet cell(e, c)}
       {#if c.key === 'satz'}
         <a href={href(`/verlauf/${e.seq}`, route.query)}>{e.satz}</a>

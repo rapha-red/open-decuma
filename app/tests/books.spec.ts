@@ -449,7 +449,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   expect(zweite.zustand).toBe('rueckfrage')
 
   await page.goto('/#/startseite/erledigen')
-  const frage = page.locator('.queue .karte', { hasText: 'derselbe' })
+  const frage = page.locator('.queue > li', { hasText: 'derselbe' })
   await expect(frage.getByRole('button')).not.toHaveCount(0)
   await a11y(page)
   await frage.getByRole('link').first().click()
@@ -459,7 +459,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   await sheet.getByRole('button', { name: 'Schließen' }).click()
   await expect(page).toHaveURL(/#\/startseite\/erledigen$/)
   // The answers arrive in the language of the app, as the instance wrote them.
-  await page.locator('.queue .karte', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
+  await page.locator('.queue > li', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
   await expect(page.locator('.toast')).toContainText('Beantwortet.')
   expect((await journal(page, mandant!)).zeilen).toHaveLength(0)
 })
