@@ -1860,3 +1860,85 @@ async fn fixkosten_betrag_weicht_ab() {
     assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 2);
     i.ende().await;
 }
+
+/// The final loss of a receivable with an Einzelwertberichtigung (ja-abschluss-022, ADR 0042,
+/// kb jahresabschluss/abschlussbuchungen.md, Abschnitt 5): the Wertberichtigung of 2026 posted for
+/// the Forderung (E 600 of N 1000) is used first, only N - V is a Forderungsverlust, the
+/// Umsatzsteuer is corrected on the whole net (Kennzahl 81 minus 1000).
+#[tokio::test(flavor = "multi_thread")]
+async fn forderungsausfall_uses_the_einzelwertberichtigung() {
+    let i = start("2027-02-15T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("ewb@example.org", "juristische_person", "soll", false).await;
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-200",
+            "2026-06-15",
+            "erloes_inland_19",
+            "1000.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let posten = r["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "abschluss.angabe",
+        json!({ "jahr": 2026, "schluessel": "einzelwertberichtigung", "wert": { "betrag": "600.00", "posten_id": posten } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "abschlussbuchung.uebernehmen",
+        json!({ "jahr": 2026, "schluessel": "einzelwertberichtigung" }),
+    )
+    .await;
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/forderung.ausbuchen", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&json!({ "payload": { "posten_id": posten, "datum": "2027-02-10", "grund": "insolvenz" }, "begruendung": "Insolvenzverfahren eröffnet (Muster-Beschluss)" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    let a: Value = r.json().await.unwrap();
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": a["buchung_id"] }))
+        .await;
+    let mut z: Vec<(String, String, String)> = bu["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| {
+            (
+                z["konto"].as_str().unwrap().to_string(),
+                z["seite"].as_str().unwrap().to_string(),
+                z["betrag"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    z.sort();
+    let s = |k: &str, seite: &str, b: &str| (k.to_string(), seite.to_string(), b.to_string());
+    let mut soll = vec![
+        s("1200", "haben", "1190.00"),
+        s("1246", "soll", "600.00"),
+        s("3806", "soll", "190.00"),
+        s("6936", "soll", "400.00"),
+    ];
+    soll.sort();
+    assert_eq!(z, soll, "{bu}");
+    let basis: Betrag = bu["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["rolle"] == "basis" && z["steuerschluessel"] == "UST_19")
+        .map(|z| dec(&z["betrag"]))
+        .sum();
+    assert_eq!(basis, b("1000.00"), "the base of the correction is the whole net: {bu}");
+    i.ende().await;
+}
