@@ -65,6 +65,7 @@ pub(crate) fn resource(basis: &str) -> String {
 
 // ---------- clients ----------
 
+#[derive(Clone)]
 pub struct Klient {
     pub name: String,
     pub redirect_uris: Vec<String>,
@@ -75,15 +76,16 @@ fn ungueltig(en: impl Into<String>, de: impl Into<String>) -> Error {
 }
 
 /// The client of a `client_id`: its Client ID Metadata Document (an URL, fetched through the
-/// outbound check of webhooks: public addresses only, no redirects, 5 s, 64 KB), else a row of
-/// `oauth_client`.
+/// outbound check of webhooks: public addresses only, no redirects, 5 s, 64 KB; kept for
+/// `DOKUMENT_MINUTEN`), else a row of `oauth_client`.
 pub async fn klient(
     db: &mut PgConnection,
     netz: &decuma_arbeit::webhook::Netz,
     client_id: &str,
+    now: DateTime<Utc>,
 ) -> Result<Klient, Error> {
     if client_id.starts_with("https://") || client_id.starts_with("http://") {
-        return metadokument(netz, client_id).await;
+        return metadokument(netz, client_id, now).await;
     }
     let id: Uuid = client_id
         .parse()
@@ -97,55 +99,82 @@ pub async fn klient(
     Ok(Klient { name, redirect_uris })
 }
 
-async fn metadokument(netz: &decuma_arbeit::webhook::Netz, client_id: &str) -> Result<Klient, Error> {
-    let (u, addr) = decuma_arbeit::webhook::ziel(netz, client_id).await?;
+/// How long a fetched Client ID Metadata Document is used without fetching it again.
+const DOKUMENT_MINUTEN: i64 = 10;
+
+type Dokumente = std::sync::Mutex<HashMap<String, (DateTime<Utc>, Klient)>>;
+
+/// Fetched documents by URL, so that one connection (authorize, consent screen, consent) fetches
+/// once and nobody makes this server fetch a page on every call.
+// ponytail: per process and never larger than 1000 entries (cleared then); a shared cache only
+// with more than one server.
+static DOKUMENTE: std::sync::LazyLock<Dokumente> = std::sync::LazyLock::new(Default::default);
+
+async fn metadokument(netz: &decuma_arbeit::webhook::Netz, client_id: &str, now: DateTime<Utc>) -> Result<Klient, Error> {
+    if let Some((bis, k)) = DOKUMENTE.lock().unwrap().get(client_id)
+        && *bis > now
+    {
+        return Ok(k.clone());
+    }
+    // The reason stays in the log: it would tell a caller about this server's network.
+    let k = dokument_laden(netz, client_id).await.map_err(|e| {
+        tracing::warn!(client_id, error = %e, "client metadata document");
+        ungueltig(
+            "the app's client metadata could not be loaded or are invalid",
+            "Die Angaben der App (client_id) lassen sich nicht laden oder sind ungültig.",
+        )
+    })?;
+    let mut d = DOKUMENTE.lock().unwrap();
+    if d.len() >= 1000 {
+        d.clear();
+    }
+    d.insert(client_id.to_string(), (now + Duration::minutes(DOKUMENT_MINUTEN), k.clone()));
+    Ok(k)
+}
+
+async fn dokument_laden(netz: &decuma_arbeit::webhook::Netz, client_id: &str) -> Result<Klient, String> {
+    let (u, addr) = decuma_arbeit::webhook::ziel(netz, client_id).await.map_err(|e| e.message)?;
     if u.path() == "/" || u.fragment().is_some() {
-        return Err(ungueltig(
-            "a client_id URL needs a path and no fragment",
-            "Eine client_id-URL braucht einen Pfad und kein Fragment.",
-        ));
+        return Err("a client_id URL needs a path and no fragment".into());
     }
     let host = u.host_str().unwrap_or_default().to_string();
-    let fehler = |e: String| ungueltig(format!("client metadata: {e}"), format!("Client-Metadaten: {e}"));
     let http = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(5))
         .resolve(&host, addr)
         .build()
-        .map_err(|e| fehler(e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     let mut res = http
         .get(u)
         .header(header::ACCEPT, "application/json")
         .send()
         .await
-        .map_err(|e| fehler(e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     if !res.status().is_success() {
-        return Err(fehler(format!("HTTP {}", res.status().as_u16())));
+        return Err(format!("HTTP {}", res.status().as_u16()));
     }
     let mut body = Vec::new();
-    while let Some(c) = res.chunk().await.map_err(|e| fehler(e.to_string()))? {
+    while let Some(c) = res.chunk().await.map_err(|e| e.to_string())? {
         body.extend_from_slice(&c);
         if body.len() > 64 * 1024 {
-            return Err(fehler("larger than 64 KB".into()));
+            return Err("larger than 64 KB".into());
         }
     }
-    let doc: Value = serde_json::from_slice(&body).map_err(|e| fehler(e.to_string()))?;
+    let doc: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
     if doc["client_id"].as_str() != Some(client_id) {
-        return Err(fehler("client_id differs from the document's URL".into()));
+        return Err("client_id differs from the document's URL".into());
     }
     // Public clients only: this server keeps no client keys.
     if doc["token_endpoint_auth_method"].as_str().is_some_and(|m| m != "none") {
-        return Err(fehler("only token_endpoint_auth_method none is supported".into()));
+        return Err("only token_endpoint_auth_method none is supported".into());
     }
     let redirect_uris: Vec<String> = doc["redirect_uris"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
         .unwrap_or_default();
     if redirect_uris.is_empty() || !redirect_uris.iter().all(|u| redirect_erlaubt(u)) {
-        return Err(fehler(
-            "redirect_uris must be https or http on a loopback address".into(),
-        ));
+        return Err("redirect_uris must be https or http on a loopback address".into());
     }
     let name = doc["client_name"]
         .as_str()
@@ -239,44 +268,37 @@ fn an(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
-/// Checks the client and its redirect address (an error here is never sent to that address),
-/// then the rest of the request (an error the client may see).
+/// Checks the client, its redirect address and the request. An error is never sent to the
+/// redirect address: anyone can register one, so that would make this an open redirector
+/// (RFC 9700 section 4.11.2).
 async fn pruefen(
     db: &mut PgConnection,
     netz: &decuma_arbeit::webhook::Netz,
     basis: &str,
     a: &Anfrage,
-) -> Result<Klient, (bool, Error)> {
-    let k = klient(db, netz, &a.client_id).await.map_err(|e| (false, e))?;
+    now: DateTime<Utc>,
+) -> Result<Klient, Error> {
+    let k = klient(db, netz, &a.client_id, now).await?;
     if !redirect_passt(&k.redirect_uris, &a.redirect_uri) {
-        return Err((
-            false,
-            ungueltig(
-                "redirect_uri is not registered for this client",
-                "Die redirect_uri ist für diese App nicht hinterlegt.",
-            ),
+        return Err(ungueltig(
+            "redirect_uri is not registered for this client",
+            "Die redirect_uri ist für diese App nicht hinterlegt.",
         ));
     }
     if a.response_type.as_deref() != Some("code") {
-        return Err((
-            true,
-            ungueltig("response_type must be code", "response_type muss code sein."),
-        ));
+        return Err(ungueltig("response_type must be code", "response_type muss code sein."));
     }
     if a.code_challenge.as_deref().is_none_or(|c| c.len() < 43) || a.code_challenge_method.as_deref() != Some("S256") {
-        return Err((
-            true,
-            ungueltig(
-                "PKCE with code_challenge_method S256 is required",
-                "PKCE mit S256 ist Pflicht.",
-            ),
+        return Err(ungueltig(
+            "PKCE with code_challenge_method S256 is required",
+            "PKCE mit S256 ist Pflicht.",
         ));
     }
     if a.resource
         .as_deref()
         .is_some_and(|r| r.trim_end_matches('/') != resource(basis))
     {
-        return Err((true, ungueltig("unknown resource", "Unbekannte resource.")));
+        return Err(ungueltig("unknown resource", "Unbekannte resource."));
     }
     Ok(k)
 }
@@ -293,6 +315,9 @@ fn basis_ctx(ctx: &Ctx) -> Result<String, Error> {
 pub struct AnfrageInfo {
     pub client_name: String,
     pub client_id: String,
+    /// The host the app's Client ID Metadata Document came from, which vouches for the name; null
+    /// for an app that registered itself, whose name nobody vouches for.
+    pub client_host: Option<String>,
     /// The host the browser returns to after consent.
     pub redirect_host: String,
     /// Only a program on this computer receives the answer (loopback): any local program could.
@@ -316,11 +341,14 @@ impl Command for Ansehen {
     type Output = AnfrageInfo;
     async fn handle(a: Anfrage, ctx: &mut Ctx) -> Result<AnfrageInfo, Error> {
         an(ctx)?;
-        let (netz, basis) = (netz(ctx)?, basis_ctx(ctx)?);
-        let k = pruefen(ctx.db(), &netz, &basis, &a).await.map_err(|(_, e)| e)?;
+        let (netz, basis, now) = (netz(ctx)?, basis_ctx(ctx)?, ctx.now);
+        let k = pruefen(ctx.db(), &netz, &basis, &a, now).await?;
         let u = reqwest::Url::parse(&a.redirect_uri).expect("checked");
         Ok(AnfrageInfo {
             client_name: k.name,
+            client_host: reqwest::Url::parse(&a.client_id)
+                .ok()
+                .and_then(|u| u.host_str().map(String::from)),
             client_id: a.client_id.clone(),
             redirect_host: u.host_str().unwrap_or_default().into(),
             nur_lokal: loopback(&u),
@@ -358,9 +386,9 @@ impl Command for Zustimmen {
     type Output = Weiterleitung;
     async fn handle(p: ZustimmenPayload, ctx: &mut Ctx) -> Result<Weiterleitung, Error> {
         an(ctx)?;
-        let (netz, basis) = (netz(ctx)?, basis_ctx(ctx)?);
+        let (netz, basis, now) = (netz(ctx)?, basis_ctx(ctx)?, ctx.now);
         let a = p.anfrage;
-        let k = pruefen(ctx.db(), &netz, &basis, &a).await.map_err(|(_, e)| e)?;
+        let k = pruefen(ctx.db(), &netz, &basis, &a, now).await?;
         let erlaubt = angefragt(&a);
         if let Some(x) = p.freigabeklassen.iter().find(|k| !erlaubt.contains(k)) {
             return Err(
@@ -378,6 +406,12 @@ impl Command for Zustimmen {
             ctx,
         )
         .await?;
+        sqlx::query("update oauth_client set verbunden_am = $2 where client_id::text = $1 and verbunden_am is null")
+            .bind(&a.client_id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        abgelaufene_loeschen(ctx.db(), now).await?;
         let mandant = ctx.target.id();
         let (id, secret) = (Uuid::new_v4(), random_secret());
         sqlx::query(
@@ -462,7 +496,7 @@ fn netz_app(app: &App) -> std::sync::Arc<decuma_arbeit::webhook::Netz> {
 }
 
 /// Checks the request and hands it to the consent screen of the app (sign-in with the second
-/// factor first, as everywhere). Errors about the client or its redirect stay on this page.
+/// factor first, as everywhere). Every error stays on this page.
 async fn authorize(State(app): State<App>, Query(q): Query<HashMap<String, String>>) -> Response {
     let a: Anfrage = match serde_json::from_value(json!(q)) {
         Ok(a) => a,
@@ -471,19 +505,13 @@ async fn authorize(State(app): State<App>, Query(q): Query<HashMap<String, Strin
     let b = basis(&app);
     let mut db = match app.exec.pool.acquire().await {
         Ok(c) => c,
-        Err(e) => return text(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
-    };
-    match pruefen(&mut db, &netz_app(&app), &b, &a).await {
-        Ok(_) => {}
-        Err((false, e)) => return text(StatusCode::BAD_REQUEST, &e.message),
-        Err((true, e)) => {
-            let ziel = zurueck(
-                &a,
-                &b,
-                &[("error", "invalid_request"), ("error_description", &e.message)],
-            );
-            return (StatusCode::FOUND, [(header::LOCATION, ziel)]).into_response();
+        Err(e) => {
+            tracing::error!(error = %e, "oauth authorize");
+            return text(StatusCode::INTERNAL_SERVER_ERROR, "server error");
         }
+    };
+    if let Err(e) = pruefen(&mut db, &netz_app(&app), &b, &a, app.exec.clock.now()).await {
+        return text(StatusCode::BAD_REQUEST, &e.message);
     }
     let query = serde_urlencoded(&a);
     (
@@ -611,6 +639,7 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
             .bind(now)
             .execute(&mut *tx)
             .await?;
+        abgelaufene_loeschen(&mut tx, now).await?;
         let neu = |art: &'static str, bis: DateTime<Utc>| {
             let (id, secret) = (Uuid::new_v4(), random_secret());
             (art, id, secret, bis)
@@ -659,6 +688,30 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
         tracing::error!(error = %e.message, "oauth token");
         oauth_fehler(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "")
     })
+}
+
+/// Expired codes and tokens of the Mandant go whenever it issues new ones (like download
+/// references). A used code or refresh token stays until it expires, so a second use is caught.
+// ponytail: swept per Mandant on issue; a connection nobody uses again keeps its last rows (at
+// most one refresh token's lifetime). A sweep over all Mandanten only if that ever matters.
+async fn abgelaufene_loeschen(db: &mut PgConnection, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+    sqlx::query("delete from oauth_token where laeuft_ab_am <= $1")
+        .bind(now)
+        .execute(db)
+        .await
+        .map(|_| ())
+}
+
+/// Programs that registered themselves and never connected go a day later (anyone may register).
+/// Part of the instance clock (`takt`).
+pub(crate) async fn klienten_aufraeumen(app: &App) {
+    let r = sqlx::query("delete from oauth_client where verbunden_am is null and erstellt_am <= $1")
+        .bind(app.exec.clock.now() - Duration::days(1))
+        .execute(&app.exec.pool)
+        .await;
+    if let Err(e) = r {
+        tracing::error!(error = %e, "oauth client sweep");
+    }
 }
 
 async fn widerrufen(db: &mut PgConnection, schluessel: Uuid, now: DateTime<Utc>) -> Result<(), sqlx::Error> {

@@ -469,6 +469,8 @@ impl I {
             (info["client_name"].as_str(), info["nur_lokal"].as_bool()),
             (Some("Muster-App"), Some(true))
         );
+        // A program that registered itself: nobody vouches for its name.
+        assert_eq!(info["client_host"], Value::Null);
         let (s, r) = self
             .cmd(
                 "commands",
@@ -566,7 +568,8 @@ async fn oauth_connects_an_app_for_one_mandant() {
     assert_eq!(s, 201, "{c}");
     let client = c["client_id"].as_str().unwrap().to_string();
 
-    // The request: no PKCE goes back to the client as an error; a foreign redirect stays here.
+    // An invalid request stays here (never redirected, see the audit case below); so does a
+    // foreign redirect.
     let (_, challenge) = pkce();
     let mut p = vec![
         ("response_type", "code"),
@@ -575,8 +578,7 @@ async fn oauth_connects_an_app_for_one_mandant() {
         ("state", "s"),
     ];
     let (s, loc) = i.authorize(&p).await;
-    assert_eq!(s, 302);
-    assert_eq!(query_of(&loc)["error"], "invalid_request");
+    assert_eq!((s, loc.as_str()), (400, ""));
     p[2] = ("redirect_uri", "https://evil.example/callback");
     p.extend([
         ("code_challenge", challenge.as_str()),
@@ -723,6 +725,52 @@ async fn oauth_connects_an_app_for_one_mandant() {
 
 // ---------- audit (remote MCP security review) ----------
 
+impl I {
+    /// Serves the documents of `router` (given its base address) on loopback, which the outbound
+    /// network of this instance may then reach; `self.url` becomes a router with that network.
+    async fn dokumente(&mut self, router: impl FnOnce(String) -> axum::Router) -> String {
+        let netz = decuma_arbeit::webhook::Netz {
+            erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").unwrap(),
+            ..Default::default()
+        };
+        self.app.exec.services = Arc::new((*self.app.exec.services).clone().with(netz));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let router = router(base.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        // The router of `start` holds the old services; serve a second one with the outbound network.
+        let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        self.url = format!("http://{}", l2.local_addr().unwrap());
+        let router = decuma_server::router(self.app.clone());
+        tokio::spawn(async move { axum::serve(l2, router).await.unwrap() });
+        base
+    }
+
+    /// The parameters of a valid authorization request of `client` (loopback redirect, PKCE).
+    fn anfrage(client: &str) -> Vec<(&'static str, String)> {
+        vec![
+            ("response_type", "code".into()),
+            ("client_id", client.into()),
+            ("redirect_uri", "http://127.0.0.1:41234/callback".into()),
+            ("code_challenge", pkce().1),
+            ("code_challenge_method", "S256".into()),
+        ]
+    }
+
+    /// A valid authorization request of `client`: status and body.
+    async fn anfragen(&self, client: &str) -> (u16, String) {
+        let p = Self::anfrage(client);
+        let p: Vec<(&str, &str)> = p.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let r = self
+            .http
+            .get(format!("{}/oauth/authorize?{}", self.url, form(&p)))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    }
+}
+
 /// Audit finding: an app connected "Nur lesen" ran every Command without a Freigabeklasse
 /// (Stammdaten, Bankkonten, Arbeitnehmer, ...). Read only runs no Command; with a Freigabeklasse
 /// administration stays open as for any API-Schlüssel.
@@ -763,25 +811,17 @@ async fn audit_read_only_app_runs_no_command() {
 #[tokio::test]
 async fn audit_metadata_document_redirects_follow_the_registration_rule() {
     let mut i = start(Mcp::Oauth).await;
-    let netz = decuma_arbeit::webhook::Netz {
-        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").unwrap(),
-        ..Default::default()
-    };
-    i.app.exec.services = Arc::new((*i.app.exec.services).clone().with(netz));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let doc_url = format!("http://{}/client.json", listener.local_addr().unwrap());
     let schlecht = ["javascript:alert(document.domain)//", "http://evil.example/cb"];
-    let doc = json!({ "client_id": doc_url, "client_name": "Muster-App", "redirect_uris": schlecht });
-    let router = axum::Router::new().route(
-        "/client.json",
-        axum::routing::get(move || async move { axum::Json(doc) }),
-    );
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    // The router of `start` holds the old services; serve a second one with the outbound network.
-    let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    i.url = format!("http://{}", l2.local_addr().unwrap());
-    let router = decuma_server::router(i.app.clone());
-    tokio::spawn(async move { axum::serve(l2, router).await.unwrap() });
+    let base = i
+        .dokumente(|base| {
+            let doc = json!({ "client_id": format!("{base}/client.json"), "client_name": "Muster-App", "redirect_uris": schlecht });
+            axum::Router::new().route(
+                "/client.json",
+                axum::routing::get(move || async move { axum::Json(doc) }),
+            )
+        })
+        .await;
+    let doc_url = format!("{base}/client.json");
     let (_, challenge) = pkce();
     for r in schlecht {
         let (s, loc) = i
@@ -800,10 +840,10 @@ async fn audit_metadata_document_redirects_follow_the_registration_rule() {
     i.db.drop().await.unwrap();
 }
 
-/// Audit finding (not fixed, RFC 9700 section 4.11.2): anyone can register an https redirect,
-/// and an invalid request is then redirected there: /oauth/authorize is an open redirector.
+/// Audit finding (RFC 9700 section 4.11.2): anyone can register an https redirect, and an
+/// invalid request was then redirected there: /oauth/authorize was an open redirector. Errors
+/// now stay on a 400 page; only a person's decision on the consent screen goes back.
 #[tokio::test]
-#[ignore = "audit finding: open redirect through dynamic registration, not fixed"]
 async fn audit_invalid_request_of_a_registered_client_is_not_redirected() {
     let i = start(Mcp::Oauth).await;
     let client = i.register("https://evil.example/landing").await.1["client_id"]
@@ -815,4 +855,96 @@ async fn audit_invalid_request_of_a_registered_client_is_not_redirected() {
         .await;
     assert_eq!((s, loc.as_str()), (400, ""));
     i.db.drop().await.unwrap();
+}
+
+/// Audit finding: a failed fetch of a Client ID Metadata Document told the caller why (refused
+/// connections, internal addresses: a probe of the server's network), and every call fetched the
+/// document again. The consent screen names the host the document came from.
+#[tokio::test]
+async fn audit_metadata_documents_fail_generically_and_are_kept() {
+    let mut i = start(Mcp::Oauth).await;
+    let abrufe = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let zaehler = abrufe.clone();
+    let base = i
+        .dokumente(move |base| {
+            let doc = json!({ "client_id": format!("{base}/client.json"), "client_name": "Muster-App", "redirect_uris": ["http://127.0.0.1/callback"] });
+            axum::Router::new().route(
+                "/client.json",
+                axum::routing::get(move || async move {
+                    zaehler.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    axum::Json(doc)
+                }),
+            )
+        })
+        .await;
+    // Nothing listens on port 1: the refusal says nothing about why.
+    assert_eq!(
+        i.anfragen("http://127.0.0.1:1/client.json").await,
+        (
+            400,
+            "the app's client metadata could not be loaded or are invalid".to_string()
+        )
+    );
+    let doc_url = format!("{base}/client.json");
+    for _ in 0..2 {
+        assert_eq!(i.anfragen(&doc_url).await.0, 302);
+    }
+    let sa = i.account("a@example.com").await;
+    let anfrage = Value::Object(
+        I::anfrage(&doc_url)
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.into()))
+            .collect(),
+    );
+    let (s, info) = i.cmd("queries", "oauth.anfrage", &sa, None, anfrage).await;
+    assert_eq!((s, info["client_host"].as_str()), (200, Some("127.0.0.1")), "{info}");
+    assert_eq!(abrufe.load(std::sync::atomic::Ordering::SeqCst), 1);
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(11));
+    assert_eq!(i.anfragen(&doc_url).await.0, 302);
+    assert_eq!(abrufe.load(std::sync::atomic::Ordering::SeqCst), 2);
+    i.db.drop().await.unwrap();
+}
+
+/// Audit finding: anyone may register a program, and nothing ever removed it or an expired code
+/// or token. A program that never connected goes a day after registering (instance clock);
+/// expired codes and tokens of a Mandant go when it issues new ones.
+#[tokio::test]
+async fn audit_unused_clients_and_expired_tokens_are_swept() {
+    let i = start(Mcp::Oauth).await;
+    let id = |v: Value| v["client_id"].as_str().unwrap().to_string();
+    let verbunden = id(i.register("http://127.0.0.1/callback").await.1);
+    let ungenutzt = id(i.register("http://127.0.0.1/callback").await.1);
+    let sa = i.account("a@example.com").await;
+    let ma = i.gmbh(&sa, "A GmbH").await;
+    i.zweiter_faktor(&sa).await;
+    let t = i.verbinden(&verbunden, &sa, &ma, json!([])).await;
+    assert_eq!(arten(&i.db).await, ["access", "code", "refresh"]);
+    // An hour later the code and the access token are expired; a refresh removes them.
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(61));
+    let (s, _) = i
+        .token(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", t["refresh_token"].as_str().unwrap()),
+            ("client_id", &verbunden),
+        ])
+        .await;
+    assert_eq!(s, 200);
+    assert_eq!(arten(&i.db).await, ["access", "refresh", "refresh"]);
+    decuma_server::takt(&i.app).await;
+    assert_eq!(i.anfragen(&ungenutzt).await.0, 302, "kept for a day");
+    i.clock.set(i.clock.now() + chrono::Duration::days(1));
+    decuma_server::takt(&i.app).await;
+    assert_eq!(i.anfragen(&ungenutzt).await.0, 400);
+    assert_eq!(i.anfragen(&verbunden).await.0, 302);
+    i.db.drop().await.unwrap();
+}
+
+/// The kinds of the stored OAuth codes and tokens of every Mandant (as admin, past RLS).
+async fn arten(db: &DevDatabase) -> Vec<String> {
+    use sqlx::Connection;
+    let mut c = sqlx::PgConnection::connect_with(&db.admin).await.unwrap();
+    sqlx::query_scalar("select art from oauth_token order by art")
+        .fetch_all(&mut c)
+        .await
+        .unwrap()
 }

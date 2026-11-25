@@ -2,14 +2,17 @@
 -- connected it, for one Mandant; its codes and tokens are short-lived hashes next to it.
 
 -- Programs that registered themselves (RFC 7591); a program with a Client ID Metadata Document
--- needs no row. Name and redirect addresses only.
+-- needs no row. Name and redirect addresses only. `verbunden_am`: the first consent; a program
+-- without one is removed a day after registering (the instance clock).
 create table oauth_client (
   client_id uuid primary key,
   client_name text not null,
   redirect_uris text[] not null,
-  erstellt_am timestamptz not null
+  erstellt_am timestamptz not null,
+  verbunden_am timestamptz
 );
-grant select, insert on oauth_client to decuma_app;
+grant select, insert, delete on oauth_client to decuma_app;
+grant update (verbunden_am) on oauth_client to decuma_app;
 
 -- The connected app of a key (its client_id); null for a key a person created by hand.
 alter table api_schluessel add column oauth_client_id text;

@@ -673,8 +673,10 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
 /// of a recurring expense as `fixkosten.ausfuehren` by the System named after it; and the
 /// automatic Mahnungen as the System named `mahnwesen`. A refusal is logged as an attempt and
-/// skipped; the clock never retries in a loop.
+/// skipped; the clock never retries in a loop. It also removes apps that registered for OAuth
+/// and never connected.
 pub async fn takt(app: &App) -> serde_json::Value {
+    oauth::klienten_aufraeumen(app).await;
     let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
         .fetch_all(&app.exec.pool)
         .await

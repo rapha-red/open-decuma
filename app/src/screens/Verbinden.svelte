@@ -38,6 +38,7 @@
   {#if info}
     <h1>{t('verbinden.titel', { app: info.client_name })}</h1>
     <p>{t('verbinden.text', { app: info.client_name })}</p>
+    <p class="quiet" id="v-herkunft">{info.client_host ? t('verbinden.herkunft', { host: info.client_host }) : t('verbinden.selbst')}</p>
     <p class="quiet">{t('verbinden.ziel', { host: info.redirect_host })}</p>
     {#if info.nur_lokal}<p class="note attn" role="note">{t('verbinden.lokal')}</p>{/if}
     <form id="verbinden-form" onsubmit={verbinden}>
