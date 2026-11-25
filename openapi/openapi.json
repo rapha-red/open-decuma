@@ -9754,6 +9754,14 @@
             "default": null,
             "description": "Lohnsteuer-Anmeldungszeitraum confirmed by the person (§ 41a Abs. 2 EStG): monat,\nvierteljahr or jahr; the Lohnsteuer-Anmeldung is refused until it is set."
           },
+          "betriebsnummer": {
+            "default": null,
+            "description": "The eight-digit Betriebsnummer of the Betrieb: the purpose of the transfers to the\nEinzugsstellen and the reports to the Sozialversicherung name it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "finanzamt_iban": {
             "default": null,
             "description": "IBAN of the Finanzamt for the transfer file of the Lohnsteuer.",
@@ -9780,6 +9788,11 @@
               "string",
               "null"
             ]
+          },
+          "minijob_lastschriftmandat": {
+            "default": false,
+            "description": "The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.",
+            "type": "boolean"
           },
           "u1_pflichtig": {
             "description": "The Krankenkasse found the Betrieb in the Umlage U1 this year (asked yearly, not determined).",
@@ -18092,6 +18105,36 @@
         ],
         "type": "object"
       },
+      "KirchensteuersatzPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "satz": {
+            "description": "Percent of the Lohnsteuer: the proposed rate, or the rate of your payroll.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "jahr",
+          "satz"
+        ],
+        "type": "object"
+      },
       "KlaerenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -19015,6 +19058,19 @@
             "format": "date",
             "type": "string"
           },
+          "iban": {
+            "default": null,
+            "description": "The account the Kasse publishes for contributions; the transfer file uses it, it is never\nestimated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "knappschaft": {
+            "default": false,
+            "description": "The Einzugsstelle is the Deutsche Rentenversicherung Knappschaft-Bahn-See: paid to the\npublished account of the Minijob-Zentrale, marked FKAG beside Minijob contributions.",
+            "type": "boolean"
+          },
           "krankenkasse_id": {
             "default": null,
             "description": "An existing Krankenkasse gets a new state from `gueltig_ab`.",
@@ -19023,6 +19079,11 @@
               "string",
               "null"
             ]
+          },
+          "lastschriftmandat": {
+            "default": false,
+            "description": "The Kasse collects the contributions by SEPA mandate: nothing is transferred.",
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -19073,9 +19134,21 @@
             "format": "date",
             "type": "string"
           },
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "knappschaft": {
+            "type": "boolean"
+          },
           "krankenkasse_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "lastschriftmandat": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -19113,7 +19186,9 @@
           "sitz_land",
           "zusatzbeitragssatz",
           "umlagesatz_u1",
-          "umlagesatz_u2"
+          "umlagesatz_u2",
+          "lastschriftmandat",
+          "knappschaft"
         ],
         "type": "object"
       },
@@ -20873,6 +20948,14 @@
       },
       "LohnBezahlt": {
         "properties": {
+          "bankumsatz_id": {
+            "description": "The Bankumsatz linked to the payment Buchung.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "betrag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -20938,11 +21021,78 @@
         "additionalProperties": false,
         "type": "object"
       },
+      "LohnNichtUeberwiesen": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "empfaenger": {
+            "type": "string"
+          },
+          "faellig": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grund": {
+            "description": "Why, with the next step.",
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "verwendungszweck": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schluessel",
+          "empfaenger",
+          "betrag",
+          "grund"
+        ],
+        "type": "object"
+      },
+      "LohnZahlungKandidat": {
+        "properties": {
+          "bankumsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "buchungstag": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bankumsatz_id",
+          "buchungstag"
+        ],
+        "type": "object"
+      },
       "LohnZahlungVermerkenPayload": {
         "additionalProperties": false,
         "properties": {
           "bankkonto_id": {
             "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bankumsatz_id": {
+            "default": null,
+            "description": "The Bankumsatz that pays the item (a transfer or the debit of a mandate): the payment is\nposted on its booking day from its Bankkonto and linked to it, like an Offener Posten.",
             "format": "uuid",
             "type": [
               "string",
@@ -20958,9 +21108,13 @@
             ]
           },
           "datum": {
-            "description": "The day of the payment (value date); never assumed.",
+            "default": null,
+            "description": "The day of the payment (value date); never assumed. Without it, `bankumsatz_id` gives it.",
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "monat": {
             "description": "YYYY-MM",
@@ -20973,8 +21127,7 @@
         },
         "required": [
           "monat",
-          "posten",
-          "datum"
+          "posten"
         ],
         "type": "object"
       },
@@ -21064,6 +21217,13 @@
             "description": "ISO 20022 pain.001.001.09, UTF-8.",
             "type": "string"
           },
+          "nicht_erzeugt": {
+            "description": "Contributions of an Einzugsstelle without account and without mandate: not in the file.",
+            "items": {
+              "$ref": "#/components/schemas/LohnNichtUeberwiesen"
+            },
+            "type": "array"
+          },
           "summe": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -21076,7 +21236,8 @@
           "dateiname",
           "inhalt",
           "anzahl",
-          "summe"
+          "summe",
+          "nicht_erzeugt"
         ],
         "type": "object"
       },
@@ -21110,6 +21271,14 @@
           "monat": {
             "description": "YYYY-MM",
             "type": "string"
+          },
+          "verwendungszwecke": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "Another purpose per item (`schluessel` of lohn.zahlungen) instead of the proposed one.",
+            "type": "object"
           }
         },
         "required": [
@@ -21160,6 +21329,35 @@
           "gruppe": {
             "$ref": "#/components/schemas/LohnZahlungsgruppe"
           },
+          "hinweis": {
+            "description": "Why no transfer can be created for this item, with the next step.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "description": "The account the transfer goes to, when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kandidat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LohnZahlungKandidat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one open Bankumsatz that pays this item (same amount, outgoing), to match."
+          },
+          "lastschrift": {
+            "description": "Collected by mandate on the due day: no transfer; open until the debit is matched.",
+            "type": "boolean"
+          },
           "regel": {
             "description": "The rule behind the day, in words with its norm.",
             "type": "string"
@@ -21167,6 +21365,13 @@
           "schluessel": {
             "description": "Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,\n`beitraege-<Einzugsstelle>`.",
             "type": "string"
+          },
+          "verwendungszweck": {
+            "description": "The proposed purpose; the transfer file takes another one per item.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -21174,7 +21379,8 @@
           "gruppe",
           "empfaenger",
           "betrag",
-          "regel"
+          "regel",
+          "lastschrift"
         ],
         "type": "object"
       },
@@ -29266,6 +29472,14 @@
           "lohnsteuer": {
             "$ref": "#/components/schemas/Merkmale2"
           },
+          "personengruppe": {
+            "default": null,
+            "description": "Personengruppenschlüssel of the reports to the Sozialversicherung, confirmed by the person;\nwithout it the reports propose 101 for confirmation (Minijob: from the run).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status_herkunft": {
             "default": null,
             "description": "For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.",
@@ -30016,6 +30230,13 @@
               "null"
             ]
           },
+          "rueckfrage": {
+            "description": "What the person settles before typing: a proposed value to confirm, a value to enter.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "schluessel": {
             "description": "Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,\n`jm-<jahr>-<arbeitnehmer_id>`.",
             "type": "string"
@@ -30049,6 +30270,10 @@
           "feld": {
             "type": "string"
           },
+          "vorschlag": {
+            "description": "A proposal the person confirms before typing it (see the report's `rueckfrage`).",
+            "type": "boolean"
+          },
           "wert": {
             "description": "None: the product does not hold it; the person enters it in the portal.",
             "type": [
@@ -30058,7 +30283,8 @@
           }
         },
         "required": [
-          "feld"
+          "feld",
+          "vorschlag"
         ],
         "type": "object"
       },
@@ -50521,6 +50747,86 @@
         }
       }
     },
+    "/v1/commands/lohn.kirchensteuersatz_bestaetigen": {
+      "post": {
+        "operationId": "lohn.kirchensteuersatz_bestaetigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KirchensteuersatzPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok_2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.",
+        "tags": [
+          "lohn"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/lohn.zahlung_vermerken": {
       "post": {
         "operationId": "lohn.zahlung_vermerken",
@@ -50586,7 +50892,7 @@
             "cookie": []
           }
         ],
-        "summary": "Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.",
+        "summary": "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.",
         "tags": [
           "lohn"
         ],
@@ -62381,7 +62687,7 @@
             "cookie": []
           }
         ],
-        "summary": "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.",
+        "summary": "Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.",
         "tags": [
           "bericht"
         ],
@@ -67287,7 +67593,7 @@
             "cookie": []
           }
         ],
-        "summary": "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.",
+        "summary": "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.",
         "tags": [
           "lohn"
         ],

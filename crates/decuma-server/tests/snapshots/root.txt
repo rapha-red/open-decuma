@@ -214,7 +214,7 @@ Commands:
   bericht.kostenstellen
           Revenue and cost of a period per Kostenstelle (the lines without Kostenstelle last), each open to its Konten.
   bericht.liquiditaet
-          Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten and the tax due from Meldungen, with the day of the last bank data.
+          Liquidität: the balance of Bankkonten and Kasse today and eight weeks ahead from Offene Posten, the tax due from Meldungen and the unpaid payroll items (net wages, contributions, Lohnsteuer), with the day of the last bank data.
   bericht.susa
           Summen- und Saldenliste: opening value, Soll, Haben and balance per Konto of a period, with sums.
   bericht.uebersicht
@@ -543,14 +543,16 @@ Commands:
           The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
   lohn.einstellungen_setzen
           Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1.
+  lohn.kirchensteuersatz_bestaetigen
+          Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
   lohn.zahlung_vermerken
-          Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
+          Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.
   lohn.zahlung_zuruecknehmen
           Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again.
   lohn.zahlungen
           What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid.
   lohn.zahlungsdatei
-          The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.
+          The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose "<Betriebsnummer> <Monat Jahr>", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.
   lohnkonto.lesen
           The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
   lohnlauf.abrechnen
