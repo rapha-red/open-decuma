@@ -62,6 +62,14 @@ export const zustandText = (z: Zustand | undefined, schritt?: string) => (z === 
 /** The colour class of a state: accent when ready for the Freigabe, attention while work waits, none when done. */
 export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'an' : z === 'entwurf' || z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'entfaellt' ? 'hollow' : '')
 
+/** How the Meldung of a Frist reads in a list of Fristen: its real state once the day has passed
+ *  (erledigt when transmitted, überfällig while not), else the state of the Meldung. */
+export function fristStand(f: Frist, z: { zustand: Zustand; aktion: { code: string } } | undefined) {
+  if (f.lage === 'erledigt') return { text: t('frist.erledigt'), klasse: '' }
+  if (f.lage === 'abgelaufen' && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt') return { text: t('frist.ueberfaellig.kurz'), klasse: 'attn' }
+  return { text: zustandText(z?.zustand, z?.aktion.code), klasse: zustandKlasse(z?.zustand, z?.aktion.code) }
+}
+
 /** The step is the Freigabe and this person may not give it: no button leads there. */
 export const freigabeFremd = (s: Schritt | null | undefined) => (s?.code === 'freigeben' || s?.code === 'berichtigen') && !darfFreigeben()
 /** The action label of a step code; the text of the step comes from the instance. */

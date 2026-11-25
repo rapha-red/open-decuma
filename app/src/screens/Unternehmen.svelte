@@ -9,6 +9,7 @@
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
   import Naechster from '../lib/Naechster.svelte'
+  import KeinMandant from '../lib/KeinMandant.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
   import ThemaSheet from './Thema.svelte'
@@ -95,7 +96,7 @@
 </script>
 
 {#if !app.mandant}
-  <Naechster text={t('start.ohne_mandant')} action={t('mandant.anlegen')} href="#/start" />
+  <KeinMandant />
 {:else}
   <Refusal error={error ?? fehler} />
   {#if info}
@@ -172,15 +173,16 @@
   {/if}
 {/if}
 
+<!-- the sheets of a Mandant's data open only with one; without, the next step above is the one line -->
 {#if s[2] === 'mandanten'}
   <Mandanten neu={s[3] === 'neu'} />
-{:else if s[2] === 'bank'}
+{:else if s[2] === 'bank' && app.mandant}
   <Bank />
-{:else if s[2] === 'email'}
+{:else if s[2] === 'email' && app.mandant}
   <Email geaendert={adresseLaden} />
 {:else if s[2] === 'daten' && info}
   <Daten {info} />
-{:else if s[2] === 'umstieg'}
+{:else if s[2] === 'umstieg' && app.mandant}
   <Umstieg schritt={s[3]} />
 {:else if s[2] === 'haushalt' && info}
   <Haushalt {info} />
