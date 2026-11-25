@@ -196,6 +196,7 @@ class AccountInfo(TypedDict):
     anzeigename: NotRequired[str | None]
     email: str
     email_bestaetigt: bool
+    nutzung: NotRequired[Nutzung | None]
     sprache: NotRequired[Sprache | None]
     zweiter_faktor_aktiv: bool
 
@@ -1173,6 +1174,7 @@ class Bescheid(TypedDict):
     jahr: int
     naechster_schritt: str
     steuerart: str
+    verglichen: list[Zeile2]
     wege: list[str]
     zahlungen: list[Zahlung]
 
@@ -2841,6 +2843,7 @@ class Freigegeben3(TypedDict):
 class Frist(TypedDict):
     abgabe_bis: str
     antrag_id: NotRequired[str | None]
+    bescheid_id: NotRequired[str | None]
     dauerfristverlaengerung: bool
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
@@ -4780,6 +4783,10 @@ class NurLesenPayload(TypedDict):
 
 class NurPasswort(TypedDict):
     passwort: str
+
+
+class NutzungPayload(TypedDict):
+    nutzung: Nutzung
 
 
 class NutzungsdauerAendern(TypedDict):
@@ -6954,6 +6961,7 @@ class Zeile9(TypedDict):
     gezahlt_am: NotRequired[str | None]
     jahr: int
     kandidat: NotRequired[str | None]
+    kandidat_datum: NotRequired[str | None]
     naechster_schritt: NotRequired[str | None]
     schluessel: str
     solidaritaetszuschlag: NotRequired[Decimal | str | None]
@@ -7443,6 +7451,7 @@ Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Markierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
+Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
@@ -7506,6 +7515,10 @@ class Methods:
     def account_loeschen(self, payload: NurPasswort, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geloescht:
         "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone."
         return self.command("account.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def account_nutzung_setzen(self, payload: NutzungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountInfo:
+        "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several."
+        return self.command("account.nutzung_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def account_passwort_aendern(self, payload: PasswortAendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ok_:
         "Change your password; needs the current one."

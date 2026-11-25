@@ -296,6 +296,10 @@ pub struct AccountInfo {
     pub anzeigename: Option<String>,
     pub email: String,
     pub email_bestaetigt: bool,
+    /// What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app
+    /// speaks of "dein Unternehmen". It decides the wording only (D-290), never what exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nutzung: Option<Nutzung>,
     /// de or en; null: not chosen, the browser decides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sprache: Option<Sprache>,
@@ -1998,6 +2002,8 @@ pub struct Bescheid {
     pub jahr: i32,
     pub naechster_schritt: String,
     pub steuerart: String,
+    /// Every line compared, also where it agrees: the figures behind "no difference".
+    pub verglichen: Vec<Zeile2>,
     /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
     pub wege: Vec<String>,
     /// The payments it asks for, into the payment plan once confirmed.
@@ -4648,6 +4654,9 @@ pub struct Frist {
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antrag_id: Option<uuid::Uuid>,
+    /// The Bescheid an Einspruchsfrist belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bescheid_id: Option<uuid::Uuid>,
     pub dauerfristverlaengerung: bool,
     pub feiertagspruefung: Feiertagspruefung,
     /// The consequence when the Frist is today or passed, in the caller's language.
@@ -7684,6 +7693,22 @@ pub struct NurLesenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NurPasswort {
     pub passwort: String,
+}
+
+/// What the person uses Decuma for; chosen once in the onboarding, changeable in Konto > Du.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Nutzung {
+    #[serde(rename = "unternehmen")]
+    Unternehmen,
+    #[serde(rename = "haushalt")]
+    Haushalt,
+    #[serde(rename = "mehrere")]
+    Mehrere,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NutzungPayload {
+    pub nutzung: Nutzung,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11082,6 +11107,9 @@ pub struct Zeile9 {
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kandidat: Option<uuid::Uuid>,
+    /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kandidat_datum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
     /// Stable key of the row, to record it as paid.
@@ -11242,7 +11270,7 @@ pub struct Zelle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bis_betrag: Option<rust_decimal::Decimal>,
     pub entscheidung: Entscheidung,
-    /// The row Übermittlung: "nur ein Mensch des Mandanten", not changeable.
+    /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -11862,6 +11890,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geloescht>, crate::Error> {
         self.command("account.loeschen", payload, opts).await
+    }
+    /// Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: "your business", "your household" or "client" (Mandant) for several.
+    pub async fn account_nutzung_setzen(
+        &self,
+        payload: &NutzungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<AccountInfo>, crate::Error> {
+        self.command("account.nutzung_setzen", payload, opts).await
     }
     /// Change your password; needs the current one.
     pub async fn account_passwort_aendern(

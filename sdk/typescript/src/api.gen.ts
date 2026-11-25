@@ -141,6 +141,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.nutzung_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: "your business", "your household" or "client" (Mandant) for several. */
+        post: operations["account.nutzung_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.passwort_aendern": {
         parameters: {
             query?: never;
@@ -7593,6 +7610,11 @@ export interface components {
             anzeigename?: string | null;
             email: string;
             email_bestaetigt: boolean;
+            /**
+             * @description What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app
+             *     speaks of "dein Unternehmen". It decides the wording only (D-290), never what exists.
+             */
+            nutzung?: components["schemas"]["Nutzung"] | null;
             /** @description de or en; null: not chosen, the browser decides. */
             sprache?: components["schemas"]["Sprache"] | null;
             zweiter_faktor_aktiv: boolean;
@@ -9282,6 +9304,8 @@ export interface components {
             jahr: number;
             naechster_schritt: string;
             steuerart: string;
+            /** @description Every line compared, also where it agrees: the figures behind "no difference". */
+            verglichen: components["schemas"]["Zeile2"][];
             /** @description Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen. */
             wege: string[];
             /** @description The payments it asks for, into the payment plan once confirmed. */
@@ -11851,6 +11875,12 @@ export interface components {
              * @default null
              */
             antrag_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The Bescheid an Einspruchsfrist belongs to.
+             * @default null
+             */
+            bescheid_id?: string | null;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
@@ -14679,6 +14709,14 @@ export interface components {
         };
         NurPasswort: {
             passwort: string;
+        };
+        /**
+         * @description What the person uses Decuma for; chosen once in the onboarding, changeable in Konto > Du.
+         * @enum {string}
+         */
+        Nutzung: "unternehmen" | "haushalt" | "mehrere";
+        NutzungPayload: {
+            nutzung: components["schemas"]["Nutzung"];
         };
         NutzungsdauerAendern: {
             /** Format: uuid */
@@ -17993,6 +18031,11 @@ export interface components {
              * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
              */
             kandidat?: string | null;
+            /**
+             * Format: date
+             * @description The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+             */
+            kandidat_datum?: string | null;
             naechster_schritt?: string | null;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;
@@ -18159,7 +18202,7 @@ export interface components {
             /** @description "darf allein bis": above it the Actor asks. */
             bis_betrag?: string | number | null;
             entscheidung: components["schemas"]["Entscheidung"];
-            /** @description The row Übermittlung: "nur ein Mensch des Mandanten", not changeable. */
+            /** @description The row Übermittlung: "nur ein Mensch", not changeable. */
             fest: boolean;
             text?: string | null;
         };
@@ -18964,6 +19007,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Geloescht"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "account.nutzung_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["NutzungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInfo"];
                 };
             };
             /** @description Problem */
