@@ -435,6 +435,66 @@ async fn the_base_household_through_rest_cli_and_mcp() {
 
 use sqlx::Connection;
 
+/// An API-Schlüssel with the right class: the household entered, the Freigabe asked for through the
+/// CLI or MCP is refused as needs_human and the Meldung stays an entwurf (read back, REST is the
+/// oracle).
+async fn freigabe_ohne_mensch(weg: &str) {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt").await;
+    for (name, payload) in basis(&p) {
+        i.ok(&t, &m, name, payload).await;
+    }
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing", "ledger_write"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let mel = json!({ "meldung": "est-2025" });
+    let l = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
+    let payload =
+        json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true });
+    let text = if weg == "cli" {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+            .args(["est.freigeben", "--payload", &payload.to_string(), "--output", "json"])
+            .env("DECUMA_URL", &i.url)
+            .env("DECUMA_API_KEY", &key)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(6), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)
+    } else {
+        let res = decuma_mcp::handle(
+            &decuma_server::registry("").unwrap(),
+            &Client::new(&i.url, Some(key), None),
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": { "name": "est_freigeben", "arguments": { "payload": payload } } }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res["result"]["isError"], true, "{res}");
+        assert_eq!(res["result"]["structuredContent"]["code"], "needs_human", "{res}");
+        res.to_string()
+    };
+    assert!(text.contains("needs_human"), "{text}");
+    assert!(!text.to_lowercase().contains("steuerberater"), "{text}");
+    assert_eq!(i.q(&t, &m, "est.meldung_lesen", mel).await["zustand"], "entwurf");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn freigabe_needs_human_through_the_cli() {
+    freigabe_ohne_mensch("cli").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn freigabe_needs_human_through_mcp() {
+    freigabe_ohne_mensch("mcp").await;
+}
+
 /// Freigabe of the joint Erklärung: refused for an API-Schlüssel (needs_human), bound to the hash;
 /// a change that leaves every form value equal keeps it, a changed value voids it and marks the
 /// input sheet outdated; after the Transferticket a change returns erklaerung_bereits_abgegeben and
@@ -965,6 +1025,70 @@ fn no_retrieval_from_the_finanzamt_and_no_forbidden_words() {
                 }
             }
         }
+    }
+}
+
+/// The route table: every route of the server is inbound (our own API, an upload, the Eingang
+/// webhook, a health check, the dev helpers); none fetches from the Finanzamt. A new route fails
+/// here until it is listed, which is the review.
+#[test]
+fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut routen = std::collections::BTreeSet::new();
+    for d in [
+        "crates/decuma-server/src",
+        "crates/decuma-api/src",
+        "crates/decuma-mcp/src",
+    ] {
+        for f in std::fs::read_dir(wurzel.join(d)).unwrap() {
+            let pfad = f.unwrap().path();
+            if pfad.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let s = std::fs::read_to_string(pfad).unwrap();
+            for teil in s.split(".route(").skip(1) {
+                let t = teil.trim_start();
+                if let Some(rest) = t.strip_prefix('"') {
+                    routen.insert(rest.split('"').next().unwrap().to_string());
+                }
+            }
+        }
+    }
+    let erwartet: std::collections::BTreeSet<String> = [
+        "/dev/clock",
+        "/dev/einrichtungslink",
+        "/dev/email",
+        "/dev/hinweisquelle/{hash}",
+        "/dev/lesung",
+        "/dev/lesung/{hash}",
+        "/dev/post",
+        "/dev/post/abweisen",
+        "/dev/takt",
+        "/health",
+        "/v1/commands/{name}",
+        "/v1/dateien",
+        "/v1/dateien/{ref}",
+        "/v1/eingang/{mandant}",
+        "/v1/openapi.json",
+        "/v1/queries/{name}",
+    ]
+    .iter()
+    .map(|x| x.to_string())
+    .collect();
+    assert_eq!(
+        routen, erwartet,
+        "a route was added or removed: review it, then list it"
+    );
+    // The documented paths: our Commands and queries by name, plus the file routes.
+    let doc = decuma_api::openapi(&decuma_server::registry("").unwrap());
+    for pfad in doc["paths"].as_object().unwrap().keys() {
+        let k = pfad.to_lowercase();
+        assert!(
+            ["abruf", "vorausgef", "retriev", "postfach"]
+                .iter()
+                .all(|w| !k.contains(w)),
+            "{pfad}"
+        );
     }
 }
 
