@@ -74,3 +74,99 @@ impl Clock for SettableClock {
         *self.0.read().unwrap()
     }
 }
+
+/// The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,
+/// Mandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17
+/// Abs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
+/// Personengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Rechtsform {
+    Gmbh,
+    Ug,
+    Gbr,
+    Partg,
+    PartgMbb,
+    Ohg,
+    Kg,
+    GmbhCoKg,
+    Ag,
+    Eg,
+    Ev,
+}
+
+impl Rechtsform {
+    pub const ALLE: [Rechtsform; 11] = [
+        Rechtsform::Gmbh,
+        Rechtsform::Ug,
+        Rechtsform::Gbr,
+        Rechtsform::Partg,
+        Rechtsform::PartgMbb,
+        Rechtsform::Ohg,
+        Rechtsform::Kg,
+        Rechtsform::GmbhCoKg,
+        Rechtsform::Ag,
+        Rechtsform::Eg,
+        Rechtsform::Ev,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Rechtsform::Gmbh => "gmbh",
+            Rechtsform::Ug => "ug",
+            Rechtsform::Gbr => "gbr",
+            Rechtsform::Partg => "partg",
+            Rechtsform::PartgMbb => "partg_mbb",
+            Rechtsform::Ohg => "ohg",
+            Rechtsform::Kg => "kg",
+            Rechtsform::GmbhCoKg => "gmbh_co_kg",
+            Rechtsform::Ag => "ag",
+            Rechtsform::Eg => "eg",
+            Rechtsform::Ev => "ev",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALLE.into_iter().find(|r| r.as_str() == s)
+    }
+
+    /// The name as the law writes it.
+    pub fn bezeichnung(self) -> &'static str {
+        match self {
+            Rechtsform::Gmbh => "GmbH",
+            Rechtsform::Ug => "UG (haftungsbeschränkt)",
+            Rechtsform::Gbr => "GbR",
+            Rechtsform::Partg => "PartG",
+            Rechtsform::PartgMbb => "PartG mbB",
+            Rechtsform::Ohg => "OHG",
+            Rechtsform::Kg => "KG",
+            Rechtsform::GmbhCoKg => "GmbH & Co. KG",
+            Rechtsform::Ag => "AG",
+            Rechtsform::Eg => "eG",
+            Rechtsform::Ev => "eingetragener Verein",
+        }
+    }
+
+    pub fn personengesellschaft(self) -> bool {
+        !matches!(
+            self,
+            Rechtsform::Gmbh | Rechtsform::Ug | Rechtsform::Ag | Rechtsform::Eg | Rechtsform::Ev
+        )
+    }
+
+    /// GmbH and UG: the built track of a juristische Person (Bilanz of § 266 HGB, books by law, the
+    /// Gesellschafter Konto of "privat ausgelegt"; kb jahresabschluss/euer-und-anlage-aveuer.md). The
+    /// other juristische Personen are refused at creation (D-154) and where their own rules apply.
+    pub fn kapitalgesellschaft(self) -> bool {
+        matches!(self, Rechtsform::Gmbh | Rechtsform::Ug)
+    }
+
+    /// The Rechtsformen that can be chosen today (D-154): GmbH, UG, GbR, PartG. The others stay on
+    /// the list for later and are refused at creation and in `rechtsform.setzen`.
+    pub fn angeboten(self) -> bool {
+        matches!(
+            self,
+            Rechtsform::Gmbh | Rechtsform::Ug | Rechtsform::Gbr | Rechtsform::Partg
+        )
+    }
+}

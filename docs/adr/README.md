@@ -43,3 +43,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0039 | [Trust: no verification state in user-facing text; gate rule](0039-trust-no-verification-state-in-user-text.md) | accepted |
 | 0040 | [Lohn 1: payroll engines as pure functions over versioned rule data, the payroll month as a run of Abrechnungen](0040-lohn-1.md) | accepted |
 | 0041 | [Work 1b: Rücknahme of a Regel](0041-work-1b-ruecknahme.md) | accepted |
+| 0042 | [Year-end 1: Anlagenverzeichnis, closing entries, Jahresabschluss, year lock](0042-year-end-1.md) | accepted |

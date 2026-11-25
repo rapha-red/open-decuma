@@ -16,6 +16,7 @@ pub mod eingang;
 pub mod erechnung;
 pub mod erechnung_lesen;
 pub mod erfassung;
+pub mod fixkosten;
 pub mod gesellschafter;
 pub mod journal;
 pub mod kasse;
@@ -29,6 +30,7 @@ pub mod rechnungspruefung;
 pub mod regeln;
 pub mod serie;
 pub mod skonto;
+pub mod sperre;
 pub mod waehrung;
 pub mod zahlung;
 
@@ -146,6 +148,16 @@ pub fn commands() -> Vec<Entry> {
         entry::<serie::SerieListe>(),
         entry::<serie::SerieAusfuehren>(),
         entry::<serie::EinnahmenFaellig>(),
+        entry::<fixkosten::Anlegen>(),
+        entry::<fixkosten::Aendern>(),
+        entry::<fixkosten::Beenden>(),
+        entry::<fixkosten::Lesen>(),
+        entry::<fixkosten::ListeAbfrage>(),
+        entry::<fixkosten::Ausfuehren>(),
+        entry::<fixkosten::BelegZuordnen>(),
+        entry::<fixkosten::BezugBestaetigen>(),
+        entry::<fixkosten::AngabenErgaenzen>(),
+        entry::<fixkosten::AbweichungKlaeren>(),
         entry::<mahnung::EinstellungenLesen>(),
         entry::<mahnung::Einstellen>(),
         entry::<mahnung::Ausschalten>(),
@@ -194,6 +206,10 @@ pub(crate) fn not_found(was: &str, de: &str) -> Error {
         .next(format!("Check the id; list what exists first ({was} lists)."))
         .next_de("Prüfe die Id; lies zuerst die Liste.")
 }
+
+/// The one German formatter of amounts, days and months in every German text (`DE.eur`, `DE.tag`,
+/// `DE.monat`); a Betrag or NaiveDate never goes into a German text by `{}`.
+pub(crate) const DE: decuma_commands::Sprache = decuma_commands::Sprache::De;
 
 pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
     Error::new(Code::Validation, en).de(de)

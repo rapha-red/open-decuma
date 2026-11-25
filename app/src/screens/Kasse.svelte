@@ -124,17 +124,17 @@
     <p class="actions left"><a class="btn" href="#/ausgaben/kasse/kassensturz">{t('kb.ks')}</a><a class="btn" href="#/eingang/neu">{t('kb.mit_beleg')}</a></p>
     <div class="tabelle-rahmen">
       <table class="kassenbuch">
-        <thead><tr><th scope="col" use:tip={t('kb.nr.tip')}>{t('kb.nr')}</th><th scope="col" use:tip={t('kb.datum.tip')}>{t('re.datum')}</th><th scope="col" class="erfasst" use:tip={t('kb.erfasst.tip')}>{t('kb.erfasst')}</th><th scope="col">{t('kb.eintrag')}</th><th scope="col" class="betrag">{t('kb.betrag')}</th><th scope="col" class="betrag">{t('kb.bestand')}</th><th scope="col"><span class="sr">{t('kb.storno')}</span></th></tr></thead>
+        <thead><tr><th scope="col" use:tip={t('kb.nr.tip')}>{t('kb.nr')}</th><th scope="col" use:tip={t('kb.datum.tip')}>{t('re.datum')}</th><th scope="col" class="erfasst" use:tip={t('kb.erfasst.tip')}>{t('kb.erfasst')}</th><th scope="col">{t('kb.eintrag')}</th><th scope="col" class="betrag">{t('kb.betrag')}</th><th scope="col" class="betrag">{t('kb.bestand')}</th><th scope="col" class="storno-spalte"><span class="sr">{t('kb.storno')}</span></th></tr></thead>
         <tbody>
           {#each buch.eintraege as x (x.eintrag_id)}
             <tr class:storniert={storniert(x.eintrag_id)} data-testid="kassenbuch-eintrag">
               <td class="mono">{x.nummer}</td>
               <td>{datum(x.datum)}{#if x.spaet}<br /><span class="attn small" use:tip={t('kb.nachgetragen.tip')}>{t('kb.nachgetragen')}</span>{/if}</td>
               <td class="erfasst">{datum(x.erfasst_am, true)}</td>
-              <td>{t(`kb.a.${x.art}` as Key)} · {x.text}{#if x.beleg_id}{' · '}<a href={`#/belege/alle/${x.beleg_id}`}>{t('kb.beleg')}</a>{/if}{#if storniert(x.eintrag_id)}{' · '}<span class="quiet">{t('kb.storniert')}</span>{/if}</td>
+              <td>{t(`kb.a.${x.art}` as Key)} · {x.text}{#if x.beleg_id}{' · '}<a href={`#/belege/alle/${x.beleg_id}`}>{t('kb.beleg')}</a>{/if}{#if storniert(x.eintrag_id)}{' · '}<span class="quiet">{t('kb.storniert')}</span>{/if}{#if !x.storno_von && !storniert(x.eintrag_id)}<span class="storno-eng"><br /><button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.nummer}</span></button></span>{/if}</td>
               <td class="betrag">{geld(x.betrag)}</td>
               <td class="betrag">{geld(x.bestand)}</td>
-              <td>{#if !x.storno_von && !storniert(x.eintrag_id)}<button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.nummer}</span></button>{/if}</td>
+              <td class="storno-spalte">{#if !x.storno_von && !storniert(x.eintrag_id)}<button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.nummer}</span></button>{/if}</td>
             </tr>
           {:else}
             <tr><td colspan="7" class="quiet">{t('kb.keine')}</td></tr>
@@ -176,7 +176,7 @@
         <div><dt>{t('kb.ks.diff')}</dt><dd class="betrag" data-testid="differenz">{geld(sturz.differenz)}</dd></div>
       </dl>
       {@const d = Number(sturz.differenz)}
-      <p>{d === 0 ? t('kb.ks.stimmt') : t(d < 0 ? 'kb.ks.vorschlag.fehl' : 'kb.ks.vorschlag.mehr', { betrag: geld(Math.abs(d)), datum: datum(k.datum) })}</p>
+      <p>{d === 0 ? t('kb.ks.stimmt') : t(d < 0 ? 'kb.ks.vorschlag.fehl' : 'kb.ks.vorschlag.mehr', { betrag: geld(String(sturz.differenz).replace('-', '')), datum: datum(k.datum) })}</p>
     {/if}
     <Refusal error={sturzFehler} />
     {#snippet foot()}
@@ -216,10 +216,18 @@
     overflow-x: auto;
     max-width: 100%;
   }
-  /* On the phone the time of recording gives way; "nachgetragen" stays under the day. */
+  .storno-eng {
+    display: none;
+  }
+  /* On the phone the time of recording gives way; "nachgetragen" stays under the day, and
+     "Stornieren" moves under the entry instead of a column off the screen. */
   @media (max-width: 760px) {
-    .kassenbuch .erfasst {
+    .kassenbuch .erfasst,
+    .kassenbuch .storno-spalte {
       display: none;
+    }
+    .storno-eng {
+      display: inline;
     }
   }
   .schmal {

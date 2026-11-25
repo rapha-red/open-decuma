@@ -589,6 +589,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
+name = "decuma-abschluss"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-auswertung",
+ "decuma-buchhaltung",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-mandant",
+ "decuma-meldung",
+ "decuma-regelwerk",
+ "hex",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_jcs",
+ "serde_json",
+ "sha2",
+ "sqlx",
+]
+
+[[package]]
 name = "decuma-api"
 version = "0.1.0"
 dependencies = [
@@ -685,6 +707,7 @@ dependencies = [
  "decuma-belege",
  "decuma-commands",
  "decuma-core",
+ "decuma-mandant",
  "decuma-ports",
  "decuma-regelwerk",
  "flate2",
@@ -823,6 +846,8 @@ name = "decuma-meldung"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "decuma-abschluss",
+ "decuma-auswertung",
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
@@ -912,6 +937,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
+ "decuma-abschluss",
  "decuma-api",
  "decuma-arbeit",
  "decuma-auswertung",
@@ -936,6 +962,7 @@ dependencies = [
  "reqwest",
  "schemars",
  "serde",
+ "serde_jcs",
  "serde_json",
  "sha2",
  "sqlx",
@@ -962,6 +989,7 @@ name = "decuma-verwaltung"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "decuma-abschluss",
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",

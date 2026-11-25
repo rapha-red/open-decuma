@@ -497,7 +497,7 @@ pub(crate) async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
         return Err(Error::new(Code::Conflict, "this Vorgang is booked or closed already")
             .de("Dieser Vorgang ist schon gebucht oder erledigt.")
             .next("Correct the Buchung with buchung.korrigieren instead.")
-            .next_de("Korrigiere stattdessen die Buchung (buchung.korrigieren)."));
+            .next_de("Korrigiere stattdessen die Buchung."));
     }
     Ok(())
 }
@@ -593,7 +593,7 @@ impl Command for Einliefern {
                 format!("Keine abgelegte Datei {}.", fehlt.0),
             )
             .next("Upload the file first (POST /v1/dateien or datei.ablegen).")
-            .next_de("Lade die Datei zuerst hoch (POST /v1/dateien oder datei.ablegen)."));
+            .next_de("Lade die Datei zuerst hoch."));
         }
         let betrieb = if hat_betrieb(ctx).await? {
             Some(betrieb(ctx, p.betrieb_id).await?)
@@ -967,11 +967,14 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
                 let bz = bezug.unwrap_or(Value::Null);
                 let zeile = match (&f.aussteller, &f.belegdatum) {
-                    (Some(a), Some(d)) => format!("{}, {}", a.wert, d.wert),
+                    (Some(a), Some(d)) => format!("{}, {}", a.wert, s.tag(d.wert)),
                     (Some(a), None) => a.wert.clone(),
                     _ if bz["zeile"].is_string() => bz["zeile"].as_str().unwrap_or_default().to_string(),
                     _ => s
-                        .pick(&format!("Beleg of {tag}"), &format!("Beleg vom {tag}"))
+                        .pick(
+                            &format!("Beleg of {}", s.tag(tag)),
+                            &format!("Beleg vom {}", s.tag(tag)),
+                        )
                         .to_string(),
                 };
                 Vorgangszeile {
@@ -1173,6 +1176,10 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         ),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
+        "nachtrag" => s.pick("There is a Nachtrag", "Nachtrag liegt vor"),
+        "einmalig" => s.pick("A one-off deviation", "Einmalige Abweichung"),
+        "gehoert_nicht_dazu" => s.pick("Not part of the series", "Gehört nicht zur Serie"),
+        "ergaenzt" => s.pick("Record the document", "Dokument erfassen"),
         "kein_beleg" => s.pick(
             "No Beleg (Eigenbeleg with a reason)",
             "Kein Beleg (Eigenbeleg mit Begründung)",
@@ -1847,16 +1854,13 @@ impl Command for RueckfrageBeantworten {
                         "Enter the rate of the official publication (kurs.erfassen with rueckfrage_id {})",
                         p.rueckfrage_id
                     ))
-                    .next_de(format!(
-                        "Erfasse den Kurs der amtlichen Veröffentlichung (kurs.erfassen mit rueckfrage_id {})",
-                        p.rueckfrage_id
-                    )),
+                    .next_de("Trag den Kurs der amtlichen Veröffentlichung in dieser Rückfrage ein."),
             );
         }
         if let Some(c) = match art.as_str() {
             "buchungstag_fehlt" => Some((
                 "a booking day per line (bankumsaetze.buchungstag_festlegen)",
-                "einem Buchungstag je Umsatz (bankumsaetze.buchungstag_festlegen)",
+                "einem Buchungstag je Umsatz",
             )),
             "anfangsdatum_fehlt" => Some((
                 "the day of the opening balance (bankimport.anfangsdatum_festlegen)",
@@ -1873,13 +1877,27 @@ impl Command for RueckfrageBeantworten {
                 format!("Diese Rückfrage beantwortest du mit {}.", c.1),
             ));
         }
+        if art == "fixkosten_betrag_weicht_ab" || art == "fixkosten_angabe_fehlt" {
+            let (en, de) = if art == "fixkosten_angabe_fehlt" {
+                (
+                    "this Rückfrage is answered by recording the document that supplies the statement (fixkosten.angaben_ergaenzen, or fixkosten.aendern with the Nachtrag)",
+                    "Diese Rückfrage beantwortest du, indem du das Dokument erfasst, das die Angabe nachreicht.",
+                )
+            } else {
+                (
+                    "this Rückfrage is answered with fixkosten.abweichung_klaeren, which takes the Nachtrag",
+                    "Diese Rückfrage beantwortest du mit fixkosten.abweichung_klaeren; es nimmt den Nachtrag auf.",
+                )
+            };
+            return Err(validation(en, de));
+        }
         if art == "bankumsatz_ohne_beleg" {
             return Err(validation(
                 "this Rückfrage is answered with bankumsatz.klaeren, which takes the details of the answer",
-                "Diese Rückfrage beantwortest du mit bankumsatz.klaeren, das die Angaben zur Antwort nimmt.",
+                "Diese Rückfrage beantwortest du unter Bank beim Bankumsatz, mit den Angaben zur Antwort.",
             )
             .next("Send bankumsatz.klaeren with umsatz_id and antwort.")
-            .next_de("Schick bankumsatz.klaeren mit umsatz_id und antwort."));
+            .next_de("Öffne den Bankumsatz und wähle dort die Antwort."));
         }
         let codes: Vec<&str> = antworten
             .as_array()
@@ -1916,7 +1934,7 @@ impl Command for RueckfrageBeantworten {
                     "Der Mehrbetrag liegt auf einem Umsatz ohne eigene Steuer (zum Beispiel Kennzahl 41 oder 43); in welchem Zeitraum er anzumelden ist, bestimmt Decuma nicht, deshalb wird diese Antwort nicht übernommen.",
                 )
                 .next("Undo the link (bankumsatz.loesen) and link the open amount only, or file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
-                .next_de("Löse die Zuordnung (bankumsatz.loesen) und ordne nur den offenen Betrag zu, oder gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
+                .next_de("Löse die Zuordnung und ordne nur den offenen Betrag zu, oder gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
             }
         }
         // ja-wechsel-017 nr 2: a new account starts at 0.00; the difference stays open.
@@ -1929,10 +1947,10 @@ impl Command for RueckfrageBeantworten {
             if differenz.is_some_and(|d| !d.is_zero()) {
                 return Err(validation(
                     "a new account starts at 0.00; the difference to the statement stays open",
-                    "Ein neues Konto beginnt mit 0,00; die Differenz zum Auszug bleibt offen.",
+                    "Ein neues Konto beginnt mit 0,00 €; die Differenz zum Auszug bleibt offen.",
                 )
                 .next("Correct the opening balance (bankkonto.aendern) or choose another answer.")
-                .next_de("Anfangssaldo korrigieren (bankkonto.aendern) oder eine andere Antwort wählen"));
+                .next_de("Korrigiere den Anfangssaldo oder wähle eine andere Antwort."));
             }
         }
         sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
@@ -2022,7 +2040,7 @@ impl Command for RueckfrageZurueckziehen {
         if art == "buchungstag_fehlt" || art == "anfangsdatum_fehlt" {
             return Err(validation(
                 "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bankumsaetze.buchungstag_festlegen)",
-                "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an (bankumsaetze.buchungstag_festlegen).",
+                "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an.",
             ));
         }
         sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")

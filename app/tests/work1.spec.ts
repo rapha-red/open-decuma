@@ -40,7 +40,7 @@ async function zweite(browser: Browser, baseURL: string) {
 
 const seedMandant = async (r: APIRequestContext) => (await api(r, 'queries', 'mandant.liste', { pro_seite: 50 })).body.zeilen.find((m: { anzeigename: string }) => /Muster GmbH/.test(m.anzeigename)).mandant_id as string
 
-test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt, Nur lesen mit Rückgängig, Zugriff entziehen beendet auch den API-Schlüssel', async ({ page, browser, baseURL }) => {
+test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt, Nur lesen mit Rückgängig, Zugriff entziehen, ohne Verwalten kein API-Schlüssel', async ({ page, browser, baseURL }) => {
   const { mandant } = await konto(page, { mandant: 'Team Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
   const email = neueAdresse()
@@ -89,37 +89,36 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   expect(r.status).toBe(403)
   expect(r.body.code).toBe('not_allowed')
   expect(r.body.next_step).toMatch(/Inhaber/)
+  // An API-Schlüssel needs Verwalten too (a key ending with the Zugriff: cargo test work1).
   await faktorAn(b.p.request)
   const schluessel = await api(b.p.request, 'commands', 'api_schluessel.anlegen', { bezeichnung: 'Toni', freigabeklassen: [] }, h)
-  ok(schluessel)
-  const mitSchluessel = () => b.p.request.post('/v1/queries/mandant.lesen', { headers: { Authorization: `Bearer ${schluessel.body.token}`, 'Content-Type': 'application/json' }, data: { payload: {} } })
-  expect((await mitSchluessel()).status()).toBe(200)
+  expect(schluessel.status).toBe(403)
+  ok(await api(b.p.request, 'commands', 'geschaeftspartner.anlegen', { rollen: ['lieferant'], name: 'Muster Lieferant GmbH', strasse: 'Weg 1', plz: '12345', ort: 'Musterstadt' }, h))
 
   // "Nur lesen" applies on the next request; "Rückgängig" restores the switches.
   const buchen = () => api(b.p.request, 'commands', 'buchung.stornieren', { buchung_id: zufall() }, h)
   expect((await buchen()).body.code).not.toBe('not_allowed')
   await page.reload()
   const mitglied = page.getByRole('row', { name: /Toni Muster/ })
-  await expect(mitglied).toContainText('arbeitet mit')
+  await expect(mitglied).toContainText('Arbeitet mit')
   await mitglied.getByRole('button', { name: /^Nur lesen/ }).click()
   await expect(page.locator('.toast')).toContainText('Toni Muster darf nur noch lesen.')
   expect((await buchen()).body.code).toBe('not_allowed')
   await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click()
-  await expect(mitglied).toContainText('arbeitet mit')
+  await expect(mitglied).toContainText('Arbeitet mit')
   expect((await buchen()).body.code).not.toBe('not_allowed')
 
   // The detail sheet: the switches and what the person did.
   await mitglied.getByRole('link', { name: 'Toni Muster' }).click()
   const detail = page.getByRole('dialog', { name: 'Toni Muster' })
   await expect(detail.getByRole('switch', { name: 'Sieht und bearbeitet die Bücher' })).toBeDisabled()
-  await expect(detail).toContainText('api_schluessel.anlegen')
+  await expect(detail).toContainText('Geschäftspartner angelegt')
   await a11y(page)
   await detail.getByRole('button', { name: 'Zugriff entziehen' }).click()
   await page.getByRole('dialog', { name: 'Zugriff von Toni Muster entziehen?' }).getByRole('button', { name: 'Zugriff entziehen' }).click()
   await expect(page.locator('.toast')).toContainText('Zugriff von Toni Muster entzogen.')
   const danach = await api(b.p.request, 'queries', 'mandant.lesen', {}, h)
   expect(danach.status).toBe(404)
-  expect((await mitSchluessel()).status()).not.toBe(200)
   await b.close()
 })
 
@@ -202,7 +201,8 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   const detail = page.getByRole('dialog', { name: 'Energie buchen' })
   await expect(detail.getByTestId('satz')).toHaveText(regel.satz)
   expect(regel.satz).toContain('Muster Energie')
-  await detail.getByText('Als JSON').click()
+  // Command and payload only behind "Experte" (D-262).
+  await detail.getByText('Experte: Befehl und Eingaben').click()
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
   expect(json).toEqual({ name: regel.name, art: regel.art, ausloeser: regel.ausloeser, bedingung: regel.bedingung, aktion: regel.aktion })
   // One created through the API reads the same in the list.

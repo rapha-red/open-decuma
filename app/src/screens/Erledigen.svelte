@@ -73,7 +73,7 @@
       <li class="karte attn" data-testid="bestaetigung">
         <p><strong>{t('bestaetigung.titel', { regel: b.regel_name })}</strong></p>
         <p>{b.satz}</p>
-        <p class="quiet"><code>{b.command}</code> · <a href={`#/konto/automatisierung/regeln/${b.regel_id}`}>{t('bestaetigung.zur_regel')}</a></p>
+        <p class="quiet"><a href={`#/konto/automatisierung/regeln/${b.regel_id}`}>{t('bestaetigung.zur_regel')}</a></p>
         <div class="actions left">
           <button type="button" class="btn primary" onclick={() => entscheiden(b, true)}>{t('bestaetigung.annehmen')}</button>
           <button type="button" class="btn" onclick={() => entscheiden(b, false)}>{t('bestaetigung.ablehnen')}</button>

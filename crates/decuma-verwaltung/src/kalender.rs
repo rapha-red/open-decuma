@@ -1,20 +1,19 @@
-//! Around the Jahresabschluss and the further duties (Verwaltung 1, blocks 5 and 7) with the
-//! database: the Feststellung and the Offenlegung of a business year in their order with their
-//! Fristen and the Ordnungsgeld that follows a missed Offenlegung, and the calendar of further
-//! duties with its answers and "betrifft mich nicht". Both bring their days into `fristen.liste`.
+//! The calendar of further duties (Verwaltung 1, block 5) with its answers and "betrifft mich
+//! nicht", and the Fristen of Feststellung and Offenlegung (block 7) read from the year-end, which
+//! holds their single record (`jahresabschluss.feststellung_vermerken`, `..offenlegung_vermerken`),
+//! with the Ordnungsgeld that follows a missed Offenlegung. All bring their days into `fristen.liste`.
 //! kb verwaltung/offenlegung-feststellung-transparenzregister.md, kb verwaltung/weitere-pflichten-kalender.md.
 
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::offenlegung::{self as o, Abschlussfristen, Umfang};
 use crate::pflichten::{self as p, Fakten};
 use crate::zahlung::Werte;
-use crate::{conflict, internal, validation};
+use crate::{internal, validation};
 
 async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
     let v: Option<Value> = sqlx::query_scalar(
@@ -66,54 +65,6 @@ async fn kapitalgesellschaft(ctx: &mut Ctx) -> Result<bool, Error> {
     Ok(art == "juristische_person")
 }
 
-/// The Abschlussstichtag of the business year ending in `jahr`: 31.12. or, with a business year
-/// starting in another month, the last day of the month before it.
-async fn stichtag(ctx: &mut Ctx, jahr: i32) -> Result<NaiveDate, Error> {
-    let beginn: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'wirtschaftsjahr_beginn_monat' order by gueltig_ab desc limit 1",
-    )
-    .fetch_optional(ctx.db())
-    .await?;
-    let m = beginn
-        .and_then(|v| v.as_u64())
-        .filter(|m| (2..=12).contains(m))
-        .unwrap_or(1) as u32;
-    let erster = NaiveDate::from_ymd_opt(jahr, if m == 1 { 12 } else { m - 1 }, 1)
-        .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
-    Ok(erster + Months::new(1) - chrono::Days::new(1))
-}
-
-// ---------- Feststellung and Offenlegung ----------
-
-#[derive(Serialize, schemars::JsonSchema)]
-pub struct Ordnungsgeld {
-    pub mindestens: Betrag,
-    pub hoechstens: Betrag,
-    /// Weeks from the arrival of an Androhung to fulfil without a Festsetzung.
-    pub nachfrist_wochen: u32,
-    /// The reduced amounts after the six weeks (§ 335 Abs. 4 Satz 2 HGB).
-    pub herabgesetzt_kleinst_hinterlegt: Betrag,
-    pub herabgesetzt_klein: Betrag,
-    pub herabgesetzt_uebrige: Betrag,
-    pub text: String,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-pub struct Offenlegung {
-    pub jahr: i32,
-    pub abschlussstichtag: NaiveDate,
-    /// kleinst, klein, mittelgross, gross as the Mandant gave it; none until given.
-    pub groessenklasse: Option<String>,
-    pub fristen: Abschlussfristen,
-    /// What is filed; none for a medium or large company (not covered).
-    pub umfang: Option<Umfang>,
-    pub festgestellt_am: Option<NaiveDate>,
-    pub offengelegt_am: Option<NaiveDate>,
-    pub hinterlegt: bool,
-    pub ordnungsgeld: Ordnungsgeld,
-    pub naechster_schritt: String,
-}
-
 fn ordnungsgeld_text(sp: Sprache, w: &Werte) -> String {
     let (min, max) = (w.betrag("ordnungsgeld_mindestens"), w.betrag("ordnungsgeld_hoechstens"));
     match sp {
@@ -129,162 +80,6 @@ fn ordnungsgeld_text(sp: Sprache, w: &Werte) -> String {
             sp.eur(max),
             w.ganz("nachfrist_wochen")
         ),
-    }
-}
-
-pub async fn offenlegung(ctx: &mut Ctx, jahr: i32) -> Result<Offenlegung, Error> {
-    let st = stichtag(ctx, jahr).await?;
-    // The rule data of the days that follow the Stichtag.
-    let nach = st + chrono::Days::new(1);
-    let wp = werte(ctx, "pflichten", nach).await?;
-    let wo = werte(ctx, "offenlegung", nach).await?;
-    let a = angaben(ctx).await?;
-    let klasse = a.get("groessenklasse").and_then(|v| v.as_str()).map(String::from);
-    // Without a size class the Feststellung is shown at eight months (a larger company), the
-    // earlier and so the safe day; the eleven months of a small one need the size class.
-    let f = o::abschlussfristen(&wp, st, klasse.as_deref().unwrap_or("gross"), false);
-    let schritte: Vec<(String, NaiveDate, bool)> =
-        sqlx::query_as("select art, am, hinterlegt from abschluss_schritt where jahr = $1")
-            .bind(jahr)
-            .fetch_all(ctx.db())
-            .await?;
-    let am = |art: &str| schritte.iter().find(|s| s.0 == art).map(|s| s.1);
-    let sp = ctx.sprache;
-    let naechster_schritt = if klasse.is_none() {
-        sp.pick("Give the size class of the company.", "Größenklasse angeben")
-    } else if am("feststellung").is_none() {
-        sp.pick("Record the Feststellungsbeschluss.", "Feststellungsbeschluss erfassen")
-    } else if am("offenlegung").is_none() {
-        sp.pick(
-            "Disclose or deposit at the Unternehmensregister and record it.",
-            "Beim Unternehmensregister einreichen und festhalten",
-        )
-    } else {
-        sp.pick("Nothing to do for this year.", "Für dieses Jahr nichts zu tun")
-    }
-    .to_string();
-    Ok(Offenlegung {
-        jahr,
-        abschlussstichtag: st,
-        umfang: klasse.as_deref().and_then(o::umfang),
-        groessenklasse: klasse,
-        fristen: f,
-        festgestellt_am: am("feststellung"),
-        offengelegt_am: am("offenlegung"),
-        hinterlegt: schritte.iter().any(|s| s.0 == "offenlegung" && s.2),
-        ordnungsgeld: Ordnungsgeld {
-            mindestens: wo.betrag("ordnungsgeld_mindestens"),
-            hoechstens: wo.betrag("ordnungsgeld_hoechstens"),
-            nachfrist_wochen: wo.ganz("nachfrist_wochen"),
-            herabgesetzt_kleinst_hinterlegt: wo.betrag("herabgesetzt_kleinst_hinterlegt"),
-            herabgesetzt_klein: wo.betrag("herabgesetzt_klein"),
-            herabgesetzt_uebrige: wo.betrag("herabgesetzt_uebrige"),
-            text: ordnungsgeld_text(sp, &wo),
-        },
-        naechster_schritt,
-    })
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct JahrPayload {
-    /// The year in which the business year ends.
-    pub jahr: i32,
-}
-
-pub struct OffenlegungLesen;
-
-impl Command for OffenlegungLesen {
-    const NAME: &'static str = "abschluss.offenlegung";
-    const DESCRIPTION: &'static str = "Feststellung and Offenlegung of the business year ending in a year: the Abschlussstichtag, the size class given, the Fristen (Aufstellung, Feststellung, Offenlegung; never moved past a weekend), what is filed, the recorded days, the Ordnungsgeld after a missed Offenlegung and the next step.";
-    const KIND: Kind = Kind::Query;
-    type Payload = JahrPayload;
-    type Output = Offenlegung;
-    async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Offenlegung, Error> {
-        offenlegung(ctx, p.jahr).await
-    }
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SchrittPayload {
-    pub jahr: i32,
-    /// The day of the Feststellungsbeschluss, or of the confirmation of the register.
-    pub am: NaiveDate,
-    /// The signed Beschluss, or the confirmation of the register, in the Belegablage.
-    #[serde(default)]
-    pub beleg_id: Option<Uuid>,
-    /// Offenlegung only: deposited (Hinterlegung, § 326 Abs. 2 HGB) instead of published.
-    #[serde(default)]
-    pub hinterlegt: bool,
-}
-
-async fn schritt(ctx: &mut Ctx, art: &str, p: SchrittPayload) -> Result<Offenlegung, Error> {
-    let o0 = offenlegung(ctx, p.jahr).await?;
-    let schon = if art == "feststellung" {
-        o0.festgestellt_am
-    } else {
-        o0.offengelegt_am
-    };
-    if schon.is_some() {
-        return Err(conflict(
-            "this step is recorded already",
-            "Dieser Schritt ist schon festgehalten.",
-            "Nothing to do.",
-            "Nichts zu tun",
-        ));
-    }
-    if art == "offenlegung" {
-        o::offenlegung_pruefen(o0.festgestellt_am.is_some())?;
-    }
-    if p.hinterlegt && !(art == "offenlegung" && o0.umfang.as_ref().is_some_and(|u| u.hinterlegung_waehlbar)) {
-        return Err(validation(
-            "only a Kleinstkapitalgesellschaft deposits instead of publishing",
-            "Hinterlegen statt veröffentlichen kann nur eine Kleinstkapitalgesellschaft.",
-        ));
-    }
-    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-    sqlx::query(
-        "insert into abschluss_schritt (mandant_id, id, jahr, art, am, hinterlegt, beleg_id, actor, erfasst_am)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-    )
-    .bind(ctx.target.id())
-    .bind(Uuid::new_v4())
-    .bind(p.jahr)
-    .bind(art)
-    .bind(p.am)
-    .bind(p.hinterlegt)
-    .bind(p.beleg_id)
-    .bind(actor)
-    .bind(ctx.now)
-    .execute(ctx.db())
-    .await?;
-    offenlegung(ctx, p.jahr).await
-}
-
-pub struct FeststellungErfassen;
-
-impl Command for FeststellungErfassen {
-    const NAME: &'static str = "abschluss.feststellung_erfassen";
-    const DESCRIPTION: &'static str = "Records the Feststellung of the Jahresabschluss of a business year with its day and the signed Beschluss. Once per year.";
-    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = SchrittPayload;
-    type Output = Offenlegung;
-    async fn handle(p: SchrittPayload, ctx: &mut Ctx) -> Result<Offenlegung, Error> {
-        schritt(ctx, "feststellung", p).await
-    }
-}
-
-pub struct OffenlegungErfassen;
-
-impl Command for OffenlegungErfassen {
-    const NAME: &'static str = "abschluss.offenlegung_erfassen";
-    const DESCRIPTION: &'static str = "Records the Offenlegung (or the Hinterlegung of a Kleinstkapitalgesellschaft) of a business year with the day and the confirmation of the register. Refused before the Feststellung is recorded.";
-    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = SchrittPayload;
-    type Output = Offenlegung;
-    async fn handle(p: SchrittPayload, ctx: &mut Ctx) -> Result<Offenlegung, Error> {
-        schritt(ctx, "offenlegung", p).await
     }
 }
 
@@ -310,7 +105,7 @@ pub struct KalenderEintrag {
 pub struct Kalender {
     pub jahr: i32,
     pub eintraege: Vec<KalenderEintrag>,
-    /// The answers the calendar and the Offenlegung read.
+    /// The answers the calendar reads.
     pub angaben: AngabenPayload,
 }
 
@@ -396,20 +191,20 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
             }
         })
         .collect();
-    // Without rule data for that year (a year before the rule data) there is no entry.
-    if let (true, Ok(o)) = (kg, offenlegung(ctx, jahr - 1).await) {
+    // Feststellung and Offenlegung of the year before: dates and records of the year-end.
+    if let (true, Some(st)) = (kg, decuma_abschluss::befehle::stand(ctx, jahr - 1).await?) {
         for (id, pflicht, datum, am) in [
             (
                 "feststellung",
                 format!("Feststellung Jahresabschluss {}", jahr - 1),
-                o.fristen.feststellung,
-                o.festgestellt_am,
+                st.termine.feststellung,
+                st.festgestellt_am,
             ),
             (
                 "offenlegung",
                 format!("Hinterlegung oder Offenlegung {}", jahr - 1),
-                o.fristen.offenlegung,
-                o.offengelegt_am,
+                st.termine.offenlegung,
+                st.offengelegt_am,
             ),
         ] {
             eintraege.push(KalenderEintrag {
@@ -420,7 +215,7 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 hinweis: am.map(|d| format!("{} {}", sp.pick("recorded on", "festgehalten am"), sp.tag(d))),
                 trifft_zu: true,
                 zurueckgelegt: None,
-                verweis: Some("#/steuern/verwaltung/abschluss".into()),
+                verweis: Some(format!("#/steuern/jahresabschluss/{}", jahr - 1)),
                 norm: w
                     .norm(if id == "feststellung" {
                         "feststellung_monate_klein"
@@ -478,29 +273,17 @@ pub struct AngabenPayload {
     pub versendungen_eu: Option<Betrag>,
     #[serde(default)]
     pub eingaenge_eu: Option<Betrag>,
-    /// kleinst, klein, mittelgross or gross (§§ 267, 267a HGB); which one fits in a borderline case
-    /// depends on your case.
-    #[serde(default)]
-    pub groessenklasse: Option<String>,
 }
 
 pub struct AngabenSetzen;
 
 impl Command for AngabenSetzen {
     const NAME: &'static str = "pflichten.angaben_setzen";
-    const DESCRIPTION: &'static str = "Answers the questions behind the calendar of further duties and the Offenlegung (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states, size class); each answer can be changed.";
+    const DESCRIPTION: &'static str = "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngabenPayload;
     type Output = Kalender;
     async fn handle(p: AngabenPayload, ctx: &mut Ctx) -> Result<Kalender, Error> {
-        if let Some(k) = &p.groessenklasse
-            && !matches!(k.as_str(), "kleinst" | "klein" | "mittelgross" | "gross")
-        {
-            return Err(validation(
-                "groessenklasse is kleinst, klein, mittelgross or gross",
-                "Die Größenklasse ist kleinst, klein, mittelgross oder gross.",
-            ));
-        }
         let b = |x: Option<Betrag>| x.map(|b| json!(b.to_string()));
         for (k, v) in [
             ("betriebsstaette", p.betriebsstaette.map(Value::from)),
@@ -512,7 +295,6 @@ impl Command for AngabenSetzen {
             ("erloese_nichtunternehmer_eu", b(p.erloese_nichtunternehmer_eu)),
             ("versendungen_eu", b(p.versendungen_eu)),
             ("eingaenge_eu", b(p.eingaenge_eu)),
-            ("groessenklasse", p.groessenklasse.map(Value::from)),
         ] {
             if let Some(v) = v {
                 angabe_schreiben(ctx, k, Some(v)).await?;
@@ -627,27 +409,20 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         if !e.trifft_zu || e.zurueckgelegt.is_some() {
             continue;
         }
-        let o = match e.id.as_str() {
-            "feststellung" | "offenlegung" => {
-                let o = offenlegung(ctx, jahr - 1).await?;
-                let erledigt = if e.id == "feststellung" {
-                    o.festgestellt_am
-                } else {
-                    o.offengelegt_am
-                };
-                if erledigt.is_some() {
-                    continue;
-                }
-                Some(o)
-            }
-            _ => None,
-        };
+        // Recorded in the year-end: no Frist any more.
+        if e.verweis.is_some() && e.hinweis.is_some() {
+            continue;
+        }
         let regel = NORM
             .iter()
             .find(|(i, _)| *i == e.id)
             .map(|x| x.1)
             .unwrap_or("feststellung_monate_klein");
-        let folge = o.filter(|_| e.id == "offenlegung").map(|o| o.ordnungsgeld.text);
+        let folge = if e.id == "offenlegung" {
+            Some(ordnungsgeld_text(ctx.sprache, &werte(ctx, "offenlegung", jan).await?))
+        } else {
+            None
+        };
         out.push(frist(
             ctx,
             &e.id,

@@ -19,6 +19,8 @@
   import Extern from './Extern.svelte'
   import Einstellungen from './SteuernEinstellungen.svelte'
   import Verwaltung from './Verwaltung.svelte'
+  import Jahresabschluss from './Jahresabschluss.svelte'
+  import { app } from '../lib/app.svelte'
 
   const TABS = ['fristen', 'meldungen', 'einstellungen', 'verwaltung'] as const
   const s = $derived(seg())
@@ -88,13 +90,16 @@
   const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
 </script>
 
-{#if !tab}
+{#if s[1] === 'jahresabschluss'}
+  {#key s[2]}<Jahresabschluss />{/key}
+{:else if !tab}
   {#key s[1]}<Meldung id={s[1]} />{/key}
 {:else}
   <section class="page">
     <div class="page-head"><h1>{t('nav.steuern')}</h1></div>
     <nav class="tabs" aria-label={t('nav.steuern')}>
       {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
+      {#if app.info?.bilanz !== false && app.info?.mandantenart === 'juristische_person'}<a href="#/steuern/jahresabschluss" use:tip={t('steuern.jahresabschluss.tip')}>{t('steuern.jahresabschluss')}</a>{/if}
     </nav>
     <Refusal {error} />
     {#if tab === 'fristen' || tab === 'meldungen'}<Klein kurz />{/if}

@@ -71,7 +71,7 @@ test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den frühe
 
 test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt danach die andere Id', async ({ page, isMobile }) => {
   const { mandant: erster } = await konto(page, { mandant: 'Erste Muster GmbH' })
-  await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Zweite Muster UG', mandantenart: 'juristische_person' })
+  await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.goto('/#/konto/unternehmen')
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id!), erster)
   await page.reload()
@@ -100,7 +100,7 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
 
 test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilterten Zeilen, Liste am Telefon', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Alpha Muster GmbH' })
-  for (const n of ['Beta Muster UG', 'Gamma Muster GmbH']) await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: n, mandantenart: 'juristische_person' })
+  for (const n of ['Beta Muster UG', 'Gamma Muster GmbH']) await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: n, mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.goto('/#/konto/unternehmen/mandanten?sort=-anzeigename&q=GmbH')
   const tabelle = page.getByRole('table', { name: 'Mandanten' })
   await expect(tabelle.locator('tbody tr')).toHaveCount(2)
@@ -158,7 +158,7 @@ test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', a
     const h = { 'X-Decuma-Client': 'web' }
     await page.request.post(`${mit.url}/v1/commands/account.email_bestaetigen`, { headers: h, data: { payload: { token } } })
     await page.request.post(`${mit.url}/v1/commands/sitzung.anmelden`, { headers: h, data: { payload: { email: 'flag@example.com', passwort: PASSWORT } } })
-    await page.request.post(`${mit.url}/v1/commands/mandant.anlegen`, { headers: h, data: { payload: { anzeigename: 'Muster GmbH', mandantenart: 'juristische_person' } } })
+    await page.request.post(`${mit.url}/v1/commands/mandant.anlegen`, { headers: h, data: { payload: { anzeigename: 'Muster GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' } } })
     await page.goto(`${mit.url}/#/konto/unternehmen`)
     await expect(page.locator('[data-flag="eric"]')).toContainText(zeile)
     await a11y(page)
@@ -171,7 +171,7 @@ test('Feature-Flag: ohne eric fehlt die Zeile samt Text, mit eric ist sie da', a
 test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, danach fehlt er im Umschalter', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Bleibt Muster GmbH' })
   await faktorAn(page.request)
-  const zweiter = (await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Weg Muster UG', mandantenart: 'juristische_person' })).body.mandant_id
+  const zweiter = (await api(page.request, 'commands', 'mandant.anlegen', { anzeigename: 'Weg Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })).body.mandant_id
   await page.goto('/#/konto/unternehmen')
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), zweiter)
   await page.goto('/#/konto/unternehmen/daten')

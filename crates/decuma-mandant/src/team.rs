@@ -215,7 +215,7 @@ async fn erteilter(ctx: &mut Ctx, id: Uuid) -> Result<Zugriff, Error> {
         return Err(Error::new(Code::Conflict, "this Zugriff was revoked")
             .de("Dieser Zugriff wurde entzogen.")
             .next("Invite the person again (zugriff.einladen).")
-            .next_de("Lade die Person neu ein (zugriff.einladen)."));
+            .next_de("Lade die Person neu ein."));
     }
     Ok(z)
 }
@@ -350,6 +350,8 @@ pub struct VerlaufEintrag {
     pub seq: i64,
     pub at: DateTime<Utc>,
     pub command: String,
+    /// What the Command did, in words (a person never reads the Command name).
+    pub satz: String,
     pub begruendung: Option<String>,
 }
 
@@ -385,6 +387,7 @@ impl Command for ZugriffLesen {
                 .map(|(seq, at, command, begruendung)| VerlaufEintrag {
                     seq,
                     at,
+                    satz: decuma_commands::bezeichnung::bezeichnung_oder_aktion(&command, ctx.sprache).into(),
                     command,
                     begruendung,
                 })

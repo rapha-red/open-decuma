@@ -131,7 +131,7 @@
         <div class="fact"><dt><span class="term" use:tip={t('hand.ticket.tip')}>{t('fertig.ticket')}</span></dt><dd class="mono" data-testid="transferticket">{letzte.transferticket}</dd></div>
         <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.uebermittelt_am, letzte.uebermittelt_am.length > 10)}</dd></div>
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(`meldung.weg.${letzte.weg}` as Key)}</dd></div>
-        <div class="fact"><dt>{t(Number(m.ergebnis.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</dt><dd><strong>{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</strong>{#if m.frist}&nbsp;· {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}{/if}</dd></div>
+        <div class="fact"><dt>{t(Number(m.ergebnis.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</dt><dd><strong>{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</strong>{#if m.frist && Number(m.ergebnis.gemeldet) > 0}&nbsp;· {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}{/if}</dd></div>
       </dl>
       <Naechster text={m.naechster_schritt.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
       <p class="note">{t('fertig.nachher')}</p>

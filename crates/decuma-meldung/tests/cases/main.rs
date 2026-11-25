@@ -18,6 +18,7 @@ mod katalog_fristen;
 mod katalog_jahresabschluss;
 mod katalog_lohn;
 mod katalog_rechnungen;
+mod katalog_serie;
 mod katalog_verwaltung;
 mod kategorien;
 mod regeln;

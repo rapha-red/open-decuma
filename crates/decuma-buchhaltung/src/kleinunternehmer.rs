@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::eingang::Rueckfrage;
-use crate::{betrieb, internal, regeln, validation};
+use crate::{DE, betrieb, internal, regeln, validation};
 
 /// The limits valid in a year, with the version they come from.
 pub struct Grenzen {
@@ -207,9 +207,10 @@ pub fn status_nach_grenze(
     }
     let periode = |d: NaiveDate| (d.year(), if quartal { d.month0() / 3 } else { d.month0() });
     if !st.ist && periode(leistung) != periode(e) {
+        let (leistung_de, e_de) = (DE.tag(leistung), DE.tag(e));
         return Err(validation(
             format!("this turnover was performed on {leistung}, before the change to regular taxation, and its Entgelt was received on {e}; in which Voranmeldungszeitraum its tax is declared Decuma does not determine"),
-            format!("Dieser Umsatz wurde am {leistung} ausgeführt, vor dem Wechsel zur Regelbesteuerung, und sein Entgelt am {e} vereinnahmt; in welchem Voranmeldungszeitraum seine Steuer anzumelden ist, bestimmt Decuma nicht."),
+            format!("Dieser Umsatz wurde am {leistung_de} ausgeführt, vor dem Wechsel zur Regelbesteuerung, und sein Entgelt am {e_de} vereinnahmt; in welchem Voranmeldungszeitraum seine Steuer anzumelden ist, bestimmt Decuma nicht."),
         )
         .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere.")
         .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
@@ -305,6 +306,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     }
     let Ok(g) = grenzen(ctx, jahr).await else { return Ok(()) };
     let vorjahr = vorjahresumsatz(ctx, jahr).await?;
+    let vorjahr_de = DE.eur(vorjahr);
     if lage(vorjahr, g.werte.vorjahr, None).is_none() {
         return Ok(());
     }
@@ -316,8 +318,8 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
             "jahr": jahr,
             "betrag": vorjahr.to_string(),
             "grenze": g.werte.vorjahr.to_string(),
-            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, g.werte.vorjahr),
-            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.werte.vorjahr),
+            "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, DE.eur(g.werte.vorjahr)),
+            "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr_de} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, DE.eur(g.werte.vorjahr)),
             "frage_en": format!("The Gesamtumsatz of {} was {vorjahr}, above {}. Does regular taxation apply from 1 January {jahr} (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, g.werte.vorjahr),
         }),
     )
@@ -325,7 +327,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     ctx.warn(
         "kleinunternehmer_vorjahr",
         &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.werte.vorjahr),
-        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht.", jahr - 1, g.werte.vorjahr),
+        &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht.", jahr - 1, DE.eur(g.werte.vorjahr)),
     );
     Ok(())
 }
@@ -341,6 +343,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         return Ok(());
     };
     let summe = gesamtumsatz(ctx, jahr).await?;
+    let (summe_de, grenze_de, tag_de) = (DE.eur(summe), DE.eur(grenze), DE.tag(tag));
     // Without a stated Beginn (and no revenue Buchung of an earlier year) the year of foundation is never
     // assumed: where its lower limit would decide (orchestrator 2026-11-24, ADR 0039 gate), the date is asked and nothing is
     // computed on a guess; revenue with KLEINUNTERNEHMER waits (sperre).
@@ -364,6 +367,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         && summe <= g.werte.laufendes_jahr
     {
         let (klein, gross) = (g.werte.gruendungsjahr, g.werte.laufendes_jahr);
+        let (klein_de, gross_de) = (DE.eur(klein), DE.eur(gross));
         if offene(ctx).await?.is_none() {
             rueckfrage(
                 ctx,
@@ -374,8 +378,8 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
                     "buchung_id": buchung,
                     "datum": tag,
                     "betrag": summe.to_string(),
-                    "zeile": format!("Gesamtumsatz {jahr} zwischen {klein} und {gross}"),
-                    "frage_de": format!("Der Gesamtumsatz {jahr} liegt bei {summe}. Ob {jahr} das Jahr der Gründung ist, entscheidet, ob die Grenze von {klein} oder von {gross} gilt. Wann hat die Tätigkeit begonnen? Trag den Beginn der Tätigkeit des Betriebs ein."),
+                    "zeile": format!("Gesamtumsatz {jahr} zwischen {klein_de} und {gross_de}"),
+                    "frage_de": format!("Der Gesamtumsatz {jahr} liegt bei {summe_de}. Ob {jahr} das Jahr der Gründung ist, entscheidet, ob die Grenze von {klein_de} oder von {gross_de} gilt. Wann hat die Tätigkeit begonnen? Trag den Beginn der Tätigkeit des Betriebs ein."),
                     "frage_en": format!("The Gesamtumsatz of {jahr} is {summe}. Whether {jahr} is the year of foundation decides whether the limit is {klein} or {gross}. When did the activity begin? Enter the Beginn der Tätigkeit of the Betrieb."),
                 }),
             )
@@ -384,7 +388,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         ctx.warn(
             "kleinunternehmer_beginn_fehlt",
             &format!("Gesamtumsatz {jahr}: {summe}. Enter the Beginn der Tätigkeit and answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
-            &format!("Gesamtumsatz {jahr}: {summe}. Trag den Beginn der Tätigkeit ein und beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht."),
+            &format!("Gesamtumsatz {jahr}: {summe_de}. Trag den Beginn der Tätigkeit ein und beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht."),
         );
         return Ok(());
     }
@@ -401,8 +405,8 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
                     "datum": tag,
                     "betrag": summe.to_string(),
                     "grenze": grenze.to_string(),
-                    "zeile": format!("Gesamtumsatz {jahr} über {grenze}"),
-                    "frage_de": format!("Mit dem Zahlungseingang vom {tag} liegt der Gesamtumsatz {jahr} bei {summe}, über der Grenze von {grenze}. Schon dieser Umsatz ist dann steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE)."),
+                    "zeile": format!("Gesamtumsatz {jahr} über {grenze_de}"),
+                    "frage_de": format!("Mit dem Zahlungseingang vom {tag_de} liegt der Gesamtumsatz {jahr} bei {summe_de}, über der Grenze von {grenze_de}. Schon dieser Umsatz ist dann steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE)."),
                     "frage_en": format!("With the payment of {tag} the Gesamtumsatz of {jahr} is {summe}, above the limit of {grenze}. This turnover is then taxable already (Abschnitt 19.1 Abs. 2 Satz 4 UStAE)."),
                 }),
             )
@@ -411,13 +415,13 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
         ctx.warn(
             "kleinunternehmer_grenze_ueberschritten",
             &format!("Gesamtumsatz {jahr}: {summe}, above the limit of {grenze}. Answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked."),
-            &format!("Gesamtumsatz {jahr}: {summe}, über der Grenze von {grenze}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme mit KLEINUNTERNEHMER gebucht."),
+            &format!("Gesamtumsatz {jahr}: {summe_de}, über der Grenze von {grenze_de}. Beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht."),
         );
     } else if l == Some(Lage::Nah) {
         ctx.warn(
             "kleinunternehmer_grenze_nah",
             &format!("Gesamtumsatz {jahr}: {summe} of the limit of {grenze} (§ 19 Abs. 1 UStG)."),
-            &format!("Gesamtumsatz {jahr}: {summe} von der Grenze {grenze} (§ 19 Abs. 1 UStG)."),
+            &format!("Gesamtumsatz {jahr}: {summe_de} von der Grenze {grenze_de} (§ 19 Abs. 1 UStG)."),
         );
     }
     Ok(())
@@ -506,13 +510,14 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
                         .await?;
                 }
             }
+            let ab_de = DE.tag(ab);
             let (en, de) = if grund == "grenze" {
                 (
                     format!(
                         "Regular taxation from {ab}. The turnover whose receipt exceeded the limit is taxable in full (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), and so is every Entgelt received from that day, also for a turnover performed before (Abschnitt 19.7 Abs. 1 UStAE): their Buchungen with KLEINUNTERNEHMER need a Korrektur with the taxed key; clear it with your Steuerberater."
                     ),
                     format!(
-                        "Regelbesteuerung ab {ab}. Der Umsatz, mit dessen Vereinnahmung die Grenze überschritten wurde, ist in voller Höhe steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), ebenso jedes ab diesem Tag vereinnahmte Entgelt, auch für einen früher ausgeführten Umsatz (Abschnitt 19.7 Abs. 1 UStAE): ihre Buchungen mit KLEINUNTERNEHMER brauchen eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."
+                        "Regelbesteuerung ab {ab_de}. Der Umsatz, mit dessen Vereinnahmung die Grenze überschritten wurde, ist in voller Höhe steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE), ebenso jedes ab diesem Tag vereinnahmte Entgelt, auch für einen früher ausgeführten Umsatz (Abschnitt 19.7 Abs. 1 UStAE): ihre Buchungen als Kleinunternehmer brauchen eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."
                     ),
                 )
             } else {
@@ -521,7 +526,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
                         "Regular taxation from {ab}. A Buchung of revenue taxed from that day with KLEINUNTERNEHMER needs a Korrektur with the taxed key; clear it with your Steuerberater."
                     ),
                     format!(
-                        "Regelbesteuerung ab {ab}. Eine Einnahme, die ab diesem Tag steuerpflichtig ist und mit KLEINUNTERNEHMER gebucht wurde, braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."
+                        "Regelbesteuerung ab {ab_de}. Eine Einnahme, die ab diesem Tag steuerpflichtig ist und als Kleinunternehmer gebucht wurde, braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater."
                     ),
                 )
             };

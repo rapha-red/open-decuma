@@ -23,12 +23,16 @@ Commands:
           Print a one-time password reset link for an Account, for an installation without SMTP. Only to a terminal. The second factor and the recovery codes stay
   regelwerk-pruefen
           Check the rule files (*.toml) of a folder: sources, validity ranges, overlaps. Exit 1 on findings
-  abschluss.feststellung_erfassen
-          Records the Feststellung of the Jahresabschluss of a business year with its day and the signed Beschluss. Once per year.
-  abschluss.offenlegung
-          Feststellung and Offenlegung of the business year ending in a year: the Abschlussstichtag, the size class given, the Fristen (Aufstellung, Feststellung, Offenlegung; never moved past a weekend), what is filed, the recorded days, the Ordnungsgeld after a missed Offenlegung and the next step.
-  abschluss.offenlegung_erfassen
-          Records the Offenlegung (or the Hinterlegung of a Kleinstkapitalgesellschaft) of a business year with the day and the confirmation of the register. Refused before the Feststellung is recorded.
+  abschluss.angabe
+          Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
+  abschluss.arbeitsmappe
+          The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
+  abschluss.vorschlaege
+          The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
+  abschlussbuchung.anpassen
+          A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently.
+  abschlussbuchung.uebernehmen
+          Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.
   account.daten_setzen
           Set your name or your language; fields left out stay.
   account.email_bestaetigen
@@ -79,6 +83,14 @@ Commands:
           Angebote with search, filter by state, sorting and CSV.
   angebot.status_setzen
           Set an Angebot offen, angenommen or abgelehnt.
+  anlage.abgang_erfassen
+          Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.
+  anlage.anlegen
+          Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.
+  anlage.liste
+          The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).
+  anlage.nutzungsdauer_aendern
+          Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste
@@ -211,6 +223,8 @@ Commands:
           Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege.
   buchung.stornieren
           Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also "Rückgängig").
+  darlehen.anlegen
+          Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.
   datei.ablegen
           Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64.
   datei.lesen
@@ -256,7 +270,7 @@ Commands:
   einladung.zurueckziehen
           Withdraw an open invitation; its link stops working.
   einnahmen.faellig
-          What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
+          What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
   einreichung.aendern
           Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.
   einreichung.als_eingereicht_vermerken
@@ -307,6 +321,26 @@ Commands:
           Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
+  fixkosten.abweichung_klaeren
+          Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.
+  fixkosten.aendern
+          Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.
+  fixkosten.angaben_ergaenzen
+          Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.
+  fixkosten.anlegen
+          Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.
+  fixkosten.ausfuehren
+          One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.
+  fixkosten.beenden
+          End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented.
+  fixkosten.beleg_zuordnen
+          The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.
+  fixkosten.bezug_bestaetigen
+          Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice.
+  fixkosten.lesen
+          One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far.
+  fixkosten.liste
+          The recurring expenses (Fixkosten) with their next date and amount.
   forderung.ausbuchen
           Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal.
   formulardefinition.est
@@ -357,6 +391,22 @@ Commands:
           List the feature flags of this installation and whether each is on.
   installation.links
           What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
+  jahr.berichtigung_abschliessen
+          Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
+  jahr.berichtigung_beginnen
+          Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.
+  jahr.festschreiben
+          Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.
+  jahr.saldenvortrag
+          The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
+  jahresabschluss.aufstellen
+          Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.
+  jahresabschluss.feststellung_vermerken
+          Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.
+  jahresabschluss.lesen
+          Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
+  jahresabschluss.offenlegung_vermerken
+          Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.
   journal.liste
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kanzlei.liste
@@ -506,7 +556,7 @@ Commands:
   pflicht.zuruecklegen
           Sets a duty of the calendar aside ("betrifft mich nicht") with a required reason; it stays visible and can be taken up again.
   pflichten.angaben_setzen
-          Answers the questions behind the calendar of further duties and the Offenlegung (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states, size class); each answer can be changed.
+          Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.
   pflichten.kalender
           The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
   posten.rest_erlassen
@@ -561,6 +611,8 @@ Commands:
           Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term.
   rechnungspruefung.lesen
           The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
+  rechtsform.setzen
+          State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.
   regel.aendern
           Change a Regel; one paused by the loop limit may be switched on again afterwards.
   regel.aktivieren
@@ -630,7 +682,7 @@ Commands:
   stammdaten.gueltig
           The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
   stammdaten.setzen
-          Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.
+          Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.
   stammdaten.verlauf
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
   steuern.einstellungen

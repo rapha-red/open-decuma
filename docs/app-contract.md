@@ -1176,9 +1176,27 @@ Owner decision D-279 (kb buchfuehrung/kassenbuch-und-bargeld.md, "Folgen für di
 
 The Kategorie `bewirtung` (rule data `regelwerk/kategorie-ausgaben-2026-01-01.toml`, kennung `ausgaben`, listed by `kategorie.liste` with the others; 7 and 19 percent) needs `bewirtung` with `anlass` and at least one `teilnehmer`, else `validation` (`next_step`: without a business occasion close the Vorgang with `grund: "privat"`). The net amount of each line splits into 70 percent on `6640` and 30 percent on `6644` (the 30 percent share rounded to the cent); the Vorsteuer stays in full (§ 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG; § 15 Abs. 1a Satz 2 UStG; Abschnitt 15.6 Abs. 6 UStAE).
 
+### Fixkosten
+
+A recurring expense from a contract (kb buchfuehrung/dauerschuldverhaeltnis-vertrag-als-beleg.md, "Folgen für die Software"); the contract is the Beleg of the whole series. The run never books: on each date it records the expected expense. A debit to the Lieferant with the agreed amount, the Beleg of the month or the confirmed Teilleistung completes it, exactly once. Route `#/ausgaben/wiederkehrend`.
+
+| Name | Payload | Result and refusals |
+|---|---|---|
+| `fixkosten.anlegen` | `{betrieb_id?, lieferant_id, kategorie, brutto, netto?, steuer?, steuersatz?, angaben?: {aussteller_anschrift, aussteller_steuernummer, empfaenger, empfaenger_anschrift, rechnungsnummer, leistung}, intervall: monat\|quartal\|jahr, erster_termin, ende?, vertrag_beleg_id, vertragsdatum, zeitraum_je_rate?}`; amounts, rate and statements only as the contract shows them (the fields of an Eingangsrechnung); `zeitraum_je_rate` answers "Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?" (no default) | `Fixkosten` = `{fixkosten_id, lieferant, kategorie, intervall, erster_termin, ende, brutto, netto, steuer, steuersatz, angaben, fehlende_angaben, weitere_belege, zeitraum_je_rate, zustand: aktiv\|beendet, naechster_termin, naechste_termine, laeufe: [{lauf_id, termin, brutto, zustand: erwartet\|erfuellt, buchung_id}]}`. `validation`: no Lieferant, no expense Kategorie, amounts that do not add up, a tax amount on a Kategorie without Vorsteuer. A statement the Vorsteuer needs that the contract lacks (the check of an Eingangsrechnung; the time of the service is no defect) is listed in `fehlende_angaben`, warns `vertrag_angabe_fehlt` and raises the Rückfrage `fixkosten_angabe_fehlt`: no Vorsteuer from the contract and no rate booked on its own until a document supplies it. The contract's Vorgang in the Eingang is closed (`fixkosten_vertrag`) |
+| `fixkosten.angaben_ergaenzen` | `{fixkosten_id, beleg_id, angaben}` | adds the statements of a supplementing document (§ 31 Abs. 1 UStDV), the document becomes a further Beleg of the contract; settles `fixkosten_angabe_fehlt` when nothing is missing |
+| `fixkosten.abweichung_klaeren` | `{rueckfrage_id, antwort: nachtrag\|einmalig\|gehoert_nicht_dazu, nachtrag?: {beleg_id, belegdatum, ab?, brutto?, netto?, steuer?, steuersatz?}}` | answers the Rückfrage `fixkosten_betrag_weicht_ab` raised by a debit to the Lieferant with another amount (nothing is linked before): `nachtrag` records the new amount from the rate it names (a further Beleg of the contract) and links the payment; `einmalig` books the paid amount once, Vorsteuer at most the contract's tax and at most the statutory tax; `gehoert_nicht_dazu` leaves payment and rate open and asks no second time. `rueckfrage.beantworten` refuses both Fixkosten Rückfragen and names the Command |
+| `fixkosten.aendern` | `{fixkosten_id, brutto?, netto?, steuer?, steuersatz?, ab?, beleg_id?, belegdatum?, zeitraum_je_rate?}` (`zeitraum_je_rate` alone records the answer) | from the next rate not run, or from `ab` (a Nachtrag naming an open rate); `conflict` for a rate completed already; a waiting debit with the new amount is linked |
+| `fixkosten.beenden` | `{fixkosten_id, ende}` | no rate after `ende`; a later debit to the Lieferant is no rate and goes the way of any Bankumsatz without candidate |
+| `fixkosten.lesen`, `fixkosten.liste` (queries) | `{fixkosten_id}`, list query | |
+| `fixkosten.ausfuehren` | `{fixkosten_id, termin}` | by the instance clock only (`System` named `fixkosten:<id>`; `einnahmen.faellig` lists the due dates under `fixkosten`); records the expected expense |
+| `fixkosten.beleg_zuordnen` | `{lauf_id, beleg_id}` | `{lauf_id, buchung_id, neue_buchung}`: a completed rate takes the Beleg of the month as a further Beleg of its Buchung; an open one is booked against Verbindlichkeiten, settled later by its payment |
+| `fixkosten.bezug_bestaetigen` | `{lauf_id}` | books an unpaid rate against Verbindlichkeiten with the contract as Beleg; `conflict` while `zeitraum_je_rate` is unanswered (the Vorsteuer waits) or answered no |
+
+In the Abgleich an open expected expense is a candidate `fixkosten` (`lauf_id`) of a debit to its Lieferant (name) from five days before its date on; `passt` with the agreed amount. `bankumsatz.zuordnen` takes `fixkosten_lauf_id` and books Entgelt and Vorsteuer (or the gross amount for a Kategorie without Vorsteuer) against the bank, citing the contract and the statement. An import, a run and a change of the amount link a debit whose only candidate it is. Another amount is `conflict` with `next_step` the Nachtrag; a second link of the same rate is `conflict`. The Vorsteuer belongs to the period of the rate's date, or later the day the payment document or the Beleg of the month is there when the contract does not name the period of each rate (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 14.5 Abs. 17 Satz 1 and 15.2 Abs. 2 Satz 6 UStAE).
+
 ### Export and isolation
 
-New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse` and `kassenbuch_eintrag` (all insert-only) are in the export of the Mandant and in the isolation suite.
+New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse`, `kassenbuch_eintrag`, `fixkosten_betrag` (all insert-only), `fixkosten` and `fixkosten_lauf` are in the export of the Mandant and in the isolation suite.
 
 ### Books 4 block 3 (verdicts 5, 7, 11 of the requirements session; ADR 0031)
 
@@ -1189,3 +1207,30 @@ New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse` and `kasse
 - Mixed use: `ausgaben::vorsteuer_bei_mitbenutzung` and `ausgaben::wertabgabe` (Einzelunternehmer: Wertabgabe as a manual Buchung `2131` an `4640` with `UST_19`, Kz 81); no capture input yet.
 - Uneinbringlichkeit: `forderung.ausbuchen` `grund` also `vorlaeufiger_verwalter` (with `befugnis`: `stark`, `zustimmungsvorbehalt`, `forderungseinzug`, `kassenfuehrung`; `keine` or missing is `validation`) and `abweisung_mangels_masse`. `verbindlichkeit.ausbuchen {posten_id, datum}` with a required `begruendung` (never by a Regel): the Vorsteuer of the remainder is reduced in the period of `datum` against the Konto of the expense; the Posten stays open with `vorsteuer_berichtigt`; a later payment deducts the Vorsteuer of its share again. The Voranmeldung shows Kennzahl 50 (Zeile 51) and 37 (Zeile 52) for these write-offs as positive amounts.
 
+
+## Year-end 1
+
+ADR 0042. Every payload carries `jahr` (the Wirtschaftsjahr, named by the year of its Stichtag). D-281: reserved for Pro and Agent in the hosted product.
+
+| Name | Payload | Result / refusals |
+|---|---|---|
+| `anlage.liste` (query) | `{jahr}` | `anlagen` [AfA-Plan per Anlage: jahr, afa, buchwert, zustand gebucht/vorgeschlagen/geplant], `offene_kaeufe`, `anlagenspiegel` (per position, `frage_gwg_als_abgang`), `fragen`, `wahl_des_jahres`, `grenzen` |
+| `anlage.anlegen` | `{buchung_id, bezeichnung, lieferung, kategorie?, selbstaendig_nutzbar?, wahl_des_jahres?, jahre?, herkunft?, begruendung?, voll_im_ersten_jahr?}` | `{anlage_id, behandlung, anschaffungskosten, jahre, herkunft}`; `validation` without a line on the Anlagevermögen, a limit or an answer; `conflict` a second entry or the other choice of the year; warning `nutzungsdauer_weicht_ab` |
+| `anlage.nutzungsdauer_aendern` | `{anlage_id, jahre, herkunft, begruendung}` | the Anlage with its plan; `conflict` once an Abschreibung is posted |
+| `anlage.abgang_erfassen` | `{anlage_id, datum, erloes, zeitanteil?}` | `{afa, restbuchwert, ertrag, frage}`; `validation` asks `zeitanteil` (no default) |
+| `darlehen.anlegen` | `{konto, bezeichnung, betrag, zins_prozent, beginn, ende, gesellschafter}` | `{id}` |
+| `abschluss.angabe` | `{jahr, schluessel, wert}` | `{id}`; `needs_human` for a Regel or the Agent; `validation` a Hebesatz below the minimum |
+| `abschluss.vorschlaege` (query) | `{jahr}` | `vorschlaege` [schluessel, nr, art berechnet/gefragt/markiert, titel, rechnung, zeilen, norm, eingabe, markierungen, vorlaeufig, zustand vorgeschlagen/gebucht/abgelehnt/ueberholt/frage, buchung_id, differenz], `pruefungen` [schluessel, stand geprueft/hinweis/offen, text, betrag, ort, markierung] |
+| `abschluss.arbeitsmappe` (query) | `{jahr}` | `schritte` (vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel), `naechster_schritt`, `pruefungen`, `vorschlaege`, `groessenklasse` {klasse, merkmale, vorjahr, ueberschritten, fragen}, `termine` {aufstellung, aufstellung_spaetestens, feststellung, offenlegung, verschiebung_nicht_angewandt}, `jahresabschluss`, `feststellung`, `offenlegung`, `sperre` offen/gesperrt/berichtigung, `aufbewahrung` |
+| `abschlussbuchung.uebernehmen` | `{jahr, schluessel?}` | `{gebucht: [[schluessel, buchung_id]]}`; `conflict` with an open check (names each and where it is fixed) or a tax before the others |
+| `abschlussbuchung.anpassen` | `{jahr, schluessel}` | Storno and replacement; warning `rueckstellung_weicht_ab` |
+| `jahresabschluss.lesen` (query) | `{jahr, vorschau?, form?, format?}` | `werte` (aktiva, passiva, guv, vermerke, groessenklasse, anlagenspiegel, summenproben, vorschau), `gespeichert` {hash, version, letzte_nummer, ueberholt}; PDF with `format: pdf` |
+| `jahresabschluss.aufstellen` | `{jahr}` | `gespeichert`; `conflict` open checks, open entries, open size class, above small |
+| `jahresabschluss.feststellung_vermerken` | `{jahr, hash, beschluss_am, ausschuettung?, einstellung_gewinnruecklagen?, beleg_id?}` | `{id, verwendbar, ausschuettung, einstellung_gewinnruecklagen, vortrag}`; warning `frist_abgelaufen` |
+| `jahresabschluss.offenlegung_vermerken` | `{jahr, weg hinterlegung/veroeffentlichung, am, beleg_id?}` | `{id}`; `conflict` before the Feststellung; `validation` Hinterlegung above Kleinst |
+| `jahr.saldenvortrag` (query) | `{jahr}` | `zeilen`, `summe_soll`, `summe_haben`, `ergebnis`, `vorlaeufig`, `buchung_id` |
+| `jahr.festschreiben` | `{jahr}` | `{letzte_nummer, jahresabschluss_hash, saldenvortrag_buchung, meldungen}`; `needs_human` for any actor but a person |
+| `jahr.berichtigung_beginnen` | `{jahr, grund}` | `{id}`; `needs_human`; `conflict` while the next year is locked (names both ways); warning `feststellung_aendern` |
+| `jahr.berichtigung_abschliessen` | `{jahr}` | as `jahr.festschreiben` plus `berichtigung_noetig`; warning `berichtigung_noetig` |
+
+Every Buchung: `conflict` dated in a locked year (next step "Berichtigung des Jahres beginnen"); warnings `anlage_ohne_eintrag` (a line on the Anlagevermögen) and `abschluss_ueberholt` (a year with a stored Jahresabschluss).

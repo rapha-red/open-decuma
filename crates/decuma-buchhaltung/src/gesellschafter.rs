@@ -7,7 +7,7 @@
 //! Gesellschaftsvertrag that is not stored.
 
 use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
-use decuma_core::Uuid;
+use decuma_core::{Rechtsform, Uuid};
 use serde::{Deserialize, Serialize};
 
 use crate::{betrieb, journal, not_found, validation};
@@ -65,6 +65,17 @@ impl Command for GesellschafterAnlegen {
             return Err(validation(
                 "only a Personengesellschaft has Gesellschafter with Privatkonten",
                 "Nur eine Personengesellschaft hat Gesellschafter mit Privatkonten.",
+            ));
+        }
+        // GbR, PartG, OHG and the Komplementär of a KG (kb, "Privat ausgelegt, Einlage und Entnahme
+        // bei der Personengesellschaft"); the PartG mbB and the GmbH & Co. KG have no rule here.
+        if let Some(rf @ (Rechtsform::PartgMbb | Rechtsform::GmbhCoKg)) =
+            decuma_mandant::mandant::rechtsform(ctx).await?
+        {
+            return Err(decuma_mandant::mandant::nicht_fuer(
+                rf,
+                "Privatkonten per Gesellschafter",
+                "Privatkonten je Gesellschafter",
             ));
         }
         if p.haftung == Haftung::Kommanditist {
@@ -187,7 +198,7 @@ pub(crate) async fn privatkonto(
             "Eine Privatbuchung einer Personengesellschaft nennt den Gesellschafter.",
         )
         .next("Name the Gesellschafter (gesellschafter.liste for gesellschafter_id, or gesellschafter.anlegen first).")
-        .next_de("Nenne den Gesellschafter (gesellschafter.liste für gesellschafter_id, oder zuerst gesellschafter.anlegen).")
+        .next_de("Wähle den Gesellschafter, oder lege ihn zuerst an.")
     })?;
     let k: Option<(String, String)> =
         sqlx::query_as("select entnahme_konto, einlage_konto from gesellschafter where id = $1")

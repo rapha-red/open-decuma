@@ -245,7 +245,7 @@ impl Basis {
 }
 
 /// Loads the Basis of a report: the period by the query or its default, the comparison, the lines.
-pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool) -> Result<Basis, Error> {
+pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool) -> Result<Basis, Error> {
     let betrieb = decuma_buchhaltung::betrieb(ctx, q.betrieb_id).await?;
     let heute = ctx.heute();
     let wj_monat = stammwert(ctx, "wirtschaftsjahr_beginn_monat", q.bis.unwrap_or(heute))
@@ -296,7 +296,8 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
         )
         .de(format!(
             "Der Zeitraum beginnt am {} nach seinem Ende am {}.",
-            z.von, z.bis
+            decuma_commands::Sprache::De.tag(z.von),
+            decuma_commands::Sprache::De.tag(z.bis)
         ))
         .next("Give von on or before bis.")
         .next_de("Gib von gleich oder vor bis an."));
@@ -334,7 +335,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
             return Err(Error::new(Code::NotFound, "no such Kostenstelle")
                 .de("Diese Kostenstelle gibt es nicht.")
                 .next("List the Kostenstellen first (kostenstelle.liste).")
-                .next_de("Lies zuerst die Kostenstellen (kostenstelle.liste)."));
+                .next_de("Lies zuerst die Kostenstellen."));
         }
     }
     let bis = z.bis.max(v.map_or(z.bis, |v| v.bis));
@@ -449,7 +450,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
 }
 
 /// The note of open Vorgänge of the period, and the day of the last Buchung.
-pub(crate) async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
+pub async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
     let (anzahl, betrag): (i64, Option<Betrag>) = sqlx::query_as(
         "select count(*), sum((d.felder->'brutto'->>'wert')::numeric)
          from vorgang v
@@ -531,7 +532,9 @@ fn ohne_position(ctx: &Ctx, konten: &[String]) -> Option<Hinweis> {
     })
 }
 
-async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
+pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
+    // A company without a stated Rechtsform is asked for it first, never treated as a GmbH.
+    decuma_mandant::mandant::rechtsform(ctx).await?;
     match decuma_mandant::mandant::gewinnermittlung(ctx, tag).await? {
         Some(Gewinnermittlung::Bilanz) => Ok(()),
         g => Err(Error::new(
@@ -552,22 +555,20 @@ async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
     }
 }
 
-/// OHG, KG, GbR and GmbH & Co. KG: the equity per Gesellschafter (§§ 120, 169, 264c HGB) does not
-/// follow from the mapping yet, so their Bilanz is refused; the GuV and the other reports remain.
-async fn ohne_personengesellschaft(ctx: &mut Ctx) -> Result<(), Error> {
-    let art: String = sqlx::query_scalar("select mandantenart from mandant")
-        .fetch_one(ctx.db())
-        .await?;
-    if art != "personengesellschaft" {
-        return Ok(());
+/// The Bilanz exists for a Kapitalgesellschaft (GmbH, UG: § 266 HGB) and a natürliche Person
+/// that keeps one. A Personengesellschaft's equity per Gesellschafter (§§ 120, 169, 264c HGB) does
+/// not follow from the mapping yet (kb jahresabschluss/gliederung-bilanz-und-guv.md, table "Was das
+/// Produkt zeigen kann"), and eG and eingetragener Verein have no rule here: refused, neutrally; the
+/// GuV and the other reports remain.
+async fn bilanz_fuer_rechtsform(ctx: &mut Ctx) -> Result<(), Error> {
+    match decuma_mandant::mandant::rechtsform(ctx).await? {
+        Some(rf) if !rf.kapitalgesellschaft() => {
+            Err(decuma_mandant::mandant::nicht_fuer(rf, "the Bilanz", "Die Bilanz")
+                .next("Use the GuV, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität.")
+                .next_de("Nutze GuV, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."))
+        }
+        _ => Ok(()),
     }
-    Err(Error::new(
-        Code::NotAllowed,
-        "the Bilanz of a Personengesellschaft is not available",
-    )
-    .de("Die Bilanz einer Personengesellschaft gibt es hier nicht.")
-    .next("Use the GuV, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität.")
-    .next_de("Nutze GuV, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."))
 }
 
 // ---------- trees ----------
@@ -1358,9 +1359,9 @@ impl Command for Bilanz {
     type Payload = Berichtsabfrage;
     type Output = BilanzAusgabe;
     async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<BilanzAusgabe, Error> {
+        bilanz_fuer_rechtsform(ctx).await?;
         let b = basis(ctx, &q, true).await?;
         mit_bilanz(ctx, b.z.bis).await?;
-        ohne_personengesellschaft(ctx).await?;
         let BilanzTeile {
             aktiva,
             mut passiva,
@@ -2059,7 +2060,7 @@ pub struct UebersichtAusgabe {
     pub umsatzsteuer: Vec<UmsatzsteuerZeitraum>,
 }
 
-async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
+pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
     <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
         serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"zustand": ["offen", "guthaben"]}}))
             .map_err(internal)?,

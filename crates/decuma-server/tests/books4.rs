@@ -26,6 +26,7 @@ fn b(s: &str) -> Betrag {
 
 struct I {
     clock: Arc<SettableClock>,
+    geheimnisse: std::sync::Mutex<std::collections::HashMap<String, String>>,
     ablage_dir: std::path::PathBuf,
     db: DevDatabase,
     url: String,
@@ -51,6 +52,7 @@ async fn start(zeit: &str, dateien: Vec<decuma_regelwerk::Datei>) -> I {
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
         clock,
+        geheimnisse: Default::default(),
         ablage_dir,
         db,
         url,
@@ -129,14 +131,15 @@ impl I {
             )
             .await;
         let t = r["token"].as_str().unwrap().to_string();
-        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+        let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
+        self.geheimnisse.lock().unwrap().insert(email.into(), g);
         let natuerlich = art == "natuerliche_person";
         let neu = if natuerlich {
             json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
         } else {
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": art })
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": art, "rechtsform": if art == "personengesellschaft" { "gbr" } else { "gmbh" } })
         };
         let (s, r) = self.post("/v1/commands/mandant.anlegen", Some(&t), None, neu).await;
         assert_eq!(s, 200, "{r}");
@@ -147,7 +150,7 @@ impl I {
                 &t,
                 &m,
                 "betrieb.anlegen",
-                json!({ "bezeichnung": "Muster e. K.", "person_id": person }),
+                json!({ "bezeichnung": "Muster e. K.", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         }
@@ -274,6 +277,21 @@ impl I {
         }
         panic!("the outbox does not settle");
     }
+    /// Moves the clock and signs in again (the session ended with the time).
+    async fn uhr(&self, zeit: &str, email: &str) -> String {
+        self.clock.set(zeit.parse().unwrap());
+        let g = self.geheimnisse.lock().unwrap().get(email).cloned().unwrap();
+        let code = decuma_mandant::totp_code(&g, decuma_core::Clock::now(&*self.clock)).unwrap();
+        let (_, r) = self
+            .post(
+                "/v1/commands/sitzung.anmelden",
+                None,
+                None,
+                json!({ "email": email, "passwort": PASSWORT, "code": code }),
+            )
+            .await;
+        r["token"].as_str().unwrap().to_string()
+    }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
         self.db.drop().await.unwrap();
@@ -366,7 +384,14 @@ async fn foreign_currency_at_the_monthly_rate() {
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
-    assert!(e["next_step"].as_str().unwrap().contains("kurs.erfassen"), "{e}");
+    // German text in plain words, no Command name (UI check train 8).
+    assert!(
+        e["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("Kurs der amtlichen Veröffentlichung"),
+        "{e}"
+    );
     let k = i
         .ok(&t, &m, "kurs.erfassen", json!({ "waehrung": "USD", "monat": "2026-11", "kurs": "1.1000",
             "veroeffentlicht_am": "2026-12-01", "fundstelle": "BMF-Schreiben vom 1. Dezember 2026 (Muster)", "rueckfrage_id": rf }))
@@ -791,7 +816,7 @@ async fn kassenbuch() {
     e["bezahlt"] = json!("bar");
     let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e).await;
     assert!(
-        s == 422 && r["next_step"].as_str().unwrap().contains("kasse.anlegen"),
+        s == 422 && r["next_step"].as_str().unwrap().contains("Lege eine Kasse"),
         "{r}"
     );
     let k = i
@@ -1022,7 +1047,7 @@ async fn rest_erlassen() {
         )
         .await;
     assert_eq!(r["posten"][0]["rest"], "1.19", "never cleared by itself: {r}");
-    assert!(r.to_string().contains("posten.rest_erlassen"), "offered: {r}");
+    assert!(r.to_string().contains("Rest erlassen"), "offered: {r}");
     let r = i
         .ok(
             &t,
@@ -1374,5 +1399,471 @@ async fn kleindifferenz_regel() {
         .q(&t, &m, "buchung.lesen", json!({ "buchung_id": erlass["buchung_id"] }))
         .await;
     assert_eq!(bu["actor"]["kind"], "regel", "{bu}");
+    i.ende().await;
+}
+
+/// Fixkosten (kb buchfuehrung/dauerschuldverhaeltnis-vertrag-als-beleg.md, catalog op-serie-001
+/// and -009): with the clock moved over three intervals exactly three expected expenses exist and
+/// nothing is booked; a Bankumsatz with the Lieferant and the amount completes one on import
+/// (Aufwand 1000.00 and Vorsteuer 190.00 against the bank, Kz 66 of March 190.00), linking it again
+/// is refused and the Beleg of the month is a further Beleg of the same Buchung; a debit with
+/// another amount completes nothing and a link of it is `conflict`.
+#[tokio::test(flavor = "multi_thread")]
+async fn fixkosten_by_the_clock() {
+    let i = start("2026-03-01T08:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let email = "fixkosten@example.org";
+    let (t, m) = i.mandant(email, "juristische_person", "soll", false).await;
+    let konto = i.bankkonto(&t, &m).await;
+    let l = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.anlegen",
+            json!({ "rollen": ["lieferant"], "name": "Muster Leasing GmbH", "strasse": "Leasingweg 1", "plz": "12345", "ort": "Musterstadt" }),
+        )
+        .await;
+    let vertrag = i.beleg(&t, &m, "Leasingvertrag V-0001").await;
+    let f = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.anlegen",
+            json!({ "lieferant_id": l["geschaeftspartner_id"], "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00",
+                "steuer": "190.00", "steuersatz": "19", "angaben": angaben(), "zeitraum_je_rate": false, "intervall": "monat",
+                "erster_termin": "2026-03-01", "vertrag_beleg_id": vertrag["beleg_id"], "vertragsdatum": "2026-02-10" }),
+        )
+        .await;
+    assert_eq!(
+        f["naechste_termine"],
+        json!(["2026-04-01", "2026-05-01", "2026-06-01"]),
+        "{f}"
+    );
+    let id = f["fixkosten_id"].clone();
+    decuma_server::takt(&i.app).await;
+    let t = i.uhr("2026-05-01T09:00:00Z", email).await;
+    decuma_server::takt(&i.app).await;
+    decuma_server::takt(&i.app).await;
+    let f = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": id })).await;
+    let laeufe = f["laeufe"].as_array().unwrap();
+    assert_eq!(laeufe.len(), 3, "{f}");
+    assert!(laeufe.iter().all(|l| l["zustand"] == "erwartet"), "{f}");
+    let journal = "journal.liste";
+    assert_eq!(
+        i.q(&t, &m, journal, json!({})).await["gesamt"],
+        0,
+        "the run never books"
+    );
+    // The shipped Regel "Passende Bankumsätze zuordnen" is on: it links no payment that fits two
+    // open rates either.
+    let v = i.q(&t, &m, "regel.vorlagen", json!({})).await;
+    let vorlage = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["vorlage"] == "bankumsatz_passt_zuordnen")
+        .unwrap()
+        .clone();
+    let r = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": vorlage["regel"] }))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-03-02", "-1190.00", "Muster Leasing GmbH", "Dauerauftrag V-0001"),
+                ("2026-05-04", "-1309.00", "Muster Leasing GmbH", "V-0001 Rate Mai"),
+                ("2026-05-04", "-1190.00", "Muster Leasing GmbH", "V-0001 Rate Mai"),
+            ],
+        )
+        .await;
+    i.zustellen().await;
+    // Requirements: a payment that fits two open rates (April and May) is never linked by itself;
+    // the month in the reference text only puts May first.
+    let a = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[2] })).await;
+    let termine: Vec<_> = a["kandidaten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| (k["datum"].clone(), k["passt"].clone()))
+        .collect();
+    assert_eq!(
+        termine,
+        vec![(json!("2026-05-01"), json!(false)), (json!("2026-04-01"), json!(false))],
+        "{a}"
+    );
+    let f = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": id })).await;
+    let maerz = &f["laeufe"][0];
+    assert_eq!(
+        (&maerz["termin"], &maerz["zustand"]),
+        (&json!("2026-03-01"), &json!("erfuellt")),
+        "{f}"
+    );
+    assert_eq!(
+        f["laeufe"][2]["zustand"], "erwartet",
+        "another amount completes nothing"
+    );
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": maerz["buchung_id"] }))
+        .await;
+    let z = |k: &str| {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["konto"] == k)
+            .map(|z| (z["seite"].clone(), dec(&z["betrag"])))
+    };
+    assert_eq!(
+        (z("6310"), z("1406"), z("1800")),
+        (
+            Some((json!("soll"), b("1000.00"))),
+            Some((json!("soll"), b("190.00"))),
+            Some((json!("haben"), b("1190.00")))
+        ),
+        "{bu}"
+    );
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]), b("190.00"));
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "fixkosten_lauf_id": maerz["lauf_id"] }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[1], "fixkosten_lauf_id": f["laeufe"][2]["lauf_id"] }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    assert!(e["next_step"].as_str().unwrap().contains("Nachtrag"), "{e}");
+    let rechnung = i.beleg(&t, &m, "Monatsrechnung März V-0001").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.beleg_zuordnen",
+            json!({ "lauf_id": maerz["lauf_id"], "beleg_id": rechnung["beleg_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (&r["buchung_id"], &r["neue_buchung"]),
+        (&maerz["buchung_id"], &json!(false)),
+        "{r}"
+    );
+    assert_eq!(
+        i.q(&t, &m, journal, json!({})).await["gesamt"],
+        1,
+        "one Buchung for the rate"
+    );
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let tabellen = decuma_server::export::tabellen(&mut db).await.unwrap();
+    for n in ["fixkosten", "fixkosten_betrag", "fixkosten_lauf"] {
+        assert!(tabellen.iter().any(|x| x == n), "{n} is exported");
+    }
+    i.ende().await;
+}
+
+/// The statements of a complete synthetic contract (the fields of an Eingangsrechnung).
+fn angaben() -> Value {
+    json!({ "aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L",
+        "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "rechnungsnummer": "V-0001",
+        "leistung": "Leasing eines Kopiergeräts" })
+}
+
+/// A Mandant with a Bankkonto and three Lieferanten, at the clock of `zeit`.
+async fn fixkosten_mandant(i: &I, email: &str) -> (String, String, String, Vec<Value>) {
+    let (t, m) = i.mandant(email, "juristische_person", "soll", false).await;
+    let konto = i.bankkonto(&t, &m).await;
+    let mut l = vec![];
+    for name in ["Muster Leasing GmbH", "Muster Wartung GmbH", "Muster Service GmbH"] {
+        l.push(
+            i.ok(
+                &t,
+                &m,
+                "geschaeftspartner.anlegen",
+                json!({ "rollen": ["lieferant"], "name": name, "strasse": "Weg 1", "plz": "12345", "ort": "Musterstadt" }),
+            )
+            .await["geschaeftspartner_id"]
+                .clone(),
+        );
+    }
+    (t, m, konto, l)
+}
+
+/// A monthly series from 2026-03-01 at 1,190.00 with the statements given.
+async fn serie(i: &I, t: &str, m: &str, lieferant: &Value, extra: Value) -> (u16, Value) {
+    let vertrag = i.beleg(t, m, &format!("Vertrag {lieferant}")).await;
+    let mut p = json!({ "lieferant_id": lieferant, "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00",
+        "steuer": "190.00", "steuersatz": "19", "angaben": angaben(), "intervall": "monat", "erster_termin": "2026-03-01",
+        "vertrag_beleg_id": vertrag["beleg_id"], "vertragsdatum": "2026-02-10" });
+    for (k, v) in extra.as_object().unwrap() {
+        if v.is_null() {
+            p.as_object_mut().unwrap().remove(k);
+        } else {
+            p[k] = v.clone();
+        }
+    }
+    i.cmd(t, m, "fixkosten.anlegen", p).await
+}
+
+async fn rueckfragen(i: &I, art: &str) -> Vec<(Uuid, Value)> {
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query_as("select id, bezug from rueckfrage where art = $1 and zustand = 'offen' order by erstellt_am")
+        .bind(art)
+        .fetch_all(&mut db)
+        .await
+        .unwrap()
+}
+
+/// The contract as an invoice (kb table "Der Vertrag als Rechnung: Prüfung je Angabe", § 14 Abs. 4
+/// Satz 1 UStG): without the tax rate, or without the Lieferant's Steuernummer and no
+/// supplementing document, the contract carries no Vorsteuer, the Rückfrage
+/// `fixkosten_angabe_fehlt` names the statement and a matching payment is not booked; the
+/// supplementing document settles it and the payment is linked. A complete contract raises no
+/// Rückfrage and its payment books the Vorsteuer (the period of the rate is no defect, the
+/// statement names it). Unanswered, whether the contract names each rate's period, the Vorsteuer
+/// of an unpaid rate waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn fixkosten_vertrag_als_rechnung() {
+    let i = start("2026-03-01T08:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m, konto, l) = fixkosten_mandant(&i, "vertrag-angaben@example.org").await;
+    let (s, ohne_satz) = serie(&i, &t, &m, &l[0], json!({ "steuersatz": null })).await;
+    assert_eq!(s, 200, "{ohne_satz}");
+    assert!(
+        codes(&ohne_satz).contains(&"vertrag_angabe_fehlt".into()),
+        "{ohne_satz}"
+    );
+    assert_eq!(
+        ohne_satz["fehlende_angaben"],
+        json!(["steuersatz_und_betrag"]),
+        "{ohne_satz}"
+    );
+    let mut a = angaben();
+    a.as_object_mut().unwrap().remove("aussteller_steuernummer");
+    let (_, ohne_stnr) = serie(&i, &t, &m, &l[1], json!({ "angaben": a })).await;
+    assert_eq!(
+        ohne_stnr["fehlende_angaben"],
+        json!(["steuernummer_leistender"]),
+        "{ohne_stnr}"
+    );
+    let (_, voll) = serie(&i, &t, &m, &l[2], json!({})).await;
+    assert_eq!(
+        (voll["fehlende_angaben"].clone(), codes(&voll)),
+        (json!([]), vec![]),
+        "{voll}"
+    );
+    let r = rueckfragen(&i, "fixkosten_angabe_fehlt").await;
+    assert_eq!(r.len(), 2, "one Rückfrage per incomplete contract");
+    assert!(
+        r[1].1["frage_de"].as_str().unwrap().contains("Steuernummer"),
+        "{}",
+        r[1].1
+    );
+    decuma_server::takt(&i.app).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-03-02", "-1190.00", "Muster Leasing GmbH", "Rate März"),
+                ("2026-03-02", "-1190.00", "Muster Wartung GmbH", "Rate März"),
+                ("2026-03-02", "-1190.00", "Muster Service GmbH", "Rate März"),
+            ],
+        )
+        .await;
+    let zustand = |f: Value| f["laeufe"][0]["zustand"].clone();
+    let lesen = |f: &Value| json!({ "fixkosten_id": f["fixkosten_id"] });
+    let ohne_satz = i.q(&t, &m, "fixkosten.lesen", lesen(&ohne_satz)).await;
+    assert_eq!(zustand(ohne_satz.clone()), "erwartet");
+    assert_eq!(
+        zustand(i.q(&t, &m, "fixkosten.lesen", lesen(&ohne_stnr)).await),
+        "erwartet"
+    );
+    let v = i.q(&t, &m, "fixkosten.lesen", lesen(&voll)).await;
+    assert_eq!(zustand(v.clone()), "erfuellt", "{v}");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bankumsatz.zuordnen",
+            json!({ "umsatz_id": u[0], "fixkosten_lauf_id": ohne_satz["laeufe"][0]["lauf_id"] }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    let brief = i.beleg(&t, &m, "Schreiben mit der Steuernummer").await;
+    let f = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.angaben_ergaenzen",
+            json!({ "fixkosten_id": ohne_stnr["fixkosten_id"], "beleg_id": brief["beleg_id"], "angaben": { "aussteller_steuernummer": "Muster-Steuernummer-W" } }),
+        )
+        .await;
+    assert_eq!(
+        (f["fehlende_angaben"].clone(), zustand(f.clone())),
+        (json!([]), json!("erfuellt")),
+        "{f}"
+    );
+    assert_eq!(rueckfragen(&i, "fixkosten_angabe_fehlt").await.len(), 1, "settled");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]), b("380.00"));
+    // The answer whether the contract names each rate's period: unanswered, the unpaid rate waits.
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "fixkosten.bezug_bestaetigen",
+            json!({ "lauf_id": ohne_satz["laeufe"][0]["lauf_id"] }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    i.ende().await;
+}
+
+/// The Rückfrage "Betrag weicht vom Vertrag ab" (requirements answer 2): a debit to the Lieferant
+/// with another amount links nothing and asks once; "nachtrag" records the Nachtrag from the rate
+/// (a further Beleg) and books 1100.00 + 209.00 (catalog op-serie-005); "einmalig" books the paid
+/// 1309.00 once with Vorsteuer 190.00, the tax of the contract; "gehoert_nicht_dazu" leaves the
+/// payment and the rate open and asks no second time.
+#[tokio::test(flavor = "multi_thread")]
+async fn fixkosten_betrag_weicht_ab() {
+    let i = start("2026-03-01T08:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m, konto, l) = fixkosten_mandant(&i, "abweichung@example.org").await;
+    let mut serien = vec![];
+    for x in &l {
+        let (s, f) = serie(&i, &t, &m, x, json!({ "zeitraum_je_rate": false })).await;
+        assert_eq!(s, 200, "{f}");
+        serien.push(f);
+    }
+    decuma_server::takt(&i.app).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-03-02", "-1309.00", "Muster Leasing GmbH", "Rate März"),
+                ("2026-03-02", "-1309.00", "Muster Wartung GmbH", "Rate März"),
+                ("2026-03-02", "-1309.00", "Muster Service GmbH", "Rate März"),
+            ],
+        )
+        .await;
+    let r = rueckfragen(&i, "fixkosten_betrag_weicht_ab").await;
+    assert_eq!(r.len(), 3);
+    assert_eq!(
+        i.q(&t, &m, "journal.liste", json!({})).await["gesamt"],
+        0,
+        "nothing linked before the answer"
+    );
+    let frage = |n: usize| r.iter().find(|x| x.1["umsatz_id"] == json!(u[n])).unwrap().0;
+    let nachtrag = i.beleg(&t, &m, "Nachtrag zu V-0001").await;
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.abweichung_klaeren",
+            json!({ "rueckfrage_id": frage(0), "antwort": "nachtrag", "nachtrag": { "beleg_id": nachtrag["beleg_id"],
+                "belegdatum": "2026-03-01", "netto": "1100.00", "steuer": "209.00", "steuersatz": "19" } }),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] }))
+        .await;
+    let z = |bu: &Value, k: &str| {
+        bu["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| z["konto"] == k)
+            .map(|z| dec(&z["betrag"]))
+            .sum::<Betrag>()
+    };
+    assert_eq!((z(&bu, "6310"), z(&bu, "1406")), (b("1100.00"), b("209.00")), "{bu}");
+    assert!(
+        bu.to_string().contains(nachtrag["beleg_id"].as_str().unwrap()),
+        "the Nachtrag is a Beleg of it: {bu}"
+    );
+    let f = i
+        .q(
+            &t,
+            &m,
+            "fixkosten.lesen",
+            json!({ "fixkosten_id": serien[0]["fixkosten_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (f["brutto"].as_str(), f["laeufe"][0]["brutto"].as_str()),
+        (Some("1309.00"), Some("1309.00")),
+        "{f}"
+    );
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.abweichung_klaeren",
+            json!({ "rueckfrage_id": frage(1), "antwort": "einmalig" }),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": k["buchung_id"] }))
+        .await;
+    assert_eq!(
+        (z(&bu, "6310"), z(&bu, "1406"), z(&bu, "1800")),
+        (b("1119.00"), b("190.00"), b("1309.00")),
+        "{bu}"
+    );
+    let f = i
+        .q(
+            &t,
+            &m,
+            "fixkosten.lesen",
+            json!({ "fixkosten_id": serien[1]["fixkosten_id"] }),
+        )
+        .await;
+    assert_eq!(f["brutto"], "1190.00", "a one-off deviation keeps the series");
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "fixkosten.abweichung_klaeren",
+            json!({ "rueckfrage_id": frage(2), "antwort": "gehoert_nicht_dazu" }),
+        )
+        .await;
+    assert_eq!(k["buchung_id"], Value::Null);
+    decuma_server::takt(&i.app).await;
+    let f = i
+        .q(
+            &t,
+            &m,
+            "fixkosten.lesen",
+            json!({ "fixkosten_id": serien[2]["fixkosten_id"] }),
+        )
+        .await;
+    assert_eq!(f["laeufe"][0]["zustand"], "erwartet");
+    let ul = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[2] })).await;
+    assert_eq!(
+        ul["umsatz"]["zustand"].as_str().or(ul["zustand"].as_str()),
+        Some("offen"),
+        "{ul}"
+    );
+    assert!(
+        rueckfragen(&i, "fixkosten_betrag_weicht_ab").await.is_empty(),
+        "asked once"
+    );
+    assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 2);
     i.ende().await;
 }

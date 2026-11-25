@@ -119,7 +119,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "kontenrahmen": kontenrahmen }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh", "kontenrahmen": kontenrahmen }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
@@ -1031,69 +1031,41 @@ async fn fristen_ohne_va(i: &I, t: &str, m: &str) -> Vec<(String, String)> {
 }
 
 /// Feststellung, Offenlegung and the further duties in fristen.liste (kb verwaltung/offenlegung-feststellung-
-/// transparenzregister.md, "Folgen für die Software"; fristen-abschluss-003, -005; vw-kal-003 Lohnnachweis 16.02.;
-/// vw-offen-002 the order; vw-offen-003 the Ordnungsgeld 2.500 to 25.000). Recorded steps leave the list; a
-/// duty set aside needs a reason, stays visible in the calendar and leaves the list until taken up again.
+/// transparenzregister.md, "Folgen für die Software"; vw-kal-003 Lohnnachweis 16.02.; vw-offen-003 the Ordnungsgeld
+/// 2.500 to 25.000). Feststellung and Offenlegung come from the year-end (its single record; before a stored size
+/// class the earlier eight months); a passed Offenlegung names the Ordnungsgeld. A duty set aside needs a reason,
+/// stays visible in the calendar and leaves the list until taken up again.
 #[tokio::test]
 async fn offenlegung_und_kalender() {
     let i = start("2027-01-10T09:00:00Z").await;
     let (t, m) = i.gmbh("offen@example.com", "monat").await;
-    let o = i.q(&t, &m, "abschluss.offenlegung", json!({ "jahr": 2026 })).await;
-    assert_eq!(
-        (
-            o["abschlussstichtag"].as_str(),
-            o["fristen"]["offenlegung"].as_str(),
-            o["naechster_schritt"].as_str()
-        ),
-        (Some("2026-12-31"), Some("2027-12-31"), Some("Größenklasse angeben"))
-    );
-    assert_eq!(o["ordnungsgeld"]["mindestens"], "2500");
-    assert!(
-        o["ordnungsgeld"]["text"]
-            .as_str()
-            .unwrap()
-            .contains("2.500,00 € bis 25.000,00 €"),
-        "{o}"
-    );
     i.ok(
         &t,
         &m,
         "pflichten.angaben_setzen",
-        json!({ "groessenklasse": "klein", "versicherte_beschaeftigte_vorjahr": true }),
+        json!({ "versicherte_beschaeftigte_vorjahr": true }),
     )
     .await;
     let l = fristen_ohne_va(&i, &t, &m).await;
     for x in [
         ("lohnnachweis", "2027-02-16"),
-        ("feststellung", "2027-11-30"),
+        ("feststellung", "2027-08-31"),
         ("offenlegung", "2027-12-31"),
     ] {
         assert!(l.contains(&(x.0.into(), x.1.into())), "{x:?} in {l:?}");
     }
     assert!(!l.iter().any(|x| x.0 == "rundfunkbeitrag"), "no Betriebsstätte: {l:?}");
-
-    let tag = json!({ "jahr": 2026, "am": "2027-06-20" });
-    let (s, r) = i.cmd(&t, &m, "abschluss.offenlegung_erfassen", tag.clone()).await;
-    assert_eq!(
-        (s, r["next_step"].as_str()),
-        (409, Some("Feststellungsbeschluss erfassen")),
-        "{r}"
-    );
-    i.ok(&t, &m, "abschluss.feststellung_erfassen", tag.clone()).await;
-    let o = i
-        .ok(
-            &t,
-            &m,
-            "abschluss.offenlegung_erfassen",
-            json!({ "jahr": 2026, "am": "2027-07-01" }),
-        )
-        .await;
-    assert_eq!(o["offengelegt_am"], "2027-07-01");
-    let l = fristen_ohne_va(&i, &t, &m).await;
-    assert!(
-        !l.iter().any(|x| x.0 == "feststellung" || x.0 == "offenlegung"),
-        "{l:?}"
-    );
+    let k = i.q(&t, &m, "pflichten.kalender", json!({ "jahr": 2027 })).await;
+    let e = |k: &Value, id: &str| {
+        k["eintraege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(e(&k, "offenlegung")["verweis"], "#/steuern/jahresabschluss/2026");
 
     let (s, _) = i
         .cmd(
@@ -1112,18 +1084,28 @@ async fn offenlegung_und_kalender() {
             json!({ "pflicht": "lohnnachweis", "grund": "Keine Beschäftigten mehr" }),
         )
         .await;
-    let e = k["eintraege"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["id"] == "lohnnachweis")
-        .unwrap()
-        .clone();
-    assert_eq!(e["zurueckgelegt"], "Keine Beschäftigten mehr");
+    assert_eq!(e(&k, "lohnnachweis")["zurueckgelegt"], "Keine Beschäftigten mehr");
     assert!(!fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "lohnnachweis"));
     i.ok(&t, &m, "pflicht.aufnehmen", json!({ "pflicht": "lohnnachweis" }))
         .await;
     assert!(fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "lohnnachweis"));
+
+    // A session ends within the year; an API-Schlüssel reads on.
+    let k = i.schluessel(&t, &m, json!([])).await;
+    i.clock.set("2028-01-05T09:00:00Z".parse().unwrap());
+    let f = i.q(&k, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let o = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["meldungsart"] == "offenlegung")
+        .unwrap()
+        .clone();
+    assert_eq!(o["feiertagspruefung"], "verschiebung_nicht_angewandt");
+    assert!(
+        o["folge"].as_str().unwrap().contains("2.500,00 € bis 25.000,00 €"),
+        "{o}"
+    );
     i.ende().await;
 }
 

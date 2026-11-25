@@ -167,7 +167,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 &t,
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
@@ -1107,7 +1107,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
                 &t,
                 &m,
                 "betrieb.anlegen",
-                json!({ "bezeichnung": b, "person_id": person }),
+                json!({ "bezeichnung": b, "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         betriebe.push(r["id"].clone());
@@ -1602,7 +1602,7 @@ async fn the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the
             "/v1/commands/mandant.anlegen",
             &t,
             None,
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
         )
         .await;
     let m = r["mandant_id"].as_str().unwrap().to_string();
@@ -1634,7 +1634,7 @@ async fn the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the
             "/v1/commands/mandant.anlegen",
             &t,
             None,
-            json!({ "anzeigename": "Neu Muster GmbH", "mandantenart": "juristische_person" }),
+            json!({ "anzeigename": "Neu Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
         )
         .await;
     let n = r["mandant_id"].as_str().unwrap().to_string();

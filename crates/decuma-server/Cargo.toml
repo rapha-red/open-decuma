@@ -16,6 +16,7 @@ decuma-arbeit = { version = "0.1.0", path = "../decuma-arbeit" }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
 decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
+decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
 decuma-cli = { version = "0.1.0", path = "../decuma-cli" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
@@ -30,6 +31,7 @@ decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 decuma-store = { version = "0.1.0", path = "../decuma-store" }
 futures-util = "0.3"
 hex = "0.4.3"
+serde_jcs = "0.4.0"
 include_dir = "0.7.4"
 schemars = { version = "1.2.3", features = ["chrono04"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -47,6 +49,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 decuma-belege = { path = "../decuma-belege" }
 decuma-ports = { path = "../decuma-ports" }
 hex = "0.4.3"
+serde_jcs = "0.4.0"
 jsonschema = { version = "0.63.1", default-features = false }
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }

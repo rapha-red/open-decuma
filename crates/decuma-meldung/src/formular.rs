@@ -643,7 +643,8 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
         ok: false,
         text: match sp {
             Sprache::De => format!(
-                "Am {d} ging {mehr} mehr ein als offen war. Entscheide in der Rückfrage im Eingang, ob der Mehrbetrag erstattet oder verrechnet wird; bis dahin ist keine Freigabe möglich."
+                "Am {d} ging {} mehr ein als offen war. Entscheide in der Rückfrage im Eingang, ob der Mehrbetrag erstattet oder verrechnet wird; bis dahin ist keine Freigabe möglich.",
+                Sprache::De.eur(mehr)
             ),
             Sprache::En => format!(
                 "On {d}, {mehr} more than open was received. Decide in the Rückfrage in the Eingang whether the excess is paid back or set off; until then no Freigabe is possible."

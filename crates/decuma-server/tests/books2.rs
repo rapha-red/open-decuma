@@ -143,7 +143,7 @@ impl I {
         let neu = if natuerlich {
             json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
         } else {
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": art })
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": art, "rechtsform": if art == "personengesellschaft" { "gbr" } else { "gmbh" } })
         };
         let (s, r) = self.post("/v1/commands/mandant.anlegen", Some(&t), None, neu).await;
         assert_eq!(s, 200, "{r}");
@@ -154,7 +154,7 @@ impl I {
                 &t,
                 &m,
                 "betrieb.anlegen",
-                json!({ "bezeichnung": "Muster e. K.", "person_id": person }),
+                json!({ "bezeichnung": "Muster e. K.", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         }
@@ -858,7 +858,7 @@ async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
         .erfassen(&t, &m, "RE-1", "2026-02-02", "erloes_inland_19", "100.00", None, "bank")
         .await;
     assert_eq!(s, 422, "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("KLEINUNTERNEHMER"), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("Kleinunternehmer"), "{r}");
     let (s, r) = i
         .erfassen(
             &t,
@@ -872,7 +872,7 @@ async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
         )
         .await;
     assert_eq!(s, 422, "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("VST_KEINE"), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("ohne Vorsteuer"), "{r}");
     let (s, r) = i
         .erfassen(
             &t,
@@ -1682,7 +1682,7 @@ async fn an_overpayment_answer_on_kz41_is_refused() {
         )
         .await;
     assert_eq!(s, 422, "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("bankumsatz.loesen"), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("Löse die Zuordnung"), "{r}");
     i.ende().await;
 }
 

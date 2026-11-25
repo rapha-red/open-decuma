@@ -28,6 +28,7 @@
   /** Chosen rows: `posten:<id>` (several), or one `zahlung:<id>`, `umbuchung:<id>`. */
   let wahl = $state<string[]>([])
   let differenz = $state('rest_offen')
+  let erlassGrund = $state('')
   let andere = $state<Posten[]>([])
   let belege = $state<Schemas['Belegzeile'][]>([])
 
@@ -47,7 +48,8 @@
   }
   laden()
 
-  const schluessel = (k: Kandidat) => `${k.art === 'zahlung' ? 'zahlung' : k.art === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.art === 'zahlung' ? k.buchung_id : k.art === 'umbuchung' ? k.umsatz_id : k.posten_id}`
+  const schluessel = (k: Kandidat) =>
+    k.art === 'fixkosten' ? `fixkosten:${k.lauf_id}` : `${k.art === 'zahlung' ? 'zahlung' : k.art === 'umbuchung' ? 'umbuchung' : 'posten'}:${k.art === 'zahlung' ? k.buchung_id : k.art === 'umbuchung' ? k.umsatz_id : k.posten_id}`
   function waehlen(key: string, an: boolean) {
     // A payment or a transfer is the one link; Posten may be several.
     if (!an) wahl = wahl.filter((x) => x !== key)
@@ -70,12 +72,19 @@
     try {
       const [art, id] = wahl[0].split(':')
       const p: Parameters<typeof command<'bankumsatz.zuordnen'>>[1] =
-        art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz as 'rest_offen' | 'bankgebuehr') : undefined }
+        art === 'fixkosten' ? { umsatz_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
       const r = await command('bankumsatz.zuordnen', p, { idempotencyKey: crypto.randomUUID() })
+      // Rest erlassen: the payment leaves the rest open, then the rest is waived for good. A
+      // refused waiver leaves the payment linked and the rest open; its refusal is shown.
+      let erlass: unknown = null
+      if (diff > 0 && differenz === 'rest_erlassen') {
+        await command('posten.rest_erlassen', { posten_id: posten[0], datum: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
+      }
       toast(t('abgleich.zugeordnet'))
       zaehlen()
       await laden()
       warnungen = r.warnungen ?? []
+      error = erlass
     } catch (e) {
       error = e
     } finally {
@@ -128,7 +137,7 @@
     }
   }
 
-  const ART: Record<string, Key> = { posten: 'abgleich.art.posten', zahlung: 'abgleich.art.zahlung', umbuchung: 'abgleich.art.umbuchung', rueckbuchung: 'abgleich.art.rueckbuchung' }
+  const ART: Record<string, Key> = { posten: 'abgleich.art.posten', zahlung: 'abgleich.art.zahlung', umbuchung: 'abgleich.art.umbuchung', rueckbuchung: 'abgleich.art.rueckbuchung', fixkosten: 'abgleich.art.fixkosten' }
   const von = () => location.hash.slice(1)
 </script>
 
@@ -239,8 +248,11 @@
             name="differenz"
             frage={t('abgleich.differenz', { betrag: geld(diff) })}
             bind:value={differenz}
-            options={[['rest_offen', t('abgleich.rest_offen'), null], ...(betrag > 0 ? [['bankgebuehr', t('abgleich.bankgebuehr'), null] as [string, string, null]] : [])]}
+            options={[['rest_offen', t('abgleich.rest_offen'), null], ...(betrag > 0 ? [['bankgebuehr', t('abgleich.bankgebuehr'), null] as [string, string, null]] : []), ...(posten.length === 1 ? [['rest_erlassen', t('abgleich.rest_erlassen'), betrag > 0 ? 'abgleich.rest_erlassen.forderung' : 'abgleich.rest_erlassen.lieferant'] as [string, string, Key]] : [])]}
           />
+          {#if differenz === 'rest_erlassen' && posten.length === 1}
+            <label class="field"><span>{t('abgleich.rest_erlassen.grund')}</span><textarea bind:value={erlassGrund} required rows="2" data-testid="erlass-grund"></textarea></label>
+          {/if}
         {:else if diff < 0}
           <p class="note">{t('abgleich.mehr', { betrag: geld(-diff) })}</p>
         {/if}
@@ -266,7 +278,7 @@
       <button type="button" class="btn" onclick={() => (antwort = null)}>{t('aktion.abbrechen')}</button>
       <button type="submit" form="klaeren" class="btn primary" disabled={busy}>{t('abgleich.klaeren')}</button>
     {:else if a && Number(a.offen) !== 0 && !(a.rueckfrage && a.rueckfrage.zustand === 'offen')}
-      <button type="button" class="btn primary wide" disabled={busy || !wahl.length} onclick={zuordnen}>{posten.length > 1 ? t('abgleich.zuordnen_n', { n: posten.length }) : t('abgleich.zuordnen')}</button>
+      <button type="button" class="btn primary wide" disabled={busy || !wahl.length || (diff > 0 && differenz === 'rest_erlassen' && !erlassGrund.trim())} onclick={zuordnen}>{posten.length > 1 ? t('abgleich.zuordnen_n', { n: posten.length }) : t('abgleich.zuordnen')}</button>
     {:else if zugeordnet.length}
       <button type="button" class="btn" onclick={() => (loesenFrage = true)}>{t('abgleich.loesen')}</button>
     {/if}

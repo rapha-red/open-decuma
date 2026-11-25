@@ -63,10 +63,12 @@
         ['fakt.finanzamt', info.finanzamt, 'finanzamt', 'personen'],
         ['fakt.betriebe', info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine'), 'betriebe', 'betriebe'],
       ]
-    const f: [Key, string | null | undefined, string, Thema][] = [
+    const f: [Key, string | null | undefined, string, Thema][] = []
+    if (g !== 'selbst') f.push(['fakt.rechtsform', info.rechtsform && t(`rf.${info.rechtsform}` as Key), 'rechtsform', 'rechtsform'])
+    f.push(
       ['fakt.steuernummer', info.steuernummer, 'steuernummer', themaVon('steuernummer', g)],
       ['fakt.ust_idnr', info.ust_idnr, 'ust_idnr', themaVon('ust_idnr', g)],
-    ]
+    )
     if (g !== 'selbst') f.push(['fakt.register', register, 'registernummer', 'register'])
     f.push(['fakt.finanzamt', info.finanzamt, 'finanzamt', themaVon('finanzamt', g)])
     f.push(['fakt.besteuerungsart', art(stand), 'besteuerungsart', 'ust'])
@@ -78,11 +80,13 @@
 
   const themaWert = (th: Thema): string => {
     if (!info) return ''
+    if (th === 'rechtsform') return info.rechtsform ? t(`rf.${info.rechtsform}` as Key) : t('wert.offen')
     if (th === 'ust') return [art(stand), vaz(stand)].filter(Boolean).join(', ') || t('wert.offen')
     if (th === 'wirtschaftsjahr') return wj(stand?.wirtschaftsjahr_beginn_monat) ?? t('wert.offen')
     if (th === 'firma') return [info.anzeigename, info.steuernummer].filter(Boolean).join(', ')
     if (th === 'register') return register ?? t('wert.offen')
     if (th === 'personen') return personen ?? t('wert.offen')
+    if (th === 'gesellschafter') return t('gs.wert')
     return info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine')
   }
   const isThema = (x: string | undefined): x is Thema => !!x && THEMEN[g].includes(x as Thema)
@@ -98,7 +102,7 @@
       <div>
         <article class="card" aria-labelledby="card-name">
           <h2 id="card-name" class="card-name">{info.anzeigename}</h2>
-          <p class="quiet">{t(`gruppe.${g}` as Key)}</p>
+          <p class="quiet">{t(info.rechtsform ? (`rf.${info.rechtsform}` as Key) : (`gruppe.${g}` as Key))}</p>
           <dl class="facts">
             {#each facts as [label, value, feld, thema] (label)}
               <div class="fact">
@@ -111,7 +115,7 @@
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
                 <li class:attn={!b.bereit}>
-                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => f.text).join('; ') })}
+                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : b.fehlend.length ? t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ') }) : b.grund || b.naechster_schritt}
                 </li>
               {/each}
             </ul>

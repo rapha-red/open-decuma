@@ -165,7 +165,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -1095,6 +1095,32 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     );
     let pdf = i.datei(&t, &m, r["dateien"][0]["hash"].as_str().unwrap()).await;
     assert!(pdf.windows(12).any(|w| w == b"factur-x.xml"), "the XML is embedded");
+    // UI check train 8 #2: the Entwurf of a Storno of a ZUGFeRD Rechnung names the original
+    // (BG-3) from it, so nothing is missing and it can be issued (kb e-rechnung 4.4).
+    let st = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.stornieren",
+            json!({ "rechnung_id": r["rechnung_id"], "grund": "entgelt_geaendert", "datum": "2026-04-01" }),
+        )
+        .await;
+    assert_eq!(st["format"], "zugferd", "{st}");
+    assert!(
+        !st["fehlend"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["feld"] == "e_rechnung"),
+        "the Storno takes its reference from the original: {st}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "rechnung.entwurf_loeschen",
+        json!({ "rechnung_id": st["rechnung_id"] }),
+    )
+    .await;
 
     // A public buyer: XRechnung needs telephone and IBAN of the sender first.
     let amt = i

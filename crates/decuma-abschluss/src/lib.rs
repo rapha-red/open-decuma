@@ -1,0 +1,69 @@
+//! Year-end 1 (issue #131, ADR 0042): Anlagenverzeichnis and Abschreibung, the workbook of the
+//! year-end with its checks, the Abschlussbuchungen (computed, asked, flagged), the Jahresabschluss
+//! in the form of the size class, Feststellung and Offenlegung by hand, Saldenvortrag, the year lock
+//! and the Berichtigung of a closed year. The computations are pure modules; the Commands read the
+//! Journal and record the states. Contract: `docs/app-contract.md`, section "Year-end 1".
+
+pub mod afa;
+pub mod befehle;
+pub mod buchungen;
+pub mod fristen;
+pub mod groesse;
+pub mod regeln;
+pub mod steuern;
+pub mod verzeichnis;
+pub mod vortrag;
+
+use decuma_commands::Entry;
+use decuma_core::Betrag;
+
+/// An amount with exactly two places (and no negative zero), as results show it.
+pub fn zwei(b: Betrag) -> Betrag {
+    let mut x = b.round_dp(2);
+    if x.is_zero() {
+        x = Betrag::ZERO;
+    }
+    x.rescale(2);
+    x
+}
+
+/// An amount as German text with two places: 2.400,00.
+pub fn euro(b: Betrag) -> String {
+    let mut b = b.round_dp(2);
+    b.rescale(2);
+    let s = b.abs().to_string();
+    let (ganz, rest) = s.split_once('.').unwrap_or((&s, "00"));
+    let mut g = String::new();
+    for (i, c) in ganz.chars().enumerate() {
+        if i > 0 && (ganz.len() - i) % 3 == 0 {
+            g.push('.');
+        }
+        g.push(c);
+    }
+    format!("{}{g},{rest}", if b < Betrag::ZERO { "-" } else { "" })
+}
+
+pub fn commands() -> Vec<Entry> {
+    use befehle::*;
+    use decuma_commands::entry;
+    vec![
+        entry::<AnlageListe>(),
+        entry::<AnlageAnlegen>(),
+        entry::<AnlageNutzungsdauerAendern>(),
+        entry::<AnlageAbgangErfassen>(),
+        entry::<DarlehenAnlegen>(),
+        entry::<AbschlussAngabe>(),
+        entry::<AbschlussVorschlaege>(),
+        entry::<AbschlussArbeitsmappe>(),
+        entry::<AbschlussbuchungUebernehmen>(),
+        entry::<AbschlussbuchungAnpassen>(),
+        entry::<JahresabschlussLesen>(),
+        entry::<JahresabschlussAufstellen>(),
+        entry::<FeststellungVermerken>(),
+        entry::<OffenlegungVermerken>(),
+        entry::<JahrSaldenvortrag>(),
+        entry::<JahrFestschreiben>(),
+        entry::<JahrBerichtigungBeginnen>(),
+        entry::<JahrBerichtigungAbschliessen>(),
+    ]
+}

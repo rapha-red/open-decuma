@@ -12,7 +12,7 @@ use crate::ausgaben::{self, Anteil};
 use crate::journal::{self, Basis, Seite, Zeile};
 use crate::regeln::Tage;
 use crate::zahlung::{Art, OffenerPosten};
-use crate::{betrieb, validation};
+use crate::{DE, betrieb, validation};
 
 /// The agreed cash discount: `prozent` of the gross amount when paid within `tage` days of the
 /// Belegdatum (no `tage`: the terms state no period).
@@ -147,10 +147,13 @@ pub(crate) async fn korrektur(
         if !ok {
             return Err(validation(
                 format!("a change of the base of a line with {key} is not booked by this product"),
-                format!("Eine Änderung der Bemessungsgrundlage einer Zeile mit {key} bucht dieses Produkt nicht."),
+                format!(
+                    "Eine Änderung der Bemessungsgrundlage einer Zeile mit „{}“ bucht dieses Produkt nicht.",
+                    r.bezeichnung
+                ),
             )
             .next("Record the payment without differenz; clarify the rest with your Steuerberater.")
-            .next_de("Erfasse die Zahlung ohne differenz; kläre den Rest mit deinem Steuerberater."));
+            .next_de("Lass den Rest offen und kläre ihn mit deinem Steuerberater."));
         }
         anteile.push(Anteil {
             brutto: *brutto,
@@ -200,16 +203,16 @@ pub(crate) async fn pruefen_und_zeilen(
         Some((abzug, true)) => zeilen(ctx, p, abzug, tag).await,
         Some((_, false)) => Err(validation(
             format!("paid on {tag}, after the Skonto period of the Beleg"),
-            format!("Am {tag} bezahlt, nach der Skontofrist des Belegs."),
+            format!("Am {} bezahlt, nach der Skontofrist des Belegs.", DE.tag(tag)),
         )
         .next("Leave the rest open (rest_offen) or ask the other side about it.")
-        .next_de("Lass den Rest offen (rest_offen) oder kläre ihn mit der Gegenseite.")),
+        .next_de("Lass den Rest offen oder kläre ihn mit der Gegenseite.")),
         None => Err(validation(
             "the difference is not the Skonto the terms of the Beleg allow (or the Beleg states no terms)",
             "Die Differenz ist nicht das Skonto, das die Bedingungen des Belegs erlauben (oder der Beleg nennt keine).",
         )
         .next("Enter the terms in the Belegdaten (skonto) or choose another answer.")
-        .next_de("Trag die Bedingungen in die Belegdaten ein (skonto) oder wähle eine andere Antwort.")),
+        .next_de("Trag die Skontobedingungen in die Belegdaten ein oder wähle eine andere Antwort.")),
     }
 }
 
@@ -225,7 +228,7 @@ pub(crate) async fn ausserhalb(
         ctx.warn(
             "skonto_ausserhalb_der_frist",
             &format!("The difference of {abzug} is the Skonto of the Beleg, but paid on {tag}, after its period; the rest stays open."),
-            &format!("Die Differenz von {abzug} ist das Skonto des Belegs, aber am {tag} bezahlt, nach der Frist; der Rest bleibt offen."),
+            &format!("Die Differenz von {} ist das Skonto des Belegs, aber am {} bezahlt, nach der Frist; der Rest bleibt offen.", DE.eur(abzug), DE.tag(tag)),
         );
         return Ok(true);
     }

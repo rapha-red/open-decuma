@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::journal::{self, Buchung, Neu, Rolle, Seite, Zeile};
 use crate::regeln;
-use crate::{betrieb, not_found, validation};
+use crate::{DE, betrieb, not_found, validation};
 
 /// The Konten of the roles of every Kontenplan (betrieb_id, rolle, konto), as a query to put in a
 /// `with rolle as (...)`: code never names a Konto number.
@@ -299,16 +299,19 @@ pub(crate) async fn einer(ctx: &mut Ctx, id: Uuid) -> Result<OffenerPosten, Erro
         .ok_or_else(|| not_found("Offener Posten", "Diesen Offenen Posten"))
 }
 
-/// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it.
+/// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it: the Gesellschafter
+/// of a Kapitalgesellschaft is owed the refund, the Einzelunternehmer makes a Privateinlage (kb
+/// buchfuehrung/zahlungsstand-eines-belegs.md). eG and eingetragener Verein: refused, no rule here.
 pub(crate) async fn privat_rolle(ctx: &mut Ctx) -> Result<&'static str, Error> {
-    let art: String = sqlx::query_scalar("select mandantenart from mandant")
-        .fetch_one(ctx.db())
-        .await?;
-    Ok(if art == "juristische_person" {
-        "gesellschafter"
-    } else {
-        "privateinlage"
-    })
+    match decuma_mandant::mandant::rechtsform(ctx).await? {
+        Some(rf) if rf.kapitalgesellschaft() => Ok("gesellschafter"),
+        Some(rf) if !rf.personengesellschaft() => Err(decuma_mandant::mandant::nicht_fuer(
+            rf,
+            "booking an amount paid privately",
+            "Das Buchen eines privat ausgelegten Betrags",
+        )),
+        _ => Ok("privateinlage"),
+    }
 }
 
 /// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,
@@ -707,7 +710,7 @@ pub(crate) async fn buchen(
                     ctx.warn(
                         "kleinunternehmer_nachversteuerung",
                         &format!("Offener Posten {} was booked with KLEINUNTERNEHMER, but on {datum} regular taxation applies: an Entgelt received after the change is taxable (Abschnitt 19.7 Abs. 1 UStAE). The Buchung needs a Korrektur with the taxed key; clear it with your Steuerberater.", p.nummer),
-                        &format!("Der Offene Posten {} wurde mit KLEINUNTERNEHMER gebucht, am {datum} gilt aber die Regelbesteuerung: ein nach dem Wechsel vereinnahmtes Entgelt ist steuerpflichtig (Abschnitt 19.7 Abs. 1 UStAE). Die Buchung braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater.", p.nummer),
+                        &format!("Der Offene Posten {} wurde mit KLEINUNTERNEHMER gebucht, am {} gilt aber die Regelbesteuerung: ein nach dem Wechsel vereinnahmtes Entgelt ist steuerpflichtig (Abschnitt 19.7 Abs. 1 UStAE). Die Buchung braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater.", p.nummer, DE.tag(datum)),
                     );
                 }
             }
@@ -885,7 +888,9 @@ pub(crate) fn schon_ausgeglichen(p: &OffenerPosten) -> Error {
         ),
         format!(
             "Der Offene Posten {} ({}) ist schon ausgeglichen (Rest {}).",
-            p.nummer, p.text, p.rest
+            p.nummer,
+            p.text,
+            DE.eur(p.rest)
         ),
     )
     .next("Look at the Offene Posten (offene_posten.liste).")
@@ -973,8 +978,10 @@ impl Command for ZahlungErfassen {
                         op.nummer, op.rest
                     ),
                     format!(
-                        "{b} ist keine Zahlung auf den Offenen Posten {}: positiv, höchstens der Rest {}.",
-                        op.nummer, op.rest
+                        "{} ist keine Zahlung auf den Offenen Posten {}: positiv, höchstens der Rest {}.",
+                        DE.eur(b),
+                        op.nummer,
+                        DE.eur(op.rest)
                     ),
                 ));
             }

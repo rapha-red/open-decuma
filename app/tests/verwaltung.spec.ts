@@ -63,7 +63,7 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await keinQuerscrollen(page)
 })
 
-test('Verwaltung: Zahlung buchen und abgleichen, Jahresabschluss, weitere Pflichten', async ({ page }) => {
+test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Verwaltung Zwei GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
@@ -83,19 +83,6 @@ test('Verwaltung: Zahlung buchen und abgleichen, Jahresabschluss, weitere Pflich
   await a11y(page)
   await keinQuerscrollen(page)
 
-  await page.goto('/#/steuern/verwaltung/abschluss')
-  await expect(page.getByRole('heading', { name: 'Jahresabschluss 2026' })).toBeVisible()
-  await expect(page.getByText('Größenklasse angeben')).toBeVisible()
-  await page.getByLabel('Größenklasse').selectOption('klein')
-  await expect(page.getByTestId('ab-feststellung')).toContainText('30. Nov. 2027')
-  await expect(page.getByTestId('ab-offenlegung')).toContainText('31. Dez. 2027')
-  await expect(page.getByText(/2\.500,00 € bis 25\.000,00 €/)).toBeVisible()
-  await expect(page.getByTestId('ab-offenlegung').getByRole('button', { name: 'Festhalten' })).toBeDisabled()
-  await page.getByTestId('ab-feststellung').getByRole('button', { name: 'Festhalten' }).click()
-  await expect(page.getByTestId('ab-feststellung')).toContainText('festgehalten am')
-  await a11y(page)
-  await keinQuerscrollen(page)
-
   ok(await api(page.request, 'commands', 'pflichten.angaben_setzen', { versicherte_beschaeftigte_vorjahr: true }, h))
   await page.goto('/#/steuern/verwaltung')
   const ln = page.getByTestId('pflicht-lohnnachweis')
@@ -106,6 +93,7 @@ test('Verwaltung: Zahlung buchen und abgleichen, Jahresabschluss, weitere Pflich
   await expect(ln).toContainText('Betrifft dich nicht: Keine Beschäftigten mehr')
   await ln.getByRole('button', { name: 'Wieder aufnehmen' }).click()
   await expect(ln.getByRole('button', { name: 'Betrifft mich nicht' })).toBeVisible()
+  await expect(page.getByTestId('pflicht-offenlegung').getByRole('link', { name: 'Öffnen' })).toHaveAttribute('href', '#/steuern/jahresabschluss/2026')
   await a11y(page)
   await keinQuerscrollen(page)
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)

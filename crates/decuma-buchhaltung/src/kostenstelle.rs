@@ -235,7 +235,10 @@ pub async fn kontenrahmen_festlegen(
         let da = kontenrahmen_geladen(db).await?.join(", ");
         return Err(validation(
             format!("no Kontenrahmen {kennung} is loaded for {tag}"),
-            format!("Den Kontenrahmen {kennung} gibt es hier für den {tag} nicht."),
+            format!(
+                "Den Kontenrahmen {kennung} gibt es hier für den {} nicht.",
+                crate::DE.tag(tag)
+            ),
         )
         .next(format!("Choose one of: {da}"))
         .next_de(format!("Wähle einen von: {da}")));

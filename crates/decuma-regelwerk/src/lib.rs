@@ -45,6 +45,9 @@ pub enum Art {
     /// Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,
     /// disclosure, further duties (Verwaltung 1, #134).
     Verwaltung,
+    /// The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the
+    /// Steuerrückstellungen, size classes, useful lives (Year-end 1).
+    Abschluss,
 }
 
 impl Art {
@@ -66,6 +69,7 @@ impl Art {
             Art::Kurs => "kurs",
             Art::Storno => "storno",
             Art::Verwaltung => "verwaltung",
+            Art::Abschluss => "abschluss",
         }
     }
 }

@@ -7,7 +7,7 @@ import type { Key } from './strings'
 type S = Schemas
 export type Frist = S['Frist']
 export type Fundstelle = S['Fundstelle']
-export type Schritt = S['Schritt2']
+export type Schritt = S['Schritt3']
 export type Zustand = 'entwurf' | 'freigegeben' | 'uebermittelt' | 'berichtigung_noetig' | 'entfaellt'
 export type Kennzahlwert = S['Kennzahlwert']
 export type Beitrag = S['Beitrag']
@@ -36,7 +36,7 @@ export const fristZiel = (f: Frist) =>
     : f.meldungsart === 'einspruchsfrist'
       ? '#/steuern/verwaltung/post'
       : f.meldungsart === 'feststellung' || f.meldungsart === 'offenlegung'
-        ? '#/steuern/verwaltung/abschluss'
+        ? '#/steuern/jahresabschluss'
         : '#/steuern/verwaltung'
 
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet. */

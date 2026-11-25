@@ -1,302 +1,324 @@
-# Cases of the ported catalog jahresabschluss (only anlagenverzeichnis and bilanz-guv are ported, for
-# Books 4 block 3) the engine does not run yet. The expectation stays as the catalog states it (ADR 0038).
-
-[[abweichung]]
-id = "ja-anlage-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-009"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-010"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-011"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-012"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-014"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-015"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-016"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-017"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-018"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-019"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-021"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-022"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-023"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+# Cases of the ported catalog jahresabschluss (decuma-plugin 3260e4c: anlagenverzeichnis, abschlussbuchungen,
+# bilanz-guv, groessenklassen, jahreswechsel, steuern) the pure runner does not take, with our derivation. The
+# expectation stays as the catalog states it (ADR 0038). "Not expressible without the database runner" names the
+# DB test of crates/decuma-server/tests/jahresabschluss.rs that checks the case through the Commands.
 
 [[abweichung]]
 id = "ja-anlage-024"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: anlage.nutzungsdauer_aendern is refused once an Abschreibung of the asset is posted (the kb has no rule for a changed useful life); checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
 id = "ja-anlage-025"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-026"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-027"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-028"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-029"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-030"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-031"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-anlage-032"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-033"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-034"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-035"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-036"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-037"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-038"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-039"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-anlage-040"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-bilanz-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-bilanz-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-bilanz-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
-
-[[abweichung]]
-id = "ja-bilanz-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: degressive Abschreibung and the schedule for electric vehicles are left out of Year-end 1 (#131, list of unsupported cases); the product offers linear Abschreibung only."
 
 [[abweichung]]
 id = "ja-bilanz-005"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-006"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-007"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-008"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-009"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-010"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-011"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-012"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-013"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-014"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-015"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-016"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-017"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-018"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-019"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-020"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-021"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-022"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-023"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-024"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-025"
 urteil = "nicht_gebaut"
-herleitung = "Not built for Kommanditisten: the Vollhafter Konten 2100/2180 (SKR03 1800/1890) per Gesellschafter and the refusal of 2101/2181 are built and checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten); the Kommanditist Konten 2500/2580/9400/9490 are not in the rule data because a Kommanditist is refused until the Gesellschaftsvertrag classification is stored (verdict 11)."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-026"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: the three refusals (no Gesellschafter named, Kommanditist, reimbursed outlay) are checked by crates/decuma-server/tests/books4.rs (personengesellschaft_privatkonten)."
+urteil = "nicht_gebaut"
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
 
 [[abweichung]]
 id = "ja-bilanz-027"
 urteil = "nicht_gebaut"
-herleitung = "Not built: Anlagenverzeichnis, Abschluss and E-Bilanz belong to Year-end 1 and 2 (#131, #132); no runner for this case yet."
+herleitung = "Not built: this runner reproduces the Muster GmbH forms (ja-bilanz-001 to -004) through decuma-auswertung; the Seitenwechsel, Einzelunternehmen and Personengesellschaft cases are behaviour of Reports 1 and Books 4 with their own case files (tests/cases/auswertung) and are ported to this runner later."
+
+[[abweichung]]
+id = "ja-wechsel-004"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-007"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-008"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung). The pure part (the provisional carry-forward of Konto 0690, 4.600,00 before and 3.300,00 after the Abschreibung) passes in this runner."
+
+[[abweichung]]
+id = "ja-wechsel-009"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-010"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-011"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-012"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-014"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
+
+[[abweichung]]
+id = "ja-wechsel-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the opening balance of a Bankkonto when starting during the year belongs to the import of an earlier bookkeeping (Migration 1, #126); journal::buchen already refuses a Saldenvortrag of the Bankkonto alone."
+
+[[abweichung]]
+id = "ja-wechsel-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the opening balance of a Bankkonto when starting during the year belongs to the import of an earlier bookkeeping (Migration 1, #126); journal::buchen already refuses a Saldenvortrag of the Bankkonto alone."
+
+[[abweichung]]
+id = "ja-wechsel-017"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the opening balance of a Bankkonto when starting during the year belongs to the import of an earlier bookkeeping (Migration 1, #126); journal::buchen already refuses a Saldenvortrag of the Bankkonto alone."
+
+[[abweichung]]
+id = "ja-steuer-013"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-014"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-016"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-017"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-018"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-019"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-020"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-021"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-022"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-023"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-024"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-025"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-026"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-027"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-028"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-029"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-030"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-031"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+
+[[abweichung]]
+id = "ja-steuer-032"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."

@@ -7,7 +7,7 @@ Every entry needs its documented primary source (gesetze-im-internet.de, BMF, US
 ## Format
 
 ```toml
-art = "frist"                  # kontenrahmen | steuerschluessel | kategorie | formulardefinition | frist | grenze | zins | e_rechnung | ustid | gliederung | bwa | einkommensteuer | lohn | kurs | storno
+art = "frist"                  # kontenrahmen | steuerschluessel | kategorie | formulardefinition | frist | grenze | zins | e_rechnung | ustid | gliederung | bwa | einkommensteuer | lohn | kurs | storno | abschluss
 kennung = "beispiel"           # identifies the rule set within its art
 gueltig_ab = 2026-01-01        # required
 gueltig_bis = 2026-12-31       # optional, inclusive; absent means open-ended

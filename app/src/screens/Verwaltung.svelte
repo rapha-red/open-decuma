@@ -35,7 +35,6 @@
     error = null
     query('bescheid.liste', {}).then((r) => (bescheide = r), (e) => (error = e))
     if (teil === '' || teil === 'zahlungen') query('steuerzahlungen.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
-    if (teil === '' || teil === 'abschluss') query('abschluss.offenlegung', { jahr: jahr - 1 }).then((r) => (abschluss = r), (e) => (error = e))
     if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
@@ -81,16 +80,10 @@
   const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('steuerzahlung.abgleichen', { jahr, schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
 
-  // ---------- Jahresabschluss and further duties ----------
-  let abschluss = $state<Schemas['Offenlegung'] | null>(null)
+  // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
   let kalender = $state<Schemas['Kalender'] | null>(null)
-  let schrittAm = $state<Record<string, string>>({ feststellung: heute(), offenlegung: heute() })
-  let hinterlegt = $state(false)
   let grundFuer = $state('')
   let grund = $state('')
-  const festhalten = (art: 'feststellung' | 'offenlegung') =>
-    tun(() => command(`abschluss.${art}_erfassen`, { jahr: jahr - 1, am: schrittAm[art] || heute(), ...(art === 'offenlegung' ? { hinterlegt } : {}) }), t('toast.gespeichert'))
-  const klasseSetzen = (groessenklasse: string) => tun(() => command('pflichten.angaben_setzen', { groessenklasse }), t('toast.gespeichert'))
   const zuruecklegen = (pflicht: string) => tun(() => command('pflicht.zuruecklegen', { pflicht, grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
   const aufnehmen = (pflicht: string) => tun(() => command('pflicht.aufnehmen', { pflicht }), t('toast.gespeichert'))
 
@@ -138,10 +131,10 @@
       </li>
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/verwaltung/abschluss">{t('vw.gr.abschluss')}</a>
-          <p class="quiet">{abschluss?.naechster_schritt ?? ''}</p>
+          <a class="strong" href={`#/steuern/jahresabschluss/${jahr - 1}`}>{t('vw.gr.abschluss')}</a>
+          <p class="quiet">{t('vw.ab.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/abschluss">{t('vw.oeffnen')}</a>
+        <a class="btn" href={`#/steuern/jahresabschluss/${jahr - 1}`}>{t('vw.oeffnen')}</a>
       </li>
       <li>
         <div class="was">
@@ -177,47 +170,6 @@
           <li><span class="quiet">{t('vw.kal.leer')}</span></li>
         {/each}
       </ul>
-    {/if}
-  {:else if teil === 'abschluss'}
-    {#if abschluss}
-      {@const a = abschluss}
-      <h2 class="titel">{t('vw.ab.titel', { jahr: jahr - 1 })}</h2>
-      <p class="lead">{t('vw.ab.lead')}</p>
-      <Naechster text={a.naechster_schritt} />
-      <ul class="rows">
-        <li><span>{t('vw.ab.stichtag')}</span><span>{datum(a.abschlussstichtag)}</span></li>
-        <li>
-          <span use:tip={t('vw.ab.klasse.tip')}>{t('vw.ab.klasse')}</span>
-          <select aria-label={t('vw.ab.klasse')} value={a.groessenklasse ?? ''} disabled={busy} onchange={(ev) => klasseSetzen(ev.currentTarget.value)}>
-            {#if !a.groessenklasse}<option value="" disabled>{t('vw.ab.offen')}</option>{/if}
-            {#each ['kleinst', 'klein', 'mittelgross', 'gross'] as k}<option value={k}>{t(`vw.ab.k.${k}` as Key)}</option>{/each}
-          </select>
-        </li>
-      </ul>
-      {#each ['feststellung', 'offenlegung'] as const as art}
-        {@const am = art === 'feststellung' ? a.festgestellt_am : a.offengelegt_am}
-        {@const bis = art === 'feststellung' ? a.fristen.feststellung : a.fristen.offenlegung}
-        <h3 class="titel">{t(art === 'feststellung' ? 'vw.ab.fest' : 'vw.ab.ol')}</h3>
-        <ul class="rows" data-testid="ab-{art}">
-          <li><span>{t('vw.ab.bis')}</span><span class="strong">{datum(bis)}</span></li>
-          {#if art === 'offenlegung' && a.umfang}<li><span>{t('vw.ab.was')}</span><span>{a.umfang.bestandteile.join(', ')} · {t('vw.ab.wo')}</span></li>{/if}
-          <li>
-            {#if am}<span class="quiet">{t('vw.ab.am', { tag: datum(am) })}{#if art === 'offenlegung' && a.hinterlegt} · {t('vw.ab.hinterlegt')}{/if}</span>
-            {:else}
-              <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), festhalten(art))}>
-                <label class="field"><span>{t('vw.ab.tag')}</span><input type="date" bind:value={schrittAm[art]} required /></label>
-                {#if art === 'offenlegung' && a.umfang?.hinterlegung_waehlbar}<label class="check"><input type="checkbox" bind:checked={hinterlegt} /> <span>{t('vw.ab.hinterlegt')}</span></label>{/if}
-                <button class="btn" class:primary={art === 'feststellung' || !!a.festgestellt_am} disabled={busy || (art === 'offenlegung' && !a.festgestellt_am)}>{t('vw.ab.erfassen')}</button>
-              </form>
-            {/if}
-          </li>
-        </ul>
-      {/each}
-      <section class="note attn" role="note">
-        <p class="strong">{t('vw.ab.og')}</p>
-        <p>{a.ordnungsgeld.text}</p>
-        <p class="quiet">{t('vw.ab.og.danach', { kleinst: geld(a.ordnungsgeld.herabgesetzt_kleinst_hinterlegt), klein: geld(a.ordnungsgeld.herabgesetzt_klein), uebrige: geld(a.ordnungsgeld.herabgesetzt_uebrige) })}</p>
-      </section>
     {/if}
   {:else if teil === 'post' && !id}
     <h2 class="titel">{t('vw.post.titel')}</h2>

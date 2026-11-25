@@ -11,3 +11,11 @@ export function wer(x: unknown): string {
   if (a.kind === 'human') return a.account_id === app.account?.account_id ? t('actor.du') : t('actor.human')
   return t(`actor.${a.kind}` as Key)
 }
+
+/** The same after "von": "dir", "einer Regel" (German dative). */
+export function vonWem(x: unknown): string {
+  const a = x as Actor | null | undefined
+  if (!a) return ''
+  if (a.kind === 'human') return a.account_id === app.account?.account_id ? t('actor.von.du') : t('actor.von.human')
+  return t(`actor.von.${a.kind}` as Key)
+}

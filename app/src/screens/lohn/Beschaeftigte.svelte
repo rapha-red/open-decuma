@@ -41,7 +41,7 @@
 
   // ---- Person anlegen ----
   const leer = () => ({
-    art: 'angestellte' as Schemas['Art'],
+    art: 'angestellte' as Schemas['Stand']['art'],
     name: '',
     beginn: heute(),
     arbeitslohn: '',

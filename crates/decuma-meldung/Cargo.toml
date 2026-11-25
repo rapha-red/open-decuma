@@ -22,6 +22,10 @@ sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json", "rust_decimal"] }
 
 [dev-dependencies]
+# The year-end catalog runs against the pure modules of decuma-abschluss and the Bilanz of
+# decuma-auswertung (both depend on this crate; a dev-dependency cycle is fine for integration tests).
+decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
+decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
 decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
 decuma-verwaltung = { version = "0.1.0", path = "../decuma-verwaltung" }

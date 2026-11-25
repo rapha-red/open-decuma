@@ -10,7 +10,7 @@ use decuma_core::Betrag;
 use quick_xml::events::Event;
 use serde::{Deserialize, Serialize};
 
-use crate::validation;
+use crate::{DE, validation};
 
 pub const CAMT_053_08: &str = "urn:iso:std:iso:20022:tech:xsd:camt.053.001.08";
 pub const FORMATE: &str = "camt.053.001.08, MT940, CSV mit Zuordnungsprofil";
@@ -383,10 +383,10 @@ pub fn ein_auszug(v: Vec<Auszug>) -> Result<Auszug, Error> {
                 format!(
                     "Auszug {} beginnt mit {} zum {}, der vorige endete mit {} zum {}.",
                     i + 2,
-                    n_anfang.betrag,
-                    n_anfang.datum,
-                    a_ende.betrag,
-                    a_ende.datum
+                    DE.eur(n_anfang.betrag),
+                    DE.tag(n_anfang.datum),
+                    DE.eur(a_ende.betrag),
+                    DE.tag(a_ende.datum)
                 ),
             ));
         }
@@ -437,7 +437,11 @@ pub fn saldenprobe(a: &Auszug) -> Result<(), Error> {
             ),
             format!(
                 "Die Umsätze führen von {} ({}) zu {}, die Datei nennt als Schlusssaldo {} ({}).",
-                anfang.betrag, anfang.datum, anfang.betrag + summe, ende.betrag, ende.datum
+                DE.eur(anfang.betrag),
+                DE.tag(anfang.datum),
+                DE.eur(anfang.betrag + summe),
+                DE.eur(ende.betrag),
+                DE.tag(ende.datum)
             ),
         )
         .next("Load the statement from the bank again, unchanged; a file whose lines do not add up is not read.")
@@ -729,7 +733,7 @@ fn fremdwaehrung(c: &str) -> Error {
         format!("Die Datei enthält Beträge in {c}; eingelesen werden in dieser Version nur Konten in EUR."),
     )
     .next("Record the payments of this account by hand (zahlung.erfassen) at the euro amount of the bank's statement; a Beleg in a foreign currency is converted with the BMF monthly rate when it is captured.")
-    .next_de("Erfasse die Zahlungen dieses Kontos von Hand (zahlung.erfassen) mit dem Euro-Betrag laut Abrechnung der Bank; ein Beleg in fremder Währung wird bei der Erfassung mit dem Monatskurs des BMF umgerechnet.")
+    .next_de("Erfasse die Zahlungen dieses Kontos von Hand mit dem Euro-Betrag laut Abrechnung der Bank; ein Beleg in fremder Währung wird bei der Erfassung mit dem Monatskurs des BMF umgerechnet.")
 }
 
 fn datum_xml(k: &Knoten, p: &str, wo: &str) -> Result<Option<NaiveDate>, Error> {
@@ -882,7 +886,11 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
             if s != summe {
                 return Err(kaputt(
                     format!("{wo}: the transactions add up to {s}, the entry says {summe}"),
-                    format!("{wo}: die Transaktionen ergeben {s}, der Umsatz nennt {summe}."),
+                    format!(
+                        "{wo}: die Transaktionen ergeben {}, der Umsatz nennt {}.",
+                        DE.eur(s),
+                        DE.eur(summe)
+                    ),
                 ));
             }
         } else {
@@ -1200,10 +1208,10 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
                         ende.datum
                     ),
                     format!(
-                        "Nachricht {}: Das Buchungsdatum {d:02}.{m:02} liegt in keinem eindeutigen Jahr zwischen den Salden vom {} und {}.",
+                        "Nachricht {}: Das Buchungsdatum {d:02}.{m:02}. liegt in keinem eindeutigen Jahr zwischen den Salden vom {} und {}.",
                         i + 1,
-                        anfang.datum,
-                        ende.datum
+                        DE.tag(anfang.datum),
+                        DE.tag(ende.datum)
                     ),
                 ));
             }
@@ -1296,7 +1304,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             format!("Das Zuordnungsprofil nennt keine Überschriften; diese Datei hat in Zeile {} {k:?}.", p.kopfzeilen),
         )
         .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bankprofil.aendern).")
-        .next_de("Prüfe die Überschriften und bestätige sie: importiere erneut mit ueberschriften_uebernehmen true, das sie im Profil speichert; oder trage sie im Profil ein (bankprofil.aendern)."));
+        .next_de("Prüfe die Überschriften und bestätige sie: importiere erneut und übernimm die Überschriften dieser Datei ins Profil; oder trage sie im Profil ein."));
     }
     if let Some(u) = &p.ueberschriften {
         let ist: Vec<&str> = p
@@ -1420,8 +1428,10 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
                     z.buchungstag, z.betrag
                 ),
                 format!(
-                    "Der Saldo {s} nach dem Umsatz vom {} über {} folgt aus keiner Zeile davor oder danach.",
-                    z.buchungstag, z.betrag
+                    "Der Saldo {} nach dem Umsatz vom {} über {} folgt aus keiner Zeile davor oder danach.",
+                    DE.eur(s),
+                    DE.tag(z.buchungstag),
+                    DE.eur(z.betrag)
                 ),
             ));
         }

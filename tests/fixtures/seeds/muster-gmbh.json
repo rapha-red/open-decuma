@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung). Then two Bankkonten (Geschäftskonto and Tagesgeld), a copied mapping profile and the statements of January (camt.053), February (MT940) and March (CSV; every month exists in all three formats in tests/fixtures/bank/muster-gmbh), linked by rules where one candidate fits and by hand for a partial payment, a payment of two Belege and a payment with two candidates; a bank fee without Beleg stays a Rückfrage; a transfer between the two Bankkonten is booked once. Obviously synthetic; never real data. Filing 1: monthly Voranmeldungen; January recorded as filed elsewhere, April and May transmitted by hand, a later invoice of April makes April need a Berichtigung, June is open; February and March carry the keys whose period no source settles and stay blocked.",
+  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung). Then two Bankkonten (Geschäftskonto and Tagesgeld), a copied mapping profile and the statements of January (camt.053), February (MT940) and March (CSV; every month exists in all three formats in tests/fixtures/bank/muster-gmbh), linked by rules where one candidate fits and by hand for a partial payment, a payment of two Belege and a payment with two candidates; a bank fee without Beleg stays a Rückfrage; a transfer between the two Bankkonten is booked once. Obviously synthetic; never real data. Filing 1: monthly Voranmeldungen; January recorded as filed elsewhere, April and May transmitted by hand, a later invoice of April makes April need a Berichtigung, June is open; February and March carry the keys whose period no source settles and stay blocked. Two Fixkosten from contracts: a monthly lease with its first expected expense, a yearly insurance without Vorsteuer.",
   "zeit": "2026-01-02T09:00:00Z",
   "schritte": [
     {
@@ -31,7 +31,8 @@
       "command": "mandant.anlegen",
       "payload": {
         "anzeigename": "Muster GmbH",
-        "mandantenart": "juristische_person"
+        "mandantenart": "juristische_person",
+        "rechtsform": "gmbh"
       },
       "merke": {
         "mandant": "mandant_id"
@@ -2117,6 +2118,15 @@
     {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r3"}, "merke": {"m31": "mahnung_id"}},
     {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m31", "datum": "2026-07-30", "weg": "post"}},
     {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r2"}, "zeit": "2026-08-13T09:00:00Z", "merke": {"m22": "mahnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m22", "datum": "2026-08-13", "weg": "post"}}
+    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m22", "datum": "2026-08-13", "weg": "post"}},
+    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "zeit": "2026-08-14T09:00:00Z", "merke": {"l_leasing": "geschaeftspartner_id"}, "payload": {"rollen": ["lieferant"], "name": "Muster Leasing GmbH", "strasse": "Leasingweg 1", "plz": "12345", "ort": "Musterstadt"}},
+    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "merke": {"v1_datei": "hash"}, "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGVhc2luZ3ZlcnRyYWcgVi0wMDAxCiUlRU9GCg=="}},
+    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "merke": {"v1": "beleg_id"}, "payload": {"seiten": ["$v1_datei"], "kanal": "app"}},
+    {"als": "account", "auf": "mandant", "command": "fixkosten.anlegen", "merke": {"fk1": "fixkosten_id"}, "payload": {"lieferant_id": "$l_leasing", "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00", "steuer": "190.00", "steuersatz": "19", "angaben": {"aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "rechnungsnummer": "V-0001", "leistung": "Leasing eines Kopiergeräts"}, "zeitraum_je_rate": false, "intervall": "monat", "erster_termin": "2026-08-01", "vertrag_beleg_id": "$v1", "vertragsdatum": "2026-07-20"}},
+    {"als": "system", "auf": "mandant", "command": "fixkosten.ausfuehren", "payload": {"fixkosten_id": "$fk1", "termin": "2026-08-01"}},
+    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "merke": {"l_vers": "geschaeftspartner_id"}, "payload": {"rollen": ["lieferant"], "name": "Muster Versicherung AG", "strasse": "Versicherungsplatz 2", "plz": "12345", "ort": "Musterstadt"}},
+    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "merke": {"v2_datei": "hash"}, "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVmVyc2ljaGVydW5nc3NjaGVpbiBWUy0wMDAyCiUlRU9GCg=="}},
+    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "merke": {"v2": "beleg_id"}, "payload": {"seiten": ["$v2_datei"], "kanal": "app"}},
+    {"als": "account", "auf": "mandant", "command": "fixkosten.anlegen", "payload": {"lieferant_id": "$l_vers", "kategorie": "versicherung", "brutto": "595.00", "zeitraum_je_rate": false, "intervall": "jahr", "erster_termin": "2026-09-01", "vertrag_beleg_id": "$v2", "vertragsdatum": "2026-08-01"}}
   ]
 }

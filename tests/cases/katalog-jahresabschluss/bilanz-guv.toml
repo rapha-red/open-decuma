@@ -41,7 +41,7 @@ erwartet = { aktiva = [{ posten = "A.II", betrag = "3300.00" }, { posten = "B.II
 id = "ja-bilanz-006"
 quelle_kb = "kb/jahresabschluss/beispiel-muster-gmbh-2026.md, Abschnitt „Bilanz zum 31.12.2026“ (Vermerke und letzter Absatz)"
 norm = "§ 268 Abs. 5 Satz 1 HGB; § 42 Abs. 3 GmbHG"
-gegeben = { verbindlichkeiten = [{ betrag = "2380.00", faellig = "bis ein Jahr" }, { betrag = "20000.00", faellig = "über ein Jahr", gegenpartei = "Gesellschafter" }, { betrag = "600.00", faellig = "bis ein Jahr", gegenpartei = "Gesellschafter" }, { betrag = "2154.32", faellig = "bis ein Jahr", art = "Steuern" }, { betrag = "3416.00", faellig = "bis ein Jahr", art = "Steuern" }] }
+gegeben = { verbindlichkeiten = [{ beschreibung = "aus Lieferungen und Leistungen", betrag = "2380.00", faellig = "bis ein Jahr" }, { beschreibung = "Gesellschafterdarlehen, endfällig 2030-12-31", betrag = "20000.00", faellig = "über ein Jahr", gegenpartei = "Gesellschafter" }, { beschreibung = "Zinsen auf das Gesellschafterdarlehen", betrag = "600.00", faellig = "bis ein Jahr", gegenpartei = "Gesellschafter" }, { beschreibung = "Lohnsteuer und Kirchensteuer Dezember", betrag = "2154.32", faellig = "bis ein Jahr", art = "Steuern" }, { beschreibung = "Umsatzsteuer 2026", betrag = "3416.00", faellig = "bis ein Jahr", art = "Steuern" }] }
 erwartet = { restlaufzeit_bis_ein_jahr = "8550.32", restlaufzeit_ueber_ein_jahr = "20000.00", gegenueber_gesellschaftern = "20600.00", davon_aus_steuern = "5570.32", davon_im_rahmen_der_sozialen_sicherheit = "0.00" }
 
 [[fall]]
@@ -91,7 +91,7 @@ id = "ja-bilanz-013"
 quelle_kb = "kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „SKR03: Kontenbereiche je Posten“ (Ohne Posten in der Liste)"
 norm = "§ 266 HGB"
 erwartet_ablehnung = true
-gegeben = { kontenrahmen = "SKR03", konto = { nummer = "1050", saldo = "700.00", zuordnung = "keine" } }
+gegeben = { kontenrahmen = "SKR03", konto = { nummer = "1050", beschreibung = "eigenes Konto des Nutzers", saldo = "700.00", zuordnung = "keine" } }
 
 [[fall]]
 id = "ja-bilanz-014"
@@ -160,7 +160,7 @@ erwartet = { ergebnis = [{ nr = 1, verbindlichkeiten_gegenueber_gesellschaftern 
 id = "ja-bilanz-023"
 quelle_kb = "kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitte „Ergebnis“ (letzter Punkt) und „Anwendung“"
 norm = "§ 12 Abs. 1, § 13b Abs. 1, § 16 Abs. 2 UStG"
-gegeben = { vorgaenge = [{ nr = 1, schluessel = "UST_19", netto = "1000.00", steuer = "190.00" }, { nr = 2, schluessel = "RC_EU_19", netto = "100.00" }, { nr = 3, betrag = "190.00" }] }
+gegeben = { vorgaenge = [{ nr = 1, beschreibung = "Ausgangsrechnung Inland", schluessel = "UST_19", netto = "1000.00", steuer = "190.00" }, { nr = 2, beschreibung = "Cloud-Dienst eines Unternehmers aus dem übrigen Gemeinschaftsgebiet", schluessel = "RC_EU_19", netto = "100.00" }, { nr = 3, beschreibung = "Zahlung der Voranmeldung", betrag = "190.00" }] }
 erwartet = { buchungen = [{ nr = 1, skr04 = "1200 1190.00 an 4400 1000.00 und 3806 190.00", skr03 = "1400 1190.00 an 8400 1000.00 und 1776 190.00" }, { nr = 2, skr04 = "5923 100.00 und 1407 19.00 an 3300 100.00 und 3837 19.00", skr03 = "3123 100.00 und 1577 19.00 an 1600 100.00 und 1787 19.00" }, { nr = 3, skr04 = "3820 190.00 an 1800 190.00", skr03 = "1780 190.00 an 1200 190.00" }], zahllast = "190.00", konto_und_schluessel_passen_nicht = "Fehler der Buchung" }
 
 [[fall]]

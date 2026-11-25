@@ -161,7 +161,7 @@
 
     {#if ergebnis}
       <section aria-labelledby="imp-ok" data-testid="import-ergebnis">
-        <h3 id="imp-ok">{t('import.ergebnis', { n: ergebnis.zeilen_neu })}</h3>
+        <h3 id="imp-ok">{ergebnis.zeilen_neu === 1 ? t('import.ergebnis.eins') : t('import.ergebnis', { n: ergebnis.zeilen_neu })}</h3>
         <dl class="facts">
           <div class="fact"><dt>{t('import.format')}</dt><dd>{FORMAT[ergebnis.format] ?? ergebnis.format}</dd></div>
           <div class="fact"><dt>{t('import.neu')}</dt><dd data-testid="zeilen-neu">{ergebnis.zeilen_neu}</dd></div>
@@ -171,8 +171,10 @@
           <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{ergebnis.endsaldo ? `${geld(ergebnis.endsaldo.betrag)} · ${datum(ergebnis.endsaldo.datum)}` : t('import.ohne_saldo')}</dd></div>
           <div class="fact"><dt>{t('import.saldo')}</dt><dd data-testid="saldo">{geld(ergebnis.saldo.betrag)} · {datum(ergebnis.saldo.datum)}</dd></div>
         </dl>
-        <p class="quiet">{ergebnis.endsaldo ? t('import.lueckenlos') : t('import.saldo_nicht_geprueft')}</p>
+        {#if ergebnis.endsaldo}<p class="quiet">{t('import.lueckenlos')}</p>{/if}
+        <!-- Without balances the warning says it once; the closing balance is entered at the Bankkonto. -->
         <Warnungen warnungen={ergebnis.warnungen} />
+        {#if !ergebnis.endsaldo}<p><a class="btn" href="#/konto/unternehmen/bank" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
       </section>
     {/if}
   {/if}
