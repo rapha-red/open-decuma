@@ -3579,7 +3579,7 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
                 &format!("/v1/{kind}/{name}"),
                 &key,
                 None,
-                json!({ "payload": { "anzeigename": "X", "mandantenart": "juristische_person" } }),
+                json!({ "payload": { "anzeigename": "X", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
             )
             .await;
         assert_eq!(s, 403, "{name}: {r}");

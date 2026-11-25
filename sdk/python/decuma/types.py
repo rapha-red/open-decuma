@@ -324,6 +324,7 @@ class AnlegenPayload2(TypedDict):
     kontenrahmen: NotRequired[str | None]
     mandantenart: Mandantenart
     personen: NotRequired[list[PersonNeu]]
+    rechtsform: NotRequired[Rechtsform | None]
 
 
 class AnlegenPayload3(TypedDict):
@@ -846,12 +847,14 @@ class BetriebInfo(TypedDict):
     person_id: NotRequired[str | None]
     taetigkeit_beginn: NotRequired[str | None]
     taetigkeit_ende: NotRequired[str | None]
+    taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class BetriebNeu(TypedDict):
     bezeichnung: str
     kontenrahmen: NotRequired[str | None]
     person_id: str
+    taetigkeitsart: Taetigkeitsart
 
 
 class BetriebPayload(TypedDict):
@@ -3359,12 +3362,15 @@ class MandantInfo(TypedDict):
     anzeigename: str
     betriebe: list[BetriebInfo]
     bilanz: bool
+    bilanzbericht: bool
     finanzamt: NotRequired[str | None]
+    gemeldet: bool
     mandant_id: str
     mandantenart: Mandantenart
     ort: NotRequired[str | None]
     personen: list[PersonInfo]
     plz: NotRequired[str | None]
+    rechtsform: NotRequired[Rechtsform | None]
     registergericht: NotRequired[str | None]
     registernummer: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
@@ -4120,6 +4126,15 @@ class RechtePayload(TypedDict):
     zugriff_id: str
 
 
+class RechtsformGesetzt(TypedDict):
+    rechtsform: Rechtsform
+    vorher: NotRequired[Rechtsform | None]
+
+
+class RechtsformPayload(TypedDict):
+    rechtsform: Rechtsform
+
+
 class Regel(TypedDict):
     actor_id: NotRequired[str | None]
     actor_kind: str
@@ -4593,12 +4608,14 @@ class Taetigkeit(TypedDict):
     betrieb_id: str
     ende: NotRequired[str | None]
     hinweis: NotRequired[str | None]
+    taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class TaetigkeitPayload(TypedDict):
     beginn: NotRequired[str | None]
     betrieb_id: str
     ende: NotRequired[str | None]
+    taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class Tagesabschluss(TypedDict):
@@ -5569,12 +5586,14 @@ Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "gro
 PartnerRolle = Literal["kunde", "lieferant"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 ProduktArt = Literal["leistung", "lieferung"]
+Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
 Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
 Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
+Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
@@ -6175,6 +6194,10 @@ class Methods:
     def rechnungsangaben_setzen(self, payload: AngabenSetzen | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnungsangaben:
         "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
         return self.command("rechnungsangaben.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def rechtsform_setzen(self, payload: RechtsformPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechtsformGesetzt:
+        "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
+        return self.command("rechtsform.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def regel_aendern(self, payload: AendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
         "Change a Regel; one paused by the loop limit may be switched on again afterwards."
