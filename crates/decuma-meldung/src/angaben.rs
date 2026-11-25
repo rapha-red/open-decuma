@@ -33,6 +33,8 @@ pub struct Gesendet {
     pub stand: Value,
     pub transferticket: Option<String>,
     pub uebermittelt_am: Option<NaiveDate>,
+    /// When the Übermittlung was recorded.
+    pub erfasst_am: Option<DateTime<Utc>>,
 }
 
 /// What is recorded about one Meldung.
@@ -105,9 +107,17 @@ fn ohne_berichtigung(w: &Value) -> Value {
 
 /// Every accepted Übermittlung of a Meldung, oldest version first.
 pub async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Error> {
-    type Row = (i32, Uuid, String, Value, Option<String>, Option<NaiveDate>);
+    type Row = (
+        i32,
+        Uuid,
+        String,
+        Value,
+        Option<String>,
+        Option<NaiveDate>,
+        Option<DateTime<Utc>>,
+    );
     let rows: Vec<Row> = sqlx::query_as(
-        "select t.version, u.id, u.weg, u.stand, e.transferticket, e.uebermittelt_am
+        "select t.version, u.id, u.weg, u.stand, e.transferticket, e.uebermittelt_am, e.erfasst_am
            from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
            left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
           where t.meldung = $1 order by t.version",
@@ -124,6 +134,7 @@ pub async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Err
             stand: r.3,
             transferticket: r.4,
             uebermittelt_am: r.5,
+            erfasst_am: r.6,
         })
         .collect())
 }
@@ -359,6 +370,7 @@ mod tests {
             stand: json!({ "werte": werte }),
             transferticket: None,
             uebermittelt_am: None,
+            erfasst_am: None,
         }
     }
 

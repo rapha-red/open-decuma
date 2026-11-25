@@ -32,3 +32,21 @@ norm = "§ 18a Abs. 11 UStG; § 108 Abs. 3 AO"
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
 abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "folge_heute"
+norm = "§ 18a Abs. 11 UStG, § 26a Abs. 2 Nr. 5 und Abs. 3 UStG"
+de = "Heute endet die Frist der Zusammenfassenden Meldung. Danach ist sie verspätet: Einen Verspätungszuschlag gibt es nicht, das Bundeszentralamt für Steuern kann aber eine Geldbuße festsetzen."
+en = "Today is the last day for the Zusammenfassende Meldung. After it the Meldung is late: there is no Verspätungszuschlag, but the Bundeszentralamt für Steuern may impose a fine."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__26a.html"
+abgerufen_am = 2026-11-22
+
+[[eintrag]]
+schluessel = "folge_abgelaufen"
+norm = "§ 18a Abs. 11 UStG, § 26a Abs. 2 Nr. 5 und Abs. 3 UStG, § 4 Nr. 1 Buchst. b UStG"
+de = "Die Frist ist abgelaufen: Übermittle die Zusammenfassende Meldung sofort. Einen Verspätungszuschlag gibt es nicht; das Bundeszentralamt für Steuern kann eine Geldbuße bis 5.000 Euro festsetzen, und für eine nicht gemeldete innergemeinschaftliche Lieferung entfällt die Steuerbefreiung."
+en = "The Frist has passed: file the Zusammenfassende Meldung now. There is no Verspätungszuschlag; the Bundeszentralamt für Steuern may impose a fine of up to 5,000 euros, and an intra-Community supply not reported loses its exemption."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-22

@@ -3507,6 +3507,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/zusammenfassende_meldung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked. Refused when a line changed since the Freigabe. */
+        post: operations["zusammenfassende_meldung.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/zusammenfassende_meldung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a Zusammenfassende Meldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted lines. The lines are a record and never used as computed values; a difference returns the warning extern_weicht_ab. */
+        post: operations["zusammenfassende_meldung.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/zusammenfassende_meldung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. Refused while a turnover has no USt-IdNr. of the Kunde or the lines differ from a transmitted Voranmeldung of the quarter. */
+        post: operations["zusammenfassende_meldung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/zusammenfassende_meldung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket. */
+        post: operations["zusammenfassende_meldung.uebermitteln"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dateien": {
         parameters: {
             query?: never;
@@ -4400,7 +4468,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today. */
         post: operations["fristen.liste"];
         delete?: never;
         options?: never;
@@ -4986,6 +5054,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/meldung.datei": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format. */
+        post: operations["meldung.datei"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/meldung.eingabeblatt": {
         parameters: {
             query?: never;
@@ -5029,7 +5114,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step. */
+        /** Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step. */
         post: operations["meldung.liste"];
         delete?: never;
         options?: never;
@@ -5711,6 +5796,57 @@ export interface paths {
         put?: never;
         /** Your own access to this Mandant: Inhaber or team member, with the capabilities in effect. */
         post: operations["zugriff.meiner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/zusammenfassende_meldung.datei": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines. Refused for a Meldung that is not released and for a form year without a confirmed layout. */
+        post: operations["zusammenfassende_meldung.datei"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/zusammenfassende_meldung.eingabeblatt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER. */
+        post: operations["zusammenfassende_meldung.eingabeblatt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/zusammenfassende_meldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr. of the Kunde and kind (Lieferung, sonstige Leistung, Dreiecksgeschäft) with the Buchungen behind it, computed from the Buchungen that feed Kennzahl 41, 21 and 42 of the Voranmeldung; the check against the transmitted Voranmeldungen of the quarter, the Frist, the Meldungsstand and its hash, the Freigabe, and after an Übermittlung the lines of a Berichtigung. */
+        post: operations["zusammenfassende_meldung.lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8819,7 +8955,7 @@ export interface components {
             at: string;
             grund: string;
         };
-        Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung";
+        Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage";
         Feld: {
             wert: components["schemas"]["Belegart"];
             zustand: components["schemas"]["Zustand"];
@@ -9181,6 +9317,13 @@ export interface components {
             meldungsart: string;
             norm: string;
             quelle_url: string;
+            /**
+             * Format: date
+             * @description The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
+             *     Säumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,
+             *     "Folgen für die Software"); none without a payment or for cash and cheque.
+             */
+            schonfrist_bis?: string | null;
             /**
              * Format: int64
              * @description Days from today to `abgabe_bis`, negative when passed.
@@ -13696,6 +13839,14 @@ export interface components {
             /** @description offen, zugeordnet, rueckfrage. */
             zustand: string;
         };
+        Upload: {
+            /** @description More than one when the Meldung has more lines than one file takes (warning `datei_aufgeteilt`). */
+            dateien: components["schemas"]["UploadDatei"][];
+        };
+        UploadDatei: {
+            inhalt: string;
+            name: string;
+        };
         UstIdErgebnis: {
             /**
              * @description Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not
@@ -14653,6 +14804,167 @@ export interface components {
             /** @default null */
             zinsen_offen?: string | number | null;
         };
+        /** @description A difference between this Meldung's lines and a transmitted Voranmeldung of the same quarter. */
+        ZmAbgleich: {
+            /** @description L, S or D. */
+            art: string;
+            berechnet?: string | null;
+            /** @description The Buchungen recorded after that Voranmeldung was transmitted. */
+            buchungen: number[];
+            kennzahl: string;
+            uebermittelt?: string | null;
+            /** @description The Voranmeldung (`ustva-2026-10`). */
+            voranmeldung: string;
+        };
+        ZmAbweichung: {
+            art: string;
+            berechnet?: string | null;
+            uebermittelt?: string | null;
+            ust_idnr: string;
+        };
+        ZmBegonnen: {
+            eingabeblatt: components["schemas"]["ZmEingabeblatt"];
+            /** Format: uuid */
+            uebermittlung_id: string;
+        };
+        ZmEingabeblatt: {
+            berichtigung: boolean;
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
+            /** @description Head of the form. */
+            ust_idnr?: string | null;
+            /** @description A line changed since the Freigabe: the sheet is outdated. */
+            veraltet: boolean;
+            /** Format: int32 */
+            version: number;
+            /** @description One row per USt-IdNr. and kind as released, to type or copy into the portal. */
+            zeilen: components["schemas"]["ZmMeldezeile"][];
+            zeitraum: string;
+        };
+        ZmExtern: {
+            /** @description The lines whose transmitted amount differs from the computed one. */
+            abweichungen: components["schemas"]["ZmAbweichung"][];
+            meldung: string;
+            /** Format: uuid */
+            uebermittlung_id: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ZmExternPayload: {
+            meldung: string;
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** @description Every line as transmitted. */
+            zeilen: components["schemas"]["ZmExternZeile"][];
+        };
+        ZmExternZeile: {
+            /** @description L, S or D. */
+            art: string;
+            /**
+             * Format: int64
+             * @description Full euros, as transmitted.
+             */
+            betrag: number;
+            ust_idnr: string;
+        };
+        ZmFreigabe: {
+            /** Format: date-time */
+            am: string;
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            /** Format: int32 */
+            version: number;
+            /** @description gueltig, verbraucht, verfallen. */
+            zustand: string;
+        };
+        ZmFreigebenPayload: {
+            /** @description "Ich habe die Zeilen geprüft". */
+            geprueft: boolean;
+            /** @description `stand_hash` of the Meldung the person saw. */
+            hash: string;
+            meldung: string;
+        };
+        ZmFreigegeben: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ZmMeldezeile: {
+            art: string;
+            betrag: string;
+            ust_idnr: string;
+        };
+        ZmPayload: {
+            /** @description `zm-2026-Q4`, `zm-2026-05`. */
+            meldung: string;
+        };
+        /** @description One Buchungszeile behind a line: its signed Bemessungsgrundlage and the USt-IdNr. of the Kunde. */
+        ZmPosten: {
+            /** @description L, S or D. */
+            art: string;
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            /** Format: date */
+            datum: string;
+            /**
+             * Format: date
+             * @description The deciding day of the Meldezeitraum.
+             */
+            meldedatum: string;
+            /** Format: int64 */
+            nummer: number;
+            text: string;
+            /** @description As on the Rechnung, else the Geschäftspartner of the Buchung; none: a Rückfrage. */
+            ust_idnr?: string | null;
+        };
+        ZmSchritt: {
+            code: string;
+            href?: string | null;
+            text: string;
+        };
+        ZmVermerkenPayload: {
+            meldung: string;
+            transferticket: string;
+        };
+        ZmVermerkt: {
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** Format: uuid */
+            uebermittlung_id: string;
+            /** Format: int32 */
+            version: number;
+        };
+        ZmVersion: {
+            transferticket?: string | null;
+            /** Format: date */
+            uebermittelt_am?: string | null;
+            /** Format: int32 */
+            version: number;
+            /** @description von_hand or extern. */
+            weg: string;
+        };
+        /** @description One line of the Meldung: a USt-IdNr. and a kind with the sum of its Buchungszeilen. */
+        ZmZeile: {
+            /** @description L, S or D. */
+            art: string;
+            /** @description Every USt-IdNr. of the line holds a valid confirmation (§ 18e UStG). */
+            bestaetigt: boolean;
+            /** @description In full euros, as reported; may be negative or zero (Abschnitt 18a.4 UStAE). */
+            betrag: string | number;
+            bezeichnung: string;
+            exakt: string | number;
+            posten: components["schemas"]["ZmPosten"][];
+            ust_idnr: string;
+        };
         Zugeordnet: {
             /** Format: uuid */
             buchung_id: string;
@@ -14841,6 +15153,47 @@ export interface components {
         ZusammenPayload: {
             /** @description Two or more Belege, in page order. */
             beleg_ids: string[];
+        };
+        Zusammenfassende: {
+            abgleich: components["schemas"]["ZmAbgleich"][];
+            /** Format: date */
+            berichtigung_bis?: string | null;
+            bezeichnung: string;
+            /** Format: date */
+            bis: string;
+            /**
+             * Format: date
+             * @description A Berichtigung: the day the change showed and the last day to correct.
+             */
+            erkannt_am?: string | null;
+            freigabe?: components["schemas"]["ZmFreigabe"] | null;
+            freigabe_fehlt?: components["schemas"]["ZmSchritt"] | null;
+            frist?: components["schemas"]["Frist"] | null;
+            /** @description What this version transmits (a Berichtigung: only the changed lines, a removed one as 0). */
+            meldezeilen: components["schemas"]["ZmMeldezeile"][];
+            meldung: string;
+            naechster_schritt: components["schemas"]["ZmSchritt"];
+            /** @description Turnovers without a USt-IdNr. of the Kunde: a Rückfrage that blocks the Freigabe. */
+            ohne_ustid: components["schemas"]["ZmPosten"][];
+            /** @description The Meldungsstand the Freigabe binds, and its hash. */
+            stand: unknown;
+            stand_hash: string;
+            /** @description The sum of the reported amounts; no payment follows. */
+            summe: string | number;
+            uebermittelt: components["schemas"]["ZmVersion"][];
+            /**
+             * Format: int32
+             * @description 1, then one more per Berichtigung.
+             */
+            version: number;
+            /** Format: date */
+            von: string;
+            /** @description One line per USt-IdNr. and kind, each with its Buchungen. */
+            zeilen: components["schemas"]["ZmZeile"][];
+            /** @description `2026-Q4`, `2026-05`. */
+            zeitraum: string;
+            /** @description entwurf, freigegeben, uebermittelt, berichtigung_noetig. */
+            zustand: string;
         };
         Zusammengefuehrt: {
             /** Format: uuid */
@@ -23137,6 +23490,166 @@ export interface operations {
             };
         };
     };
+    "zusammenfassende_meldung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmVermerkenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zusammenfassende_meldung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmExternPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmExtern"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zusammenfassende_meldung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmFreigebenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zusammenfassende_meldung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmBegonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "dateien.hochladen": {
         parameters: {
             query?: never;
@@ -26573,6 +27086,46 @@ export interface operations {
             };
         };
     };
+    "meldung.datei": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MeldungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "meldung.eingabeblatt": {
         parameters: {
             query?: never;
@@ -28265,6 +28818,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meiner"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zusammenfassende_meldung.datei": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zusammenfassende_meldung.eingabeblatt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZmEingabeblatt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "zusammenfassende_meldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZmPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zusammenfassende"];
                 };
             };
             /** @description Problem */

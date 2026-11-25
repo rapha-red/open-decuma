@@ -686,3 +686,18 @@ kennzahlen = [
   { kennzahl = "26", zeilen = "54", grund = "Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten" },
   { kennzahl = "500", zeilen = "55", grund = "Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten" },
 ]
+
+# ---------- Upload file ----------
+
+# internal (ADR 0039, ADR 0034, not shown): which XML the upload of the form in Mein ELSTER expects
+# is open in the kb (foundation/elster-datenarten-und-uebermittlungswege.md, open points); no file is
+# offered until a trial in the portal confirms it.
+[[eintrag]]
+schluessel = "datei"
+typ = "datei"
+format = "xml"
+bestaetigt = false
+norm = "Mein ELSTER, Formular Umsatzsteuer-Voranmeldung 2026: Upload einer XML-Datei"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/ustvaeru"
+abgerufen_am = 2026-11-23

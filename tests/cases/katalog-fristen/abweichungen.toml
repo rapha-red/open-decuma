@@ -167,11 +167,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung\"."
 
 [[abweichung]]
-id = "fristen-zm-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
-
-[[abweichung]]
 id = "fristen-lsta-005"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Lohnsteuerbescheinigung\"."
@@ -220,18 +215,3 @@ herleitung = "Not built: the product has no rule \"Sondervorauszahlung\"."
 id = "fristen-ustva-019"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Antrag auf Dauerfristverlängerung\"."
-
-[[abweichung]]
-id = "fristen-zm-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Zusammenfassende Meldung is Filing 2 (#127); ported with the catalog at a7389b9 by Year-end 1."
-
-[[abweichung]]
-id = "fristen-zm-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Zusammenfassende Meldung is Filing 2 (#127); ported with the catalog at a7389b9 by Year-end 1."
-
-[[abweichung]]
-id = "fristen-ustva-021"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Schonfrist der Zahlung\"; ported with the catalog at a7389b9 by Year-end 1."

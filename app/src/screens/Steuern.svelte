@@ -16,6 +16,7 @@
   import Klein from '../lib/Klein.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Meldung from './Meldung.svelte'
+  import Zm from './Zm.svelte'
   import Extern from './Extern.svelte'
   import Einstellungen from './SteuernEinstellungen.svelte'
   import Jahresabschluss from './Jahresabschluss.svelte'
@@ -92,7 +93,7 @@
 {#if s[1] === 'jahresabschluss'}
   {#key s[2]}<Jahresabschluss />{/key}
 {:else if !tab}
-  {#key s[1]}<Meldung id={s[1]} />{/key}
+  {#key s[1]}{#if s[1].startsWith('zm-')}<Zm id={s[1]} />{:else}<Meldung id={s[1]} />{/if}{/key}
 {:else}
   <section class="page">
     <div class="page-head"><h1>{t('nav.steuern')}</h1></div>
@@ -105,7 +106,7 @@
 
     {#if tab === 'fristen'}
       <ol class="achse" aria-label={t('steuern.fristen')}>
-        {#each kommende as f, i (f.zeitraum.kennung)}
+        {#each kommende as f, i (meldungVon(f))}
           {@const z = zeile(f)}
           <li data-testid="frist-{meldungVon(f)}">
             <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
@@ -115,7 +116,7 @@
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
                   <span class="status {klasse(z)}">{stand(z)}</span>
-                  {#if z}<span class="quiet"> · {t(Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(String(z.betrag).replace('-', ''))}</span>{/if}
+                  {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.dauerfristverlaengerung || f.feiertagspruefung === 'ohne_feiertagspruefung'}
                   <p class="quiet klein">

@@ -290,6 +290,7 @@ fn zm_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         "monat_der_ueberschreitung",
         "meldungen",
         "ergebnisse",
+        "termin",
     ];
     if let Some(k) = e
         .as_table()
@@ -299,6 +300,19 @@ fn zm_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     }
     let monat = |x: &str| format!("{x}-01").parse::<NaiveDate>().map_err(|_| format!("month {x}"));
     let kennung = |m: NaiveDate| m.format("%Y-%m").to_string();
+    if g.get("meldepflichtige_umsaetze").and_then(Value::as_bool) == Some(false) {
+        // A Meldezeitraum without a reportable turnover yields no Meldung, so no Frist.
+        let z = crate::ustva::zeitraum(s(g, "meldezeitraum").ok_or("meldezeitraum")?)?;
+        let perioden = decuma_meldung::zm::perioden(z.von.year(), &BTreeMap::new(), &regel).map_err(|x| x.message)?;
+        let termin = decuma_meldung::zm::mit_posten(&perioden, &[])
+            .iter()
+            .any(|p| p.von <= z.bis && z.von <= p.bis);
+        return if Some(termin) == e.get("termin").and_then(Value::as_bool) {
+            Ok(())
+        } else {
+            Err(format!("the engine shows a Frist: {termin}"))
+        };
+    }
     if let Some(z) = s(g, "meldezeitraum") {
         // ohne_monatsverlaengerung: zm_frist takes no Dauerfristverlängerung at all.
         let ist = frist(crate::ustva::zeitraum(z)?.bis)?;

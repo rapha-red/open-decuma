@@ -926,7 +926,7 @@ pub struct Liste;
 
 impl Command for Liste {
     const NAME: &'static str = "meldung.liste";
-    const DESCRIPTION: &'static str = "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step.";
+    const DESCRIPTION: &'static str = "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = MeldungsListe;
@@ -987,6 +987,8 @@ impl Command for Liste {
                 meldung: m,
             });
         }
+        let von = v.erstes("voranmeldungszeitraum").map_or(heute.year(), |d| d.year());
+        zeilen.extend(crate::zm::liste(ctx, von).await?);
         zeilen.sort_by_key(|z| std::cmp::Reverse(z.bis));
         // The most important step: the oldest Meldung that is not done.
         let naechster_schritt = zeilen
@@ -1116,6 +1118,20 @@ impl Command for Eingabeblatt {
         };
         let veraltet = f.hash != s.b.hash && !f.verbraucht;
         blatt(&s, &f, veraltet)
+    }
+}
+
+pub struct DateiLesen;
+
+impl Command for DateiLesen {
+    const NAME: &'static str = "meldung.datei";
+    const DESCRIPTION: &'static str = "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.";
+    const KIND: Kind = Kind::Query;
+    type Payload = MeldungPayload;
+    type Output = crate::zm::Upload;
+    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<crate::zm::Upload, Error> {
+        let s = stand(ctx, &p.meldung).await?;
+        crate::zm::upload(s.b.def.datei.as_ref(), s.freigabe_zustand == Some("gueltig"))
     }
 }
 

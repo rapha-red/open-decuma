@@ -298,7 +298,7 @@ The Voranmeldungszeitraum of a period is the value valid on its first day; a cha
 |---|---|---|
 | `fristen.liste` (query) | `{jahr?}` (default: the year of today) | `{jahr, fristen: [Frist]}`: one Frist per Voranmeldungszeitraum that begins in `jahr`, in date order, and for a household with an Einkommensteuererklärung of the Veranlagungsjahr `jahr` its Frist (`meldungsart` `einkommensteuer`, `zeitraum.kennung` the year, `zahlung_bis` null: the payment follows the Bescheid; Privat 1). Months without a Voranmeldungszeitraum or with `befreit` yield none (`mandant.bereitschaft` names the missing value). `not_found` when a period of the year has no Fristen rule data (rule data exist from 2026) |
 
-`Frist` = `{meldungsart: "umsatzsteuer_voranmeldung", zeitraum: {von, bis, kennung}, dauerfristverlaengerung, abgabe_bis, zahlung_bis, verschoben: [{datum, grund: "sonnabend" | "sonntag" | "feiertag", feiertag}], feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung", hinweis, lage: "offen" | "heute" | "abgelaufen", tage, folge, norm, quelle_url}`:
+`Frist` = `{meldungsart: "umsatzsteuer_voranmeldung", zeitraum: {von, bis, kennung}, dauerfristverlaengerung, abgabe_bis, zahlung_bis, schonfrist_bis, verschoben: [{datum, grund: "sonnabend" | "sonntag" | "feiertag", feiertag}], feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage", hinweis, lage: "offen" | "heute" | "abgelaufen", tage, folge, norm, quelle_url}`:
 
 - `zeitraum.kennung`: `2026-12` for a month, `2026-Q4` for a quarter.
 - `abgabe_bis` (filing) and `zahlung_bis` (payment): the last day, after the shift. `verschoben` lists every day the end moved past (empty when it did not move); `feiertag` is the holiday's name or null.
@@ -307,6 +307,22 @@ The Voranmeldungszeitraum of a period is the value valid on its first day; a cha
 - The Meldung engine takes the same `Frist` from `decuma_mandant::fristen::frist_der_meldung(ctx, meldungsart, Zeitraum {von, bis})`.
 - `lage` says nothing about the state of the Meldung; Steuern > Fristen combines it with the state from the Meldung queries.
 - D-274: `voranmeldungszeitraum.vorschlag` (query) `{jahr?, taetigkeit_beginn?, steuer}` -> `{jahr, voranmeldungszeitraum: "monat" | "quartal", grund}`; `voranmeldungszeitraum.pruefen` `{}` -> `{rueckfrage_id | null}`, one Rückfrage of art `voranmeldungszeitraum` with the answers `finanzamt_vierteljaehrlich` and `wird_geaendert` (both keep the stated period). `stammdaten.ab_setzen` takes `steuer_vorjahr` (Euro, from 1 January of the year it decides). Onboarding: "Weiß ich noch nicht" asks the Tätigkeitsbeginn and the tax and takes the proposal.
+
+## Filing 2: Zusammenfassende Meldung
+
+Issue #127, ADR 0034. Mandant-scoped; the shapes are in the OpenAPI document. Meldung names `zm-2026-Q4` (a quarter) and `zm-2026-05` (a month, or the months reported together after the crossing of the limit); the name is read without regard to case.
+
+| Name | Payload | Result |
+|---|---|---|
+| `zusammenfassende_meldung.lesen` (query) | `{meldung}` | `Zusammenfassende`: `zeilen` (one per USt-IdNr. and kind L, S, D with `exakt`, `betrag` in full euros, `bestaetigt`, `posten` with the Buchungen), `summe`, `ohne_ustid`, `meldezeilen` (what this version transmits), `abgleich`, `stand` and `stand_hash`, `frist`, `erkannt_am` and `berichtigung_bis` of a Berichtigung, `freigabe`, `freigabe_fehlt`, `uebermittelt`, `naechster_schritt`. Warnings `ustidnr_nicht_bestaetigt`, `schwelle_ueberschritten`. `not_allowed` for a Kleinunternehmer; `validation` for a period without a reportable turnover |
+| `zusammenfassende_meldung.freigeben` | `{meldung, hash, geprueft}` | `{freigabe_id, meldung, version, hash}`; human of the Mandant, second factor. `conflict` while a turnover has no USt-IdNr. ("USt-IdNr. beim Kunden eintragen"), while the lines differ from a transmitted Voranmeldung of the quarter (names Voranmeldung, Kennzahl and Buchungen; "Buchungen korrigieren oder die Voranmeldung dieses Zeitraums berichtigen"), without the Mandant's USt-IdNr., for a version already transmitted. Warning `frist_abgelaufen` |
+| `zusammenfassende_meldung.eingabeblatt` (query) | `{meldung}` | `{meldung, version, hash, freigabe_id, veraltet, ust_idnr, zeitraum, berichtigung, zeilen: [{ust_idnr, art, betrag}]}` |
+| `zusammenfassende_meldung.uebermitteln` | `{meldung}` | `{uebermittlung_id, eingabeblatt}`: by hand; waits for the Transferticket |
+| `zusammenfassende_meldung.als_uebermittelt_vermerken` | `{meldung, transferticket}` | `{uebermittlung_id, version, transferticket, uebermittelt_am}` |
+| `zusammenfassende_meldung.extern_erfassen` | `{meldung, uebermittelt_am, transferticket, zeilen: [{ust_idnr, art, betrag}]}` | `{meldung, version, uebermittlung_id, abweichungen}`; warning `extern_weicht_ab` |
+| `zusammenfassende_meldung.datei`, `meldung.datei` (queries) | `{meldung}` | `{dateien: [{name, inhalt}]}`; `conflict` "erst freigeben" for a Meldung that is not released, `conflict` "von Hand übertragen" for a form year without a confirmed format (every year for now) |
+
+`meldung.liste` lists the Zusammenfassende Meldungen beside the Voranmeldungen (`betrag` the sum of the lines, no payment). `fristen.liste` adds their Fristen (`meldungsart` `zusammenfassende_meldung`, `zahlung_bis` null, `feiertagspruefung` `bundesfeiertage`); every `Frist` has `schonfrist_bis` (the Voranmeldung: the last day of the Schonfrist of a payment by transfer, § 240 Abs. 3 AO; null otherwise). Screens: `#/steuern/zm-2026-q4` (lines grouped by kind, each opening its Buchungen) and `#/steuern/zm-2026-q4/freigabe` (lines and hash, the way by hand, the input sheet with "Kopieren", the Transferticket).
 
 ## Books 2: bank import
 

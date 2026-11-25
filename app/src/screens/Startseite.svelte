@@ -92,7 +92,7 @@
       <section class="naechste-fristen" aria-labelledby="fristen-h">
         <h2 id="fristen-h" class="list-head"><span>{t('start.fristen')}</span><a class="link-btn" href="#/steuern/fristen">{t('start.fristen.alle')}</a></h2>
         <ul class="rows">
-          {#each fristen as { f, z } (f.zeitraum.kennung)}
+          {#each fristen as { f, z } (meldungVon(f))}
             <li class="row frist" data-testid="start-frist">
               <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}{fristTitel(f)}{/if}</span>
               <span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>

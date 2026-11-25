@@ -22,6 +22,7 @@ use crate::internal;
 use crate::mandant::Voranmeldungszeitraum;
 
 pub const UMSATZSTEUER_VORANMELDUNG: &str = "umsatzsteuer_voranmeldung";
+pub const ZUSAMMENFASSENDE_MELDUNG: &str = "zusammenfassende_meldung";
 
 /// The Land of the Finanzamt; its holidays move a Frist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -86,6 +87,9 @@ pub enum Feiertagspruefung {
     Landesfeiertage,
     /// Only Saturday and Sunday moved the end: no Land, or no holiday data for the date.
     OhneFeiertagspruefung,
+    /// The holidays of every Land were applied (Zusammenfassende Meldung, filed with the
+    /// Bundeszentralamt für Steuern).
+    Bundesfeiertage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -106,6 +110,10 @@ pub struct Frist {
     /// Last day for payment, after the shift; none where the payment follows a Bescheid
     /// (Einkommensteuererklärung).
     pub zahlung_bis: Option<NaiveDate>,
+    /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
+    /// Säumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,
+    /// "Folgen für die Software"); none without a payment or for cash and cheque.
+    pub schonfrist_bis: Option<NaiveDate>,
     /// The days the end of the filing Frist moved past.
     pub verschoben: Vec<Verschiebung>,
     pub feiertagspruefung: Feiertagspruefung,
@@ -297,6 +305,79 @@ pub fn schonfrist(
     (!bar_oder_scheck).then(|| verschieben(faelligkeit + Days::new(3), kalender).0)
 }
 
+/// The Frist of a Zusammenfassende Meldung for its Meldezeitraum as an entry of the Fristen (rule
+/// data `frist.zusammenfassende_meldung`, [`zm_frist`]): filing only, no payment, no
+/// Dauerfristverlängerung, moved past Saturdays, Sundays and nationwide holidays. `kennung` names
+/// the Meldezeitraum (`2026-Q4`, `2026-05`, or the months reported together).
+pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: String) -> Result<Frist, Error> {
+    let regel = regel(ctx, ZUSAMMENFASSENDE_MELDUNG, zeitraum.bis).await?;
+    let kalender = kalender(ctx).await?;
+    let e = &regel.eintraege;
+    let roh = zeitraum.bis + Days::new(eintrag(e, "abgabe")?.tage_nach_ablauf.unwrap_or_default());
+    let kal = kalender.iter().find(|k| k.deckt(roh) && k.deckt(roh + Days::new(7)));
+    let (abgabe_bis, verschoben) = match kal {
+        Some(k) => (
+            zm_frist(zeitraum.bis, &regel, k)?,
+            verschieben_in(roh, Some((k, "bund".into()))).1,
+        ),
+        None => verschieben(roh, None),
+    };
+    let s = ctx.sprache;
+    let (feiertagspruefung, hinweis) = match kal {
+        Some(_) => (
+            Feiertagspruefung::Bundesfeiertage,
+            s.pick(
+                "Saturday, Sunday and nationwide public holidays considered.",
+                "Sonnabend, Sonntag und bundesweite Feiertage berücksichtigt.",
+            )
+            .to_string(),
+        ),
+        None => (
+            Feiertagspruefung::OhneFeiertagspruefung,
+            s.pick(
+                &format!("Without holiday check: no public holidays are on record for {}, so only Saturday and Sunday move the Frist.", roh.year()),
+                &format!("Ohne Feiertagsprüfung: Für {} sind keine Feiertage hinterlegt, deshalb verschieben nur Sonnabend und Sonntag die Frist.", roh.year()),
+            )
+            .to_string(),
+        ),
+    };
+    let heute = ctx.heute();
+    let lage = lage_am(heute, abgabe_bis);
+    let folge = match lage {
+        Lage::Offen => None,
+        Lage::Heute => Some(eintrag(e, "folge_heute")?),
+        Lage::Abgelaufen => Some(eintrag(e, "folge_abgelaufen")?),
+    }
+    .map(|f| {
+        s.pick(f.en.as_deref().unwrap_or_default(), f.de.as_deref().unwrap_or_default())
+            .to_string()
+    });
+    let norm: Vec<&str> = ["abgabe", "verschiebung"]
+        .iter()
+        .filter_map(|k| e.iter().find(|x| x.schluessel == *k)?.norm.as_deref())
+        .collect();
+    Ok(Frist {
+        meldungsart: ZUSAMMENFASSENDE_MELDUNG.into(),
+        zeitraum: ZeitraumInfo {
+            von: zeitraum.von,
+            bis: zeitraum.bis,
+            kennung,
+        },
+        dauerfristverlaengerung: false,
+        abgabe_bis,
+        zahlung_bis: None,
+        schonfrist_bis: None,
+        verschoben,
+        feiertagspruefung,
+        hinweis,
+        lage,
+        tage: (abgabe_bis - heute).num_days(),
+        folge,
+        norm: norm.join(", "),
+        quelle_url: regel.quelle_url,
+    })
+}
+
 /// The Frist of one Meldezeitraum from rule data and master data; pure, for the query, the engine
 /// and the golden tests.
 #[allow(clippy::too_many_arguments)]
@@ -390,6 +471,7 @@ pub fn berechnen(
         dauerfristverlaengerung,
         abgabe_bis,
         zahlung_bis: Some(zahlung_bis),
+        schonfrist_bis: schonfrist(zahlung_bis, false, kal),
         verschoben,
         feiertagspruefung,
         hinweis,
@@ -490,6 +572,7 @@ pub async fn feste_frist(
         dauerfristverlaengerung: false,
         abgabe_bis,
         zahlung_bis: None,
+        schonfrist_bis: None,
         verschoben,
         feiertagspruefung,
         hinweis,
@@ -741,7 +824,7 @@ pub struct Liste;
 
 impl Command for Liste {
     const NAME: &'static str = "fristen.liste";
-    const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.";
+    const DESCRIPTION: &'static str = "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.";
     const KIND: Kind = Kind::Query;
     type Payload = ListePayload;
     type Output = FristenListe;
