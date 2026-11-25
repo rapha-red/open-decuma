@@ -18,6 +18,9 @@
   let e = $state<Einstellungen | null>(null)
   let stand = $state<Schemas['StammdatenAmTag'] | null>(null)
   let dfvSeit = $state<string | null>(null)
+  /** The first tax year the adviser setting applies from, from the history of the master data. */
+  let beraterSeit = $state<string | null>(null)
+  let beraterAb = $state(String(Number(heute().slice(0, 4)) - 1))
   /** The first day the Mandant files a Voranmeldung: a Land entered for the first time applies from then. */
   let erstesVaz = $state<string | null>(null)
   let error = $state<unknown>(null)
@@ -28,6 +31,8 @@
       // the year the valid Dauerfristverlängerung started, from the history of the master data
       const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]
       erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.gueltig_ab).sort()[0] ?? null
+      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.gueltig_ab <= heute()).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)
+      beraterSeit = b && b.wert === true ? b.gueltig_ab.slice(0, 4) : null
       const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
       dfvSeit = eintraege.sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)?.gueltig_ab.slice(0, 4) ?? null
     } catch (x) {
@@ -72,6 +77,7 @@
       error = x
     }
   }
+  const berater = (an: boolean) => setzen({ gueltig_ab: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
   const monatlichMitDfv = $derived(e?.voranmeldungszeitraum === 'monat' && stand?.dauerfristverlaengerung === true)
 </script>
 
@@ -128,6 +134,18 @@
         </li>
       {/if}
     {/if}
+    <li class="row">
+      <span class="row-label"><span class="term" use:tip={t('je.berater.tip')}>{t('je.berater')}</span></span>
+      <span class="row-value" data-testid="berater">{beraterSeit ? t('je.berater.ja', { jahr: beraterSeit }) : t('je.berater.nein')}</span>
+      {#if beraterSeit}
+        <button type="button" class="link-btn" disabled={busy} onclick={() => berater(false)}>{t('je.berater.aus')}</button>
+      {:else}
+        <span class="inline">
+          <label class="field"><span class="sr">{t('je.berater.ab')}</span><input type="number" min="2026" max="2100" aria-label={t('je.berater.ab')} bind:value={beraterAb} /></label>
+          <button type="button" class="link-btn" disabled={busy} onclick={() => berater(true)}>{t('je.berater.setzen')}</button>
+        </span>
+      {/if}
+    </li>
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.weg.tip')}>{t('einst.weg')}</span></span>
       <span class="row-value">{t('einst.weg.v')}</span>

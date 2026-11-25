@@ -188,7 +188,8 @@
                 <section class="person">
                   <h2>{vorname(p.name)}</h2>
                   {#if a?.beleg_ids.length}
-                    <p><span class="status an">{t('es.ar.abgelegt')}</span> <a href={'#/belege/' + a.beleg_ids[0]}>{t('es.ansehen')}</a></p>
+                    {@const neu = e.belege.find((b) => b.angabe_id === a.id)?.gelesen.some((g) => !g.uebernommen)}
+                    <p><span class="status {neu ? 'attn' : 'an'}">{t(neu ? 'es.ar.gelesen' : 'es.ar.abgelegt')}</span> <a href={'#/belege/' + a.beleg_ids[0]}>{t(neu ? 'es.ar.pruefen' : 'es.ansehen')}</a></p>
                   {:else}
                     <label class="ablage small"><Icon name="hochladen" size={16} /> {t('es.ar.drop', { name: vorname(p.name) })}<input class="sr" type="file" accept="application/pdf,image/*" onchange={(ev) => belegZu('lohnsteuerbescheinigung', p.id, ev.currentTarget.files)} /></label>
                     <p class="small quiet">{t('es.ar.oder')}</p>

@@ -20,9 +20,16 @@ struct I {
     app: App,
     _clock: Arc<SettableClock>,
     http: reqwest::Client,
+    lesung: Arc<decuma_ports::LesungFake>,
+    quelle: Arc<decuma_ports::HinweisquelleFake>,
 }
 
 async fn start(zeit: &str) -> I {
+    start_mit(zeit, false).await
+}
+
+/// With `fakes` the OCR fake and the fake Hinweis provider are the installation's ports.
+async fn start_mit(zeit: &str, fakes: bool) -> I {
     let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
         .await
         .unwrap();
@@ -34,6 +41,13 @@ async fn start(zeit: &str) -> I {
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
     let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    let (app, lesung, quelle) = if fakes {
+        let (app, l) = app.mit_lesung_fake();
+        let (app, q) = app.mit_hinweisquelle_fake();
+        (app, l, q)
+    } else {
+        (app, Default::default(), Default::default())
+    };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -45,6 +59,8 @@ async fn start(zeit: &str) -> I {
         app,
         _clock: clock,
         http: reqwest::Client::new(),
+        lesung,
+        quelle,
     }
 }
 
@@ -141,6 +157,29 @@ impl I {
             .map(|p| p["id"].as_str().unwrap().to_string())
             .collect();
         (m, ids)
+    }
+    /// Uploads a synthetic PDF; returns its hash and the Beleg of beleg.einliefern, after `vorher`
+    /// set the fakes' answers for that hash.
+    async fn beleg(&self, t: &str, m: &str, text: &str, vorher: impl FnOnce(&str)) -> String {
+        let r: Value = self
+            .http
+            .post(format!("{}/v1/dateien", self.url))
+            .bearer_auth(t)
+            .header("decuma-mandant", m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {text}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let hash = r["hash"].as_str().unwrap().to_string();
+        vorher(&hash);
+        let b = self
+            .ok(t, m, "beleg.einliefern", json!({ "seiten": [hash], "kanal": "app" }))
+            .await;
+        b["beleg_id"].as_str().unwrap().to_string()
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -315,6 +354,23 @@ async fn the_base_household_through_rest_cli_and_mcp() {
         hinweis("vergleich_veranlagungsart")["text"],
         "Bei Zusammenveranlagung ist die Einkommensteuer um 249,00 € niedriger als bei Einzelveranlagung (§ 26b, § 32a Abs. 5 EStG)."
     );
+    // No provider configured: only rule-computed Hinweise, and reading for Hinweise is refused.
+    assert_eq!(e["hinweis_lesung"], false);
+    assert!(
+        e["hinweise"].as_array().unwrap().iter().all(|h| h["quelle"] == "regel"),
+        "{}",
+        e["hinweise"]
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            m,
+            "hinweis.aus_beleg",
+            json!({ "jahr": 2025, "beleg_id": Uuid::new_v4() }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("Interview"), "{r}");
     let v = hinweis("wirkt_sich_nicht_aus_vorsorge");
     assert_eq!(n(&v["wirkung"]), "0");
     assert!(
@@ -378,6 +434,66 @@ async fn the_base_household_through_rest_cli_and_mcp() {
 }
 
 use sqlx::Connection;
+
+/// An API-Schlüssel with the right class: the household entered, the Freigabe asked for through the
+/// CLI or MCP is refused as needs_human and the Meldung stays an entwurf (read back, REST is the
+/// oracle).
+async fn freigabe_ohne_mensch(weg: &str) {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt").await;
+    for (name, payload) in basis(&p) {
+        i.ok(&t, &m, name, payload).await;
+    }
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_schluessel.anlegen",
+            json!({ "bezeichnung": "Agent", "freigabeklassen": ["filing", "ledger_write"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let mel = json!({ "meldung": "est-2025" });
+    let l = i.q(&t, &m, "est.meldung_lesen", mel.clone()).await;
+    let payload =
+        json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true, "fuer_beide": true });
+    let text = if weg == "cli" {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+            .args(["est.freigeben", "--payload", &payload.to_string(), "--output", "json"])
+            .env("DECUMA_URL", &i.url)
+            .env("DECUMA_API_KEY", &key)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(6), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)
+    } else {
+        let res = decuma_mcp::handle(
+            &decuma_server::registry("").unwrap(),
+            &Client::new(&i.url, Some(key), None),
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": { "name": "est_freigeben", "arguments": { "payload": payload } } }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res["result"]["isError"], true, "{res}");
+        assert_eq!(res["result"]["structuredContent"]["code"], "needs_human", "{res}");
+        res.to_string()
+    };
+    assert!(text.contains("needs_human"), "{text}");
+    assert!(!text.to_lowercase().contains("steuerberater"), "{text}");
+    assert_eq!(i.q(&t, &m, "est.meldung_lesen", mel).await["zustand"], "entwurf");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn freigabe_needs_human_through_the_cli() {
+    freigabe_ohne_mensch("cli").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn freigabe_needs_human_through_mcp() {
+    freigabe_ohne_mensch("mcp").await;
+}
 
 /// Freigabe of the joint Erklärung: refused for an API-Schlüssel (needs_human), bound to the hash;
 /// a change that leaves every form value equal keeps it, a changed value voids it and marks the
@@ -841,24 +957,138 @@ fn no_retrieval_from_the_finanzamt_and_no_forbidden_words() {
             );
         }
     }
-    for f in [
-        "crates/decuma-privat/src/befehle.rs",
-        "crates/decuma-privat/src/meldung.rs",
-        "crates/decuma-einkommensteuer/src/veranlagung.rs",
-        "crates/decuma-einkommensteuer/src/anlagen.rs",
-    ] {
-        let s =
-            std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(f)).unwrap();
-        for wort in [
-            "Beratung",
-            "Steuerberater",
-            "empfehlen",
-            "empfiehlt",
-            "nicht verifiziert",
-            "vorläufig",
-        ] {
-            assert!(!s.contains(wort), "{f} contains {wort}");
+    // Every text of this ticket: the Commands and the engine, and the app's screens and strings.
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut dateien: Vec<std::path::PathBuf> = [
+        "crates/decuma-privat/src",
+        "crates/decuma-einkommensteuer/src",
+        "app/src/lib/strings/est.ts",
+        "app/src/lib/est.svelte.ts",
+    ]
+    .iter()
+    .flat_map(|d| {
+        let d = wurzel.join(d);
+        if d.is_dir() {
+            std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().path()).collect()
+        } else {
+            vec![d]
         }
+    })
+    .collect();
+    for e in std::fs::read_dir(wurzel.join("app/src/screens"))
+        .unwrap()
+        .chain(std::fs::read_dir(wurzel.join("app/src/lib")).unwrap())
+    {
+        let pfad = e.unwrap().path();
+        let name = pfad.file_name().unwrap().to_string_lossy().to_string();
+        if name.starts_with("Privat") || name.starts_with("Est") {
+            dateien.push(pfad);
+        }
+    }
+    assert!(dateien.len() > 12, "{dateien:?}");
+    for f in &dateien {
+        let s = std::fs::read_to_string(f).unwrap();
+        let klein = s.to_lowercase();
+        for wort in [
+            "beratung",
+            "steuerberater",
+            "empfehl",
+            "recommend",
+            "nicht verifiziert",
+            "verifikationsstatus",
+            "stb-frage",
+            "vorläufig",
+            "provisional",
+        ] {
+            assert!(!klein.contains(wort), "{} contains {wort}", f.display());
+        }
+        // No sentence that recommends a Veranlagungsart: a sentence naming one never says which
+        // is better, worth it, or should be chosen.
+        for satz in klein.split(['.', '!', '?', '\n']) {
+            if ["veranlagung", "joint return", "single return", "separate assessment"]
+                .iter()
+                .any(|w| satz.contains(w))
+            {
+                for rat in [
+                    "besser",
+                    "lohnt",
+                    "solltet",
+                    "solltest",
+                    "vorteilhaft",
+                    "rät ",
+                    "better",
+                    "worth",
+                    "should",
+                    "advis",
+                ] {
+                    assert!(!satz.contains(rat), "{}: {satz:?} recommends ({rat})", f.display());
+                }
+            }
+        }
+    }
+}
+
+/// The route table: every route of the server is inbound (our own API, an upload, the Eingang
+/// webhook, a health check, the dev helpers); none fetches from the Finanzamt. A new route fails
+/// here until it is listed, which is the review.
+#[test]
+fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut routen = std::collections::BTreeSet::new();
+    for d in [
+        "crates/decuma-server/src",
+        "crates/decuma-api/src",
+        "crates/decuma-mcp/src",
+    ] {
+        for f in std::fs::read_dir(wurzel.join(d)).unwrap() {
+            let pfad = f.unwrap().path();
+            if pfad.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let s = std::fs::read_to_string(pfad).unwrap();
+            for teil in s.split(".route(").skip(1) {
+                let t = teil.trim_start();
+                if let Some(rest) = t.strip_prefix('"') {
+                    routen.insert(rest.split('"').next().unwrap().to_string());
+                }
+            }
+        }
+    }
+    let erwartet: std::collections::BTreeSet<String> = [
+        "/dev/clock",
+        "/dev/einrichtungslink",
+        "/dev/email",
+        "/dev/hinweisquelle/{hash}",
+        "/dev/lesung",
+        "/dev/lesung/{hash}",
+        "/dev/post",
+        "/dev/post/abweisen",
+        "/dev/takt",
+        "/health",
+        "/v1/commands/{name}",
+        "/v1/dateien",
+        "/v1/dateien/{ref}",
+        "/v1/eingang/{mandant}",
+        "/v1/openapi.json",
+        "/v1/queries/{name}",
+    ]
+    .iter()
+    .map(|x| x.to_string())
+    .collect();
+    assert_eq!(
+        routen, erwartet,
+        "a route was added or removed: review it, then list it"
+    );
+    // The documented paths: our Commands and queries by name, plus the file routes.
+    let doc = decuma_api::openapi(&decuma_server::registry("").unwrap());
+    for pfad in doc["paths"].as_object().unwrap().keys() {
+        let k = pfad.to_lowercase();
+        assert!(
+            ["abruf", "vorausgef", "retriev", "postfach"]
+                .iter()
+                .all(|w| !k.contains(w)),
+            "{pfad}"
+        );
     }
 }
 
@@ -957,5 +1187,144 @@ async fn the_seeded_households() {
         "{r}"
     );
     assert_eq!(e["frist"]["art"], "pflicht");
+    i.ende().await;
+}
+
+/// The reading ports (#130 blocks 5 and 6): a Lohnsteuerbescheinigung read by the OCR fake shows its
+/// values by number as "gelesen" or "bitte prüfen" and writes nothing until "Übernehmen"
+/// (angabe.setzen with herkunft beleg); a Hinweis the fake provider derives from a Beleg names
+/// that Beleg, and "Übernehmen" moves the estimate by exactly its stated effect.
+#[tokio::test(flavor = "multi_thread")]
+async fn readings_through_the_ports() {
+    let i = start_mit("2026-03-02T09:00:00Z", true).await;
+    let t = i.account("max.lesung@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt").await;
+    for (name, payload) in basis(&p) {
+        i.ok(&t, &m, name, payload).await;
+    }
+    let e = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    assert_eq!(e["hinweis_lesung"], true);
+    let lstb = e["angaben"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["art"] == "lohnsteuerbescheinigung" && a["bezug"] == p[0].as_str())
+        .unwrap()
+        .clone();
+    let beleg = i
+        .beleg(&t, &m, "Lohnsteuerbescheinigung Max", |h| {
+            i.lesung.setzen(
+                h,
+                json!({ "lohnsteuerbescheinigung": {
+                    "3": { "wert": "60500.00", "zustand": "gelesen" },
+                    "4": { "wert": "10000.00", "zustand": "bitte_pruefen" } } }),
+            )
+        })
+        .await;
+    i.ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "id": lstb["id"], "art": lstb["art"], "bezug": lstb["bezug"], "werte": lstb["werte"], "beleg_ids": [beleg] }))
+        .await;
+    let e2 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    assert_eq!(
+        e2["einfach"]["betrag"], e["einfach"]["betrag"],
+        "a reading writes nothing"
+    );
+    let gelesen = &e2["belege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["angabe_id"] == lstb["id"])
+        .unwrap()["gelesen"];
+    let w: Vec<(String, String, String, String, bool)> = gelesen
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| {
+            (
+                g["feld"].as_str().unwrap().into(),
+                g["nummer"].as_str().unwrap().into(),
+                n(&g["wert"]),
+                g["zustand"].as_str().unwrap().into(),
+                g["uebernommen"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        w,
+        [
+            (
+                "bruttoarbeitslohn".into(),
+                "3".into(),
+                "60500".into(),
+                "gelesen".into(),
+                false
+            ),
+            (
+                "lohnsteuer".into(),
+                "4".into(),
+                "10000".into(),
+                "bitte_pruefen".into(),
+                true
+            ),
+        ]
+    );
+    let mut werte = lstb["werte"].clone();
+    werte["bruttoarbeitslohn"] = json!("60500.00");
+    i.ok(&t, &m, "angabe.setzen", json!({ "jahr": 2025, "id": lstb["id"], "art": lstb["art"], "bezug": lstb["bezug"], "werte": werte, "herkunft": "beleg", "beleg_ids": [beleg] }))
+        .await;
+    let e3 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let a = e3["angaben"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == lstb["id"])
+        .unwrap();
+    assert_eq!(a["herkunft"], "beleg");
+
+    // A Hinweis from reading a Spendenquittung.
+    let quittung = i
+        .beleg(&t, &m, "Zuwendungsbestaetigung Musterverein", |h| {
+            i.quelle.setzen(
+                h,
+                vec![decuma_ports::HinweisVorschlag {
+                    titel: "Spende an den Musterverein".into(),
+                    norm: "§ 10b EStG".into(),
+                    vorschlag: json!({ "art": "aufwand", "werte": { "art": "spende", "betrag": "800.00" } }),
+                }],
+            )
+        })
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "hinweis.aus_beleg",
+            json!({ "jahr": 2025, "beleg_id": quittung }),
+        )
+        .await;
+    let h = &r["hinweise"][0];
+    let e4 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let gespeichert = e4["hinweise"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == h["id"])
+        .unwrap();
+    assert_eq!(
+        (gespeichert["quelle"].as_str(), gespeichert["beleg_id"].as_str()),
+        (Some("port"), Some(quittung.as_str()))
+    );
+    // The read query computes the same effect as the Command (it runs read-only: no write).
+    assert_eq!(n(&gespeichert["wirkung"]), n(&h["wirkung"]), "{gespeichert}");
+    assert_ne!(n(&h["wirkung"]), "0");
+    i.ok(&t, &m, "hinweis.uebernehmen", json!({ "id": h["id"] })).await;
+    let e5 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
+    let d = |x: &Value| {
+        x["einfach"]["betrag"]
+            .as_str()
+            .unwrap()
+            .parse::<decuma_core::Betrag>()
+            .unwrap()
+    };
+    assert_eq!(d(&e5) - d(&e4), h["wirkung"].as_str().unwrap().parse().unwrap(), "{h}");
     i.ende().await;
 }

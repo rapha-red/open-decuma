@@ -1,14 +1,17 @@
 <script lang="ts">
   // Belege of a household: the drop zone first, then what the Erklärung expects by kind with
   // "n von m da", each with the Angabe it supports. An upload is filed and linked to that Angabe;
-  // the values are typed in the interview. Belege are kept and handed in only on request.
+  // the values are typed in the interview. Where the installation's reading port read a Beleg, its
+  // values show as "gelesen" or "bitte prüfen" and become the Angabe only by "Übernehmen"; where its
+  // Hinweis provider derived Hinweise from it, they wait here. Without either nothing mentions a
+  // reading. Belege are kept and handed in only on request.
   import { command, hochladen } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
   import { ARTEN as TYPEN } from '../lib/belege.svelte'
-  import { est, laden, setze, eur, vorname, pfad, type Erklaerung } from '../lib/est.svelte'
+  import { est, laden, setze, tun, eur, vorname, pfad, JAHR, type Erklaerung } from '../lib/est.svelte'
   import Icon from '../lib/Icon.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Sheet from '../lib/Sheet.svelte'
@@ -52,6 +55,7 @@
       const a = z && angabe(z)
       if (a) await setze(a.art, a.bezug ?? null, {}, a.art === 'aufwand' ? (a.werte as { art: string }).art : undefined, r.beleg_id)
       else await laden()
+      if (est.e?.hinweis_lesung) await tun(() => command('hinweis.aus_beleg', { jahr: JAHR, beleg_id: r.beleg_id }))
     } catch (x) {
       est.error = x
     } finally {
@@ -60,6 +64,17 @@
   }
   const offen = $derived(seg()[1] && !['alle', 'ohne-buchung'].includes(seg()[1]) ? seg()[1] : null)
   const gezeigt = $derived(offen ? e?.belege.find((b) => b.beleg_ids.includes(offen)) : undefined)
+  /** The Hinweise a provider derived from this Beleg, while open. */
+  const wartend = $derived(offen ? (e?.hinweise.filter((h) => h.beleg_id === offen && h.zustand === 'offen') ?? []) : [])
+  const neu = (b: B) => b.gelesen.some((g) => !g.uebernommen)
+  /** "Übernehmen": the read values become the Angabe, with the origin beleg. */
+  function uebernehmen(b: B) {
+    const a = angabe(b)
+    if (!a) return
+    const werte = { ...(a.werte as object), ...Object.fromEntries(b.gelesen.map((g) => [g.feld, String(g.wert)])) }
+    tun(() => command('angabe.setzen', { jahr: JAHR, id: a.id, art: a.art, ...(a.bezug ? { bezug: a.bezug } : {}), werte, herkunft: 'beleg', beleg_ids: a.beleg_ids }))
+  }
+  const label = (g: B['gelesen'][number]) => (g.nummer ? t(`es.f.lsb.nr${g.nummer.split(',')[0]}` as Key) + (g.nummer.includes(',') ? ` (Nr. ${g.nummer})` : '') : t('eb.g.betrag'))
 </script>
 
 <section class="page">
@@ -90,7 +105,7 @@
             <li>
               <span>{#if b.da}<a href={'#/belege/' + b.beleg_ids[0]}><strong>{b.art}</strong></a>{:else}<strong>{b.art}</strong>{/if}{#if wer(b)}<span class="quiet">, {wer(b)}</span>{/if}<br /><a class="small" href={schritt(b)}>{t('eb.zum.schritt')}</a></span>
               <span class="num">{wert(b) ? eur(wert(b)) : ''}</span>
-              <span class="status {b.da ? 'an' : 'attn'}">{t(b.da ? 'eb.s.abgelegt' : 'eb.s.fehlt')}</span>
+              <span class="status {b.da ? 'an' : 'attn'}">{t(!b.da ? 'eb.s.fehlt' : neu(b) ? 'eb.s.gelesen' : b.gelesen.length ? 'eb.s.uebernommen' : 'eb.s.abgelegt')}</span>
               <span class="do">{#if !b.da}<label class="btn"><Icon name="hochladen" size={16} />{t('eb.hoch')}<span class="sr"> {b.art}</span><input class="sr" type="file" accept={TYPEN} disabled={busy} onchange={(ev) => ablegen(ev.currentTarget.files, b)} /></label>{:else}<a class="btn" href={'#/belege/' + b.beleg_ids[0]}>{t('es.ansehen')}</a>{/if}</span>
             </li>
           {/each}
@@ -105,8 +120,22 @@
 {#if offen}
   <Sheet title={gezeigt?.art ?? t('eb.title')} close="#/belege" trail={[[t('eb.title'), '#/belege']]}>
     {#if gezeigt}
-      <p class="status an">{t('eb.s.abgelegt')}</p>
-      <p class="note">{t('eb.os')}</p>
+      {#if gezeigt.gelesen.length}
+        <p class="status an">{t(neu(gezeigt) ? 'eb.s.gelesen' : 'eb.s.uebernommen')}</p>
+        <h3 class="label">{t('eb.werte')}</h3>
+        <dl class="facts" data-testid="gelesen">
+          {#each gezeigt.gelesen as g (g.feld)}
+            <div class="fact"><dt>{label(g)} <span class="status {g.zustand === 'gelesen' ? '' : 'attn'}">{t(g.zustand === 'gelesen' ? 'eb.g.gelesen' : 'eb.g.pruefen')}</span></dt><dd class="num">{eur(g.wert)}</dd></div>
+          {/each}
+        </dl>
+        {#if neu(gezeigt)}<p><button type="button" class="btn primary" onclick={() => uebernehmen(gezeigt)}>{t('es.h.ja')}</button> <span class="small quiet">{t('eb.g.line')}</span></p>{/if}
+      {:else}
+        <p class="status an">{t('eb.s.abgelegt')}</p>
+        <p class="note">{t('eb.os')}</p>
+      {/if}
+      {#each wartend as h (h.id)}
+        <p class="note"><strong>{h.titel}</strong> · {Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}<br /><button type="button" class="btn" onclick={() => tun(() => command('hinweis.uebernehmen', { id: h.id! }))}>{t('es.h.ja')}</button> <button type="button" class="btn" onclick={() => tun(() => command('hinweis.beiseite', { jahr: JAHR, id: h.id! }))}>{t('es.h.nein')}</button></p>
+      {/each}
       <dl class="facts">
         <div class="fact"><dt>{t('eb.art')}</dt><dd>{t(`eb.art.${gezeigt.belegart}` as Key)}</dd></div>
         {#if wer(gezeigt)}<div class="fact"><dt>{t('eb.person')}</dt><dd>{wer(gezeigt)}</dd></div>{/if}

@@ -51,7 +51,7 @@
     const f = m.freigabe_fehlt
     if (f && !['vorgaenge_bestaetigen', 'bankumsaetze_bestaetigen', 'geprueft'].includes(f.code)) return { text: f.text, href: f.href ? (f.href.startsWith('#') ? f.href : '#' + f.href) : undefined }
     if (offen.length && !ohne) return { text: t('fr.fehlt.offen') }
-    if (bank.some((b) => b.bestaetigen && !gruende[b.umsatz_id]?.trim())) return { text: t('fr.fehlt.bank') }
+    if (bank.some((b) => !gruende[b.umsatz_id]?.trim())) return { text: t('fr.fehlt.bank') }
     if (!geprueft) return { text: t('fr.fehlt.geprueft') }
     return null
   })
@@ -67,7 +67,7 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('meldung.freigeben', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}), ...(bank.some((b) => b.bestaetigen) ? { ohne_bankumsaetze: bank.filter((b) => b.bestaetigen).map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
+      const r = await ausfuehren('meldung.freigeben', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, geprueft: true, ...(offen.length ? { ohne_vorgaenge: offen.map((v) => v.vorgang_id) } : {}), ...(bank.length ? { ohne_bankumsaetze: bank.map((b) => ({ umsatz_id: b.umsatz_id, grund: gruende[b.umsatz_id] })) } : {}) })
       warnungen = r.warnungen ?? []
       await ausfuehren('meldung.uebermitteln', { meldung: id, weg: 'von_hand' })
       geprueft = false
@@ -229,7 +229,7 @@
           <ul class="plain">
             {#each bank as b (b.umsatz_id)}
               <li>{b.zeile} <a href="#/ausgaben/zahlungen">{t('fr.offen.klaeren')}</a>
-                {#if b.bestaetigen}<label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.umsatz_id]} /></label>{/if}
+                <label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.umsatz_id]} /></label>
               </li>
             {/each}
           </ul>

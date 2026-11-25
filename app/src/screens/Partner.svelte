@@ -6,6 +6,8 @@
   import { command, query, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
+  import { app } from '../lib/app.svelte'
+  import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
   import { geld } from '../lib/buch'
   import type { Partner } from '../lib/einnahmen.svelte'
@@ -36,7 +38,7 @@
   })
 
   // ---- the form: empty for "neu", filled for a record ----
-  const leer = () => ({ name: '', nummer: '', strasse: '', plz: '', ort: '', land: 'DE', sitz: 'inland', email_rechnung: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '' })
+  const leer = () => ({ name: '', nummer: '', strasse: '', plz: '', ort: '', land: 'DE', sitz: 'inland', email_rechnung: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '', beziehung: '' })
   let f = $state(leer())
   let p = $state<(Partner & { rechnungen?: { rechnung_id: string; nummer?: string | null; zustand: string; brutto: string | number }[]; offene_posten?: { posten_id: string; text: string; rest: string | number }[]; buchungen?: { buchung_id: string; nummer: number; datum: string; text: string; betrag: string | number }[] }) | null>(null)
   let error = $state<unknown>(null)
@@ -80,6 +82,7 @@
       kundenart: rolle === 'kunde' ? f.kundenart : undefined,
       leitweg_id: rolle === 'kunde' ? opt(f.leitweg_id) : undefined,
       e_rechnung: rolle === 'kunde' ? f.e_rechnung || undefined : undefined,
+      beziehung: f.beziehung || (p?.beziehung ? 'keine' : undefined),
     } as Record<string, unknown>
     try {
       const r = p
@@ -163,6 +166,11 @@
         <label class="field"><span>{t('gp.email')}</span><input type="email" bind:value={f.email_rechnung} autocomplete="off" /></label>
         <label class="field"><span>{t('gp.ziel')}</span><input type="number" min="0" bind:value={f.zahlungsziel_tage} /></label>
       </div>
+      {#if app.info?.mandantenart === 'juristische_person'}
+        <label class="field"><span><span class="term" use:tip={t('je.beziehung.tip')}>{t('je.beziehung')}</span></span>
+          <select bind:value={f.beziehung}>{#each ['', 'gesellschafter', 'geschaeftsfuehrer', 'nahestehende_person'] as x (x)}<option value={x}>{t(x ? (`je.beziehung.${x}` as Key) : 'je.beziehung.keine')}</option>{/each}</select>
+        </label>
+      {/if}
       {#if rolle === 'kunde'}
         <div class="paar">
           <label class="field"><span>{t('gp.e_rechnung')}</span>

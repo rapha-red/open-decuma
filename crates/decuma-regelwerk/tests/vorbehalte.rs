@@ -11,6 +11,20 @@ use std::collections::BTreeSet;
 /// `report`: rows of a management report; no filing value, no Bilanz or GuV position.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "abschluss-ebilanz-2025-01-01",
+        "gated: positions below the sums chosen from the taxonomy and not run against the official check; a Konto without a row refuses the run, the data file is not offered without the flag eric and never said to have passed an official check",
+    ),
+    (
+        "abschluss-ebilanz-2025-01-01/vorzeichen_kontennachweis",
+        "variant chosen: the sign of the position for a Konto balance in the Kontennachweis (the sum of the balances per position equals its value, Leitfaden A.13); the value of the position is the same either way, the alternative buchfuehrung is built; ja-ebilanz-010",
+    ),
+    (
+        "formulardefinition-ust2a-2026-01-01",
+        "rounding: version quelle = false (rounding direction and base of computed tax, as the Voranmeldung)",
+    ),
+    ("formulardefinition-ust2a-2026-01-01/bemessungsgrundlage", "rounding"),
+    ("formulardefinition-ust2a-2026-01-01/steuer_basis", "rounding"),
+    (
         "abschluss-jahresabschluss-2026-01-01/rundung_zwoelftel",
         "rounding: the twelfths of the first year to the cent (kaufmaennisch, default) or cut; the last year takes the rest, so the plan sums to the cost; both variants run against ja-anlage-016",
     ),

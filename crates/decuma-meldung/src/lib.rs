@@ -147,17 +147,17 @@ pub(crate) const MONATE: [&str; 12] = [
 ];
 
 /// The master data with a valid-from date.
-pub(crate) struct Verlauf(Vec<(String, NaiveDate, Value)>);
+pub struct Verlauf(Vec<(String, NaiveDate, Value)>);
 
 impl Verlauf {
-    pub(crate) async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
+    pub async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
         Ok(Self(
             sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_verlauf order by gueltig_ab desc")
                 .fetch_all(ctx.db())
                 .await?,
         ))
     }
-    pub(crate) fn am<T: serde::de::DeserializeOwned>(&self, feld: &str, d: NaiveDate) -> Option<T> {
+    pub fn am<T: serde::de::DeserializeOwned>(&self, feld: &str, d: NaiveDate) -> Option<T> {
         self.0
             .iter()
             .find(|(f, ab, _)| f == feld && *ab <= d)
@@ -166,17 +166,17 @@ impl Verlauf {
     pub(crate) fn erstes(&self, feld: &str) -> Option<NaiveDate> {
         self.0.iter().filter(|(f, _, _)| f == feld).map(|(_, ab, _)| *ab).min()
     }
-    pub(crate) fn vaz(&self, d: NaiveDate) -> Option<Voranmeldungszeitraum> {
+    pub fn vaz(&self, d: NaiveDate) -> Option<Voranmeldungszeitraum> {
         self.am("voranmeldungszeitraum", d)
     }
 }
 
 /// The Meldezeiträume of a year by the master data, as the Fristen part computes them.
-pub(crate) fn zeitraeume(v: &Verlauf, jahr: i32) -> Vec<Zeitraum> {
+pub fn zeitraeume(v: &Verlauf, jahr: i32) -> Vec<Zeitraum> {
     fristen::zeitraeume(jahr, |d| v.vaz(d))
 }
 
-pub(crate) fn name(z: &Zeitraum) -> String {
+pub fn name(z: &Zeitraum) -> String {
     format!("ustva-{}", z.kennung())
 }
 
@@ -268,7 +268,7 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
 
 /// The Buchungszeilen with a Steuerschlüssel whose deciding day lies in the period, and those
 /// without a deciding day booked in it.
-pub(crate) async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
+pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
     let v = Verlauf::laden(ctx).await?;
     type Row = (
         Uuid,
@@ -387,7 +387,7 @@ async fn ein_unternehmer(ctx: &mut Ctx) -> Result<(), Error> {
 }
 
 /// A computed Meldungsstand of one version.
-pub(crate) struct Berechnet {
+pub struct Berechnet {
     pub version: regeln::Version,
     pub def: Definition,
     pub zeilen: Vec<Zeile>,
@@ -454,6 +454,7 @@ pub(crate) async fn berechnen(
             berichtigt: nummer > 1,
             sondervorauszahlung: abzug,
             sprache: ctx.sprache,
+            eingaben: Default::default(),
         },
     );
     let mut ergebnis = ergebnis;
@@ -502,7 +503,7 @@ pub(crate) async fn berechnen(
 
 /// An accepted Übermittlung of a version.
 #[derive(Clone)]
-pub(crate) struct Gesendet {
+pub struct Gesendet {
     pub version: i32,
     pub weg: String,
     pub transferticket: String,
@@ -542,7 +543,7 @@ pub(crate) async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesende
 
 /// The newest Freigabe of a Meldung and version.
 #[derive(Clone)]
-pub(crate) struct FreigabeRow {
+pub struct FreigabeRow {
     pub id: Uuid,
     pub version: i32,
     pub hash: Vec<u8>,
@@ -688,7 +689,7 @@ pub(crate) async fn frist(ctx: &mut Ctx, z: &Zeitraum) -> Result<Option<Frist>, 
 }
 
 /// Everything known about one Meldung now.
-pub(crate) struct Stand {
+pub struct Stand {
     pub meldung: String,
     pub z: Zeitraum,
     pub vaz: Option<Voranmeldungszeitraum>,
@@ -789,7 +790,7 @@ pub async fn zum_tag(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Kurz>, Erro
     }
 }
 
-pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
+pub async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     let v = Verlauf::laden(ctx).await?;
     let z = zeitraum_der_meldung(ctx, &v, meldung).await?;
     ein_unternehmer(ctx).await?;
@@ -954,16 +955,14 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
 /// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
 /// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
 /// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
-/// under Istversteuerung every incoming one not linked in full.
+/// under Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
+/// resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerBankumsatz {
     pub umsatz_id: Uuid,
     pub buchungstag: NaiveDate,
     pub betrag: Betrag,
     pub zeile: String,
-    /// Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
-    /// the person with a reason (`ohne_bankumsaetze`).
-    pub bestaetigen: bool,
 }
 
 pub(crate) async fn offene_bankumsaetze(
@@ -988,8 +987,7 @@ pub(crate) async fn offene_bankumsaetze(
     Ok(rows
         .into_iter()
         .filter_map(|(id, tag, betrag, wer, rueckfrage, offen)| {
-            let bestaetigen = ist && offen && betrag > Betrag::ZERO;
-            (rueckfrage || bestaetigen).then(|| OffenerBankumsatz {
+            (rueckfrage || (ist && offen && betrag > Betrag::ZERO)).then(|| OffenerBankumsatz {
                 umsatz_id: id,
                 buchungstag: tag,
                 betrag,
@@ -998,7 +996,6 @@ pub(crate) async fn offene_bankumsaetze(
                     format!("{wer}, {} of {}", eur(betrag, sp), tag.format("%Y-%m-%d")),
                     format!("{wer}, {} vom {}", eur(betrag, sp), tag.format("%d.%m.%Y")),
                 ),
-                bestaetigen,
             })
         })
         .collect())

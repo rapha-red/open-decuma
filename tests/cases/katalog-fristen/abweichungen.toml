@@ -27,39 +27,9 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Sozialversicherungsbeiträge\"."
 
 [[abweichung]]
-id = "fristen-jahr-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
-
-[[abweichung]]
-id = "fristen-jahr-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
-
-[[abweichung]]
-id = "fristen-jahr-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
-
-[[abweichung]]
-id = "fristen-jahr-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
-
-[[abweichung]]
 id = "fristen-jahr-005"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
-
-[[abweichung]]
-id = "fristen-jahr-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahreserklärung\"."
-
-[[abweichung]]
-id = "fristen-jahr-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"E-Bilanz\"."
+herleitung = "Not built (nicht gebaut: Jahr außerhalb des Umfangs): the special dates of Art. 97 § 36 Abs. 3 EGAO (years up to 2024) are not in the rule data; the product keeps the yearly returns from 2025."
 
 [[abweichung]]
 id = "fristen-lsta-005"

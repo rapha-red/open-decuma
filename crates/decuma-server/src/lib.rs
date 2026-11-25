@@ -49,6 +49,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_meldung::commands());
     entries.extend(decuma_auswertung::commands());
     entries.extend(decuma_abschluss::commands());
+    entries.extend(decuma_erklaerung::commands());
     entries.extend(decuma_privat::commands());
     entries.extend(decuma_lohn::befehle::commands());
     entries.extend(decuma_verwaltung::commands());
@@ -385,6 +386,18 @@ impl App {
                 "DECUMA_LESUNG={other:?}: this build has no such reading provider; the fake runs only under decuma dev"
             ),
         };
+        // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
+        // dev` offers the fake with DECUMA_HINWEISQUELLE=fake. Without one only rule Hinweise exist.
+        let services = match (std::env::var("DECUMA_HINWEISQUELLE").unwrap_or_default().as_str(), dev) {
+            ("", _) => services,
+            ("fake", true) => {
+                let fake = Arc::new(decuma_ports::HinweisquelleFake::default());
+                services.with(decuma_ports::Hinweisquelle(fake.clone())).with_arc(fake)
+            }
+            (other, _) => bail!(
+                "DECUMA_HINWEISQUELLE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
+            ),
+        };
         // Web push needs the browser vendor's push service: only with the flag web_push.
         let push_an = registry.flags().iter().any(|(f, on)| f.name == "web_push" && *on);
         let services = match (push_an, dev) {
@@ -417,6 +430,17 @@ impl App {
         let services = (*self.exec.services)
             .clone()
             .with(Lesung(fake.clone()))
+            .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
+    /// The installation with the fake as its port for Hinweise from a reading (tests).
+    pub fn mit_hinweisquelle_fake(mut self) -> (Self, Arc<decuma_ports::HinweisquelleFake>) {
+        let fake = Arc::new(decuma_ports::HinweisquelleFake::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(decuma_ports::Hinweisquelle(fake.clone()))
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
@@ -524,6 +548,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
             Router::new()
                 .route("/dev/lesung", get(dateien::lesung_liste))
                 .route("/dev/lesung/{hash}", put(dateien::lesung_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::HinweisquelleFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/hinweisquelle/{hash}", put(dateien::hinweisquelle_setzen))
                 .with_state(fake),
         );
     }
@@ -800,6 +831,15 @@ fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String
                 .cloned()
                 .with_context(|| format!("seed variable {s} not set"))?;
         }
+        // A variable inside a text (`gruppe.$anlage`): replaced by its value.
+        serde_json::Value::String(s) if s.contains('$') => {
+            let (vor, name) = s.split_once('$').unwrap_or_default();
+            let w = vars
+                .get(name)
+                .and_then(|x| x.as_str())
+                .with_context(|| format!("seed variable ${name} not set"))?;
+            *v = serde_json::Value::String(format!("{vor}{w}"));
+        }
         serde_json::Value::Array(a) => a.iter_mut().try_for_each(|x| einsetzen(x, vars))?,
         serde_json::Value::Object(o) => o.values_mut().try_for_each(|x| einsetzen(x, vars))?,
         _ => {}
@@ -814,7 +854,10 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
-        other => bail!("unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss"),
+        "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
+        other => bail!(
+            "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
+        ),
     })
 }
 

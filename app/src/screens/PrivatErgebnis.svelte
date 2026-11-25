@@ -25,7 +25,7 @@
   const EIGEN = ['abschnitt_offen', 'beleg_fehlt', 'hinweis_offen']
   const punkte = $derived(e?.offene_punkte.filter((p) => !EIGEN.includes(p.code)) ?? [])
 
-  type Pos = { id: string; op: string; betrag: string | number; norm?: string; kb?: KbDok; anlage?: string; belege?: string[]; teile?: Pos[]; name?: string }
+  type Pos = { id: string; op: string; betrag: string | number; norm?: string; kb?: KbDok; anlage?: string; belege?: string[]; teile?: Pos[]; name?: string; vermerk?: string }
   const z = (x: unknown) => Number(x ?? 0)
   function baum(r: Rechnung): Pos[] {
     const P = e!.personen
@@ -61,7 +61,7 @@
       ...(r.guenstigerpruefung?.freibetraege_abgezogen ? [{ id: 'kfb', op: '−', betrag: r.guenstigerpruefung.freibetraege, norm: '§§ 31, 32 Abs. 6 EStG', kb: 'sa' as KbDok }] : []),
       { id: 'zve', op: '=', betrag: r.zu_versteuerndes_einkommen, norm: '§ 2 Abs. 5 EStG', kb: 'ueberblick' },
       { id: r.splitting ? 'tarif_splitting' : 'tarif', op: '', betrag: r.tarifliche_einkommensteuer, norm: '§ 32a EStG', kb: 'ueberblick' },
-      ...(r.ermaessigung_35 ? [{ id: 'p35', op: '−', betrag: r.ermaessigung_35.ermaessigung, norm: '§ 35 Abs. 1 EStG', kb: 'sg' as KbDok, anlage: 'g' }] : []),
+      ...(r.ermaessigung_35 ? [{ id: 'p35', op: '−', betrag: r.ermaessigung_35.ermaessigung, norm: '§ 35 Abs. 1 EStG', kb: 'sg' as KbDok, anlage: 'g', ...(e!.ergebnis.betriebe.some((b) => b.gewerbesteuer && !b.aus_bescheid) ? { vermerk: t('anl.gs.berechnet') } : {}) }] : []),
       ...(z(r.ermaessigung_35a) ? [{ id: 'p35a', op: '−', betrag: r.ermaessigung_35a, norm: '§ 35a Abs. 2, 3 EStG', kb: 'sa' as KbDok }] : []),
       ...(z(r.hinzurechnung_kindergeld) ? [{ id: 'kg', op: '+', betrag: r.hinzurechnung_kindergeld, norm: '§ 31 Satz 4 EStG', kb: 'sa' as KbDok }] : []),
       { id: 'fest', op: '=', betrag: r.festzusetzende_einkommensteuer, norm: '§ 2 Abs. 6 EStG', kb: 'ueberblick' },
@@ -93,6 +93,7 @@
       <summary><span class="op" aria-hidden="true">{p.op}</span><span class="was">{t(`es.z.${p.id}` as Key)}{#if p.name}<span class="quiet">, {p.name}</span>{/if}</span><span class="num">{eur(p.betrag)}</span></summary>
       <div class="innen">
         <p class="small">{p.norm ?? ''}{#if p.kb}{p.norm ? ' · ' : ''}<Quelle kb={KB[p.kb]} />{/if}</p>
+        {#if p.vermerk}<p class="small quiet">{p.vermerk}</p>{/if}
         {#if p.anlage}<p class="small"><a href={'#/privat/est/anlagen/' + p.anlage}>{t('anl.oeffnen', { anlage: p.anlage.toUpperCase() })}</a></p>{/if}
         {#if p.belege?.length}
           <p class="small">{t('es.belege')}: {#each p.belege as b (b)}{@const x = belegName(b)}{#if x?.da}<a href={'#/belege/' + x.beleg_ids[0]}>{x.art}</a>{:else if x}<span class="status attn">{t('eb.fehlt', { was: x.art })}</span>{/if} {/each}</p>
@@ -157,7 +158,7 @@
       <EstHinweise {e} detail />
       <section class="block" id="punkte">
         <h2 class="label"><span>{t('es.punkte')}</span><span>{punkte.length}</span></h2>
-        {#if punkte.length}<ul class="plain liste">{#each punkte as p (p.code)}<li data-punkt={p.code}><span>{p.text}</span>{#if p.sperrt}<span class="status attn">{t('es.punkt.sperrt')}</span>{/if}</li>{/each}</ul>
+        {#if punkte.length}<ul class="plain liste">{#each punkte as p (p.code + (p.person ?? ''))}<li data-punkt={p.code}><span>{p.text}</span>{#if p.sperrt}<span class="status attn">{t('es.punkt.sperrt')}</span>{/if}</li>{/each}</ul>
         {:else}<p class="small quiet">{t('es.punkte.keine')}</p>{/if}
       </section>
     {/if}

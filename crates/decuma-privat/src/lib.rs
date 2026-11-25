@@ -27,6 +27,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::AngabeSetzen>(),
         entry::<befehle::AngabeEntfernen>(),
         entry::<befehle::HinweisErfassen>(),
+        entry::<befehle::HinweisAusBeleg>(),
         entry::<befehle::HinweisUebernehmen>(),
         entry::<befehle::HinweisBeiseite>(),
         entry::<befehle::ErklaerungLesen>(),
@@ -494,6 +495,12 @@ pub struct Geladen {
 }
 
 pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
+    laden_mit(ctx, jahr, None).await
+}
+
+/// The Erklärung with one more Angabe that is not stored (the proposal of a Hinweis): read-only,
+/// so a query computes the effect too.
+pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>) -> Result<Geladen, Error> {
     type ErklRow = (
         Option<String>,
         bool,
@@ -525,7 +532,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
     .into_iter()
     .map(|(id, art, bezug, werte)| Satz { id, art, bezug, werte })
     .collect();
-    let angaben: Vec<AngabeInfo> = sqlx::query_as::<_, (Uuid, String, Option<Uuid>, Value, String, Vec<Uuid>)>(
+    let mut angaben: Vec<AngabeInfo> = sqlx::query_as::<_, (Uuid, String, Option<Uuid>, Value, String, Vec<Uuid>)>(
         "select id, art, bezug, werte, herkunft, beleg_ids from est_angabe where jahr = $1 order by geaendert_am, id",
     )
     .bind(jahr)
@@ -541,6 +548,7 @@ pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
         beleg_ids,
     })
     .collect();
+    angaben.extend(dazu);
     let betriebe: Vec<(Uuid, Option<Uuid>, String)> =
         sqlx::query_as("select id, person_id, bezeichnung from betrieb order by angelegt_am, id")
             .fetch_all(ctx.db())

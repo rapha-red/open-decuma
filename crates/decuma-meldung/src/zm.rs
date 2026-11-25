@@ -129,6 +129,7 @@ pub fn auswaehlen(def: &Definition, zeilen: &[formular::Zeile]) -> Vec<(usize, S
         berichtigt: false,
         sondervorauszahlung: None,
         sprache: Sprache::De,
+        eingaben: Default::default(),
     };
     zeilen
         .iter()
