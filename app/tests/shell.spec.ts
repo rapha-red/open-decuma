@@ -97,7 +97,7 @@ test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang 
   test.skip(!isMobile, 'the phone list')
   await muster(page)
   await page.goto('/#/mehr')
-  await expect(page.getByLabel('Mandant')).toBeVisible()
+  await expect(page.getByLabel('Unternehmen')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Auf einen Blick' })).toBeVisible()
   for (const n of ['Zu erledigen', 'Benachrichtigungen', 'Verlauf']) await expect(page.locator('.mehr-liste').getByRole('link', { name: new RegExp(n) })).toBeVisible()
   await expect(page.locator('.mehr-liste').getByRole('link', { name: 'Eingang' })).toHaveCount(0)
