@@ -333,7 +333,7 @@ Commands:
           Create or rotate the e-mail address of the Mandant for Belege (name plus a random part); the old address is refused from then on.
   email_empfang.lesen
           The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
-  ereignis.abrufen
+  ereignis.holen
           The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.
   ereignis.liste
           The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.
