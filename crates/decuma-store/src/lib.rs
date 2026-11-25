@@ -137,12 +137,12 @@ pub struct DevDatabase {
 }
 
 /// Drops what tests left behind (a panic or a killed run skips [`DevDatabase::drop`]): every
-/// `decuma_dev_` database older than six hours and every template older than seven days that nobody
-/// is connected to. A database kept with `decuma dev --keep` is renamed and never swept.
+/// `decuma_dev_` database and seeded template older than six hours and every migration template older
+/// than seven days that nobody is connected to. A database kept with `decuma dev --keep` is renamed and never swept.
 async fn sweep(conn: &mut PgConnection) -> Result<()> {
     let old: Vec<String> = sqlx::query_scalar(
         "select d.datname from pg_database d
-         where ((d.datname like 'decuma\\_dev\\_%' and (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '6 hours')
+         where (((d.datname like 'decuma\\_dev\\_%' or d.datname like 'decuma\\_seed\\_%') and (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '6 hours')
              or (d.datname like 'decuma\\_tpl\\_%' and (pg_stat_file('base/' || d.oid || '/PG_VERSION')).modification < now() - interval '7 days'))
            and not exists (select 1 from pg_stat_activity a where a.datid = d.oid)",
     )
@@ -220,6 +220,15 @@ impl DevDatabase {
         };
         conn.execute("select pg_advisory_unlock(4242)").await?;
         let template = template?;
+        conn.close().await?;
+        Self::copy_of(admin_url, &template, migrator).await
+    }
+
+    /// A new database copied from `template` (see [`DevDatabase::create_with`] and
+    /// [`DevDatabase::into_template`]), checked against `migrator`.
+    pub async fn copy_of(admin_url: &str, template: &str, migrator: &Migrator) -> Result<Self> {
+        let admin = PgConnectOptions::from_str(admin_url).context("DECUMA_DEV_POSTGRES_URL is not a valid URL")?;
+        let mut conn = PgConnection::connect_with(&admin).await?;
         let name = format!("decuma_dev_{}", decuma_core::Uuid::new_v4().simple());
         conn.execute(sqlx::AssertSqlSafe(format!(
             "create database {name} template {template} owner {OWNER_ROLE}"
@@ -232,11 +241,27 @@ impl DevDatabase {
             admin: admin.database(&name),
             name,
         };
-        // A no-op on the clone; still checks the checksums of the applied migrations.
+        // A no-op on the copy; still checks the checksums of the applied migrations.
         let owner = connect_with(db.owner.clone()).await?;
         migrate_with(&owner, migrator).await?;
         owner.close().await;
         Ok(db)
+    }
+
+    /// Turns this database into the template `name` for [`DevDatabase::copy_of`]: ends the sessions
+    /// still connected to it and renames it.
+    pub async fn into_template(self, name: &str) -> Result<()> {
+        let mut conn = PgConnection::connect_with(&self.admin.clone().database("postgres")).await?;
+        sqlx::query("select pg_terminate_backend(pid) from pg_stat_activity where datname = $1")
+            .bind(&self.name)
+            .execute(&mut conn)
+            .await?;
+        conn.execute(sqlx::AssertSqlSafe(format!(
+            "alter database {} rename to {name}",
+            self.name
+        )))
+        .await?;
+        Ok(())
     }
 
     /// Renames the database so that it is never swept; returns the new name.
