@@ -329,6 +329,16 @@ Commands:
           The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
   est.uebermitteln
           Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
+  euer.als_uebermittelt_vermerken
+          Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
+  euer.extern_erfassen
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+  euer.freigeben
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+  euer.lesen
+          The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet.
+  euer.uebermitteln
+          Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   events.unzustellbar
           List the Events of the Mandant that a consumer gave up on after repeated failures.
   fixkosten.abweichung_klaeren

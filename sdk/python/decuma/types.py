@@ -7347,6 +7347,22 @@ class Methods:
         "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket."
         return self.command("est.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def euer_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("euer.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def euer_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("euer.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def euer_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("euer.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def euer_uebermitteln(self, payload: JahrPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("euer.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def fixkosten_abweichung_klaeren(self, payload: KlaerenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geklaert2:
         "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
         return self.command("fixkosten.abweichung_klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -8130,6 +8146,10 @@ class Methods:
     def est_meldung_lesen(self, payload: EstMeldungPayload) -> EstMeldung:
         "The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values."
         return self.query("est.meldung_lesen", payload)
+
+    def euer_lesen(self, payload: JahrPayload3) -> Jahresmeldung:
+        "The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet."
+        return self.query("euer.lesen", payload)
 
     def events_unzustellbar(self, payload: Leer3 | None = None) -> list[DeadLetter]:
         "List the Events of the Mandant that a consumer gave up on after repeated failures."

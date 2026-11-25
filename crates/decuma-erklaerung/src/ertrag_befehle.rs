@@ -55,6 +55,8 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
             &[],
         )),
         crate::jahr_meldung::EBILANZ => Some((&["steuerbilanz_abweichend"], &[])),
+        // The line of a Konto (`zeile.<Konto>`) and the group of an asset (`gruppe.<Anlage>`).
+        crate::jahr_meldung::EUER => Some((&[], &[])),
         _ => None,
     }
 }
@@ -95,7 +97,12 @@ impl Command for AngabeSetzen {
                     .de("Für diese Meldung gibt es keine Angaben."),
             );
         };
-        if !erlaubt.contains(&p.zeile.as_str()) {
+        let euer = p.meldungsart == crate::jahr_meldung::EUER
+            && (p.zeile.strip_prefix("zeile.").is_some_and(|k| !k.is_empty())
+                || p.zeile
+                    .strip_prefix("gruppe.")
+                    .is_some_and(|k| k.parse::<Uuid>().is_ok()));
+        if !erlaubt.contains(&p.zeile.as_str()) && !euer {
             return Err(Error::new(
                 Code::Validation,
                 format!("{} is computed from the books, not declared", p.zeile),

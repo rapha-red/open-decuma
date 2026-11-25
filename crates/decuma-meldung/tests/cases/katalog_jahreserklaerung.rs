@@ -1114,6 +1114,30 @@ fn euer_fall(f: &Value) -> Result<(), String> {
     let d = |t: &str| t.parse::<NaiveDate>().unwrap();
     match id {
         "ja-euer-001" => {
+            // The rule data abschluss euer give the lines this case uses (the product's DB test
+            // runs the same seed through them).
+            let r = abschluss("euer", 2026).ok_or("abschluss euer")?;
+            let wert = |typ: &str, k: &str, feld: &str| {
+                r.iter()
+                    .find(|x| x["typ"] == typ && (k.is_empty() || x["konto"] == k))
+                    .and_then(|x| x[feld].as_u64())
+            };
+            for (typ, k, feld, soll) in [
+                ("konto", "4400", "zeile", 15),
+                ("konto", "6310", "zeile", ausgabenzeile("Miete")),
+                ("konto", "6805", "zeile", ausgabenzeile("Telefon")),
+                ("konto", "6821", "zeile", ausgabenzeile("Fortbildung")),
+                ("steuer", "", "steuer", 17),
+                ("steuer", "", "vorsteuer", 58),
+                ("finanzamt", "3820", "abfluss", 59),
+                ("einkunftsart", "", "freiberuflich", 3),
+                ("anlage", "", "linear", 34),
+                ("anlage", "", "gwg", 37),
+            ] {
+                if wert(typ, k, feld) != Some(u64::from(soll)) {
+                    diff.push(format!("rule data {typ} {k} {feld}: {:?}", wert(typ, k, feld)));
+                }
+            }
             let erg = freiberuflerin(g, None);
             for z in arr(e, "zeilen") {
                 let n = z.get("zeile").and_then(Value::as_integer).unwrap() as u32;
@@ -2035,6 +2059,16 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
             v
         }),
         "ja-ebilanz-008" => &["abschluss.ebilanz.vorzeichen_kontennachweis"],
+        "ja-euer-001" => &[
+            "abschluss.euer.skr04.4400",
+            "abschluss.euer.skr04.6310",
+            "abschluss.euer.skr04.6805",
+            "abschluss.euer.skr04.6821",
+            "abschluss.euer.steuer",
+            "abschluss.euer.finanzamt.skr04",
+            "abschluss.euer.einkunftsart",
+            "abschluss.euer.anlage",
+        ],
         "ja-ebilanz-011" => Box::leak(ebilanz("version").into_boxed_slice()),
         "ja-steuer-023" => &["abschluss.erklaerung.mindestbesteuerung"],
         "ja-steuer-027" => &["abschluss.erklaerung.verlustruecktrag"],

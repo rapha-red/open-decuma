@@ -559,3 +559,84 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     )
     .await;
 }
+
+/// The seeded Muster Freiberuflerin (seed muster-freiberuflerin, kb jahresabschluss/
+/// euer-und-anlage-aveuer.md, Anwendung): every line of the table "Anlage EÜR 2026" to the cent from
+/// the payments of the Journal (the December invoice paid in 2027 counts nothing, the payment of
+/// IV/2025 on 12.01.2026 counts in 2026, the one of IV/2026 on 11.01.2027 in 2027), the Anlage
+/// AVEÜR and the Umsatzsteuer effect; Freigabe, input sheet and Transferticket. A Betrieb with a
+/// balance sheet is refused with not_allowed.
+#[tokio::test]
+async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let vars = decuma_server::seed(&i.app, "muster-freiberuflerin").await.unwrap();
+    let m = vars["freib"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "mia.muster@example.com", "passwort": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let (s, e) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "{e}");
+    let zeilen: Vec<(u64, String)> = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| (z["nr"].as_u64().unwrap(), z["wert"].as_str().unwrap().to_string()))
+        .collect();
+    let kb: Vec<(u64, String)> = [
+        (8, "3"),
+        (15, "60000.00"),
+        (17, "11400.00"),
+        (23, "71400.00"),
+        (34, "450.00"),
+        (37, "500.00"),
+        (40, "6000.00"),
+        (44, "1200.00"),
+        (46, "1000.00"),
+        (52, "400.00"),
+        (58, "931.00"),
+        (59, "9505.00"),
+        (76, "19986.00"),
+        (98, "51414.00"),
+    ]
+    .iter()
+    .map(|(z, w)| (*z, w.to_string()))
+    .collect();
+    assert_eq!(zeilen, kb, "{e}");
+    assert_eq!(e["bericht"]["umsatzsteuer_effekt"], "964.00");
+    let g = &e["bericht"]["aveuer"]["gruppen"]["bueroausstattung"];
+    assert_eq!(
+        (g["zugaenge"].as_str(), g["afa"].as_str(), g["buchwert_ende"].as_str()),
+        (Some("1800.00"), Some("450.00"), Some("1350.00")),
+        "{e}"
+    );
+    assert!(e["rueckfragen"].as_array().unwrap().is_empty(), "{e}");
+    i.ok(
+        &t,
+        &m,
+        "euer.freigeben",
+        json!({ "jahr": 2026, "hash": e["stand_hash"], "geprueft": true }),
+    )
+    .await;
+    let b = i.ok(&t, &m, "euer.uebermitteln", json!({ "jahr": 2026 })).await;
+    assert_eq!(b["eingabeblatt"][1]["nr"], 15, "{b}");
+    i.ok(
+        &t,
+        &m,
+        "euer.als_uebermittelt_vermerken",
+        json!({ "jahr": 2026, "transferticket": "et-euer" }),
+    )
+    .await;
+
+    // A GmbH keeps a balance sheet: no Einnahmenüberschussrechnung.
+    let (tg, mg) = i.gmbh().await;
+    let (s, r) = i.query(&tg, &mg, "euer.lesen", json!({ "jahr": 2026 })).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+}

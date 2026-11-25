@@ -11776,6 +11776,38 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Begonnen>, crate::Error> {
         self.command("est.uebermitteln", payload, opts).await
     }
+    /// Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
+    pub async fn euer_als_uebermittelt_vermerken(
+        &self,
+        payload: &VermerkenPayload2,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Vermerkt>, crate::Error> {
+        self.command("euer.als_uebermittelt_vermerken", payload, opts).await
+    }
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    pub async fn euer_extern_erfassen(
+        &self,
+        payload: &ExternPayload2,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ExternErfasst>, crate::Error> {
+        self.command("euer.extern_erfassen", payload, opts).await
+    }
+    /// Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+    pub async fn euer_freigeben(
+        &self,
+        payload: &FreigebenPayload2,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Freigegeben>, crate::Error> {
+        self.command("euer.freigeben", payload, opts).await
+    }
+    /// Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
+    pub async fn euer_uebermitteln(
+        &self,
+        payload: &JahrPayload3,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Begonnen2>, crate::Error> {
+        self.command("euer.uebermitteln", payload, opts).await
+    }
     /// Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.
     pub async fn fixkosten_abweichung_klaeren(
         &self,
@@ -13172,6 +13204,10 @@ impl crate::Client {
     /// The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
     pub async fn est_meldung_lesen(&self, payload: &EstMeldungPayload) -> Result<EstMeldung, crate::Error> {
         self.query("est.meldung_lesen", payload).await
+    }
+    /// The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet.
+    pub async fn euer_lesen(&self, payload: &JahrPayload3) -> Result<Jahresmeldung, crate::Error> {
+        self.query("euer.lesen", payload).await
     }
     /// List the Events of the Mandant that a consumer gave up on after repeated failures.
     pub async fn events_unzustellbar(&self, payload: &Leer3) -> Result<Vec<DeadLetter>, crate::Error> {
