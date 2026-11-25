@@ -48,3 +48,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0042 | [Year-end 1: Anlagenverzeichnis, closing entries, Jahresabschluss, year lock](0042-year-end-1.md) | accepted |
 | 0043 | [Year-end 2: yearly returns from the Journal](0043-year-end-2.md) | accepted |
 | 0044 | [Agent harness surface: tool catalogue, dry run, Begründung on agent writes](0044-agent-harness-surface.md) | accepted |
+| 0045 | [Model ports: decision port, usage report, generic chat-completions provider](0045-model-ports-and-chat-completions-provider.md) | accepted |
