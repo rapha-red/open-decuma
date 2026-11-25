@@ -288,6 +288,8 @@ async fn the_seeded_muster_gmbh_end_to_end() {
             s("ustva-2026-05", "uebermittelt"),
             s("ustva-2026-04", "berichtigung_noetig"),
             s("ustva-2026-03", "entwurf"),
+            // The seed's service to a business in another member state (Filing 2).
+            s("zm-2026-Q1", "entwurf"),
             s("ustva-2026-02", "entwurf"),
             s("ustva-2026-01", "uebermittelt"),
         ]

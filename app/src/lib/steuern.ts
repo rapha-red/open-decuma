@@ -26,12 +26,13 @@ export const ausfuehren = command
 export const meldungLesen = (meldung: string) => lesen<Meldung>('meldung.lesen', { meldung })
 export const meldungListe = () => lesen<{ zeilen: Meldungszeile[]; naechster_schritt: Schritt | null }>('meldung.liste', { pro_seite: 500 })
 
-/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`. */
-export const meldungVon = (f: Frist) => (f.meldungsart === 'einkommensteuer' ? 'est-' : 'ustva-') + f.zeitraum.kennung
+/** The Meldung of a Frist: `2026-12` is `ustva-2026-12`, `2026-Q4` is `ustva-2026-Q4`, a Zusammenfassende Meldung `zm-2026-Q4`. */
+export const meldungVon = (f: Frist) => (f.meldungsart === 'einkommensteuer' ? 'est-' : f.meldungsart === 'zusammenfassende_meldung' ? 'zm-' : 'ustva-') + f.zeitraum.kennung
 
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet. */
 export function fristTitel(f: Frist) {
   if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: f.zeitraum.kennung })
+  if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: f.zeitraum.kennung })
   const [j, p] = f.zeitraum.kennung.split('-')
   return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })
 }
@@ -54,3 +55,6 @@ export function rundung(r: Rundungsparameter) {
   const w = (k: string, fallback: string) => (hat(k) ? t(k as Key) : fallback)
   return t('meldung.rundung', { name: w(`rundung.${r.name}`, r.name), wert: w(`rundung.wert.${r.wert}`, r.wert) })
 }
+
+export type Zm = S['Zusammenfassende']
+export const zmLesen = (meldung: string) => query('zusammenfassende_meldung.lesen', { meldung })

@@ -107,7 +107,15 @@ fn ohne_berichtigung(w: &Value) -> Value {
 
 /// Every accepted Übermittlung of a Meldung, oldest version first.
 pub async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Error> {
-    type Row = (i32, Uuid, String, Value, Option<String>, Option<NaiveDate>, Option<DateTime<Utc>>);
+    type Row = (
+        i32,
+        Uuid,
+        String,
+        Value,
+        Option<String>,
+        Option<NaiveDate>,
+        Option<DateTime<Utc>>,
+    );
     let rows: Vec<Row> = sqlx::query_as(
         "select t.version, u.id, u.weg, u.stand, e.transferticket, e.uebermittelt_am, e.erfasst_am
            from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id

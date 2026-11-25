@@ -584,15 +584,18 @@ async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     });
     let hash = crate::hash(&stand);
     let f = Fakten::laden(ctx, &meldung, gesendet, version, &hash).await?;
-    let frist = if f.gesendet.is_empty() {
+    let mut frist =
         match fristen::zm_frist_der_meldung(ctx, fristen::Zeitraum { von: p.von, bis: p.bis }, p.kennung()).await {
             Ok(x) => Some(x),
             Err(e) if matches!(e.code, Code::NotFound | Code::Validation) => None,
             Err(e) => return Err(e),
-        }
-    } else {
-        None
-    };
+        };
+    // Transmitted once, the Frist was met (or missed once); a Berichtigung has its own month.
+    if let Some(x) = frist.as_mut()
+        && !f.gesendet.is_empty()
+    {
+        x.folge = None;
+    }
     let erkannt_am = match f.gesendet.last() {
         Some(g) if !f.bereits_uebermittelt() => {
             let seit = g.erfasst_am.unwrap_or(DateTime::<Utc>::MIN_UTC);
@@ -805,7 +808,7 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
     }
     let bis = match (s.erkannt_am, &s.frist) {
         (Some(e), _) => Some(e + Months::new(1)),
-        (None, Some(f)) => Some(f.abgabe_bis),
+        (None, Some(f)) if s.f.gesendet.is_empty() => Some(f.abgabe_bis),
         _ => None,
     };
     let bis = bis.map(|d| tx(sp, format!(" by {}", sp.tag(d)), format!(" bis {}", sp.tag(d))));
@@ -821,7 +824,7 @@ fn naechster_schritt(s: &Stand, sp: Sprache) -> Schritt {
             Some(format!("{}/freigabe", route(&s.meldung))),
         ),
         "berichtigung_noetig" => schritt(
-            "freigeben",
+            "berichtigen",
             tx(
                 sp,
                 format!(
@@ -1084,6 +1087,7 @@ impl Command for Freigeben {
         )
         .await?;
         if let Some(f) = &s.frist
+            && s.f.gesendet.is_empty()
             && f.lage != Lage::Offen
         {
             let folge = f.folge.clone().unwrap_or_default();

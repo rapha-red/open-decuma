@@ -9,6 +9,7 @@ import { LOHN } from './strings/lohn.ts'
 import { BERATER } from './strings/berater.ts'
 import { FIXKOSTEN } from './strings/fixkosten.ts'
 import { JA } from './strings/jahresabschluss.ts'
+import { ZM } from './strings/zm.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1893,6 +1894,7 @@ export const S = {
   ...BERATER,
   ...FIXKOSTEN,
   ...JA,
+  ...ZM,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

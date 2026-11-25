@@ -35,6 +35,7 @@
   import EstFreigabe from './screens/EstFreigabe.svelte'
   import Lohn from './screens/Lohn.svelte'
   import LstaFreigabe from './screens/lohn/LstaFreigabe.svelte'
+  import ZmFreigabe from './screens/ZmFreigabe.svelte'
   import { siehtLohn } from './lib/lohn'
   import Kanzlei from './screens/Kanzlei.svelte'
 
@@ -146,7 +147,7 @@
 {#if bare}
   <div class="bare">
     {#if vollbild(s)}
-      {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[1].startsWith('lsta-')}<LstaFreigabe zeitraum={s[1].slice(5)} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
+      {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[1].startsWith('lsta-')}<LstaFreigabe zeitraum={s[1].slice(5)} druck={s[3] === 'druck'} />{:else if s[1].startsWith('zm-')}<ZmFreigabe meldung={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
     {:else if s[0] === 'einladung'}
