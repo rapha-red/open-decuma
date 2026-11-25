@@ -18,8 +18,9 @@
   import Meldung from './Meldung.svelte'
   import Extern from './Extern.svelte'
   import Einstellungen from './SteuernEinstellungen.svelte'
+  import Verwaltung from './Verwaltung.svelte'
 
-  const TABS = ['fristen', 'meldungen', 'einstellungen'] as const
+  const TABS = ['fristen', 'meldungen', 'einstellungen', 'verwaltung'] as const
   const s = $derived(seg())
   const tab = $derived(TABS.find((x) => x === s[1]))
 
@@ -31,7 +32,7 @@
   let neu = $state(0)
   $effect(() => {
     void neu
-    if (tab === 'einstellungen' || !tab) return
+    if (tab === 'einstellungen' || tab === 'verwaltung' || !tab) return
     meldungListe().then((r) => ((zeilen = r.zeilen), (zuerst = r.naechster_schritt), (error = null)), (e) => (error = e))
   })
   $effect(() => {
@@ -96,7 +97,7 @@
       {#each TABS as x}<a href={`#/steuern/${x}`} aria-current={tab === x ? 'page' : undefined} use:tip={t(`steuern.${x}.tip` as Key)}>{t(`steuern.${x}` as Key)}</a>{/each}
     </nav>
     <Refusal {error} />
-    {#if tab !== 'einstellungen'}<Klein kurz />{/if}
+    {#if tab === 'fristen' || tab === 'meldungen'}<Klein kurz />{/if}
 
     {#if tab === 'fristen'}
       <ol class="achse" aria-label={t('steuern.fristen')}>
@@ -191,6 +192,8 @@
         <p class="quiet">{zeilen.length ? t('meldungen.leer') : t('steuern.leer')}</p>
       {/if}
       <p class="actions left extern"><a class="btn" href="#/steuern/meldungen/extern">{t('extern.knopf')}</a><span class="quiet">{t('extern.wozu')}</span></p>
+    {:else if tab === 'verwaltung'}
+      <Verwaltung />
     {:else}
       <Einstellungen />
     {/if}

@@ -239,7 +239,23 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
             ));
         }
     };
-    let svz = if mit_sondervorauszahlung(monatlich) {
+    let meldung = name(jahr);
+    let gesendet = angaben::gesendet(ctx, &meldung).await?;
+    // A transmitted Meldung keeps what it transmitted; nothing is computed again.
+    let gesendetes_kz38 = gesendet
+        .last()
+        .and_then(|g| g.stand["werte"]["38"].as_str().and_then(|x| x.parse::<Betrag>().ok()));
+    let svz = if let Some(kz38) = gesendetes_kz38 {
+        Some(Svz {
+            kz38,
+            bemessungsgrundlage: None,
+            monate: None,
+            durchschnitt_je_monat: None,
+            schaetzung: false,
+        })
+    } else if !gesendet.is_empty() || !mit_sondervorauszahlung(monatlich) {
+        None
+    } else {
         let (_, d) = match crate::definition(ctx, jan.pred_opt().unwrap_or(jan)).await {
             Ok(x) => x,
             Err(_) => crate::definition(ctx, jan).await?,
@@ -256,8 +272,6 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
             _ => SvzGrundlage::Vorjahr(crate::befehle::vorjahr_summe(ctx, &v, jahr - 1).await?),
         };
         Some(formular::sondervorauszahlung_aus(&d, g))
-    } else {
-        None
     };
     let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
         .fetch_one(ctx.db())
@@ -277,8 +291,6 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
         "eingaben": &eingaben,
     });
     let hash = crate::hash(&stand);
-    let meldung = name(jahr);
-    let gesendet = angaben::gesendet(ctx, &meldung).await?;
     let version = if gesendet.is_empty() {
         1
     } else {
