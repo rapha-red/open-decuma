@@ -13907,7 +13907,7 @@
           },
           "ohne_bankumsaetze": {
             "default": [],
-            "description": "Under Istversteuerung: every incoming Bankumsatz of the period without a link\n(`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.",
+            "description": "Under Istversteuerung: every incoming Bankumsatz of the period without a link\n(`offene_bankumsaetze`) the person releases without, each with the reason.",
             "items": {
               "$ref": "#/components/schemas/OhneBankumsatz"
             },
@@ -22137,7 +22137,7 @@
             "$ref": "#/components/schemas/Schritt3"
           },
           "offene_bankumsaetze": {
-            "description": "Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need\na confirmation at the Freigabe (`bestaetigen`).",
+            "description": "Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe.",
             "items": {
               "$ref": "#/components/schemas/OffenerBankumsatz"
             },
@@ -23437,12 +23437,8 @@
         "type": "object"
       },
       "OffenerBankumsatz": {
-        "description": "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full.",
+        "description": "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).",
         "properties": {
-          "bestaetigen": {
-            "description": "Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by\nthe person with a reason (`ohne_bankumsaetze`).",
-            "type": "boolean"
-          },
           "betrag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -23466,8 +23462,7 @@
           "umsatz_id",
           "buchungstag",
           "betrag",
-          "zeile",
-          "bestaetigen"
+          "zeile"
         ],
         "type": "object"
       },

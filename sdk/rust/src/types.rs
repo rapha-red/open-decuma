@@ -4573,7 +4573,7 @@ pub struct FreigebenPayload5 {
     pub hash: String,
     pub meldung: String,
     /// Under Istversteuerung: every incoming Bankumsatz of the period without a link
-    /// (`offene_bankumsaetze` with `bestaetigen`) the person releases without, with the reason.
+    /// (`offene_bankumsaetze`) the person releases without, each with the reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ohne_bankumsaetze: Option<Vec<OhneBankumsatz>>,
     /// Every open Vorgang of the period the person releases without.
@@ -7318,8 +7318,7 @@ pub struct Meldung {
     pub meldung: String,
     pub meldungsart: String,
     pub naechster_schritt: Schritt3,
-    /// Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need
-    /// a confirmation at the Freigabe (`bestaetigen`).
+    /// Bankumsätze of the period whose effect is unknown (#141); each needs a reason at the Freigabe.
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     pub offene_vorgaenge: Vec<OffenerVorgang>,
     pub ohne_buchungen: bool,
@@ -7713,12 +7712,10 @@ pub struct OffeneSaldenpruefung {
 /// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
 /// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
 /// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
-/// under Istversteuerung every incoming one not linked in full.
+/// under Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
+/// resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OffenerBankumsatz {
-    /// Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
-    /// the person with a reason (`ohne_bankumsaetze`).
-    pub bestaetigen: bool,
     pub betrag: rust_decimal::Decimal,
     pub buchungstag: chrono::NaiveDate,
     pub umsatz_id: uuid::Uuid,

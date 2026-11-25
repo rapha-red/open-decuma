@@ -955,16 +955,14 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
 /// A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,
 /// it can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received
 /// turnover. Listed: every one with an unanswered or open Rückfrage "Bankumsatz ohne Beleg", and
-/// under Istversteuerung every incoming one not linked in full.
+/// under Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs
+/// resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerBankumsatz {
     pub umsatz_id: Uuid,
     pub buchungstag: NaiveDate,
     pub betrag: Betrag,
     pub zeile: String,
-    /// Istversteuerung and an incoming payment: the Freigabe needs it resolved, or set aside by
-    /// the person with a reason (`ohne_bankumsaetze`).
-    pub bestaetigen: bool,
 }
 
 pub(crate) async fn offene_bankumsaetze(
@@ -989,8 +987,7 @@ pub(crate) async fn offene_bankumsaetze(
     Ok(rows
         .into_iter()
         .filter_map(|(id, tag, betrag, wer, rueckfrage, offen)| {
-            let bestaetigen = ist && offen && betrag > Betrag::ZERO;
-            (rueckfrage || bestaetigen).then(|| OffenerBankumsatz {
+            (rueckfrage || (ist && offen && betrag > Betrag::ZERO)).then(|| OffenerBankumsatz {
                 umsatz_id: id,
                 buchungstag: tag,
                 betrag,
@@ -999,7 +996,6 @@ pub(crate) async fn offene_bankumsaetze(
                     format!("{wer}, {} of {}", eur(betrag, sp), tag.format("%Y-%m-%d")),
                     format!("{wer}, {} vom {}", eur(betrag, sp), tag.format("%d.%m.%Y")),
                 ),
-                bestaetigen,
             })
         })
         .collect())
