@@ -583,7 +583,13 @@ pub(crate) async fn fixkosten_zuordnen(ctx: &mut Ctx) -> Result<(), Error> {
                 "fixkosten_id": f.fixkosten_id,
                 "betrag": bezahlt.to_string(),
                 "zeile": format!("{}: {bezahlt} statt {} vom {}", f.lieferant, f.brutto, u.buchungstag),
-                "frage_de": format!("Die Zahlung an {} über {bezahlt} vom {} weicht vom Vertrag ab ({} je Rate). Liegt ein Nachtrag vor, ist es eine einmalige Abweichung, oder gehört die Zahlung nicht zur Serie?", f.lieferant, u.buchungstag, f.brutto),
+                "frage_de": format!(
+                    "Die Zahlung an {} über {} € vom {} weicht vom Vertrag ab ({} € je Rate). Liegt ein Nachtrag vor, ist es eine einmalige Abweichung, oder gehört die Zahlung nicht zur Serie?",
+                    f.lieferant,
+                    crate::rechnung::betrag_text(bezahlt),
+                    crate::rechnung::datum_text(u.buchungstag),
+                    crate::rechnung::betrag_text(f.brutto)
+                ),
                 "frage_en": format!("The payment to {} of {bezahlt} on {} differs from the contract ({} per rate). Is there a Nachtrag, is it a one-off deviation, or is the payment not part of the series?", f.lieferant, u.buchungstag, f.brutto),
             }),
         )

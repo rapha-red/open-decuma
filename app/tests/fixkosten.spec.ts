@@ -45,11 +45,19 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
   await page.goto('/#/ausgaben/wiederkehrend')
   await expect(page.getByRole('link', { name: 'Wiederkehrend' })).toHaveAttribute('aria-current', 'page')
   const form = page.getByRole('form', { name: 'Wiederkehrende Ausgabe anlegen' })
-  await form.getByLabel('Lieferant').selectOption({ label: 'Muster Leasing GmbH' })
-  await form.getByLabel('Kategorie').selectOption({ label: 'Miete mit ausgewiesener Umsatzsteuer' })
+  await form.getByLabel('Lieferant', { exact: true }).selectOption({ label: 'Muster Leasing GmbH' })
+  await form.getByLabel('Kategorie', { exact: true }).selectOption({ label: 'Miete mit ausgewiesener Umsatzsteuer' })
   await form.getByLabel('Betrag je Rate (brutto)').fill('1.190,00')
   await form.getByLabel('Entgelt laut Vertrag').fill('1.000,00')
   await form.getByLabel('Umsatzsteuer laut Vertrag').fill('190,00')
+  await form.getByLabel('Steuersatz laut Vertrag (Prozent)').fill('19')
+  await expect(form.getByLabel('Anschrift des Lieferanten')).toHaveValue('Leasingweg 1, 12345 Musterstadt')
+  await form.getByLabel('Steuernummer oder USt-IdNr. des Lieferanten').fill('Muster-Steuernummer-L')
+  await form.getByLabel('Dein Name im Vertrag').fill('Fixkosten Muster GmbH')
+  await form.getByLabel('Deine Anschrift im Vertrag').fill('Musterstraße 1, 12345 Musterstadt')
+  await form.getByLabel('Vertragsnummer').fill('V-0001')
+  await form.getByLabel('Gegenstand des Vertrags').fill('Leasing eines Kopiergeräts')
+  await form.getByRole('radio', { name: 'Nein' }).check()
   await form.getByLabel('Erste Rate am').fill('2026-03-01')
   await form.getByLabel('Vertrag', { exact: true }).setInputFiles({ name: 'vertrag.pdf', mimeType: 'application/pdf', buffer: pdf() })
   await form.getByLabel('Vertrag vom').fill('2026-02-10')
@@ -82,4 +90,23 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
   expect(await journal()).toBe(1)
   await a11y(page)
   if (isMobile) await keinQuerscrollen(page)
+
+  // Another amount: nothing is linked; the Rückfrage of the Vorgang offers three answers.
+  ok(await api(page.request, 'commands', 'bankumsaetze.einliefern', {
+    bankkonto_id: bank.body.bankkonto_id,
+    anfangssaldo: { betrag: '3810.00', datum: '2026-04-02' },
+    endsaldo: { betrag: '2501.00', datum: '2026-04-02' },
+    umsaetze: [{ buchungstag: '2026-04-02', betrag: '-1309.00', name: 'Muster Leasing GmbH', verwendungszweck: 'V-0001 April' }],
+  }, h))
+  expect(await journal()).toBe(1)
+  const eingang = (await api(page.request, 'queries', 'eingang.liste', {}, h)).body.zeilen as { vorgang_id: string; zeile?: string; frage?: string }[]
+  const v = eingang.find((z) => JSON.stringify(z).includes('1309'))!
+  await page.goto(`/#/eingang/${v.vorgang_id}`)
+  const frage = page.getByRole('group', { name: 'Nächster Schritt' })
+  await expect(frage).toContainText('weicht vom Vertrag ab')
+  await expect(frage.getByRole('button', { name: 'Gehört nicht zur Serie' })).toBeVisible()
+  await a11y(page)
+  if (isMobile) await keinQuerscrollen(page)
+  await frage.getByRole('button', { name: 'Einmalige Abweichung' }).click()
+  await expect.poll(journal).toBe(2)
 })

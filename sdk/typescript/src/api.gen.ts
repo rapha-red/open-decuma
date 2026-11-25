@@ -1297,6 +1297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/fixkosten.abweichung_klaeren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open. */
+        post: operations["fixkosten.abweichung_klaeren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/fixkosten.aendern": {
         parameters: {
             query?: never;
@@ -1306,8 +1323,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. */
+        /** Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate. */
         post: operations["fixkosten.aendern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/fixkosten.angaben_ergaenzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more. */
+        post: operations["fixkosten.angaben_ergaenzen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1323,7 +1357,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto and steuer only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, and the contract as the Beleg of the whole series. The run never books; a payment or the Beleg of the month completes each rate. */
+        /** Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate. */
         post: operations["fixkosten.anlegen"];
         delete?: never;
         options?: never;
@@ -5464,7 +5498,7 @@ export interface components {
             /**
              * Format: uuid
              * @description The Nachtrag or Dauerrechnung that states the new amount, and its date; default the
-             *     contract.
+             *     contract. A Nachtrag becomes a further Beleg of the contract.
              * @default null
              */
             beleg_id?: string | null;
@@ -5473,13 +5507,24 @@ export interface components {
              * @default null
              */
             belegdatum?: string | null;
-            brutto: string | number;
+            /**
+             * @description The new amount of a rate; absent when only the answer `zeitraum_je_rate` is given.
+             * @default null
+             */
+            brutto?: string | number | null;
             /** Format: uuid */
             fixkosten_id: string;
             /** @default null */
             netto?: string | number | null;
             /** @default null */
             steuer?: string | number | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+            /**
+             * @description The answer whether the contract names the period of each rate.
+             * @default null
+             */
+            zeitraum_je_rate?: boolean | null;
         };
         AendernPayload2: {
             regel: components["schemas"]["RegelDaten"];
@@ -5597,6 +5642,34 @@ export interface components {
             /** Format: int32 */
             jahr: number;
             werte: unknown;
+        };
+        /**
+         * @description The statements of a contract besides its amounts, with the fields of an Eingangsrechnung
+         *     (§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je
+         *     Angabe"). A statement the contract does not show stays empty.
+         */
+        Angaben: {
+            /** @default null */
+            aussteller_anschrift?: string | null;
+            /**
+             * @description The Lieferant's Steuernummer or USt-IdNr..
+             * @default null
+             */
+            aussteller_steuernummer?: string | null;
+            /** @default null */
+            empfaenger?: string | null;
+            /** @default null */
+            empfaenger_anschrift?: string | null;
+            /**
+             * @description Kind and extent of the service.
+             * @default null
+             */
+            leistung?: string | null;
+            /**
+             * @description The contract's unique number (contract, object or tenant number).
+             * @default null
+             */
+            rechnungsnummer?: string | null;
         };
         AngabenSetzen: {
             /** @default null */
@@ -7560,6 +7633,17 @@ export interface components {
             /** @description Whether this step posted the Buchung (false: a further Beleg of the Buchung there). */
             neue_buchung: boolean;
         };
+        ErgaenzenPayload: {
+            /** @description The statements it supplies; the others stay. */
+            angaben: components["schemas"]["Angaben"];
+            /**
+             * Format: uuid
+             * @description The document that supplies the statements (a letter with the Steuernummer, a Nachtrag).
+             */
+            beleg_id: string;
+            /** Format: uuid */
+            fixkosten_id: string;
+        };
         Ergebnis: {
             /** @description The GuV of the range that makes the result of the year: the link to bericht.guv. */
             guv: components["schemas"]["Zeitraum"];
@@ -8089,6 +8173,7 @@ export interface components {
             zustand: string;
         };
         Fixkosten: {
+            angaben: components["schemas"]["Angaben"];
             /** Format: uuid */
             betrieb_id: string;
             /** @description The amount of the next rate (or of the last one of an ended series). */
@@ -8097,6 +8182,11 @@ export interface components {
             ende?: string | null;
             /** Format: date */
             erster_termin: string;
+            /**
+             * @description The statements an invoice needs that the contract lacks (codes of the check of an
+             *     Eingangsrechnung); while one is missing no Vorsteuer is taken from the contract.
+             */
+            fehlende_angaben: string[];
             /** Format: uuid */
             fixkosten_id: string;
             intervall: components["schemas"]["Intervall"];
@@ -8110,15 +8200,31 @@ export interface components {
             naechster_termin?: string | null;
             netto?: string | number | null;
             steuer?: string | number | null;
+            steuersatz?: string | number | null;
             /** Format: uuid */
             vertrag_beleg_id: string;
             /** Format: date */
             vertragsdatum: string;
-            zeitraum_je_rate: boolean;
+            /** @description Documents that supplement the contract (Nachtrag, statement of the Steuernummer). */
+            weitere_belege: string[];
+            /** @description The answer whether the contract names the period of each rate; null while unanswered. */
+            zeitraum_je_rate?: boolean | null;
             /** @description aktiv or beendet. */
             zustand: string;
         };
         FixkostenEingabe: {
+            /**
+             * @description What else the contract states, with the fields of an Eingangsrechnung.
+             * @default {
+             *       "aussteller_anschrift": null,
+             *       "aussteller_steuernummer": null,
+             *       "empfaenger": null,
+             *       "empfaenger_anschrift": null,
+             *       "leistung": null,
+             *       "rechnungsnummer": null
+             *     }
+             */
+            angaben?: components["schemas"]["Angaben"];
             /**
              * Format: uuid
              * @default null
@@ -8150,6 +8256,11 @@ export interface components {
             /** @default null */
             steuer?: string | number | null;
             /**
+             * @description The tax rate the contract shows, in percent (§ 14 Abs. 4 Satz 1 Nr. 8 UStG).
+             * @default null
+             */
+            steuersatz?: string | number | null;
+            /**
              * Format: uuid
              * @description The contract, the Beleg of the whole series.
              */
@@ -8157,11 +8268,12 @@ export interface components {
             /** Format: date */
             vertragsdatum: string;
             /**
-             * @description The contract names the period of every rate (a Ratenplan); otherwise the payment document
-             *     or the Beleg of the month names it.
-             * @default false
+             * @description "Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?" Yes for a
+             *     schedule of the rates or "für den jeweiligen Kalendermonat"; no when it names only amount and
+             *     due day. Unanswered, the Vorsteuer of an unpaid rate waits.
+             * @default null
              */
-            zeitraum_je_rate?: boolean;
+            zeitraum_je_rate?: boolean | null;
         };
         FixkostenId: {
             /** Format: uuid */
@@ -8370,6 +8482,16 @@ export interface components {
             rueckfrage_id: string;
             /** Format: uuid */
             umsatz_id: string;
+        };
+        Geklaert2: {
+            antwort: string;
+            /**
+             * Format: uuid
+             * @description The Buchung of the rate the payment completed; none for gehoert_nicht_dazu.
+             */
+            buchung_id?: string | null;
+            /** Format: uuid */
+            rueckfrage_id: string;
         };
         Gelesen: {
             /** Format: uint64 */
@@ -9008,6 +9130,13 @@ export interface components {
             steuersatz?: string | number | null;
             /** Format: uuid */
             umsatz_id: string;
+        };
+        KlaerenPayload2: {
+            /** @description nachtrag (with `nachtrag`), einmalig, gehoert_nicht_dazu. */
+            antwort: string;
+            nachtrag?: components["schemas"]["NachtragEingabe"] | null;
+            /** Format: uuid */
+            rueckfrage_id: string;
         };
         Klasse: {
             bezeichnung: string;
@@ -10550,6 +10679,32 @@ export interface components {
             betrieb_id?: string | null;
             /** @description YYYY-MM */
             monat: string;
+        };
+        NachtragEingabe: {
+            /**
+             * Format: date
+             * @description The first rate it names; default the rate of the payment.
+             * @default null
+             */
+            ab?: string | null;
+            /**
+             * Format: uuid
+             * @description The Nachtrag; it becomes a further Beleg of the contract.
+             */
+            beleg_id: string;
+            /** Format: date */
+            belegdatum: string;
+            /**
+             * @description The new gross amount; default the amount paid.
+             * @default null
+             */
+            brutto?: string | number | null;
+            /** @default null */
+            netto?: string | number | null;
+            /** @default null */
+            steuer?: string | number | null;
+            /** @default null */
+            steuersatz?: string | number | null;
         };
         NaechsteStufe: {
             /** Format: date */
@@ -16513,6 +16668,46 @@ export interface operations {
             };
         };
     };
+    "fixkosten.abweichung_klaeren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KlaerenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geklaert2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "fixkosten.aendern": {
         parameters: {
             query?: never;
@@ -16529,6 +16724,46 @@ export interface operations {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
                     payload?: components["schemas"]["AendernPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fixkosten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "fixkosten.angaben_ergaenzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ErgaenzenPayload"];
                 };
             };
         };

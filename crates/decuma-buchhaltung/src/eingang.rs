@@ -1173,6 +1173,10 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         ),
         "nicht_derselbe" => s.pick("No, another Beleg", "Nein, ein anderer Beleg"),
         "beleg_folgt" => s.pick("Upload the Beleg", "Beleg hochladen"),
+        "nachtrag" => s.pick("There is a Nachtrag", "Nachtrag liegt vor"),
+        "einmalig" => s.pick("A one-off deviation", "Einmalige Abweichung"),
+        "gehoert_nicht_dazu" => s.pick("Not part of the series", "Gehört nicht zur Serie"),
+        "ergaenzt" => s.pick("Record the document", "Dokument erfassen"),
         "kein_beleg" => s.pick(
             "No Beleg (Eigenbeleg with a reason)",
             "Kein Beleg (Eigenbeleg mit Begründung)",

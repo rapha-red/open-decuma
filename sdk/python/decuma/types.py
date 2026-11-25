@@ -166,10 +166,12 @@ class AendernPayload(TypedDict):
     ab: NotRequired[str | None]
     beleg_id: NotRequired[str | None]
     belegdatum: NotRequired[str | None]
-    brutto: Decimal | str
+    brutto: NotRequired[Decimal | str | None]
     fixkosten_id: str
     netto: NotRequired[Decimal | str | None]
     steuer: NotRequired[Decimal | str | None]
+    steuersatz: NotRequired[Decimal | str | None]
+    zeitraum_je_rate: NotRequired[bool | None]
 
 
 class AendernPayload2(TypedDict):
@@ -249,6 +251,16 @@ class AngabePayload(TypedDict):
     id: NotRequired[str | None]
     jahr: int
     werte: Any
+
+
+class Angaben(TypedDict):
+    "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung\n(§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table \"Der Vertrag als Rechnung: Prüfung je\nAngabe\"). A statement the contract does not show stays empty."
+    aussteller_anschrift: NotRequired[str | None]
+    aussteller_steuernummer: NotRequired[str | None]
+    empfaenger: NotRequired[str | None]
+    empfaenger_anschrift: NotRequired[str | None]
+    leistung: NotRequired[str | None]
+    rechnungsnummer: NotRequired[str | None]
 
 
 class AngabenSetzen(TypedDict):
@@ -1442,6 +1454,12 @@ class Erfuellt(TypedDict):
     neue_buchung: bool
 
 
+class ErgaenzenPayload(TypedDict):
+    angaben: Angaben
+    beleg_id: str
+    fixkosten_id: str
+
+
 class Ergebnis(TypedDict):
     guv: Zeitraum
     vergleich: Decimal | str
@@ -1880,10 +1898,12 @@ class FixLauf(TypedDict):
 
 
 class Fixkosten(TypedDict):
+    angaben: Angaben
     betrieb_id: str
     brutto: Decimal | str
     ende: NotRequired[str | None]
     erster_termin: str
+    fehlende_angaben: list[str]
     fixkosten_id: str
     intervall: Intervall
     kategorie: str
@@ -1894,13 +1914,16 @@ class Fixkosten(TypedDict):
     naechster_termin: NotRequired[str | None]
     netto: NotRequired[Decimal | str | None]
     steuer: NotRequired[Decimal | str | None]
+    steuersatz: NotRequired[Decimal | str | None]
     vertrag_beleg_id: str
     vertragsdatum: str
-    zeitraum_je_rate: bool
+    weitere_belege: list[str]
+    zeitraum_je_rate: NotRequired[bool | None]
     zustand: str
 
 
 class FixkostenEingabe(TypedDict):
+    angaben: NotRequired[Angaben]
     betrieb_id: NotRequired[str | None]
     brutto: Decimal | str
     ende: NotRequired[str | None]
@@ -1910,9 +1933,10 @@ class FixkostenEingabe(TypedDict):
     lieferant_id: str
     netto: NotRequired[Decimal | str | None]
     steuer: NotRequired[Decimal | str | None]
+    steuersatz: NotRequired[Decimal | str | None]
     vertrag_beleg_id: str
     vertragsdatum: str
-    zeitraum_je_rate: NotRequired[bool]
+    zeitraum_je_rate: NotRequired[bool | None]
 
 
 class FixkostenId(TypedDict):
@@ -2059,6 +2083,12 @@ class Geklaert(TypedDict):
     buchung_id: NotRequired[str | None]
     rueckfrage_id: str
     umsatz_id: str
+
+
+class Geklaert2(TypedDict):
+    antwort: str
+    buchung_id: NotRequired[str | None]
+    rueckfrage_id: str
 
 
 class Gelesen(TypedDict):
@@ -2524,6 +2554,12 @@ class KlaerenPayload(TypedDict):
     kategorie: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
     umsatz_id: str
+
+
+class KlaerenPayload2(TypedDict):
+    antwort: str
+    nachtrag: NotRequired[NachtragEingabe | None]
+    rueckfrage_id: str
 
 
 class Klasse(TypedDict):
@@ -3540,6 +3576,16 @@ class Monat2(TypedDict):
 class MonatPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
     monat: str
+
+
+class NachtragEingabe(TypedDict):
+    ab: NotRequired[str | None]
+    beleg_id: str
+    belegdatum: str
+    brutto: NotRequired[Decimal | str | None]
+    netto: NotRequired[Decimal | str | None]
+    steuer: NotRequired[Decimal | str | None]
+    steuersatz: NotRequired[Decimal | str | None]
 
 
 class NaechsteStufe(TypedDict):
@@ -5843,12 +5889,20 @@ class Methods:
         "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket."
         return self.command("est.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def fixkosten_abweichung_klaeren(self, payload: KlaerenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geklaert2:
+        "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
+        return self.command("fixkosten.abweichung_klaeren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def fixkosten_aendern(self, payload: AendernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
-        "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt and tax carry the Vorsteuer, and a payment waiting with that amount can be linked."
+        "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate."
         return self.command("fixkosten.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def fixkosten_angaben_ergaenzen(self, payload: ErgaenzenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
+        "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more."
+        return self.command("fixkosten.angaben_ergaenzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def fixkosten_anlegen(self, payload: FixkostenEingabe, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Fixkosten:
-        "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto and steuer only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, and the contract as the Beleg of the whole series. The run never books; a payment or the Beleg of the month completes each rate."
+        "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate."
         return self.command("fixkosten.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def fixkosten_ausfuehren(self, payload: AusfuehrenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> FixLauf:

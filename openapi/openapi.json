@@ -776,7 +776,7 @@
           },
           "beleg_id": {
             "default": null,
-            "description": "The Nachtrag or Dauerrechnung that states the new amount, and its date; default the\ncontract.",
+            "description": "The Nachtrag or Dauerrechnung that states the new amount, and its date; default the\ncontract. A Nachtrag becomes a further Beleg of the contract.",
             "format": "uuid",
             "type": [
               "string",
@@ -792,10 +792,13 @@
             ]
           },
           "brutto": {
+            "default": null,
+            "description": "The new amount of a rate; absent when only the answer `zeitraum_je_rate` is given.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
-              "number"
+              "number",
+              "null"
             ]
           },
           "fixkosten_id": {
@@ -819,11 +822,27 @@
               "number",
               "null"
             ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "zeitraum_je_rate": {
+            "default": null,
+            "description": "The answer whether the contract names the period of each rate.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
-          "fixkosten_id",
-          "brutto"
+          "fixkosten_id"
         ],
         "type": "object"
       },
@@ -1146,6 +1165,58 @@
           "art",
           "werte"
         ],
+        "type": "object"
+      },
+      "Angaben": {
+        "additionalProperties": false,
+        "description": "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung\n(§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table \"Der Vertrag als Rechnung: Prüfung je\nAngabe\"). A statement the contract does not show stays empty.",
+        "properties": {
+          "aussteller_anschrift": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aussteller_steuernummer": {
+            "default": null,
+            "description": "The Lieferant's Steuernummer or USt-IdNr..",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empfaenger": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empfaenger_anschrift": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistung": {
+            "default": null,
+            "description": "Kind and extent of the service.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnungsnummer": {
+            "default": null,
+            "description": "The contract's unique number (contract, object or tenant number).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "AngabenSetzen": {
@@ -7233,6 +7304,30 @@
         ],
         "type": "object"
       },
+      "ErgaenzenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben",
+            "description": "The statements it supplies; the others stay."
+          },
+          "beleg_id": {
+            "description": "The document that supplies the statements (a letter with the Steuernummer, a Nachtrag).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "beleg_id",
+          "angaben"
+        ],
+        "type": "object"
+      },
       "Ergebnis": {
         "properties": {
           "guv": {
@@ -9272,6 +9367,9 @@
       },
       "Fixkosten": {
         "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben"
+          },
           "betrieb_id": {
             "format": "uuid",
             "type": "string"
@@ -9294,6 +9392,13 @@
           "erster_termin": {
             "format": "date",
             "type": "string"
+          },
+          "fehlende_angaben": {
+            "description": "The statements an invoice needs that the contract lacks (codes of the check of an\nEingangsrechnung); while one is missing no Vorsteuer is taken from the contract.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "fixkosten_id": {
             "format": "uuid",
@@ -9348,6 +9453,14 @@
               "null"
             ]
           },
+          "steuersatz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "vertrag_beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -9356,8 +9469,20 @@
             "format": "date",
             "type": "string"
           },
+          "weitere_belege": {
+            "description": "Documents that supplement the contract (Nachtrag, statement of the Steuernummer).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
           "zeitraum_je_rate": {
-            "type": "boolean"
+            "description": "The answer whether the contract names the period of each rate; null while unanswered.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "zustand": {
             "description": "aktiv or beendet.",
@@ -9374,7 +9499,9 @@
           "erster_termin",
           "vertrag_beleg_id",
           "vertragsdatum",
-          "zeitraum_je_rate",
+          "angaben",
+          "fehlende_angaben",
+          "weitere_belege",
           "brutto",
           "zustand",
           "naechste_termine",
@@ -9385,6 +9512,18 @@
       "FixkostenEingabe": {
         "additionalProperties": false,
         "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben",
+            "default": {
+              "aussteller_anschrift": null,
+              "aussteller_steuernummer": null,
+              "empfaenger": null,
+              "empfaenger_anschrift": null,
+              "leistung": null,
+              "rechnungsnummer": null
+            },
+            "description": "What else the contract states, with the fields of an Eingangsrechnung."
+          },
           "betrieb_id": {
             "default": null,
             "format": "uuid",
@@ -9444,6 +9583,16 @@
               "null"
             ]
           },
+          "steuersatz": {
+            "default": null,
+            "description": "The tax rate the contract shows, in percent (§ 14 Abs. 4 Satz 1 Nr. 8 UStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "vertrag_beleg_id": {
             "description": "The contract, the Beleg of the whole series.",
             "format": "uuid",
@@ -9454,9 +9603,12 @@
             "type": "string"
           },
           "zeitraum_je_rate": {
-            "default": false,
-            "description": "The contract names the period of every rate (a Ratenplan); otherwise the payment document\nor the Beleg of the month names it.",
-            "type": "boolean"
+            "default": null,
+            "description": "\"Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?\" Yes for a\nschedule of the rates or \"für den jeweiligen Kalendermonat\"; no when it names only amount and\ndue day. Unanswered, the Vorsteuer of an unpaid rate waits.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10144,6 +10296,30 @@
         "required": [
           "umsatz_id",
           "rueckfrage_id"
+        ],
+        "type": "object"
+      },
+      "Geklaert2": {
+        "properties": {
+          "antwort": {
+            "type": "string"
+          },
+          "buchung_id": {
+            "description": "The Buchung of the rate the payment completed; none for gehoert_nicht_dazu.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "antwort"
         ],
         "type": "object"
       },
@@ -12412,6 +12588,34 @@
         },
         "required": [
           "umsatz_id",
+          "antwort"
+        ],
+        "type": "object"
+      },
+      "KlaerenPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "antwort": {
+            "description": "nachtrag (with `nachtrag`), einmalig, gehoert_nicht_dazu.",
+            "type": "string"
+          },
+          "nachtrag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NachtragEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
           "antwort"
         ],
         "type": "object"
@@ -17193,6 +17397,71 @@
         },
         "required": [
           "monat"
+        ],
+        "type": "object"
+      },
+      "NachtragEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "ab": {
+            "default": null,
+            "description": "The first rate it names; default the rate of the payment.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "description": "The Nachtrag; it becomes a further Beleg of the contract.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "brutto": {
+            "default": null,
+            "description": "The new gross amount; default the amount paid.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "netto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "beleg_id",
+          "belegdatum"
         ],
         "type": "object"
       },
@@ -32446,6 +32715,86 @@
         }
       }
     },
+    "/v1/commands/fixkosten.abweichung_klaeren": {
+      "post": {
+        "operationId": "fixkosten.abweichung_klaeren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KlaerenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geklaert2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/fixkosten.aendern": {
       "post": {
         "operationId": "fixkosten.aendern",
@@ -32511,7 +32860,87 @@
             "cookie": []
           }
         ],
-        "summary": "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt and tax carry the Vorsteuer, and a payment waiting with that amount can be linked.",
+        "summary": "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.angaben_ergaenzen": {
+      "post": {
+        "operationId": "fixkosten.angaben_ergaenzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErgaenzenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.",
         "tags": [
           "fixkosten"
         ],
@@ -32591,7 +33020,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto and steuer only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, and the contract as the Beleg of the whole series. The run never books; a payment or the Beleg of the month completes each rate.",
+        "summary": "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.",
         "tags": [
           "fixkosten"
         ],

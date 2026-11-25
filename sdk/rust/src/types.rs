@@ -248,17 +248,24 @@ pub struct AendernPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ab: Option<chrono::NaiveDate>,
     /// The Nachtrag or Dauerrechnung that states the new amount, and its date; default the
-    /// contract.
+    /// contract. A Nachtrag becomes a further Beleg of the contract.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belegdatum: Option<chrono::NaiveDate>,
-    pub brutto: rust_decimal::Decimal,
+    /// The new amount of a rate; absent when only the answer `zeitraum_je_rate` is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
     pub fixkosten_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netto: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<rust_decimal::Decimal>,
+    /// The answer whether the contract names the period of each rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeitraum_je_rate: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -383,6 +390,28 @@ pub struct AngabePayload {
     pub id: Option<uuid::Uuid>,
     pub jahr: i32,
     pub werte: serde_json::Value,
+}
+
+/// The statements of a contract besides its amounts, with the fields of an Eingangsrechnung
+/// (§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table "Der Vertrag als Rechnung: Prüfung je
+/// Angabe"). A statement the contract does not show stays empty.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Angaben {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller_anschrift: Option<String>,
+    /// The Lieferant's Steuernummer or USt-IdNr..
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aussteller_steuernummer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empfaenger: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empfaenger_anschrift: Option<String>,
+    /// Kind and extent of the service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistung: Option<String>,
+    /// The contract's unique number (contract, object or tenant number).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechnungsnummer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -2456,6 +2485,15 @@ pub struct Erfuellt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErgaenzenPayload {
+    /// The statements it supplies; the others stay.
+    pub angaben: Angaben,
+    /// The document that supplies the statements (a letter with the Steuernummer, a Nachtrag).
+    pub beleg_id: uuid::Uuid,
+    pub fixkosten_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ergebnis {
     /// The GuV of the range that makes the result of the year: the link to bericht.guv.
     pub guv: Zeitraum,
@@ -3088,12 +3126,16 @@ pub struct FixLauf {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fixkosten {
+    pub angaben: Angaben,
     pub betrieb_id: uuid::Uuid,
     /// The amount of the next rate (or of the last one of an ended series).
     pub brutto: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ende: Option<chrono::NaiveDate>,
     pub erster_termin: chrono::NaiveDate,
+    /// The statements an invoice needs that the contract lacks (codes of the check of an
+    /// Eingangsrechnung); while one is missing no Vorsteuer is taken from the contract.
+    pub fehlende_angaben: Vec<String>,
     pub fixkosten_id: uuid::Uuid,
     pub intervall: Intervall,
     pub kategorie: String,
@@ -3107,15 +3149,24 @@ pub struct Fixkosten {
     pub netto: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<rust_decimal::Decimal>,
     pub vertrag_beleg_id: uuid::Uuid,
     pub vertragsdatum: chrono::NaiveDate,
-    pub zeitraum_je_rate: bool,
+    /// Documents that supplement the contract (Nachtrag, statement of the Steuernummer).
+    pub weitere_belege: Vec<uuid::Uuid>,
+    /// The answer whether the contract names the period of each rate; null while unanswered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeitraum_je_rate: Option<bool>,
     /// aktiv or beendet.
     pub zustand: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FixkostenEingabe {
+    /// What else the contract states, with the fields of an Eingangsrechnung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angaben: Option<Angaben>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub brutto: rust_decimal::Decimal,
@@ -3134,11 +3185,15 @@ pub struct FixkostenEingabe {
     pub netto: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
+    /// The tax rate the contract shows, in percent (§ 14 Abs. 4 Satz 1 Nr. 8 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<rust_decimal::Decimal>,
     /// The contract, the Beleg of the whole series.
     pub vertrag_beleg_id: uuid::Uuid,
     pub vertragsdatum: chrono::NaiveDate,
-    /// The contract names the period of every rate (a Ratenplan); otherwise the payment document
-    /// or the Beleg of the month names it.
+    /// "Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?" Yes for a
+    /// schedule of the rates or "für den jeweiligen Kalendermonat"; no when it names only amount and
+    /// due day. Unanswered, the Vorsteuer of an unpaid rate waits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zeitraum_je_rate: Option<bool>,
 }
@@ -3404,6 +3459,15 @@ pub struct Geklaert {
     pub buchung_id: Option<uuid::Uuid>,
     pub rueckfrage_id: uuid::Uuid,
     pub umsatz_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Geklaert2 {
+    pub antwort: String,
+    /// The Buchung of the rate the payment completed; none for gehoert_nicht_dazu.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    pub rueckfrage_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4133,6 +4197,15 @@ pub struct KlaerenPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<rust_decimal::Decimal>,
     pub umsatz_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KlaerenPayload2 {
+    /// nachtrag (with `nachtrag`), einmalig, gehoert_nicht_dazu.
+    pub antwort: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nachtrag: Option<NachtragEingabe>,
+    pub rueckfrage_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5702,6 +5775,25 @@ pub struct MonatPayload {
     pub betrieb_id: Option<uuid::Uuid>,
     /// YYYY-MM
     pub monat: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NachtragEingabe {
+    /// The first rate it names; default the rate of the payment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ab: Option<chrono::NaiveDate>,
+    /// The Nachtrag; it becomes a further Beleg of the contract.
+    pub beleg_id: uuid::Uuid,
+    pub belegdatum: chrono::NaiveDate,
+    /// The new gross amount; default the amount paid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub netto: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuer: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<rust_decimal::Decimal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -9336,7 +9428,15 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Begonnen>, crate::Error> {
         self.command("est.uebermitteln", payload, opts).await
     }
-    /// Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt and tax carry the Vorsteuer, and a payment waiting with that amount can be linked.
+    /// Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.
+    pub async fn fixkosten_abweichung_klaeren(
+        &self,
+        payload: &KlaerenPayload2,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Geklaert2>, crate::Error> {
+        self.command("fixkosten.abweichung_klaeren", payload, opts).await
+    }
+    /// Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.
     pub async fn fixkosten_aendern(
         &self,
         payload: &AendernPayload,
@@ -9344,7 +9444,15 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Fixkosten>, crate::Error> {
         self.command("fixkosten.aendern", payload, opts).await
     }
-    /// Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto and steuer only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, and the contract as the Beleg of the whole series. The run never books; a payment or the Beleg of the month completes each rate.
+    /// Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.
+    pub async fn fixkosten_angaben_ergaenzen(
+        &self,
+        payload: &ErgaenzenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Fixkosten>, crate::Error> {
+        self.command("fixkosten.angaben_ergaenzen", payload, opts).await
+    }
+    /// Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.
     pub async fn fixkosten_anlegen(
         &self,
         payload: &FixkostenEingabe,
