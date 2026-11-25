@@ -109,6 +109,7 @@ async fn bvv_rechnen(
     jahr: i32,
     lauf: &eb::Lauf,
     rd: &eb::Regeldaten,
+    plan: &decuma_buchhaltung::journal::Plan,
     angaben: &BTreeMap<String, Value>,
 ) -> Result<(Option<Bvv>, Vec<Frage>, Option<Error>), Error> {
     let sp = ctx.sprache;
@@ -193,17 +194,18 @@ async fn bvv_rechnen(
         .filter(|z| z.haben.starts_with("bs.eqLiab.equity.subscribed") || z.haben.starts_with("bs.eqLiab.equity.capRes"))
         .map(|z| z.konto.as_str())
         .collect();
+    let vortrag: Vec<String> = plan.konten.values().filter(|k| k.art == "vortrag").map(|k| k.nummer.clone()).collect();
     let einlage: Betrag = sqlx::query_scalar(
         "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
            from buchungszeile l join buchung b on b.id = l.buchung_id
           where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
-            and not exists (select 1 from buchungszeile v join konto k on k.nummer = v.konto and k.art = 'vortrag'
-                             where v.buchung_id = b.id)",
+            and not exists (select 1 from buchungszeile v where v.buchung_id = b.id and v.konto = any($5))",
     )
     .bind(betrieb)
     .bind(von)
     .bind(bis)
     .bind(&konten)
+    .bind(&vortrag)
     .fetch_one(ctx.db())
     .await?;
     let w = |k: &str| lauf.werte.get(k).copied().unwrap_or_default();
@@ -293,7 +295,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
             .unwrap_or_default()
     };
     let angaben = crate::jahr_meldung::angaben_lesen(ctx, crate::jahr_meldung::EBILANZ, jahr).await?;
-    let (bvv, mut fragen, mut nicht_unterstuetzt) = bvv_rechnen(ctx, betrieb, jahr, &lauf, &rd, &angaben).await?;
+    let (bvv, fragen, mut nicht_unterstuetzt) = bvv_rechnen(ctx, betrieb, jahr, &lauf, &rd, &plan, &angaben).await?;
     // The Anlagenspiegel from the Anlagenverzeichnis, by the mapping of the Bilanz; it must tie to it.
     let j = decuma_abschluss::befehle::jahr_laden(ctx, jahr, false).await?;
     let alle: Vec<_> = decuma_abschluss::befehle::anlagen(ctx, betrieb)
@@ -343,7 +345,6 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
             None
         }
     };
-    fragen.sort_by_key(|f| f.schluessel != "kapitalanpassung");
     Ok(Some(Ergebnis {
         lauf,
         positionen: rd.positionen,
