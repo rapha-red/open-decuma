@@ -375,6 +375,16 @@ async fn foreign_currency_at_the_monthly_rate() {
         .await;
     assert_eq!(v["zustand"], "rueckfrage");
     assert_eq!(v["rueckfragen"][0]["art"], "kurs_fehlt");
+    // The Eingang lists the amount in its own currency, never as euro.
+    let l = i.q(&t, &m, "eingang.liste", json!({})).await;
+    let z = l["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["vorgang_id"] == r["vorgang_id"])
+        .cloned()
+        .unwrap();
+    assert_eq!(z["waehrung"], "USD", "{z}");
     let (s, e) = i
         .cmd(
             &t,
@@ -392,6 +402,8 @@ async fn foreign_currency_at_the_monthly_rate() {
             .contains("Kurs der amtlichen Veröffentlichung"),
         "{e}"
     );
+    // The Command for an agent, whatever the language of the text.
+    assert_eq!(e["next_command"], "kurs.erfassen", "{e}");
     let k = i
         .ok(&t, &m, "kurs.erfassen", json!({ "waehrung": "USD", "monat": "2026-11", "kurs": "1.1000",
             "veroeffentlicht_am": "2026-12-01", "fundstelle": "BMF-Schreiben vom 1. Dezember 2026 (Muster)", "rueckfrage_id": rf }))
@@ -751,7 +763,7 @@ async fn bewirtung_and_the_invoice_check() {
     let bel = i.beleg(&t, &m, "ER-9").await;
     let r = i
         .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Muster Technik GmbH", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt",
+            "belegart": "kleinbetragsrechnung", "aussteller": "Muster Technik GmbH", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt",
             "aussteller_steuernummer": "Muster-Steuernummer", "leistung": "1 Notebook", "rechnungsnummer": "R-9",
             "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01", "rechnung_erhalten_am": "2026-10-01",
             "zeilen": [{ "kategorie": "buerobedarf", "netto": "1200.00", "steuersatz": "19", "steuer": "228.00" }] } }))
@@ -764,6 +776,15 @@ async fn bewirtung_and_the_invoice_check() {
         .cloned();
     assert!(
         w.is_some_and(|w| w["text"].as_str().unwrap().contains("Leistungsempfänger")),
+        "{r}"
+    );
+    // Marked as a small-amount invoice, but above 250 euro: the full requirements apply.
+    assert!(
+        r["warnungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "kleinbetrag_ueberschritten"),
         "{r}"
     );
     let p = i

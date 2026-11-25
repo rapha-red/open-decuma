@@ -1,15 +1,69 @@
-//! `decuma mcp`: an MCP server on standard input and output (newline-delimited JSON-RPC 2.0).
-//! Its tools are the Commands and queries of the registry, nothing else, filtered by what the
-//! caller's API-Schlüssel may use; every call goes to the REST API of the instance.
+//! Decuma as an MCP server. Its tools are the Commands and queries of the registry, nothing else,
+//! filtered by what the caller may use. Two transports share [`handle`]: `decuma mcp` on standard
+//! input and output (newline-delimited JSON-RPC 2.0), which calls the REST API of the instance,
+//! and the Streamable HTTP endpoint of the server (`/mcp`), which calls the executor in process.
+//!
+//! Protocol revisions: 2026-07-28 (per-request `_meta`, `server/discover`, no handshake) and the
+//! handshake revisions 2025-11-25, 2025-06-18 and 2025-03-26 (`initialize`), served alike and
+//! without state.
 
-use decuma_cli::{Client, inline_schema};
-use decuma_commands::{KONTO_MIT_SCHLUESSEL, Kind, Registry, Scope};
+use decuma_cli::{Client, Problem, inline_schema};
+use decuma_commands::{BoxFuture, KONTO_MIT_SCHLUESSEL, Kind, Registry, Scope};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
+
+/// The revision without handshake.
+pub const MODERN: &str = "2026-07-28";
+/// The handshake revisions, newest first.
+pub const LEGACY: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
+const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
+
+/// JSON-RPC and MCP error codes this server answers with.
+pub mod fehler {
+    pub const PARSE: i64 = -32700;
+    pub const INVALID_REQUEST: i64 = -32600;
+    pub const METHOD_NOT_FOUND: i64 = -32601;
+    pub const INVALID_PARAMS: i64 = -32602;
+    pub const HEADER_MISMATCH: i64 = -32020;
+    pub const UNSUPPORTED_VERSION: i64 = -32022;
+}
+
+/// Where a tool call goes: the REST API (stdio) or the executor in process (HTTP).
+pub trait Ruf: Sync {
+    fn rufen<'a>(
+        &'a self,
+        kind: Kind,
+        name: &'a str,
+        payload: Value,
+        begruendung: Option<String>,
+    ) -> BoxFuture<'a, Result<Value, Problem>>;
+}
+
+impl Ruf for Client {
+    fn rufen<'a>(
+        &'a self,
+        kind: Kind,
+        name: &'a str,
+        payload: Value,
+        begruendung: Option<String>,
+    ) -> BoxFuture<'a, Result<Value, Problem>> {
+        Box::pin(self.call(kind, name, payload, begruendung, None))
+    }
+}
 
 /// MCP clients accept `[A-Za-z0-9_-]`; a dot becomes an underscore.
 pub fn tool_name(command: &str) -> String {
     command.replace('.', "_")
+}
+
+/// Commands no program executes, whatever the Freigaberichtlinie says: the human-only ones (the
+/// Freigabe of a Meldung) and the critical ones that need a person's second factor.
+fn nur_mensch(e: &decuma_commands::Entry) -> bool {
+    e.human_inhaber_only || e.zweiter_faktor
+}
+
+fn angeboten(e: &decuma_commands::Entry) -> bool {
+    (e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name)) && !nur_mensch(e)
 }
 
 /// The tools for the Commands and queries of the registry in Mandant scope, restricted to
@@ -17,7 +71,7 @@ pub fn tool_name(command: &str) -> String {
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
     registry
         .iter()
-        .filter(|e| e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name))
+        .filter(|e| angeboten(e))
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
             let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
@@ -39,39 +93,101 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
         .collect()
 }
 
-async fn visible(client: &Client) -> Result<Vec<String>, String> {
-    match client.call(Kind::Query, "zugang.befehle", json!({}), None, None).await {
+async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
+    match ruf.rufen(Kind::Query, "zugang.befehle", json!({}), None).await {
         Ok(v) => Ok(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Err(p) => Err(format!("{}: {}", p.code, p.detail)),
     }
 }
 
+const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a begruendung, stored in the Verlauf. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
+
+fn server_info() -> Value {
+    json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
+}
+
+/// The protocol version a request names in `_meta` (revision 2026-07-28 and later); None for a
+/// request of a handshake revision.
+pub fn version(msg: &Value) -> Option<&str> {
+    msg["params"]["_meta"][VERSION_META].as_str()
+}
+
 /// Answers one JSON-RPC message; None for notifications.
-pub async fn handle(registry: &Registry, client: &Client, msg: &Value) -> Option<Value> {
+pub async fn handle(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value) -> Option<Value> {
     let id = msg.get("id")?.clone();
     let params = &msg["params"];
-    let result = match msg["method"].as_str().unwrap_or_default() {
-        "initialize" => Ok(json!({
-            "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
-            "capabilities": { "tools": { "listChanged": false } },
-            "serverInfo": { "name": "decuma", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Decuma's Commands and queries. A Command that needs a human returns code needs_human and is not executed."
-        })),
-        "ping" => Ok(json!({})),
-        "tools/list" => visible(client)
-            .await
-            .map(|v| json!({ "tools": tools(registry, Some(&v)) }))
-            .map_err(|e| (-32000, e)),
-        "tools/call" => Ok(call(registry, client, params).await),
-        other => Err((-32601, format!("method not found: {other}"))),
+    let modern = version(msg);
+    let result = match modern {
+        Some(v) if v != MODERN && !LEGACY.contains(&v) => Err((
+            fehler::UNSUPPORTED_VERSION,
+            "Unsupported protocol version".to_string(),
+            json!({ "supported": supported(), "requested": v }),
+        )),
+        Some(MODERN) if !params["_meta"]["io.modelcontextprotocol/clientCapabilities"].is_object() => Err((
+            fehler::INVALID_PARAMS,
+            "_meta lacks io.modelcontextprotocol/clientCapabilities".to_string(),
+            Value::Null,
+        )),
+        _ => antworten(registry, ruf, msg["method"].as_str().unwrap_or_default(), params).await,
     };
     Some(match result {
-        Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-        Err((code, e)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": e } }),
+        Ok(mut r) => {
+            if modern == Some(MODERN) {
+                r["resultType"] = json!("complete");
+                r["_meta"]["io.modelcontextprotocol/serverInfo"] = server_info();
+            }
+            json!({ "jsonrpc": "2.0", "id": id, "result": r })
+        }
+        Err((code, message, data)) => {
+            let mut error = json!({ "code": code, "message": message });
+            if !data.is_null() {
+                error["data"] = data;
+            }
+            json!({ "jsonrpc": "2.0", "id": id, "error": error })
+        }
     })
 }
 
-async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
+fn supported() -> Vec<&'static str> {
+    std::iter::once(MODERN).chain(LEGACY.iter().copied()).collect()
+}
+
+async fn antworten(
+    registry: &Registry,
+    ruf: &(impl Ruf + ?Sized),
+    method: &str,
+    params: &Value,
+) -> Result<Value, (i64, String, Value)> {
+    match method {
+        "initialize" => {
+            let asked = params["protocolVersion"].as_str().unwrap_or_default();
+            Ok(json!({
+                "protocolVersion": LEGACY.iter().find(|v| **v == asked).unwrap_or(&LEGACY[0]),
+                "capabilities": { "tools": { "listChanged": false } },
+                "serverInfo": server_info(),
+                "instructions": INSTRUCTIONS
+            }))
+        }
+        "server/discover" => Ok(json!({
+            "supportedVersions": supported(),
+            "capabilities": { "tools": {} },
+            "instructions": INSTRUCTIONS
+        })),
+        "ping" => Ok(json!({})),
+        "tools/list" => visible(ruf)
+            .await
+            .map(|v| json!({ "tools": tools(registry, Some(&v)) }))
+            .map_err(|e| (fehler::INVALID_REQUEST, e, Value::Null)),
+        "tools/call" => Ok(call(registry, ruf, params).await),
+        other => Err((
+            fehler::METHOD_NOT_FOUND,
+            format!("method not found: {other}"),
+            Value::Null,
+        )),
+    }
+}
+
+async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) -> Value {
     let name = params["name"].as_str().unwrap_or_default();
     let Some(entry) = registry
         .iter()
@@ -79,6 +195,13 @@ async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
     else {
         return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") }));
     };
+    if nur_mensch(entry) {
+        return tool_error(json!({
+            "code": "needs_human",
+            "detail": format!("{} is executed by a person only, never through MCP", entry.name),
+            "next_step": "Ask the person to do this in the Decuma app."
+        }));
+    }
     let args = &params["arguments"];
     let payload = args.get("payload").cloned().unwrap_or(json!({}));
     let begruendung = args["begruendung"]
@@ -94,13 +217,15 @@ async fn call(registry: &Registry, client: &Client, params: &Value) -> Value {
             "next_step": "Say in begruendung why you issue this Command; it is stored in the Verlauf."
         }));
     }
-    match client.call(entry.kind, entry.name, payload, begruendung, None).await {
+    match ruf.rufen(entry.kind, entry.name, payload, begruendung).await {
         Ok(v) => json!({
             "content": [{ "type": "text", "text": v.to_string() }],
             "structuredContent": { "result": v },
             "isError": false
         }),
-        Err(p) => tool_error(json!({ "code": p.code, "detail": p.detail, "next_step": p.body["next_step"] })),
+        Err(p) => tool_error(
+            json!({ "code": p.code, "detail": p.detail, "next_step": p.body["next_step"], "next_command": p.body["next_command"] }),
+        ),
     }
 }
 
@@ -111,7 +236,7 @@ fn tool_error(problem: Value) -> Value {
 /// Serves until the input ends.
 pub async fn serve(
     registry: &Registry,
-    client: &Client,
+    ruf: &(impl Ruf + ?Sized),
     input: impl AsyncBufRead + Unpin,
     mut output: impl AsyncWrite + Unpin,
 ) -> std::io::Result<()> {
@@ -121,10 +246,10 @@ pub async fn serve(
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => handle(registry, client, &msg).await,
-            Err(e) => {
-                Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } }))
-            }
+            Ok(msg) => handle(registry, ruf, &msg).await,
+            Err(e) => Some(
+                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": fehler::PARSE, "message": e.to_string() } }),
+            ),
         };
         if let Some(r) = reply {
             output.write_all(format!("{r}\n").as_bytes()).await?;

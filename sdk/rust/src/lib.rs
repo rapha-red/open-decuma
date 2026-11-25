@@ -17,9 +17,12 @@
 //! let mandanten = client.mandant_liste(&Default::default()).await?;
 //! # Ok(()) }
 //! ```
+//!
+//! A harness reads `DECUMA_URL` and `DECUMA_API_KEY` with [`Client::from_env`].
 
 pub mod types;
 
+use hmac::{KeyInit, Mac};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -73,6 +76,13 @@ pub struct Problem {
     pub next_step: Option<String>,
 }
 
+impl Problem {
+    /// A human must give or confirm this (code `needs_human`): stop and hand over, do not retry.
+    pub fn needs_human(&self) -> bool {
+        self.code == "needs_human"
+    }
+}
+
 /// A stored file: its SHA-256 (hex), size and media type.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Hochgeladen {
@@ -87,6 +97,23 @@ pub enum Error {
     Problem(Problem),
     /// The instance could not be reached or its answer not read.
     Transport(reqwest::Error),
+    /// A file could not be read before anything was sent.
+    Local(String),
+}
+
+impl Error {
+    /// The refusal, when the instance refused (not when it could not be reached).
+    pub fn problem(&self) -> Option<&Problem> {
+        match self {
+            Error::Problem(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The instance answered `needs_human`.
+    pub fn needs_human(&self) -> bool {
+        self.problem().is_some_and(Problem::needs_human)
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -94,6 +121,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::Problem(p) => write!(f, "{}: {}", p.code, p.detail.as_deref().unwrap_or(&p.title)),
             Error::Transport(e) => write!(f, "transport: {e}"),
+            Error::Local(e) => write!(f, "{e}"),
         }
     }
 }
@@ -113,8 +141,35 @@ impl Client {
             token: None,
             mandant: None,
             sprache: None,
-            http: reqwest::Client::new(),
+            http: http(std::time::Duration::from_secs(30)),
         }
+    }
+
+    /// `DECUMA_URL` (default http://127.0.0.1:8080) and `DECUMA_API_KEY`, as the CLI reads them.
+    pub fn from_env() -> Self {
+        let url = std::env::var("DECUMA_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+        match std::env::var("DECUMA_API_KEY") {
+            Ok(key) => Self::new(&url).token(key),
+            Err(_) => Self::new(&url),
+        }
+    }
+
+    /// Signs a person in (`sitzung.anmelden`) and returns the client with the session token;
+    /// `code` is the second factor.
+    pub async fn anmelden(self, email: &str, passwort: &str, code: Option<&str>) -> Result<Self, Error> {
+        let payload = types::AnmeldenPayload {
+            email: email.into(),
+            passwort: passwort.into(),
+            code: code.map(Into::into),
+        };
+        let sitzung = self.sitzung_anmelden(&payload, &Opts::default()).await?;
+        Ok(self.token(sitzung.wert.token))
+    }
+
+    /// How long a call may take before it is given up (default 30 seconds).
+    pub fn timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.http = http(timeout);
+        self
     }
 
     /// A session token or an API-Schlüssel, sent as `Authorization: Bearer`.
@@ -193,6 +248,65 @@ impl Client {
         Ok(Self::send(r).await?.json().await?)
     }
 
+    /// Every row of a list query, page after page. `abfrage` is the `Listenabfrage` (its `seite` is
+    /// ignored); `R` is the row type, for example `types::Buchung`.
+    pub async fn zeilen<P: Serialize, R: DeserializeOwned>(&self, name: &str, abfrage: &P) -> Result<Vec<R>, Error> {
+        #[derive(Deserialize)]
+        struct Seite<R> {
+            zeilen: Vec<R>,
+            gesamt: usize,
+        }
+        let mut q = serde_json::to_value(abfrage).expect("a Listenabfrage is JSON");
+        q["pro_seite"] = q
+            .get("pro_seite")
+            .filter(|v| !v.is_null())
+            .cloned()
+            .unwrap_or(json!(500));
+        let mut alle = Vec::new();
+        for seite in 1.. {
+            q["seite"] = json!(seite);
+            let s: Seite<R> = self.query(name, &q).await?;
+            let leer = s.zeilen.is_empty();
+            alle.extend(s.zeilen);
+            if leer || alle.len() >= s.gesamt {
+                break;
+            }
+        }
+        Ok(alle)
+    }
+
+    /// `hochladen` for a file on disk; the media type follows the extension unless given.
+    pub async fn hochladen_pfad(
+        &self,
+        pfad: impl AsRef<std::path::Path>,
+        medientyp: Option<&str>,
+    ) -> Result<Hochgeladen, Error> {
+        let pfad = pfad.as_ref();
+        let ext = pfad
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let typ = medientyp.or(match ext.as_str() {
+            "pdf" => Some("application/pdf"),
+            "jpg" | "jpeg" => Some("image/jpeg"),
+            "png" => Some("image/png"),
+            "webp" => Some("image/webp"),
+            "heic" => Some("image/heic"),
+            "xml" => Some("application/xml"),
+            _ => None,
+        });
+        // ponytail: blocking read, a Beleg is at most 25 MB; tokio::fs when the SDK depends on tokio.
+        match (typ, std::fs::read(pfad)) {
+            (Some(typ), Ok(inhalt)) => self.hochladen(inhalt, typ).await,
+            (None, _) => Err(Error::Local(format!(
+                "{}: no media type known; pass medientyp",
+                pfad.display()
+            ))),
+            (_, Err(e)) => Err(Error::Local(format!("{}: {e}", pfad.display()))),
+        }
+    }
+
     /// Stores one file unchanged in the Belegablage; returns its SHA-256 (`hash`) for beleg.einliefern.
     pub async fn hochladen(&self, inhalt: Vec<u8>, medientyp: &str) -> Result<Hochgeladen, Error> {
         let r = self
@@ -207,4 +321,56 @@ impl Client {
         let r = self.request(reqwest::Method::GET, &format!("/v1/dateien/{reference}"));
         Ok(Self::send(r).await?.bytes().await?.to_vec())
     }
+}
+
+fn http(timeout: std::time::Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .build()
+        .expect("a client with a timeout")
+}
+
+/// One delivery to a webhook, as [`webhook_pruefen`] returns it. `typ` stays a string so that an
+/// Event type of a newer instance still arrives.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Ereignis {
+    pub id: uuid::Uuid,
+    pub typ: String,
+    pub at: chrono::DateTime<chrono::Utc>,
+    pub daten: serde_json::Value,
+}
+
+/// Why a delivery is not accepted.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WebhookFehler(pub &'static str);
+
+impl std::fmt::Display for WebhookFehler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for WebhookFehler {}
+
+/// Checks one webhook delivery. `signatur` is the header `Decuma-Signatur`
+/// (`t=<unix seconds>,v1=<hex HMAC-SHA256>`), `body` the raw bytes as received, `jetzt` the clock in
+/// unix seconds. A wrong signature or a delivery more than 5 minutes from `jetzt` (replay) is refused.
+pub fn webhook_pruefen(geheimnis: &str, signatur: &str, body: &[u8], jetzt: i64) -> Result<Ereignis, WebhookFehler> {
+    let teile: std::collections::HashMap<&str, &str> = signatur.split(',').filter_map(|p| p.split_once('=')).collect();
+    let t: i64 = teile
+        .get("t")
+        .and_then(|t| t.parse().ok())
+        .ok_or(WebhookFehler("signature header unreadable"))?;
+    let v1 = teile
+        .get("v1")
+        .and_then(|v| hex::decode(v).ok())
+        .ok_or(WebhookFehler("signature header unreadable"))?;
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(geheimnis.as_bytes()).expect("any key length");
+    mac.update(format!("{t}.").as_bytes());
+    mac.update(body);
+    mac.verify_slice(&v1).map_err(|_| WebhookFehler("signature mismatch"))?;
+    if (jetzt - t).abs() > 300 {
+        return Err(WebhookFehler("delivery outside the time tolerance"));
+    }
+    serde_json::from_slice(body).map_err(|_| WebhookFehler("body is no Event"))
 }

@@ -33,18 +33,21 @@ pub enum Klasse {
     Mail,
     /// Contact and Done-for-you requests: per signed-in caller, else per source address.
     Kontakt,
-    /// Calls with an API-Schlüssel: per key.
+    /// Calls with an API-Schlüssel, and the remote MCP endpoint: per key or token.
     Api,
+    /// The OAuth pages a stranger can call (authorize, client registration): per source address.
+    Oauth,
 }
 
 impl Klasse {
-    const ALLE: [Klasse; 6] = [
+    const ALLE: [Klasse; 7] = [
         Klasse::Anmeldung,
         Klasse::Registrierung,
         Klasse::Reset,
         Klasse::Mail,
         Klasse::Kontakt,
         Klasse::Api,
+        Klasse::Oauth,
     ];
 
     fn env(self) -> &'static str {
@@ -55,6 +58,7 @@ impl Klasse {
             Klasse::Mail => "DECUMA_RATE_MAIL",
             Klasse::Kontakt => "DECUMA_RATE_KONTAKT",
             Klasse::Api => "DECUMA_RATE_API",
+            Klasse::Oauth => "DECUMA_RATE_OAUTH",
         }
     }
 
@@ -67,6 +71,7 @@ impl Klasse {
             Klasse::Mail => (10, 60),
             Klasse::Kontakt => (5, 60),
             Klasse::Api => (600, 1),
+            Klasse::Oauth => (20, 15),
         };
         Limit { max, minuten }
     }
@@ -212,7 +217,10 @@ impl Begrenzer {
                 v.push((k, wer.unwrap_or_else(adresse)));
             }
         }
-        if let Some(t) = bearer.filter(|t| t.starts_with("dk.") && pfad.starts_with("/v1/")) {
+        if matches!(pfad, "/oauth/authorize" | "/oauth/register") {
+            v.push((Klasse::Oauth, adresse()));
+        }
+        if let Some(t) = bearer.filter(|t| (t.starts_with("dk.") && pfad.starts_with("/v1/")) || pfad == "/mcp") {
             v.push((Klasse::Api, format!("z:{:x}", self.hash.hash_one(t))));
         }
         v

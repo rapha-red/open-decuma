@@ -1,0 +1,141 @@
+# The Steuerrückstellungen of the year-end with a loss carried forward (scenario run ug: the
+# provisions of 2027 ignored the loss of 2026). Given: the result before income taxes of the year
+# (the base of both taxes, no corrections, additions or reductions), the Hebesatz and the Angaben of
+# the last Feststellungsbescheid; "offen" means not answered. Expected: the deduction, the taxes and
+# the provisions (no Vorauszahlungen booked); "offen" means not computed (the year-end asks).
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.ug-folgejahr"
+titel = "UG im zweiten Jahr: Gewinn 27.580,00 nach Verlust 16.895,00, beide Vorträge voll abgezogen"
+klasse = "Vortrag unter der Million und unter dem Gesamtbetrag der Einkünfte: voller Abzug bei Körperschaftsteuer und Gewerbesteuer"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG; jahresabschluss/gewerbesteuer-erklaerung.md#Gewerbeverlust, § 10a GewStG"
+norm = "§ 10d Abs. 2 Satz 1 EStG; § 8 Abs. 1 KStG; § 10a Satz 1 GewStG; § 11 Abs. 1 Satz 3, Abs. 2 GewStG; § 23 Abs. 1, § 31 Abs. 1 Satz 2 KStG; § 4 SolzG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+herleitung = "Abzug = min(16.895,00; 27.580,00) = 16.895,00. KSt: 10.685,00 x 15 % = 1.602,75, auf volle Euro ab 1.602; SolZ 1.602 x 5,5 % = 88,11. GewSt: 10.685,00 auf volle 100 ab 10.600, x 3,5 % = 371, x 400 % = 1.484,00."
+[fall.gegeben]
+jahr = 2027
+ergebnis_vor_ertragsteuern = "27580.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "16895.00"
+verlustvortrag_gewerbesteuer = "16895.00"
+[fall.erwartet]
+verlustabzug = "16895.00"
+kuerzung_gewerbeverlust = "16895.00"
+zu_versteuerndes_einkommen = "10685.00"
+rueckstellung_koerperschaftsteuer = "1602"
+rueckstellung_solidaritaetszuschlag = "88.11"
+gewerbeertrag = "10600"
+steuermessbetrag = "371"
+rueckstellung_gewerbesteuer = "1484.00"
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.nicht-angegeben"
+titel = "Gewinnjahr ohne Angabe des Verlustvortrags: keine Steuerrückstellung, Rückfrage"
+klasse = "positiver Gesamtbetrag, Vortrag unbekannt: der Abzug kann die Steuer ändern, also wird nicht gerechnet (nicht 0 angenommen)"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Rechenweg nach R 7.1 Abs. 1 KStR 2022 (Nr. 41: Rückfrage, letzter Feststellungsbescheid); jahresabschluss/gewerbesteuer-erklaerung.md#Rechenweg (Nr. 5: Rückfrage)"
+norm = "§ 10d Abs. 4 EStG; § 10a Satz 6 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+[fall.gegeben]
+jahr = 2027
+ergebnis_vor_ertragsteuern = "27580.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "offen"
+verlustvortrag_gewerbesteuer = "offen"
+[fall.erwartet]
+rueckstellung_koerperschaftsteuer = "offen"
+rueckstellung_solidaritaetszuschlag = "offen"
+rueckstellung_gewerbesteuer = "offen"
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.verlustjahr-ohne-angabe"
+titel = "Verlustjahr ohne Angabe: Steuern 0, keine Rückfrage"
+klasse = "Gesamtbetrag null oder negativ: ein Vortrag kann nichts abziehen, die Steuer ist ohne Angabe bestimmt"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG (Formel mit max(0; Gesamtbetrag))"
+norm = "§ 10d Abs. 2 Satz 1 EStG; § 10a Satz 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+[fall.gegeben]
+jahr = 2026
+ergebnis_vor_ertragsteuern = "-16895.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "offen"
+verlustvortrag_gewerbesteuer = "offen"
+[fall.erwartet]
+verlustabzug = "0.00"
+rueckstellung_koerperschaftsteuer = "0"
+rueckstellung_solidaritaetszuschlag = "0.00"
+rueckstellung_gewerbesteuer = "0.00"
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.mindestbesteuerung-2027"
+titel = "Über der Million: Körperschaftsteuer 70 Prozent, Gewerbesteuer 60 Prozent des übersteigenden Betrags"
+klasse = "Gesamtbetrag und Vortrag über dem Sockel: Mindestbesteuerung, die Sätze beider Steuern verschieden"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG; jahresabschluss/gewerbesteuer-erklaerung.md#Gewerbeverlust, § 10a GewStG"
+norm = "§ 10d Abs. 2 Satz 1 EStG; § 52 Abs. 18b Satz 3 EStG; § 10a Satz 1 und 2 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/gewstg/__10a.html"
+herleitung = "KSt: Abzug = min(2.000.000; 1.000.000 + 0,7 x 500.000) = 1.350.000 (70 Prozent gelten ab 2024, 60 Prozent erst ab 2028), Einkommen 150.000, KSt 22.500, SolZ 1.237,50. GewSt: Kürzung = min(2.000.000; 1.000.000 + 0,6 x 500.000) = 1.300.000, Gewerbeertrag 200.000, Messbetrag 7.000, x 400 % = 28.000,00."
+deckt = ["abschluss.ertragsteuern.mindestbesteuerung", "abschluss.ertragsteuern.gewerbeverlust"]
+[fall.gegeben]
+jahr = 2027
+ergebnis_vor_ertragsteuern = "1500000.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "2000000.00"
+verlustvortrag_gewerbesteuer = "2000000.00"
+[fall.erwartet]
+verlustabzug = "1350000.00"
+kuerzung_gewerbeverlust = "1300000.00"
+zu_versteuerndes_einkommen = "150000.00"
+rueckstellung_koerperschaftsteuer = "22500"
+rueckstellung_solidaritaetszuschlag = "1237.50"
+gewerbeertrag = "200000"
+steuermessbetrag = "7000"
+rueckstellung_gewerbesteuer = "28000.00"
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.vorschlag-nach-verlustjahr"
+titel = "Vorschlag aus den eigenen Büchern: Gründungsjahr mit Verlust 16.895,00 ergibt den Vortrag 16.895,00"
+klasse = "Vorjahr in Decuma, Anfangsbestand bekannt (Gründung), Verlust im Vorjahr: der verbleibende Vortrag ist Anfangsbestand plus Verlust; nur Vorschlag, die Angabe bestätigt ihn"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG (der verbleibende Verlustvortrag wird gesondert festgestellt); jahresabschluss/gewerbesteuer-erklaerung.md#Gewerbeverlust, § 10a GewStG (kein Rücktrag)"
+norm = "§ 10d Abs. 1 und 4 EStG; § 10a Satz 1 und 6 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+herleitung = "Im Gründungsjahr gibt es kein Vorjahr für einen Rücktrag und keinen früheren Vortrag: 0 - 0 + 16.895,00."
+[fall.gegeben]
+jahr = 2026
+vorjahr_ergebnis_vor_ertragsteuern = "-16895.00"
+vorjahr_vortrag = "0.00"
+vorjahr_ruecktrag_moeglich = false
+[fall.erwartet]
+vorschlag_koerperschaftsteuer = "16895.00"
+vorschlag_gewerbesteuer = "16895.00"
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.vorschlag-nach-teilabzug"
+titel = "Vorschlag nach einem Gewinnjahr: vom Vortrag 20.000,00 wurden 12.000,00 abgezogen, 8.000,00 bleiben"
+klasse = "Gewinn im Vorjahr unter dem Vortrag: der verbleibende Vortrag ist der Rest nach dem Abzug"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG (Formel)"
+norm = "§ 10d Abs. 2 Satz 1, Abs. 4 EStG; § 10a Satz 1 und 6 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+herleitung = "Abzug min(20.000,00; 12.000,00) = 12.000,00; Rest 8.000,00."
+[fall.gegeben]
+jahr = 2026
+vorjahr_ergebnis_vor_ertragsteuern = "12000.00"
+vorjahr_vortrag = "20000.00"
+vorjahr_ruecktrag_moeglich = true
+[fall.erwartet]
+vorschlag_koerperschaftsteuer = "8000.00"
+vorschlag_gewerbesteuer = "8000.00"
+
+[[fall]]
+id = "jahresabschluss.verlustvortrag.vorschlag-ruecktrag"
+titel = "Verlust im Vorjahr nach einem früheren Jahr: kein Vorschlag für die Körperschaftsteuer, weil das Finanzamt zurückträgt"
+klasse = "Verlustjahr mit Vorjahr: der körperschaftsteuerliche Vortrag hängt vom Rücktrag ab (ohne Antrag in maximaler Höhe, Verzicht nur insgesamt), der Gewerbeverlust nicht"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug, § 10d EStG mit § 8 Abs. 1 KStG (Rücktrag); jahresabschluss/gewerbesteuer-erklaerung.md#Gewerbeverlust, § 10a GewStG (kein Rücktrag)"
+norm = "§ 10d Abs. 1 Satz 1 und 6 EStG; § 10a Satz 1 GewStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+[fall.gegeben]
+jahr = 2026
+vorjahr_ergebnis_vor_ertragsteuern = "-5000.00"
+vorjahr_vortrag = "0.00"
+vorjahr_ruecktrag_moeglich = true
+[fall.erwartet]
+vorschlag_koerperschaftsteuer = "offen"
+vorschlag_gewerbesteuer = "5000.00"

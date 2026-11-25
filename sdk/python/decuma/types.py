@@ -70,6 +70,7 @@ class Abgleich(TypedDict):
     offen: Decimal | str
     passt: bool
     rueckfrage: NotRequired[Rueckfrage | None]
+    saldo_danach: Decimal | str
     umsatz: Bankumsatz
     vorgang_id: NotRequired[str | None]
     zugeordnet: Decimal | str
@@ -313,6 +314,28 @@ class AnfangsdatumFestlegung(TypedDict):
     rueckfrage_id: str
 
 
+class Anfrage(TypedDict):
+    "The parameters of an authorization request, as the client sent them to /oauth/authorize."
+    client_id: str
+    code_challenge: NotRequired[str | None]
+    code_challenge_method: NotRequired[str | None]
+    redirect_uri: str
+    resource: NotRequired[str | None]
+    response_type: NotRequired[str | None]
+    scope: NotRequired[str | None]
+    state: NotRequired[str | None]
+
+
+class AnfrageInfo(TypedDict):
+    ablehnen: str
+    angefragt: list[Freigabeklasse]
+    client_host: NotRequired[str | None]
+    client_id: str
+    client_name: str
+    nur_lokal: bool
+    redirect_host: str
+
+
 class AnfragePayload(TypedDict):
     meldung: str
     notiz: NotRequired[str | None]
@@ -358,6 +381,13 @@ class AngabePayload3(TypedDict):
     meldungsart: str
     wert: Any
     zeile: str
+
+
+class Angabefrage(TypedDict):
+    "The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books\nof the previous year (`vorschlag`): shown to be confirmed, never used before it is given."
+    feld: str
+    schluessel: str
+    vorschlag: NotRequired[Decimal | str | None]
 
 
 class Angaben(TypedDict):
@@ -1189,6 +1219,7 @@ class Berichtsabfrage(TypedDict):
     form: NotRequired[Form]
     format: NotRequired[Format]
     kostenstelle_id: NotRequired[str | None]
+    ohne_abschlussbuchungen: NotRequired[bool]
     ohne_vergleich: NotRequired[bool]
     vergleich_bis: NotRequired[str | None]
     vergleich_von: NotRequired[str | None]
@@ -1218,6 +1249,28 @@ class Bescheid(TypedDict):
     verglichen: list[Zeile2]
     wege: list[str]
     zahlungen: list[Zahlung]
+
+
+class Bescheinigung(TypedDict):
+    daten: Bescheinigungsdaten
+    gesellschafter: str
+
+
+class BescheinigungPayload(TypedDict):
+    beschluss_id: str
+
+
+class Bescheinigungsdaten(TypedDict):
+    "The data of the Steuerbescheinigung, available once the tax is paid (§ 45a Abs. 2 EStG)."
+    ausstellbar_ab: str
+    beschluss_vom: str
+    kapitalertraege: Decimal | str
+    kapitalertragsteuer: Decimal | str
+    kirchensteuer: Decimal | str
+    leistungen_aus_dem_einlagekonto: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    zahlungstag: str
+    zeitraum: int
 
 
 class BeschliessenPayload(TypedDict):
@@ -1948,6 +2001,7 @@ class Einstellungen(TypedDict):
 
 class Einstellungen2(TypedDict):
     anmeldungszeitraum: NotRequired[Anmeldungszeitraum | None]
+    finanzamt_iban: NotRequired[str | None]
     land: str
     lohnsteuer_finanzamt: NotRequired[str | None]
     lohnsteuer_steuernummer: NotRequired[str | None]
@@ -2061,6 +2115,11 @@ class Entschieden(TypedDict):
     bestaetigung_id: str
     ergebnis: NotRequired[Any]
     zustand: str
+
+
+class Entschieden2(TypedDict):
+    ergebnis: Ergebnis6
+    rueckfrage_id: NotRequired[str | None]
 
 
 class Entwurf(TypedDict):
@@ -3358,6 +3417,7 @@ class ImportZeile(TypedDict):
 
 
 class Info(TypedDict):
+    app: NotRequired[str | None]
     bezeichnung: str
     erstellt_am: str
     freigabeklassen: list[str]
@@ -3388,6 +3448,7 @@ class Installation(TypedDict):
     erweiterung: NotRequired[str | None]
     gehostet: bool
     impressum: NotRequired[str | None]
+    mcp: Mcp
     nicht_angeboten: list[str]
     rechtstexte: list[Rechtstext]
     registrierung: Registrierung
@@ -4269,6 +4330,13 @@ class LohnBetriebPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
 
 
+class LohnBezahlt(TypedDict):
+    betrag: Decimal | str
+    buchung_id: str
+    datum: str
+    lohn_zahlung_id: str
+
+
 class LohnEinstellungen(TypedDict):
     betrieb_id: str
     mandant_finanzamt: NotRequired[str | None]
@@ -4278,6 +4346,59 @@ class LohnEinstellungen(TypedDict):
 
 class LohnLeer(TypedDict):
     pass
+
+
+class LohnZahlungVermerkenPayload(TypedDict):
+    bankkonto_id: NotRequired[str | None]
+    betrieb_id: NotRequired[str | None]
+    datum: str
+    monat: str
+    posten: str
+
+
+class LohnZahlungVermerkt(TypedDict):
+    buchung_id: str
+    lohn_zahlung_id: str
+
+
+class LohnZahlungZurueckgenommen(TypedDict):
+    storno_id: str
+
+
+class LohnZahlungZuruecknehmenPayload(TypedDict):
+    lohn_zahlung_id: str
+
+
+class LohnZahlungen(TypedDict):
+    abgerechnet: bool
+    lohnzahlung: NotRequired[str | None]
+    monat: str
+    posten: list[LohnZahlungsposten]
+
+
+class LohnZahlungsdatei(TypedDict):
+    anzahl: int
+    dateiname: str
+    inhalt: str
+    summe: Decimal | str
+
+
+class LohnZahlungsdateiPayload(TypedDict):
+    ausfuehrung: str
+    bankkonto_id: NotRequired[str | None]
+    betrieb_id: NotRequired[str | None]
+    gruppe: LohnZahlungsgruppe
+    monat: str
+
+
+class LohnZahlungsposten(TypedDict):
+    betrag: Decimal | str
+    bezahlt: NotRequired[LohnBezahlt | None]
+    empfaenger: str
+    faellig: NotRequired[str | None]
+    gruppe: LohnZahlungsgruppe
+    regel: str
+    schluessel: str
 
 
 class Lohnkonto(TypedDict):
@@ -4307,6 +4428,34 @@ class LohnkontoZeile(TypedDict):
     pflegeversicherung: Decimal | str
     rentenversicherung: Decimal | str
     solidaritaetszuschlag: Decimal | str
+
+
+class Lohnsteuerbescheinigung(TypedDict):
+    arbeitnehmer_id: str
+    bis: str
+    finanzamt: NotRequired[str | None]
+    frist: str
+    geburtsdatum: NotRequired[str | None]
+    jahr: int
+    merkmale: Merkmale2
+    name: str
+    personalnummer: int
+    rueckfrage: NotRequired[str | None]
+    steuernummer: NotRequired[str | None]
+    von: str
+    zeilen: list[LohnsteuerbescheinigungZeile]
+
+
+class LohnsteuerbescheinigungPayload(TypedDict):
+    arbeitnehmer_id: str
+    jahr: int
+
+
+class LohnsteuerbescheinigungZeile(TypedDict):
+    bestandteile: list[tuple[str, Decimal | str]]
+    betrag: NotRequired[Decimal | str | None]
+    bezeichnung: str
+    nr: str
 
 
 class LstaAbweichung(TypedDict):
@@ -5922,6 +6071,7 @@ class Stand(TypedDict):
     elstam_abgerufen_am: str
     ende: NotRequired[str | None]
     geburtsdatum: NotRequired[str | None]
+    iban: NotRequired[str | None]
     krankenkasse_id: NotRequired[str | None]
     lohnsteuer: Merkmale2
     status_herkunft: NotRequired[str | None]
@@ -6069,6 +6219,52 @@ class SusaZeile(TypedDict):
     position: NotRequired[str | None]
     saldo: Decimal | str
     soll: Decimal | str
+
+
+class SvMeldung(TypedDict):
+    art: SvMeldungsart
+    empfaenger: str
+    felder: list[SvMeldungFeld]
+    formular: str
+    frist: NotRequired[str | None]
+    schluessel: str
+    titel: str
+    vermerk: NotRequired[SvMeldungVermerk | None]
+
+
+class SvMeldungFeld(TypedDict):
+    feld: str
+    wert: NotRequired[str | None]
+
+
+class SvMeldungListePayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    jahr: int
+
+
+class SvMeldungVermerk(TypedDict):
+    am: str
+    vermerk_id: str
+
+
+class SvMeldungVermerkenPayload(TypedDict):
+    am: str
+    betrieb_id: NotRequired[str | None]
+    jahr: int
+    schluessel: str
+
+
+class SvMeldungVermerkt(TypedDict):
+    vermerk_id: str
+
+
+class SvMeldungZuruecknehmenPayload(TypedDict):
+    vermerk_id: str
+
+
+class SvMeldungen(TypedDict):
+    jahr: int
+    meldungen: list[SvMeldung]
 
 
 class Svz(TypedDict):
@@ -6696,6 +6892,10 @@ class VorgangId2(TypedDict):
     vorgang_id: str
 
 
+class VorgangPayload(TypedDict):
+    vorgang_id: str
+
+
 class VorgangZustand(TypedDict):
     vorgang_id: str
     zustand: str
@@ -6709,6 +6909,7 @@ class Vorgangszeile(TypedDict):
     naechster_schritt: Schritt2
     rueckfrage_offen: bool
     vorgang_id: str
+    waehrung: NotRequired[str | None]
     zeile: str
     zustand: str
 
@@ -6816,6 +7017,7 @@ class Vorschlag(TypedDict):
     buchung_id: NotRequired[str | None]
     differenz: NotRequired[Decimal | str | None]
     eingabe: NotRequired[str | None]
+    frage: NotRequired[Angabefrage | None]
     markierungen: list[Markierung]
     norm: str
     nr: int
@@ -6841,6 +7043,7 @@ class Vorschlag3(TypedDict):
 class Vorschlag4(TypedDict):
     "A Vorschlag: the sentence, and the capture that \"Passt\" books."
     erfassung: Erfassung
+    grund: NotRequired[str | None]
     satz: str
 
 
@@ -6940,6 +7143,10 @@ class Weg(TypedDict):
 class Weg2(TypedDict):
     bezeichnung: str
     weg: str
+
+
+class Weiterleitung(TypedDict):
+    weiterleitung: str
 
 
 class Werkzeug(TypedDict):
@@ -7554,6 +7761,11 @@ class Zustellung(TypedDict):
     zustellung_id: str
 
 
+class ZustimmenPayload(TypedDict):
+    anfrage: Anfrage
+    freigabeklassen: list[Freigabeklasse]
+
+
 class ZustimmungErfasst(TypedDict):
     betrag: Decimal | str
     rechnung_id: str
@@ -7600,6 +7812,7 @@ EFormat = Literal["zugferd", "xrechnung", "pdf"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ergebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
+Ergebnis6 = Literal["vorgeschlagen", "rueckfrage", "nichts"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
@@ -7626,8 +7839,10 @@ Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "f
 Kundenart = Literal["unternehmer", "verbraucher"]
 Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
+LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Markierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung"]
+Mcp = Literal["aus", "an", "oauth"]
 Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
@@ -7641,6 +7856,7 @@ Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
+SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
@@ -7653,6 +7869,888 @@ Zugriffsart = Literal["teammitglied", "berater"]
 Zustand = Literal["gelesen", "bitte_pruefen"]
 Zustellung2 = Literal["smtp", "dev_post", "protokoll"]
 Zweig = Literal["Krankenversicherung", "Zusatzbeitrag", "Rentenversicherung", "Arbeitslosenversicherung", "Pflegeversicherung", "ZuschlagKinderlose", "UmlageU1", "UmlageU2", "Insolvenzgeldumlage"]
+
+# Stable names per operation: `<Operation>Payload`, `<Operation>Output`.
+AbschlussAngabePayload = AngabePayload
+AbschlussAngabeOutput = Erfasst
+AbschlussbuchungAnpassenPayload = AnpassenPayload
+AbschlussbuchungAnpassenOutput = Uebernommen
+AbschlussbuchungUebernehmenPayload = UebernehmenPayload
+AbschlussbuchungUebernehmenOutput = Uebernommen
+AccountDatenSetzenPayload = DatenPayload
+AccountDatenSetzenOutput = AccountInfo
+AccountEmailBestaetigenPayload = TokenPayload
+AccountEmailBestaetigenOutput = Ok_
+AccountEmailBestaetigtMarkierenPayload = Leer
+AccountEmailBestaetigtMarkierenOutput = Ok_
+AccountEmailBestaetigungAnfordernPayload = EmailPayload
+AccountEmailBestaetigungAnfordernOutput = Ok_
+AccountLoeschenPayload = NurPasswort
+AccountLoeschenOutput = Geloescht
+AccountNutzungSetzenPayload = NutzungPayload
+AccountNutzungSetzenOutput = AccountInfo
+AccountPasswortAendernPayload = PasswortAendernPayload
+AccountPasswortAendernOutput = Ok_
+AccountPasswortMitWiederherstellungscodePayload = MitCodePayload
+AccountPasswortMitWiederherstellungscodeOutput = Ok_
+AccountPasswortVergessenPayload = EmailPayload
+AccountPasswortVergessenOutput = Ok_
+AccountPasswortZuruecksetzenPayload = ZuruecksetzenPayload
+AccountPasswortZuruecksetzenOutput = Ok_
+AccountRechtstexteAnnehmenPayload = AnnehmenPayload
+AccountRechtstexteAnnehmenOutput = Angenommen
+AccountRegistrierenPayload = RegistrierenPayload
+AccountRegistrierenOutput = AccountRef
+AccountWiederherstellungscodesErzeugenPayload = NurPasswort
+AccountWiederherstellungscodesErzeugenOutput = Codes
+AccountZugangZuruecksetzenPayload = EmailPayload2
+AccountZugangZuruecksetzenOutput = Einmallink
+AccountZweiterFaktorAusschaltenPayload = NurPasswort
+AccountZweiterFaktorAusschaltenOutput = Ok_
+AccountZweiterFaktorBestaetigenPayload = Code6
+AccountZweiterFaktorBestaetigenOutput = Ok_
+AccountZweiterFaktorEinrichtenPayload = NurPasswort
+AccountZweiterFaktorEinrichtenOutput = ZweiterFaktor
+AngabeEntfernenPayload = EstIdPayload
+AngabeEntfernenOutput = EstIdOut
+AngabeSetzenPayload = AngabePayload2
+AngabeSetzenOutput = AngabeOut
+AngebotAendernPayload = AngebotEingabe
+AngebotAendernOutput = Angebot
+AngebotAnlegenPayload = AngebotEingabe
+AngebotAnlegenOutput = Angebot
+AngebotInRechnungUmwandelnPayload = AngebotId
+AngebotInRechnungUmwandelnOutput = Rechnung
+AngebotStatusSetzenPayload = StatusPayload
+AngebotStatusSetzenOutput = Angebot
+AnlageAbgangErfassenPayload = AbgangPayload
+AnlageAbgangErfassenOutput = AbgangErgebnis
+AnlageAnlegenPayload = AnlageNeu
+AnlageAnlegenOutput = AnlageAngelegt
+AnlageNutzungsdauerAendernPayload = NutzungsdauerAendern
+AnlageNutzungsdauerAendernOutput = AnlageZeile
+AntragVorbereitenPayload = Antrag
+AntragVorbereitenOutput = Vorbereitet
+ApiSchluesselAnlegenPayload = AnlegenPayload
+ApiSchluesselAnlegenOutput = Neu
+ApiSchluesselWiderrufenPayload = IdPayload
+ApiSchluesselWiderrufenOutput = IdPayload
+ArbeitnehmerAendernPayload = ArbeitnehmerAenderung
+ArbeitnehmerAendernOutput = ArbeitnehmerId
+ArbeitnehmerAnlegenPayload = ArbeitnehmerNeu
+ArbeitnehmerAnlegenOutput = ArbeitnehmerId
+ArbeitnehmerAustrittErfassenPayload = Austritt
+ArbeitnehmerAustrittErfassenOutput = ArbeitnehmerId
+AusschuettungBeschliessenPayload = BeschliessenPayload
+AusschuettungBeschliessenOutput = Beschluss
+AusschuettungBuchenPayload = BuchenPayload
+AusschuettungBuchenOutput = Gebucht
+AusschuettungUnterschriebenPayload = UnterschriebenPayload
+AusschuettungUnterschriebenOutput = Beschluss
+AutomatikFortsetzenPayload = GrundPayload
+AutomatikFortsetzenOutput = Pausiert
+AutomatikPausierenPayload = GrundPayload
+AutomatikPausierenOutput = Pausiert
+BankdateiImportierenPayload = DateiImport
+BankdateiImportierenOutput = Import
+BankimportAnfangsdatumFestlegenPayload = AnfangsdatumFestlegung
+BankimportAnfangsdatumFestlegenOutput = VorgelegtEntschieden
+BankimportSaldoPruefenPayload = SaldoPruefung
+BankimportSaldoPruefenOutput = Bankkonto
+BankkontoAendernPayload = BankkontoAenderung
+BankkontoAendernOutput = Bankkonto
+BankkontoAnlegenPayload = BankkontoNeu
+BankkontoAnlegenOutput = Bankkonto
+BankkontoSchliessenPayload = Schliessung
+BankkontoSchliessenOutput = Bankkonto
+BankprofilAendernPayload = ProfilAenderung
+BankprofilAendernOutput = Bankprofil
+BankprofilAnlegenPayload = ProfilNeu
+BankprofilAnlegenOutput = Bankprofil
+BankumsaetzeBuchungstagFestlegenPayload = BuchungstagFestlegung
+BankumsaetzeBuchungstagFestlegenOutput = VorgelegtEntschieden
+BankumsaetzeEinliefernPayload = Lieferung
+BankumsaetzeEinliefernOutput = Import
+BankumsaetzePassendeZuordnenPayload = PassendePayload
+BankumsaetzePassendeZuordnenOutput = Passende
+BankumsaetzeVorgelegtEntscheidenPayload = VorgelegtEntscheidung
+BankumsaetzeVorgelegtEntscheidenOutput = VorgelegtEntschieden
+BankumsatzKlaerenPayload = KlaerenPayload
+BankumsatzKlaerenOutput = Geklaert
+BankumsatzLoesenPayload = UmsatzId
+BankumsatzLoesenOutput = Geloest
+BankumsatzZuordnenPayload = ZuordnenPayload
+BankumsatzZuordnenOutput = Zugeordnet
+BelegEinliefernPayload = EinliefernPayload
+BelegEinliefernOutput = Eingeliefert
+BelegZuordnenPayload = ZuordnenPayload2
+BelegZuordnenOutput = Zugeordnet2
+BelegZusammenfuehrenPayload = ZusammenPayload
+BelegZusammenfuehrenOutput = Zusammengefuehrt
+BelegdatenKorrigierenPayload = KorrekturPayload
+BelegdatenKorrigierenOutput = Korrigiert
+BelegeZipExportierenPayload = Leer5
+BelegeZipExportierenOutput = Export
+BenachrichtigungEinstellungenSetzenPayload = SetzenPayload
+BenachrichtigungEinstellungenSetzenOutput = Einstellungen
+BenachrichtigungFristenPruefenPayload = Leer6
+BenachrichtigungFristenPruefenOutput = Faellig
+BenachrichtigungGelesenPayload = GelesenPayload
+BenachrichtigungGelesenOutput = Gelesen2
+BescheidBestaetigenPayload = IdPayload2
+BescheidBestaetigenOutput = Bescheid
+BescheidErfassenPayload = ErfassenPayload
+BescheidErfassenOutput = Bescheid
+BestaetigungAblehnenPayload = BestaetigungPayload
+BestaetigungAblehnenOutput = Entschieden
+BestaetigungAnnehmenPayload = BestaetigungPayload
+BestaetigungAnnehmenOutput = Entschieden
+BestaetigungVormerkenPayload = VormerkenPayload
+BestaetigungVormerkenOutput = BestaetigungId
+BetriebAnlegenPayload = BetriebNeu
+BetriebAnlegenOutput = Id
+BetriebDatevSetzenPayload = DatevNummernPayload
+BetriebDatevSetzenOutput = DatevNummern
+BetriebTaetigkeitSetzenPayload = TaetigkeitPayload
+BetriebTaetigkeitSetzenOutput = Taetigkeit
+BuchungBuchenPayload = ManuelleBuchung
+BuchungBuchenOutput = Gebucht2
+BuchungErfassenPayload = Erfassung
+BuchungErfassenOutput = Erfasst2
+BuchungKorrigierenPayload = KorrigierenPayload
+BuchungKorrigierenOutput = Korrigiert2
+BuchungStornierenPayload = BuchungId
+BuchungStornierenOutput = Storniert
+DarlehenAnlegenPayload = DarlehenNeu
+DarlehenAnlegenOutput = Erfasst
+DateiAblegenPayload = DateiPayload
+DateiAblegenOutput = Abgelegt
+DatevExportierenPayload = DatevExportPayload
+DatevExportierenOutput = DatevExport
+DauerfristverlaengerungAlsUebermitteltVermerkenPayload = VermerkenPayload
+DauerfristverlaengerungAlsUebermitteltVermerkenOutput = DfvVermerkt
+DauerfristverlaengerungBeendenPayload = BeendenPayload
+DauerfristverlaengerungBeendenOutput = Beendet
+DauerfristverlaengerungExternErfassenPayload = ExternPayload
+DauerfristverlaengerungExternErfassenOutput = DfvVermerkt
+DauerfristverlaengerungFreigebenPayload = FreigebenPayload
+DauerfristverlaengerungFreigebenOutput = DfvFreigegeben
+DauerfristverlaengerungUebermittelnPayload = NurJahr
+DauerfristverlaengerungUebermittelnOutput = DfvBegonnen
+EbilanzExternErfassenPayload = ExternPayload2
+EbilanzExternErfassenOutput = ExternErfasst
+EbilanzFreigebenPayload = FreigebenPayload2
+EbilanzFreigebenOutput = Freigegeben
+EingangEinstellungenSetzenPayload = EingangEinstellungen
+EingangEinstellungenSetzenOutput = EingangEinstellungen
+EingangWebhookEinliefernPayload = WebhookPayload
+EingangWebhookEinliefernOutput = Eingeliefert2
+EingangWebhookAnlegenPayload = Leer8
+EingangWebhookAnlegenOutput = EingangNeu
+EinladungAnnehmenPayload = AnnehmenPayload2
+EinladungAnnehmenOutput = Angenommen2
+EinladungErneutSendenPayload = EinladungId
+EinladungErneutSendenOutput = Eingeladen
+EinladungLinkPayload = EinladungId
+EinladungLinkOutput = Link
+EinladungRegistrierenPayload = RegistrierenPayload2
+EinladungRegistrierenOutput = Registriert
+EinladungZurueckziehenPayload = EinladungId
+EinladungZurueckziehenOutput = Zurueckgezogen
+EinreichungAendernPayload = AendernPayload
+EinreichungAendernOutput = Einreichung
+EinreichungAlsEingereichtVermerkenPayload = EingereichtPayload
+EinreichungAlsEingereichtVermerkenOutput = Einreichung
+EinreichungAntwortErfassenPayload = AntwortPayload
+EinreichungAntwortErfassenOutput = Einreichung
+EinreichungFreigebenPayload = FreigebenPayload3
+EinreichungFreigebenOutput = Einreichung
+EinreichungVorbereitenPayload = VorbereitenPayload
+EinreichungVorbereitenOutput = Einreichung
+EinspruchVorbereitenPayload = EinspruchPayload
+EinspruchVorbereitenOutput = Einspruch
+EmailEmpfangenPayload = EmpfangenPayload
+EmailEmpfangenOutput = Empfangen
+EmailEmpfangAbsenderSetzenPayload = AbsenderPayload
+EmailEmpfangAbsenderSetzenOutput = AbsenderPayload
+EmailEmpfangAdresseAnlegenPayload = AdressePayload
+EmailEmpfangAdresseAnlegenOutput = Adresse
+ErklaerungAbschnittPayload = AbschnittPayload
+ErklaerungAbschnittOutput = AbschnittOut
+ErklaerungAnlegenPayload = EstJahr
+ErklaerungAnlegenOutput = JahrOut
+ErklaerungEinstellenPayload = EinstellenPayload
+ErklaerungEinstellenOutput = Eingestellt
+EstAlsUebermitteltVermerkenPayload = EstVermerkenPayload
+EstAlsUebermitteltVermerkenOutput = EstVermerkt
+EstFreigebenOutput = EstFreigegeben
+EstUebermittelnPayload = EstMeldungPayload
+EstUebermittelnOutput = Begonnen
+EuerAlsUebermitteltVermerkenPayload = VermerkenPayload2
+EuerAlsUebermitteltVermerkenOutput = Vermerkt
+EuerExternErfassenPayload = ExternPayload2
+EuerExternErfassenOutput = ExternErfasst
+EuerFreigebenPayload = FreigebenPayload2
+EuerFreigebenOutput = Freigegeben
+EuerUebermittelnPayload = JahrPayload3
+EuerUebermittelnOutput = Begonnen2
+FixkostenAbweichungKlaerenPayload = KlaerenPayload2
+FixkostenAbweichungKlaerenOutput = Geklaert2
+FixkostenAendernPayload = AendernPayload2
+FixkostenAendernOutput = Fixkosten
+FixkostenAngabenErgaenzenPayload = ErgaenzenPayload
+FixkostenAngabenErgaenzenOutput = Fixkosten
+FixkostenAnlegenPayload = FixkostenEingabe
+FixkostenAnlegenOutput = Fixkosten
+FixkostenAusfuehrenPayload = AusfuehrenPayload
+FixkostenAusfuehrenOutput = FixLauf
+FixkostenBeendenPayload = BeendenPayload2
+FixkostenBeendenOutput = Fixkosten
+FixkostenBelegZuordnenPayload = BelegPayload
+FixkostenBelegZuordnenOutput = Erfuellt
+FixkostenBezugBestaetigenPayload = LaufId
+FixkostenBezugBestaetigenOutput = Erfuellt
+ForderungAusbuchenPayload = AusbuchenPayload
+ForderungAusbuchenOutput = Ausgebucht
+FreigabeAnfragenPayload = AnfragePayload
+FreigabeAnfragenOutput = Angefragt
+FreigaberichtlinieSetzenPayload = SetzenPayload2
+FreigaberichtlinieSetzenOutput = Gesetzt
+FreigaberichtlinieZelleSetzenPayload = ZellePayload
+FreigaberichtlinieZelleSetzenOutput = Tabelle
+GeschaeftspartnerAendernPayload = GeschaeftspartnerEingabe
+GeschaeftspartnerAendernOutput = Geschaeftspartner
+GeschaeftspartnerAnlegenPayload = GeschaeftspartnerEingabe
+GeschaeftspartnerAnlegenOutput = Geschaeftspartner
+GeschaeftspartnerArchivierenPayload = PartnerId
+GeschaeftspartnerArchivierenOutput = Geschaeftspartner
+GeschaeftspartnerImportierenPayload = ImportPayload
+GeschaeftspartnerImportierenOutput = PartnerImport
+GesellschafterAnlegenPayload = GesellschafterNeu
+GesellschafterAnlegenOutput = Gesellschafter
+GewerbesteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload2
+GewerbesteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt
+GewerbesteuererklaerungExternErfassenPayload = ExternPayload2
+GewerbesteuererklaerungExternErfassenOutput = ExternErfasst
+GewerbesteuererklaerungFreigebenPayload = FreigebenPayload2
+GewerbesteuererklaerungFreigebenOutput = Freigegeben
+GewerbesteuererklaerungUebermittelnPayload = JahrPayload3
+GewerbesteuererklaerungUebermittelnOutput = Begonnen2
+GruendungAbschliessenPayload = GruendungLeer
+GruendungAbschliessenOutput = Gruendungscheckliste
+GruendungBeginnenPayload = GruendungTage
+GruendungBeginnenOutput = Gruendungscheckliste
+HinweisAusBelegPayload = AusBelegPayload
+HinweisAusBelegOutput = AusBelegOut
+HinweisBeiseitePayload = BeiseitePayload
+HinweisBeiseiteOutput = EstZustand
+HinweisErfassenPayload = HinweisPayload
+HinweisErfassenOutput = HinweisOut
+HinweisUebernehmenPayload = EstIdPayload
+HinweisUebernehmenOutput = Uebernommen2
+InhaberschaftUebertragenPayload = ZugriffId
+InhaberschaftUebertragenOutput = Uebertragen
+InstallationEinrichtungscodeErzeugenPayload = Leer13
+InstallationEinrichtungscodeErzeugenOutput = Einmallink
+JahrBerichtigungAbschliessenPayload = FestschreibenPayload
+JahrBerichtigungAbschliessenOutput = Gesperrt
+JahrBerichtigungBeginnenPayload = BerichtigungPayload
+JahrBerichtigungBeginnenOutput = Erfasst
+JahrFestschreibenPayload = FestschreibenPayload
+JahrFestschreibenOutput = Gesperrt
+JahresabschlussAufstellenPayload = JahrPayload
+JahresabschlussAufstellenOutput = Gespeichert
+JahresabschlussFeststellungVermerkenPayload = FeststellungPayload
+JahresabschlussFeststellungVermerkenOutput = Festgestellt
+JahresabschlussOffenlegungVermerkenPayload = OffenlegungPayload
+JahresabschlussOffenlegungVermerkenOutput = Erfasst
+KapitalertragsteuerAnmeldungAlsUebermitteltVermerkenPayload = VermerkenPayload3
+KapitalertragsteuerAnmeldungAlsUebermitteltVermerkenOutput = Anmeldung
+KapitalertragsteuerAnmeldungExternErfassenPayload = ExternPayload3
+KapitalertragsteuerAnmeldungExternErfassenOutput = Anmeldung
+KapitalertragsteuerAnmeldungFreigebenPayload = FreigebenPayload4
+KapitalertragsteuerAnmeldungFreigebenOutput = Anmeldung
+KapitalertragsteuerAnmeldungUebermittelnPayload = ZuflussPayload
+KapitalertragsteuerAnmeldungUebermittelnOutput = Anmeldung
+KasseAnlegenPayload = KasseNeu
+KasseAnlegenOutput = Kasse
+KassenbuchEintragenPayload = EintragNeu
+KassenbuchEintragenOutput = Eingetragen
+KassenbuchStornierenPayload = EintragId
+KassenbuchStornierenOutput = Eingetragen
+KassensturzErfassenPayload = Sturz
+KassensturzErfassenOutput = Kassensturz
+KoerperschaftsteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload2
+KoerperschaftsteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt
+KoerperschaftsteuererklaerungExternErfassenPayload = ExternPayload2
+KoerperschaftsteuererklaerungExternErfassenOutput = ExternErfasst
+KoerperschaftsteuererklaerungFreigebenPayload = FreigebenPayload2
+KoerperschaftsteuererklaerungFreigebenOutput = Freigegeben
+KoerperschaftsteuererklaerungUebermittelnPayload = JahrPayload3
+KoerperschaftsteuererklaerungUebermittelnOutput = Begonnen2
+KontenrahmenWaehlenPayload = KontenrahmenWahl
+KontenrahmenWaehlenOutput = KontenrahmenGewaehlt
+KontoAnlegenPayload = KontoNeu
+KontoAnlegenOutput = Konto
+KostenstelleAnlegenPayload = KostenstelleNeu
+KostenstelleAnlegenOutput = Kostenstelle
+KostenstelleArchivierenPayload = KostenstelleId
+KostenstelleArchivierenOutput = Kostenstelle
+KostenstelleLoeschenPayload = KostenstelleId
+KostenstelleLoeschenOutput = KostenstelleId
+KrankenkasseAnlegenPayload = KrankenkasseNeu
+KrankenkasseAnlegenOutput = KrankenkasseId
+KursErfassenPayload = KursEingabe
+KursErfassenOutput = KursErfasst
+LohnEinstellungenSetzenPayload = EinstellungenPayload
+LohnEinstellungenSetzenOutput = Ok_2
+LohnZahlungVermerkenOutput = LohnZahlungVermerkt
+LohnZahlungZuruecknehmenOutput = LohnZahlungZurueckgenommen
+LohnlaufAbrechnenPayload = AbrechnenPayload
+LohnlaufAbrechnenOutput = Abgerechnet
+LohnlaufKorrigierenPayload = MonatPayload
+LohnlaufKorrigierenOutput = Korrigiert3
+LohnsteuerAnmeldungAlsUebermitteltVermerkenPayload = LstaVermerkenPayload
+LohnsteuerAnmeldungAlsUebermitteltVermerkenOutput = LstaVermerkt
+LohnsteuerAnmeldungExternErfassenPayload = LstaExternPayload
+LohnsteuerAnmeldungExternErfassenOutput = LstaExtern
+LohnsteuerAnmeldungFreigebenPayload = LstaFreigebenPayload
+LohnsteuerAnmeldungFreigebenOutput = LstaFreigegeben
+LohnsteuerAnmeldungUebermittelnPayload = ZeitraumPayload
+LohnsteuerAnmeldungUebermittelnOutput = LstaBegonnen
+LohnsteuerAnmeldungZahlArbeitnehmerBestaetigenPayload = LstaZahlPayload
+LohnsteuerAnmeldungZahlArbeitnehmerBestaetigenOutput = LstaZahlBestaetigt
+MahnfallAussetzenPayload = AussetzenPayload
+MahnfallAussetzenOutput = Mahnfall
+MahnfallFortsetzenPayload = MahnfallId
+MahnfallFortsetzenOutput = Mahnfall
+MahnungAlsGesendetMarkierenPayload = MahnungMarkieren
+MahnungAlsGesendetMarkierenOutput = Mahnung
+MahnungErstellenPayload = MahnfallId
+MahnungErstellenOutput = Mahnung
+MahnungSendenPayload = MahnungSenden
+MahnungSendenOutput = Mahnung
+MahnungVerwerfenPayload = MahnungId
+MahnungVerwerfenOutput = Mahnung
+MahnwesenAusschaltenPayload = Leer4
+MahnwesenAusschaltenOutput = Mahnwesen
+MahnwesenEinstellenPayload = MahnEinstellungen
+MahnwesenEinstellenOutput = Mahnwesen
+MandantAnlegenPayload = AnlegenPayload2
+MandantAnlegenOutput = Angelegt
+MandantExportierenPayload = Leer5
+MandantExportierenOutput = Export
+MandantLoeschenPayload = NurPasswort
+MandantLoeschenOutput = MandantGeloescht
+MeldungAlsUebermitteltVermerkenPayload = VermerkenPayload4
+MeldungAlsUebermitteltVermerkenOutput = Vermerkt2
+MeldungAngabeSetzenPayload = AngabePayload3
+MeldungAngabeSetzenOutput = AngabeGesetzt
+MeldungExternErfassenPayload = ExternPayload4
+MeldungExternErfassenOutput = Extern
+MeldungFreigebenPayload = FreigebenPayload5
+MeldungFreigebenOutput = Freigegeben2
+MeldungUebermittelnPayload = UebermittelnPayload
+MeldungUebermittelnOutput = Uebermittelt
+OauthZustimmenPayload = ZustimmenPayload
+OauthZustimmenOutput = Weiterleitung
+OrgankreisBeantwortenPayload = OrgankreisPayload
+OrgankreisBeantwortenOutput = OrgankreisAntwort
+PersonAnlegenPayload = PersonNeu
+PersonAnlegenOutput = Id
+PflichtAufnehmenPayload = AufnehmenPayload
+PflichtAufnehmenOutput = Kalender
+PflichtZuruecklegenPayload = ZuruecklegenPayload
+PflichtZuruecklegenOutput = Kalender
+PflichtenAngabenSetzenPayload = AngabenPayload
+PflichtenAngabenSetzenOutput = Kalender
+PostenRestErlassenPayload = ErlassenPayload
+PostenRestErlassenOutput = Ausgebucht
+PrivatStammEntfernenPayload = EstIdPayload
+PrivatStammEntfernenOutput = EstIdOut
+PrivatStammSetzenPayload = StammPayload
+PrivatStammSetzenOutput = EstIdOut
+ProduktAendernPayload = ProduktEingabe
+ProduktAendernOutput = Produkt
+ProduktAnlegenPayload = ProduktEingabe
+ProduktAnlegenOutput = Produkt
+ProduktArchivierenPayload = ProduktId
+ProduktArchivierenOutput = Produkt
+PruefungExportierenPayload = PruefungPayload
+PruefungExportierenOutput = PruefungDateien
+PruefvermerkFesthaltenPayload = FesthaltenPayload
+PruefvermerkFesthaltenOutput = Pruefvermerk
+PushAbbestellenPayload = PushId
+PushAbbestellenOutput = PushId
+PushAbonnierenPayload = AboPayload
+PushAbonnierenOutput = PushId
+RechnungAlsGesendetMarkierenPayload = RechnungMarkieren
+RechnungAlsGesendetMarkierenOutput = Rechnung
+RechnungAusstellenPayload = AusstellenPayload
+RechnungAusstellenOutput = Rechnung
+RechnungEinliefernPayload = RechnungEinliefern
+RechnungEinliefernOutput = Rechnung
+RechnungEntwurfAendernPayload = RechnungEingabe
+RechnungEntwurfAendernOutput = Rechnung
+RechnungEntwurfAnlegenPayload = RechnungEingabe
+RechnungEntwurfAnlegenOutput = Rechnung
+RechnungEntwurfLoeschenPayload = RechnungId
+RechnungEntwurfLoeschenOutput = RechnungGeloescht
+RechnungKorrigierenPayload = StornoPayload
+RechnungKorrigierenOutput = Rechnung
+RechnungSendenPayload = RechnungSenden
+RechnungSendenOutput = Gesendet
+RechnungStornierenPayload = StornoPayload
+RechnungStornierenOutput = Rechnung
+RechnungZustimmung14cErfassenPayload = ZustimmungPayload
+RechnungZustimmung14cErfassenOutput = ZustimmungErfasst
+RechnungsangabenSetzenPayload = AngabenSetzen
+RechnungsangabenSetzenOutput = Rechnungsangaben
+RechtsformSetzenPayload = RechtsformPayload
+RechtsformSetzenOutput = RechtsformGesetzt
+RegelAendernPayload = AendernPayload3
+RegelAendernOutput = Automatisierungsregel
+RegelAktivierenPayload = AktivierenPayload
+RegelAktivierenOutput = Automatisierungsregel
+RegelAnlegenPayload = AnlegenPayload3
+RegelAnlegenOutput = Automatisierungsregel
+RegelErneutAnwendenPayload = ErneutPayload
+RegelErneutAnwendenOutput = Erneut
+RegelPausierenPayload = PausierenPayload
+RegelPausierenOutput = Automatisierungsregel
+RegelRuecknahmeVormerkenPayload = VormerkenPayload2
+RegelRuecknahmeVormerkenOutput = Vorgemerkt
+RegelZuruecknehmenPayload = ZuruecknehmenPayload
+RegelZuruecknehmenOutput = Zurueckgenommen
+RueckfrageBeantwortenPayload = AntwortPayload2
+RueckfrageBeantwortenOutput = Beantwortet
+RueckfrageZurueckziehenPayload = RueckfrageId
+RueckfrageZurueckziehenOutput = Zurueckgezogen2
+SerieAendernPayload = SerieEingabe
+SerieAendernOutput = Serie
+SerieAnlegenPayload = SerieEingabe
+SerieAnlegenOutput = Serie
+SerieAusfuehrenPayload = AusfuehrenPayload2
+SerieAusfuehrenOutput = Ausgefuehrt
+SerieFortsetzenPayload = SerieId
+SerieFortsetzenOutput = Serie
+SeriePausierenPayload = SerieId
+SeriePausierenOutput = Serie
+SitzungAbmeldenPayload = Leer2
+SitzungAbmeldenOutput = Beendet2
+SitzungAlleBeendenPayload = Leer2
+SitzungAlleBeendenOutput = AlleBeendet
+SitzungAnmeldenPayload = AnmeldenPayload
+SitzungAnmeldenOutput = SitzungNeu
+SitzungBeendenPayload = SitzungId
+SitzungBeendenOutput = Beendet2
+SondervorauszahlungErfassenPayload = SvzPayload
+SondervorauszahlungErfassenOutput = SvzErfasst
+StammdatenAbSetzenPayload = AbPayload
+StammdatenAbSetzenOutput = AbPayload
+StammdatenSetzenPayload = StammdatenPayload
+StammdatenSetzenOutput = StammdatenGesetzt
+SteuerzahlungAbgleichenPayload = AbgleichenPayload
+SteuerzahlungAbgleichenOutput = Vermerkt3
+SteuerzahlungVermerkenPayload = VermerkenPayload5
+SteuerzahlungVermerkenOutput = Vermerkt3
+SvMeldungVermerkenOutput = SvMeldungVermerkt
+SvMeldungZuruecknehmenOutput = Ok_2
+UmsatzsteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload6
+UmsatzsteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt4
+UmsatzsteuererklaerungExternErfassenPayload = ExternPayload5
+UmsatzsteuererklaerungExternErfassenOutput = ExternErfasst2
+UmsatzsteuererklaerungFreigebenPayload = FreigebenPayload6
+UmsatzsteuererklaerungFreigebenOutput = Freigegeben3
+UmsatzsteuererklaerungUebermittelnPayload = JahrPayload7
+UmsatzsteuererklaerungUebermittelnOutput = Begonnen3
+UmstiegAnlegenOutput = UmstiegAngelegt
+UmstiegAnwendenPayload = AnwendenPayload
+UmstiegAnwendenOutput = Angewendet
+UmstiegChecklisteSetzenPayload = ChecklistePayload
+UmstiegChecklisteSetzenOutput = UmstiegZugeordnet
+UmstiegDateiEntfernenPayload = DateiEntfernenPayload
+UmstiegDateiEntfernenOutput = UmstiegZugeordnet
+UmstiegDateiHinzufuegenPayload = UmstiegDateiPayload
+UmstiegDateiHinzufuegenOutput = DateiAufgenommen
+UmstiegDifferenzAkzeptierenPayload = DifferenzPayload
+UmstiegDifferenzAkzeptierenOutput = UmstiegZugeordnet
+UmstiegKontoFestlegenPayload = KontoPayload
+UmstiegKontoFestlegenOutput = UmstiegZugeordnet
+UmstiegMeldungBeantwortenPayload = UmstiegMeldungPayload
+UmstiegMeldungBeantwortenOutput = UmstiegZugeordnet
+UmstiegSaldenSetzenPayload = SaldenPayload
+UmstiegSaldenSetzenOutput = SaldenGesetzt
+UmstiegZeileBeantwortenPayload = ZeilePayload
+UmstiegZeileBeantwortenOutput = UmstiegZugeordnet
+UmstiegZuordnenOutput = UmstiegZugeordnet
+UmstiegZuruecknehmenOutput = UmstiegZurueckgenommen
+UstidnrPruefenPayload = PruefenPayload2
+UstidnrPruefenOutput = UstIdErgebnis
+VerbindlichkeitAusbuchenPayload = VerbindlichkeitPayload
+VerbindlichkeitAusbuchenOutput = Ausgebucht
+VerfahrensdokumentationExportierenPayload = PruefungLeer
+VerfahrensdokumentationExportierenOutput = PruefungDateien
+VoranmeldungszeitraumPruefenPayload = Leer19
+VoranmeldungszeitraumPruefenOutput = Geprueft
+VorgangKategorieVorschlagenPayload = VorgangPayload
+VorgangKategorieVorschlagenOutput = Entschieden2
+VorgangOhneBuchungErledigenPayload = ErledigenPayload
+VorgangOhneBuchungErledigenOutput = VorgangZustand
+WebhookAendernPayload = AendernPayload4
+WebhookAendernOutput = Webhook
+WebhookAktivierenPayload = WebhookId
+WebhookAktivierenOutput = Webhook
+WebhookAnlegenPayload = AnlegenPayload4
+WebhookAnlegenOutput = Geheimnis
+WebhookGeheimnisRotierenPayload = WebhookId
+WebhookGeheimnisRotierenOutput = Geheimnis
+WebhookLoeschenPayload = WebhookId
+WebhookLoeschenOutput = WebhookId
+WebhookPausierenPayload = PausierenPayload2
+WebhookPausierenOutput = Webhook
+WebhookSendenPayload = SendenPayload
+WebhookSendenOutput = WebhookId
+ZahlungErfassenPayload = ZahlungEingabe
+ZahlungErfassenOutput = ZahlungErfasst
+ZugriffBerufAendernPayload = BerufPayload
+ZugriffBerufAendernOutput = Zugriff
+ZugriffEinladenPayload = EinladenPayload
+ZugriffEinladenOutput = Eingeladen
+ZugriffEntziehenPayload = ZugriffId
+ZugriffEntziehenOutput = Entzogen
+ZugriffNurLesenPayload = NurLesenPayload
+ZugriffNurLesenOutput = Zugriff
+ZugriffRechteSetzenPayload = RechtePayload
+ZugriffRechteSetzenOutput = Zugriff
+ZusammenfassendeMeldungAlsUebermitteltVermerkenPayload = ZmVermerkenPayload
+ZusammenfassendeMeldungAlsUebermitteltVermerkenOutput = ZmVermerkt
+ZusammenfassendeMeldungExternErfassenPayload = ZmExternPayload
+ZusammenfassendeMeldungExternErfassenOutput = ZmExtern
+ZusammenfassendeMeldungFreigebenPayload = ZmFreigebenPayload
+ZusammenfassendeMeldungFreigebenOutput = ZmFreigegeben
+ZusammenfassendeMeldungUebermittelnPayload = ZmPayload
+ZusammenfassendeMeldungUebermittelnOutput = ZmBegonnen
+AbschlussArbeitsmappePayload = JahrPayload
+AbschlussArbeitsmappeOutput = Arbeitsmappe
+AbschlussVorschlaegePayload = JahrPayload
+AbschlussVorschlaegeOutput = Vorschlaege
+AccountLesenPayload = Leer2
+AccountLesenOutput = AccountInfo
+AccountVerlaufPruefenPayload = Leer3
+AccountVerlaufPruefenOutput = Verification
+AngebotLesenPayload = AngebotId
+AngebotLesenOutput = Angebot
+AngebotListePayload = Listenabfrage
+AngebotListeOutput = Liste
+AnlageListePayload = JahrPayload
+AnlageListeOutput = Verzeichnis
+AntragKatalogPayload = AntragLeer
+AntragKatalogOutput = list[Katalogeintrag]
+ApiSchluesselListePayload = Listenabfrage
+ApiSchluesselListeOutput = Liste2
+ArbeitnehmerListePayload = LohnBetriebPayload
+ArbeitnehmerListeOutput = ArbeitnehmerListeAusgabe
+AusschuettungBescheinigungsdatenPayload = BescheinigungPayload
+AusschuettungBescheinigungsdatenOutput = list[Bescheinigung]
+AusschuettungBeschlussLesenPayload = BeschlussIdPayload
+AusschuettungBeschlussLesenOutput = Beschluss
+AusschuettungRahmenPayload = RahmenPayload
+AusschuettungRahmenOutput = Rahmen
+AutomatikListePayload = ListePayload
+AutomatikListeOutput = list[Posten]
+BankkontoListePayload = Leer4
+BankkontoListeOutput = Bankkonten
+BankprofilListePayload = Leer4
+BankprofilListeOutput = list[Bankprofil]
+BankumsatzLesenPayload = UmsatzId
+BankumsatzLesenOutput = Abgleich
+BankumsatzListePayload = Listenabfrage
+BankumsatzListeOutput = Umsatzliste
+BefehlPruefenPayload = PruefenPayload
+BefehlPruefenOutput = Pruefung2
+BelegLesenPayload = BelegId
+BelegLesenOutput = Beleg
+BelegeListePayload = Listenabfrage
+BelegeListeOutput = Liste3
+BenachrichtigungEinstellungenPayload = Leer6
+BenachrichtigungEinstellungenOutput = Einstellungen
+BenachrichtigungFristenFaelligPayload = Leer6
+BenachrichtigungFristenFaelligOutput = Faellig
+BenachrichtigungListePayload = Listenabfrage
+BenachrichtigungListeOutput = Liste4
+BenachrichtigungZaehlerPayload = Leer6
+BenachrichtigungZaehlerOutput = Zaehler
+BerichtBilanzPayload = Berichtsabfrage
+BerichtBilanzOutput = BilanzAusgabe
+BerichtBwaPayload = Berichtsabfrage
+BerichtBwaOutput = BwaAusgabe
+BerichtGuvPayload = Berichtsabfrage
+BerichtGuvOutput = GuvAusgabe
+BerichtKostenstellenPayload = Berichtsabfrage
+BerichtKostenstellenOutput = KostenstellenAusgabe
+BerichtLiquiditaetPayload = Berichtsabfrage
+BerichtLiquiditaetOutput = LiquiditaetAusgabe
+BerichtSusaPayload = Berichtsabfrage
+BerichtSusaOutput = SusaAusgabe
+BerichtUebersichtPayload = Berichtsabfrage
+BerichtUebersichtOutput = UebersichtAusgabe
+BescheidLesenPayload = IdPayload2
+BescheidLesenOutput = Bescheid
+BescheidListePayload = Leer7
+BescheidListeOutput = list[Bescheid]
+BestaetigungListePayload = Listenabfrage
+BestaetigungListeOutput = Liste5
+BuchungLesenPayload = BuchungId
+BuchungLesenOutput = Buchung
+DateiLesenPayload = HashPayload
+DateiLesenOutput = BelegMitInhalt
+DauerfristverlaengerungLesenPayload = JahrPayload2
+DauerfristverlaengerungLesenOutput = Dfv
+EbilanzDateiPayload = DateiPayload2
+EbilanzDateiOutput = Datei2
+EbilanzLesenPayload = JahrPayload3
+EbilanzLesenOutput = Jahresmeldung
+EingangEinstellungenPayload = Leer4
+EingangEinstellungenOutput = EingangEinstellungen
+EingangListePayload = Listenabfrage
+EingangListeOutput = Liste6
+EingangZaehlerPayload = Leer4
+EingangZaehlerOutput = Zahlen
+EingangWebhookLesenPayload = Leer8
+EingangWebhookLesenOutput = EingangInfo | None
+EingangsrechnungListePayload = Listenabfrage
+EingangsrechnungListeOutput = Liste7
+EinladungLesenPayload = TokenPayload2
+EinladungLesenOutput = EinladungInfo
+EinnahmenFaelligPayload = Leer4
+EinnahmenFaelligOutput = Faellig2
+EinreichungLesenPayload = IdPayload3
+EinreichungLesenOutput = Einreichung
+EinreichungListePayload = Leer9
+EinreichungListeOutput = list[Einreichung]
+EmailEmpfangLesenPayload = Leer8
+EmailEmpfangLesenOutput = EmailEinstellungen
+EreignisListePayload = Listenabfrage
+EreignisListeOutput = Liste8
+EreignisTypenPayload = Leer10
+EreignisTypenOutput = list[TypInfo]
+ErklaerungLesenPayload = EstJahr
+ErklaerungLesenOutput = Erklaerung
+ErklaerungWirkungPayload = WirkungPayload
+ErklaerungWirkungOutput = WirkungOut
+ErtragsteuernLesenPayload = JahrPayload4
+ErtragsteuernLesenOutput = Ertragsteuern
+EstEingabeblattPayload = EstMeldungPayload
+EstEingabeblattOutput = EstEingabeblatt
+EstMeldungLesenPayload = EstMeldungPayload
+EstMeldungLesenOutput = EstMeldung
+EuerLesenPayload = JahrPayload3
+EuerLesenOutput = Jahresmeldung
+EventsUnzustellbarPayload = Leer3
+EventsUnzustellbarOutput = list[DeadLetter]
+FixkostenLesenPayload = FixkostenId
+FixkostenLesenOutput = Fixkosten
+FixkostenListePayload = Listenabfrage
+FixkostenListeOutput = Liste9
+FormulardefinitionEstPayload = EstJahr
+FormulardefinitionEstOutput = FormularOut
+FormulardefinitionLesenPayload = FormularPayload
+FormulardefinitionLesenOutput = FormularAusgabe
+FreigaberichtlinieLesenPayload = Leer11
+FreigaberichtlinieLesenOutput = list[Regel]
+FreigaberichtlinieTabellePayload = Leer11
+FreigaberichtlinieTabelleOutput = Tabelle
+FristenListePayload = ListePayload2
+FristenListeOutput = FristenListe
+GeschaeftspartnerLesenPayload = PartnerId
+GeschaeftspartnerLesenOutput = PartnerAkte
+GeschaeftspartnerListePayload = Listenabfrage
+GeschaeftspartnerListeOutput = Liste10
+GesellschafterListePayload = Leer12
+GesellschafterListeOutput = list[Gesellschafter]
+GewerbesteuererklaerungLesenPayload = JahrPayload3
+GewerbesteuererklaerungLesenOutput = Jahresmeldung
+GruendungChecklistePayload = GruendungLeer
+GruendungChecklisteOutput = Gruendungscheckliste
+InstallationEinrichtungscodeLesenPayload = CodePayload
+InstallationEinrichtungscodeLesenOutput = CodeStand
+InstallationFlagsPayload = Leer3
+InstallationFlagsOutput = list[FlagState]
+InstallationLinksPayload = Leer13
+InstallationLinksOutput = Installation
+JahrSaldenvortragPayload = JahrPayload
+JahrSaldenvortragOutput = VortragAusgabe
+JahresabschlussLesenPayload = LesenPayload
+JahresabschlussLesenOutput = JahresabschlussAusgabe
+JournalListePayload = Listenabfrage
+JournalListeOutput = Journal
+KanzleiListePayload = Leer14
+KanzleiListeOutput = list[KanzleiZeile]
+KapitalertragsteuerAnmeldungLesenPayload = ZuflussPayload
+KapitalertragsteuerAnmeldungLesenOutput = Anmeldung
+KasseListePayload = Leer15
+KasseListeOutput = list[Kasse]
+KassenbuchLesenPayload = BuchPayload
+KassenbuchLesenOutput = Kassenbuch
+KategorieListePayload = KategorienPayload
+KategorieListeOutput = Gueltig
+KleinunternehmerStatusPayload = JahrPayload5
+KleinunternehmerStatusOutput = KleinunternehmerStatus
+KoerperschaftsteuererklaerungLesenPayload = JahrPayload3
+KoerperschaftsteuererklaerungLesenOutput = Jahresmeldung
+KontenplanLesenPayload = KontenplanPayload
+KontenplanLesenOutput = Kontenplan
+KontoBlattPayload = BlattPayload
+KontoBlattOutput = Blatt
+KostenstelleListePayload = Listenabfrage
+KostenstelleListeOutput = Liste11
+KrankenkasseListePayload = LohnLeer
+KrankenkasseListeOutput = KrankenkassenAusgabe
+KursListeOutput = list[Kurs]
+LohnEinstellungenPayload = LohnBetriebPayload
+LohnEinstellungenOutput = LohnEinstellungen
+LohnZahlungenPayload = MonatPayload
+LohnZahlungenOutput = LohnZahlungen
+LohnZahlungsdateiOutput = LohnZahlungsdatei
+LohnkontoLesenPayload = LohnkontoPayload
+LohnkontoLesenOutput = Lohnkonto
+LohnlaufLesenPayload = MonatPayload
+LohnlaufLesenOutput = list[Lauf]
+LohnlaufVorschauPayload = MonatPayload
+LohnlaufVorschauOutput = VorschauAusgabe
+LohnsteuerBerechnenPayload = BerechnenPayload
+LohnsteuerBerechnenOutput = Berechnet
+LohnsteuerAnmeldungEingabeblattPayload = ZeitraumPayload
+LohnsteuerAnmeldungEingabeblattOutput = LstaEingabeblatt
+LohnsteuerAnmeldungLesenPayload = ZeitraumPayload
+LohnsteuerAnmeldungLesenOutput = Anmeldung2
+LohnsteuerAnmeldungListePayload = LstaListePayload
+LohnsteuerAnmeldungListeOutput = LstaListe
+LohnsteuerAnmeldungZeitraumVorschlagPayload = VorschlagPayload
+LohnsteuerAnmeldungZeitraumVorschlagOutput = Vorschlag2
+LohnsteuerbescheinigungLesenPayload = LohnsteuerbescheinigungPayload
+LohnsteuerbescheinigungLesenOutput = Lohnsteuerbescheinigung
+MahnfallLesenPayload = MahnfallId
+MahnfallLesenOutput = Mahnfall
+MahnungListePayload = Listenabfrage
+MahnungListeOutput = MahnListe
+MahnwesenEinstellungenPayload = Leer4
+MahnwesenEinstellungenOutput = Mahnwesen
+MandantBereitschaftPayload = Leer16
+MandantBereitschaftOutput = list[Bereitschaft]
+MandantLesenPayload = Leer16
+MandantLesenOutput = MandantInfo
+MandantListePayload = Listenabfrage
+MandantListeOutput = Liste12
+MeldungDateiPayload = MeldungPayload
+MeldungDateiOutput = Upload
+MeldungEingabeblattPayload = MeldungPayload
+MeldungEingabeblattOutput = EingabeblattAusgabe
+MeldungLesenPayload = MeldungPayload
+MeldungLesenOutput = Meldung
+MeldungListePayload = Listenabfrage
+MeldungListeOutput = MeldungsListe
+OauthAnfragePayload = Anfrage
+OauthAnfrageOutput = AnfrageInfo
+OffenePostenListePayload = Listenabfrage
+OffenePostenListeOutput = PostenListe
+OffenerPostenLesenPayload = PostenId
+OffenerPostenLesenOutput = OffenerPosten
+PflichtenKalenderPayload = KalenderPayload
+PflichtenKalenderOutput = Kalender
+ProduktListePayload = Listenabfrage
+ProduktListeOutput = Liste10
+PruefvermerkListePayload = MeldungPayload2
+PruefvermerkListeOutput = list[Pruefvermerk]
+PushSchluesselPayload = Leer6
+PushSchluesselOutput = PushSchluessel
+RechnungAusgebenPayload = RechnungId
+RechnungAusgebenOutput = Dateien
+RechnungLesenPayload = RechnungId
+RechnungLesenOutput = Rechnung
+RechnungListePayload = Listenabfrage
+RechnungListeOutput = RechnungListe
+RechnungVorschauPayload = RechnungId
+RechnungVorschauOutput = Inhalt2
+RechnungsangabenLesenPayload = BetriebPayload
+RechnungsangabenLesenOutput = Rechnungsangaben
+RechnungspruefungLesenPayload = BelegPayload2
+RechnungspruefungLesenOutput = Ergebnis5
+RegelEntwurfAusVorgangPayload = VorgangId
+RegelEntwurfAusVorgangOutput = Entwurf
+RegelLesenPayload = RegelId
+RegelLesenOutput = Automatisierungsregel
+RegelListePayload = Listenabfrage
+RegelListeOutput = Liste13
+RegelRuecknahmeVorschauPayload = VorschauPayload
+RegelRuecknahmeVorschauOutput = Vorschau
+RegelRuecknahmenPayload = RegelId
+RegelRuecknahmenOutput = list[Ruecknahme]
+RegelTestenPayload = TestenPayload
+RegelTestenOutput = Testlauf
+RegelVerlaufPayload = RegelId
+RegelVerlaufOutput = list[Tat]
+RegelVorlagenPayload = Leer17
+RegelVorlagenOutput = list[Vorlage]
+RegelwerkGueltigPayload = GueltigPayload
+RegelwerkGueltigOutput = GueltigeVersion
+RegelwerkVersionenPayload = VersionenPayload
+RegelwerkVersionenOutput = list[VersionInfo]
+SerieLesenPayload = SerieId
+SerieLesenOutput = Serie
+SerieListePayload = Listenabfrage
+SerieListeOutput = Liste14
+SitzungListePayload = Listenabfrage
+SitzungListeOutput = Liste15
+StammdatenGueltigPayload = Datum
+StammdatenGueltigOutput = StammdatenAmTag
+StammdatenVerlaufPayload = Leer16
+StammdatenVerlaufOutput = list[Verlaufseintrag]
+SteuernEinstellungenPayload = Leer18
+SteuernEinstellungenOutput = EinstellungenAusgabe
+SteuerschluesselGueltigPayload = DatumPayload
+SteuerschluesselGueltigOutput = Gueltig2
+SteuerzahlungenPlanPayload = JahrPayload6
+SteuerzahlungenPlanOutput = Plan
+SucheOutput = SucheAusgabe
+SvMeldungListeOutput = SvMeldungen
+TeamListePayload = Listenabfrage
+TeamListeOutput = Liste16
+UmsatzsteuererklaerungLesenPayload = JahrPayload7
+UmsatzsteuererklaerungLesenOutput = Erklaerung2
+UmstiegAnalysePayload = UmstiegIdPayload
+UmstiegAnalyseOutput = Analyse
+UmstiegListePayload = UmstiegLeer
+UmstiegListeOutput = list[UmstiegKurz]
+VerlaufLesenPayload = SeqPayload
+VerlaufLesenOutput = VerlaufDetail
+VerlaufListePayload = Listenabfrage
+VerlaufListeOutput = Liste17
+VerlaufPruefenPayload = Leer3
+VerlaufPruefenOutput = Verification
+VoranmeldungszeitraumVorschlagPayload = VorschlagPayload2
+VoranmeldungszeitraumVorschlagOutput = Vorschlag3
+VorgangLesenPayload = VorgangId2
+VorgangLesenOutput = Vorgang
+WebhookListePayload = Leer20
+WebhookListeOutput = list[Webhook]
+WebhookZustellungenPayload = Listenabfrage
+WebhookZustellungenOutput = Liste18
+ZugangBefehlePayload = Leer3
+ZugangBefehleOutput = list[str]
+ZugangWerkzeugePayload = Leer3
+ZugangWerkzeugeOutput = list[Werkzeug]
+ZugriffLesenPayload = ZugriffId
+ZugriffLesenOutput = ZugriffDetail
+ZugriffMeinerPayload = Leer21
+ZugriffMeinerOutput = Meiner
+ZusammenfassendeMeldungDateiPayload = ZmPayload
+ZusammenfassendeMeldungDateiOutput = Upload
+ZusammenfassendeMeldungEingabeblattPayload = ZmPayload
+ZusammenfassendeMeldungEingabeblattOutput = ZmEingabeblatt
+ZusammenfassendeMeldungLesenPayload = ZmPayload
+ZusammenfassendeMeldungLesenOutput = Zusammenfassende
 
 
 class Methods:
@@ -8337,6 +9435,14 @@ class Methods:
         "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1."
         return self.command("lohn.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def lohn_zahlung_vermerken(self, payload: LohnZahlungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungVermerkt:
+        "Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day."
+        return self.command("lohn.zahlung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def lohn_zahlung_zuruecknehmen(self, payload: LohnZahlungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> LohnZahlungZurueckgenommen:
+        "Take back a payment recorded with lohn.zahlung_vermerken: Storno of its Buchung; the item is open again."
+        return self.command("lohn.zahlung_zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def lohnlauf_abrechnen(self, payload: AbrechnenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Abgerechnet:
         "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren."
         return self.command("lohnlauf.abrechnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -8428,6 +9534,10 @@ class Methods:
     def meldung_uebermitteln(self, payload: UebermittelnPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Uebermittelt:
         "Starts the Übermittlung of the released Meldungsstand on the chosen way. On the way by hand this renders the input sheet; the person files it in Mein ELSTER, and the Übermittlung waits for the Transferticket."
         return self.command("meldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def oauth_zustimmen(self, payload: ZustimmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Weiterleitung:
+        "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours."
+        return self.command("oauth.zustimmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def organkreis_beantworten(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> OrgankreisAntwort:
         "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
@@ -8637,6 +9747,14 @@ class Methods:
         "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def sv_meldung_vermerken(self, payload: SvMeldungVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> SvMeldungVermerkt:
+        "Record that a person typed a prepared report into the SV-Meldeportal and sent it, with the day. Only a person: the portal may be filled by hand only, and no program or agent operates it."
+        return self.command("sv_meldung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def sv_meldung_zuruecknehmen(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ok_2:
+        "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
+        return self.command("sv_meldung.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt4:
         "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
         return self.command("umsatzsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -8716,6 +9834,10 @@ class Methods:
     def voranmeldungszeitraum_pruefen(self, payload: Leer19 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
         "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
         return self.command("voranmeldungszeitraum.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def vorgang_kategorie_vorschlagen(self, payload: VorgangPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Entschieden2:
+        "Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln)."
+        return self.command("vorgang.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def vorgang_ohne_buchung_erledigen(self, payload: ErledigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgangZustand:
         "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."
@@ -8828,6 +9950,10 @@ class Methods:
     def arbeitnehmer_liste(self, payload: LohnBetriebPayload | None = None) -> ArbeitnehmerListeAusgabe:
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
         return self.query("arbeitnehmer.liste", payload)
+
+    def ausschuettung_bescheinigungsdaten(self, payload: BescheinigungPayload) -> list[Bescheinigung]:
+        "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built."
+        return self.query("ausschuettung.bescheinigungsdaten", payload)
 
     def ausschuettung_beschluss_lesen(self, payload: BeschlussIdPayload) -> Beschluss:
         "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step."
@@ -9145,6 +10271,14 @@ class Methods:
         "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte."
         return self.query("lohn.einstellungen", payload)
 
+    def lohn_zahlungen(self, payload: MonatPayload) -> LohnZahlungen:
+        "What the settled payroll month owes: the net wage per person, the Lohnsteuer with Solidaritätszuschlag and Kirchensteuer to the Finanzamt, the contributions and Umlagen per Einzugsstelle; each with amount, due day, the rule behind the day and whether it is recorded as paid."
+        return self.query("lohn.zahlungen", payload)
+
+    def lohn_zahlungsdatei(self, payload: LohnZahlungsdateiPayload) -> LohnZahlungsdatei:
+        "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment."
+        return self.query("lohn.zahlungsdatei", payload)
+
     def lohnkonto_lesen(self, payload: LohnkontoPayload) -> Lohnkonto:
         "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year."
         return self.query("lohnkonto.lesen", payload)
@@ -9176,6 +10310,10 @@ class Methods:
     def lohnsteuer_anmeldung_zeitraum_vorschlag(self, payload: VorschlagPayload) -> Vorschlag2:
         "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen."
         return self.query("lohnsteuer_anmeldung.zeitraum_vorschlag", payload)
+
+    def lohnsteuerbescheinigung_lesen(self, payload: LohnsteuerbescheinigungPayload) -> Lohnsteuerbescheinigung:
+        "The values of the Lohnsteuerbescheinigung of an Arbeitnehmer for a calendar year from the Lohnkonto, by the numbers of the official Muster, with its Frist: prepared values for the person to enter; the product transmits nothing."
+        return self.query("lohnsteuerbescheinigung.lesen", payload)
 
     def mahnfall_lesen(self, payload: MahnfallId) -> Mahnfall:
         "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage."
@@ -9216,6 +10354,10 @@ class Methods:
     def meldung_liste(self, payload: Listenabfrage | None = None) -> MeldungsListe:
         "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step."
         return self.query("meldung.liste", payload)
+
+    def oauth_anfrage(self, payload: Anfrage) -> AnfrageInfo:
+        "Check an app's request to connect over OAuth and say who asks for what (the consent screen)."
+        return self.query("oauth.anfrage", payload)
 
     def offene_posten_liste(self, payload: Listenabfrage | None = None) -> PostenListe:
         "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows."
@@ -9348,6 +10490,10 @@ class Methods:
     def suche(self, payload: SuchePayload) -> SucheAusgabe:
         "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
         return self.query("suche", payload)
+
+    def sv_meldung_liste(self, payload: SvMeldungListePayload) -> SvMeldungen:
+        "The reports to the Sozialversicherung of a calendar year, prepared for the person to type into the SV-Meldeportal: Beitragsnachweis per Einzugsstelle and settled month, Anmeldung, Abmeldung and Jahresmeldung per person, each with the portal form, its Frist, the values in the order of the statutory content (null: entered in the portal) and whether the person recorded it as sent. The product transmits nothing and fills no portal."
+        return self.query("sv_meldung.liste", payload)
 
     def team_liste(self, payload: Listenabfrage | None = None) -> Liste16:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."

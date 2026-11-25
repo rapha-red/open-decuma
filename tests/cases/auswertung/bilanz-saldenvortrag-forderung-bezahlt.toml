@@ -1,0 +1,24 @@
+titel = "A receivable carried forward and its payment after the opening are one claim: Konto 1200 shows nothing"
+# Found by the scenario runs (UG, Bilanz of 31.03.2027): the Saldenvortrag carries every claim open
+# at the opening in one amount; the payment in January settles the claim of December. Before the
+# fix the opening line and the payment stood as two claims, 3570.00 on both sides.
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite (Einheit ist die einzelne Forderung); jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Ergebnisvortrag bis zum Verwendungsbeschluss: Konten und Eröffnungsbuchung"
+norm = "§ 246 Abs. 2 Satz 1 HGB; § 252 Abs. 1 Nr. 1 und 3 HGB"
+bericht = "bilanz"
+von = "2027-01-01"
+bis = "2027-03-31"
+[[buchung]]
+datum = "2026-12-22"
+zeilen = [["1200", "s", "3570.00", "F1"], ["4400", "h", "3570.00"]]
+[[buchung]]
+datum = "2027-01-01"
+saldenvortrag = true
+zeilen = [["1200", "s", "3570.00", "SV"], ["9000", "h", "3570.00"], ["9000", "s", "3570.00"], ["2970", "h", "3570.00"]]
+[[buchung]]
+datum = "2027-01-14"
+zeilen = [["1800", "s", "3570.00"], ["1200", "h", "3570.00", "F1"]]
+[erwartet]
+werte = { "aktiva.B.IV" = "3570.00" }
+fehlt = ["aktiva.B.II.1", "passiva.C.8"]
+bilanzsumme = "3570.00"
+geprueft = true

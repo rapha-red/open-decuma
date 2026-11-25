@@ -11,7 +11,7 @@ use decuma_arbeit::webhook::Netz;
 use decuma_commands::outbox::Dispatcher;
 use decuma_commands::{Actor, Call, Target};
 use decuma_core::{Clock, MandantId, SettableClock, Uuid};
-use decuma_ports::LesungFake;
+use decuma_ports::{EntscheidungFake, LesungFake};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
@@ -55,6 +55,8 @@ struct I {
     app: App,
     clock: Arc<SettableClock>,
     fake: Arc<LesungFake>,
+    /// The decision port's fake; attached only by `start_entscheidung`.
+    entscheidung: Arc<EntscheidungFake>,
     push: Arc<decuma_arbeit::webpush::PushSammler>,
     namen: Namen,
     http: reqwest::Client,
@@ -63,6 +65,15 @@ struct I {
 }
 
 async fn start() -> I {
+    start_mit(None).await
+}
+
+/// An instance with the decision port (the fake) at the threshold 0.8.
+async fn start_entscheidung() -> I {
+    start_mit(Some(0.8)).await
+}
+
+async fn start_mit(schwelle: Option<f64>) -> I {
     server_log();
     let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
         .await
@@ -83,6 +94,10 @@ async fn start() -> I {
     )
     .unwrap();
     let (app, fake) = app.mit_lesung_fake();
+    let (app, entscheidung) = match schwelle {
+        Some(s) => app.mit_entscheidung_fake(s),
+        None => (app, Default::default()),
+    };
     let (mut app, push) = app.mit_push_fake();
     let namen: Namen = Default::default();
     let n = namen.clone();
@@ -108,6 +123,7 @@ async fn start() -> I {
         app,
         clock,
         fake,
+        entscheidung,
         push,
         namen,
         http: reqwest::Client::new(),
@@ -874,6 +890,183 @@ async fn a_loop_pauses_the_regel_and_a_refused_command_waits_for_a_person() {
         (s, r["code"].as_str(), r["next_step"].as_str()),
         (409, Some("conflict"), Some("Regel bearbeiten"))
     );
+    i.ende().await;
+}
+
+// ---------- decision port: Kategorie of a read Beleg (ADR 0045, #39) ----------
+
+fn antwort(wahl: &[(&str, f64)]) -> decuma_ports::Antwort {
+    decuma_ports::Antwort {
+        wahrscheinlichkeiten: wahl.iter().map(|(k, p)| (k.to_string(), *p)).collect(),
+        verbrauch: Some(decuma_ports::Verbrauch {
+            einheiten: 321,
+            kosten: Some("0.0007".parse().unwrap()),
+            modell: Some("beispiel-1".into()),
+        }),
+    }
+}
+
+impl I {
+    /// A Beleg read with one line (19 percent) and no Kategorie, as a reading provider answers.
+    async fn beleg_ohne_kategorie(&self, t: &str, m: &str, n: &str) -> Value {
+        let bytes = pdf(n);
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        self.fake.setzen(
+            &hash,
+            json!({
+                "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+                "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f("119.00"),
+                "leistung": f("Bürobedarf und Papier"),
+                "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }],
+            }),
+        );
+        let d = self
+            .ok(t, m, "datei.ablegen", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
+            .await;
+        let b = self
+            .ok(t, m, "beleg.einliefern", json!({ "seiten": [d["hash"]] }))
+            .await;
+        self.zustellen().await;
+        b
+    }
+    async fn vorgang(&self, t: &str, m: &str, b: &Value) -> Value {
+        self.q(t, m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }))
+            .await
+    }
+}
+
+/// With the decision port a read Beleg without a Kategorie gets a Vorschlag (with its reason) when
+/// the answer is confident, else a Rückfrage with the closed set, also for an answer outside the
+/// set; the set holds only expense Kategorien the Mandant can book as read; usage is an Event;
+/// nothing is booked; a Regel that matches decides and the port is not asked.
+#[tokio::test]
+async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats_a_regel() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("entscheidung@example.com").await;
+    // Confident: a Vorschlag with its reason; the capture it holds books as it is.
+    i.entscheidung
+        .danach(antwort(&[("buerobedarf", 0.93), ("telefon_internet", 0.04)]));
+    let b1 = i.beleg_ohne_kategorie(&t, &m, "K-1").await;
+    let v = i.vorgang(&t, &m, &b1).await;
+    assert_eq!(v["zustand"], "vorgeschlagen", "{v}");
+    assert_eq!(v["vorschlag"]["grund"], "vorgeschlagen anhand des Belegtexts");
+    assert_eq!(
+        v["vorschlag"]["erfassung"]["belegdaten"]["zeilen"][0]["kategorie"],
+        "buerobedarf"
+    );
+    assert!(v["buchungen"].as_array().unwrap().is_empty(), "never a booking: {v}");
+    let gefragt = i.entscheidung.gefragt();
+    assert_eq!(gefragt.len(), 1);
+    let optionen = &gefragt[0].optionen;
+    assert!(optionen.iter().any(|o| o == "buerobedarf"), "{optionen:?}");
+    for nie in ["erloes_inland_19", "bewirtung", "software_eu", "einfuhrumsatzsteuer"] {
+        assert!(!optionen.iter().any(|o| o == nie), "{nie} is not in the closed set");
+    }
+    assert_eq!(gefragt[0].kontext["aussteller"], "Energie Muster AG");
+    assert_eq!(gefragt[0].kontext["text"], "Bürobedarf und Papier");
+    assert_eq!(gefragt[0].kontext["betrag"], "119.00");
+    assert_eq!(gefragt[0].kontext["datum"], "2026-04-01");
+    let mut db = i.admin().await;
+    let verbrauch: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'entscheidung.verbrauch'")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(
+        verbrauch,
+        [json!({ "beleg_id": b1["beleg_id"], "einheiten": 321, "kosten": "0.0007", "modell": "beispiel-1" })]
+    );
+    let gebucht = i
+        .ok(&t, &m, "buchung.erfassen", v["vorschlag"]["erfassung"].clone())
+        .await;
+    assert!(gebucht["buchung_id"].is_string(), "{gebucht}");
+    // Unsure: one Rückfrage with the closed set; the person's tap becomes the Vorschlag.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let b2 = i.beleg_ohne_kategorie(&t, &m, "K-2").await;
+    let v = i.vorgang(&t, &m, &b2).await;
+    assert_eq!(
+        (v["zustand"].as_str(), v["vorschlag"].is_null()),
+        (Some("rueckfrage"), true),
+        "{v}"
+    );
+    let r = &v["rueckfragen"][0];
+    assert_eq!(r["art"], "kategorie_waehlen");
+    let codes_r: Vec<&str> = r["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["code"].as_str().unwrap())
+        .collect();
+    assert_eq!(codes_r, i.entscheidung.gefragt()[1].optionen);
+    assert!(
+        r["antworten"][0]["text"].as_str().unwrap().len() > 10,
+        "a sentence, not a key: {r}"
+    );
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": "telefon_internet" }),
+        )
+        .await;
+    assert_eq!(
+        (a["zustand"].as_str(), a["buchung_id"].is_null()),
+        (Some("vorgeschlagen"), true),
+        "{a}"
+    );
+    let v = i.vorgang(&t, &m, &b2).await;
+    assert_eq!(
+        v["vorschlag"]["erfassung"]["belegdaten"]["zeilen"][0]["kategorie"],
+        "telefon_internet"
+    );
+    // An answer outside the set (or none at all) is a Rückfrage, not a default.
+    i.entscheidung.danach(antwort(&[("nicht_im_set", 0.99)]));
+    let b3 = i.beleg_ohne_kategorie(&t, &m, "K-3").await;
+    let v = i.vorgang(&t, &m, &b3).await;
+    assert_eq!(
+        (v["zustand"].as_str(), v["vorschlag"].is_null()),
+        (Some("rueckfrage"), true),
+        "{v}"
+    );
+    // A Regel decides: the Beleg is booked by it and the port is not asked.
+    let e = i
+        .q(
+            &t,
+            &m,
+            "regel.entwurf_aus_vorgang",
+            json!({ "vorgang_id": b1["vorgang_id"] }),
+        )
+        .await;
+    let r = i.ok(&t, &m, "regel.anlegen", json!({ "regel": e["regel"] })).await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
+    let fragen_vorher = i.entscheidung.gefragt().len();
+    let b4 = i.beleg_ohne_kategorie(&t, &m, "K-4").await;
+    let v = i.vorgang(&t, &m, &b4).await;
+    assert_eq!(v["gebucht_von"]["kind"], "regel", "{v}");
+    assert_eq!(
+        i.entscheidung.gefragt().len(),
+        fragen_vorher,
+        "the port is not asked when a Regel acted"
+    );
+    i.ende().await;
+}
+
+/// Without a decision port nothing changes: the read Beleg waits as before, no consumer is added.
+#[tokio::test]
+async fn without_a_decision_port_a_read_beleg_without_kategorie_stays_as_it_was() {
+    let i = start().await;
+    let (t, m) = i.gmbh("ohne-entscheidung@example.com").await;
+    let b = i.beleg_ohne_kategorie(&t, &m, "K-1").await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        (v["zustand"].as_str(), v["vorschlag"].is_null()),
+        (Some("gelesen"), true),
+        "{v}"
+    );
+    assert!(v["rueckfragen"].as_array().unwrap().is_empty());
+    assert_eq!(decuma_arbeit::consumers(&i.app.exec).len(), 3);
     i.ende().await;
 }
 

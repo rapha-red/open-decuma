@@ -12,6 +12,7 @@ app/src/lib/strings/jahresabschluss.ts jahresabschluss
 app/src/lib/strings/lohn.ts lohn
 app/src/lib/strings/rechtsform.ts mandant einrichtung
 app/src/lib/strings/umstieg.ts umstieg
+app/src/lib/strings/verbinden.ts -
 app/src/lib/strings/verwaltung.ts verwaltung
 app/src/lib/strings/zm.ts zm
 app/src/lib/strings/ustrest.ts books books3 jahreserklaerung
@@ -33,6 +34,9 @@ crates/decuma-privat/ privat
 crates/decuma-verwaltung/ verwaltung
 crates/decuma-server/src/export.rs daten
 crates/decuma-server/src/dateien.rs books books3
+crates/decuma-server/src/mcp.rs -
+crates/decuma-server/src/oauth.rs -
+crates/decuma-server/src/ratenbegrenzung.rs -
 crates/decuma-cli/ -
 crates/decuma-mcp/ -
 sdk/ -

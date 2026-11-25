@@ -55,6 +55,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<ausschuettungen::AnmeldungUebermitteln>(),
         entry::<ausschuettungen::AnmeldungVermerken>(),
         entry::<ausschuettungen::AnmeldungExtern>(),
+        entry::<ausschuettungen::Bescheinigungsdaten>(),
     ]
 }
 

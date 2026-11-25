@@ -30,7 +30,7 @@ for f in $files; do
   case $f in
     app/tests/*.spec.ts) specs+=" $(basename "$f" .spec.ts)"; continue ;;
     app/src/screens/*.svelte)
-      n=$(basename "$f" .svelte); hit=$(grep -lis "/$n\b" app/tests/*.spec.ts | xargs -rn1 basename | sed 's/\.spec\.ts$//' | tr '\n' ' ' || true)
+      n=$(basename "$f" .svelte); hit=$({ grep -lis "/$n\b" app/tests/*.spec.ts || true; } | xargs -rn1 basename | sed 's/\.spec\.ts$//' | tr '\n' ' ')
       if [ -n "$hit" ] && ! grep -q "^app/src/screens/$n.svelte " scripts/affected.map; then specs+=" $hit"; continue; fi ;;
   esac
   m=$(awk -v f="$f" '!/^#/ && NF && index(f, $1) == 1 { $1 = ""; print; exit }' scripts/affected.map)

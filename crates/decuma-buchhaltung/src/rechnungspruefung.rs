@@ -470,6 +470,18 @@ pub fn brutto_der_felder(f: &Felder) -> Betrag {
 }
 
 /// Belegarten that are no invoice: no Vorsteuer from them (§ 14 Abs. 1 Satz 1 UStG).
+/// A document marked as a small-amount invoice above the limit: it needs every datum of § 14
+/// Abs. 4 UStG (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Kleinbetragsrechnung bis 250
+/// Euro"; § 33 Satz 1 UStDV). The warning `kleinbetrag_ueberschritten`.
+pub fn kleinbetrag_ueberschritten(b: Option<Belegart>, brutto: Betrag) -> Option<(String, String)> {
+    (b == Some(Belegart::Kleinbetragsrechnung) && brutto > KLEINBETRAG).then(|| {
+        (
+            format!("The invoice totals {brutto} euro, above the 250 euro of a small-amount invoice (§ 33 Satz 1 UStDV); it needs every datum of § 14 Abs. 4 UStG."),
+            format!("Die Rechnung beträgt {} €, mehr als die 250 € einer Kleinbetragsrechnung (§ 33 Satz 1 UStDV); sie braucht alle Angaben nach § 14 Abs. 4 UStG.", brutto.to_string().replace('.', ",")),
+        )
+    })
+}
+
 pub fn keine_rechnung(b: Option<Belegart>) -> bool {
     matches!(b, Some(Belegart::Sonstiges | Belegart::Kontoauszug))
 }

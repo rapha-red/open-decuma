@@ -615,7 +615,22 @@ async fn szenario(name: &str, text: &str) {
     } else {
         abspielen(name, text).await.1
     };
-    let mut funde = funde;
+    // Findings marked `offen` in the scenario are known and tracked elsewhere (`verweis`); a mark
+    // whose finding no longer shows is itself a finding, so that it is removed once fixed.
+    let offen: Vec<String> = serde_json::from_str::<Value>(text).unwrap()["offen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| format!(": {}", o["befund"].as_str().unwrap()))
+        .collect();
+    let (bekannt, mut funde): (Vec<String>, Vec<String>) =
+        funde.into_iter().partition(|f| offen.iter().any(|o| f.ends_with(o)));
+    for f in &bekannt {
+        eprintln!("[{name}] expected open: {f}");
+    }
+    for o in offen.iter().filter(|o| !bekannt.iter().any(|f| f.ends_with(*o))) {
+        funde.push(format!("{name}: marked offen but no longer found{o}: remove the mark"));
+    }
     if let Some(i) = (0..spur.len().max(spur2.len())).find(|i| spur.get(*i) != spur2.get(*i)) {
         funde.push(format!(
             "{name}: replay not deterministic at checkpoint {i}: {}",

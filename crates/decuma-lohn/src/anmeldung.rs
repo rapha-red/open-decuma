@@ -344,7 +344,7 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
         Zahl::Vorschlag(v) => {
             let bestaetigt: Option<i32> = sqlx::query_scalar(
                 "select anzahl from lsta_zahl_arbeitnehmer where meldung = $1 and vorschlag = $2
-                  order by erfasst_am desc, id desc limit 1",
+                  order by nr desc limit 1",
             )
             .bind(&meldung)
             .bind(v as i32)

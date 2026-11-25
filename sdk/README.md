@@ -8,6 +8,8 @@ Client SDKs for the Decuma API, generated from the OpenAPI document (`../openapi
 | `python/` | `decuma` (Python 3.11+, no dependency) | `decuma/types.py` (`generate.py`) | `decuma/__init__.py` |
 | `rust/` | `decuma-sdk` | `src/types.rs` (`generate.py`) | `src/lib.rs` |
 
+How to build a harness with them (credentials, tools and dry run, errors, idempotency, paging, files, webhooks): `../docs/sdk.md`.
+
 Each SDK has the version of the OpenAPI document. A Command or query is called by name (`command("buchung.buchen", payload)`) or, in Python and Rust, through its generated method (`buchung_buchen(payload)`); a refusal arrives as `Problem` with the stable `code` of ADR 0018.
 
 ## Regenerate
@@ -23,10 +25,10 @@ python3 sdk/generate.py
 
 ## Examples and tests
 
-Each language has one example (`examples/muster.*`) and one test against a local instance with the Muster GmbH seed. `scripts/sdk.sh test` starts a throwaway instance (`decuma dev --seed muster-gmbh`, needs `DECUMA_DEV_POSTGRES_URL`) and runs all of them:
+Each language has two examples (`examples/muster.*`: sign in and read; `examples/agent.*`: an agent loop with dry run, Begründung and a stop at `needs_human`) and its tests against a local instance with the Muster GmbH seed; the Python and TypeScript tests run the agent example, the Rust one is run by `scripts/sdk.sh test`. `scripts/sdk.sh test` starts a throwaway instance (`decuma dev --seed muster-gmbh`, needs `DECUMA_DEV_POSTGRES_URL`) and runs all of them:
 
 ```sh
 cargo build -p decuma-server --bin decuma && (cd sdk/typescript && npm ci) && scripts/sdk.sh test
 ```
 
-Against an instance that is already running, set `DECUMA_URL` and run one example, for example `python3 sdk/python/examples/muster.py`.
+Against an instance that is already running, set `DECUMA_URL` (and `DECUMA_API_KEY`, the `api-key` line `decuma dev --seed muster-gmbh` prints, for the agent examples) and run one example, for example `python3 sdk/python/examples/agent.py`.

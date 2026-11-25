@@ -1467,7 +1467,7 @@ pub(crate) async fn logo(ctx: &mut Ctx, betrieb: Uuid) -> Result<Option<pdf::Bil
     Ok(pdf::bild(&bytes))
 }
 
-pub(crate) async fn datei_lesen(ctx: &mut Ctx, hash: &[u8]) -> Result<Vec<u8>, Error> {
+pub async fn datei_lesen(ctx: &mut Ctx, hash: &[u8]) -> Result<Vec<u8>, Error> {
     let Target::Mandant(m) = ctx.target else {
         return Err(internal("files belong to a Mandant"));
     };

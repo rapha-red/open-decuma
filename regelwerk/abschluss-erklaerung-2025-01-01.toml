@@ -7,6 +7,8 @@
 # documents state the rules for the Veranlagungs- and Erhebungszeitraum 2025 and compute 2026 with
 # them; valid for 2025 and 2026 only. Every other year has no version and its schemes are refused
 # neutrally (2027 and later wait for a kb document of their year). Percentages as decimal strings.
+# The rates of the loss deduction (Mindestbesteuerung, Gewerbeverlust) are in `abschluss`
+# `ertragsteuern`, shared with the Steuerrückstellungen of the year-end.
 art = "abschluss"
 kennung = "erklaerung"
 gueltig_ab = 2025-01-01
@@ -21,28 +23,11 @@ quelle = true # read at the statutes through the kb
 zweite_ableitung = true # the catalog recomputes the kb's figures (ja-steuer-013 to -031)
 golden_tests = true
 
-# § 10d Abs. 2 Satz 1 EStG: up to 1 million euro Gesamtbetrag der Einkünfte in full, above it 70 percent.
-[[eintrag]]
-schluessel = "mindestbesteuerung"
-sockel = "1000000"
-prozent = "70"
-norm = "§ 10d Abs. 2 Satz 1 EStG; § 52 Abs. 18b Satz 3 EStG; § 8 Abs. 1 KStG"
-
 # § 10d Abs. 1 Satz 1 EStG: negative income carried back up to 1 million euro.
 [[eintrag]]
 schluessel = "verlustruecktrag"
 betrag = "1000000"
 norm = "§ 10d Abs. 1 Satz 1 und 6 EStG"
-
-# § 10a Satz 1 und 2 GewStG: up to 1 million euro in full, above it 60 percent; no carry-back.
-[[eintrag]]
-schluessel = "gewerbeverlust"
-sockel = "1000000"
-prozent = "60"
-norm = "§ 10a Satz 1, 2 und 6 GewStG"
-[eintrag.quelle]
-url = "https://www.gesetze-im-internet.de/gewstg/__10a.html"
-abgerufen_am = 2026-11-23
 
 # § 4 Abs. 5 Satz 1 Nr. 2 EStG: 30 percent of the Bewirtung not deductible; Nr. 1: gifts above the
 # limit in full (the Konto carries only those); § 10 Nr. 4 KStG: half of supervisory board fees.

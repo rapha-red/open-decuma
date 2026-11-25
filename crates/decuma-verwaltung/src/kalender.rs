@@ -15,7 +15,7 @@ use crate::pflichten::{self as p, Fakten};
 use crate::zahlung::Werte;
 use crate::{internal, validation};
 
-async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
+pub(crate) async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
     let v: Option<Value> = sqlx::query_scalar(
         "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = $1 and gueltig_ab <= $2
            and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",

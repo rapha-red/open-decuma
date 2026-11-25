@@ -615,6 +615,29 @@ pub fn markdown(text: &str) -> Vec<(bool, String)> {
         .collect()
 }
 
+/// The number of pages of a PDF: its page objects (`/Type /Page`, not `/Pages`). None when none
+/// is visible, for anything that is no PDF.
+// ponytail: scans the raw bytes; pages inside compressed object streams (PDF 1.5) are not seen,
+// so such a file counts as unknown and is not refused for its pages.
+pub fn seitenzahl(bytes: &[u8]) -> Option<u32> {
+    if !bytes.starts_with(b"%PDF") {
+        return None;
+    }
+    let mut n = 0;
+    let mut i = 0;
+    while let Some(p) = bytes[i..].windows(5).position(|w| w == b"/Type") {
+        let mut j = i + p + 5;
+        while bytes.get(j).is_some_and(|c| c.is_ascii_whitespace()) {
+            j += 1;
+        }
+        if bytes[j..].starts_with(b"/Page") && !bytes.get(j + 5).is_some_and(|c| c.is_ascii_alphanumeric()) {
+            n += 1;
+        }
+        i = j;
+    }
+    (n > 0).then_some(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -637,6 +660,7 @@ mod tests {
             "escaped and WinAnsi: {s}"
         );
         assert!(s.contains("/Kids [8 0 R]") && s.contains("/Contents 7 0 R"));
+        assert_eq!((seitenzahl(&a), seitenzahl(b"not a pdf")), (Some(1), None));
         assert_eq!(
             markdown("# Titel\n- Punkt **fett**\nText <b>x</b>"),
             vec![

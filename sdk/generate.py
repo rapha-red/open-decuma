@@ -155,6 +155,21 @@ def inline_name(names, where, s):
     return name
 
 
+def op_aliases(ops, ty):
+    """Stable names per operation, `<Operation>Payload` and `<Operation>Output` (`BefehlPruefenPayload`):
+    the schema names of the document carry a number where two schemas share a name (`Pruefung2`), and
+    that number moves when the registry grows. Returns (alias, target) pairs."""
+    out = []
+    for o in ops:
+        base = "".join(p[:1].upper() + p[1:] for p in o["method"].split("_"))
+        for suffix, target in (("Payload", o["payload"] or "Leer"), ("Output", ty(o["result"], o["name"]))):
+            if base + suffix in SCHEMAS and base + suffix != target:
+                fail(o["name"], f"alias {base + suffix} is taken by a schema")
+            if base + suffix != target:  # a schema that already has the stable name needs no alias
+                out.append((base + suffix, target))
+    return out
+
+
 def all_optional(name):
     s = SCHEMAS.get(name, {})
     return shape(name, s)[0] == "struct" and not s.get("required")
@@ -319,6 +334,7 @@ class Rust:
                 ]
             methods.append("    }")
         methods.append("}")
+        aliases = [f"pub type {a} = {t};" for a, t in op_aliases(ops, self.ty)]
         return "\n".join(
             [
                 "// SPDX-License-Identifier: Apache-2.0",
@@ -330,6 +346,9 @@ class Rust:
                 "use serde::{Deserialize, Serialize};",
                 "",
                 *body,
+                "// Stable names per operation: `<Operation>Payload`, `<Operation>Output`.",
+                *aliases,
+                "",
                 *methods,
                 "",
             ]
@@ -426,6 +445,7 @@ class Python:
 
         for n in sorted(self.aliases):
             visit(n)
+        aliases = [f"{a} = {t}" for a, t in op_aliases(ops, self.ty)]
         methods = [
             "class Methods:",
             '    """One method per Command and query; each calls `command` or `query` of the client."""',
@@ -469,6 +489,9 @@ class Python:
                 "",
                 *[f"{c}\n\n" for c in self.classes],
                 *[f"{n} = {self.aliases[n]}" for n in ordered],
+                "",
+                "# Stable names per operation: `<Operation>Payload`, `<Operation>Output`.",
+                *aliases,
                 "",
                 "",
                 *methods,

@@ -395,6 +395,19 @@ async fn einreichung_braucht_freigabe() {
     let id = e["id"].clone();
     assert_eq!(e["zustand"], "vorbereitet");
     let eingereicht = json!({ "id": id, "am": "2027-01-20", "referenz": "et-antrag" });
+    // More attachments than the portal takes is refused before the person meets the limit there
+    // (kb verwaltung/antraege-ueber-elster.md: at most 20).
+    let anlagen: Vec<String> = (0..21).map(|_| Uuid::new_v4().to_string()).collect();
+    let (s, r) = i
+        .cmd(
+            &k,
+            &m,
+            "einreichung.aendern",
+            json!({ "id": id, "inhalt": { "text": "Entwurf", "anlagen": anlagen } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("20"), "{r}");
     let (s, r) = i
         .cmd(&t, &m, "einreichung.als_eingereicht_vermerken", eingereicht.clone())
         .await;
@@ -2037,6 +2050,17 @@ async fn ausschuettung_buchen_und_anmelden() {
         json!({ "id": b["id"], "am": "2027-06-14", "beleg_id": beleg["beleg_id"] }),
     )
     .await;
+    // The data of the Steuerbescheinigung only after the payout and the payment of the tax.
+    let bsch = json!({ "beschluss_id": b["id"] });
+    let (s, e) = i
+        .post(
+            "/v1/queries/ausschuettung.bescheinigungsdaten",
+            Some(t.as_str()),
+            Some(m.as_str()),
+            bsch.clone(),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
     let r = i
         .ok(
             &t,
@@ -2055,6 +2079,17 @@ async fn ausschuettung_buchen_und_anmelden() {
     );
     assert_eq!(r["buchungen"].as_array().unwrap().len(), 4);
     assert!(warn_codes(&r).contains(&"rundungsrest_einbehaltung".into()));
+    let d = i.q(&t, &m, "ausschuettung.bescheinigungsdaten", bsch).await;
+    assert_eq!(
+        (d[0]["gesellschafter"].as_str(), d[0]["daten"]["zahlungstag"].as_str()),
+        (Some("A"), Some("2027-06-30")),
+        "{d}"
+    );
+    // Each certificate carries that Gesellschafter's withholding to the cent.
+    for (n, g) in r["tag"]["je_gesellschafter"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(d[n]["daten"]["kapitalertragsteuer"], g["kapitalertragsteuer"], "{d}");
+        assert_eq!(d[n]["daten"]["kirchensteuer"], g["kirchensteuer"], "{d}");
+    }
     let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "3760" })).await;
     assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
 

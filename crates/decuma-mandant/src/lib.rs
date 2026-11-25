@@ -20,7 +20,7 @@ pub mod schluessel;
 pub mod team;
 pub mod voranmeldungszeitraum;
 
-pub use auth::Zugang;
+pub use auth::{Mcp, Zugang};
 pub use einrichtung::{Erweiterung, NichtAngeboten, Registrierung};
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
@@ -95,12 +95,12 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
-pub(crate) fn sha256(data: &[u8]) -> Vec<u8> {
+pub fn sha256(data: &[u8]) -> Vec<u8> {
     Sha256::digest(data).to_vec()
 }
 
 /// 244 random bits from the operating system, hex-encoded.
-pub(crate) fn random_secret() -> String {
+pub fn random_secret() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
@@ -109,11 +109,11 @@ pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
 }
 
 /// A bearer token: `<prefix>.<owner id>.<own id>.<secret>`; only the hash of the secret is stored.
-pub(crate) fn token(prefix: &str, owner: Uuid, id: Uuid, secret: &str) -> String {
+pub fn token(prefix: &str, owner: Uuid, id: Uuid, secret: &str) -> String {
     format!("{prefix}.{owner}.{id}.{secret}")
 }
 
-pub(crate) fn parse_token<'a>(token: &'a str, prefix: &str) -> Option<(Uuid, Uuid, &'a str)> {
+pub fn parse_token<'a>(token: &'a str, prefix: &str) -> Option<(Uuid, Uuid, &'a str)> {
     let mut parts = token.splitn(4, '.');
     if parts.next()? != prefix {
         return None;
