@@ -51,15 +51,15 @@ export function nettoVon(brutto: number, satz: string): number {
   return Math.sign(x) * Math.floor((Math.abs(x) * 2 + d) / (2 * d))
 }
 
-/** An amount for reading: "1.234,56 €". */
-export function geld(v: string | number | null | undefined): string {
+/** An amount for reading: "1.234,56 €", or "1.234,56 USD" in another currency. */
+export function geld(v: string | number | null | undefined, waehrung?: string | null): string {
   const c = typeof v === 'number' ? v : cent(v)
   if (c === null) return ''
   const s = dezimal(c)
   const [g, f] = s.replace('-', '').split('.')
   const de = lang() === 'de'
   const gruppiert = g.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',')
-  return `${c < 0 ? '-' : ''}${gruppiert}${de ? ',' : '.'}${f}\u00a0€`
+  return `${c < 0 ? '-' : ''}${gruppiert}${de ? ',' : '.'}${f}\u00a0${waehrung && waehrung !== 'EUR' ? waehrung : '€'}`
 }
 /** An amount for a field: "1234,56" in German, "1234.56" in English. */
 export const eingabe = (c: number | null) => (c === null ? '' : lang() === 'de' ? dezimal(c).replace('.', ',') : dezimal(c))

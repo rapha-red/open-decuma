@@ -26,7 +26,7 @@
   const schritt = (z: Z) => (typeof z.naechster_schritt === 'string' ? z.naechster_schritt : (z.naechster_schritt as { code: string }).code)
   const cols: Col<Z>[] = [
     { key: 'zeile', label: t('eingang.was'), value: (z) => z.zeile },
-    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (z) => geld(z.betrag) },
+    { key: 'betrag', label: t('eingang.betrag'), sort: true, num: true, value: (z) => geld(z.betrag, z.waehrung) },
     { key: 'zustand', label: t('eingang.stand'), sort: true, options: ZUSTAENDE.map((x) => [x, t(`zustand.${x}` as Key)]), value: (z) => t(`zustand.${z.zustand}` as Key) },
     { key: 'erstellt_am', label: t('eingang.eingegangen'), sort: true, date: true, value: (z) => datum(z.erstellt_am) },
   ]

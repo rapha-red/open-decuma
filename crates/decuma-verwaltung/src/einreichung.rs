@@ -12,6 +12,7 @@ use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::zahlung::Werte;
 use crate::{conflict, internal, validation};
 
 const ARTEN: [&str; 4] = ["antrag", "einspruch", "fragebogen", "registermitteilung"];
@@ -151,6 +152,110 @@ fn schon_eingereicht() -> Error {
     )
 }
 
+/// One attachment as the portal counts it: its PDF pages (None where not visible) and its bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct Anhang {
+    pub seiten: Option<u32>,
+    pub bytes: u64,
+}
+
+/// The limits of the portal for the attachments (rule data `verwaltung anhaenge`, kb
+/// verwaltung/antraege-ueber-elster.md): number, pages and size of each, size of all. A file over
+/// a limit is refused before the person meets it in the portal.
+pub fn anhaenge_pruefen(w: &Werte, a: &[Anhang]) -> Result<(), Error> {
+    use rust_decimal::prelude::ToPrimitive;
+    let mb = |k: &str| {
+        (w.betrag(k) * rust_decimal::Decimal::from(1024 * 1024))
+            .to_u64()
+            .unwrap_or(u64::MAX)
+    };
+    let zu_viel = |en: String, de: String, k: &str| {
+        Error::new(decuma_commands::Code::Validation, en)
+            .de(format!("{de} ({})", w.norm(k).0))
+            .next("Split or shrink the attachments.")
+            .next_de("Anhänge teilen oder verkleinern")
+    };
+    let anzahl = w.ganz("anzahl");
+    if a.len() > anzahl as usize {
+        return Err(zu_viel(
+            format!("{} attachments; the portal takes at most {anzahl}", a.len()),
+            format!("{} Anhänge; das Portal nimmt höchstens {anzahl}", a.len()),
+            "anzahl",
+        ));
+    }
+    let seiten = w.ganz("seiten_je_anhang");
+    let je = mb("mb_je_anhang");
+    for (i, x) in a.iter().enumerate() {
+        if x.seiten.is_some_and(|s| s > seiten) {
+            return Err(zu_viel(
+                format!("attachment {} has more than {seiten} pages", i + 1),
+                format!("Anhang {} hat mehr als {seiten} Seiten", i + 1),
+                "seiten_je_anhang",
+            ));
+        }
+        if x.bytes > je {
+            return Err(zu_viel(
+                format!("attachment {} is larger than {} MB", i + 1, w.betrag("mb_je_anhang")),
+                format!("Anhang {} ist größer als {} MB", i + 1, w.betrag("mb_je_anhang")),
+                "mb_je_anhang",
+            ));
+        }
+    }
+    if a.iter().map(|x| x.bytes).sum::<u64>() > mb("mb_gesamt") {
+        let g = w.betrag("mb_gesamt").to_string().replace('.', ",");
+        return Err(zu_viel(
+            format!("the attachments together are larger than {} MB", w.betrag("mb_gesamt")),
+            format!("Die Anhänge sind zusammen größer als {g} MB"),
+            "mb_gesamt",
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the attachments of a content against the limits of the portal: every Beleg is one
+/// attachment, its pages and bytes the sum of its files.
+async fn anlagen_pruefen(ctx: &mut Ctx, i: &Inhalt) -> Result<(), Error> {
+    if i.anlagen.is_empty() {
+        return Ok(());
+    }
+    let heute = ctx.heute();
+    let w = crate::kalender::werte(ctx, "anhaenge", heute).await?;
+    let mut a = vec![];
+    if i.anlagen.len() <= w.ganz("anzahl") as usize {
+        for id in &i.anlagen {
+            let seiten: Option<Vec<Vec<u8>>> = sqlx::query_scalar("select seiten from beleg where id = $1")
+                .bind(id)
+                .fetch_optional(ctx.db())
+                .await?;
+            let seiten = seiten.ok_or_else(|| {
+                Error::new(decuma_commands::Code::NotFound, "no such Beleg").de("Diesen Beleg gibt es nicht.")
+            })?;
+            let mut x = Anhang {
+                seiten: Some(0),
+                bytes: 0,
+            };
+            for h in seiten {
+                let (typ, groesse): (String, i64) =
+                    sqlx::query_as("select medientyp, groesse from datei where hash = $1")
+                        .bind(&h)
+                        .fetch_one(ctx.db())
+                        .await?;
+                x.bytes += groesse as u64;
+                let n = if typ == "application/pdf" {
+                    decuma_buchhaltung::pdf::seitenzahl(&decuma_buchhaltung::rechnung::datei_lesen(ctx, &h).await?)
+                } else {
+                    Some(1)
+                };
+                x.seiten = x.seiten.zip(n).map(|(a, b)| a + b);
+            }
+            a.push(x);
+        }
+    } else {
+        a = vec![Anhang { seiten: None, bytes: 0 }; i.anlagen.len()];
+    }
+    anhaenge_pruefen(&w, &a)
+}
+
 /// Prepares an Einreichung with its content and the record it refers to (a Bescheid, a Meldung).
 /// The content is prepared by the product, by a person or by an API-Schlüssel; it never files.
 pub async fn anlegen(ctx: &mut Ctx, art: &str, formular: &str, bezug: Value, inhalt: &Inhalt) -> Result<Uuid, Error> {
@@ -163,6 +268,7 @@ pub async fn anlegen(ctx: &mut Ctx, art: &str, formular: &str, bezug: Value, inh
     if formular.trim().is_empty() {
         return Err(validation("formular is empty", "Das Formular fehlt."));
     }
+    anlagen_pruefen(ctx, inhalt).await?;
     let id = Uuid::new_v4();
     sqlx::query(
         "insert into einreichung (mandant_id, id, art, formular, bezug, erstellt_am) values ($1, $2, $3, $4, $5, $6)",
@@ -245,6 +351,7 @@ impl Command for Aendern {
             return Err(schon_eingereicht());
         }
         let mut inhalt = p.inhalt;
+        anlagen_pruefen(ctx, &inhalt).await?;
         if e.art == "einspruch" {
             inhalt.text = einspruch_text(&inhalt.felder);
         }
@@ -455,5 +562,42 @@ impl Command for Liste {
             out.push(laden(ctx, id).await?);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// kb verwaltung/antraege-ueber-elster.md, "Belegnachreichung": 20 attachments, 200 PDF pages
+    /// and 10 MB each, 36,91 MB together; each limit itself passes, one more is refused.
+    #[test]
+    fn limits_of_the_attachments() {
+        let w = Werte::aus(&serde_json::json!([
+            { "schluessel": "anzahl", "wert": "20" },
+            { "schluessel": "seiten_je_anhang", "wert": "200" },
+            { "schluessel": "mb_je_anhang", "wert": "10" },
+            { "schluessel": "mb_gesamt", "wert": "36.91" },
+        ]));
+        let mb = 1024 * 1024;
+        let x = |seiten, bytes| Anhang { seiten, bytes };
+        let ok = |a: &[Anhang]| anhaenge_pruefen(&w, a).is_ok();
+        assert!(ok(&vec![x(Some(1), 1); 20]));
+        assert!(!ok(&vec![x(Some(1), 1); 21]));
+        assert!(ok(&[x(Some(200), 10 * mb)]) && ok(&[x(None, 1)]));
+        assert!(!ok(&[x(Some(201), 1)]) && !ok(&[x(Some(1), 10 * mb + 1)]));
+        let gesamt = 3691 * mb / 100;
+        assert!(ok(&[
+            x(None, 10 * mb),
+            x(None, 10 * mb),
+            x(None, 10 * mb),
+            x(None, gesamt - 30 * mb)
+        ]));
+        assert!(!ok(&[
+            x(None, 10 * mb),
+            x(None, 10 * mb),
+            x(None, 10 * mb),
+            x(None, gesamt - 30 * mb + 1)
+        ]));
     }
 }

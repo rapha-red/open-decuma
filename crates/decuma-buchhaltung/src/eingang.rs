@@ -946,6 +946,8 @@ pub struct Vorgangszeile {
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
     pub zeile: String,
     pub betrag: Option<Betrag>,
+    /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
+    pub waehrung: Option<String>,
     pub naechster_schritt: Schritt,
     pub erstellt_am: DateTime<Utc>,
     pub rueckfrage_offen: bool,
@@ -963,6 +965,7 @@ const EINGANG: Spalten = Spalten {
         "zustand",
         "zeile",
         "betrag",
+        "waehrung",
         "erstellt_am",
         "rueckfrage_offen",
     ]),
@@ -1070,6 +1073,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     betrag: f
                         .brutto_gesamt()
                         .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
+                    waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
                     beleg_ids: belege.unwrap_or_default(),

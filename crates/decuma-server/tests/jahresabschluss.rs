@@ -262,6 +262,8 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     assert_eq!(w["naechster_schritt"], "buchungen", "{}", w["schritte"]);
     assert_eq!(vorschlag(&w, "abschreibung")["zeilen"][0]["betrag"], "500.00");
     assert_eq!(vorschlag(&w, "gewerbesteuer")["vorlaeufig"], true);
+    let jahr_2026 = json!({ "von": "2026-01-01", "bis": "2026-12-31", "ohne_vergleich": true });
+    let vorher = i.q(&t, &m, "bericht.guv", jahr_2026.clone()).await["ergebnis"].clone();
     // The taxes come last.
     let (s, r) = i
         .cmd(
@@ -295,6 +297,12 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         )
         .await;
     }
+
+    // The reports without the closing entries show the books as they stood before them.
+    let mut ohne = jahr_2026.clone();
+    ohne["ohne_abschlussbuchungen"] = json!(true);
+    assert_eq!(i.q(&t, &m, "bericht.guv", ohne).await["ergebnis"], vorher);
+    assert_ne!(i.q(&t, &m, "bericht.guv", jahr_2026).await["ergebnis"], vorher);
 
     // Offenlegung only after the Feststellung; the stored state with a reproducible hash.
     let auf = i

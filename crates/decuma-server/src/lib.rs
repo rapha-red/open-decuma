@@ -906,11 +906,18 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
         "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
-        other => bail!(
-            "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
-        ),
+        other => bail!("unknown seed {other}; known: {}", SEEDS.join(", ")),
     })
 }
+
+/// The names of every seed `seed` loads; each is loaded by at least one integration test
+/// (`decuma_server::seed` in crates/decuma-server/tests).
+pub const SEEDS: [&str; 4] = [
+    "muster-gmbh",
+    "muster-haushalt",
+    "muster-gmbh-jahresabschluss",
+    "muster-freiberuflerin",
+];
 
 /// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
 pub fn seed_zugang(name: &str) -> Result<(String, String)> {
@@ -1243,4 +1250,33 @@ fn weitere_fristen(
 fn dev_prints_the_account_of_its_own_seed() {
     assert_eq!(seed_zugang("muster-gmbh").unwrap().0, "erika.muster@example.com");
     assert_eq!(seed_zugang("muster-haushalt").unwrap().0, "max.mustermann@example.com");
+}
+
+#[cfg(test)]
+mod seed_tests {
+    /// Every file of tests/fixtures/seeds is a seed `decuma dev --seed` knows, registers a person to
+    /// sign in with, and is loaded by an integration test (a seed nobody loads breaks unseen).
+    #[test]
+    fn every_seed_file_is_known_and_loaded_by_a_test() {
+        let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let tests: String = std::fs::read_dir(wurzel.join("tests"))
+            .unwrap()
+            .filter_map(|e| std::fs::read_to_string(e.ok()?.path()).ok())
+            .collect();
+        let mut dateien: Vec<String> = std::fs::read_dir(wurzel.join("../../tests/fixtures/seeds"))
+            .unwrap()
+            .map(|e| e.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        dateien.sort();
+        let mut bekannt = super::SEEDS.map(String::from).to_vec();
+        bekannt.sort();
+        assert_eq!(dateien, bekannt);
+        for s in super::SEEDS {
+            super::seed_zugang(s).unwrap();
+            assert!(
+                tests.contains(&format!("seed(&i.app, \"{s}\")")) || tests.contains(&format!("seed(&app, \"{s}\")")),
+                "no test loads the seed {s}"
+            );
+        }
+    }
 }

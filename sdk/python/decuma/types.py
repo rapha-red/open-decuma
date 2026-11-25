@@ -70,6 +70,7 @@ class Abgleich(TypedDict):
     offen: Decimal | str
     passt: bool
     rueckfrage: NotRequired[Rueckfrage | None]
+    saldo_danach: Decimal | str
     umsatz: Bankumsatz
     vorgang_id: NotRequired[str | None]
     zugeordnet: Decimal | str
@@ -1172,6 +1173,7 @@ class Berichtsabfrage(TypedDict):
     form: NotRequired[Form]
     format: NotRequired[Format]
     kostenstelle_id: NotRequired[str | None]
+    ohne_abschlussbuchungen: NotRequired[bool]
     ohne_vergleich: NotRequired[bool]
     vergleich_bis: NotRequired[str | None]
     vergleich_von: NotRequired[str | None]
@@ -1201,6 +1203,28 @@ class Bescheid(TypedDict):
     verglichen: list[Zeile2]
     wege: list[str]
     zahlungen: list[Zahlung]
+
+
+class Bescheinigung(TypedDict):
+    daten: Bescheinigungsdaten
+    gesellschafter: str
+
+
+class BescheinigungPayload(TypedDict):
+    beschluss_id: str
+
+
+class Bescheinigungsdaten(TypedDict):
+    "The data of the Steuerbescheinigung, available once the tax is paid (§ 45a Abs. 2 EStG)."
+    ausstellbar_ab: str
+    beschluss_vom: str
+    kapitalertraege: Decimal | str
+    kapitalertragsteuer: Decimal | str
+    kirchensteuer: Decimal | str
+    leistungen_aus_dem_einlagekonto: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    zahlungstag: str
+    zeitraum: int
 
 
 class BeschliessenPayload(TypedDict):
@@ -6644,6 +6668,7 @@ class Vorgangszeile(TypedDict):
     naechster_schritt: Schritt2
     rueckfrage_offen: bool
     vorgang_id: str
+    waehrung: NotRequired[str | None]
     zeile: str
     zustand: str
 
@@ -9613,6 +9638,10 @@ class Methods:
     def arbeitnehmer_liste(self, payload: LohnBetriebPayload | None = None) -> ArbeitnehmerListeAusgabe:
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
         return self.query("arbeitnehmer.liste", payload)
+
+    def ausschuettung_bescheinigungsdaten(self, payload: BescheinigungPayload) -> list[Bescheinigung]:
+        "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built."
+        return self.query("ausschuettung.bescheinigungsdaten", payload)
 
     def ausschuettung_beschluss_lesen(self, payload: BeschlussIdPayload) -> Beschluss:
         "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step."
