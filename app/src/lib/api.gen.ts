@@ -5860,6 +5860,10 @@ export interface components {
             solidaritaetszuschlag: string | number;
             umlagen: string | number;
         };
+        AbschlussBestaetigung: {
+            grund: string;
+            pruefungen: string[];
+        };
         Abschnitt: {
             aufschlag: string | number;
             basiszins?: string | number | null;
@@ -6539,7 +6543,7 @@ export interface components {
              * @description When the person closed the year with open checks: the reason and the checks as stored with
              *     the lock.
              */
-            bestaetigung?: components["schemas"]["Bestaetigung"] | null;
+            bestaetigung?: components["schemas"]["AbschlussBestaetigung"] | null;
             /** Format: date */
             feststellung?: string | null;
             groessenklasse: components["schemas"]["Groessenklasse"];
@@ -7267,10 +7271,6 @@ export interface components {
             beruf: components["schemas"]["Beruf"];
         };
         Bestaetigung: {
-            grund: string;
-            pruefungen: string[];
-        };
-        Bestaetigung2: {
             /** Format: uuid */
             bestaetigung_id: string;
             command: string;
@@ -10683,7 +10683,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Bestaetigung2"][];
+            zeilen: components["schemas"]["Bestaetigung"][];
         };
         /** @description One page of a list. */
         Liste6: {

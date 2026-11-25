@@ -3546,12 +3546,12 @@ pub struct Arbeitsmappe {
     pub sperre: String,
     /// When the person closed the year with open checks: the reason and the checks as stored with
     /// the lock.
-    pub bestaetigung: Option<Bestaetigung>,
+    pub bestaetigung: Option<AbschlussBestaetigung>,
     pub aufbewahrung: Vec<fristen::Aufbewahrung>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
-pub struct Bestaetigung {
+pub struct AbschlussBestaetigung {
     pub grund: String,
     pub pruefungen: Vec<String>,
 }
@@ -3588,7 +3588,7 @@ impl Command for AbschlussArbeitsmappe {
         .await?;
         let bestaetigung = bestaetigung
             .filter(|_| lage != Lage::Offen)
-            .map(|(grund, p)| Bestaetigung {
+            .map(|(grund, p)| AbschlussBestaetigung {
                 grund,
                 pruefungen: p
                     .as_array()

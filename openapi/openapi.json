@@ -494,6 +494,24 @@
         ],
         "type": "object"
       },
+      "AbschlussBestaetigung": {
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "pruefungen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grund",
+          "pruefungen"
+        ],
+        "type": "object"
+      },
       "Abschnitt": {
         "properties": {
           "aufschlag": {
@@ -2500,7 +2518,7 @@
           "bestaetigung": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Bestaetigung"
+                "$ref": "#/components/schemas/AbschlussBestaetigung"
               },
               {
                 "type": "null"
@@ -4737,24 +4755,6 @@
         "type": "object"
       },
       "Bestaetigung": {
-        "properties": {
-          "grund": {
-            "type": "string"
-          },
-          "pruefungen": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "grund",
-          "pruefungen"
-        ],
-        "type": "object"
-      },
-      "Bestaetigung2": {
         "properties": {
           "bestaetigung_id": {
             "format": "uuid",
@@ -16102,7 +16102,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Bestaetigung2"
+              "$ref": "#/components/schemas/Bestaetigung"
             },
             "type": "array"
           }

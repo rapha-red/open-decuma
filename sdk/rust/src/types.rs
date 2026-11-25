@@ -151,6 +151,12 @@ pub struct Abrechnung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AbschlussBestaetigung {
+    pub grund: String,
+    pub pruefungen: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Abschnitt {
     pub aufschlag: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -826,7 +832,7 @@ pub struct Arbeitsmappe {
     /// When the person closed the year with open checks: the reason and the checks as stored with
     /// the lock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bestaetigung: Option<Bestaetigung>,
+    pub bestaetigung: Option<AbschlussBestaetigung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feststellung: Option<chrono::NaiveDate>,
     pub groessenklasse: Groessenklasse,
@@ -1625,12 +1631,6 @@ pub struct BerufPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bestaetigung {
-    pub grund: String,
-    pub pruefungen: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Bestaetigung2 {
     pub bestaetigung_id: uuid::Uuid,
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5424,7 +5424,7 @@ pub struct Liste5 {
     pub gesamt: u64,
     pub pro_seite: u32,
     pub seite: u32,
-    pub zeilen: Vec<Bestaetigung2>,
+    pub zeilen: Vec<Bestaetigung>,
 }
 
 /// One page of a list.

@@ -98,6 +98,11 @@ class Abrechnung(TypedDict):
     umlagen: Decimal | str
 
 
+class AbschlussBestaetigung(TypedDict):
+    grund: str
+    pruefungen: list[str]
+
+
 class Abschnitt(TypedDict):
     aufschlag: Decimal | str
     basiszins: NotRequired[Decimal | str | None]
@@ -512,7 +517,7 @@ class ArbeitnehmerZeile(TypedDict):
 class Arbeitsmappe(TypedDict):
     aufbewahrung: list[Aufbewahrung]
     beginn: str
-    bestaetigung: NotRequired[Bestaetigung | None]
+    bestaetigung: NotRequired[AbschlussBestaetigung | None]
     feststellung: NotRequired[str | None]
     groessenklasse: Groessenklasse
     jahr: int
@@ -932,11 +937,6 @@ class BerufPayload(TypedDict):
 
 
 class Bestaetigung(TypedDict):
-    grund: str
-    pruefungen: list[str]
-
-
-class Bestaetigung2(TypedDict):
     bestaetigung_id: str
     command: str
     entschieden_am: NotRequired[str | None]
@@ -3313,7 +3313,7 @@ class Liste5(TypedDict):
     gesamt: int
     pro_seite: int
     seite: int
-    zeilen: list[Bestaetigung2]
+    zeilen: list[Bestaetigung]
 
 
 class Liste6(TypedDict):
