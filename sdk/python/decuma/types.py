@@ -5206,6 +5206,7 @@ class Rahmen(TypedDict):
     bilanzsumme: Decimal | str
     eigenkapital: Decimal | str
     eigenkapital_danach: NotRequired[Decimal | str | None]
+    einstellung_gesetzliche_ruecklage: Decimal | str
     festgestellt_am: NotRequired[str | None]
     fragen: list[str]
     frist_des_beschlusses: str
@@ -8613,7 +8614,7 @@ class Methods:
         return self.query("ausschuettung.beschluss_lesen", payload)
 
     def ausschuettung_rahmen(self, payload: RahmenPayload) -> Rahmen:
-        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital."
+        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step."
         return self.query("ausschuettung.rahmen", payload)
 
     def bankkonto_liste(self, payload: Leer4 | None = None) -> Bankkonten:

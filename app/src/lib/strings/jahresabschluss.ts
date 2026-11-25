@@ -231,6 +231,7 @@ export const JA = {
   'ja.b.abgelehnt': { de: 'verworfen', en: 'declined' },
   'ja.b.ueberholt': { de: 'Betrag hat sich geändert ({diff})', en: 'amount changed ({diff})' },
   'ja.b.anpassen': { de: 'Anpassen', en: 'Adjust' },
+  'ja.b.ug.wartet': { de: 'folgt den übrigen Buchungen', en: 'follows the other entries' },
   'ja.b.vorlaeufig': { de: 'rechnet mit', en: 'computed' },
   'ja.b.vorlaeufig.tip': { de: 'Die Steuerrückstellungen kommen zuletzt: Sie rechnen mit dem aktuellen Stand der Bücher und ändern sich, bis alle anderen Abschlussbuchungen gebucht oder verworfen sind.', en: 'The tax provisions come last: they are computed from the current state of the books and change until every other closing entry is posted or declined.' },
   'ja.b.eingabe': { de: 'Benötigt: {was}', en: 'Needed: {was}' },

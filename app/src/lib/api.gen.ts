@@ -4892,7 +4892,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. */
+        /** What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step. */
         post: operations["ausschuettung.rahmen"];
         delete?: never;
         options?: never;
@@ -15306,6 +15306,11 @@ export interface components {
             bilanzsumme: string | number;
             eigenkapital: string | number;
             eigenkapital_danach?: string | number | null;
+            /**
+             * @description The statutory reserve of a UG (§ 5a Abs. 3 GmbHG) posted for the year; it is not distributable. Zero
+             *     for a GmbH and for a UG year without one.
+             */
+            einstellung_gesetzliche_ruecklage: string | number;
             /** Format: date */
             festgestellt_am?: string | null;
             /** @description What the books cannot tell; each depends on your case. */
@@ -15322,7 +15327,7 @@ export interface components {
             naechster_schritt: string;
             stammkapital: string | number;
             steuern_offen: string | number;
-            /** @description Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG). */
+            /** @description Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG. */
             verfuegbar: string | number;
             verlustvortrag: string | number;
         };

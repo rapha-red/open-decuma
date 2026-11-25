@@ -2249,8 +2249,153 @@ pub async fn vorschlaege(
         }
         v.push(x);
     }
+    // 10. The statutory reserve of a UG (haftungsbeschränkt), after the taxes: it is a quarter of the
+    // final Jahresüberschuss (§ 5a Abs. 3 GmbHG) and never changes the result or the provisions.
+    let ug = sqlx::query_scalar::<_, Option<String>>("select rechtsform from mandant")
+        .fetch_one(ctx.db())
+        .await?
+        .as_deref()
+        == Some("ug");
+    if ug {
+        let fertig = v
+            .iter()
+            .all(|x| x.art == Art::Markiert || matches!(x.zustand.as_str(), "gebucht" | "abgelehnt"));
+        for x in ug_vorschlaege(ctx, j, b, &gebucht, fertig, v.len() as u32 + 1)? {
+            v.push(x);
+        }
+    }
     posted_salden.clear();
     Ok((v, salden))
+}
+
+/// The closing entries of the statutory reserve of a UG, `ug_gewinnvortrag` then `ug_ruecklage`. Both
+/// read the books as posted (the entries themselves taken out, so a posted entry recomputes to
+/// itself); while another closing entry is open the reserve is only announced, not computed.
+fn ug_vorschlaege(
+    ctx: &Ctx,
+    j: &Jahr,
+    b: &Basis,
+    gebucht: &BTreeMap<String, Gebucht>,
+    fertig: bool,
+    nr: u32,
+) -> Result<Vec<Vorschlag>, Error> {
+    let u =
+        j.r.eintraege
+            .iter()
+            .find(|e| e["schluessel"] == "ug_ruecklage")
+            .ok_or_else(|| internal("rule data: ug_ruecklage"))?;
+    let kk =
+        |f: &str| -> Result<String, Error> { j.k(u[f].as_str().ok_or_else(|| internal(format!("rule data: {f}")))?) };
+    let (vor_g, vor_v) = (
+        j.k(&j.r.konten.ergebnisvortrag_gewinn)?,
+        j.k(&j.r.konten.ergebnisvortrag_verlust)?,
+    );
+    let (einst, rueck, nach_g, nach_v) = (
+        kk("einstellung_skr04")?,
+        kk("ruecklage_skr04")?,
+        kk("gewinnvortrag_umbuchung_skr04")?,
+        kk("verlustvortrag_umbuchung_skr04")?,
+    );
+    let mut ohne = b.salden_bis(j.stichtag);
+    for k in ["ug_gewinnvortrag", "ug_ruecklage"] {
+        if let Some(g) = gebucht.get(k) {
+            anwenden(&mut ohne, &g.zeilen, -Betrag::ONE);
+        }
+    }
+    let jue: Betrag = b
+        .zeilen
+        .iter()
+        .filter(|z| z.datum >= j.beginn && z.datum <= j.stichtag && b.erfolg(&z.konto))
+        .map(|z| z.soll - z.haben)
+        .sum::<Betrag>()
+        * -Betrag::ONE;
+    let gv = (-ohne.get(&vor_g).copied().unwrap_or_default()).max(Betrag::ZERO);
+    let vv = ohne.get(&vor_v).copied().unwrap_or_default().max(Betrag::ZERO);
+    let (basis, rl) = buchungen::ug_ruecklage(jue, (vv - gv).max(Betrag::ZERO), j.r.rundung_viertel);
+    let kn = buchungen::UgKonten {
+        einstellung: &einst,
+        ruecklage: &rueck,
+        gewinnvortrag_vor: &vor_g,
+        gewinnvortrag_nach: &nach_g,
+        verlustvortrag_vor: &vor_v,
+        verlustvortrag_nach: &nach_v,
+    };
+    let (vortrag_z, einstellung_z) = buchungen::ug_buchungen(rl, gv, vv, &kn);
+    let mut out = vec![];
+    for (schluessel, zeilen, titel, norm) in [
+        (
+            "ug_gewinnvortrag",
+            vortrag_z,
+            tx(
+                ctx,
+                "Rebooking of the Vortrag (UG)",
+                "Umbuchung des Gewinn- und Verlustvortrags (UG)",
+            ),
+            "§ 268 Abs. 1 Satz 2, § 270 Abs. 2 HGB",
+        ),
+        (
+            "ug_ruecklage",
+            einstellung_z,
+            tx(
+                ctx,
+                "Einstellung in the statutory reserve (UG)",
+                "Einstellung in die gesetzliche Rücklage (UG)",
+            ),
+            "§ 5a Abs. 3 Satz 1 GmbHG; § 266 Abs. 3 A. III. 1., § 275 Abs. 4 HGB",
+        ),
+    ] {
+        let mut x = Vorschlag {
+            schluessel: schluessel.into(),
+            nr: nr + out.len() as u32,
+            art: Art::Berechnet,
+            titel,
+            rechnung: vec![],
+            zeilen: if fertig || gebucht.contains_key(schluessel) {
+                zeilen.clone()
+            } else {
+                vec![]
+            },
+            norm: norm.into(),
+            eingabe: None,
+            markierungen: vec![],
+            vorlaeufig: false,
+            zustand: "vorgeschlagen".into(),
+            buchung_id: None,
+            differenz: None,
+        };
+        if schluessel == "ug_ruecklage" {
+            x.rechnung = if fertig || gebucht.contains_key(schluessel) {
+                vec![
+                    format!(
+                        "{} - {} = {}",
+                        euro(jue),
+                        euro((vv - gv).max(Betrag::ZERO)),
+                        euro(basis)
+                    ),
+                    format!("{} / 4 = {}", euro(basis), euro(rl)),
+                ]
+            } else {
+                vec![tx(
+                    ctx,
+                    "computed once the other closing entries are posted or declined",
+                    "wird gerechnet, sobald die übrigen Abschlussbuchungen gebucht oder verworfen sind",
+                )]
+            };
+        }
+        match gebucht.get(schluessel) {
+            Some(g) => {
+                x.buchung_id = Some(g.buchung);
+                x.zustand = if g.zeilen == x.zeilen { "gebucht" } else { "ueberholt" }.into();
+                x.differenz = (g.zeilen != x.zeilen).then(|| summe(&x.zeilen) - summe(&g.zeilen));
+            }
+            // Nothing to book and nothing posted: no entry (base zero or below, ja-abschluss-026). While
+            // the year is not final the reserve that is due is announced, not yet computed.
+            None if zeilen.is_empty() => continue,
+            None => {}
+        }
+        out.push(x);
+    }
+    Ok(out)
 }
 
 fn salden_vorjahr(b: &Basis, konto: &str) -> Betrag {
@@ -2391,6 +2536,8 @@ async fn posten(ctx: &mut Ctx, j: &Jahr, x: &Vorschlag, ersetzt: Option<Uuid>) -
 }
 
 const STEUERN: [&str; 3] = ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"];
+/// The closing entries of the UG reserve: they follow the taxes, so they never hold them back.
+const UG: [&str; 2] = ["ug_gewinnvortrag", "ug_ruecklage"];
 
 pub struct AbschlussbuchungUebernehmen;
 
@@ -2422,6 +2569,15 @@ impl Command for AbschlussbuchungUebernehmen {
                 }
                 break;
             };
+            if UG.contains(&x.schluessel.as_str()) && x.zeilen.is_empty() {
+                return Err(err(
+                    Code::Conflict,
+                    "the reserve follows the other closing entries: post or decline them first, the Steuerrückstellungen included",
+                    "Die Rücklage kommt nach den übrigen Abschlussbuchungen: Buche oder verwirf sie zuerst, auch die Steuerrückstellungen.",
+                )
+                .next("Post the other entries (abschlussbuchung.uebernehmen), then this one.")
+                .next_de("Erst die anderen Abschlussbuchungen buchen, dann diese"));
+            }
             if x.zeilen.is_empty() || x.zustand == "frage" {
                 return Err(err(
                     Code::Validation,
@@ -2449,6 +2605,7 @@ impl Command for AbschlussbuchungUebernehmen {
             if STEUERN.contains(&x.schluessel.as_str())
                 && v.iter().any(|y| {
                     !STEUERN.contains(&y.schluessel.as_str())
+                        && !UG.contains(&y.schluessel.as_str())
                         && y.art != Art::Markiert
                         && !matches!(y.zustand.as_str(), "gebucht" | "abgelehnt")
                 })
@@ -2672,6 +2829,7 @@ pub async fn werte(
                     haben: if l.seite == "haben" { l.betrag } else { Betrag::ZERO },
                     kostenstelle: None,
                     eb: false,
+                    sv: false,
                     posten: None,
                 });
             }
@@ -3350,7 +3508,8 @@ async fn vortrag_rechnen(ctx: &mut Ctx, j: &Jahr) -> Result<vortrag::Saldenvortr
     let mut salden = b.salden_bis(j.stichtag);
     // Lines of the Saldenvortrag of the next year are not part of the closing balances.
     salden.retain(|k, _| b.plan.konten.get(k).is_none_or(|k| k.art != "vortrag"));
-    let erfolg = |k: &str| b.erfolg(k);
+    // The Konten of the Ergebnisverwendung of a UG are part of the result carried forward.
+    let erfolg = |k: &str| b.erfolg(k) || b.verwendung(k);
     let (g, v) = (
         j.k(&j.r.konten.ergebnisvortrag_gewinn)?,
         j.k(&j.r.konten.ergebnisvortrag_verlust)?,

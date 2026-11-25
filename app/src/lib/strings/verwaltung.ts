@@ -99,6 +99,8 @@ export const VERWALTUNG = {
   'vw.aus.jue': { de: 'Jahresüberschuss', en: 'Net income' },
   'vw.aus.gv': { de: 'Gewinnvortrag', en: 'Profit carried forward' },
   'vw.aus.vv': { de: 'Verlustvortrag', en: 'Loss carried forward' },
+  'vw.aus.rl': { de: 'Gesetzliche Rücklage (UG)', en: 'Statutory reserve (UG)' },
+  'vw.aus.rl.tip': { de: 'Eine UG stellt ein Viertel des Jahresüberschusses in die gesetzliche Rücklage ein (§ 5a Abs. 3 GmbHG). Dieser Teil darf nicht ausgeschüttet werden; die Einstellung ist mit den Abschlussbuchungen gebucht.', en: 'A UG puts a quarter of the Jahresüberschuss into the statutory reserve (§ 5a Abs. 3 GmbHG). That part may not be distributed; the transfer is posted with the closing entries.' },
   'vw.aus.verf': { de: 'Darf ausgeschüttet werden', en: 'May be distributed' },
   'vw.aus.ek': { de: 'Eigenkapital', en: 'Equity' },
   'vw.aus.sk': { de: 'Stammkapital', en: 'Share capital' },

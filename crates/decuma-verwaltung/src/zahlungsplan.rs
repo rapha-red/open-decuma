@@ -532,12 +532,17 @@ async fn buchen(
         // unused rest is released for the Gewerbesteuer and asked for the others, never left silently.
         (None, Some(k)) if z.art == "bescheid" => {
             let k = kplan.konto_der_regel(&k)?;
+            // From the latest Saldenvortrag on: the opening values carry the Rückstellung of the year before.
+            let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+            let ab = decuma_buchhaltung::journal::eroeffnung(ctx, betrieb, Some(datum)).await?;
             let rueckstellung: Betrag = sqlx::query_scalar(
                 "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
-                   from buchungszeile l join buchung b on b.id = l.buchung_id where l.konto = $1 and b.datum <= $2",
+                   from buchungszeile l join buchung b on b.id = l.buchung_id
+                  where l.konto = $1 and b.datum <= $2 and ($3::date is null or b.datum >= $3)",
             )
             .bind(&k)
             .bind(datum)
+            .bind(ab)
             .fetch_one(ctx.db())
             .await?;
             let a = abschlusszahlung(&w, &kplan, &z.steuerart, betrag, rueckstellung)?;
