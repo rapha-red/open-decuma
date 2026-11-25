@@ -39,7 +39,7 @@
   <header class="kopf">
     <span class="status {zustandKlasse(z.zustand as never, z.naechster_schritt.code)}" data-testid="zustand">{zustandText(z.zustand as never, z.naechster_schritt.code)}</span>
     <h2>{z.bezeichnung}</h2>
-    <p class="small quiet">{datum(z.von)} – {datum(z.bis)}{#if z.berichtigung_bis} · {t('zm.berichtigung.bis', { datum: datum(z.berichtigung_bis) })}{/if}</p>
+    <p class="small quiet">{datum(z.von)} – {datum(z.bis)}{#if z.berichtigung_bis}{' · '}{t('zm.berichtigung.bis', { datum: datum(z.berichtigung_bis) })}{/if}</p>
     {#if z.frist}<FristZeile frist={z.frist} />{/if}
   </header>
 
@@ -55,7 +55,7 @@
     </section>
   {/if}
   {#each z.abgleich as a (a.voranmeldung + a.kennzahl)}
-    <p class="note attn" data-testid="abgleich">{t('zm.abgleich', { kz: a.kennzahl, va: a.voranmeldung, alt: a.uebermittelt ?? '0', neu: a.berechnet ?? '0' })}{#if a.buchungen.length} · {t('zm.buchungen', { n: a.buchungen.length })}: {a.buchungen.join(', ')}{/if}</p>
+    <p class="note attn" data-testid="abgleich">{t('zm.abgleich', { kz: a.kennzahl, va: a.voranmeldung, alt: a.uebermittelt ?? '0', neu: a.berechnet ?? '0' })}{#if a.buchungen.length}{' · '}{t('zm.buchungen', { n: a.buchungen.length })}: {a.buchungen.join(', ')}{/if}</p>
   {/each}
   {#each z.uebermittelt as u (u.version)}<p class="note">{t('zm.gesendet', { n: u.version, datum: u.uebermittelt_am ? datum(u.uebermittelt_am) : '', ticket: u.transferticket ?? '' })}</p>{/each}
   {#if z.version > 1 && z.zustand !== 'uebermittelt'}

@@ -390,7 +390,7 @@
       {#if gruendung.in_gruendung}
         <ul class="rows" data-testid="gruendung-schritte">
           {#each gruendung.schritte as x (x.aufgabe)}
-            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art} · {x.art}{/if}</span></li>
+            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art}{' · '}{x.art}{/if}</span></li>
           {/each}
         </ul>
         <p class="quiet">{gruendung.methode}</p>
@@ -487,11 +487,11 @@
           <li data-testid="zahlung-{z.schluessel}">
             <div class="was">
               <span class="strong">{z.bezeichnung}</span>
-              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag} · {t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
+              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
             </div>
             <div class="tun">
               <span class="amount">{z.betrag ? geld(z.betrag) : t('vw.zahl.ohne_betrag')}</span>
-              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id} · {t('vw.zahl.bank')}{:else if z.buchung_id} · {t('vw.zahl.gebucht')}{/if}</span>
+              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id}{' · '}{t('vw.zahl.bank')}{:else if z.buchung_id}{' · '}{t('vw.zahl.gebucht')}{/if}</span>
                 {#if z.kandidat}<button type="button" class="btn primary" disabled={busy} use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => abgleichen(z.schluessel, z.kandidat!, false)}>{t('vw.zahl.abgleichen')}</button>{/if}
               {:else if z.betrag}
                 {#if offenFuer === z.schluessel}

@@ -117,7 +117,7 @@
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
-                  {#if meldungVon(f)}<span class="status {klasse(z)}">{f.lage === 'erledigt' ? t('frist.erledigt') : stand(z)}</span>{/if}
+                  {#if meldungVon(f)}<span class="status {klasse(z)}">{f.lage === 'erledigt' && z?.zustand === 'uebermittelt' ? t('frist.erledigt') : stand(z)}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.dauerfristverlaengerung}<p class="quiet klein">{t('frist.dfv')}</p>{/if}
