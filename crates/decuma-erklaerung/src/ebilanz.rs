@@ -78,6 +78,10 @@ pub struct Regeldaten {
     pub zuordnung: Vec<Zuordnung>,
     pub positionen: Vec<Position>,
     pub vorzeichen: Vorzeichen,
+    /// Kind of Abschreibung of an immediate write-off and a pool release (reservation list).
+    pub sofortart: crate::ebilanz_teile::Sofortart,
+    /// Whether a GWG written off at once also shows as a disposal in its year (reservation list).
+    pub gwg_abgang: bool,
 }
 
 pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
@@ -119,11 +123,14 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             "buchfuehrung" => Vorzeichen::Buchfuehrung,
             _ => Vorzeichen::Position,
         };
+    let param = |k: &str| typ("parameter").find(|x| x["schluessel"] == k)?["wert"].as_str().map(String::from);
     Some(Regeldaten {
         versionen,
         zuordnung,
         positionen,
         vorzeichen,
+        sofortart: crate::ebilanz_teile::Sofortart::aus(&param("abschreibungsart_sofort_und_aufloesung")?),
+        gwg_abgang: param("gwg_abgang_im_zugangsjahr")? == "abgang",
     })
 }
 

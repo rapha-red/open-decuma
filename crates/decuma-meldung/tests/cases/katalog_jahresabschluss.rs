@@ -73,7 +73,7 @@ fn jahr(j: i32) -> Jahr {
     .unwrap()
 }
 
-fn j26() -> &'static Jahr {
+pub(crate) fn j26() -> &'static Jahr {
     static J: OnceLock<Jahr> = OnceLock::new();
     J.get_or_init(|| jahr(2026))
 }

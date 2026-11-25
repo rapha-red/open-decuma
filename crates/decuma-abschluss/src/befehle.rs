@@ -185,7 +185,7 @@ type AnlageRow = (
     bool,
 );
 
-async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error> {
+pub async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, Error> {
     let rows: Vec<AnlageRow> = sqlx::query_as(
         "select id, buchung_id, konto, bezeichnung, behandlung, anschaffungskosten, lieferung, kategorie, jahre,
                 herkunft, begruendung, voll_im_ersten_jahr from anlage where betrieb_id = $1 order by lieferung, angelegt_am",
