@@ -682,15 +682,17 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!(s, 409, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("Steuernummer"), "{r}");
-    let nummer = "9".repeat(13);
+    // The way of the Bescheid of the official test Finanzamt in Nordrhein-Westfalen (the Land of the
+    // seed): the file carries it in the ELSTER format (kb foundation/steuernummer-elster-format.md).
+    let (bescheid, nummer) = ("400/8150/8159", "5400081508159"); // leakguard: allow (amtliches Testfinanzamt)
     let r = i
         .http
         .post(format!("{}/v1/commands/stammdaten.setzen", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .json(&json!({
-            "payload": { "steuernummer": nummer, "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" },
-            "begruendung": "13-stellige Form für die E-Bilanz"
+            "payload": { "steuernummer": bescheid, "strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt" },
+            "begruendung": "Steuernummer laut Bescheid für die E-Bilanz"
         }))
         .send()
         .await
@@ -724,7 +726,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         r#"BVV.profitLoss.assetsPreviousYear.capAdjustments contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true""#
     ));
     assert!(!xml.contains("BVV.profitLoss.EStG6b"));
-    assert!(xml.contains(&nummer), "the Steuernummer of the Mandant");
+    assert!(xml.contains(nummer), "the Steuernummer of the Mandant");
     assert_eq!(
         decuma_erklaerung::ebilanz_xbrl::vorabpruefung(xml),
         Vec::<String>::new()

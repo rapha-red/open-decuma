@@ -883,6 +883,27 @@ impl Command for AbschlussAngabe {
         if sperre::lage(ctx, j.betrieb, j.jahr).await? == Lage::Gesperrt {
             return Err(sperre::gesperrt(j.jahr));
         }
+        if p.schluessel
+            .strip_prefix("verzicht_")
+            .is_some_and(|s| buchungen::UG_OHNE_VERZICHT.contains(&s))
+        {
+            return Err(err(
+                Code::Validation,
+                "the statutory reserve of a UG is formed by law (§ 5a Abs. 3 GmbHG); it cannot be declined",
+                "Die gesetzliche Rücklage der UG ist zu bilden (§ 5a Abs. 3 GmbHG); auf die Einstellung kann nicht verzichtet werden.",
+            )
+            .next("Post the closing entries of the reserve once the other closing entries are posted.")
+            .next_de("Die Einstellung buchen, sobald die übrigen Abschlussbuchungen gebucht sind"));
+        }
+        if p.schluessel == "ug_verlustvortrag"
+            && !matches!(p.wert["lesart"].as_str(), Some("stichtag" | "jahresbeginn"))
+        {
+            return Err(err(
+                Code::Validation,
+                "ug_verlustvortrag is the reading of the Verlustvortrag: lesart stichtag or jahresbeginn",
+                "ug_verlustvortrag ist die Lesart des Verlustvortrags: lesart stichtag oder jahresbeginn.",
+            ));
+        }
         if p.schluessel == "hebesatz"
             && let Some(h) = p.wert["prozent"].as_str().and_then(|x| x.parse::<Betrag>().ok())
             && let Err(min) = steuern::hebesatz_pruefen(h, &j.r.saetze)
@@ -2271,7 +2292,10 @@ pub async fn vorschlaege(
         let fertig = v
             .iter()
             .all(|x| x.art == Art::Markiert || matches!(x.zustand.as_str(), "gebucht" | "abgelehnt"));
-        for x in ug_vorschlaege(ctx, j, b, &gebucht, fertig, v.len() as u32 + 1)? {
+        let lesart = angabe(ctx, j, "ug_verlustvortrag")
+            .await?
+            .and_then(|v| v["lesart"].as_str().map(String::from));
+        for x in ug_vorschlaege(ctx, j, b, &gebucht, fertig, v.len() as u32 + 1, lesart)? {
             v.push(x);
         }
     }
@@ -2289,6 +2313,7 @@ fn ug_vorschlaege(
     gebucht: &BTreeMap<String, Gebucht>,
     fertig: bool,
     nr: u32,
+    lesart: Option<String>,
 ) -> Result<Vec<Vorschlag>, Error> {
     let u =
         j.r.eintraege
@@ -2322,7 +2347,48 @@ fn ug_vorschlaege(
         * -Betrag::ONE;
     let gv = (-ohne.get(&vor_g).copied().unwrap_or_default()).max(Betrag::ZERO);
     let vv = ohne.get(&vor_v).copied().unwrap_or_default().max(Betrag::ZERO);
-    let (basis, rl) = buchungen::ug_ruecklage(jue, (vv - gv).max(Betrag::ZERO), j.r.rundung_viertel);
+    // A Buchung of the year other than the Saldenvortrag (and the rebooking of the reserve itself)
+    // that moved the Verlustvortrag vor Verwendung: the two readings differ, the person decides.
+    let mut bewegt: Betrag = b
+        .zeilen
+        .iter()
+        .filter(|z| z.konto == vor_v && z.datum >= j.beginn && z.datum <= j.stichtag && !z.eb && !z.sv)
+        .map(|z| z.soll - z.haben)
+        .sum();
+    if let Some(g) = gebucht.get("ug_gewinnvortrag") {
+        for l in g.zeilen.iter().filter(|l| l.konto == vor_v) {
+            bewegt -= if l.seite == "soll" { l.betrag } else { -l.betrag };
+        }
+    }
+    let vv_beginn = (vv - bewegt).max(Betrag::ZERO);
+    let netto = |v: Betrag| (v - gv).max(Betrag::ZERO);
+    let lesarten = buchungen::ug_lesarten(jue, netto(vv_beginn), netto(vv), j.r.rundung_viertel);
+    let frage = match (&lesarten, lesart.as_deref()) {
+        (Some((stichtag, beginn)), None) if fertig => Some(tx(
+            ctx,
+            &format!(
+                "The Verlustvortrag vor Verwendung was {} at the beginning of the year and is {} on the Stichtag: a Buchung other than the Saldenvortrag moved it. Read by the Stichtag the Einstellung is {}, read by the beginning of the year (the Ausgleich as an Entnahme of the year) {}. Which reading applies? (abschluss.angabe ug_verlustvortrag, lesart stichtag or jahresbeginn)",
+                euro(vv_beginn),
+                euro(vv),
+                euro(*stichtag),
+                euro(*beginn)
+            ),
+            &format!(
+                "Der Verlustvortrag vor Verwendung betrug zu Jahresbeginn {} und am Stichtag {}: Eine andere Buchung als der Saldenvortrag hat ihn bewegt. Nach dem Stand am Stichtag ist die Einstellung {}, nach dem Vortrag zu Jahresbeginn (der Ausgleich als Entnahme des Jahres) {}. Welche Lesart gilt?",
+                euro(vv_beginn),
+                euro(vv),
+                euro(*stichtag),
+                euro(*beginn)
+            ),
+        )),
+        _ => None,
+    };
+    let vv_basis = if lesarten.is_some() && lesart.as_deref() == Some("jahresbeginn") {
+        vv_beginn
+    } else {
+        vv
+    };
+    let (basis, rl) = buchungen::ug_ruecklage(jue, netto(vv_basis), j.r.rundung_viertel);
     let kn = buchungen::UgKonten {
         einstellung: &einst,
         ruecklage: &rueck,
@@ -2331,7 +2397,11 @@ fn ug_vorschlaege(
         verlustvortrag_vor: &vor_v,
         verlustvortrag_nach: &nach_v,
     };
-    let (vortrag_z, einstellung_z) = buchungen::ug_buchungen(rl, gv, vv, &kn);
+    let (vortrag_z, einstellung_z) = if frage.is_some() {
+        (vec![], vec![])
+    } else {
+        buchungen::ug_buchungen(rl, gv, vv, &kn)
+    };
     let mut out = vec![];
     for (schluessel, zeilen, titel, norm) in [
         (
@@ -2374,15 +2444,13 @@ fn ug_vorschlaege(
             buchung_id: None,
             differenz: None,
         };
-        if schluessel == "ug_ruecklage" {
+        if schluessel == "ug_ruecklage" && frage.is_some() {
+            x.zustand = "frage".into();
+            x.eingabe = frage.clone();
+        } else if schluessel == "ug_ruecklage" {
             x.rechnung = if fertig || gebucht.contains_key(schluessel) {
                 vec![
-                    format!(
-                        "{} - {} = {}",
-                        euro(jue),
-                        euro((vv - gv).max(Betrag::ZERO)),
-                        euro(basis)
-                    ),
+                    format!("{} - {} = {}", euro(jue), euro(netto(vv_basis)), euro(basis)),
                     format!("{} / 4 = {}", euro(basis), euro(rl)),
                 ]
             } else {
@@ -2401,7 +2469,7 @@ fn ug_vorschlaege(
             }
             // Nothing to book and nothing posted: no entry (base zero or below, ja-abschluss-026). While
             // the year is not final the reserve that is due is announced, not yet computed.
-            None if zeilen.is_empty() => continue,
+            None if zeilen.is_empty() && x.eingabe.is_none() => continue,
             None => {}
         }
         out.push(x);

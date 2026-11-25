@@ -635,15 +635,40 @@ impl decuma_commands::Command for DateiLesen {
                 "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
             ));
         };
-        let nummer: String = steuernummer
-            .unwrap_or_default()
-            .chars()
-            .filter(char::is_ascii_digit)
-            .collect();
         let (beginn, ende) = (
             NaiveDate::from_ymd_opt(p.jahr, 1, 1).expect("date"),
             NaiveDate::from_ymd_opt(p.jahr, 12, 31).expect("date"),
         );
+        // The Steuernummer in the ELSTER format from the Bescheid's way and the Land of the
+        // Finanzamt (kb foundation/steuernummer-elster-format.md); a missing piece is asked.
+        let stamm = |feld: &'static str| {
+            sqlx::query_scalar::<_, Value>(
+                "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+            )
+            .bind(feld)
+            .bind(ende)
+        };
+        let land: Option<Value> = stamm("finanzamt_land").fetch_optional(ctx.db()).await?;
+        let bufa: Option<Value> = stamm("bundesfinanzamtsnummer").fetch_optional(ctx.db()).await?;
+        let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", ende)
+            .await
+            .map_err(|_| Error::new(Code::Internal, "rule data verwaltung steuernummer"))?;
+        let nummer = match decuma_mandant::steuernummer::elster(
+            steuernummer.as_deref().unwrap_or_default(),
+            land.as_ref().and_then(Value::as_str),
+            bufa.as_ref().and_then(Value::as_str),
+            &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
+        ) {
+            Ok(n) => n,
+            Err(f) => {
+                return Err(conflict(
+                    format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),
+                    f.text(),
+                    "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (stammdaten.ab_setzen finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
+                    "Stammdaten vervollständigen: Steuernummer wie auf dem Bescheid mit dem Bundesland des Finanzamts, bei einem Bescheid ohne Finanzamt die Bundesfinanzamtsnummer, oder die 13-stellige Steuernummer",
+                ));
+            }
+        };
         let i = crate::ebilanz_xbrl::Instanz {
             stammdaten: crate::ebilanz_xbrl::Stammdaten {
                 name: &name,

@@ -17,6 +17,7 @@ pub mod mandant;
 pub mod rechtstexte;
 pub mod richtlinie;
 pub mod schluessel;
+pub mod steuernummer;
 pub mod team;
 pub mod voranmeldungszeitraum;
 

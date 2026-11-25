@@ -16,7 +16,8 @@
 # position_gegenseite (where the publisher's list names a second position for a balance on the
 # other side, "... oder ..." in its column of positions; checked per Konto), norm, steuerschluessel (default key, optional),
 # eigenkapital (kapital, einlage, entnahme: the part of the equity of an Einzelunternehmen the
-# Konto feeds, kb jahresabschluss/gliederung-bilanz-und-guv.md, "Eigenkapital des Einzelunternehmens
+# Konto feeds; vortrag: the Gewinn- or Verlustvortrag inside the Bilanzgewinn of a UG, shown as
+# "davon" under it, § 268 Abs. 1 Satz 2 HGB, kb jahresabschluss/gliederung-bilanz-und-guv.md, "Eigenkapital des Einzelunternehmens
 # rechnen"), rolle (the function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
 # gesellschafter, privateinlage; at most one Konto per role), seitenwechsel (where the side of a
 # Konto with position_gegenseite is decided, kb jahresabschluss/gliederung-bilanz-und-guv.md,
@@ -2190,6 +2191,7 @@ klasse = 7
 art = "ergebnisverwendung"
 posten = "Passiva A.VI"
 position = "passiva.A.VI"
+eigenkapital = "vortrag"
 norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB"
 nummer_geprueft = true
 [eintrag.quelle]
@@ -2203,6 +2205,7 @@ klasse = 7
 art = "ergebnisverwendung"
 posten = "Passiva A.VI"
 position = "passiva.A.VI"
+eigenkapital = "vortrag"
 norm = "§ 268 Abs. 1 Satz 2 HGB; § 270 Abs. 2 HGB"
 nummer_geprueft = true
 [eintrag.quelle]

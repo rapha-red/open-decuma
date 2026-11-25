@@ -1248,7 +1248,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("{:?}", Markierung::Bestaende));
             }
         }
-        "ja-abschluss-019" | "ja-abschluss-020" | "ja-abschluss-024" => {
+        "ja-abschluss-019" | "ja-abschluss-020" | "ja-abschluss-024" | "ja-abschluss-048" => {
             let e = e.ok_or("erwartet")?;
             let (basis, rl) = buchungen::ug_ruecklage(
                 b(g, "jahresueberschuss").unwrap(),
@@ -1260,10 +1260,11 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             {
                 diff.push(format!("engine {basis} {rl}"));
             }
-            if id == "ja-abschluss-024" {
+            if id == "ja-abschluss-024" || id == "ja-abschluss-048" {
                 let u = j.eintraege.iter().find(|x| x["schluessel"] == "ug_ruecklage").unwrap();
                 let k = |f: &str| u[f].as_str().unwrap().to_string();
                 let gv = b(g, "gewinnvortrag").unwrap();
+                let vv = b(g, "verlustvortrag").unwrap();
                 for (feld, kr) in [("buchungen_skr04", "skr04"), ("buchungen_skr03", "skr03")] {
                     let vortrag = if kr == "skr04" {
                         j.konten.ergebnisvortrag_gewinn.clone()
@@ -1283,22 +1284,138 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         verlustvortrag_vor: &verlust,
                         verlustvortrag_nach: &k(&format!("verlustvortrag_umbuchung_{kr}")),
                     };
-                    let (vortrag_buchung, einstellung) = buchungen::ug_buchungen(rl, gv, Betrag::ZERO, &kn);
+                    let (vortrag_buchung, einstellung) = buchungen::ug_buchungen(rl, gv, vv, &kn);
                     let ist = [vortrag_buchung, einstellung];
                     for (z, x) in ist.iter().zip(arr(e, feld)) {
                         diff.extend(gleiche_buchung(z, x).err().map(|d| format!("{feld}: {d}")));
                     }
                 }
                 let bi = &e["bilanz"];
-                let bilanzgewinn = b(g, "jahresueberschuss").unwrap() + gv - rl;
-                if (
-                    b(bi, "gesetzliche_ruecklage_a_iii_1"),
-                    b(bi, "bilanzgewinn"),
-                    b(bi, "davon_gewinnvortrag"),
-                ) != (Some(rl), Some(bilanzgewinn), Some(gv))
+                let bilanzgewinn = b(g, "jahresueberschuss").unwrap() + gv - vv - rl;
+                let davon = b(bi, "davon_gewinnvortrag").or(b(bi, "davon_verlustvortrag"));
+                if (b(bi, "gesetzliche_ruecklage_a_iii_1"), b(bi, "bilanzgewinn"), davon)
+                    != (Some(rl), Some(bilanzgewinn), Some(gv.max(vv)))
                 {
                     diff.push(format!("Bilanz {rl} {bilanzgewinn}"));
                 }
+                // The Vortrag that counts is the balance on the Stichtag; nothing else moved it.
+                if b(g, "verlustvortrag_zu_jahresbeginn").is_some_and(|x| {
+                    buchungen::ug_lesarten(b(g, "jahresueberschuss").unwrap(), x, vv, j.rundung_viertel).is_some()
+                }) {
+                    diff.push("asked although only the Saldenvortrag moved the Verlustvortrag".into());
+                }
+            }
+        }
+        // A Buchung other than the Saldenvortrag moved the Verlustvortrag: both readings, no entry.
+        "ja-abschluss-049" => {
+            let jue = b(g, "jahresueberschuss").unwrap();
+            return match buchungen::ug_lesarten(
+                jue,
+                b(g, "verlustvortrag_zu_jahresbeginn").unwrap(),
+                b(g, "verlustvortrag_am_stichtag").unwrap(),
+                j.rundung_viertel,
+            ) {
+                Some((stichtag, beginn)) if (stichtag, beginn) == (Betrag::from(8750), Betrag::from(7500)) => Ok(()),
+                x => Err(format!("engine {x:?}")),
+            };
+        }
+        // The UG with an Einstellung in the small form (reserve, Bilanzgewinn with the Vortrag stated
+        // under it, no A.IV and A.V) and the Kleinst form (the equity as one item), the GuV ending
+        // with the Jahresüberschuss in both.
+        "ja-abschluss-050" => {
+            let e = e.ok_or("erwartet")?;
+            let mut basis = muster_basis();
+            let st = basis.z.bis;
+            for bu in arr(
+                &fall_von("abschlussbuchungen.toml", "ja-abschluss-024")["erwartet"],
+                "buchungen_skr04",
+            ) {
+                for l in zeilen_von(bu) {
+                    konto_aufnehmen(&mut basis.plan, &l.konto);
+                    basis.zeilen.push(Zeile {
+                        datum: st,
+                        konto: l.konto.clone(),
+                        soll: if l.seite == "soll" { l.betrag } else { Betrag::ZERO },
+                        haben: if l.seite == "haben" { l.betrag } else { Betrag::ZERO },
+                        kostenstelle: None,
+                        eb: false,
+                        sv: false,
+                        posten: None,
+                    });
+                }
+            }
+            let klein = decuma_auswertung::bilanz(&basis, Form::Klein);
+            let mut p = BTreeMap::new();
+            werte(&klein.passiva, &mut p);
+            let wert = |k: &str| p.get(k).map(|x| x.0);
+            let bg = klein
+                .passiva
+                .iter()
+                .flat_map(|n| &n.kinder)
+                .find(|n| n.position == "passiva.A.VI");
+            let k = &e["kleine_form"];
+            let ek = arr(k, "eigenkapital");
+            // The small form shows the positions with Roman numerals (§ 266 Abs. 1 Satz 3 HGB): the
+            // reserve stands in A.III, which holds nothing else here.
+            if (
+                wert("passiva.A.I"),
+                wert("passiva.A.III.1").or(wert("passiva.A.III")),
+                wert("passiva.A.VI"),
+            ) != (b(&ek[0], "betrag"), b(&ek[1], "betrag"), b(&ek[2], "betrag"))
+                || p.contains_key("passiva.A.IV")
+                || p.contains_key("passiva.A.V")
+                || s(k, "posten_a_iv_und_a_v") != Some("entfallen")
+            {
+                diff.push(format!("small form {p:?}"));
+            }
+            let davon = bg.and_then(|n| n.davon.as_ref()).map(|d| {
+                format!(
+                    "{} {}",
+                    d.bezeichnung,
+                    decuma_commands::Sprache::De.eur(d.wert).trim_end_matches(" €")
+                )
+            });
+            if davon.as_deref() != s(&ek[2], "davon_vermerk") {
+                diff.push(format!("davon: {davon:?}"));
+            }
+            let kleinst = decuma_auswertung::bilanz(&basis, Form::Kleinst);
+            let ek = kleinst.passiva.iter().find(|n| n.position == "passiva.A");
+            let mut alle = vec![];
+            fn vermerke(k: &[Knoten], out: &mut Vec<String>) {
+                for n in k {
+                    out.extend(n.davon.iter().map(|d| d.bezeichnung.clone()));
+                    vermerke(&n.kinder, out);
+                }
+            }
+            vermerke(&kleinst.passiva, &mut alle);
+            if ek.map(|n| n.wert) != b(&arr(&e["kleinstform"], "eigenkapital")[0], "betrag")
+                || ek.is_some_and(|n| !n.kinder.is_empty())
+                || !alle.is_empty()
+            {
+                diff.push(format!("Kleinst form: {:?}, davon {alle:?}", ek.map(|n| n.wert)));
+            }
+            // The GuV ends with the Jahresüberschuss in both forms; the Einstellung is no line of it.
+            for (form, soll) in [(Form::Klein, &e["kleine_form"]), (Form::Kleinst, &e["kleinstform"])] {
+                let (g, ergebnis, _, _) = decuma_auswertung::guv_baum(&basis, form);
+                let letzter = g.last().map(|n| (n.bezeichnung.clone(), n.wert));
+                let soll_wert =
+                    s(soll, "guv_letzter_posten").and_then(|t| t.rsplit(' ').next()?.parse::<Betrag>().ok());
+                if letzter.as_ref().map(|x| x.1) != soll_wert
+                    || Some(ergebnis) != soll_wert
+                    || !letzter.as_ref().is_some_and(|x| x.0.contains("Jahresüberschuss"))
+                {
+                    diff.push(format!("{form:?} GuV ends with {letzter:?}"));
+                }
+            }
+        }
+        // No Verzicht on the reserve; while another closing entry is open it is announced only (the
+        // database test ug_ruecklage_und_ausschuettung checks the announcement through the Commands).
+        "ja-abschluss-051" => {
+            if !["ug_gewinnvortrag", "ug_ruecklage"]
+                .iter()
+                .all(|k| buchungen::UG_OHNE_VERZICHT.contains(k))
+            {
+                diff.push("a Verzicht on the reserve is accepted".into());
             }
         }
         "ja-abschluss-025" => {
@@ -2323,6 +2440,70 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             if pruefen::abschliessen(0, false, None) != Ok(false) {
                 diff.push("without an open check the close needs no confirmation".into());
+            }
+        }
+        // The opening after a UG year with an Einstellung: the Bilanzgewinn on Gewinnvortrag vor
+        // Verwendung, the reserve carried, the Konten of the Ergebnisverwendung at zero.
+        "ja-wechsel-020" => {
+            let e = e.ok_or("erwartet")?;
+            for kr in ["skr04", "skr03"] {
+                let mut p = plan(kr);
+                let nr = |k: &str| {
+                    if kr == "skr04" {
+                        k.to_string()
+                    } else {
+                        skr03(r, k).unwrap()
+                    }
+                };
+                let mut salden: BTreeMap<String, Betrag> = arr(g, "salden_am_stichtag")
+                    .iter()
+                    .map(|z| (nr(s(z, "konto").unwrap()), b(z, "saldo").unwrap()))
+                    .collect();
+                // The result of the GuV on a revenue Konto; the assets balance the books.
+                let jue = b(g, "jahresueberschuss").unwrap();
+                salden.insert(nr("4400"), -jue);
+                let summe: Betrag = salden.values().copied().sum();
+                salden.insert(nr("1800"), -summe);
+                for k in salden.keys() {
+                    konto_aufnehmen(&mut p, k);
+                }
+                let v = vortrag::ableiten(
+                    &salden,
+                    |k| {
+                        p.konten[k].position.as_deref().is_some_and(|x| x.starts_with("guv."))
+                            || p.konten[k].art == "ergebnisverwendung"
+                    },
+                    |k| p.konten[k].art == "vortrag",
+                    (
+                        &nr(&j.konten.ergebnisvortrag_gewinn),
+                        &nr(&j.konten.ergebnisvortrag_verlust),
+                    ),
+                );
+                let saldo = |k: &str| v.zeilen.iter().find(|z| z.konto == k).map(|z| -z.saldo);
+                for bu in arr(e, &format!("eroeffnungsbuchungen_{kr}")) {
+                    let h = &arr(bu, "haben")[0];
+                    if saldo(s(h, "konto").unwrap()) != b(h, "betrag") {
+                        diff.push(format!(
+                            "{kr} {}: engine {:?}",
+                            s(h, "konto").unwrap(),
+                            saldo(s(h, "konto").unwrap())
+                        ));
+                    }
+                }
+                for k in arr(e, "beginnen_mit_null").iter().filter_map(Value::as_str) {
+                    if v.zeilen.iter().any(|z| z.konto == k) {
+                        diff.push(format!("{kr} {k} carried"));
+                    }
+                }
+                let ek: Betrag = v
+                    .zeilen
+                    .iter()
+                    .filter(|z| p.konten[&z.konto].art == "eigenkapital")
+                    .map(|z| -z.saldo)
+                    .sum();
+                if Some(ek) != b(e, "probe_eigenkapital") {
+                    diff.push(format!("{kr} equity {ek}"));
+                }
             }
         }
         id if id.starts_with("ja-wechsel-") => {

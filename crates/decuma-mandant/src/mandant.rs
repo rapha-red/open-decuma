@@ -490,7 +490,8 @@ impl Command for Lesen {
 }
 
 /// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-/// USt-IdNr. are stored as entered: no format check without a documented primary source.
+/// USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
+/// formal checks (decuma_mandant::steuernummer).
 /// The Mandantenart is not among them; it is fixed at creation.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -550,6 +551,36 @@ impl Command for StammdatenSetzen {
             steuernummer,
             ust_idnr,
         };
+        // A number in the ELSTER format (13 digits) is checked formally and not stored when it fails
+        // (kb foundation/steuernummer-elster-format.md); the way of a Bescheid is stored as entered
+        // and converted with the Land of the Finanzamt where a filing needs it.
+        if let Some(n) = p.steuernummer.as_deref()
+            && n.chars().all(|c| c.is_ascii_digit() || matches!(c, '/' | ' ' | '-'))
+            && n.chars().filter(char::is_ascii_digit).count() == 13
+        {
+            let inhalt: Option<Value> = sqlx::query_scalar(
+                "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'steuernummer' order by gueltig_ab desc limit 1",
+            )
+            .fetch_optional(ctx.db())
+            .await?;
+            let regeln = crate::steuernummer::regeln(
+                inhalt
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            );
+            let z: String = n.chars().filter(char::is_ascii_digit).collect();
+            if let Err(f) = crate::steuernummer::pruefen(&z, &regeln) {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("the Steuernummer is not valid in the ELSTER format ({f:?})"),
+                )
+                .de(f.text())
+                .next("Give the Steuernummer as on the Bescheid, or check the 13 digits.")
+                .next_de("Gib die Steuernummer wie auf dem Bescheid an oder prüfe die 13 Ziffern."));
+            }
+        }
         // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
         let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
             || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
@@ -662,6 +693,10 @@ pub struct AbPayload {
     /// value and the result are the same either way.
     #[serde(default)]
     pub gwg_als_abgang: Option<bool>,
+    /// The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid
+    /// leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).
+    #[serde(default)]
+    pub bundesfinanzamtsnummer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -706,6 +741,15 @@ impl Command for StammdatenAbSetzen {
             .de("gesamtumsatz_vorjahr ist der Umsatz des vorangegangenen Kalenderjahres (0 oder mehr), gültig ab dem 1. Januar.")
             .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        if p.bundesfinanzamtsnummer
+            .as_ref()
+            .is_some_and(|b| b.len() != 4 || !b.bytes().all(|x| x.is_ascii_digit()))
+        {
+            return Err(
+                Error::new(Code::Validation, "the Bundesfinanzamtsnummer has four digits")
+                    .de("Die Bundesfinanzamtsnummer hat vier Ziffern."),
+            );
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(
@@ -878,6 +922,7 @@ impl Command for StammdatenAbSetzen {
                 serde_json::to_value(p.berater_fuer_erklaerungen).map_err(internal)?,
             ),
             ("gwg_als_abgang", json!(p.gwg_als_abgang)),
+            ("bundesfinanzamtsnummer", json!(p.bundesfinanzamtsnummer)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;

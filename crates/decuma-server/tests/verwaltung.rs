@@ -1683,6 +1683,16 @@ async fn ug_ruecklage_und_ausschuettung() {
             )
             .await;
         assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+        // The reserve is formed by law: no Verzicht (ja-abschluss-051).
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "abschluss.angabe",
+                json!({ "jahr": 2026, "schluessel": "verzicht_ug_ruecklage", "wert": { "verzicht": true } }),
+            )
+            .await;
+        assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
         for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
             i.ok(
                 &t,
@@ -1765,6 +1775,42 @@ async fn ug_ruecklage_und_ausschuettung() {
             b("eigenkapital"),
             b("stammkapital") + b("gewinnvortrag") + jue,
             "the equity is unchanged by the reserve: {r}"
+        );
+        // The E-Bilanz of the UG: the Bilanzgewinn with the Ergebnisverwendung, every Konto mapped
+        // in both charts (ja-ebilanz-031, -032).
+        for (k, w) in [
+            ("haftungsverhaeltnisse", json!({ "keine": true })),
+            ("vorschuesse_geschaeftsfuehrer", json!({ "keine": true })),
+        ] {
+            i.ok(
+                &t,
+                &m,
+                "abschluss.angabe",
+                json!({ "jahr": 2026, "schluessel": k, "wert": w }),
+            )
+            .await;
+        }
+        i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+            .await;
+        let eb = i.q(&t, &m, "ebilanz.lesen", json!({ "jahr": 2026 })).await;
+        let zeile = |k: &str| {
+            eb["zeilen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|z| z["schluessel"] == k)
+                .map(|z| z["wert"].clone())
+        };
+        assert!(eb["nicht_unterstuetzt"].is_null(), "{eb}");
+        assert_eq!(
+            zeile("bs.eqLiab.equity.profitLoss"),
+            zeile("incomeUse.gainLoss"),
+            "{eb}"
+        );
+        assert_eq!(
+            zeile("bs.eqLiab.equity.revenueRes.legal").and_then(|v| v.as_str().map(String::from)),
+            Some(ruecklage.to_string()),
+            "{eb}"
         );
         // What a GmbH could distribute, a UG cannot: the quarter stays.
         let beschluss = |betrag: String| {

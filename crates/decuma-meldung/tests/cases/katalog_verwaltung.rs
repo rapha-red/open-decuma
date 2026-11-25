@@ -1359,6 +1359,84 @@ fn gruendung(f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The code of a Land as the catalog names it.
+fn land_code(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "Baden-Württemberg" => "BW",
+        "Bayern" => "BY",
+        "Berlin" => "BE",
+        "Brandenburg" => "BB",
+        "Bremen" => "HB",
+        "Hamburg" => "HH",
+        "Hessen" => "HE",
+        "Mecklenburg-Vorpommern" => "MV",
+        "Niedersachsen" => "NI",
+        "Nordrhein-Westfalen" => "NW",
+        "Rheinland-Pfalz" => "RP",
+        "Saarland" => "SL",
+        "Sachsen" => "SN",
+        "Sachsen-Anhalt" => "ST",
+        "Schleswig-Holstein" => "SH",
+        "Thüringen" => "TH",
+        _ => return None,
+    })
+}
+
+/// The Steuernummer from the Bescheid and the Land to the ELSTER format, the questions when it is
+/// not unique, and the formal checks of a 13-digit number.
+fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_mandant::steuernummer::{self as st, Fehler};
+    let roh = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Verwaltung && k == "steuernummer")
+        .ok_or("rule data verwaltung steuernummer")?;
+    let laender = st::regeln(roh.2.as_array().ok_or("entries")?);
+    let id = s(f, &["id"]).unwrap_or_default();
+    let eingaben = f["gegeben"]["eingaben"].as_array().ok_or("eingaben")?;
+    let mut diff = vec![];
+    let ergebnis = |nr: i64| {
+        f.get("erwartet")
+            .and_then(|e| e["ergebnis"].as_array())
+            .and_then(|a| a.iter().find(|x| x["nr"].as_integer() == Some(nr)))
+    };
+    for x in eingaben {
+        let nr = x["nr"].as_integer().unwrap_or_default();
+        if let Some(n) = s(x, &["elster"]) {
+            let ok = st::pruefen(n, &laender).is_ok();
+            if Some(ok) != ergebnis(nr).and_then(|e| e["angenommen"].as_bool()) {
+                diff.push(format!("nr {nr}: accepted {ok}"));
+            }
+            continue;
+        }
+        let ist = st::elster(
+            s(x, &["bescheid"]).unwrap(),
+            s(x, &["land"]).and_then(land_code),
+            s(x, &["finanzamt_aus_der_liste"]),
+            &laender,
+        );
+        let soll = match (id, nr) {
+            // The refusals of vw-stnr-003: the Land, then the Finanzamt is asked; with it, converted.
+            ("vw-stnr-003", 1) => Err(Fehler::OhneLand),
+            ("vw-stnr-003", 2) => Err(Fehler::OhneFinanzamt),
+            ("vw-stnr-003", _) => Ok("9198081508152".to_string()), // leakguard: allow (amtliches Testfinanzamt)
+            _ => {
+                let e = ergebnis(nr).ok_or("ergebnis")?;
+                if let Some(b) = s(e, &["bundesfinanzamtsnummer"])
+                    && ist.as_ref().is_ok_and(|x| !x.starts_with(b))
+                {
+                    diff.push(format!("nr {nr}: Bundesfinanzamtsnummer"));
+                }
+                Ok(s(e, &["elster"]).unwrap().to_string())
+            }
+        };
+        if ist != soll {
+            diff.push(format!("nr {nr}: engine {ist:?}"));
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
     if id.starts_with("vw-zahl-") {
@@ -1389,6 +1467,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             svz_im_jahr(r, &f)
         }
         "vw-gruend-002" => gruendung(f),
+        "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }
 }
