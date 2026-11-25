@@ -102,8 +102,21 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
         } => {
             let registry = registry_of(build, &flags)?;
             let limits = crate::ratenbegrenzung::Limits::aus_umgebung().map_err(anyhow::Error::msg)?;
-            let db = decuma_store::DevDatabase::create_with(&postgres_url, &build.migrator()).await?;
+            let migrator = build.migrator();
+            let seeded = match (&seed, &ablage, clock) {
+                (Some(name), None, Some(at)) => {
+                    Some(seeded_template(build, &postgres_url, &migrator, &flags, name, at).await?)
+                }
+                _ => None,
+            };
+            let db = match &seeded {
+                Some(t) => decuma_store::DevDatabase::copy_of(&postgres_url, t, &migrator).await?,
+                None => decuma_store::DevDatabase::create_with(&postgres_url, &migrator).await?,
+            };
             let ablage_dir = std::env::temp_dir().join(&db.name);
+            if let Some(t) = &seeded {
+                copy_dir(&std::env::temp_dir().join(t), &ablage_dir)?;
+            }
             let ablage = ablage.unwrap_or_else(|| format!("file:{}", ablage_dir.display()));
             let result = async {
                 let pool = decuma_store::connect_with(db.app.clone()).await?;
@@ -115,7 +128,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                         .map_err(anyhow::Error::msg)?,
                 );
                 if let Some(name) = &seed {
-                    crate::seed(&app, name).await?;
+                    if seeded.is_none() {
+                        crate::seed(&app, name).await?;
+                    }
                     let (email, passwort) = crate::seed_zugang(name)?;
                     println!("seed {name}: sign in as {email} with password {passwort}");
                 }
@@ -136,7 +151,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             }
             .await;
             if keep {
-                eprintln!("kept database {} and Belegablage {ablage}", db.name);
+                let name = db.keep().await.unwrap_or_else(|_| db.name.clone());
+                eprintln!("kept database {name} and Belegablage {ablage}");
             } else {
                 db.drop().await?;
                 let _ = std::fs::remove_dir_all(&ablage_dir);
@@ -242,6 +258,94 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
         }
     }
     Ok(0)
+}
+
+/// `decuma dev --seed <name> --clock <at>` starts from a copy of a seeded template, one per binary,
+/// seed, clock, flags and DECUMA_ setting (seeding takes about 30 s, a copy about 1 s). Its
+/// Belegablage is the folder of the same name in the temporary directory.
+async fn seeded_template(
+    build: &dyn Build,
+    url: &str,
+    migrator: &decuma_store::Migrator,
+    flags: &str,
+    name: &str,
+    at: chrono::DateTime<chrono::Utc>,
+) -> Result<String> {
+    use sqlx::Connection;
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    let exe = std::fs::metadata(std::env::current_exe()?)?;
+    (exe.len(), exe.modified()?, name, flags, at).hash(&mut h);
+    let mut env: Vec<_> = std::env::vars()
+        .filter(|(k, _)| k.starts_with("DECUMA_") && k != "DECUMA_DEV_POSTGRES_URL")
+        .collect();
+    env.sort();
+    env.hash(&mut h);
+    let key = h.finish();
+    let template = format!("decuma_seed_{key:016x}");
+    let dir = std::env::temp_dir().join(&template);
+    let mut conn = sqlx::PgConnection::connect(url).await?;
+    // Workers starting at once build it once.
+    sqlx::query("select pg_advisory_lock($1)")
+        .bind(key as i64)
+        .execute(&mut conn)
+        .await?;
+    let built = async {
+        let exists: bool = sqlx::query_scalar("select exists (select 1 from pg_database where datname = $1)")
+            .bind(&template)
+            .fetch_one(&mut conn)
+            .await?;
+        if exists && dir.is_dir() {
+            return Ok(());
+        }
+        sqlx::query(sqlx::AssertSqlSafe(format!("drop database if exists {template}")))
+            .execute(&mut conn)
+            .await?;
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = decuma_store::DevDatabase::create_with(url, migrator).await?;
+        let seeded = async {
+            let pool = decuma_store::connect_with(db.app.clone()).await?;
+            decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), at).await?;
+            let ablage = Ablage::new(&format!("file:{}", dir.display()))?;
+            let (app, _) = build.open(
+                pool.clone(),
+                Arc::new(SettableClock::new(at)),
+                registry_of(build, flags)?,
+                ablage,
+                true,
+            )?;
+            crate::seed(&app, name).await?;
+            pool.close().await;
+            anyhow::Ok(())
+        }
+        .await;
+        match seeded {
+            Ok(()) => db.into_template(&template).await,
+            Err(e) => {
+                db.drop().await?;
+                Err(e)
+            }
+        }
+    }
+    .await;
+    sqlx::query("select pg_advisory_unlock($1)")
+        .bind(key as i64)
+        .execute(&mut conn)
+        .await?;
+    built.map(|()| template)
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            copy_dir(&e.path(), &to.join(e.file_name()))?;
+        } else {
+            std::fs::copy(e.path(), to.join(e.file_name()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Executes one Command as the installation itself, against the database of `serve`.
