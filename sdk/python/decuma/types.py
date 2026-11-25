@@ -2653,6 +2653,7 @@ class Frist(TypedDict):
     dauerfristverlaengerung: bool
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
+    folge_ohne_zahllast: NotRequired[str | None]
     hinweis: str
     lage: Lage
     meldungsart: str

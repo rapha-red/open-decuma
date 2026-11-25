@@ -4355,6 +4355,10 @@ pub struct Frist {
     /// The consequence when the Frist is today or passed, in the caller's language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folge: Option<String>,
+    /// The same consequence for a Meldung without an amount to pay (nil or a refund), where the
+    /// rule data word one; else `folge` holds for both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folge_ohne_zahllast: Option<String>,
     /// Tooltip of the mark: what was and was not checked, in the caller's language.
     pub hinweis: String,
     pub lage: Lage,
