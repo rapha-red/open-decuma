@@ -467,6 +467,12 @@ impl App {
         self
     }
 
+    /// The installation with the version `/health` shows (unset: no schema).
+    pub fn mit_version(mut self, v: Version) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(v));
+        self
+    }
+
     /// The installation with its registration policy (unset: open).
     pub fn mit_registrierung(mut self, r: decuma_mandant::Registrierung) -> Self {
         self.exec.services = Arc::new((*self.exec.services).clone().with(r));
@@ -757,6 +763,22 @@ async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_port
     Json(sammler.liste())
 }
 
+/// The deployed version that `/health` shows (decuma #57): the commits a release script compiled
+/// in (`DECUMA_COMMIT` of the build's own repository, `DECUMA_OPEN_COMMIT` of open-decuma; absent in
+/// other builds) and the newest migration of the build, which `migrate` applied before `serve`.
+#[derive(Clone, Copy, Default)]
+pub struct Version {
+    pub schema: Option<i64>,
+}
+
+impl Version {
+    pub fn of(m: &decuma_store::Migrator) -> Self {
+        Version {
+            schema: m.migrations.iter().map(|m| m.version).max(),
+        }
+    }
+}
+
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
     let db = sqlx::query("select 1").execute(&app.exec.pool).await.is_ok();
     let time = app.exec.clock.now();
@@ -769,7 +791,9 @@ async fn health(State(app): State<App>) -> Json<serde_json::Value> {
         .map(|z| *z)
         .unwrap_or_default();
     Json(
-        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time) }),
+        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time),
+            "version": { "commit": option_env!("DECUMA_COMMIT"), "open_decuma": option_env!("DECUMA_OPEN_COMMIT"),
+                         "schema": app.exec.services.get::<Version>().map(|v| v.schema).unwrap_or_default() } }),
     )
 }
 

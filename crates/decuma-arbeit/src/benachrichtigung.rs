@@ -59,10 +59,22 @@ fn meldung_name(id: &str, sp: Sprache) -> String {
         return decuma_meldung::meldung_name(id);
     }
     const MONATE: [&str; 12] = [
-        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
         "December",
     ];
-    let Some((art, rest)) = id.split_once('-') else { return id.into() };
+    let Some((art, rest)) = id.split_once('-') else {
+        return id.into();
+    };
     let art = match art {
         "ustva" => "Voranmeldung",
         "zm" => "Zusammenfassende Meldung",
@@ -99,7 +111,11 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
         "frist_naht" => {
             let bis = s(d, "abgabe_bis");
             let tag = bis.parse().map_or(bis, |t| sp.tag(t));
-            if de { format!("{m}: Die Frist endet am {tag}.") } else { format!("{m}: the Frist ends on {tag}.") }
+            if de {
+                format!("{m}: Die Frist endet am {tag}.")
+            } else {
+                format!("{m}: the Frist ends on {tag}.")
+            }
         }
         "freigabe_bereit" if de => format!("{m} ist bereit zur Freigabe."),
         "freigabe_bereit" => format!("{m} is ready for the Freigabe."),
@@ -115,6 +131,7 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
             "A Regel was taken back: {} Buchungen reversed, the Vorgänge are in the Eingang.",
             s(d, "anzahl")
         ),
+        "automatik_pausiert" => pausiert_text(d, sp),
         _ => String::new(),
     }
 }
@@ -176,7 +193,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
         "automatik.pausiert" => Anlass {
             anlass: "automatik_pausiert",
             schluessel: e.id.to_string(),
-            text: pausiert_text(p),
+            daten: p.clone(),
             link: Some("#/konto/automatisierung/regeln".into()),
             an: An::Inhaber,
         },
@@ -185,7 +202,8 @@ fn anlass(e: &Event) -> Option<Anlass> {
 }
 
 /// What a pause stopped, in one text; the reason `downgrade` is the change to Kostenlos.
-fn pausiert_text(p: &Value) -> String {
+fn pausiert_text(p: &Value, sp: Sprache) -> String {
+    let de = sp == Sprache::De;
     let namen = |k: &str| -> Vec<String> {
         p.get(k)
             .and_then(Value::as_array)
@@ -195,24 +213,42 @@ fn pausiert_text(p: &Value) -> String {
             .collect()
     };
     let grund = if s(p, "grund") == "downgrade" {
-        "mit dem Wechsel zu Kostenlos".to_string()
+        if de {
+            "mit dem Wechsel zu Kostenlos"
+        } else {
+            "with the change to Kostenlos"
+        }
+        .to_string()
     } else {
         format!("({})", s(p, "grund"))
     };
     let mut teile = vec![];
     let regeln = namen("regeln");
     if !regeln.is_empty() {
-        teile.push(format!("Regeln: {}", regeln.join(", ")));
+        teile.push(format!(
+            "{}: {}",
+            if de { "Regeln" } else { "Rules" },
+            regeln.join(", ")
+        ));
     }
     teile.extend(namen("serien"));
     teile.extend(namen("fixkosten"));
     if p.get("mahnwesen") == Some(&Value::Bool(true)) {
-        teile.push("Automatisches Mahnwesen".into());
+        teile.push(
+            if de {
+                "Automatisches Mahnwesen"
+            } else {
+                "Automatic dunning"
+            }
+            .into(),
+        );
     }
-    format!(
-        "Pausiert {grund}: {}. Nichts wurde gelöscht oder geändert.",
-        teile.join("; ")
-    )
+    let teile = teile.join("; ");
+    if de {
+        format!("Pausiert {grund}: {teile}. Nichts wurde gelöscht oder geändert.")
+    } else {
+        format!("Paused {grund}: {teile}. Nothing was deleted or changed.")
+    }
 }
 
 /// The persons of the Mandant of the transaction: (Account, rights; None for the Inhaber).
@@ -873,10 +909,25 @@ pub async fn fristen_job(exec: Executor) {
 #[test]
 fn text_follows_the_language_of_the_reader() {
     let d = json!({ "meldung": "ustva-2026-Q3", "abgabe_bis": "2026-10-12" });
-    assert_eq!(text("freigabe_bereit", &d, Sprache::De), "Voranmeldung 3. Quartal 2026 ist bereit zur Freigabe.");
-    assert_eq!(text("freigabe_bereit", &d, Sprache::En), "Voranmeldung Q3 2026 is ready for the Freigabe.");
-    assert_eq!(text("frist_naht", &d, Sprache::En), "Voranmeldung Q3 2026: the Frist ends on 12 Oct 2026.");
+    assert_eq!(
+        text("freigabe_bereit", &d, Sprache::De),
+        "Voranmeldung 3. Quartal 2026 ist bereit zur Freigabe."
+    );
+    assert_eq!(
+        text("freigabe_bereit", &d, Sprache::En),
+        "Voranmeldung Q3 2026 is ready for the Freigabe."
+    );
+    assert_eq!(
+        text("frist_naht", &d, Sprache::En),
+        "Voranmeldung Q3 2026: the Frist ends on 12 Oct 2026."
+    );
     let m = json!({ "meldung": "zm-2026-02" });
-    assert_eq!(text("uebermittlung_bestaetigt", &m, Sprache::En), "Zusammenfassende Meldung February 2026 was transmitted.");
-    assert_eq!(text("rueckfrage_offen", &json!({}), Sprache::En), "A Rückfrage is open.");
+    assert_eq!(
+        text("uebermittlung_bestaetigt", &m, Sprache::En),
+        "Zusammenfassende Meldung February 2026 was transmitted."
+    );
+    assert_eq!(
+        text("rueckfrage_offen", &json!({}), Sprache::En),
+        "A Rückfrage is open."
+    );
 }

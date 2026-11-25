@@ -60,7 +60,9 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 Ablage::new(&ablage)?,
                 false,
             )?;
-            let app = app.mit_registrierung(registrierung);
+            let app = app
+                .mit_registrierung(registrierung)
+                .mit_version(crate::Version::of(&build.migrator()));
             // Plain http (this machine, the home network) cannot carry a Secure cookie.
             let router = crate::routes(app.clone(), !public_url.trim().starts_with("http://")).merge(extra);
             let router = crate::ratenbegrenzung::begrenzen(
