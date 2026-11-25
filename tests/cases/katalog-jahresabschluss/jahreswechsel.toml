@@ -83,7 +83,7 @@ erwartet = { gespeichert = ["Zeitpunkt", "Person", "Buchungsstand", "die daraus 
 id = "ja-wechsel-012"
 quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Ein abgeschlossenes Jahr wird nur über eine Berichtigung geöffnet“ und „Folgen für die Software“ (vierter Punkt)"
 norm = "§ 252 Abs. 1 Nr. 1 HGB; § 4 Abs. 2 EStG; § 153 Abs. 1 AO; § 325 Abs. 1b Satz 1 HGB"
-gegeben = { jahressperre = { jahr = 2026 }, folgejahre_im_system = [2027], vorgang = { art = "Berichtigung" } }
+gegeben = { jahressperre = { jahr = 2026 }, folgejahre_im_system = [2027], vorgang = { art = "Berichtigung", grund = "nicht gebuchte Ausgangsrechnung aus dem Juni 2026 über 1.000,00 netto" } }
 erwartet = { ohne_grund = "abgelehnt", betroffene_meldungen = ["Jahresabschluss und Offenlegung", "E-Bilanz", "Körperschaftsteuererklärung", "Gewerbesteuererklärung", "Umsatzsteuererklärung"] }
 
 [[fall]]
@@ -127,3 +127,10 @@ quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, 
 norm = "§ 252 Abs. 1 Nr. 1, § 266 Abs. 3 A.IV HGB; Kontenrahmenlisten 2026, SKR04 Seite 10 (2970, 2978), SKR03 Seite 4 (0860, 0868)"
 gegeben = { rechtsform = "GmbH", gewinnvortrag_aus_vorjahren = "10000.00", jahresfehlbetrag_vorjahr = "-15000.00", beschluss = "nicht erfasst" }
 erwartet = { eroeffnung_skr04 = [{ text = "Gewinnvortrag aus Vorjahren", soll = [{ konto = "9000", betrag = "10000.00" }], haben = [{ konto = "2970", betrag = "10000.00" }] }, { text = "Jahresfehlbetrag des Vorjahrs", soll = [{ konto = "2978", betrag = "15000.00" }], haben = [{ konto = "9000", betrag = "15000.00" }] }], eroeffnung_skr03 = [{ text = "Gewinnvortrag aus Vorjahren", soll = [{ konto = "9000", betrag = "10000.00" }], haben = [{ konto = "0860", betrag = "10000.00" }] }, { text = "Jahresfehlbetrag des Vorjahrs", soll = [{ konto = "0868", betrag = "15000.00" }], haben = [{ konto = "9000", betrag = "15000.00" }] }], posten_a_iv = "-5000.00", bezeichnung = "Verlustvortrag", nicht_verwendet = ["2975", "2977", "0865", "0867"] }
+
+[[fall]]
+id = "ja-wechsel-019"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Folgen für die Software“ (Abschluss mit offener Prüfung; zwei getrennte Sperren); kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „1. Abstimmung von Bank, Debitoren, Kreditoren und Verrechnungskonten“ (Form jeder Prüfung)"
+norm = "GoBD Rz. 21, 100; § 239 Abs. 2 HGB; § 146 Abs. 1 Satz 1 AO"
+gegeben = { jahr = 2026, offene_pruefungen = [{ pruefung = "Anlagenverzeichnis gleich Journal", konto = "0690", differenz = "2000.00" }], versuche = [{ nr = 1, vorgang = "Jahr abschließen", bestaetigung = false }, { nr = 2, vorgang = "Jahr abschließen", bestaetigung = true, grund = "" }, { nr = 3, vorgang = "Jahr abschließen", bestaetigung = true, grund = "Monitor wird mit dem Abschluss 2027 nacherfasst, mit der Geschäftsführung abgestimmt" }] }
+erwartet = { pruefung_sperrt_fuer_sich = false, ergebnis = [{ nr = 1, abgeschlossen = false, genannt = [{ pruefung = "Anlagenverzeichnis gleich Journal", konto = "0690", differenz = "2000.00" }] }, { nr = 2, abgeschlossen = false, verlangt = "Grund" }, { nr = 3, abgeschlossen = true, jahressperre_speichert = ["Zeitpunkt", "Person", "Buchungsstand", "die daraus erzeugten Meldungen", "offene Prüfungen mit Differenz", "Bestätigung der Person", "Grund"] }], ohne_offene_pruefung = "Abschluss ohne Bestätigung" }

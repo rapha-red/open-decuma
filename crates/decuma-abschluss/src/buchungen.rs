@@ -170,7 +170,7 @@ pub fn ausfall_mit_wertberichtigung(
     wertberichtigung: Betrag,
     k: (&str, &str, &str, &str, &str),
 ) -> (Vec<Zeile>, Vec<Zeile>) {
-    let v = wertberichtigung.min(netto);
+    let (v, _, rest) = decuma_buchhaltung::ausfall::wertberichtigung_teilen(netto, wertberichtigung);
     let mut aus = vec![];
     if v > Betrag::ZERO {
         aus.push(soll(k.0, v));
@@ -182,7 +182,6 @@ pub fn ausfall_mit_wertberichtigung(
         aus.push(soll(k.2, steuer));
     }
     aus.push(haben(k.3, netto + steuer));
-    let rest = wertberichtigung - v;
     let aufl = if rest > Betrag::ZERO {
         vec![soll(k.0, rest), haben(k.4, rest)]
     } else {

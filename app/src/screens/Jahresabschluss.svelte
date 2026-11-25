@@ -67,7 +67,13 @@
     untrack(() => ((aktionError = null), (warn = undefined)))
   })
   const namen = $state<Record<string, string>>({})
-  query('kontenplan.lesen', {}).then((p) => p.klassen.flatMap((k) => k.konten).forEach((k) => (namen[k.nummer] = k.bezeichnung)), () => {})
+  // Konten of the Gewinnrücklagen (Passiva A.III), for the Einstellung of the resolution
+  let ruecklagenkonten = $state<{ nummer: string; bezeichnung: string }[]>([])
+  query('kontenplan.lesen', {}).then((p) => {
+    const alle = p.klassen.flatMap((k) => k.konten)
+    alle.forEach((k) => (namen[k.nummer] = k.bezeichnung))
+    ruecklagenkonten = alle.filter((k) => k.position?.startsWith('passiva.A.III'))
+  }, () => {})
   const kname = (k: string) => namen[k] ?? k
 
   const gesperrt = $derived(am?.sperre === 'gesperrt')
@@ -123,7 +129,6 @@
   const betrag = (x: VS) => x.zeilen.filter((z) => z.seite === 'soll').reduce((a, z) => a + (c(z.betrag) ?? 0), 0)
   const istOffen = (x: VS) => auf[x.schluessel] ?? (x.zustand === 'frage' || x.zustand === 'ueberholt' || x.art === 'markiert')
   const berechnete = $derived(am?.vorschlaege.filter((x) => x.art === 'berechnet' && x.zustand === 'vorgeschlagen' && x.zeilen.length) ?? [])
-  const blockiert = $derived(offen.length > 0)
   /** Answer of an asked entry: the Hebesatz in percent for the Gewerbesteuer, else an amount. */
   function angeben(x: VS) {
     const w = (eingabe[x.schluessel] ?? '').trim()
@@ -168,6 +173,7 @@
   let beschlussAm = $state(heute())
   let ausschuettung = $state('')
   let ruecklage = $state('')
+  let ruecklagenkonto = $state('')
   let festErgebnis = $state<{ verwendbar: string | number; vortrag: string | number } | null>(null)
   async function feststellen(e: SubmitEvent) {
     e.preventDefault()
@@ -179,7 +185,7 @@
           hash: am!.jahresabschluss!.hash,
           beschluss_am: beschlussAm,
           ...(c(ausschuettung) ? { ausschuettung: dezimal(c(ausschuettung)!) } : {}),
-          ...(c(ruecklage) ? { einstellung_gewinnruecklagen: dezimal(c(ruecklage)!) } : {}),
+          ...(c(ruecklage) ? { einstellung_gewinnruecklagen: dezimal(c(ruecklage)!), ruecklagenkonto } : {}),
         }),
       t('ja.f.done'),
     )) as { verwendbar: string | number; vortrag: string | number } | undefined
@@ -203,9 +209,12 @@
   })
   let frage = $state(false)
   let grund = $state('')
+  // closing with open checks: the person confirms and gives the reason (ja-wechsel-019)
+  let bestaetigt = $state(false)
+  let festGrund = $state('')
   let noetig = $state<string[]>([])
   const vorBlock = $derived(am ? am.schritte.filter((x) => ['vorbereiten', 'buchungen', 'bilanz'].includes(x.schritt)) : [])
-  const kannFest = $derived(!!am && !gesperrt && !berichtigung && vorBlock.every((x) => x.zustand === 'erledigt') && !!sv && sv.summe_soll === sv.summe_haben)
+  const kannFest = $derived(!!am && !gesperrt && !berichtigung && vorBlock.every((x) => x.zustand === 'erledigt' || x.schritt === 'vorbereiten') && !!sv && sv.summe_soll === sv.summe_haben)
   const meldungText = (m: unknown) => (typeof m === 'string' ? m : ((m as { bezeichnung?: string; meldung?: string })?.bezeichnung ?? (m as { meldung?: string })?.meldung ?? ''))
 </script>
 
@@ -317,17 +326,19 @@
     {:else if schritt === 'vorbereiten'}
       <p class="note" class:attn={offen.length > 0}>{offen.length ? t('ja.p.sum.offen', { n: offen.length }) : hinweise.length ? t('ja.p.sum.hinweis', { m: hinweise.length }) : t('ja.p.sum.ok')}</p>
       <ul class="plain checks">
-        {#each am.pruefungen as p (p.schluessel)}
+        {#each am.pruefungen as p, i (i)}
           <li data-testid="pruefung-{p.schluessel}">
             <span class="status {STAND[p.stand]}">{t(`ja.p.${p.stand}` as Key)}</span>
-            <span>{p.text}{#if p.markierung}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.markierung}` as Key)}</span>{/if}</span>
+            <span>{p.text}{#if p.markierung}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.markierung}` as Key)}</span>{/if}
+              {#if p.posten.length}<ul class="posten">{#each p.posten as x, k (k)}<li>{x}</li>{/each}</ul>{/if}
+              {#if p.naechster_schritt}<span class="small schritt"><strong>{t('ja.p.naechster')}</strong> {p.naechster_schritt}</span>{/if}</span>
             {#if p.stand !== 'geprueft' && ort(p.ort) && !gesperrt}<a class="btn" href={ort(p.ort)}>{t('ja.p.oeffnen')}</a>{/if}
           </li>
         {/each}
       </ul>
       <p class="small quiet">{t('ja.p.foot')}</p>
     {:else if schritt === 'buchungen'}
-      {#if blockiert && !gesperrt}<p class="note attn">{t('ja.b.block')} <a href={`#${base}/vorbereiten`}>{t('ja.s.vorbereiten')}</a></p>{/if}
+      {#if offen.length && !gesperrt}<p class="note">{t('ja.b.block')} <a href={`#${base}/vorbereiten`}>{t('ja.s.vorbereiten')}</a></p>{/if}
       <ul class="plain ab">
         {#each am.vorschlaege as x (x.schluessel)}
           {@const o = istOffen(x)}
@@ -343,7 +354,7 @@
                 {:else if gesperrt}<span class="quiet">–</span>
                 {:else if x.zustand === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.anpassen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
                 {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.zustand !== 'frage' && am.vorschlaege.some((y) => !STEUERN.includes(y.schluessel) && y.art !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.zustand))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
-                {:else if x.art !== 'markiert' && x.zustand === 'vorgeschlagen' && x.zeilen.length}<button type="button" class="btn" disabled={blockiert} onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
+                {:else if x.art !== 'markiert' && x.zustand === 'vorgeschlagen' && x.zeilen.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
               </span>
             </div>
             {#if o}
@@ -374,7 +385,7 @@
       </ul>
       {#if !gesperrt}
         <div class="actions left cta">
-          <button type="button" class="btn primary" disabled={blockiert || !berechnete.length} onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr }), t('ja.b.done', { n: berechnete.length }))}>{t('ja.b.alle', { n: berechnete.length })}</button>
+          <button type="button" class="btn primary" disabled={!berechnete.length} onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr }), t('ja.b.done', { n: berechnete.length }))}>{t('ja.b.alle', { n: berechnete.length })}</button>
           <span class="small quiet">{fertig('buchungen') ? t('ja.b.fertig') : t('ja.b.alle.line')}</span>
         </div>
       {/if}
@@ -459,6 +470,15 @@
               <p class="small quiet">{t('ja.f.verwendung.line')}</p>
               <div class="field"><label for="f-aus">{t('ja.f.ausschuettung')}</label><input id="f-aus" inputmode="decimal" bind:value={ausschuettung} placeholder="0,00" /></div>
               <div class="field"><label for="f-rl">{t('ja.f.ruecklage')}</label><input id="f-rl" inputmode="decimal" bind:value={ruecklage} placeholder="0,00" /></div>
+              {#if c(ruecklage)}
+                <div class="field">
+                  <label for="f-rk"><span use:tip={t('ja.f.ruecklagenkonto.tip')}>{t('ja.f.ruecklagenkonto')}</span></label>
+                  <select id="f-rk" bind:value={ruecklagenkonto} required>
+                    <option value="" disabled>{t('ja.f.ruecklagenkonto.wahl')}</option>
+                    {#each ruecklagenkonten as k (k.nummer)}<option value={k.nummer}>{k.nummer} {k.bezeichnung}</option>{/each}
+                  </select>
+                </div>
+              {/if}
             </fieldset>
             {#if c(ausschuettung)}<p class="small"><span class="mark">{t('ja.m.label')}:</span> {t('ja.f.ausschuettung.hinweis')}</p>{/if}
             <div class="actions left"><button class="btn primary">{t('ja.f.do')}</button></div>
@@ -504,6 +524,14 @@
       <section class="block">
         <h2>{t('jw.fest', { jahr })} {#if gesperrt}<span class="status an">{t('jw.fest.am')}</span>{/if}</h2>
         <p>{t('jw.fest.line', { jahr })}</p>
+        {#if am.bestaetigung}
+          <div class="note" data-testid="fest-bestaetigung">
+            <p><strong>{t('jw.fest.bestaetigt')}</strong> {t('jw.fest.bestaetigt.grund', { grund: am.bestaetigung.grund })}</p>
+            <ul class="posten">{#each am.bestaetigung.pruefungen as x, i (i)}<li>{x}</li>{/each}</ul>
+          </div>
+        {:else if offen.length && !gesperrt && !berichtigung}
+          <p class="note">{t('jw.fest.offen', { n: offen.length })}</p>
+        {/if}
         {#if !gesperrt && !berichtigung}
           <div class="actions left">
             <button type="button" class="btn primary" disabled={!kannFest} onclick={() => (frage = true)}>{t('jw.fest.do', { jahr })}</button>
@@ -522,7 +550,7 @@
                 {#each sv.zeilen as z (z.konto)}
                   {@const n = c(z.saldo) ?? 0}
                   <tr>
-                    <td class="first">{z.ergebnisvortrag ? t('jw.eb.ergebnis', { jahr }) : kname(z.konto)}</td>
+                    <td class="first">{kname(z.konto)}</td>
                     <td class="num" class:amount={n > 0}>{#if n > 0}<span class="m-lab">{t('ja.b.soll')}:&nbsp;</span>{geld(n)}{/if}</td>
                     <td class="num" class:amount={n < 0}>{#if n < 0}<span class="m-lab">{t('ja.b.haben')}:&nbsp;</span>{geld(-n)}{/if}</td>
                   </tr>
@@ -578,13 +606,19 @@
   {/if}
 </section>
 
-<Confirm bind:open={frage} title={t('jw.fest.q', { jahr })} action={t('jw.fest.do', { jahr })} onconfirm={async () => {
-  const r = await command('jahr.festschreiben', { jahr })
+<Confirm bind:open={frage} title={t('jw.fest.q', { jahr })} action={t('jw.fest.do', { jahr })} disabled={offen.length > 0 && (!bestaetigt || !festGrund.trim())} onconfirm={async () => {
+  const r = await command('jahr.festschreiben', offen.length ? { jahr, bestaetigt, grund: festGrund.trim() } : { jahr })
   warn = r.warnungen
   toast(t('jw.fest.done', { jahr }))
   neu++
 }}>
   <p>{t('jw.fest.q.line', { next: datum(`${jahr + 1}-01-01`) })}</p>
+  {#if offen.length}
+    <p class="note attn">{t('jw.fest.offen', { n: offen.length })}</p>
+    <ul class="posten">{#each offen as p, i (i)}<li>{p.text}</li>{/each}</ul>
+    <label class="check"><input type="checkbox" bind:checked={bestaetigt} data-testid="fest-bestaetigt" /> <span>{t('jw.fest.bestaetigen')}</span></label>
+    <div class="field"><label for="fest-grund">{t('jw.fest.grund')}</label><textarea id="fest-grund" rows="2" bind:value={festGrund} placeholder={t('jw.fest.grund.ph')}></textarea></div>
+  {/if}
 </Confirm>
 
 {#if chain.length}
@@ -592,6 +626,14 @@
 {/if}
 
 <style>
+  .schritt {
+    display: block;
+    margin-top: var(--s1);
+  }
+  .posten {
+    margin: var(--s1) 0 0;
+    padding-left: 1.2em;
+  }
   .m-lab {
     display: none;
   }

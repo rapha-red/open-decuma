@@ -15,7 +15,7 @@ use decuma_abschluss::groesse::{self, Klasse, Merkmale};
 use decuma_abschluss::regeln::Regeln as Jahr;
 use decuma_abschluss::steuern::{self, Eingaben, Finanzierungsentgelte, Vorauszahlungen};
 use decuma_abschluss::verzeichnis::{self, Anlage, Frage};
-use decuma_abschluss::{fristen, vortrag};
+use decuma_abschluss::{fristen, pruefen, vortrag};
 use decuma_auswertung::{Basis, Form, Knoten, Zeile, Zeitraum};
 use decuma_buchhaltung::anlage::{self, Behandlung};
 use decuma_buchhaltung::journal::{self, Plan};
@@ -1935,6 +1935,298 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 if ist != soll {
                     diff.push(format!("nr {nr}: {ist:?}, expected {soll:?}"));
                 }
+            }
+        }
+        // The checks before the close (ADR 0042, "Year-end checks"): tolerance zero, a check
+        // lists and never books.
+        "ja-abschluss-028" | "ja-abschluss-029" | "ja-abschluss-030" | "ja-abschluss-031" | "ja-abschluss-032" => {
+            let e = e.ok_or("erwartet")?;
+            let basis = if id == "ja-abschluss-029" {
+                &fall_von("abschlussbuchungen.toml", "ja-abschluss-028")["gegeben"]
+            } else {
+                g
+            };
+            let stichtag = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+            let mut eintraege: Vec<pruefen::Eintrag> = arr(basis, "verzeichnis")
+                .iter()
+                .map(|v| {
+                    if let Some(ak) = b(v, "anschaffungskosten") {
+                        let a = Anlage {
+                            bezeichnung: s(v, "beschreibung").unwrap_or_default().into(),
+                            konto: s(v, "konto").unwrap_or_default().into(),
+                            behandlung: "gwg".into(),
+                            anschaffungskosten: ak,
+                            lieferung: tag(v, "tag_der_anschaffung").unwrap(),
+                            jahre: None,
+                            voll_im_ersten_jahr: false,
+                            abgang: None,
+                            zeitanteil: None,
+                        };
+                        pruefen::Eintrag::von(&a, 2026, stichtag, j, 1, grenzen.rundung, "6260")
+                    } else {
+                        pruefen::Eintrag {
+                            konto: s(v, "konto").unwrap_or_default().into(),
+                            aufwand: j.konten.abschreibung_sachanlagen.clone(),
+                            buchwert: b(v, "buchwert_am_stichtag").unwrap_or_default(),
+                            afa: b(v, "afa_des_jahres").unwrap_or_default(),
+                        }
+                    }
+                })
+                .collect();
+            for p in arr(g, "sammelposten") {
+                let y = i(p, "bildungsjahr").unwrap() as i32;
+                let a = Anlage {
+                    bezeichnung: format!("Sammelposten {y}"),
+                    konto: "0675".into(),
+                    behandlung: "sammelposten".into(),
+                    anschaffungskosten: b(p, "betrag").unwrap(),
+                    lieferung: NaiveDate::from_ymd_opt(y, 6, 30).unwrap(),
+                    jahre: None,
+                    voll_im_ersten_jahr: false,
+                    // § 6 Abs. 2a Satz 3 EStG: the sale of the event does not reduce the pool.
+                    abgang: tag(&g["ereignis"], "datum")
+                        .filter(|_| s(&g["ereignis"], "art").is_some_and(|x| x.ends_with(&y.to_string()))),
+                    zeitanteil: None,
+                };
+                let x = pruefen::Eintrag::von(&a, 2026, stichtag, j, 1, grenzen.rundung, "6264");
+                if let Some(z) = arr(e, "plan").iter().find(|z| i(z, "bildungsjahr") == Some(y as i64))
+                    && (b(z, "aufloesung_2026") != Some(x.afa) || b(z, "buchwert_am_stichtag") != Some(x.buchwert))
+                {
+                    diff.push(format!("pool {y}: {} {}", x.afa, x.buchwert));
+                }
+                eintraege.push(x);
+            }
+            let salden: BTreeMap<String, Betrag> = g
+                .get("salden")
+                .or_else(|| arr(g, "eingaben").first().and_then(|x| x.get("salden")))
+                .and_then(Value::as_table)
+                .map(|t| {
+                    t.iter()
+                        .map(|(k, v)| (k.clone(), v.as_str().unwrap().parse().unwrap()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let lauf = |salden: &BTreeMap<String, Betrag>, e: &Value, diff: &mut Vec<String>| {
+                let ab = pruefen::anlagen(&eintraege, salden);
+                for x in &ab {
+                    let k = &x.konto;
+                    let summe = if x.konto.starts_with('0') {
+                        format!("summe_buchwerte_{k}")
+                    } else {
+                        ["summe_afa", "summe_sofortabzug", "summe_aufloesung"]
+                            .into_iter()
+                            .find(|f| e.get(f).is_some())
+                            .unwrap_or("summe_afa")
+                            .into()
+                    };
+                    if b(e, &summe).is_some_and(|w| w != x.verzeichnis) {
+                        diff.push(format!("{summe}: engine {}", x.verzeichnis));
+                    }
+                    if b(e, &format!("differenz_{k}")).is_some_and(|w| w != x.differenz) {
+                        diff.push(format!("differenz_{k}: engine {}", x.differenz));
+                    }
+                }
+                let stimmt = ab.iter().all(|x| x.differenz.is_zero());
+                if s(e, "pruefung").is_some_and(|p| (p == "stimmt") != stimmt) {
+                    diff.push(format!("pruefung: engine stimmt={stimmt}"));
+                }
+            };
+            if arr(e, "ergebnis").is_empty() {
+                lauf(&salden, e, &mut diff);
+            } else {
+                for x in arr(e, "ergebnis") {
+                    let eingabe = arr(g, "eingaben")
+                        .iter()
+                        .find(|y| i(y, "nr") == i(x, "nr"))
+                        .ok_or("eingabe")?;
+                    let sa = eingabe["salden"]
+                        .as_table()
+                        .unwrap()
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.as_str().unwrap().parse().unwrap()))
+                        .collect();
+                    lauf(&sa, x, &mut diff);
+                }
+            }
+        }
+        "ja-abschluss-033" | "ja-abschluss-034" | "ja-abschluss-035" | "ja-abschluss-036" | "ja-abschluss-037" => {
+            let jahr = i(g, "geschaeftsjahr").unwrap() as i32;
+            let (beginn, stichtag) = (afa::beginn(jahr, 1), afa::stichtag(jahr, 1));
+            let be = &g["beleg"];
+            let leistung = tag(be, "leistungszeitraum_von").zip(tag(be, "leistungszeitraum_bis"));
+            let belegdatum = tag(be, "belegdatum");
+            let eingang = tag(be, "eingang").or(belegdatum).unwrap();
+            let offen = pruefen::beleg(beginn, stichtag, belegdatum, eingang, leistung);
+            if ablehnung {
+                // Rule 5: asked and listed until answered, never assigned to a year.
+                if offen != Some(pruefen::OffenerBeleg::OhneLeistung) {
+                    diff.push(format!("engine {offen:?}, expected a Rückfrage"));
+                }
+            } else {
+                let e = e.ok_or("erwartet")?;
+                let gelistet = |abgeschlossen: bool| !abgeschlossen && offen.is_some();
+                for k in ["gelistet", "gelistet_fuer_2026"] {
+                    if let Some(w) = e.get(k).and_then(Value::as_bool)
+                        && w != gelistet(false)
+                    {
+                        diff.push(format!("{k}: engine {}", gelistet(false)));
+                    }
+                }
+                for x in arr(e, "ergebnis") {
+                    let eingabe = arr(g, "eingaben")
+                        .iter()
+                        .find(|y| i(y, "nr") == i(x, "nr"))
+                        .ok_or("eingabe")?;
+                    // The close without a Buchung needs its reason (vorgang.ohne_buchung_erledigen).
+                    let angenommen =
+                        s(&eingabe["abschluss_ohne_buchung"], "grund").is_some_and(|g| !g.trim().is_empty());
+                    if x.get("abschluss_angenommen").and_then(Value::as_bool) != Some(angenommen)
+                        || x.get("gelistet").and_then(Value::as_bool) != Some(gelistet(angenommen))
+                    {
+                        diff.push(format!("nr {:?}: engine angenommen={angenommen}", i(x, "nr")));
+                    }
+                }
+                if let Some(z) = s(e, "vorsteuer_zeitraum") {
+                    let ist = match offen {
+                        Some(pruefen::OffenerBeleg::NachStichtag { vorsteuer: (y, m) }) => format!("{y}-{m:02}"),
+                        _ => String::new(),
+                    };
+                    if ist != z {
+                        diff.push(format!("vorsteuer_zeitraum: engine {ist}"));
+                    }
+                    let netto = b(be, "brutto").unwrap() - b(be, "steuer").unwrap();
+                    if b(e, "aufwand_2026_vorschlag") != Some(netto) {
+                        diff.push(format!("aufwand: {netto}"));
+                    }
+                }
+            }
+        }
+        "ja-abschluss-038" | "ja-abschluss-039" | "ja-abschluss-040" => {
+            let e = e.ok_or("erwartet")?;
+            let basis = &fall_von("abschlussbuchungen.toml", "ja-abschluss-038")["gegeben"];
+            let stichtag = tag(basis, "bilanzstichtag").unwrap();
+            let sa = |k: &str| {
+                g.get("salden")
+                    .and_then(|x| b(x, k))
+                    .or_else(|| b(&basis["salden"], k))
+                    .unwrap_or_default()
+            };
+            let mut meldungen = vec![];
+            for v in arr(basis, "voranmeldungen_uebermittelt") {
+                let z = s(v, "zeitraeume").unwrap();
+                let (von, bis) = z.split_once(" bis ").unwrap_or((z, z));
+                let m0: u32 = von[5..].parse().unwrap();
+                let m1: u32 = bis[5..].parse().unwrap();
+                for m in m0..=m1 {
+                    let kz83 = b(v, "kz83_je_zeitraum").unwrap();
+                    let faellig = tag(v, "faellig").or_else(|| {
+                        // Due before the Stichtag where the case says so: the tenth of the month after next.
+                        v.get("faellig_vor_dem_stichtag")
+                            .and_then(Value::as_bool)
+                            .filter(|x| *x)
+                            .map(|_| NaiveDate::from_ymd_opt(2026, m, 1).unwrap())
+                    });
+                    meldungen.push(pruefen::Voranmeldung {
+                        meldung: format!("2026-{m:02}"),
+                        kz83,
+                        kz83_heute: kz83,
+                        faellig,
+                    });
+                }
+            }
+            let leer = Value::Table(Default::default());
+            let zus = g.get("zusaetzlich").unwrap_or(&leer);
+            if let Some(bu) = zus.get("buchung") {
+                let z = s(bu, "zeitraum").unwrap();
+                let m = meldungen.iter_mut().find(|m| m.meldung == z).unwrap();
+                m.kz83_heute -= b(bu, "vorsteuer").unwrap();
+            }
+            let mut svz_konto = sa("3830");
+            if let Some(va) = zus.get("voranmeldung") {
+                // The payment of this Voranmeldung is not booked.
+                let m = meldungen
+                    .iter_mut()
+                    .find(|m| Some(m.meldung.as_str()) == s(va, "zeitraum"))
+                    .unwrap();
+                m.faellig = tag(va, "faellig");
+            }
+            if id == "ja-abschluss-038" && !basis["sondervorauszahlung"]["zahlung_gebucht"].as_bool().unwrap() {
+                svz_konto = Betrag::ZERO;
+            }
+            let u = pruefen::umsatzsteuer(
+                stichtag,
+                sa("3806") + sa("1406"),
+                sa("3820"),
+                svz_konto,
+                &meldungen,
+                b(&basis["sondervorauszahlung"], "kz38"),
+            );
+            for (k, w) in [
+                (
+                    "summe_kz83",
+                    u.vorauszahlungssoll - b(&basis["sondervorauszahlung"], "kz38").unwrap(),
+                ),
+                ("vorauszahlungssoll", u.vorauszahlungssoll),
+                ("saldo_steuerkonten", u.saldo_steuerkonten),
+                ("differenz_angemeldet", u.differenz_angemeldet),
+                ("saldo_vorauszahlungskonten", u.saldo_vorauszahlungskonten),
+                ("schuld_laut_buechern", u.schuld_laut_buechern),
+                ("am_stichtag_noch_nicht_faellig", u.am_stichtag_noch_nicht_faellig),
+                ("faellig_ohne_gebuchte_zahlung", u.faellig_ohne_gebuchte_zahlung),
+            ] {
+                if b(e, k).is_some_and(|x| x != w) {
+                    diff.push(format!("{k}: engine {w}"));
+                }
+            }
+            if (s(e, "pruefung") == Some("stimmt")) != u.stimmt {
+                diff.push(format!("pruefung: engine stimmt={}", u.stimmt));
+            }
+            let mut gelistet: Vec<String> = u
+                .abweichend
+                .iter()
+                .map(|(m, a, h)| format!("{m} {a} {h} {}", h - a))
+                .collect();
+            gelistet.extend(u.ohne_zahlung.iter().map(|(m, x)| format!("{m} {x}")));
+            let soll: Vec<String> = arr(e, "gelistet")
+                .iter()
+                .map(|x| match b(x, "unterschied") {
+                    Some(d) => format!(
+                        "{} {} {} {d}",
+                        s(x, "zeitraum").unwrap(),
+                        b(x, "kz83_uebermittelt").unwrap(),
+                        b(x, "kz83_nach_buchungsstand").unwrap()
+                    ),
+                    None => format!("{} {}", s(x, "zeitraum").unwrap(), b(x, "kz83").unwrap()),
+                })
+                .collect();
+            if gelistet != soll {
+                diff.push(format!("gelistet: engine {gelistet:?}"));
+            }
+        }
+        "ja-wechsel-019" => {
+            let e = e.ok_or("erwartet")?;
+            let offene = arr(g, "offene_pruefungen").len();
+            for x in arr(e, "ergebnis") {
+                let v = arr(g, "versuche")
+                    .iter()
+                    .find(|y| i(y, "nr") == i(x, "nr"))
+                    .ok_or("versuch")?;
+                let r = pruefen::abschliessen(
+                    offene,
+                    v.get("bestaetigung").and_then(Value::as_bool).unwrap_or(false),
+                    s(v, "grund"),
+                );
+                let ok = match (x.get("abgeschlossen").and_then(Value::as_bool), s(x, "verlangt")) {
+                    (Some(true), _) => r == Ok(true),
+                    (_, Some("Grund")) => r == Err(pruefen::Verweigert::OhneGrund),
+                    _ => r == Err(pruefen::Verweigert::Offen),
+                };
+                if !ok {
+                    diff.push(format!("nr {:?}: engine {r:?}", i(x, "nr")));
+                }
+            }
+            if pruefen::abschliessen(0, false, None) != Ok(false) {
+                diff.push("without an open check the close needs no confirmation".into());
             }
         }
         id if id.starts_with("ja-wechsel-") => {

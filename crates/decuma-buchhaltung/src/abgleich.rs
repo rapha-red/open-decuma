@@ -995,8 +995,8 @@ async fn an_posten(
                 "a refund in another year than the payment it returns is not booked by this product for a Kleinunternehmer",
                 "Eine Rückzahlung in einem anderen Jahr als die Zahlung, die sie zurückgibt, bucht dieses Produkt für einen Kleinunternehmer nicht.",
             )
-            .next("Clarify with your Steuerberater which year's Gesamtumsatz the refund reduces, then book it by hand.")
-            .next_de("Kläre mit deinem Steuerberater, welches Jahr die Rückzahlung beim Gesamtumsatz mindert, und buche sie dann von Hand."));
+            .next("That depends on your case. Decuma does not decide it. Book the refund by hand (buchung.buchen), in the year whose Gesamtumsatz it reduces.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die Rückzahlung von Hand, in dem Jahr, dessen Gesamtumsatz sie mindert."));
         }
         vec![(p.clone(), -betrag)]
     } else {
@@ -1749,8 +1749,8 @@ impl Command for Klaeren {
                         "Decuma books private money only as a Privateinlage of a natürliche Person; for a company, private money in its account is a Forderung against the Gesellschafter or a verdeckte Gewinnausschüttung, depending on the case, and a Privatentnahme is not booked here",
                         "Privates Geld bucht Decuma nur als Privateinlage einer natürlichen Person; bei einer Gesellschaft ist privates Geld auf ihrem Konto je nach Fall eine Forderung gegen den Gesellschafter oder eine verdeckte Gewinnausschüttung, und eine Privatentnahme wird hier nicht gebucht.",
                     )
-                    .next("Clear it with your Steuerberater; until then the Bankumsatz stays open.")
-                    .next_de("Kläre das mit deinem Steuerberater; bis dahin bleibt der Bankumsatz offen."));
+                    .next("That depends on your case. Decuma does not decide it. Until you book it by hand (buchung.buchen), the Bankumsatz stays open.")
+                    .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Bis du es von Hand buchst, bleibt der Bankumsatz offen."));
                 }
                 let einlage = zahlung::rollen_konto(ctx, u.buchungstag, "privateinlage").await?;
                 let z = |k: &str, s| ZeileEingabe {

@@ -107,6 +107,11 @@ class Abrechnung(TypedDict):
     umlagen: Decimal | str
 
 
+class AbschlussBestaetigung(TypedDict):
+    grund: str
+    pruefungen: list[str]
+
+
 class Abschnitt(TypedDict):
     aufschlag: Decimal | str
     basiszins: NotRequired[Decimal | str | None]
@@ -662,6 +667,7 @@ class ArbeitnehmerZeile(TypedDict):
 class Arbeitsmappe(TypedDict):
     aufbewahrung: list[Aufbewahrung]
     beginn: str
+    bestaetigung: NotRequired[AbschlussBestaetigung | None]
     feststellung: NotRequired[str | None]
     groessenklasse: Groessenklasse
     jahr: int
@@ -2442,6 +2448,7 @@ class Festgestellt(TypedDict):
     ausschuettung: Decimal | str
     einstellung_gewinnruecklagen: Decimal | str
     id: str
+    ruecklage_buchung: NotRequired[str | None]
     verwendbar: Decimal | str
     vortrag: Decimal | str
 
@@ -2453,6 +2460,12 @@ class FesthaltenPayload(TypedDict):
     umfang: Umfang
 
 
+class FestschreibenPayload(TypedDict):
+    bestaetigt: NotRequired[bool]
+    grund: NotRequired[str | None]
+    jahr: int
+
+
 class FeststellungPayload(TypedDict):
     ausschuettung: NotRequired[Decimal | str]
     beleg_id: NotRequired[str | None]
@@ -2460,6 +2473,7 @@ class FeststellungPayload(TypedDict):
     einstellung_gewinnruecklagen: NotRequired[Decimal | str]
     hash: str
     jahr: int
+    ruecklagenkonto: NotRequired[str | None]
 
 
 class FixLauf(TypedDict):
@@ -2793,10 +2807,12 @@ class Gespeichert(TypedDict):
 
 class Gesperrt(TypedDict):
     berichtigung_noetig: list[str]
+    grund: NotRequired[str | None]
     jahr: int
     jahresabschluss_hash: str
     letzte_nummer: int
     meldungen: list[str]
+    offene_pruefungen: list[Pruefung]
     saldenvortrag_buchung: NotRequired[str | None]
 
 
@@ -4841,7 +4857,9 @@ class PruefenPayload(TypedDict):
 class Pruefung(TypedDict):
     betrag: NotRequired[Decimal | str | None]
     markierung: NotRequired[Markierung | None]
+    naechster_schritt: NotRequired[str | None]
     ort: str
+    posten: list[str]
     schluessel: str
     stand: str
     text: str
@@ -7132,7 +7150,7 @@ class Methods:
         return self.command("abschlussbuchung.anpassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def abschlussbuchung_uebernehmen(self, payload: UebernehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Uebernommen:
-        "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined."
+        "Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg; the Steuerrückstellungen only after every other entry is posted or declined. An open check blocks nothing here."
         return self.command("abschlussbuchung.uebernehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def account_daten_setzen(self, payload: DatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountInfo:
@@ -7564,7 +7582,7 @@ class Methods:
         return self.command("fixkosten.bezug_bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def forderung_ausbuchen(self, payload: AusbuchenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ausgebucht:
-        "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG). A later payment posts the reversal."
+        "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal."
         return self.command("forderung.ausbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def freigabe_anfragen(self, payload: AnfragePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angefragt:
@@ -7627,20 +7645,20 @@ class Methods:
         "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server)."
         return self.command("installation.einrichtungscode_erzeugen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def jahr_berichtigung_abschliessen(self, payload: JahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesperrt:
-        "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung."
+    def jahr_berichtigung_abschliessen(self, payload: FestschreibenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesperrt:
+        "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben."
         return self.command("jahr.berichtigung_abschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def jahr_berichtigung_beginnen(self, payload: BerichtigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erfasst:
         "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked."
         return self.command("jahr.berichtigung_beginnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def jahr_festschreiben(self, payload: JahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesperrt:
-        "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused."
+    def jahr_festschreiben(self, payload: FestschreibenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesperrt:
+        "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason."
         return self.command("jahr.festschreiben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def jahresabschluss_aufstellen(self, payload: JahrPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gespeichert:
-        "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class."
+        "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here."
         return self.command("jahresabschluss.aufstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def jahresabschluss_feststellung_vermerken(self, payload: FeststellungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Festgestellt:
@@ -8144,7 +8162,7 @@ class Methods:
         return self.query("abschluss.arbeitsmappe", payload)
 
     def abschluss_vorschlaege(self, payload: JahrPayload) -> Vorschlaege:
-        "The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted."
+        "The Abschlussbuchungen of a Wirtschaftsjahr in their order, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted."
         return self.query("abschluss.vorschlaege", payload)
 
     def account_lesen(self, payload: Leer2 | None = None) -> AccountInfo:

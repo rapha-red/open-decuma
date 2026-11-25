@@ -922,6 +922,42 @@ pub async fn steuerzahlungen(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> R
         .collect())
 }
 
+/// A Voranmeldung of a period inside a year, as the year-end check reads it: Kennzahl 83 of the last
+/// transmitted version (none when not transmitted), Kennzahl 83 by today's books, the day its
+/// payment is due.
+#[derive(Clone, Debug)]
+pub struct ImJahr {
+    pub meldung: String,
+    pub bezeichnung: String,
+    pub uebermittelt: Option<Betrag>,
+    pub heute: Betrag,
+    pub faellig: Option<NaiveDate>,
+}
+
+/// Every Voranmeldung whose period lies from `von` to `bis`.
+pub async fn im_jahr(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Vec<ImJahr>, Error> {
+    let abfrage = Listenabfrage {
+        pro_seite: Some(500),
+        ..Default::default()
+    };
+    let ml = <Liste as Command>::handle(abfrage, ctx).await?;
+    let mut out = vec![];
+    for m in ml.liste.zeilen.into_iter().filter(|m| m.von >= von && m.bis <= bis) {
+        let s = stand(ctx, &m.meldung).await?;
+        out.push(ImJahr {
+            uebermittelt: s
+                .gesendet
+                .last()
+                .map(|g| g.werte.get("83").and_then(|x| x.parse().ok()).unwrap_or_default()),
+            heute: s.zahllast(),
+            faellig: m.frist.as_ref().and_then(|f| f.zahlung_bis),
+            meldung: m.meldung,
+            bezeichnung: m.bezeichnung,
+        });
+    }
+    Ok(out)
+}
+
 pub struct Liste;
 
 impl Command for Liste {

@@ -190,3 +190,115 @@ quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „7. Gesellsch
 norm = "§ 488 Abs. 1 Satz 2 und Abs. 2, § 246 BGB; § 252 Abs. 1 Nr. 5 HGB"
 gegeben = { darlehen = { geber = "Gesellschafter", betrag = "20000.00", zins_prozent = "3", ausgezahlt_am = "2026-10-01", zaehlweise_im_vertrag = "keine", zinsen_ausgezahlt = false, konto = "3640" }, abschlussstichtag = "2026-12-31", eingabe = { zinsen_bis_zum_stichtag = "150.00" } }
 erwartet = { art = "gefragt", ohne_eingabe = "Rückfrage nach dem Zinsbetrag laut Vertrag oder Abrechnung oder nach der vereinbarten Zählweise; kein selbst gerechneter Betrag, keine Buchung", buchung = { soll = [{ konto = "7320", betrag = "150.00" }], haben = [{ konto = "3640", betrag = "150.00" }] }, markiert = ["Fremdüblichkeit von Zins und Bedingungen: StB-Frage (Risiko einer verdeckten Gewinnausschüttung)"] }
+
+[[fall]]
+id = "ja-abschluss-028"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Folgen für die Software“ (Abstimmung mit dem Journal vor dem Abschluss) und „AfA-Plan der Muster GmbH“; kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „1. Abstimmung von Bank, Debitoren, Kreditoren und Verrechnungskonten“ (Form jeder Prüfung)"
+norm = "R 5.4 Abs. 1 Satz 4 und Abs. 4 Satz 2 EStR; § 240 Abs. 2, § 239 Abs. 2 HGB"
+gegeben = { bilanzstichtag = "2026-12-31", verzeichnis = [{ beschreibung = "Notebook", konto = "0690", buchwert_am_stichtag = "800.00", afa_des_jahres = "800.00" }, { beschreibung = "Server", konto = "0690", buchwert_am_stichtag = "2500.00", afa_des_jahres = "500.00" }], eingaben = [{ nr = 1, salden = { 0690 = "3300.00", 6220 = "1300.00" } }, { nr = 2, salden = { 0690 = "3300.01", 6220 = "1300.00" } }] }
+erwartet = { art = "berechnet", ergebnis = [{ nr = 1, summe_buchwerte_0690 = "3300.00", differenz_0690 = "0.00", summe_afa = "1300.00", differenz_6220 = "0.00", pruefung = "stimmt" }, { nr = 2, summe_buchwerte_0690 = "3300.00", differenz_0690 = "0.01", summe_afa = "1300.00", differenz_6220 = "0.00", pruefung = "Differenz" }] }
+
+[[fall]]
+id = "ja-abschluss-029"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Folgen für die Software“ (Abstimmung mit dem Journal vor dem Abschluss, Buchung ohne Verzeichniseintrag)"
+norm = "R 5.4 Abs. 1 Satz 2 und 4, Abs. 4 Satz 2 EStR; § 239 Abs. 2 HGB"
+gegeben = { basis = "Eingaben wie ja-abschluss-028, Eingabe 1", zusaetzlich = { buchung = { datum = "2026-11-10", text = "Monitor", soll = "0690", betrag = "2000.00", beleg = "ER-2026-0115" }, verzeichniseintrag = false }, salden = { 0690 = "5300.00", 6220 = "1300.00" } }
+erwartet = { art = "berechnet", pruefung = "Differenz", summe_buchwerte_0690 = "3300.00", differenz_0690 = "2000.00", differenz_6220 = "0.00", gelistet = [{ art = "Buchung auf dem Anlagekonto ohne Verzeichniseintrag", datum = "2026-11-10", betrag = "2000.00", beleg = "ER-2026-0115" }], naechster_schritt = "Anlagegut zu dieser Buchung anlegen oder die Buchung umbuchen, wenn kein Anlagegut vorliegt", ausgleichsbuchung = false, sperrt_fuer_sich = false }
+
+[[fall]]
+id = "ja-abschluss-030"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Folgen für die Software“ (Abstimmung mit dem Journal vor dem Abschluss, Abgang nicht gebucht; Abgang im Lauf des Jahres mit Restbuchwert) und „Abgang eines Anlageguts“"
+norm = "R 5.4 Abs. 4 Satz 1 Nr. 3 und Satz 2 EStR; R 7.4 Abs. 8 Satz 1 EStR"
+gegeben = { bilanzstichtag = "2026-12-31", salden = { 0690 = "4100.00" }, verzeichnis = [{ beschreibung = "Notebook", konto = "0690", buchwert_zu_jahresbeginn = "1600.00", abgang_erfasst_am = "2026-09-30", buchwert_am_stichtag = "0.00", abgang_gebucht = false }, { beschreibung = "Server", konto = "0690", buchwert_am_stichtag = "2500.00", afa_des_jahres = "500.00" }] }
+erwartet = { art = "berechnet", pruefung = "Differenz", summe_buchwerte_0690 = "2500.00", differenz_0690 = "1600.00", gelistet = [{ art = "Verzeichniseintrag mit Abgang ohne Abgangsbuchung", beschreibung = "Notebook", abgang = "2026-09-30", buchwert_zu_jahresbeginn = "1600.00" }], naechster_schritt = "Abgang buchen (AfA des Abgangsjahrs nach der gespeicherten Rechenweise und Restbuchwert)", ausgleichsbuchung = false }
+
+[[fall]]
+id = "ja-abschluss-031"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Folgen für die Software“ (Abstimmung mit dem Journal vor dem Abschluss, geringwertiges Wirtschaftsgut) und „Welches Verzeichnis wer führen muss“ (Verzeichnis der geringwertigen Wirtschaftsgüter)"
+norm = "§ 6 Abs. 2 Satz 1, 4 und 5 EStG; R 5.4 Abs. 1 Satz 3 EStR"
+gegeben = { bilanzstichtag = "2026-12-31", salden = { 0670 = "0.00", 6260 = "600.00" }, verzeichnis = [{ beschreibung = "Bürostuhl", konto = "0670", tag_der_anschaffung = "2026-11-16", anschaffungskosten = "600.00", sofortabzug_des_jahres = "600.00", buchwert_am_stichtag = "0.00" }] }
+erwartet = { art = "berechnet", pruefung = "stimmt", summe_buchwerte_0670 = "0.00", differenz_0670 = "0.00", summe_sofortabzug = "600.00", differenz_6260 = "0.00", eintrag_bleibt = true, eintrag_enthaelt = ["Tag der Anschaffung", "Anschaffungskosten"], bestandsverzeichnis = false }
+
+[[fall]]
+id = "ja-abschluss-032"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Folgen für die Software“ (Abstimmung mit dem Journal vor dem Abschluss, Sammelposten) und „Geringwertige Wirtschaftsgüter und Sammelposten“; kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Konten und Buchung in SKR04 und SKR03“"
+norm = "§ 6 Abs. 2a Satz 1 bis 3 EStG; R 5.4 Abs. 1 Satz 3 EStR"
+gegeben = { bilanzstichtag = "2026-12-31", salden = { 0675 = "1800.00", 6264 = "500.00" }, sammelposten = [{ bildungsjahr = 2025, betrag = "1000.00" }, { bildungsjahr = 2026, betrag = "1500.00" }], ereignis = { art = "Verkauf eines Wirtschaftsguts aus dem Sammelposten 2025", anschaffungskosten = "400.00", datum = "2026-06-30" } }
+erwartet = { art = "berechnet", pruefung = "stimmt", plan = [{ bildungsjahr = 2025, aufloesung_2026 = "200.00", buchwert_am_stichtag = "600.00" }, { bildungsjahr = 2026, aufloesung_2026 = "300.00", buchwert_am_stichtag = "1200.00" }], summe_buchwerte_0675 = "1800.00", differenz_0675 = "0.00", summe_aufloesung = "500.00", differenz_6264 = "0.00", verglichen_mit = "Auflösungsplan je Bildungsjahr, nicht einzelne Wirtschaftsgüter", ausgeschiedenes_wirtschaftsgut_mindert_den_sammelposten = false }
+
+[[fall]]
+id = "ja-abschluss-033"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Belege ohne Buchung am Jahresende“ (Regel Nr. 1)"
+norm = "§ 239 Abs. 2, § 246 Abs. 1 Satz 1 HGB; § 146 Abs. 1 Satz 1 AO; GoBD Rz. 36, 40"
+gegeben = { geschaeftsjahr = 2026, beleg = { art = "Eingangsrechnung", belegdatum = "2026-11-12", eingang = "2026-11-13", brutto = "119.00", buchung = false, ohne_buchung_abgeschlossen = false } }
+erwartet = { gelistet = true, naechster_schritt = "buchen oder mit Grund ohne Buchung abschließen", sperrt_fuer_sich = false }
+
+[[fall]]
+id = "ja-abschluss-034"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Belege ohne Buchung am Jahresende“ (Grundlage, dritter Punkt; Regel Nr. 2)"
+norm = "GoBD Rz. 16, 63, 100; § 239 Abs. 2 HGB"
+gegeben = { geschaeftsjahr = 2026, beleg = { art = "Angebot eines Lieferanten", belegdatum = "2026-10-05", buchung = false }, eingaben = [{ nr = 1, abschluss_ohne_buchung = { am = "2026-10-06", grund = "Angebot, kein Geschäftsvorfall" } }, { nr = 2, abschluss_ohne_buchung = { am = "2026-10-06", grund = "" } }] }
+erwartet = { ergebnis = [{ nr = 1, abschluss_angenommen = true, gelistet = false, protokolliert = ["Person", "Zeitpunkt", "Grund"], beleg_bleibt_aufbewahrt = true }, { nr = 2, abschluss_angenommen = false, gelistet = true }] }
+
+[[fall]]
+id = "ja-abschluss-035"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Belege ohne Buchung am Jahresende“ (Regel Nr. 3)"
+norm = "§ 252 Abs. 1 Nr. 5 HGB; § 239 Abs. 2 HGB"
+gegeben = { geschaeftsjahr = 2026, beleg = { art = "Eingangsrechnung", belegdatum = "2027-01-08", leistungszeitraum_von = "2027-01-01", leistungszeitraum_bis = "2027-01-31", buchung = false, ohne_buchung_abgeschlossen = false } }
+erwartet = { gelistet_fuer_2026 = false }
+
+[[fall]]
+id = "ja-abschluss-036"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Belege ohne Buchung am Jahresende“ (Regel Nr. 4) und „Offene Punkte“; kb/jahresabschluss/abschlussbuchungen.md, Abschnitte „3. Rechnungsabgrenzung und Periodenabgrenzung“ (Buchung) und „4. Rückstellungen“; kb/umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md, Abschnitt „Fehlerhafte Buchung in einem übermittelten Zeitraum“ (Abschnitt 15.2 Abs. 2 Satz 6 UStAE)"
+norm = "§ 246 Abs. 1 Satz 1, § 252 Abs. 1 Nr. 5, § 249 Abs. 1 Satz 1 HGB; Abschnitt 15.2 Abs. 2 Satz 6 UStAE"
+gegeben = { geschaeftsjahr = 2026, beleg = { art = "Eingangsrechnung", beschreibung = "Beratung Dezember 2026", belegdatum = "2027-01-12", eingang = "2027-01-14", leistungszeitraum_von = "2026-12-01", leistungszeitraum_bis = "2026-12-31", netto = "1000.00", steuer = "190.00", brutto = "1190.00", buchung_im_jahr_2026 = false } }
+erwartet = { art = "gefragt", gelistet_fuer_2026 = true, aufwand_2026_vorschlag = "1000.00", entscheidung_der_person = ["Ansatz als Verbindlichkeit oder als sonstige Rückstellung", "bei einer Rückstellung die Höhe"], ohne_entscheidung = "keine Buchung; der Beleg bleibt gelistet", vorsteuer_im_jahr_2026 = "0.00", vorsteuer_zeitraum = "2027-01", konto_der_vorsteuer_am_stichtag = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "ja-abschluss-037"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Belege ohne Buchung am Jahresende“ (Regel Nr. 5)"
+norm = "§ 252 Abs. 1 Nr. 5, § 246 Abs. 1 Satz 1 HGB"
+erwartet_ablehnung = true
+gegeben = { geschaeftsjahr = 2026, beleg = { art = "Eingangsrechnung", belegdatum = "2027-01-05", eingang = "2027-01-07", leistungszeitpunkt = "nicht erfasst", brutto = "595.00", buchung = false, ohne_buchung_abgeschlossen = false } }
+
+[[fall]]
+id = "ja-abschluss-038"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „8. Umsatzsteuer-Verprobung und Abschluss der Steuerkonten“ (Prüfregel einschließlich der Vorauszahlungen, Illustration); kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Sondervorauszahlung“; kb/accounting/konten-je-funktion-skr03-skr04.md (Konten 3820 und 3830)"
+norm = "§ 16 Abs. 1 und 2, § 18 Abs. 1 Satz 1 und 4, Abs. 4 Satz 1 UStG; § 48 Abs. 4 UStDV; Anleitung USt 2 E 2026 zu den Zeilen 124 bis 126"
+gegeben = { bilanzstichtag = "2026-12-31", salden = { 3806 = "-24000.00", 1406 = "6000.00", 3820 = "15000.00", 3830 = "1500.00" }, sondervorauszahlung = { kz38 = "1500", angemeldet = true, zahlung_gebucht = true }, voranmeldungen_uebermittelt = [{ zeitraeume = "2026-01 bis 2026-10", anzahl = 10, kz83_je_zeitraum = "1500.00", faellig_vor_dem_stichtag = true, zahlung_gebucht = true }, { zeitraeume = "2026-11", anzahl = 1, kz83_je_zeitraum = "1500.00", faellig = "2027-01-11", faellig_vor_dem_stichtag = false, zahlung_gebucht = false }, { zeitraeume = "2026-12", anzahl = 1, vor_abzug = "1500.00", kz39 = "1500.00", kz83_je_zeitraum = "0.00", faellig_vor_dem_stichtag = false, zahlung_gebucht = false }] }
+erwartet = { art = "berechnet", pruefung = "stimmt", summe_kz83 = "16500.00", vorauszahlungssoll = "18000.00", saldo_steuerkonten = "18000.00", differenz_angemeldet = "0.00", saldo_vorauszahlungskonten = "16500.00", schuld_laut_buechern = "1500.00", am_stichtag_noch_nicht_faellig = "1500.00", faellig_ohne_gebuchte_zahlung = "0.00", gelistet = [] }
+
+[[fall]]
+id = "ja-abschluss-039"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „8. Umsatzsteuer-Verprobung und Abschluss der Steuerkonten“ (Prüfregel einschließlich der Vorauszahlungen, Angemeldet gegen Steuerkonten; Automatik); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Umsatzsteuer dem Besteuerungszeitraum zuordnen, solange die Bücher offen sind“ (Was die Frage der Person bleibt); kb/umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md, Abschnitt „Fehlerhafte Buchung in einem übermittelten Zeitraum“"
+norm = "§ 16 Abs. 2 Satz 1, § 18 Abs. 1 Satz 1 und 3 UStG; § 168 Satz 2 AO"
+gegeben = { basis = "Eingaben wie ja-abschluss-038", zusaetzlich = { buchung = { erfasst_am = "2026-08-20", zeitraum = "2026-06", text = "Eingangsrechnung Juni, Leistung und Rechnung im Juni", vorsteuer = "190.00" }, voranmeldung_2026_06_uebermittelt_am = "2026-08-10", berichtigte_voranmeldung_2026_06 = false }, salden = { 3806 = "-24000.00", 1406 = "6190.00", 3820 = "15000.00", 3830 = "1500.00" } }
+erwartet = { art = "berechnet", pruefung = "Differenz", vorauszahlungssoll = "18000.00", saldo_steuerkonten = "17810.00", differenz_angemeldet = "-190.00", gelistet = [{ zeitraum = "2026-06", kz83_uebermittelt = "1500.00", kz83_nach_buchungsstand = "1310.00", unterschied = "-190.00", buchung_erfasst_am = "2026-08-20" }], naechster_schritt = "berichtigte Voranmeldung Juni 2026 mit den vollständigen Werten oder Jahreserklärung; welche, entscheidet die Person", ausgleich_in_der_laufenden_voranmeldung = false, ausgleichsbuchung = false }
+
+[[fall]]
+id = "ja-abschluss-040"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „8. Umsatzsteuer-Verprobung und Abschluss der Steuerkonten“ (Prüfregel einschließlich der Vorauszahlungen, Gezahlt gegen Vorauszahlungskonten); kb/accounting/konten-je-funktion-skr03-skr04.md (Zahlung der Voranmeldung)"
+norm = "§ 18 Abs. 1 Satz 4, Abs. 4 Satz 3 UStG"
+gegeben = { basis = "Eingaben wie ja-abschluss-038", zusaetzlich = { voranmeldung = { zeitraum = "2026-10", kz83 = "1500.00", faellig = "2026-12-10", zahlung_gebucht = false }, bankumsatz_nicht_gebucht = { datum = "2026-12-10", betrag = "-1500.00" } }, salden = { 3806 = "-24000.00", 1406 = "6000.00", 3820 = "13500.00", 3830 = "1500.00" } }
+erwartet = { art = "berechnet", pruefung = "Differenz", saldo_steuerkonten = "18000.00", differenz_angemeldet = "0.00", saldo_vorauszahlungskonten = "15000.00", schuld_laut_buechern = "3000.00", am_stichtag_noch_nicht_faellig = "1500.00", faellig_ohne_gebuchte_zahlung = "1500.00", gelistet = [{ zeitraum = "2026-10", kz83 = "1500.00", faellig = "2026-12-10", zahlung_gebucht = false }], naechster_schritt = "die geleistete Zahlung buchen (Umsatzsteuer-Vorauszahlungen 3820 an Bank 1800) oder, wenn nicht gezahlt wurde, als rückständige Vorauszahlung bestätigen", ausgleichsbuchung = false }
+
+[[fall]]
+id = "ja-abschluss-041"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen für Körperschaftsteuer, Solidaritätszuschlag und Gewerbesteuer“ (Konten der Steuerrückstellungen; Abschlusszahlung für ein Vorjahr, Nummer 1)"
+norm = "§ 249 Abs. 1 Satz 1 HGB; Kontenrahmenlisten 2026, SKR04 Seite 11 (3040 Körperschaftsteuerrückstellung), SKR03 Seite 5 (0963)"
+gegeben = { rueckstellung = { steuer = "Körperschaftsteuer", jahr = "2026", betrag = "5018.00" }, abschlusszahlung = { betrag = "5018.00", datum = "2027-09-15", bescheid_vom = "2027-08-20" } }
+erwartet = { art = "berechnet", buchungen_skr04 = [{ text = "Abschlusszahlung Körperschaftsteuer 2026", soll = [{ konto = "3040", betrag = "5018.00" }], haben = [{ konto = "1800", betrag = "5018.00" }] }], buchungen_skr03 = [{ text = "Abschlusszahlung Körperschaftsteuer 2026", soll = [{ konto = "0963", betrag = "5018.00" }], haben = [{ konto = "1200", betrag = "5018.00" }] }], rueckstellung_danach = "0.00", aufwand_2027 = "0.00" }
+
+[[fall]]
+id = "ja-abschluss-042"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen für Körperschaftsteuer, Solidaritätszuschlag und Gewerbesteuer“ (Konten der Steuerrückstellungen und der Steuern für Vorjahre; Abschlusszahlung für ein Vorjahr, Nummern 2 und 4)"
+norm = "§ 249 Abs. 1 Satz 1, § 275 Abs. 2 Nr. 14 HGB; Kontenrahmenlisten 2026, SKR04 Seiten 11 und 28 (3040, 3020, 7603 Körperschaftsteuer für Vorjahre, 7609 Solidaritätszuschlag für Vorjahre), SKR03 Seiten 5 und 14 (0963, 0955, 2203, 2209)"
+gegeben = { rueckstellungen = [{ steuer = "Körperschaftsteuer", jahr = "2026", betrag = "5018.00" }, { steuer = "Solidaritätszuschlag", jahr = "2026", betrag = "275.99" }], abschlusszahlungen = [{ steuer = "Körperschaftsteuer", betrag = "5318.00", datum = "2027-09-15", bescheid_vom = "2027-08-20" }, { steuer = "Solidaritätszuschlag", betrag = "292.49", datum = "2027-09-15", bescheid_vom = "2027-08-20" }] }
+erwartet = { art = "berechnet", buchungen_skr04 = [{ text = "Abschlusszahlung Körperschaftsteuer 2026", soll = [{ konto = "3040", betrag = "5018.00" }, { konto = "7603", betrag = "300.00" }], haben = [{ konto = "1800", betrag = "5318.00" }] }, { text = "Abschlusszahlung Solidaritätszuschlag 2026", soll = [{ konto = "3020", betrag = "275.99" }, { konto = "7609", betrag = "16.50" }], haben = [{ konto = "1800", betrag = "292.49" }] }], buchungen_skr03 = [{ text = "Abschlusszahlung Körperschaftsteuer 2026", soll = [{ konto = "0963", betrag = "5018.00" }, { konto = "2203", betrag = "300.00" }], haben = [{ konto = "1200", betrag = "5318.00" }] }, { text = "Abschlusszahlung Solidaritätszuschlag 2026", soll = [{ konto = "0955", betrag = "275.99" }, { konto = "2209", betrag = "16.50" }], haben = [{ konto = "1200", betrag = "292.49" }] }], rueckstellungen_danach = "0.00", aufwand_2027 = "316.50", guv_posten_aufwand = "14" }
+
+[[fall]]
+id = "ja-abschluss-043"
+quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „9. Steuerrückstellungen für Körperschaftsteuer, Solidaritätszuschlag und Gewerbesteuer“ (Konten der Steuerrückstellungen und der Steuern für Vorjahre; Abschlusszahlung für ein Vorjahr, Nummer 3)"
+norm = "§ 249 Abs. 2 Satz 2, § 275 Abs. 2 Nr. 14 HGB; Kontenrahmenlisten 2026, SKR04 Seiten 11 und 28 (3035 Gewerbesteuerrückstellung nach § 4 Abs. 5b EStG, 7643 Erträge aus der Auflösung von Gewerbesteuerrückstellungen nach § 4 Abs. 5b EStG), SKR03 Seiten 5 und 14 (0956, 2283)"
+gegeben = { rueckstellung = { steuer = "Gewerbesteuer", jahr = "2026", betrag = "4412.00" }, abschlusszahlung = { betrag = "4200.00", datum = "2027-10-01", bescheid_vom = "2027-09-05" } }
+erwartet = { art = "berechnet", buchungen_skr04 = [{ text = "Abschlusszahlung Gewerbesteuer 2026", soll = [{ konto = "3035", betrag = "4200.00" }], haben = [{ konto = "1800", betrag = "4200.00" }] }, { text = "Auflösung der nicht verbrauchten Gewerbesteuerrückstellung 2026", soll = [{ konto = "3035", betrag = "212.00" }], haben = [{ konto = "7643", betrag = "212.00" }] }], buchungen_skr03 = [{ text = "Abschlusszahlung Gewerbesteuer 2026", soll = [{ konto = "0956", betrag = "4200.00" }], haben = [{ konto = "1200", betrag = "4200.00" }] }, { text = "Auflösung der nicht verbrauchten Gewerbesteuerrückstellung 2026", soll = [{ konto = "0956", betrag = "212.00" }], haben = [{ konto = "2283", betrag = "212.00" }] }], rueckstellung_danach = "0.00", ertrag_2027 = "212.00", guv_posten_ertrag = "14" }
