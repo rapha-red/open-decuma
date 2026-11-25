@@ -1,0 +1,186 @@
+# Ported by scripts/katalog-port.py from `testfaelle/datev-format/buchungszeile.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+grundvorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\""
+[[fall]]
+id = "datev-zeile-001"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Aufbau, Zahlenformat, Zeichensatz“ und „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Feld 1)"
+norm = "DATEV-Format: Buchungsstapel Feld 1 („Amount must be positive and not 0,00“); Seite „Getting started“ (Dezimalkomma, keine Tausendertrennzeichen)"
+gegeben = { richtung = "Import", feld = 1, eingaben = [{ nr = 1, inhalt = "1234,50" }, { nr = 2, inhalt = "0,01" }, { nr = 3, inhalt = "1234567890,12" }, { nr = 4, inhalt = "1.234,50" }, { nr = 5, inhalt = "1234.50" }, { nr = 6, inhalt = "-100,00" }, { nr = 7, inhalt = "+100,00" }, { nr = 8, inhalt = "0,00" }, { nr = 9, inhalt = "100,5" }, { nr = 10, inhalt = "100" }, { nr = 11, inhalt = "12345678901,00" }, { nr = 12, inhalt = "" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "1234.50" }, { nr = 2, gueltig = true, wert = "0.01" }, { nr = 3, gueltig = true, wert = "1234567890.12" }, { nr = 4, gueltig = false }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = false }, { nr = 8, gueltig = false }, { nr = 9, gueltig = false }, { nr = 10, gueltig = false }, { nr = 11, gueltig = false }, { nr = 12, gueltig = false }] }
+
+[[fall]]
+id = "datev-zeile-002"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Felder einer Buchungszeile, die ein Produkt braucht“ (Soll/Haben-Kennzeichen)"
+norm = "DATEV-Format: Buchungsstapel Feld 2 („refers to field #7“)"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "500,00", 2 = "\"S\"", 7 = "1200", 8 = "10000", 10 = "1003" }, { 1 = "500,00", 2 = "\"H\"", 7 = "1200", 8 = "70000", 10 = "1103" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-10", betrag = "500.00", soll = "1200", haben = "10000", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-11", betrag = "500.00", soll = "70000", haben = "1200", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-zeile-003"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Feld 2) und „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Pflichtfelder einer Buchungszeile)"
+norm = "DATEV-Format: Buchungsstapel Feld 2; DATEV-Hilfedokument 1003221 (Feld 2: Muss-Feld, Standardwert S)"
+gegeben = { richtung = "Import", feld = 2, eingaben = [{ nr = 1, inhalt = "\"S\"" }, { nr = 2, inhalt = "\"H\"" }, { nr = 3, inhalt = "\"X\"" }, { nr = 4, inhalt = "\"s\"" }, { nr = 5, inhalt = "\"\"" }, { nr = 6, inhalt = "" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "S" }, { nr = 2, gueltig = true, wert = "H" }, { nr = 3, gueltig = false }, { nr = 4, gueltig = false }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }] }
+
+[[fall]]
+id = "datev-zeile-004"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Felder einer Buchungszeile, die ein Produkt braucht“ (Belegdatum) und „Feldpositionen und Wertregeln für den Import und Export eines Journals“"
+norm = "DATEV-Format: Buchungsstapel Feld 10 (Format DDMM), Vorlaufzeile Feld 13"
+gegeben = { richtung = "Import", feld = 10, eingaben = [{ nr = 1, inhalt = "0101" }, { nr = 2, inhalt = "1503" }, { nr = 3, inhalt = "3112" }, { nr = 4, inhalt = "2902" }, { nr = 5, inhalt = "3104" }, { nr = 6, inhalt = "1513" }, { nr = 7, inhalt = "150326" }, { nr = 8, inhalt = "15.03" }, { nr = 9, inhalt = "503" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "2026-01-01" }, { nr = 2, gueltig = true, wert = "2026-03-15" }, { nr = 3, gueltig = true, wert = "2026-12-31" }, { nr = 4, gueltig = false }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = false }, { nr = 8, gueltig = false }, { nr = 9, gueltig = false }] }
+
+[[fall]]
+id = "datev-zeile-005"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Dateiarten“ (Personenkonten eine Stelle länger) und „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Felder 7, 8)"
+norm = "DATEV-Format: Buchungsstapel Felder 7 und 8, Vorlaufzeile Feld 14"
+gegeben = { richtung = "Import", feld = 7, eingaben = [{ nr = 1, inhalt = "1200" }, { nr = 2, inhalt = "800" }, { nr = 3, inhalt = "0800" }, { nr = 4, inhalt = "10000" }, { nr = 5, inhalt = "120000" }, { nr = 6, inhalt = "0000" }, { nr = 7, inhalt = "12A0" }, { nr = 8, inhalt = "" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "1200", art = "Sachkonto" }, { nr = 2, gueltig = true, wert = "0800", art = "Sachkonto" }, { nr = 3, gueltig = true, wert = "0800", art = "Sachkonto" }, { nr = 4, gueltig = true, wert = "10000", art = "Personenkonto" }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = false }, { nr = 8, gueltig = false }] }
+
+[[fall]]
+id = "datev-zeile-006"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Felder 7, 8; Vorlaufzeile Feld 14)"
+norm = "DATEV-Format: Vorlaufzeile Feld 14, Buchungsstapel Felder 7 und 8"
+gegeben = { richtung = "Import", vorlauf_felder = { 14 = "6" }, zeilen = [{ 1 = "500,00", 2 = "\"S\"", 7 = "120000", 8 = "1000000", 10 = "1003" }, { 1 = "500,00", 2 = "\"S\"", 7 = "10000", 8 = "120000", 10 = "1003" }] }
+erwartet = { import = "angenommen", vorlauf = { sachkontenlaenge = 6 }, buchungen = [{ datum = "2026-03-10", betrag = "500.00", soll = "120000", haben = "1000000", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-10", betrag = "500.00", soll = "010000", haben = "120000", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-zeile-007"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Aufbau, Zahlenformat, Zeichensatz“"
+norm = "DATEV-Format: Seite „Getting started“ („If a text field contains quotation marks, they must be doubled“); Buchungsstapel Feld 14"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "1000,00", 2 = "\"S\"", 7 = "4210", 8 = "1200", 10 = "0203", 14 = "\"Miete \"\"Halle 2\"\"; Maerz\"" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-02", betrag = "1000.00", soll = "4210", haben = "1200", bu = "", belegfeld1 = "", text = "Miete \"Halle 2\"; Maerz" }] }
+
+[[fall]]
+id = "datev-zeile-008"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Aufbau, Zahlenformat, Zeichensatz“, „Felder einer Buchungszeile, die ein Produkt braucht“ (Buchungstext) und „Folgen für die Software“ (Buchungstext gekürzt mit Hinweis)"
+norm = "DATEV-Format: Buchungsstapel Feld 14 (0 bis 60 Zeichen); Seite „Getting started“"
+gegeben = { richtung = "Export", texte = [{ nr = 1, text = "Miete \"Halle 2\"; Maerz" }, { nr = 2, text = "Wartungsvertrag Hebebuehne Halle 2, erstes Quartal 2026, laut Angebot A-17" }] }
+erwartet = { ergebnis = [{ nr = 1, feld_14 = "\"Miete \"\"Halle 2\"\"; Maerz\"", gekuerzt = false }, { nr = 2, feld_14 = "\"Wartungsvertrag Hebebuehne Halle 2, erstes Quartal 2026, lau\"", gekuerzt = true }] }
+
+[[fall]]
+id = "datev-zeile-009"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Felder einer Buchungszeile, die ein Produkt braucht“ (Belegfeld 1) und „Folgen für die Software“ (Belegnummer im zulässigen Zeichenvorrat, sonst gemeldete Ersetzung)"
+norm = "DATEV-Format: Buchungsstapel Feld 11 (Zeichenvorrat, 36 Zeichen)"
+erwartet_ablehnung = true
+gegeben = { richtung = "Export", belegnummern = ["RE 2026.001", "Gutschrift-März-7", "RE2026-001", "RG/2026_17"] }
+
+[[fall]]
+id = "datev-zeile-010"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Aufbau, Zahlenformat, Zeichensatz“ (Folge für den Export)"
+norm = "DATEV-Format: Seiten „Character set“ (ISO-8859-1 oder Codepage 1252) und „Getting started“ (CR/LF)"
+gegeben = { richtung = "Export", texte = [{ nr = 1, text = "Büromaterial 50 €" }, { nr = 2, text = "Lieferung Łódź" }] }
+erwartet = { ergebnis = [{ nr = 1, feld_14_hex = "22 42 FC 72 6F 6D 61 74 65 72 69 61 6C 20 35 30 20 80 22", darstellbar = true }, { nr = 2, darstellbar = false, export = "angehalten und gemeldet, kein Ersatzzeichen" }], zeilenende_hex = "0D 0A" }
+
+[[fall]]
+id = "datev-zeile-011"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Aufbau, Zahlenformat, Zeichensatz“ (Folge für den Import)"
+norm = "DATEV-Format: Seite „Character set“ (Unicode nur mit Byte-Order-Mark, auch bei UTF-8)"
+gegeben = { richtung = "Import", eingaben = [{ nr = 1, byte_order_mark = "EF BB BF", feld_14_hex = "22 42 C3 BC 72 6F 22" }, { nr = 2, byte_order_mark = "", feld_14_hex = "22 42 FC 72 6F 22" }, { nr = 3, byte_order_mark = "", feld_14_hex = "22 42 C3 BC 72 6F 22" }] }
+erwartet = { ergebnis = [{ nr = 1, zeichensatz = "UTF-8", text = "Büro" }, { nr = 2, zeichensatz = "Windows-1252", text = "Büro" }, { nr = 3, zeichensatz = "Windows-1252", text = "BÃ¼ro" }] }
+
+[[fall]]
+id = "datev-zeile-012"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Leere Felder)"
+norm = "DATEV-Format: Seite „Getting started“ (Beispielzeilen mit leerem BU-Schlüssel, Belegfeld 1 und 2, Skonto)"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 9 = "\"\"", 10 = "0503", 11 = "\"\"", 12 = "\"\"", 14 = "\"\"" }, { 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0603" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-05", betrag = "250.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-06", betrag = "250.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-zeile-013"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Felder 2, 7, 8, 10) und „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Pflichtfelder einer Buchungszeile)"
+norm = "DATEV-Format: Buchungsstapel Felder 2, 7, 8, 10; DATEV-Hilfedokument 1003221 (Muss-Felder 1, 2, 7, 8, 10)"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", dateien = [{ zeilen = [{ 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0503" }, { 1 = "250,00", 2 = "\"S\"", 7 = "1200", 10 = "0503" }] }, { zeilen = [{ 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0503" }, { 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800" }] }, { zeilen = [{ 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0503" }, { 1 = "250,00", 7 = "1200", 8 = "1800", 10 = "0503" }] }, { zeilen = [{ 1 = "250,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0503" }, { 1 = "250,00", 2 = "\"\"", 7 = "1200", 8 = "1800", 10 = "0503" }] }] }
+
+[[fall]]
+id = "datev-zeile-014"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Feldzahl je Formatversion; Zeile 2)"
+norm = "DATEV-Format: Seite „Booking batch“ (125 Felder), Vorlaufzeile Feld 5"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = {  }, spalten = 124, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503" }] }
+
+[[fall]]
+id = "datev-zeile-015"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Der Umsatz ist brutto) und „Was das Format nicht trägt“"
+norm = "DATEV-Hilfedokument 9211373 (Bruttoprinzip: Umsätze grundsätzlich brutto, erfasst mit Automatik-Konten oder Steuerschlüsseln); DATEV-Hilfedokument 0907048 (Steuerschlüssel bewirken eine automatische Steuerrechnung und eine abgeleitete Steuerbuchung); DATEV-Format: Buchungsstapel Felder 1 und 9"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zuordnung = [{ bu = "9", eigener_schluessel = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], automatikkonten = [], zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 9 = "\"9\"", 10 = "1503", 11 = "\"RE2026-001\"" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", bu = "9", belegfeld1 = "RE2026-001", text = "" }], steuer = [{ zeile = 1, eigener_schluessel = "Vorsteuer 19 Prozent", konto = "4930", brutto = "119.00", netto = "100.00", steuer = "19.00" }] }
+
+[[fall]]
+id = "datev-zeile-016"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Schreibweise und Aufbau des BU-Schlüssels, letzter Punkt) und „Offene Punkte“"
+norm = "DATEV-Hilfedokument 0907048 („Steuerschlüssel können nur in Verbindung mit Konten ohne Automatik-Funktion genutzt werden“); DATEV-Hilfedokument 9231347 (nennt die gleichzeitige Buchung mit Steuerschlüssel und passender Automatik-Funktion als Vorteil)"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zuordnung = [{ bu = "9", eigener_schluessel = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], automatikkonten = [{ konto = "4935", funktion = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4935", 8 = "70000", 9 = "\"9\"", 10 = "1503" }] }
+
+[[fall]]
+id = "datev-zeile-017"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Eigene Steuerschlüssel und BU-Schlüssel“ (Fehlt die Zuordnung)"
+norm = "DATEV-Format: Buchungsstapel Feld 9"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zuordnung = [{ bu = "9", eigener_schluessel = "Vorsteuer 19 Prozent", herkunft = "Regeldaten, im Fall gegeben" }], zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 9 = "\"77\"", 10 = "1503" }] }
+
+[[fall]]
+id = "datev-zeile-018"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Eigene Steuerschlüssel und BU-Schlüssel“ und „Folgen für die Software“"
+norm = "DATEV-Format: Buchungsstapel Feld 9"
+erwartet_ablehnung = true
+gegeben = { richtung = "Export", zuordnung = [{ bu = "9", eigener_schluessel = "Vorsteuer 19 Prozent", herkunft = "Regeldaten, im Fall gegeben" }], journal = [{ datum = "2026-03-15", betrag = "107.00", soll = "4930", haben = "70000", steuerschluessel = "Vorsteuer 7 Prozent", belegnummer = "RE2026-002", text = "Fachbuch" }] }
+
+[[fall]]
+id = "datev-zeile-019"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Schreibweise und Aufbau des BU-Schlüssels)"
+norm = "DATEV-Hilfedokument 1003221 (Feld 9: Text, höchstens vier Stellen, kein Muss-Feld); Beispieldatei des Herausgebers für den Buchungsstapel (Schlüssel mit einer bis vier Ziffern ohne führende Nullen); DATEV-Format: Buchungsstapel Feld 9"
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, zuordnung = [{ bu = "9", eigener_schluessel = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], journal = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", steuerschluessel = "Vorsteuer 19 Prozent", belegnummer = "RE2026-001", text = "Bueromaterial" }] }
+erwartet = { felder_roh = [{ 1 = "119,00", 9 = "\"9\"" }] }
+
+[[fall]]
+id = "datev-zeile-020"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Generalumkehr)"
+norm = "DATEV-Hilfedokument 9211406 (gleiche Soll-/Haben-Seite wie die ursprüngliche Buchung, Betrag mit Minuszeichen, Jahresverkehrszahlen nicht erhöht; ab 2018 Feld GU statt Schlüssel 20); DATEV-Hilfedokument 1070379 (Stornobuchung mit umgekehrtem Soll-/Haben-Kennzeichen und negativem Vorzeichen; Umbuchung auf der anderen Seite fließt in die Jahresverkehrszahlen); DATEV-Hilfedokument 9231347 (Schlüssel 20 wird beim Import zum Kennzeichen); DATEV-Format: Buchungsstapel Feld 118"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503" }, { 1 = "119,00", 2 = "\"H\"", 7 = "4930", 8 = "70000", 10 = "1603", 118 = "\"1\"" }, { 1 = "50,00", 2 = "\"S\"", 7 = "4210", 8 = "1200", 10 = "1703" }, { 1 = "50,00", 2 = "\"H\"", 7 = "4210", 8 = "1200", 10 = "1803", 118 = "\"G\"" }, { 1 = "30,00", 2 = "\"S\"", 7 = "4920", 8 = "1200", 10 = "1903" }, { 1 = "30,00", 2 = "\"H\"", 7 = "4920", 8 = "1200", 9 = "\"20\"", 10 = "2003" }, { 1 = "70,00", 2 = "\"S\"", 7 = "4940", 8 = "1200", 10 = "2103", 118 = "\"0\"" }, { 1 = "70,00", 2 = "\"H\"", 7 = "4940", 8 = "1200", 10 = "2203", 118 = "\"0\"" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-16", betrag = "119.00", soll = "70000", haben = "4930", bu = "", belegfeld1 = "", text = "", generalumkehr = true }, { datum = "2026-03-17", betrag = "50.00", soll = "4210", haben = "1200", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-18", betrag = "50.00", soll = "1200", haben = "4210", bu = "", belegfeld1 = "", text = "", generalumkehr = true }, { datum = "2026-03-19", betrag = "30.00", soll = "4920", haben = "1200", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-20", betrag = "30.00", soll = "1200", haben = "4920", bu = "", belegfeld1 = "", text = "", generalumkehr = true }, { datum = "2026-03-21", betrag = "70.00", soll = "4940", haben = "1200", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-22", betrag = "70.00", soll = "1200", haben = "4940", bu = "", belegfeld1 = "", text = "" }], verkehrszahlen = [{ konto = "1200", soll = "70.00", haben = "70.00", saldo = "0.00" }, { konto = "4210", soll = "0.00", haben = "0.00", saldo = "0.00" }, { konto = "4920", soll = "0.00", haben = "0.00", saldo = "0.00" }, { konto = "4930", soll = "0.00", haben = "0.00", saldo = "0.00" }, { konto = "4940", soll = "70.00", haben = "70.00", saldo = "0.00" }, { konto = "70000", soll = "0.00", haben = "0.00", saldo = "0.00" }] }
+
+[[fall]]
+id = "datev-zeile-021"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Felder einer Buchungszeile, die ein Produkt braucht“ (Festschreibung der Zeile; Zur Festschreibung)"
+norm = "DATEV-Format: Vorlaufzeile Feld 21, Buchungsstapel Feld 114 („the entire batch is fixed after the import“)"
+gegeben = { richtung = "Import", vorlauf_felder = { 21 = "0" }, zeilen = [{ 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0503" }, { 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0603", 114 = "1" }] }
+erwartet = { import = "angenommen", vorlauf = { festschreibung = false }, festschreibung_laut_datei = true, buchungen = [{ datum = "2026-03-05", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-03-06", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-zeile-022"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Feld 3)"
+norm = "DATEV-Format: Buchungsstapel Felder 3 bis 6 („If a turnover in foreign currency is specified in #1, #4, #5 and #6 must be transferred“)"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "100,00", 2 = "\"S\"", 3 = "\"USD\"", 7 = "4930", 8 = "70000", 10 = "1503" }] }
+
+[[fall]]
+id = "datev-zeile-023"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Der Umsatz ist brutto)"
+norm = "DATEV-Hilfedokument 9211373 („Die Umsatzsteuer bzw. Vorsteuer wird aus dem gebuchten Brutto-Betrag errechnet und automatisch auf dem Umsatzsteuer- bzw. Vorsteuerkonto gebucht“); DATEV-Format: Buchungsstapel Felder 1, 7 und 9"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zuordnung = [], automatikkonten = [{ konto = "4935", funktion = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4935", 8 = "70000", 10 = "1503", 11 = "\"RE2026-003\"" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4935", haben = "70000", bu = "", belegfeld1 = "RE2026-003", text = "" }], steuer = [{ zeile = 1, eigener_schluessel = "Vorsteuer 19 Prozent", konto = "4935", brutto = "119.00", netto = "100.00", steuer = "19.00" }] }
+
+[[fall]]
+id = "datev-zeile-024"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Schreibweise und Aufbau des BU-Schlüssels, Buchungsschlüssel ohne Steuerschlüssel)"
+norm = "DATEV-Hilfedokument 0907048, Kapitel 6.2 (Buchungsschlüssel 40: in Verbindung mit Automatik-Konten zulässig; Buchungen werden durchgeführt, „als ob keine Automatik-Funktion vorhanden ist“)"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zuordnung = [], buchungsschluessel = [{ bu = "40", wirkung = "Aufhebung der Automatik", herkunft = "Regeldaten, im Fall gegeben" }], automatikkonten = [{ konto = "4935", funktion = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4935", 8 = "1200", 9 = "\"40\"", 10 = "1503" }] }
+erwartet = { import = "angenommen", buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4935", haben = "1200", bu = "40", belegfeld1 = "", text = "" }], steuer = [] }
+
+[[fall]]
+id = "datev-zeile-025"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Schreibweise und Aufbau des BU-Schlüssels)"
+norm = "DATEV-Hilfedokument 1003221 (Feld 9: Text, höchstens vier Stellen); DATEV-Hilfedokument 9231347 (Bedeutung der 4. Stelle von rechts: Buchungsschlüssel in Verbindung mit Steuerschlüssel); DATEV-Hilfedokument 0907048, Kapitel 6.2 (Füllnullen bei 5 mit ein- oder zweistelligem Steuerschlüssel)"
+gegeben = { richtung = "Import", feld = 9, eingaben = [{ nr = 1, inhalt = "\"9\"" }, { nr = 2, inhalt = "\"0009\"" }, { nr = 3, inhalt = "\"401\"" }, { nr = 4, inhalt = "\"9401\"" }, { nr = 5, inhalt = "\"5009\"" }, { nr = 6, inhalt = "\"\"" }, { nr = 7, inhalt = "\"40\"" }, { nr = 8, inhalt = "\"12345\"" }, { nr = 9, inhalt = "\"9A\"" }, { nr = 10, inhalt = "\"-9\"" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true, wert = "9", buchungsschluessel = "", steuerschluessel = "9" }, { nr = 2, gueltig = true, wert = "9", buchungsschluessel = "", steuerschluessel = "9" }, { nr = 3, gueltig = true, wert = "401", buchungsschluessel = "", steuerschluessel = "401" }, { nr = 4, gueltig = true, wert = "9401", buchungsschluessel = "9", steuerschluessel = "401" }, { nr = 5, gueltig = true, wert = "5009", buchungsschluessel = "5", steuerschluessel = "9" }, { nr = 6, gueltig = true, wert = "", buchungsschluessel = "", steuerschluessel = "" }, { nr = 7, gueltig = true, wert = "40", buchungsschluessel = "", steuerschluessel = "40" }, { nr = 8, gueltig = false }, { nr = 9, gueltig = false }, { nr = 10, gueltig = false }] }
+
+[[fall]]
+id = "datev-zeile-026"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Generalumkehr)"
+norm = "DATEV-Hilfedokument 9211406 (ab 2018 Feld GU statt Schlüssel 20); DATEV-Hilfedokument 1003221 (Feld 1 immer positiv; Feld 118: G oder 1 = Generalumkehr); DATEV-Format: Buchungsstapel Feld 118"
+gegeben = { richtung = "Export und Import", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, journal = [{ datum = "2026-03-16", betrag = "119.00", soll = "70000", haben = "4930", generalumkehr = true, belegnummer = "RE2026-001", text = "Storno" }] }
+erwartet = { felder_roh = [{ 1 = "119,00", 2 = "\"S\"", 7 = "70000", 8 = "4930", 9 = "\"\"", 118 = "\"1\"" }], gelesen = [{ datum = "2026-03-16", betrag = "119.00", soll = "70000", haben = "4930", bu = "", belegfeld1 = "RE2026-001", text = "Storno", generalumkehr = true }], feldzahl_je_zeile = 125 }

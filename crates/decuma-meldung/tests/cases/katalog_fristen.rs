@@ -822,6 +822,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         "katalog-jahresabschluss" => crate::katalog_jahresabschluss::fall,
         "katalog-verwaltung" => crate::katalog_verwaltung::fall,
         "katalog-bankformate" => crate::katalog_bankformate::fall,
+        "katalog-datev-format" => crate::katalog_datev::fall,
         _ => op_fall,
     };
     let eintraege: Vec<Value> = std::fs::read_to_string(dir.join("abweichungen.toml"))
@@ -871,6 +872,12 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
             }
         };
         for f in d.get("fall").and_then(Value::as_array).into_iter().flatten() {
+            // The header line shared by the cases of a DATEV catalog file.
+            let mut f = f.clone();
+            if let (Some(t), Some(v)) = (f.as_table_mut(), d.get("grundvorlauf")) {
+                t.insert("grundvorlauf".into(), v.clone());
+            }
+            let f = &f;
             e.n += 1;
             let id = s(f, "id").unwrap_or_default().to_string();
             r.lohn.nehmen();

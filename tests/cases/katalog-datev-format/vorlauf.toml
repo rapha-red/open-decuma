@@ -1,0 +1,95 @@
+# Ported by scripts/katalog-port.py from `testfaelle/datev-format/vorlauf.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+grundvorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\""
+[[fall]]
+id = "datev-vorlauf-001"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Ergebnis“, „Aufbau, Zahlenformat, Zeichensatz“ und „Feldpositionen und Wertregeln für den Import und Export eines Journals“"
+norm = "DATEV-Format: Seite „Getting started“ (Aufbau der Datei), Vorlaufzeile Felder 1 bis 5, 13 bis 16, 21, 22, Buchungsstapel Felder 1, 2, 7, 8, 10, 11, 14 (DATEV Developer Portal, gelesen am 24.11.2026)"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503", 11 = "\"RE2026-001\"", 14 = "\"Bueromaterial\"" }] }
+erwartet = { import = "angenommen", vorlauf = { kennzeichen = "EXTF", formatversion = 13, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4, zeitraum_von = "2026-03-01", zeitraum_bis = "2026-03-31", festschreibung = false, waehrung = "EUR" }, buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", bu = "", belegfeld1 = "RE2026-001", text = "Bueromaterial" }] }
+
+[[fall]]
+id = "datev-vorlauf-002"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Vorlaufzeile in Grundzügen“ und „Folgen für die Software“ (Import liest EXTF und DTVF)"
+norm = "DATEV-Format: Vorlaufzeile Feld 1"
+gegeben = { richtung = "Import", vorlauf_felder = { 1 = "\"DTVF\"" }, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503" }] }
+erwartet = { import = "angenommen", vorlauf = { kennzeichen = "DTVF" }, buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-vorlauf-003"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Vorlaufzeile)"
+norm = "DATEV-Format: Vorlaufzeile, 31 Felder, Feld 1"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", dateien = [{ nr = 1, vorlauf_felder = { 1 = "\"CSVX\"" } }, { nr = 2, vorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\"" }] }
+
+[[fall]]
+id = "datev-vorlauf-004"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Vorlaufzeile in Grundzügen“ und „Offene Punkte“ (Dateien mit einer Vorlaufversion unter 700)"
+norm = "DATEV-Format: Vorlaufzeile Feld 2"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = { 2 = "510" }, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503" }] }
+
+[[fall]]
+id = "datev-vorlauf-005"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Dateiarten“ und „Folgen für die Software“ (Parser nach Formatkategorie und Version)"
+norm = "DATEV-Format: Vorlaufzeile Felder 3 und 4"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = { 3 = "16", 4 = "\"Debitoren/Kreditoren\"", 5 = "5", 15 = "", 16 = "", 17 = "\"\"" }, zeilen = [] }
+
+[[fall]]
+id = "datev-vorlauf-006"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Dateiarten“ (Versionen 10 bis 13) und „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Feldzahl je Formatversion)"
+norm = "DATEV-Format: Seiten „Format category/name/version“ und „Changelog“ (Februar 2024: Version 13, Feld 125)"
+gegeben = { richtung = "Import", vorlauf_felder = { 5 = "12" }, spalten = 124, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503" }] }
+erwartet = { import = "angenommen", vorlauf = { formatversion = 12 }, buchungen = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-vorlauf-007"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Dateiarten“ und „Folgen für die Software“ (Parser nach Formatkategorie und Version)"
+norm = "DATEV-Format: Vorlaufzeile Feld 5; Seite „Format category/name/version“"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = { 5 = "14" }, zeilen = [{ 1 = "119,00", 2 = "\"S\"", 7 = "4930", 8 = "70000", 10 = "1503" }] }
+
+[[fall]]
+id = "datev-vorlauf-008"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Jahr des Belegdatums)"
+norm = "DATEV-Format: Vorlaufzeile Feld 13, Buchungsstapel Feld 10 („The year is always determined from field #13 of the header“)"
+gegeben = { richtung = "Import", vorlauf_felder = { 13 = "20260701", 15 = "20260701", 16 = "20270630", 17 = "\"Journal 2026/2027\"" }, zeilen = [{ 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "0107" }, { 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "1508" }, { 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "3112" }, { 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "1502" }, { 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "3006" }] }
+erwartet = { import = "angenommen", vorlauf = { wirtschaftsjahr_beginn = "2026-07-01", zeitraum_von = "2026-07-01", zeitraum_bis = "2027-06-30" }, buchungen = [{ datum = "2026-07-01", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-08-15", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }, { datum = "2026-12-31", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }, { datum = "2027-02-15", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }, { datum = "2027-06-30", betrag = "100.00", soll = "1200", haben = "1800", bu = "", belegfeld1 = "", text = "" }] }
+
+[[fall]]
+id = "datev-vorlauf-009"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Felder einer Buchungszeile, die ein Produkt braucht“ (Belegdatum: Ein Stapel kann nur ein Wirtschaftsjahr enthalten)"
+norm = "DATEV-Format: Vorlaufzeile Felder 13, 15, 16; Buchungsstapel Feld 10"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", vorlauf_felder = { 15 = "20261201", 16 = "20270131" }, zeilen = [{ 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "1512" }, { 1 = "100,00", 2 = "\"S\"", 7 = "1200", 8 = "1800", 10 = "1001" }] }
+
+[[fall]]
+id = "datev-vorlauf-010"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Feldpositionen und Wertregeln für den Import und Export eines Journals“ (Vorlaufzeile Felder 14 bis 16)"
+norm = "DATEV-Format: Vorlaufzeile Felder 14, 15, 16"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", dateien = [{ nr = 1, vorlauf_felder = { 14 = "3" } }, { nr = 2, vorlauf_felder = { 14 = "9" } }, { nr = 3, vorlauf_felder = { 15 = "20260331", 16 = "20260301" } }] }
+
+[[fall]]
+id = "datev-vorlauf-011"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Vorlaufzeile in Grundzügen“ (Sachkontenrahmen), „Feldpositionen und Wertregeln für den Import und Export eines Journals“, „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Sachkontenrahmen in der Vorlaufzeile) und „Folgen für die Software“"
+norm = "DATEV-Format: Vorlaufzeile Felder 1 bis 6, 11 bis 17, 19, 21, 22, 27; Beispieldateien des Herausgebers (zweistellige Nummer des Standardkontenrahmens in Feld 27)"
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4, kontenrahmen = "SKR03" }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, bezeichnung = "Journal 03/2026", festschreibung = false, erzeugt_am = "2026-11-24T12:00:00.000" }
+erwartet = { vorlauf_felder = { 1 = "\"EXTF\"", 2 = "700", 3 = "21", 4 = "\"Buchungsstapel\"", 5 = "13", 6 = "20261124120000000", 11 = "1001", 12 = "1", 13 = "20260101", 14 = "4", 15 = "20260301", 16 = "20260331", 17 = "\"Journal 03/2026\"", 19 = "1", 21 = "0", 22 = "\"EUR\"", 27 = "\"03\"" }, feldzahl = 31 }
+
+[[fall]]
+id = "datev-vorlauf-012"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Vorlaufzeile in Grundzügen“ (Berater- und Mandantennummer, letzter Absatz)"
+norm = "DATEV-Format: Vorlaufzeile Felder 11 und 12"
+erwartet_ablehnung = true
+gegeben = { richtung = "Export", stammdaten = { mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" } }
+
+[[fall]]
+id = "datev-vorlauf-013"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Sachkontenrahmen in der Vorlaufzeile)"
+norm = "DATEV-Format: Vorlaufzeile Feld 27 (leer, zwei oder vier Ziffern); DATEV-Hilfedokument 1008834 (Prüfung der Vorlaufzeile nennt Feld 27 nicht)"
+gegeben = { richtung = "Import", dateien = [{ vorlauf_felder = { 27 = "\"04\"" }, zeilen = [{ 1 = "500,00", 2 = "\"S\"", 7 = "1800", 8 = "10000", 10 = "1003" }] }, { vorlauf_felder = { 27 = "\"\"" }, zeilen = [{ 1 = "500,00", 2 = "\"S\"", 7 = "1800", 8 = "10000", 10 = "1003" }] }] }
+erwartet = { import = "angenommen", sachkontenrahmen_je_datei = ["04", ""], buchungen = [{ datum = "2026-03-10", betrag = "500.00", soll = "1800", haben = "10000", bu = "", belegfeld1 = "", text = "" }] }
