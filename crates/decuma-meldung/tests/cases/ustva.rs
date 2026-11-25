@@ -180,15 +180,15 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
         let wechsel = g.regelbesteuerung_ab.filter(|_| g.wechsel.as_deref() == Some("grenze"));
         let erhalten = wechsel.and_then(|w| erste.zahlung.iter().map(|z| z.datum).filter(|d| *d >= w).min());
         let status = st.status(belegdatum);
-        let status_einnahme =
-            kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten, g.zeitraum.contains('Q'));
+        let (status_einnahme, meldetag_einnahme) =
+            kleinunternehmer::status_nach_grenze(status, belegdatum, wechsel, erhalten);
         let mut teile = vec![];
         let mut einnahme = false;
         for b in &zeilen_des_belegs {
             let regel = plan.regel(&b.schluessel)?;
             einnahme |= regel.richtung == "ausgang";
             let status = if regel.richtung == "ausgang" {
-                status_einnahme.clone()?
+                status_einnahme
             } else {
                 status
             };
@@ -227,7 +227,12 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                     vorsteuer_abziehbar: b.vorsteuer_abziehbar.unwrap_or(abziehbar),
                     kostenstelle_id: None,
                 },
-                &tage(b),
+                &Tage {
+                    leistung: meldetag_einnahme
+                        .filter(|_| regel.richtung == "ausgang")
+                        .or(tage(b).leistung),
+                    ..tage(b)
+                },
             )?;
             let a = if negativ {
                 journal::Abgeleitet {
@@ -287,7 +292,15 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                 .filter(|l| l.steuerschluessel.is_some())
                 .map(|l| {
                     let zaehlt = match (l.steuerschluessel.as_deref().and_then(|k| r.regel(k)), l.meldedatum) {
-                        (Some(x), Some(d)) => zahlung::zaehlt(x, Some(d), z.datum, st.ist(d), betrag),
+                        (Some(x), Some(d)) => zahlung::zaehlt(
+                            x,
+                            Some(d),
+                            tage(erste).leistung,
+                            z.datum,
+                            st.ist(d),
+                            st.kleinunternehmer(z.datum),
+                            betrag,
+                        ),
                         _ => zahlung::Zaehlt::Nein,
                     };
                     (l.clone(), zaehlt)

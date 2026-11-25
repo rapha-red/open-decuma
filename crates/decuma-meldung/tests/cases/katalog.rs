@@ -55,6 +55,9 @@ struct KGegeben {
     vorgaenge: Vec<Vorgang>,
     #[serde(default)]
     nur_arithmetik: bool,
+    /// Several inputs of one rule, each with its own result (`erwartet.ergebnisse`).
+    #[serde(default)]
+    eingaben: Vec<toml::Value>,
     #[serde(default)]
     uebermittelt: Option<EinOderViele<Uebermittelt>>,
     /// A Buchung that was wrong from the start, reversed later (kb berichtigte-voranmeldung-und-153-ao.md,
@@ -113,6 +116,8 @@ struct Mandant {
     umrechnung: Option<String>,
     #[serde(default)]
     schwelle_3a_abs_5: Option<String>,
+    #[serde(default)]
+    taetigkeit_seit: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -141,8 +146,12 @@ struct Vorgang {
     leistung_bis: Option<NaiveDate>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
+    /// The day the Rechnung was received; `false`: no Rechnung is ever issued.
     #[serde(default)]
-    rechnung_erhalten: Option<NaiveDate>,
+    rechnung_erhalten: Option<Erhalten>,
+    /// The sale of an asset of the Anlagevermögen (§ 19 Abs. 2 Satz 2 UStG).
+    #[serde(default)]
+    anlagevermoegen: bool,
     #[serde(default)]
     zahlungen: Vec<KZahlung>,
     #[serde(default)]
@@ -306,6 +315,9 @@ struct Periode {
     /// The Meldung is computed and warns (no refusal).
     #[serde(default)]
     warnung: Option<String>,
+    /// false: the transmitted Voranmeldung of the period stays as it is (no corrected one).
+    #[serde(default)]
+    berichtigung: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -349,6 +361,22 @@ struct Abweichung {
     urteil: String,
     /// Our derivation of what the engine does and why.
     herleitung: String,
+}
+
+#[derive(Clone, Copy, Deserialize, serde::Serialize)]
+#[serde(untagged)]
+enum Erhalten {
+    Am(NaiveDate),
+    Nie(bool),
+}
+
+impl Vorgang {
+    fn erhalten(&self) -> Option<NaiveDate> {
+        match self.rechnung_erhalten {
+            Some(Erhalten::Am(d)) => Some(d),
+            _ => None,
+        }
+    }
 }
 
 /// A fact the product has no input for: the engine cannot be asked, so the case disagrees.
@@ -657,12 +685,8 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             steuer,
             leistung: v.leistungsdatum.or(v.eust_entstanden_am),
             rechnung: v.rechnungsdatum,
-            erhalten: v.rechnung_erhalten,
-            eingang: v
-                .rechnung_erhalten
-                .or(v.gebucht_am)
-                .or(v.rechnungsdatum)
-                .or(v.leistungsdatum),
+            erhalten: v.erhalten(),
+            eingang: v.erhalten().or(v.gebucht_am).or(v.rechnungsdatum).or(v.leistungsdatum),
             vorsteuer_abziehbar: (v.vorsteuerabzug.as_deref() == Some("keiner")).then_some(false),
             zahlung: v
                 .zahlungen
@@ -703,7 +727,12 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             );
             continue;
         }
-        let (schluessel, netto, steuer) = if f.gebucht_als.starts_with("Vorsteuer aus Rechnung") {
+        // A revenue line booked with a wrong Leistungsdatum: the day it was booked with.
+        let mut leistung = v.leistungsdatum;
+        let (schluessel, netto, steuer) = if let Some(d) = f.gebucht_als.strip_prefix("Erlös mit Leistungsdatum ") {
+            leistung = Some(tag(d.split_whitespace().next().unwrap_or_default()));
+            (je_satz_ust(v.steuersatz.as_deref())?, f.netto, f.steuer)
+        } else if f.gebucht_als.starts_with("Vorsteuer aus Rechnung") {
             (
                 je_satz_ust(v.steuersatz.as_deref())?.replace("UST", "VST"),
                 v.netto,
@@ -723,9 +752,11 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             schluessel,
             netto,
             steuer,
-            leistung: v.leistungsdatum,
+            leistung,
             rechnung: v.rechnungsdatum,
-            erhalten: v.rechnung_erhalten,
+            // The Beleg of a wrong Buchung was received by the day it was booked at the latest
+            // (a second capture of the same Rechnung arrives with its copy).
+            erhalten: v.erhalten().max(Some(f.gebucht_am)),
             eingang: Some(f.gebucht_am),
             storniert: Some(f.storno_erfasst_am),
             ..Default::default()
@@ -975,7 +1006,7 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
             }
         }
     }
-    if p.warnung.is_some() && !formular::kz61_ohne_erwerb(&lauf.ergebnis) {
+    if p.warnung.as_deref().is_some_and(|w| w.contains("Kennzahl 61")) && !formular::kz61_ohne_erwerb(&lauf.ergebnis) {
         diff.push("expected the warning about Kz 61 without an acquisition".into());
     }
     if offen_ist.is_empty()
@@ -1010,23 +1041,109 @@ fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_command
     Some(decuma_buchhaltung::rechnung::zustimmung_pruefen(z))
 }
 
-/// Gesamtumsatz of a Kleinunternehmer (ustva-ku-012 to -015): the Entgelte received per year
+/// The status of the next year by the Gesamtumsatz of a year (§ 19 Abs. 1 Satz 1 UStG): over the
+/// limit of the previous year, Regelbesteuerung from 1 January.
+fn folgejahr_pruefen(r: &Regeln, e: &toml::Value, summe: Betrag) -> Result<(), String> {
+    let ueber = lage(summe, r.grenzen.vorjahr, None) == Some(Lage::Ueberschritten);
+    if let Some(x) = e.get("grenze_vorjahr_ueberschritten").and_then(|x| x.as_bool())
+        && x != ueber
+    {
+        return Err(format!("{summe}: over the limit {ueber}, expected {x}"));
+    }
+    if let Some(b) = e
+        .get("status_folgejahr")
+        .and_then(|x| x.get("besteuerung"))
+        .and_then(|x| x.as_str())
+        && (b == "Regelbesteuerung") != ueber
+    {
+        return Err(format!("{summe}: next year expected {b}"));
+    }
+    Ok(())
+}
+
+/// Gesamtumsatz of a Kleinunternehmer (ustva-ku-012 to -019): the Entgelte received per year
 /// (§ 19 Abs. 2 Satz 1 UStG), as decuma_buchhaltung::kleinunternehmer::vereinnahmt computes them.
-fn gesamtumsatz_fall(k: &KFall) -> Result<Gedeckt, String> {
+/// The sale of an asset of the Anlagevermögen does not count (§ 19 Abs. 2 Satz 2 UStG): the product
+/// has no event of such a sale, the person excludes it in the Rückfrage of the limit
+/// (kleinunternehmer.beantworten, umsatz_ausnahme).
+fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let laufend = |e: &toml::Value| -> Result<(), String> {
+        let netto: Betrag = e.get("entgelt").and_then(|x| x.as_str()).map(betrag).ok_or("entgelt")?;
+        let vorher = k
+            .gegeben
+            .mandant
+            .gesamtumsatz_laufendes_jahr_vor_dem_vorgang
+            .as_deref()
+            .map_or(Betrag::ZERO, betrag);
+        let summe = vorher + netto;
+        let ueber = lage(summe, r.grenzen.laufendes_jahr, None) == Some(Lage::Ueberschritten);
+        let soll = |n: &str| e.get(n).and_then(|x| x.as_bool());
+        for n in [
+            "grenze_laufendes_jahr_ueberschritten",
+            "umsatz_steuerpflichtig",
+            "voranmeldung",
+        ] {
+            if soll(n).is_some_and(|x| x != ueber) {
+                return Err(format!("{summe}: {n} {ueber}"));
+            }
+        }
+        if e.get("gesamtumsatz")
+            .and_then(|x| x.as_str())
+            .is_some_and(|x| betrag(x) != summe)
+        {
+            return Err(format!("Gesamtumsatz {summe}"));
+        }
+        // The day of the change is the day of the crossing payment, which the given facts of the
+        // catalog name only in prose: not compared.
+        if let Some(st) = e.get("steuer").and_then(|x| x.as_str())
+            && steuer_aus_netto(netto, Betrag::from(19)) != betrag(st)
+        {
+            return Err(format!("tax of {netto}"));
+        }
+        Ok(())
+    };
+    if !k.gegeben.eingaben.is_empty() {
+        let ergebnisse = k
+            .erwartet
+            .get("ergebnisse")
+            .and_then(|v| v.as_array())
+            .ok_or("ergebnisse")?;
+        for (ein, e) in k.gegeben.eingaben.iter().zip(ergebnisse) {
+            if let Some(s) = ein.get("gesamtumsatz_2026").and_then(|x| x.as_str()) {
+                folgejahr_pruefen(r, e, betrag(s))?;
+            } else {
+                laufend(&toml::Value::Table(
+                    ein.as_table()
+                        .into_iter()
+                        .chain(e.as_table())
+                        .flatten()
+                        .map(|(a, b)| (a.clone(), b.clone()))
+                        .collect(),
+                ))?;
+            }
+        }
+        return Ok(Gedeckt::new());
+    }
     let zahlungen: Vec<(NaiveDate, Betrag)> = k
         .gegeben
         .vorgaenge
         .iter()
+        .filter(|v| !v.anlagevermoegen)
         .flat_map(|v| v.zahlungen.iter().map(|z| (z.datum, z.brutto)))
         .collect();
-    let r = decuma_buchhaltung::kleinunternehmer::vereinnahmt(&zahlungen);
-    if k.erwartet_status.as_deref() == Some("nicht_berechenbar") {
-        return match r {
-            Err(_) => Ok(Gedeckt::new()),
-            Ok(x) => Err(format!("computed {x:?}, expected nicht_berechenbar")),
+    let (jahre, offen) = decuma_buchhaltung::kleinunternehmer::vereinnahmt(&zahlungen);
+    for (n, v) in &k.erwartet {
+        let Some(jahr) = n.strip_prefix("gesamtumsatz_").and_then(|j| j.parse::<i32>().ok()) else {
+            continue;
         };
+        let soll_offen = v.get("status").and_then(|x| x.as_str()) == Some("nicht_berechenbar");
+        if soll_offen != offen.contains(&jahr) {
+            return Err(format!(
+                "{jahr}: open {}, expected open {soll_offen}",
+                offen.contains(&jahr)
+            ));
+        }
     }
-    let r = r.map_err(|e| e.to_string())?;
     let erwartet = k
         .erwartet
         .get("gesamtumsatz")
@@ -1040,17 +1157,20 @@ fn gesamtumsatz_fall(k: &KFall) -> Result<Gedeckt, String> {
             .ok_or("betrag")?
             .parse()
             .map_err(|_| "betrag")?;
-        let ist = r.get(&jahr).copied().unwrap_or_default();
+        let ist = jahre.get(&jahr).copied().unwrap_or_default();
         if ist != betrag {
             return Err(format!("{jahr}: {ist}, expected {betrag}"));
+        }
+        if jahr == 2026 {
+            folgejahr_pruefen(r, &toml::Value::Table(k.erwartet.clone().into_iter().collect()), ist)?;
         }
     }
     Ok(Gedeckt::new())
 }
 
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
-    if k.erwartet.contains_key("gesamtumsatz") || k.id.starts_with("ustva-ku-015") {
-        return gesamtumsatz_fall(k);
+    if k.erwartet.contains_key("gesamtumsatz") || !k.gegeben.eingaben.is_empty() {
+        return gesamtumsatz_fall(r, k);
     }
     let g = match abbilden(r, k) {
         // A refusal of the product is what a case that expects one or a blocked period asks for.
@@ -1140,8 +1260,36 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             (None, Some(false)) => {}
             (None, _) => diff.push(format!("{}: no Meldung due", p.zeitraum)),
             (Some(_), Some(false)) => diff.push(format!("{}: a Meldung is due, expected none", p.zeitraum)),
+            (Some(l), _) if p.berichtigung == Some(false) => {
+                let jetzt = decuma_meldung::kennzahlwerte(&r.def, &l.werte);
+                let u = k
+                    .gegeben
+                    .uebermittelt
+                    .iter()
+                    .flat_map(|u| u.alle())
+                    .find(|u| u.zeitraum == p.zeitraum);
+                if u.is_none_or(|u| u.kennzahlen != jetzt) {
+                    diff.push(format!(
+                        "{}: expected no corrected Voranmeldung, the engine computes {jetzt:?}",
+                        p.zeitraum
+                    ));
+                }
+            }
             (Some(l), _) => {
-                let d = vergleichen(r, p, &l);
+                let mut d = vergleichen(r, p, &l);
+                // A Vorgang without a Rechnung on a key whose tax the recipient owes: the capture warns.
+                if p.warnung.as_deref().is_some_and(|w| w.contains("keine Rechnung"))
+                    && !k.gegeben.vorgaenge.iter().any(|v| {
+                        matches!(v.rechnung_erhalten, Some(Erhalten::Nie(false)))
+                            && schluessel(v)
+                                .ok()
+                                .flatten()
+                                .and_then(|key| r.schluessel.iter().find(|x| x.schluessel == key))
+                                .is_some_and(decuma_buchhaltung::journal::ohne_rechnung_warnen)
+                    })
+                {
+                    d.push("expected the warning about the missing Rechnung".into());
+                }
                 if d.is_empty() {
                     gedeckt.extend(ustva::gemeldet(r, &l.ergebnis, &l.werte));
                 }

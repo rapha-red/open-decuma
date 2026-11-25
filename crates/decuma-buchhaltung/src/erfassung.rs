@@ -249,14 +249,14 @@ pub(crate) async fn erfassen(
     // reach this, and the Belegdatum stands in.
     let status = regeln::status(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
     // Revenue performed as a Kleinunternehmer but received after the change by the limit is taxed.
-    let status_einnahme = crate::kleinunternehmer::status_umsatz(
+    let (status_einnahme, meldetag_einnahme) = crate::kleinunternehmer::status_umsatz(
         ctx,
         status,
         d.leistungsdatum.unwrap_or(belegdatum),
         matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)).then_some(belegdatum),
         korrektur_von,
     )
-    .await;
+    .await?;
     let umrechnung = match umrechnen(ctx, &e, &mut d, &kategorien, &plan, status.ist, betrieb).await? {
         Umgerechnet::Euro(u) => u,
         Umgerechnet::KursFehlt(x) => return Ok(x),
@@ -281,6 +281,7 @@ pub(crate) async fn erfassen(
     let mut satz_erster = None;
     let mut teile: Vec<Teil> = vec![];
     let mut zusatz = vec![];
+    let mut ohne_rechnung = false;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let kname = z.kategorie.as_deref().unwrap_or_default();
@@ -371,11 +372,12 @@ pub(crate) async fn erfassen(
         }
         if e.eigenbeleg.is_some() {
             journal::eigenbeleg_pruefen(&plan, &key)?;
+            ohne_rechnung |= journal::ohne_rechnung_warnen(&regel);
         }
         let status = if k.richtung == "ausgabe" {
             status
         } else {
-            status_einnahme.clone()?
+            status_einnahme
         };
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?
             && empfaenger_antwort != Some(crate::rechnungspruefung::EmpfaengerAntwort::FuerUnsAndererEmpfaenger);
@@ -424,7 +426,10 @@ pub(crate) async fn erfassen(
                 kostenstelle_id: z.kostenstelle_id,
             },
             &Tage {
-                leistung: z.leistungsdatum.or(tage.leistung),
+                leistung: meldetag_einnahme
+                    .filter(|_| k.richtung != "ausgabe")
+                    .or(z.leistungsdatum)
+                    .or(tage.leistung),
                 ..tage
             },
         )?;
@@ -436,6 +441,9 @@ pub(crate) async fn erfassen(
             a,
         });
         zusatz.push((n, z.clone(), regel.clone(), empfaenger));
+    }
+    if ohne_rechnung {
+        journal::warnen_ohne_rechnung(ctx);
     }
     journal::je_rechnung(&plan, &mut teile)?;
     for (a, (n, z, regel, empfaenger)) in teile.into_iter().map(|t| t.a).zip(zusatz) {

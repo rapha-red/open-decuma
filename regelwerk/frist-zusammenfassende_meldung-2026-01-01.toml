@@ -1,0 +1,34 @@
+# Zusammenfassende Meldung (kb umsatzsteuer/zusammenfassende-meldung.md, "Meldezeitraum und Frist",
+# "Folgen für die Software" Nr. 2, 5 and 6): the Frist of 25 days after the Meldezeitraum, not
+# extended by a Dauerfristverlängerung, moved over Saturdays, Sundays and nationwide holidays only
+# (the Land of the BZSt is unsettled); the limit of 50,000 Euro of Warenlieferungen per quarter.
+# Read by decuma-mandant::fristen::zm_frist and zm_quartal.
+art = "frist"
+kennung = "zusammenfassende_meldung"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18a.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "abgabe"
+tage_nach_ablauf = 25
+norm = "§ 18a Abs. 1 Satz 1 und Abs. 2 Satz 1 UStG; Abschnitt 18a.2 Abs. 1 Satz 3 UStAE"
+
+[[eintrag]]
+schluessel = "grenze_warenlieferungen"
+betrag = "50000.00"
+norm = "§ 18a Abs. 1 Satz 2 und 3 UStG"
+
+[[eintrag]]
+schluessel = "verschiebung"
+norm = "§ 18a Abs. 11 UStG; § 108 Abs. 3 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+abgerufen_am = 2026-11-24

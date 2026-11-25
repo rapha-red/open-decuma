@@ -183,33 +183,6 @@ zahlung = [{ datum = "2026-09-20" }]
 werte = { "70" = "2026-09-14", "81" = "1500", "z13.steuer" = "285.00", "z37" = "285.00", "z45" = "285.00", "z48" = "285.00", "83" = "285.00" }
 
 [[fall]]
-id = "ustva.kleinunternehmer.grenze_monat_leistung_vor_wechsel_abgelehnt"
-titel = "Monatszahler: im August als Kleinunternehmer geleistet, nach dem Wechsel im September vereinnahmt: abgelehnt"
-klasse = "a turnover performed before the change by the limit and received after it, in two Voranmeldungszeiträume of a monthly filer: refused (audit of the comparison by Voranmeldungszeitraum)"
-quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Datum des Wechsels, Kennzahl 70 (Ausführung und Vereinnahmung fallen auseinander, Offene Punkte)"
-norm = "§ 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 4 UStAE; § 13 Abs. 1 Nr. 1 Buchst. a UStG"
-norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
-herleitung = "Without the master data of a quarter the calendar month is the Voranmeldungszeitraum: August and September differ, so whether the tax of the August supply belongs to August or September is open in the kb; the capture refuses it."
-[fall.gegeben]
-zeitraum = "2026-09"
-kleinunternehmer = true
-regelbesteuerung_ab = "2026-09-14"
-wechsel = "grenze"
-[[fall.gegeben.buchung]]
-schluessel = "UST_19"
-netto = "1000.00"
-tag = "2026-09-14"
-bezahlt = "sofort"
-[[fall.gegeben.buchung]]
-schluessel = "UST_19"
-netto = "500.00"
-tag = "2026-08-20"
-zahlung = [{ datum = "2026-09-20" }]
-[fall.erwartet_ablehnung]
-code = "validation"
-enthaelt = "Voranmeldungszeitraum"
-
-[[fall]]
 id = "ustva.kleinunternehmer.verzicht_ab_jahresbeginn"
 titel = "Verzicht ab Beginn des Jahres: Kennzahl 70 mit dem 1. Januar"
 klasse = "Kennzahl 70 on a Verzicht"

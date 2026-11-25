@@ -1465,7 +1465,8 @@ async fn audit_gesamtumsatz_net_and_after_the_limit() {
         .await;
     assert_eq!(codes(&z), ["kleinunternehmer_nachversteuerung"], "{z}");
     // Its Korrektur with the taxed key: performed in February, before the change, received in
-    // April; under Soll the period of its tax is open (Abschnitt 19.7 Abs. 1 UStAE): refused.
+    // April; its tax belongs to the period of the receipt (Abschnitt 19.7 Abs. 1 Satz 6 UStAE,
+    // catalog ustva-ku-010).
     let g = i
         .q(&t, &m, "buchung.lesen", json!({ "buchung_id": offen["buchung_id"] }))
         .await;
@@ -1481,8 +1482,17 @@ async fn audit_gesamtumsatz_net_and_after_the_limit() {
                 "zeilen": [{ "kategorie": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19" }] } } } }),
         )
         .await;
-    assert_eq!(s, 422, "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("Voranmeldungszeitraum"), "{r}");
+    assert_eq!(s, 200, "{r}");
+    let neu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    let tage: Vec<&str> = neu["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|z| z["meldedatum"].as_str())
+        .collect();
+    assert!(!tage.is_empty() && tage.iter().all(|d| *d == "2027-04-01"), "{neu}");
     i.ende().await;
 }
 

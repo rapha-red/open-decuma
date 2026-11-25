@@ -47,9 +47,9 @@ erwartet = { format_in_ordnung = [true, false, true, false, true, false] }
 [[fall]]
 id = "re-idnr-007"
 quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Aufbau der USt-IdNr. je Mitgliedstaat“ (Zeilen FR, ES, IE, NL)"
-norm = "Merkblatt des BZSt; Tabelle der Europäischen Kommission zu VIES"
+norm = "Merkblatt des BZSt; Tabelle der Europäischen Kommission zu VIES mit Hinweis 4 (Spanien)"
 gegeben = { eingaben = ["FR12345678901", "FRAB123456789", "FR1234567890", "ESX1234567X", "ES123456789", "ES1234X6789", "IE1X23456A", "IE1234567AB", "IE12345678", "NL123456789B01", "NL12345+789*01", "NL12345678901"] }  # leakguard: allow
-erwartet = { format_in_ordnung = [true, true, false, true, true, false, true, true, false, true, true, false] }
+erwartet = { format_in_ordnung = [true, true, false, true, false, false, true, true, false, true, true, false] }
 
 [[fall]]
 id = "re-idnr-008"
@@ -78,3 +78,17 @@ quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitte „Ergebnis“ (f�
 norm = "§ 18e Nr. 1 und 3 UStG"
 gegeben = { geschaeftspartner = { land = "DE" } }
 erwartet = { formatpruefung = true, abfrage_beim_bzst = false }
+
+[[fall]]
+id = "re-idnr-012"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitte „Bestätigungsverfahren des BZSt“ (Statuscodes; „HTTP 200 heißt nicht gültig“) und „Folgen für die Software“ (Auswertung des Felds status)"
+norm = "§ 18e Nr. 1 UStG; Statusliste der Schnittstelle des Bundeszentralamts für Steuern (/v1/info/statusmeldungen, gelesen am 24.11.2026)"
+gegeben = { antworten = [{ nr = 1, http = 200, status = "evatr-0000" }, { nr = 2, http = 200, status = "evatr-2002", gueltig_ab = "Datum nach dem Tag der Abfrage" }, { nr = 3, http = 200, status = "evatr-2006", gueltig_ab = "früheres Datum", gueltig_bis = "Datum vor dem Tag der Abfrage" }, { nr = 4, http = 200, status = "evatr-2008" }, { nr = 5, http = 404, status = "evatr-2001" }, { nr = 6, http = 503, status = "evatr-0011" }, { nr = 7, http = 500, status = "evatr-2007" }] }
+erwartet = { ergebnis = [{ nr = 1, zustand = "bestätigt" }, { nr = 2, zustand = "ungültig", warnung_mit_statustext = true, sperre = false }, { nr = 3, zustand = "ungültig", warnung_mit_statustext = true, sperre = false }, { nr = 4, zustand = "bestätigt" }, { nr = 5, zustand = "ungültig", warnung_mit_statustext = true, sperre = false }, { nr = 6, zustand = "nicht geprüft", wiederholung_angeboten = true }, { nr = 7, zustand = "nicht geprüft", wiederholung_angeboten = true }] }
+
+[[fall]]
+id = "re-idnr-013"
+quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitte „Ergebnis“ (innergemeinschaftliche Lieferung, Abschnitt 6a.8 Abs. 6 Satz 1 UStAE) und „Folgen für die Software“ (Bestätigung mit anfrageZeitpunkt nicht nach dem Leistungsdatum, sonst Warnung)"
+norm = "§ 6a Abs. 1 Satz 1 Nr. 4, § 18e Nr. 1 UStG; Abschnitt 6a.8 Abs. 6 Satz 1 UStAE"
+gegeben = { steuerfall = "innergemeinschaftliche Lieferung", leistungsdatum = "2026-03-10", bestaetigungen = [{ nr = 1, anfrage_zeitpunkt = "2026-03-09", status = "evatr-0000" }, { nr = 2, anfrage_zeitpunkt = "2026-03-12", status = "evatr-0000" }, { nr = 3, lage = "keine Bestätigung gespeichert" }] }
+erwartet = { ergebnis = [{ nr = 1, warnung = false }, { nr = 2, warnung = true, sperre = false, steuerschluessel_selbsttaetig_geaendert = false }, { nr = 3, warnung = true, sperre = false, steuerschluessel_selbsttaetig_geaendert = false }] }

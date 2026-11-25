@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::Sprache;
 use decuma_mandant::fristen::{self, Feiertagspruefung, Kalender, Land};
 use toml::Value;
@@ -93,6 +93,9 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let datum = |e: Option<&Value>| e.and_then(|e| tag(e, "datum"));
+    if regel == "Zusammenfassende Meldung" {
+        return zm_fall(r, g, e.ok_or("erwartet")?);
+    }
     // A key of the expectation the runner does not compare must not pass silently.
     let bekannt = [
         "datum",
@@ -106,6 +109,7 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "pfingstmontag",
         "fronleichnam",
         "uhrzeit",
+        "schonfrist",
     ];
     if let Some(k) = e
         .and_then(Value::as_table)
@@ -250,8 +254,134 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        "Schonfrist der Zahlung" => {
+            let faellig = tag(g, "faelligkeit").ok_or("faelligkeit")?;
+            let weg = s(g, "zahlungsweg").ok_or("zahlungsweg")?;
+            let l = s(g, "land").map(land).transpose()?;
+            let ist = fristen::schonfrist(faellig, matches!(weg, "Scheck" | "bar"), l.map(|l| (&r.kalender, l)));
+            match e.and_then(|e| e.get("schonfrist")).and_then(Value::as_bool) {
+                Some(false) if ist.is_none() => Ok(()),
+                Some(x) => Err(format!("Schonfrist {ist:?}, expected {x}")),
+                None if ist == datum(e) => Ok(()),
+                None => Err(format!("the engine shows {ist:?}, expected {:?}", datum(e))),
+            }
+        }
         x => Err(format!("not expressible: the product has no rule \"{x}\"")),
     }
+}
+
+/// The Zusammenfassende Meldung: the Frist of a Meldezeitraum, the change to monthly Meldungen
+/// within a quarter, and the Meldezeitraum of a Warenlieferung (§ 18a Abs. 8 UStG: the key's rule
+/// `rechnung_spaetestens_folgemonat`, as for the Voranmeldung).
+fn zm_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
+    let regel = fristen::Regel {
+        quelle_url: String::new(),
+        eintraege: r
+            .roh
+            .iter()
+            .find(|(a, k, _)| *a == decuma_regelwerk::Art::Frist && k == "zusammenfassende_meldung")
+            .map(|(_, _, v)| serde_json::from_value(v.clone()).expect("frist zusammenfassende_meldung"))
+            .ok_or("no rule data frist.zusammenfassende_meldung")?,
+    };
+    let frist = |ende: NaiveDate| fristen::zm_frist(ende, &regel, &r.kalender).map_err(|x| x.message);
+    let bekannt = [
+        "datum",
+        "ohne_monatsverlaengerung",
+        "monat_der_ueberschreitung",
+        "meldungen",
+        "ergebnisse",
+    ];
+    if let Some(k) = e
+        .as_table()
+        .and_then(|t| t.keys().find(|k| !bekannt.contains(&k.as_str())))
+    {
+        return Err(format!("not expressible: the product gives no \"{k}\""));
+    }
+    let monat = |x: &str| format!("{x}-01").parse::<NaiveDate>().map_err(|_| format!("month {x}"));
+    let kennung = |m: NaiveDate| m.format("%Y-%m").to_string();
+    if let Some(z) = s(g, "meldezeitraum") {
+        // ohne_monatsverlaengerung: zm_frist takes no Dauerfristverlängerung at all.
+        let ist = frist(crate::ustva::zeitraum(z)?.bis)?;
+        return if Some(ist) == tag(e, "datum") {
+            Ok(())
+        } else {
+            Err(format!("the engine shows {ist}, expected {:?}", tag(e, "datum")))
+        };
+    }
+    if let Some(w) = g.get("warenlieferungen").and_then(Value::as_array) {
+        let monate = w
+            .iter()
+            .map(|x| {
+                Ok((
+                    monat(s(x, "monat").unwrap_or_default())?,
+                    s(x, "bemessungsgrundlage")
+                        .and_then(|b| b.parse().ok())
+                        .ok_or("bemessungsgrundlage")?,
+                ))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let (ueber, meldungen) = fristen::zm_quartal(&monate, &regel).map_err(|x| x.message)?;
+        if ueber.map(kennung).as_deref() != s(e, "monat_der_ueberschreitung") {
+            return Err(format!("crossing in {ueber:?}"));
+        }
+        let ist = meldungen
+            .iter()
+            .map(|(ms, ende)| Ok((ms.iter().map(|m| kennung(*m)).collect::<Vec<_>>(), frist(*ende)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let soll: Vec<(Vec<String>, Option<NaiveDate>)> = e
+            .get("meldungen")
+            .and_then(Value::as_array)
+            .ok_or("meldungen")?
+            .iter()
+            .map(|m| {
+                (
+                    m.get("meldezeitraeume")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect(),
+                    tag(m, "datum"),
+                )
+            })
+            .collect();
+        let ist: Vec<(Vec<String>, Option<NaiveDate>)> = ist.into_iter().map(|(a, b)| (a, Some(b))).collect();
+        return if ist == soll {
+            Ok(())
+        } else {
+            Err(format!("engine {ist:?}, expected {soll:?}"))
+        };
+    }
+    if let Some(l) = g.get("lieferungen").and_then(Value::as_array) {
+        let igl = r
+            .schluessel
+            .iter()
+            .find(|x| x.schluessel == "FREI_IGL")
+            .ok_or("no key FREI_IGL")?;
+        for x in l {
+            let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+            let t = decuma_buchhaltung::regeln::Tage {
+                leistung: tag(x, "lieferung"),
+                rechnung: tag(x, "rechnung"),
+                ..Default::default()
+            };
+            let d = decuma_buchhaltung::regeln::meldedatum(igl, &t)
+                .map_err(|m| format!("nr {n}: {m}"))?
+                .ok_or("no day")?;
+            let z = NaiveDate::from_ymd_opt(d.year(), d.month(), 1).unwrap();
+            let soll = e
+                .get("ergebnisse")
+                .and_then(Value::as_array)
+                .and_then(|v| v.iter().find(|y| y.get("nr").and_then(Value::as_integer) == Some(n)))
+                .ok_or("ergebnisse")?;
+            let ist = (kennung(z), frist(z + chrono::Months::new(1) - chrono::Days::new(1))?);
+            if Some(ist.0.as_str()) != s(soll, "meldezeitraum") || Some(ist.1) != tag(soll, "datum") {
+                return Err(format!("nr {n}: engine {ist:?}"));
+            }
+        }
+        return Ok(());
+    }
+    Err("not expressible: the product gives no \"termin\"".into())
 }
 
 /// Books 4 cases without a database: the month and conversion of foreign currency, and the split
