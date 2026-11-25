@@ -817,6 +817,9 @@ struct Schritt {
     /// The step is a query (its result only feeds `merke`).
     #[serde(default)]
     abfrage: bool,
+    /// The step must be refused (a scenario checks the refusal's wording).
+    #[serde(default)]
+    abgelehnt: bool,
     /// After the step the outbox is delivered (the Regel engine, webhooks, notifications), as
     /// the server would.
     #[serde(default)]
@@ -850,7 +853,6 @@ fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String
 /// Replays a named seed as Commands at its fixed clock (moved by steps that name a `zeit`), so
 /// that the Command-Log of the seeded Mandant is complete. Returns the variables it kept.
 pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
-    let mut vars: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
     let text = match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
@@ -860,68 +862,132 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
             "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
         ),
     };
-    let seed: Seed = serde_json::from_str(text)?;
-    // The seed books against the rule data of this build; loading is idempotent.
-    decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
-    let mut exec = app.exec.clone();
-    // The seed is the installation: it registers its persons whatever the policy says.
-    exec.services = Arc::new((*exec.services).clone().with(decuma_mandant::Registrierung::Offen));
-    let clock = Arc::new(SettableClock::new(seed.zeit));
-    exec.clock = clock.clone();
-    // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
-    // network, the same every time.
-    let netz = decuma_arbeit::webhook::Netz {
-        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").map_err(anyhow::Error::msg)?,
-        aufloesen: Arc::new(|_, port| {
-            Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
-        }),
-    };
-    exec.services = Arc::new((*exec.services).clone().with(netz));
-    let dispatcher =
-        decuma_commands::outbox::Dispatcher::new(exec.pool.clone(), clock.clone(), decuma_arbeit::consumers(&exec));
-    let id = |vars: &std::collections::BTreeMap<String, serde_json::Value>, n: &String| -> Result<Uuid> {
-        vars.get(n)
+    let mut a = Abspielen::neu(app, name, text, Default::default()).await?;
+    while a.schritt().await?.is_some() {}
+    Ok(a.variablen())
+}
+
+/// A seed replayed step by step (the scenario runner checks between steps).
+pub struct Abspielen {
+    name: String,
+    exec: Executor,
+    pub clock: Arc<SettableClock>,
+    dispatcher: decuma_commands::outbox::Dispatcher,
+    vars: std::collections::BTreeMap<String, serde_json::Value>,
+    schritte: std::collections::VecDeque<Schritt>,
+    gesamt: usize,
+    sprache: decuma_commands::Sprache,
+}
+
+impl Abspielen {
+    pub async fn neu(app: &App, name: &str, text: &str, sprache: decuma_commands::Sprache) -> Result<Self> {
+        let seed: Seed = serde_json::from_str(text)?;
+        // The seed books against the rule data of this build; loading is idempotent.
+        decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
+        let mut exec = app.exec.clone();
+        // The seed is the installation: it registers its persons whatever the policy says.
+        exec.services = Arc::new((*exec.services).clone().with(decuma_mandant::Registrierung::Offen));
+        let clock = Arc::new(SettableClock::new(seed.zeit));
+        exec.clock = clock.clone();
+        // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
+        // network, the same every time.
+        let netz = decuma_arbeit::webhook::Netz {
+            erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").map_err(anyhow::Error::msg)?,
+            aufloesen: Arc::new(|_, port| {
+                Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
+            }),
+        };
+        exec.services = Arc::new((*exec.services).clone().with(netz));
+        let dispatcher =
+            decuma_commands::outbox::Dispatcher::new(exec.pool.clone(), clock.clone(), decuma_arbeit::consumers(&exec));
+        Ok(Self {
+            name: name.into(),
+            exec,
+            clock,
+            dispatcher,
+            vars: Default::default(),
+            gesamt: seed.schritte.len(),
+            schritte: seed.schritte.into(),
+            sprache,
+        })
+    }
+
+    /// The variables kept so far (strings only).
+    pub fn variablen(&self) -> std::collections::BTreeMap<String, String> {
+        self.vars
+            .iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+            .collect()
+    }
+
+    fn id(&self, n: &str) -> Result<Uuid> {
+        self.vars
+            .get(n)
             .and_then(|v| v.as_str())
             .and_then(|v| v.parse().ok())
             .with_context(|| format!("seed variable {n} not set"))
-    };
-    for mut s in seed.schritte {
-        if let Some(z) = s.zeit {
-            clock.set(z);
-        }
-        let actor = match s.als.as_deref() {
+    }
+
+    /// A call as the Account of variable `als` on the Mandant of variable `auf`.
+    fn call(&self, als: Option<&str>, auf: Option<&str>, konto: Option<&str>, name: &str, payload: serde_json::Value, begruendung: Option<String>) -> Result<Call> {
+        let actor = match als {
             Some("system") => Actor::System { name: "seed".into() },
             Some(n) => Actor::Human {
-                account_id: AccountId(id(&vars, &n.to_string())?),
+                account_id: AccountId(self.id(n)?),
             },
             None => Actor::Anonymous,
         };
-        let target = match (&s.auf, &s.konto, &actor) {
-            (Some(n), _, _) => Target::Mandant(MandantId(id(&vars, n)?)),
-            (None, Some(n), _) => Target::Account(AccountId(id(&vars, n)?)),
+        let target = match (auf, konto, &actor) {
+            (Some(n), _, _) => Target::Mandant(MandantId(self.id(n)?)),
+            (None, Some(n), _) => Target::Account(AccountId(self.id(n)?)),
             (None, None, Actor::Human { account_id }) => Target::Account(*account_id),
             (None, None, _) => Target::Account(AccountId(Uuid::nil())),
         };
-        einsetzen(&mut s.payload, &vars)?;
-        let call = Call {
+        Ok(Call {
             actor,
             session: None,
             address: None,
-            sprache: Default::default(),
+            sprache: self.sprache,
             target,
-            name: s.command.clone(),
-            payload: s.payload,
+            name: name.into(),
+            payload,
             idempotency_key: None,
-            begruendung: Some(s.begruendung.unwrap_or_else(|| format!("Seed {name}"))),
+            begruendung: Some(begruendung.unwrap_or_else(|| format!("Seed {}", self.name))),
+        })
+    }
+
+    /// A query as `als` on `auf` at the current clock.
+    pub async fn abfrage(&self, als: &str, auf: &str, name: &str, payload: serde_json::Value) -> Result<serde_json::Value, decuma_commands::Error> {
+        let call = self
+            .call(Some(als), Some(auf), None, name, payload, None)
+            .map_err(|e| decuma_commands::Error::new(decuma_commands::Code::Validation, e.to_string()))?;
+        self.exec.query(call).await
+    }
+
+    /// Runs the next step: None at the end, else the step's index, Command and result (a refusal
+    /// is an error of the step).
+    pub async fn schritt(&mut self) -> Result<Option<(usize, String, serde_json::Value)>> {
+        let Some(mut s) = self.schritte.pop_front() else {
+            return Ok(None);
         };
-        let out = if s.abfrage {
-            exec.query(call).await
-        } else {
-            exec.execute(call).await
+        if let Some(z) = s.zeit {
+            self.clock.set(z);
         }
-        .with_context(|| format!("seed step {}", s.command))?;
+        einsetzen(&mut s.payload, &self.vars)?;
+        let call = self.call(s.als.as_deref(), s.auf.as_deref(), s.konto.as_deref(), &s.command, s.payload, s.begruendung)?;
+        let out = if s.abfrage {
+            self.exec.query(call).await
+        } else {
+            self.exec.execute(call).await
+        };
+        // A step meant to be refused yields the refusal as the caller reads it.
+        let out = match (out, s.abgelehnt) {
+            (Err(e), true) => serde_json::json!({ "code": e.code.as_str(), "detail": e.detail(self.sprache), "next_step": e.next_step(self.sprache) }),
+            (Ok(r), true) => bail!("seed step {} was not refused: {r}", s.command),
+            (r, false) => r.with_context(|| format!("seed step {}", s.command))?,
+        };
         if s.zustellen {
-            while dispatcher.run_once().await.map_err(|e| anyhow::anyhow!(e.message))? > 0 {}
+            while self.dispatcher.run_once().await.map_err(|e| anyhow::anyhow!(e.message))? > 0 {}
         }
         for (var_name, field) in s.merke {
             let v = out
@@ -931,13 +997,10 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
                     None => v.clone(),
                 })
                 .with_context(|| format!("seed: no {field} in the result of {}", s.command))?;
-            vars.insert(var_name, v);
+            self.vars.insert(var_name, v);
         }
+        Ok(Some((self.gesamt - self.schritte.len() - 1, s.command, out)))
     }
-    Ok(vars
-        .into_iter()
-        .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
-        .collect())
 }
 
 /// Serves the router and runs the outbox dispatcher until SIGINT or SIGTERM.
