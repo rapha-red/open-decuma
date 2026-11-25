@@ -15,11 +15,11 @@ Done when the case suite prints `domain cases: N passed, 0 failed`, `invariants:
 
 ## Run it locally
 
-Testing runs on your own machine; hosted CI minutes are not relied on. Before any merge run the case suite and the full gate, and report their summary lines.
+Testing runs on your own machine; hosted CI minutes are not relied on. Which level to run when (L0 check, L1 affected, L2 full gate once per merge train, L3 scenarios and oracles): skill `testing`. Report the summary lines.
 
 ```
 scripts/test.sh quick      # in the loop: pure unit tests, cases, catalogs, coverage, invariants (seconds, no database)
-scripts/test.sh full       # before a merge: the gate (leakguard, fmt, clippy, Regelwerk, all tests, app, Playwright)
+scripts/test.sh affected   # before reporting: everything your diff can affect (skill testing)
 scripts/test.sh oracles    # when a format writer changed: the slow format oracles
 UPDATE_SNAPSHOTS=1 cargo test -p decuma-meldung --test cases   # rewrite coverage.md and golden files
 DECUMA_KATALOG_REPO=<checkout> scripts/katalog-port.sh <commit> # re-port the kb catalogs; the diff shows changed cases
