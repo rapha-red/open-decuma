@@ -1,0 +1,146 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/e-bilanz.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-ebilanz-001"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitte „Was ein Mapping von Konten auf Taxonomiepositionen enthalten muss“ (Regeln 2 und 4) und „Anwendung“; kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Anwendung“ (Nr. 5 und 6)"
+norm = "§ 5b Abs. 1 EStG; BMF vom 28.09.2011, Rn. 14"
+gegeben = { basis = "Muster GmbH 2026 nach den zehn Abschlussbuchungen (ja-bilanz-001)", taxonomie = "6.9" }
+erwartet = { positionen = [{ name = "bs.ass", kontext = "Stichtag 2026-12-31", wert = "116950.32" }, { name = "bs.eqLiab", kontext = "Stichtag 2026-12-31", wert = "116950.32" }, { name = "bs.eqLiab.equity.retainedEarnings", kontext = "Stichtag 2026-12-31", wert = "10000.00" }, { name = "bs.eqLiab.equity.netIncome", kontext = "Stichtag 2026-12-31", wert = "42194.01" }, { name = "is.netIncome", kontext = "Zeitraum 2026-01-01 bis 2026-12-31", wert = "42194.01" }], summen_zugeordnet = false }
+
+[[fall]]
+id = "ja-ebilanz-002"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Was ein Mapping von Konten auf Taxonomiepositionen enthalten muss“ (Regel 4); kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Was ein allgemeiner XBRL-Prozessor prüft und was nur die amtliche Prüfung“"
+norm = "Technischer Leitfaden 6.9, B.14.3.2.2"
+erwartet_ablehnung = true
+gegeben = { summe_aktiva = "116950.32", summe_passiva = "116950.31" }
+
+[[fall]]
+id = "ja-ebilanz-003"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Was ein Mapping von Konten auf Taxonomiepositionen enthalten muss“ (Regel 4)"
+norm = "Technischer Leitfaden 6.9, B.14.3.2.3"
+erwartet_ablehnung = true
+gegeben = { guv_jahresueberschuss = "42194.01", bilanzposten_jahresueberschuss = "42000.00" }
+
+[[fall]]
+id = "ja-ebilanz-004"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitte „Positionseigenschaften“ (Mussfeld) und „Anwendung“; kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „GAAP-Modul“ (NIL)"
+norm = "BMF vom 28.09.2011, Rn. 16; Technischer Leitfaden 6.9, A.10.1, B.14.2.3"
+gegeben = { basis = "Muster GmbH 2026", position = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, ermäßigter Steuersatz", anforderung = "Mussfeld", wert_aus_der_buchfuehrung = "keiner" }
+erwartet = { uebermittelt = "NIL", als_null = false, zaehlt_in_berechnungen_als = "0" }
+
+[[fall]]
+id = "ja-ebilanz-005"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Syntax des Rahmens“ (NIL)"
+norm = "XBRL 2.1 Abschnitt 4.6.3"
+orakel = "XBRL-Prozessor mit dem Taxonomiepaket 6.9 (die kb nennt Arelle 2.47.5)"
+gegeben = { fakten = [{ nr = 1, attribute = ["xsi:nil=true", "contextRef", "unitRef"], inhalt = "leer" }, { nr = 2, attribute = ["xsi:nil=true", "contextRef", "unitRef", "decimals=2"], inhalt = "leer" }] }
+erwartet = { ergebnis = [{ nr = 1, gueltig = true }, { nr = 2, gueltig = false }] }
+
+[[fall]]
+id = "ja-ebilanz-006"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Aufbau der Instanz“ (Einheit, Geldbeträge), „Syntax des Rahmens“ und „Was ein allgemeiner XBRL-Prozessor prüft“"
+norm = "Technischer Leitfaden 6.9, B.7"
+orakel = "erkannt: XBRL-Prozessor; nicht erkannt: eigene Vorabprüfung nach dem Leitfaden oder amtliche Prüfung"
+gegeben = { fakten = [{ nr = 1, wert = "50000.00", einheit = "iso4217:EUR", decimals = "2" }, { nr = 2, wert = "50000,00", einheit = "iso4217:EUR", decimals = "2" }, { nr = 3, wert = "50000.00", einheit = "keine", decimals = "2" }, { nr = 4, wert = "50000.00", einheit = "iso4217:EUR", decimals = "0" }, { nr = 5, wert = "50000.00", einheit = "iso4217:USD", decimals = "2" }] }
+erwartet = { ergebnis = [{ nr = 1, zulaessig = true }, { nr = 2, zulaessig = false, vom_xbrl_prozessor_erkannt = true }, { nr = 3, zulaessig = false, vom_xbrl_prozessor_erkannt = true }, { nr = 4, zulaessig = false, vom_xbrl_prozessor_erkannt = false }, { nr = 5, zulaessig = false, vom_xbrl_prozessor_erkannt = false }] }
+
+[[fall]]
+id = "ja-ebilanz-007"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Was ein Mapping von Konten auf Taxonomiepositionen enthalten muss“ (Regel 1)"
+norm = "§ 5b Abs. 1 Satz 1 EStG"
+erwartet_ablehnung = true
+gegeben = { konto = { nummer = "6999", beschreibung = "eigenes Konto des Nutzers", saldo = "120.00", zielposition = "keine" } }
+
+[[fall]]
+id = "ja-ebilanz-008"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitte „Kontennachweis“, „Regeln für den Lauf“ (Regel 5) und „Anwendung“; kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Kontennachweis in der Instanz“"
+norm = "§ 5b Abs. 1 Satz 1, § 52 Abs. 11 Satz 2 EStG; BMF vom 10.06.2025"
+gegeben = { konten = [{ konto = "0690", beschreibung = "Geschäftsausstattung (Hardware)", saldo = "3300.00" }, { konto = "1800", beschreibung = "Bankguthaben", saldo = "84050.32" }, { konto = "2900", beschreibung = "Gezeichnetes Kapital", saldo = "25000.00" }, { konto = "4400", beschreibung = "Erlöse 19 % USt", saldo = "200000.00" }, { konto = "4336", beschreibung = "Erlöse sonstige Leistungen EU, nicht steuerbar", saldo = "40000.00" }] }
+erwartet = { tupel = "detailedInformation.accountBalances", elemente = ["detailedInformation.accountbalances.positionName", "detailedInformation.accountbalances.accountNumber", "detailedInformation.accountbalances.accountDescription", "detailedInformation.accountbalances.amount"], anzahl_tupel = 5, kontext_der_salden = "Zeitraum", zuordnung = [{ konto = "0690", position = "andere Anlagen, Betriebs- und Geschäftsausstattung, Geschäftsausstattung", anforderung = "rechnerisch notwendig" }, { konto = "1800", position = "Guthaben bei Kreditinstituten", anforderung = "rechnerisch notwendig" }, { konto = "2900", position = "gezeichnetes Kapital (Kapitalgesellschaften)", anforderung = "Mussfeld" }, { konto = "4400", position = "Umsatzerlöse (GKV), Regelsteuersatz", anforderung = "Mussfeld" }, { konto = "4336", position = "Umsatzerlöse (GKV), nicht steuerbare Umsatzerlöse", anforderung = "Mussfeld" }] }
+
+[[fall]]
+id = "ja-ebilanz-009"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Kontennachweis“ (dritter Punkt)"
+norm = "BMF vom 10.06.2025"
+gegeben = { sachkonten = [{ beschreibung = "Bank 1", saldo = "5000.00" }, { beschreibung = "Bank 2", saldo = "3000.00" }, { beschreibung = "Bank 3", saldo = "2000.00" }], personenkonten = [{ beschreibung = "Debitor 10001", saldo = "5000.00" }] }
+erwartet = { tupel_fuer_bankkonten = 3, tupel_fuer_personenkonten = 0, zusammenfassung_zu_bank = false }
+
+[[fall]]
+id = "ja-ebilanz-010"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Kontennachweis in der Instanz“ (letzter Punkt) und „Offene Punkte“"
+norm = "Technischer Leitfaden 6.9, A.13 und B.12"
+erwartet_status = "nicht_berechenbar"
+gegeben = { konten = [{ konto = "1200", saldo = "28800.00 Soll" }, { konto = "1246", saldo = "1000.00 Haben" }] }
+
+[[fall]]
+id = "ja-ebilanz-011"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitte „Welche Taxonomieversion für welches Wirtschaftsjahr“ und „Folgen für die Software“"
+norm = "BMF vom 27.05.2024, 10.06.2025 und 08.06.2026"
+gegeben = { wirtschaftsjahre = [{ nr = 1, beginn = "2025-01-01", ende = "2025-12-31" }, { nr = 2, beginn = "2026-01-01", ende = "2026-12-31", erzeugt_am = "2027-03-15" }, { nr = 3, beginn = "2026-01-01", ende = "2026-12-31", gewuenschte_version = "6.8" }] }
+erwartet = { ergebnis = [{ nr = 1, zulaessig = ["6.8", "6.9"] }, { nr = 2, zulaessig = ["6.9", "6.10"], vorschlag = "6.9" }, { nr = 3, zulaessig = false }] }
+
+[[fall]]
+id = "ja-ebilanz-012"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Zwei Module, zwei Einstiegsschemata“ und „Anwendung“ (Nr. 1)"
+norm = "Technischer Leitfaden 6.9, B.3, B.14.3.1.14"
+gegeben = { gesellschaften = [{ nr = 1, beschreibung = "Kleinstkapitalgesellschaft, Bilanz nach MicroBilG aufgestellt" }, { nr = 2, beschreibung = "Kleinstkapitalgesellschaft, Bilanz und GuV in der Form der kleinen Kapitalgesellschaft" }] }
+erwartet = { schemata = [{ nr = 1, gcd = "de-gcd-2025-04-01-shell.xsd", abschluss = "de-gaap-ci-2025-04-01-shell-fiscal-microbilg.xsd", guv_bestandteil = "GuVMicroBilG", guv_format = "GKV" }, { nr = 2, gcd = "de-gcd-2025-04-01-shell.xsd", abschluss = "de-gaap-ci-2025-04-01-shell-fiscal.xsd", guv_bestandteil = "GuV" }], anzahl_schema_referenzen = 2 }
+
+[[fall]]
+id = "ja-ebilanz-013"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Aufbau der Instanz“ und „Anwendung“ (Nr. 2)"
+norm = "Technischer Leitfaden 6.9, B.8.1 bis B.8.4, B.13, B.14.7"
+gegeben = { basis = "Muster GmbH 2026", bilanzierungsstandard = "Einheitsbilanz (HAOE)" }
+erwartet = { kontexte = [{ art = "Zeitraum", von = "2026-01-01", bis = "2026-12-31" }, { art = "Stichtag", datum = "2026-12-31" }], vorjahreskontext = "unzulässig", bilanzpositionen_im = "Stichtagskontext", guv_und_gcd_im = "Zeitraumkontext" }
+
+[[fall]]
+id = "ja-ebilanz-014"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „GCD-Modul: Pflichtinhalt für eine GmbH oder UG“ und „Anwendung“ (Nr. 4)"
+norm = "Technischer Leitfaden 6.9, B.14.3.1"
+gegeben = { basis = "Muster GmbH 2026, endgültig, erstmalig, Handelsbilanz gleich Steuerbilanz" }
+erwartet = { gcd = [{ position = "genInfo.report.id.reportStatus", auspraegung = "E" }, { position = "genInfo.report.id.revisionStatus", auspraegung = "E" }, { position = "genInfo.report.id.statementType", auspraegung = "E" }, { position = "genInfo.report.period.balSheetClosingDate", wert = "2026-12-31" }, { position = "genInfo.report.period.fiscalYearBegin", wert = "2026-01-01" }, { position = "genInfo.report.period.fiscalYearEnd", wert = "2026-12-31" }, { position = "genInfo.report.id.incomeStatementendswithBalProfit", wert = "false" }, { position = "genInfo.report.id.consolidationRange", auspraegung = "EA" }, { position = "genInfo.company.id.incomeClassification", auspraegung = "trade" }, { position = "genInfo.report.id.statementType.tax", wert = "NIL" }, { position = "genInfo.report.id.accountingStandard", auspraegung = "HAOE" }, { position = "genInfo.report.id.specialAccountingStandard", auspraegung = "K" }, { position = "genInfo.report.id.incomeStatementFormat", auspraegung = "GKV" }, { position = "genInfo.company.id.legalStatus", auspraegung = "GMBH" }], berichtsbestandteile = ["B", "GuV oder GuVMicroBilG", "BVV", "KS", "BAL"], nicht_leer = ["genInfo.company.id.name", "genInfo.company.id.location.street", "genInfo.company.id.location.zipCode", "genInfo.company.id.location.city", "Steuernummer 13-stellig, genau einmal"] }
+
+[[fall]]
+id = "ja-ebilanz-015"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „GCD-Modul: Pflichtinhalt für eine GmbH oder UG“"
+norm = "Technischer Leitfaden 6.9, B.14.3.1"
+gegeben = { datensaetze = [{ nr = 1, mangel = "keine Steuernummer" }, { nr = 2, mangel = "Bilanzstichtag 2026-12-31, Übermittlung am 2026-12-31, kein Testmerker" }, { nr = 3, mangel = "Ende des Wirtschaftsjahres 2026-12-31, Bilanzstichtag 2026-11-30, Bilanzart Jahresabschluss" }, { nr = 4, mangel = "Fertigstellungsstatus vorläufig" }] }
+erwartet = { ergebnis = [{ nr = 1, erzeugung = "abgelehnt" }, { nr = 2, erzeugung = "abgelehnt" }, { nr = 3, erzeugung = "abgelehnt" }, { nr = 4, erzeugung = "möglich, erfüllt aber keine Abgabepflicht; Hinweis" }] }
+
+[[fall]]
+id = "ja-ebilanz-016"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „GAAP-Modul“ (rechtsformfremde Positionen)"
+norm = "Technischer Leitfaden 6.9, B.4.2, B.14.3.1.15"
+gegeben = { rechtsform = "GmbH", guv_format = "GKV", positionen = [{ nr = 1, beschreibung = "Privatkonto des Einzelunternehmens, Entnahmen" }, { nr = 2, beschreibung = "Position nur des Umsatzkostenverfahrens" }] }
+erwartet = { ergebnis = [{ nr = 1, im_datensatz = false, auch_nicht_als_nil = true }, { nr = 2, im_datensatz = false, auch_nicht_als_nil = true }] }
+
+[[fall]]
+id = "ja-ebilanz-017"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „GCD-Modul“ (letzter Punkt) und „Kontennachweis in der Instanz“ (Regel der Version 6.9)"
+norm = "Technischer Leitfaden 6.9, B.9.2, B.12"
+gegeben = { datensaetze = [{ nr = 1, angekuendigt = ["B", "GuV", "BVV", "KS"], inhalt = "Anlagenspiegel mit NIL-Werten, nicht angekündigt" }, { nr = 2, angekuendigt = ["B", "GuV", "BVV", "KS"], inhalt = "kein Kontensaldo zur GuV" }, { nr = 3, angekuendigt = ["B", "GuV", "BVV"], inhalt = "transmissionNotYetPossible leer" }, { nr = 4, angekuendigt = ["B", "GuV", "KS"], inhalt = "GuV übermittelt, Betriebsvermögensvergleich fehlt" }] }
+erwartet = { ergebnis = [{ nr = 1, zulaessig = false }, { nr = 2, zulaessig = false }, { nr = 3, zulaessig = false }, { nr = 4, zulaessig = false }] }
+
+[[fall]]
+id = "ja-ebilanz-018"
+quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitte „Positionseigenschaften“ (Auffangposition) und „Aufbau der Kerntaxonomie in Grundzügen“ (Umsatzerlöse)"
+norm = "BMF vom 28.09.2011, Rn. 19"
+gegeben = { erloese = [{ nr = 1, konto = "4400", steuerschluessel = "UST_19", betrag = "200000.00" }, { nr = 2, konto = "eigenes Erlöskonto ohne Steuerschlüssel an den Buchungen", betrag = "5000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, position = "Umsatzerlöse (GKV), Regelsteuersatz", auffangposition = false }, { nr = 2, position = "Umsatzerlöse (GKV), ohne Zuordnung nach Umsatzsteuertatbeständen", auffangposition = true, anteil_wird_angezeigt = true }] }
+
+[[fall]]
+id = "ja-ebilanz-019"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Aufbau der Instanz“ und „Was ein allgemeiner XBRL-Prozessor prüft und was nur die amtliche Prüfung“"
+norm = "Technischer Leitfaden 6.9, B.14.7, B.14.13, B.14.2.2"
+orakel = "eigene Vorabprüfung nach dem Leitfaden; amtlich ERiC mit ERIC_VALIDIERE (in der kb nicht ausgeführt)"
+gegeben = { mutationen = ["dieselbe Position zweimal berichtet", "ein Kontext, den kein Fakt referenziert", "zwei verschiedene Werte des entity-Bezeichners", "ein Mussfeld des GCD-Moduls fehlt"] }
+erwartet = { vom_xbrl_prozessor_erkannt = false, von_der_vorabpruefung_abgelehnt = true }
+
+[[fall]]
+id = "ja-ebilanz-020"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Offene Punkte“ (erster und dritter Punkt); kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Offene Punkte“"
+norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, Teil B"
+erwartet_status = "nicht_berechenbar"
+gegeben = { basis = "Muster GmbH 2026, vollständiger Datensatz mit Taxonomie 6.9" }

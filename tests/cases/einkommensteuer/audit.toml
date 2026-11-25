@@ -312,3 +312,76 @@ jahr = 2025
 bezeichnung = "Laden"
 einkunftsart = "gewerbebetrieb"
 gewinn = "100000"
+
+[[fall]]
+id = "est.audit.fachliche-punkte-markiert"
+titel = "Angaben, die an einer Frage des Einzelfalls hängen, werden markiert und nie entschieden"
+klasse = "Markierung (Fachlich) je Position: erste Tätigkeitsstätte, Arbeitszimmer, doppelte Haushaltsführung, außergewöhnliche Belastungen, Kaufpreisaufteilung, Erhaltung oder Herstellung, freier Beruf oder Gewerbe, Verlust eines Nebenbetriebs, dauerndes Getrenntleben"
+quelle_kb = "einkommensteuer/anlage-n-arbeitnehmer.md; einkommensteuer/anlage-v-vermietung.md; einkommensteuer/anlage-s-g-aus-euer.md; einkommensteuer/sonderausgaben-vorsorge-kinder.md; einkommensteuer/zusammenveranlagung.md (je Abschnitt 'Zur fachlichen Beurteilung markieren')"
+norm = "§ 9 Abs. 4 EStG; § 4 Abs. 5 Satz 1 Nr. 6b EStG; § 9 Abs. 1 Satz 3 Nr. 5 EStG; § 33 EStG; § 7 Abs. 4 EStG (H 7.3 EStH); § 6 Abs. 1 Nr. 1a, § 21 EStG; § 15 Abs. 2, § 18 Abs. 1 EStG; § 26 Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/"
+herleitung = "Die kb markiert diese Themen als Einzelfall. Die Engine rechnet mit der Angabe und markiert sie, ohne zu sperren: jeder Code erscheint genau dann, wenn die zugehörige Angabe gemacht ist (Wege, Tage zu Hause oder weitere Werbungskosten, Krankheitskosten, Mietobjekt mit Gebäudeanteil und Erhaltung, Einkunftsart eines Betriebs, Verlust, Datum des Getrenntlebens)."
+erwartet_offen = [
+  "erste_taetigkeitsstaette",
+  "arbeitszimmer",
+  "doppelte_haushaltsfuehrung",
+  "aussergewoehnliche_belastungen",
+  "kaufpreisaufteilung",
+  "erhaltung_oder_herstellung",
+  "freier_beruf_oder_gewerbe",
+  "nebenbetrieb_verlust",
+  "dauerndes_getrenntleben",
+]
+[fall.gegeben.haushalt]
+jahr = 2025
+ehe = { verheiratet_am = "2015-01-01", dauernd_getrennt_seit = "2023-03-01" }
+[[fall.gegeben.haushalt.personen]]
+tage_zu_hause = 40
+weitere_werbungskosten = "500"
+wege = { entfernung_km = 30, arbeitstage = 150 }
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "50000"
+[[fall.gegeben.haushalt.personen.betriebe]]
+bezeichnung = "Gutachten"
+einkunftsart = "selbstaendige_arbeit"
+gewinn = "-2000"
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.aufwendungen]]
+art = "krankheitskosten"
+betrag = "3000"
+[[fall.gegeben.haushalt.mietobjekte]]
+bezeichnung = "Wohnung"
+fertigstellung = 1990
+uebergang = "2020-01-01"
+gebaeudeanteil = "150000"
+anteil_a_prozent = "100"
+miete = "9000"
+[[fall.gegeben.haushalt.mietobjekte.erhaltung]]
+leistung = "2025-03-01"
+netto = "2000"
+bezahlt = 2025
+
+[[fall]]
+id = "est.audit.fachliche-punkte-nur-bei-angabe"
+titel = "Ohne die zugehörigen Angaben erscheint keine dieser Markierungen"
+klasse = "Markierung (Fachlich): negative Gegenprobe, nur Arbeitslohn"
+quelle_kb = "einkommensteuer/anlage-n-arbeitnehmer.md#Zur fachlichen Beurteilung markieren"
+norm = "§ 9 Abs. 4 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__9.html"
+herleitung = "Ein Haushalt nur mit Arbeitslohn macht keine Angabe, an der eine dieser Fragen hängt."
+nicht_offen = [
+  "erste_taetigkeitsstaette",
+  "arbeitszimmer",
+  "doppelte_haushaltsfuehrung",
+  "aussergewoehnliche_belastungen",
+  "kaufpreisaufteilung",
+  "erhaltung_oder_herstellung",
+  "freier_beruf_oder_gewerbe",
+  "nebenbetrieb_verlust",
+  "dauerndes_getrenntleben",
+]
+[fall.gegeben.haushalt]
+jahr = 2025
+[[fall.gegeben.haushalt.personen]]
+[[fall.gegeben.haushalt.personen.lohn]]
+bruttoarbeitslohn = "40000"

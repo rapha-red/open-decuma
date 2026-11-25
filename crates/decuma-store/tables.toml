@@ -96,6 +96,7 @@ feststellung = "the resolution of the Gesellschafter as recorded"
 offenlegung = "the Offenlegung as recorded with the register's confirmation"
 berichtigung = "a Berichtigung of a locked year, begun with its reason"
 jahressperre = "the year lock: who, when, the state of the books; a Berichtigung closes with a new row"
+meldung_angabe = "an Angabe of a yearly return; a change is a new row, the newest counts"
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
@@ -113,6 +114,7 @@ feststellung = "the reference seed closes no year"
 offenlegung = "the reference seed closes no year"
 berichtigung = "the reference seed closes no year"
 jahressperre = "the reference seed closes no year"
+meldung_angabe = "the reference seed declares no Angabe of a yearly return"
 command_attempt = "only refused or failed Commands write it"
 account_command_attempt = "only refused or failed Commands write it"
 consumer_cursor = "written by the dispatcher for registered consumers; the open build registers none yet"

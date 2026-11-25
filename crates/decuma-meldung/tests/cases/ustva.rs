@@ -388,6 +388,7 @@ pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergeb
             berichtigt: g.berichtigt,
             sondervorauszahlung: g.sondervorauszahlung,
             sprache: Sprache::De,
+            eingaben: Default::default(),
         },
     );
     if let Some((l, w)) = kreuzend {

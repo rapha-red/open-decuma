@@ -1,0 +1,1120 @@
+{
+  "beschreibung": "Seed of Year-end 2 (#132): the synthetic Muster Freiberuflerin of kb jahresabschluss/euer-und-anlage-aveuer.md (Anwendung), a natürliche Person with a freiberufliche Betrieb (translations), Istversteuerung, quarterly Voranmeldungen, Einnahmenüberschussrechnung: her payments of 2026, a December invoice paid in 2027, a GWG and a notebook, the Umsatzsteuer payments IV/2025 to IV/2026. All figures invented.",
+  "zeit": "2027-03-01T09:00:00Z",
+  "schritte": [
+    {
+      "command": "account.registrieren",
+      "payload": {
+        "email": "mia.muster@example.com",
+        "passwort": "muster-passwort-2026",
+        "anzeigename": "Mia Muster"
+      },
+      "merke": {
+        "account": "account_id"
+      },
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "system",
+      "konto": "account",
+      "command": "account.email_bestaetigt_markieren",
+      "payload": {},
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "command": "mandant.anlegen",
+      "payload": {
+        "anzeigename": "Muster Freiberuflerin",
+        "mandantenart": "natuerliche_person",
+        "personen": [
+          {
+            "vorname": "Mia",
+            "nachname": "Muster"
+          }
+        ]
+      },
+      "merke": {
+        "freib": "mandant_id",
+        "mia": "personen.0"
+      },
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "betrieb.anlegen",
+      "payload": {
+        "bezeichnung": "Übersetzungen",
+        "person_id": "$mia",
+        "taetigkeitsart": "freiberuflich"
+      },
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "stammdaten.setzen",
+      "payload": {
+        "steuernummer": "Muster-Steuernummer",
+        "finanzamt": "Finanzamt Musterstadt"
+      },
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "stammdaten.ab_setzen",
+      "payload": {
+        "gueltig_ab": "2026-01-01",
+        "besteuerungsart": "ist",
+        "voranmeldungszeitraum": "quartal",
+        "kleinunternehmer": false,
+        "gewinnermittlung": "einnahmenueberschuss",
+        "finanzamt_land": "NW"
+      },
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "organkreis.beantworten",
+      "payload": {
+        "antwort": "nein"
+      },
+      "zeit": "2026-01-02T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-01-01",
+        "text": "Büromiete des Quartals",
+        "zeilen": [
+          {
+            "konto": "6310",
+            "seite": "soll",
+            "betrag": "1500.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "1500.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Büromiete des Quartals"
+        }
+      },
+      "zeit": "2026-01-01T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgMTogVGVsZWZvbiB1bmQgSW50ZXJuZXQgZGVzIFF1YXJ0YWxzCiUlRU9GCg=="
+      },
+      "merke": {
+        "h1": "hash"
+      },
+      "zeit": "2026-01-05T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h1"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b1": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b1",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-01-05",
+          "leistungsdatum": "2026-01-05",
+          "rechnungsnummer": "L-1",
+          "zeilen": [
+            {
+              "kategorie": "telefon_internet",
+              "netto": "300.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgMjogQXJiZWl0c21pdHRlbCBkZXMgUXVhcnRhbHMKJSVFT0YK"
+      },
+      "merke": {
+        "h2": "hash"
+      },
+      "zeit": "2026-01-06T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h2"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b2": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b2",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-01-06",
+          "leistungsdatum": "2026-01-06",
+          "rechnungsnummer": "L-2",
+          "zeilen": [
+            {
+              "kategorie": "buerobedarf",
+              "netto": "100.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-01-12",
+        "text": "Umsatzsteuer-Vorauszahlung",
+        "zeilen": [
+          {
+            "konto": "3820",
+            "seite": "soll",
+            "betrag": "2000.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "2000.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Umsatzsteuer-Vorauszahlung"
+        }
+      },
+      "zeit": "2026-01-12T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-02-16",
+        "text": "Übersetzungshonorare",
+        "zeilen": [
+          {
+            "konto": "1800",
+            "seite": "soll",
+            "betrag": "16660.00"
+          },
+          {
+            "konto": "4400",
+            "seite": "haben",
+            "betrag": "14000.00",
+            "steuerschluessel": "UST_19"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Übersetzungshonorare"
+        },
+        "leistungsdatum": "2026-02-16"
+      },
+      "zeit": "2026-02-16T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgMTA6IELDvHJvc3R1aGwKJSVFT0YK"
+      },
+      "merke": {
+        "h10": "hash"
+      },
+      "zeit": "2026-03-02T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h10"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b10": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "belegdaten.korrigieren",
+      "payload": {
+        "beleg_id": "$b10",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-03-02",
+          "leistungsdatum": "2026-03-02",
+          "rechnungsnummer": "L-10"
+        }
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-03-02",
+        "text": "Bürostuhl",
+        "zeilen": [
+          {
+            "konto": "0670",
+            "seite": "soll",
+            "betrag": "500.00",
+            "steuerschluessel": "VST_19"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "595.00"
+          }
+        ],
+        "belege": [
+          "$b10"
+        ]
+      },
+      "merke": {
+        "stuhl": "buchung_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "anlage.anlegen",
+      "payload": {
+        "buchung_id": "$stuhl",
+        "bezeichnung": "Bürostuhl",
+        "lieferung": "2026-03-02",
+        "selbstaendig_nutzbar": true,
+        "wahl_des_jahres": "sofortabzug"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-04-01",
+        "text": "Büromiete des Quartals",
+        "zeilen": [
+          {
+            "konto": "6310",
+            "seite": "soll",
+            "betrag": "1500.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "1500.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Büromiete des Quartals"
+        }
+      },
+      "zeit": "2026-04-01T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgMTE6IE5vdGVib29rCiUlRU9GCg=="
+      },
+      "merke": {
+        "h11": "hash"
+      },
+      "zeit": "2026-04-01T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h11"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b11": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "belegdaten.korrigieren",
+      "payload": {
+        "beleg_id": "$b11",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-04-01",
+          "leistungsdatum": "2026-04-01",
+          "rechnungsnummer": "L-11"
+        }
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-04-01",
+        "text": "Notebook",
+        "zeilen": [
+          {
+            "konto": "0690",
+            "seite": "soll",
+            "betrag": "1800.00",
+            "steuerschluessel": "VST_19"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "2142.00"
+          }
+        ],
+        "belege": [
+          "$b11"
+        ]
+      },
+      "merke": {
+        "notebook": "buchung_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "anlage.anlegen",
+      "payload": {
+        "buchung_id": "$notebook",
+        "bezeichnung": "Notebook",
+        "lieferung": "2026-04-01",
+        "kategorie": "computerhardware",
+        "jahre": 3,
+        "herkunft": "eigene_schaetzung",
+        "begruendung": "Einsatzdauer im Betrieb drei Jahre (Annahme des Beispiels)"
+      },
+      "merke": {
+        "notebook_anlage": "anlage_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgMzogVGVsZWZvbiB1bmQgSW50ZXJuZXQgZGVzIFF1YXJ0YWxzCiUlRU9GCg=="
+      },
+      "merke": {
+        "h3": "hash"
+      },
+      "zeit": "2026-04-05T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h3"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b3": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b3",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-04-05",
+          "leistungsdatum": "2026-04-05",
+          "rechnungsnummer": "L-3",
+          "zeilen": [
+            {
+              "kategorie": "telefon_internet",
+              "netto": "300.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgNDogQXJiZWl0c21pdHRlbCBkZXMgUXVhcnRhbHMKJSVFT0YK"
+      },
+      "merke": {
+        "h4": "hash"
+      },
+      "zeit": "2026-04-06T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h4"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b4": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b4",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-04-06",
+          "leistungsdatum": "2026-04-06",
+          "rechnungsnummer": "L-4",
+          "zeilen": [
+            {
+              "kategorie": "buerobedarf",
+              "netto": "100.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-04-10",
+        "text": "Umsatzsteuer-Vorauszahlung",
+        "zeilen": [
+          {
+            "konto": "3820",
+            "seite": "soll",
+            "betrag": "2489.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "2489.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Umsatzsteuer-Vorauszahlung"
+        }
+      },
+      "zeit": "2026-04-10T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-05-15",
+        "text": "Übersetzungshonorare",
+        "zeilen": [
+          {
+            "konto": "1800",
+            "seite": "soll",
+            "betrag": "17850.00"
+          },
+          {
+            "konto": "4400",
+            "seite": "haben",
+            "betrag": "15000.00",
+            "steuerschluessel": "UST_19"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Übersetzungshonorare"
+        },
+        "leistungsdatum": "2026-05-15"
+      },
+      "zeit": "2026-05-15T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgOTogRm9ydGJpbGR1bmcKJSVFT0YK"
+      },
+      "merke": {
+        "h9": "hash"
+      },
+      "zeit": "2026-05-20T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h9"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b9": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b9",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-05-20",
+          "leistungsdatum": "2026-05-20",
+          "rechnungsnummer": "L-9",
+          "zeilen": [
+            {
+              "kategorie": "fortbildung",
+              "netto": "1000.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-07-01",
+        "text": "Büromiete des Quartals",
+        "zeilen": [
+          {
+            "konto": "6310",
+            "seite": "soll",
+            "betrag": "1500.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "1500.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Büromiete des Quartals"
+        }
+      },
+      "zeit": "2026-07-01T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgNTogVGVsZWZvbiB1bmQgSW50ZXJuZXQgZGVzIFF1YXJ0YWxzCiUlRU9GCg=="
+      },
+      "merke": {
+        "h5": "hash"
+      },
+      "zeit": "2026-07-05T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h5"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b5": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b5",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-07-05",
+          "leistungsdatum": "2026-07-05",
+          "rechnungsnummer": "L-5",
+          "zeilen": [
+            {
+              "kategorie": "telefon_internet",
+              "netto": "300.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgNjogQXJiZWl0c21pdHRlbCBkZXMgUXVhcnRhbHMKJSVFT0YK"
+      },
+      "merke": {
+        "h6": "hash"
+      },
+      "zeit": "2026-07-06T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h6"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b6": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b6",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-07-06",
+          "leistungsdatum": "2026-07-06",
+          "rechnungsnummer": "L-6",
+          "zeilen": [
+            {
+              "kategorie": "buerobedarf",
+              "netto": "100.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-07-10",
+        "text": "Umsatzsteuer-Vorauszahlung",
+        "zeilen": [
+          {
+            "konto": "3820",
+            "seite": "soll",
+            "betrag": "2242.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "2242.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Umsatzsteuer-Vorauszahlung"
+        }
+      },
+      "zeit": "2026-07-10T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-08-14",
+        "text": "Übersetzungshonorare",
+        "zeilen": [
+          {
+            "konto": "1800",
+            "seite": "soll",
+            "betrag": "17850.00"
+          },
+          {
+            "konto": "4400",
+            "seite": "haben",
+            "betrag": "15000.00",
+            "steuerschluessel": "UST_19"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Übersetzungshonorare"
+        },
+        "leistungsdatum": "2026-08-14"
+      },
+      "zeit": "2026-08-14T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-10-01",
+        "text": "Büromiete des Quartals",
+        "zeilen": [
+          {
+            "konto": "6310",
+            "seite": "soll",
+            "betrag": "1500.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "1500.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Büromiete des Quartals"
+        }
+      },
+      "zeit": "2026-10-01T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgNzogVGVsZWZvbiB1bmQgSW50ZXJuZXQgZGVzIFF1YXJ0YWxzCiUlRU9GCg=="
+      },
+      "merke": {
+        "h7": "hash"
+      },
+      "zeit": "2026-10-05T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h7"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b7": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b7",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-10-05",
+          "leistungsdatum": "2026-10-05",
+          "rechnungsnummer": "L-7",
+          "zeilen": [
+            {
+              "kategorie": "telefon_internet",
+              "netto": "300.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "datei.ablegen",
+      "payload": {
+        "medientyp": "application/pdf",
+        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgRnJlaWJlcnVmbGVyaW4sIHN5bnRoZXRpc2NoZXIgQmVsZWcgODogQXJiZWl0c21pdHRlbCBkZXMgUXVhcnRhbHMKJSVFT0YK"
+      },
+      "merke": {
+        "h8": "hash"
+      },
+      "zeit": "2026-10-06T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "beleg.einliefern",
+      "payload": {
+        "seiten": [
+          "$h8"
+        ],
+        "kanal": "app"
+      },
+      "merke": {
+        "b8": "beleg_id"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.erfassen",
+      "payload": {
+        "beleg_id": "$b8",
+        "belegdaten": {
+          "belegart": "rechnung",
+          "aussteller": "Muster Lieferant",
+          "belegdatum": "2026-10-06",
+          "leistungsdatum": "2026-10-06",
+          "rechnungsnummer": "L-8",
+          "zeilen": [
+            {
+              "kategorie": "buerobedarf",
+              "netto": "100.00",
+              "steuersatz": "19"
+            }
+          ]
+        },
+        "bezahlt": "bank"
+      }
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-10-12",
+        "text": "Umsatzsteuer-Vorauszahlung",
+        "zeilen": [
+          {
+            "konto": "3820",
+            "seite": "soll",
+            "betrag": "2774.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "2774.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Umsatzsteuer-Vorauszahlung"
+        }
+      },
+      "zeit": "2026-10-12T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-11-16",
+        "text": "Übersetzungshonorare",
+        "zeilen": [
+          {
+            "konto": "1800",
+            "seite": "soll",
+            "betrag": "19040.00"
+          },
+          {
+            "konto": "4400",
+            "seite": "haben",
+            "betrag": "16000.00",
+            "steuerschluessel": "UST_19"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Übersetzungshonorare"
+        },
+        "leistungsdatum": "2026-11-16"
+      },
+      "zeit": "2026-11-16T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2026-12-15",
+        "text": "Rechnung Übersetzung Dezember",
+        "zeilen": [
+          {
+            "konto": "1200",
+            "seite": "soll",
+            "betrag": "5950.00"
+          },
+          {
+            "konto": "4400",
+            "seite": "haben",
+            "betrag": "5000.00",
+            "steuerschluessel": "UST_19"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Rechnung Übersetzung Dezember"
+        },
+        "leistungsdatum": "2026-12-15"
+      },
+      "zeit": "2026-12-15T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "buchung.buchen",
+      "payload": {
+        "datum": "2027-01-11",
+        "text": "Umsatzsteuer-Vorauszahlung",
+        "zeilen": [
+          {
+            "konto": "3820",
+            "seite": "soll",
+            "betrag": "2964.00"
+          },
+          {
+            "konto": "1800",
+            "seite": "haben",
+            "betrag": "2964.00"
+          }
+        ],
+        "eigenbeleg": {
+          "begruendung": "Synthetischer Beleg des Beispiels",
+          "empfaenger": "Muster Freiberuflerin",
+          "zweck": "Umsatzsteuer-Vorauszahlung"
+        }
+      },
+      "zeit": "2027-01-11T12:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "meldung.angabe_setzen",
+      "payload": {
+        "meldungsart": "einnahmenueberschussrechnung",
+        "jahr": 2026,
+        "zeile": "zeile.6815",
+        "wert": "52",
+        "grund": "Arbeitsmittel (Anleitung zur Anlage EÜR 2026, Zeile 52)"
+      },
+      "zeit": "2027-03-01T09:00:00Z"
+    },
+    {
+      "als": "account",
+      "auf": "freib",
+      "command": "meldung.angabe_setzen",
+      "payload": {
+        "meldungsart": "einnahmenueberschussrechnung",
+        "jahr": 2026,
+        "zeile": "gruppe.$notebook_anlage",
+        "wert": "bueroausstattung",
+        "grund": "Notebook als Büroausstattung"
+      }
+    }
+  ]
+}

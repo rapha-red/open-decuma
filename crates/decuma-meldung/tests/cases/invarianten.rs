@@ -413,6 +413,7 @@ fn verhaeltnis_im_band(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
                     berichtigt: false,
                     sondervorauszahlung: None,
                     sprache: decuma_commands::Sprache::De,
+                    eingaben: Default::default(),
                 },
             );
             for (bmg, steuer, unten, oben) in paare {

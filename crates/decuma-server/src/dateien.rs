@@ -119,3 +119,16 @@ pub async fn lesung_setzen(
 pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
     Json(fake.gelesen())
 }
+
+/// `PUT /dev/hinweisquelle/{hash}`: the Hinweise the fake proposes for a Beleg whose first page has
+/// the hash, `{hinweise: [{titel, norm, vorschlag}]}`.
+pub async fn hinweisquelle_setzen(
+    State(fake): State<Arc<decuma_ports::HinweisquelleFake>>,
+    Path(hash): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let h = serde_json::from_value(body["hinweise"].clone())
+        .map_err(|e| (axum::http::StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    fake.setzen(&hash, h);
+    Ok(Json(serde_json::json!({ "hash": hash })))
+}

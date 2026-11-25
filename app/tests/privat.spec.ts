@@ -2,7 +2,7 @@
 // worked example typed through the interview, the result "Einfach" and "Im Detail", the Belege by
 // kind, the Freigabe of the joint Erklärung with the input sheet and the Transferticket, Konto >
 // Haushalt; German and English, at 390 and 1280 px (the two projects).
-import { test, expect, a11y, api, konto, keinQuerscrollen, png, stepUp } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen, lesung, png, stepUp } from './hilfe'
 import type { Page } from '@playwright/test'
 
 /** A household Mandant with the master data of the worked example; returns its header. */
@@ -167,4 +167,28 @@ test('Konto > Haushalt, Anlagen ohne Einträge, Fristen-Liste, englisch', async 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What do your Lohnsteuerbescheinigungen say?')
   await a11y(page)
   await keinQuerscrollen(page)
+})
+
+test('Belege: eine gelesene Lohnsteuerbescheinigung zeigt ihre Werte und schreibt erst mit „Übernehmen“', async ({ page }) => {
+  const { h, max } = await haushalt(page)
+  expect((await api(page.request, 'commands', 'angabe.setzen', { jahr: 2025, art: 'lohnsteuerbescheinigung', bezug: max, werte: { bruttoarbeitslohn: '60000.00', lohnsteuer: '10000.00' } }, h)).status).toBe(200)
+  const datei = Buffer.from(`%PDF-1.4\n% Lohnsteuerbescheinigung ${Math.random()}\n%%EOF\n`)
+  await lesung(page.request, datei, { lohnsteuerbescheinigung: { '3': { wert: '60500.00', zustand: 'gelesen' }, '4': { wert: '10000.00', zustand: 'bitte_pruefen' } } })
+  await page.goto('/#/belege')
+  const gruppe = page.locator('[data-art="lohnsteuerbescheinigung"]')
+  await gruppe.locator('input[type=file]').first().setInputFiles({ name: 'lsb.pdf', mimeType: 'application/pdf', buffer: datei })
+  await expect(gruppe).toContainText('gelesen, bitte prüfen')
+  await gruppe.getByRole('link', { name: 'Ansehen' }).click()
+  const d = page.getByRole('dialog')
+  await expect(d.getByTestId('gelesen')).toContainText('60.500,00 €')
+  await expect(d.getByTestId('gelesen')).toContainText('bitte prüfen')
+  const vorher = (await api(page.request, 'queries', 'erklaerung.lesen', { jahr: 2025 }, h)).body
+  expect(vorher.angaben.find((a: { art: string }) => a.art === 'lohnsteuerbescheinigung').werte.bruttoarbeitslohn).toBe('60000.00')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await d.getByRole('button', { name: 'Übernehmen' }).click()
+  await expect(d).toContainText('gelesen und übernommen')
+  const nach = (await api(page.request, 'queries', 'erklaerung.lesen', { jahr: 2025 }, h)).body
+  const a = nach.angaben.find((x: { art: string }) => x.art === 'lohnsteuerbescheinigung')
+  expect([a.werte.bruttoarbeitslohn, a.herkunft]).toEqual(['60500.00', 'beleg'])
 })
