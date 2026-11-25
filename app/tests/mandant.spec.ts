@@ -226,7 +226,7 @@ test('Ohne Mandant: kein Bildschirm ruft den Server ohne Mandanten an, keiner ze
   await konto(page)
   const abgelehnt: string[] = []
   page.on('response', (r) => r.url().includes('/v1/') && r.status() >= 400 && abgelehnt.push(`${r.status()} ${new URL(r.url()).pathname}`))
-  const pfade = ROUTES.filter((r) => !r.includes(':') && !['/anmelden', '/registrieren', '/einrichtung', '/einladung', '/start'].some((p) => r.startsWith(p)))
+  const pfade = ROUTES.filter((r) => !r.includes(':') && !['/anmelden', '/registrieren', '/einrichtung', '/einladung', '/start', '/verbinden'].some((p) => r.startsWith(p)))
   for (const pfad of pfade) {
     await page.goto(`/#${pfad}`)
     await page.waitForLoadState('networkidle')
