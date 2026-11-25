@@ -406,6 +406,96 @@ pub const AUSSERHALB: &[(&str, &str)] = &[
     ("energetisch", "Energetische Maßnahmen am selbst genutzten Haus"),
 ];
 
+// --- Topics that depend on the case: flagged where the Angabe touches them, never decided --------
+// The Angabe is computed as entered (OffenArt::Fachlich withholds nothing). Texts follow the trust
+// rule: what depends on the case, that the program does not decide it, the next step.
+
+const fn fachlich(code: &'static str, de: &'static str, en: &'static str) -> Offen {
+    offen(code, OffenArt::Fachlich, de, en)
+}
+pub const ERSTE_TAETIGKEITSSTAETTE: Offen = fachlich(
+    "erste_taetigkeitsstaette",
+    "Die Entfernungspauschale gilt für den Weg zur ersten Tätigkeitsstätte. Welche das ist, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit deinen Angaben. Nächster Schritt: Lies in der Anleitung zur Anlage N nach, wie sie bestimmt wird.",
+    "The commuting allowance applies to the way to the first place of work. Which place that is depends on your case. Decuma does not decide this; computed as you entered it. Next step: read in the instructions for Anlage N how it is determined.",
+);
+pub const ARBEITSZIMMER: Offen = fachlich(
+    "arbeitszimmer",
+    "Für Tage zu Hause und für ein Arbeitszimmer gelten verschiedene Regeln, beides zusammen für dieselbe Wohnung gibt es nicht. Ob ein Arbeitszimmer abziehbar ist, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit deinen Angaben. Nächster Schritt: Kläre es mit dem Finanzamt, bevor du abgibst.",
+    "Days at home and a home office follow different rules, and not both for the same flat. Whether a home office is deductible depends on your case. Decuma does not decide this; computed as you entered it. Next step: settle it with the tax office before you file.",
+);
+pub const DOPPELTE_HAUSHALTSFUEHRUNG: Offen = fachlich(
+    "doppelte_haushaltsfuehrung",
+    "Unter den weiteren Werbungskosten können Kosten einer doppelten Haushaltsführung stehen. Ob ein eigener Hausstand und ein beruflicher Anlass vorliegen, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit deinen Angaben. Nächster Schritt: Kläre es mit dem Finanzamt, bevor du abgibst.",
+    "The further Werbungskosten may include the costs of a second household. Whether you keep your own household and the reason is professional depends on your case. Decuma does not decide this; computed as you entered it. Next step: settle it with the tax office before you file.",
+);
+pub const AGB: Offen = fachlich(
+    "aussergewoehnliche_belastungen",
+    "Ob Krankheitskosten als außergewöhnliche Belastung zählen, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit deinen Angaben und der zumutbaren Belastung. Nächster Schritt: Halte die Belege bereit und kläre Zweifel mit dem Finanzamt.",
+    "Whether medical costs count as extraordinary burdens depends on your case. Decuma does not decide this; computed as you entered it, after the reasonable burden. Next step: keep the receipts ready and settle doubts with the tax office.",
+);
+pub const KAUFPREISAUFTEILUNG: Offen = fachlich(
+    "kaufpreisaufteilung",
+    "Die Aufteilung des Kaufpreises in Gebäude und Grund und Boden bestimmt die Abschreibung. Ob sie die Wertverhältnisse trifft, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit dem Gebäudeanteil, den du eingetragen hast. Nächster Schritt: Vergleiche ihn mit der Aufteilung im Kaufvertrag oder mit der Arbeitshilfe des Bundesfinanzministeriums.",
+    "The split of the purchase price into building and land decides the depreciation. Whether it reflects the values depends on your case. Decuma does not decide this; computed with the building share you entered. Next step: compare it with the split in the purchase contract or with the worksheet of the Federal Ministry of Finance.",
+);
+pub const ERHALTUNG_HERSTELLUNG: Offen = fachlich(
+    "erhaltung_oder_herstellung",
+    "Ob eine Maßnahme an der Wohnung Erhaltungsaufwand oder Herstellungsaufwand ist, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit der Einordnung, die du eingetragen hast, und der Grenze für Maßnahmen kurz nach dem Kauf. Nächster Schritt: Kläre Zweifel mit dem Finanzamt.",
+    "Whether a measure on the flat is maintenance or construction cost depends on your case. Decuma does not decide this; computed with the classification you entered and the limit for measures soon after the purchase. Next step: settle doubts with the tax office.",
+);
+pub const FREIER_BERUF_GEWERBE: Offen = fachlich(
+    "freier_beruf_oder_gewerbe",
+    "Du hast die Einkunftsart eines Betriebs angegeben. Ob eine Tätigkeit ein freier Beruf oder ein Gewerbe ist, hängt von deinem Fall ab. Decuma entscheidet das nicht; gerechnet ist mit deiner Angabe. Nächster Schritt: Kläre es mit dem Finanzamt, bevor du abgibst.",
+    "You entered the type of income of a Betrieb. Whether an activity is a liberal profession or a trade depends on your case. Decuma does not decide this; computed with your entry. Next step: settle it with the tax office before you file.",
+);
+pub const NEBENBETRIEB_VERLUST: Offen = fachlich(
+    "nebenbetrieb_verlust",
+    "Ein Betrieb hat einen Verlust. Ob er steuerlich anerkannt wird, hängt von deinem Fall ab, besonders wenn der Verlust mehrere Jahre anhält. Decuma entscheidet das nicht; gerechnet ist mit deinen Angaben. Nächster Schritt: Kläre es mit dem Finanzamt, bevor du abgibst.",
+    "A Betrieb shows a loss. Whether it is recognised depends on your case, especially when the loss lasts several years. Decuma does not decide this; computed as you entered it. Next step: settle it with the tax office before you file.",
+);
+pub const DAUERNDES_GETRENNTLEBEN: Offen = fachlich(
+    "dauerndes_getrenntleben",
+    "Du hast ein Datum des dauernden Getrenntlebens eingetragen. Ob die Ehegatten dauernd getrennt leben, hängt von deinem Fall ab; ein nur vorübergehendes Getrenntleben, etwa wegen auswärtiger Arbeit, zählt nicht. Decuma entscheidet das nicht; gerechnet ist mit deiner Angabe. Nächster Schritt: Kläre es mit dem Finanzamt, bevor du abgibst.",
+    "You entered a date of permanent separation. Whether the spouses live permanently apart depends on your case; a merely temporary separation, for example for work away from home, does not count. Decuma does not decide this; computed with your entry. Next step: settle it with the tax office before you file.",
+);
+
+/// The flags the household's Angaben touch (kb sections "Zur fachlichen Beurteilung markieren").
+pub fn fachliche_punkte(h: &Haushalt) -> Vec<Offen> {
+    let mut v = vec![];
+    if h.ehe.as_ref().is_some_and(|e| e.dauernd_getrennt_seit.is_some()) {
+        v.push(DAUERNDES_GETRENNTLEBEN);
+    }
+    for (pi, p) in h.personen.iter().enumerate() {
+        if p.wege.is_some() {
+            v.push(ERSTE_TAETIGKEITSSTAETTE.fuer(pi));
+        }
+        if p.tage_zu_hause > 0 || p.weitere_werbungskosten > Z {
+            v.push(ARBEITSZIMMER.fuer(pi));
+        }
+        if p.weitere_werbungskosten > Z {
+            v.push(DOPPELTE_HAUSHALTSFUEHRUNG.fuer(pi));
+        }
+        for b in &p.betriebe {
+            if b.einkunftsart.is_some() {
+                v.push(FREIER_BERUF_GEWERBE.fuer(pi));
+            }
+            if b.gewinn < Z {
+                v.push(NEBENBETRIEB_VERLUST.fuer(pi));
+            }
+        }
+    }
+    if h.aufwendungen.iter().any(|a| a.art == AufwandArt::Krankheitskosten) {
+        v.push(AGB);
+    }
+    if !h.mietobjekte.is_empty() {
+        v.push(KAUFPREISAUFTEILUNG);
+    }
+    if h.mietobjekte.iter().any(|m| !m.erhaltung.is_empty()) {
+        v.push(ERHALTUNG_HERSTELLUNG);
+    }
+    v
+}
+
 pub const AUSSERHALB_UMFANG: Offen = offen(
     "ausserhalb_des_umfangs",
     OffenArt::Freigabe,
@@ -972,6 +1062,9 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         if k.uebertragung {
             push(&mut offen_alle, UEBERTRAGUNG);
         }
+    }
+    for o in fachliche_punkte(h) {
+        push(&mut offen_alle, o);
     }
     for (pi, person) in h.personen.iter().enumerate() {
         if person.vorsorge.ohne_eigene_beitraege {
