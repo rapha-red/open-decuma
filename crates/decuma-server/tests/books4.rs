@@ -798,7 +798,7 @@ async fn kassenbuch() {
     e["bezahlt"] = json!("bar");
     let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e).await;
     assert!(
-        s == 422 && r["next_step"].as_str().unwrap().contains("kasse.anlegen"),
+        s == 422 && r["next_step"].as_str().unwrap().contains("Lege eine Kasse"),
         "{r}"
     );
     let k = i
@@ -1029,7 +1029,7 @@ async fn rest_erlassen() {
         )
         .await;
     assert_eq!(r["posten"][0]["rest"], "1.19", "never cleared by itself: {r}");
-    assert!(r.to_string().contains("posten.rest_erlassen"), "offered: {r}");
+    assert!(r.to_string().contains("Rest erlassen"), "offered: {r}");
     let r = i
         .ok(
             &t,

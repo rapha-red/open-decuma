@@ -405,10 +405,10 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     refused(&r, "conflict");
     let d = r["detail"].as_str().unwrap();
     for x in [
-        "10300.00",
-        "2026-01-16",
-        "10800.00",
-        "2026-01-15",
+        "10.300,00 €",
+        "16.01.2026",
+        "10.800,00 €",
+        "15.01.2026",
         "Regel dieses Produkts",
     ] {
         assert!(d.contains(x), "{x} in {d}");
@@ -475,7 +475,7 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     let (s, r) = i.cmd(&t, &m, "bankumsaetze.einliefern", luecke.clone()).await;
     assert_eq!(s, 409);
     refused(&r, "conflict");
-    assert!(r["detail"].as_str().unwrap().contains("10800.00"), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("10.800,00 €"), "{r}");
 
     let (_, key) = i
         .cmd(

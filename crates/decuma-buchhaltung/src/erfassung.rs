@@ -1222,9 +1222,7 @@ async fn kurs_fehlt(
         .next(format!(
             "Enter the rate of the official publication with kurs.erfassen (rueckfrage_id {r})."
         ))
-        .next_de(format!(
-            "Trag den Kurs der amtlichen Veröffentlichung in der offenen Rückfrage dieses Vorgangs ein."
-        )));
+        .next_de("Trag den Kurs der amtlichen Veröffentlichung in der offenen Rückfrage dieses Vorgangs ein."));
     }
     let begruendung = ctx.begruendung().map(str::to_owned);
     let belegdaten_id =
