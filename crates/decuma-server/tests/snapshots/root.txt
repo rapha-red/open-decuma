@@ -109,6 +109,8 @@ Commands:
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
   arbeitnehmer.liste
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
+  ausschuettung.bescheinigungsdaten
+          The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.
   ausschuettung.beschliessen
           Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded.
   ausschuettung.beschluss_lesen

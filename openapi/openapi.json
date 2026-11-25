@@ -324,6 +324,14 @@
               }
             ]
           },
+          "saldo_danach": {
+            "description": "The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up\nto it in the order of the bank (booking day, file, position in the file).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "umsatz": {
             "$ref": "#/components/schemas/Bankumsatz"
           },
@@ -359,7 +367,8 @@
           "offen",
           "passt",
           "kandidaten",
-          "zuordnungen"
+          "zuordnungen",
+          "saldo_danach"
         ],
         "type": "object"
       },
@@ -5800,6 +5809,11 @@
               "null"
             ]
           },
+          "ohne_abschlussbuchungen": {
+            "default": false,
+            "description": "Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they\nstand before the closing entries.",
+            "type": "boolean"
+          },
           "ohne_vergleich": {
             "default": false,
             "type": "boolean"
@@ -5967,6 +5981,103 @@
           "wege",
           "bestaetigt",
           "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "Bescheinigung": {
+        "properties": {
+          "daten": {
+            "$ref": "#/components/schemas/Bescheinigungsdaten"
+          },
+          "gesellschafter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gesellschafter",
+          "daten"
+        ],
+        "type": "object"
+      },
+      "BescheinigungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beschluss_id": {
+            "description": "The Gesellschafterbeschluss of the distribution.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beschluss_id"
+        ],
+        "type": "object"
+      },
+      "Bescheinigungsdaten": {
+        "description": "The data of the Steuerbescheinigung, available once the tax is paid (§ 45a Abs. 2 EStG).",
+        "properties": {
+          "ausstellbar_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "beschluss_vom": {
+            "format": "date",
+            "type": "string"
+          },
+          "kapitalertraege": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalertragsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "leistungen_aus_dem_einlagekonto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zahlungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ausstellbar_ab",
+          "beschluss_vom",
+          "zahlungstag",
+          "zeitraum",
+          "kapitalertraege",
+          "kapitalertragsteuer",
+          "solidaritaetszuschlag",
+          "kirchensteuer",
+          "leistungen_aus_dem_einlagekonto"
         ],
         "type": "object"
       },
@@ -24670,6 +24781,13 @@
             "description": "What is wrong.",
             "type": "string"
           },
+          "next_command": {
+            "description": "The Command the next step names, whatever the language of next_step.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "next_step": {
             "description": "What to do next.",
             "type": "string"
@@ -31748,6 +31866,13 @@
           "vorgang_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "waehrung": {
+            "description": "ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "zeile": {
             "description": "One line: Aussteller and Belegdatum, or the day the Beleg arrived.",
@@ -58547,6 +58672,89 @@
         "summary": "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.",
         "tags": [
           "arbeitnehmer"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/ausschuettung.bescheinigungsdaten": {
+      "post": {
+        "operationId": "ausschuettung.bescheinigungsdaten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BescheinigungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Bescheinigung"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.",
+        "tags": [
+          "ausschuettung"
         ],
         "x-decuma": {
           "flag": null,

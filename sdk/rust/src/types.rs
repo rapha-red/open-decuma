@@ -118,6 +118,9 @@ pub struct Abgleich {
     pub passt: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rueckfrage: Option<Rueckfrage>,
+    /// The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
+    /// to it in the order of the bank (booking day, file, position in the file).
+    pub saldo_danach: rust_decimal::Decimal,
     pub umsatz: Bankumsatz,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vorgang_id: Option<uuid::Uuid>,
@@ -1944,6 +1947,10 @@ pub struct Berichtsabfrage {
     pub format: Option<Format>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kostenstelle_id: Option<uuid::Uuid>,
+    /// Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
+    /// stand before the closing entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ohne_abschlussbuchungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ohne_vergleich: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1998,10 +2005,38 @@ pub struct Bescheid {
     pub jahr: i32,
     pub naechster_schritt: String,
     pub steuerart: String,
+    /// Every line compared, also where it agrees: the figures behind "no difference".
+    pub verglichen: Vec<Zeile2>,
     /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
     pub wege: Vec<String>,
     /// The payments it asks for, into the payment plan once confirmed.
     pub zahlungen: Vec<Zahlung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bescheinigung {
+    pub daten: Bescheinigungsdaten,
+    pub gesellschafter: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheinigungPayload {
+    /// The Gesellschafterbeschluss of the distribution.
+    pub beschluss_id: uuid::Uuid,
+}
+
+/// The data of the Steuerbescheinigung, available once the tax is paid (§ 45a Abs. 2 EStG).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bescheinigungsdaten {
+    pub ausstellbar_ab: chrono::NaiveDate,
+    pub beschluss_vom: chrono::NaiveDate,
+    pub kapitalertraege: rust_decimal::Decimal,
+    pub kapitalertragsteuer: rust_decimal::Decimal,
+    pub kirchensteuer: rust_decimal::Decimal,
+    pub leistungen_aus_dem_einlagekonto: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+    pub zahlungstag: chrono::NaiveDate,
+    pub zeitraum: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4648,6 +4683,9 @@ pub struct Frist {
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antrag_id: Option<uuid::Uuid>,
+    /// The Bescheid an Einspruchsfrist belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bescheid_id: Option<uuid::Uuid>,
     pub dauerfristverlaengerung: bool,
     pub feiertagspruefung: Feiertagspruefung,
     /// The consequence when the Frist is today or passed, in the caller's language.
@@ -10507,6 +10545,9 @@ pub struct Vorgangszeile {
     pub naechster_schritt: Schritt2,
     pub rueckfrage_offen: bool,
     pub vorgang_id: uuid::Uuid,
+    /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waehrung: Option<String>,
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
     pub zeile: String,
     pub zustand: String,
@@ -11082,6 +11123,9 @@ pub struct Zeile9 {
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kandidat: Option<uuid::Uuid>,
+    /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kandidat_datum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
     /// Stable key of the row, to record it as paid.
@@ -14070,6 +14114,13 @@ impl crate::Client {
         payload: &LohnBetriebPayload,
     ) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
         self.query("arbeitnehmer.liste", payload).await
+    }
+    /// The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.
+    pub async fn ausschuettung_bescheinigungsdaten(
+        &self,
+        payload: &BescheinigungPayload,
+    ) -> Result<Vec<Bescheinigung>, crate::Error> {
+        self.query("ausschuettung.bescheinigungsdaten", payload).await
     }
     /// A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
     pub async fn ausschuettung_beschluss_lesen(&self, payload: &BeschlussIdPayload) -> Result<Beschluss, crate::Error> {

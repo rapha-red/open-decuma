@@ -4867,6 +4867,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/ausschuettung.bescheinigungsdaten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built. */
+        post: operations["ausschuettung.bescheinigungsdaten"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/ausschuettung.beschluss_lesen": {
         parameters: {
             query?: never;
@@ -7429,6 +7446,11 @@ export interface components {
             offen: string | number;
             passt: boolean;
             rueckfrage?: components["schemas"]["Rueckfrage"] | null;
+            /**
+             * @description The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
+             *     to it in the order of the bank (booking day, file, position in the file).
+             */
+            saldo_danach: string | number;
             umsatz: components["schemas"]["Bankumsatz"];
             /** Format: uuid */
             vorgang_id?: string | null;
@@ -9227,6 +9249,12 @@ export interface components {
              * @default null
              */
             kostenstelle_id?: string | null;
+            /**
+             * @description Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
+             *     stand before the closing entries.
+             * @default false
+             */
+            ohne_abschlussbuchungen?: boolean;
             /** @default false */
             ohne_vergleich?: boolean;
             /**
@@ -9282,10 +9310,39 @@ export interface components {
             jahr: number;
             naechster_schritt: string;
             steuerart: string;
+            /** @description Every line compared, also where it agrees: the figures behind "no difference". */
+            verglichen: components["schemas"]["Zeile2"][];
             /** @description Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen. */
             wege: string[];
             /** @description The payments it asks for, into the payment plan once confirmed. */
             zahlungen: components["schemas"]["Zahlung"][];
+        };
+        Bescheinigung: {
+            daten: components["schemas"]["Bescheinigungsdaten"];
+            gesellschafter: string;
+        };
+        BescheinigungPayload: {
+            /**
+             * Format: uuid
+             * @description The Gesellschafterbeschluss of the distribution.
+             */
+            beschluss_id: string;
+        };
+        /** @description The data of the Steuerbescheinigung, available once the tax is paid (§ 45a Abs. 2 EStG). */
+        Bescheinigungsdaten: {
+            /** Format: date */
+            ausstellbar_ab: string;
+            /** Format: date */
+            beschluss_vom: string;
+            kapitalertraege: string | number;
+            kapitalertragsteuer: string | number;
+            kirchensteuer: string | number;
+            leistungen_aus_dem_einlagekonto: string | number;
+            solidaritaetszuschlag: string | number;
+            /** Format: date */
+            zahlungstag: string;
+            /** Format: int32 */
+            zeitraum: number;
         };
         BeschliessenPayload: {
             /**
@@ -11851,6 +11908,12 @@ export interface components {
              * @default null
              */
             antrag_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The Bescheid an Einspruchsfrist belongs to.
+             * @default null
+             */
+            bescheid_id?: string | null;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
@@ -15115,6 +15178,8 @@ export interface components {
             code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "second_factor_required" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "internal";
             /** @description What is wrong. */
             detail?: string;
+            /** @description The Command the next step names, whatever the language of next_step. */
+            next_command?: string | null;
             /** @description What to do next. */
             next_step?: string;
             status: number;
@@ -17404,6 +17469,8 @@ export interface components {
             rueckfrage_offen: boolean;
             /** Format: uuid */
             vorgang_id: string;
+            /** @description ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency). */
+            waehrung?: string | null;
             /** @description One line: Aussteller and Belegdatum, or the day the Beleg arrived. */
             zeile: string;
             zustand: string;
@@ -17993,6 +18060,11 @@ export interface components {
              * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
              */
             kandidat?: string | null;
+            /**
+             * Format: date
+             * @description The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+             */
+            kandidat_datum?: string | null;
             naechster_schritt?: string | null;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;
@@ -30067,6 +30139,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArbeitnehmerListeAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ausschuettung.bescheinigungsdaten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BescheinigungPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bescheinigung"][];
                 };
             };
             /** @description Problem */
