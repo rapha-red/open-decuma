@@ -11,7 +11,7 @@ use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind};
 use decuma_core::{Betrag, Uuid};
 use decuma_meldung::tx;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::ertragsteuer::{self as est, Beteiligung, Eingaben, GewEingaben, Regeln};
 
@@ -54,6 +54,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
             ],
             &[],
         )),
+        crate::jahr_meldung::EBILANZ => Some((&["steuerbilanz_abweichend"], &[])),
         _ => None,
     }
 }
@@ -61,7 +62,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
-    /// koerperschaftsteuererklaerung or gewerbesteuererklaerung.
+    /// koerperschaftsteuererklaerung, gewerbesteuererklaerung or ebilanz.
     pub meldungsart: String,
     pub jahr: i32,
     pub zeile: String,
@@ -247,6 +248,29 @@ impl Command for ErtragsteuernLesen {
     type Payload = JahrPayload;
     type Output = Ertragsteuern;
     async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Ertragsteuern, Error> {
+        let (e, mehrere) = rechnen(ctx, p.jahr).await?;
+        if mehrere {
+            return Err(mehrere_gemeinden());
+        }
+        Ok(e)
+    }
+}
+
+fn mehrere_gemeinden() -> Error {
+    Error::new(
+        Code::Conflict,
+        "Betriebsstätten in more than one Gemeinde: the apportionment is not computed",
+    )
+    .de("Betriebsstätten in mehreren Gemeinden: Die Zerlegung berechnet Decuma nicht.")
+    .next("File the Gewerbesteuererklärung with the Zerlegungserklärung by hand and record it as filed elsewhere.")
+    .next_de("Gewerbesteuererklärung mit Zerlegungserklärung von Hand abgeben und als extern abgegeben vermerken")
+}
+
+/// Both schemes of a year, and whether the Mandant stated Betriebsstätten in more than one
+/// Gemeinde (no apportionment is computed).
+pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), Error> {
+    let p = JahrPayload { jahr };
+    {
         let sp = ctx.sprache;
         crate::befehle::pruefe_jahr(ctx, p.jahr).await?;
         let art: String = sqlx::query_scalar("select mandantenart from mandant")
@@ -289,20 +313,23 @@ impl Command for ErtragsteuernLesen {
         .fetch_optional(ctx.db())
         .await?;
         let Some((nr, werte)) = gespeichert else {
-            return Ok(Ertragsteuern {
-                jahr: p.jahr,
-                zustand: "wartet_auf_jahresabschluss".into(),
-                zusammenhang,
-                koerperschaftsteuer: None,
-                gewerbesteuer: None,
-                vergleich_jahresabschluss: None,
-                vordrucke: vec![],
-                naechster_schritt: tx(
-                    sp,
-                    "Set up the Jahresabschluss in the workbook of the year.",
-                    "Jahresabschluss in der Arbeitsmappe des Jahres aufstellen",
-                ),
-            });
+            return Ok((
+                Ertragsteuern {
+                    jahr: p.jahr,
+                    zustand: "wartet_auf_jahresabschluss".into(),
+                    zusammenhang,
+                    koerperschaftsteuer: None,
+                    gewerbesteuer: None,
+                    vergleich_jahresabschluss: None,
+                    vordrucke: vec![],
+                    naechster_schritt: tx(
+                        sp,
+                        "Set up the Jahresabschluss in the workbook of the year.",
+                        "Jahresabschluss in der Arbeitsmappe des Jahres aufstellen",
+                    ),
+                },
+                false,
+            ));
         };
         let spaeter: bool = sqlx::query_scalar(
             "select exists(select 1 from buchung where betrieb_id = $1 and nummer > $2 and datum between $3 and $4)",
@@ -358,7 +385,12 @@ impl Command for ErtragsteuernLesen {
             .bind(p.jahr)
             .fetch_optional(ctx.db())
             .await?;
-            h.and_then(|v| v.as_str().map(str::to_owned).or(v["hebesatz"].as_str().map(str::to_owned)))
+            h.and_then(|v| {
+                v.as_str()
+                    .or(v["hebesatz"].as_str())
+                    .or(v["prozent"].as_str())
+                    .map(str::to_owned)
+            })
                 .and_then(|x| x.parse().ok())
         });
         // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter.
@@ -424,19 +456,10 @@ impl Command for ErtragsteuernLesen {
             },
             &r,
         );
-        if ja(&gew_a, "mehrere_gemeinden") {
-            return Err(Error::new(
-                Code::Conflict,
-                "Betriebsstätten in more than one Gemeinde: the apportionment is not computed",
-            )
-            .de("Betriebsstätten in mehreren Gemeinden: Die Zerlegung berechnet Decuma nicht.")
-            .next("File the Gewerbesteuererklärung with the Zerlegungserklärung by hand and record it as filed elsewhere.")
-            .next_de("Gewerbesteuererklärung mit Zerlegungserklärung von Hand abgeben und als extern abgegeben vermerken"));
-        }
-        let vergleich = kst.steuer.as_ref().map(|st| {
+        let vergleich = kst.steuer.as_ref().zip(gew.steuer).map(|(st, g)| {
             (
-                st.koerperschaftsteuer + st.solidaritaetszuschlag + gew.steuer.unwrap_or_default(),
-                kst_b + soli_b + gew_b,
+                crate::jahr_meldung::zwei(st.koerperschaftsteuer + st.solidaritaetszuschlag + g),
+                crate::jahr_meldung::zwei(kst_b + soli_b + gew_b),
             )
         });
         let mut vordrucke = vec![
@@ -492,15 +515,172 @@ impl Command for ErtragsteuernLesen {
                 "Rechenschema und Markierungen prüfen",
             ),
         };
-        Ok(Ertragsteuern {
-            jahr: p.jahr,
-            zustand: "berechnet".into(),
-            zusammenhang,
-            koerperschaftsteuer: Some(kst),
-            gewerbesteuer: Some(gew),
-            vergleich_jahresabschluss: vergleich,
-            vordrucke,
-            naechster_schritt,
-        })
+        Ok((
+            Ertragsteuern {
+                jahr: p.jahr,
+                zustand: "berechnet".into(),
+                zusammenhang,
+                koerperschaftsteuer: Some(kst),
+                gewerbesteuer: Some(gew),
+                vergleich_jahresabschluss: vergleich,
+                vordrucke,
+                naechster_schritt,
+            },
+            ja(&gew_a, "mehrere_gemeinden"),
+        ))
     }
+}
+
+fn wartet(jahr: i32) -> Error {
+    Error::new(
+        Code::Conflict,
+        format!("the Jahresabschluss {jahr} is not aufgestellt yet; the return rests on it"),
+    )
+    .de(format!(
+        "Der Jahresabschluss {jahr} ist noch nicht aufgestellt; die Erklärung beruht auf ihm."
+    ))
+    .next("Set up the Jahresabschluss in the workbook of the year (#/steuern/jahresabschluss).")
+    .next_de("Jahresabschluss in der Arbeitsmappe des Jahres aufstellen")
+}
+
+/// The question behind a Rückfrage of the schemes.
+fn frage(k: &str, sp: decuma_commands::Sprache) -> String {
+    let (en, de) = match k {
+        "verlustvortrag" => (
+            "What is the remaining loss carried forward in the last notice?",
+            "Wie hoch ist der verbleibende Verlustvortrag laut letztem Bescheid?",
+        ),
+        "mindestbesteuerung" => (
+            "The loss deduction above the base amount is not computed for this year; enter the return by hand.",
+            "Den Verlustabzug über dem Sockelbetrag berechnet Decuma für dieses Jahr nicht; die Erklärung von Hand abgeben.",
+        ),
+        "beteiligungsquote" => (
+            "What share did the company hold at the beginning of the calendar year?",
+            "Wie hoch war die Beteiligung zu Beginn des Kalenderjahres?",
+        ),
+        "beteiligungsquote_erhebungszeitraum" => (
+            "What share did the company hold at the beginning of the Erhebungszeitraum?",
+            "Wie hoch war die Beteiligung zu Beginn des Erhebungszeitraums?",
+        ),
+        "steuerbescheinigung" => (
+            "Is there a tax certificate for the withheld Kapitalertragsteuer?",
+            "Liegt eine Steuerbescheinigung über die einbehaltene Kapitalertragsteuer vor?",
+        ),
+        "fehlbetrag" => (
+            "What is the trade loss carried forward in the last Feststellungsbescheid?",
+            "Wie hoch ist der vortragsfähige Gewerbeverlust laut letztem Feststellungsbescheid?",
+        ),
+        "hebesatz" => (
+            "What is the Hebesatz of the Gemeinde for the year?",
+            "Wie hoch ist der Hebesatz der Gemeinde für das Jahr?",
+        ),
+        _ => (k, k),
+    };
+    tx(sp, en, de)
+}
+
+fn markierung_titel(k: &str) -> &'static str {
+    match k {
+        "verdeckte_gewinnausschuettung" => "Verdeckte Gewinnausschüttung",
+        "anteilsuebertragung" => "Übertragung von Anteilen im Jahr",
+        "rechteueberlassung" => "Einordnung von Software- und Lizenzentgelten",
+        "beteiligungserwerb_im_jahr" => "Beteiligung im Jahr erworben",
+        _ => "Markierung",
+    }
+}
+
+fn zeilen(z: &[est::Zeile], sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
+    z.iter()
+        .map(|z| crate::jahr_meldung::Zeile {
+            schluessel: z.schluessel.into(),
+            nr: z.nr.map(u32::from),
+            bezeichnung: crate::jahr_meldung::bezeichnung(z.schluessel, sp),
+            herkunft: serde_json::to_value(z.herkunft)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default(),
+            wert: z.betrag.map(crate::jahr_meldung::zwei),
+        })
+        .collect()
+}
+
+fn rechenzeile(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_meldung::Zeile {
+    crate::jahr_meldung::Zeile {
+        schluessel: k.into(),
+        nr: None,
+        bezeichnung: crate::jahr_meldung::bezeichnung(k, sp),
+        herkunft: "rechenschritt".into(),
+        wert: Some(crate::jahr_meldung::zwei(b)),
+    }
+}
+
+/// The Körperschaftsteuer- or Gewerbesteuererklärung as a Meldung (crate::jahr_meldung).
+pub async fn als_meldung(
+    ctx: &mut Ctx,
+    art: crate::jahr_meldung::Art,
+    jahr: i32,
+) -> Result<crate::jahr_meldung::Berechnung, Error> {
+    use crate::jahr_meldung::{Art, Berechnung, Frage, Markierung};
+    let sp = ctx.sprache;
+    let (e, mehrere) = rechnen(ctx, jahr).await?;
+    let (Some(kst), Some(gew)) = (&e.koerperschaftsteuer, &e.gewerbesteuer) else {
+        return Ok(Berechnung::leer(wartet(jahr)));
+    };
+    let fragen = |r: &[est::Rueckfrage]| -> Vec<Frage> {
+        r.iter()
+            .map(|q| Frage {
+                schluessel: q.schluessel.into(),
+                frage: frage(q.schluessel, sp),
+                norm: q.norm.into(),
+            })
+            .collect()
+    };
+    let marken = |m: &[est::Markierung]| -> Vec<Markierung> {
+        m.iter()
+            .map(|m| Markierung {
+                schluessel: m.schluessel.into(),
+                titel: markierung_titel(m.schluessel).into(),
+                norm: m.norm.into(),
+                ausloeser: m.ausloeser.clone(),
+            })
+            .collect()
+    };
+    let mut b = Berechnung::leer(wartet(jahr));
+    b.wartet = None;
+    match art {
+        Art::Kst => {
+            b.zeilen = zeilen(&kst.zeilen, sp);
+            if let Some(st) = &kst.steuer {
+                for (k, v) in [
+                    ("festzusetzende_koerperschaftsteuer", st.koerperschaftsteuer),
+                    ("festzusetzender_solidaritaetszuschlag", st.solidaritaetszuschlag),
+                    ("anrechnung_kapitalertragsteuer", st.anrechnung_kapitalertragsteuer),
+                    ("anrechnung_solidaritaetszuschlag", st.anrechnung_solidaritaetszuschlag),
+                    ("abschluss_koerperschaftsteuer", st.abschluss_kst),
+                    ("abschluss_solidaritaetszuschlag", st.abschluss_soli),
+                ] {
+                    b.zeilen.push(rechenzeile(k, v, sp));
+                }
+                b.abschluss = Some(crate::jahr_meldung::zwei(st.abschluss_kst + st.abschluss_soli));
+            }
+            b.rueckfragen = fragen(&kst.rueckfragen);
+            b.markierungen = marken(&kst.markierungen);
+            b.bericht = serde_json::to_value(kst).unwrap_or_default();
+        }
+        _ => {
+            b.zeilen = zeilen(&gew.zeilen, sp);
+            if let Some(a) = gew.abschluss {
+                b.zeilen.push(rechenzeile("abschluss_gewerbesteuer", a, sp));
+            }
+            b.abschluss = gew.abschluss.map(crate::jahr_meldung::zwei);
+            b.rueckfragen = fragen(&gew.rueckfragen);
+            b.markierungen = marken(&gew.markierungen);
+            b.bericht = serde_json::to_value(gew).unwrap_or_default();
+            if mehrere {
+                b.nicht_unterstuetzt = Some(mehrere_gemeinden());
+            }
+        }
+    }
+    b.zusatz = json!({ "vordrucke": e.vordrucke });
+    Ok(b)
 }

@@ -11,6 +11,7 @@ Usage: ebilanz-taxonomie.py <dir> fetch             downloads 6.9 into <dir>, ch
                                                     run (written outside the repository, e.g. target/)
        ebilanz-taxonomie.py <dir> regeldaten <leaf>...  TOML entries (typ "position") of the leaves,
                                                     their ancestors and the Mussfelder beside them
+                                                    (identifiers and structure, never a label)
 """
 import hashlib, io, os, sys, urllib.request, zipfile
 import xml.etree.ElementTree as ET
@@ -99,6 +100,8 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(arg[0])), exist_ok=True)
         json.dump(out, open(arg[0], "w"))
     elif cmd == "regeldaten":
+        # Identifiers and structure only (parent, weight, side, period, Mussfeld, catch-all): no
+        # label of the taxonomy enters the repository.
         noetig = {}
         for leaf in arg:
             n = leaf
@@ -108,11 +111,14 @@ def main():
                 n = p[0] if p else None
         # Mussfelder directly beside a used position, for the NIL of the run.
         for n, (p, w) in eltern.items():
-            if p in noetig and (anf.get(n) or "").startswith("Mussfeld") and "(nicht KSt)" not in (anf.get(n) or ""):
+            a = anf.get(n) or ""
+            if p in noetig and a.startswith("Mussfeld") and "(nicht KSt)" not in a and "(UKV)" not in a:
                 noetig.setdefault(n, False)
         for n in sorted(noetig):
             p, w = eltern.get(n, (None, None))
             per, bal = attr.get(n, (None, None))
+            a = anf.get(n) or ""
+            l = labels.get(n) or ""
             print("[[eintrag]]")
             print(f'schluessel = "{n}"')
             print('typ = "position"')
@@ -121,8 +127,9 @@ def main():
                 print(f"gewicht = {int(float(w))}")
             print(f'seite = "{"soll" if bal == "debit" else "haben"}"')
             print(f'stichtag = {"true" if per == "instant" else "false"}')
-            print(f'anforderung = "{anf.get(n) or ""}"')
-            print(f'bezeichnung = "{labels.get(n)}"')
+            print(f'mussfeld = {"true" if a.startswith(("Mussfeld", "Summenmussfeld")) and "(nicht KSt)" not in a else "false"}')
+            if "nicht zuordenbar" in l or "ohne Zuordnung" in l:
+                print("auffang = true")
             print()
     elif cmd == "kinder":
         for n, (p, w) in eltern.items():

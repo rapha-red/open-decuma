@@ -829,6 +829,11 @@ class Begonnen(TypedDict):
 
 
 class Begonnen2(TypedDict):
+    eingabeblatt: list[Blattzeile]
+    uebermittlung_id: str
+
+
+class Begonnen3(TypedDict):
     eingabeblatt: list[tuple[int, str, str]]
     uebermittlung_id: str
 
@@ -847,7 +852,7 @@ class Beispiele(TypedDict):
 
 class Beitraege(TypedDict):
     beitragsgruppe: str
-    zeilen: list[Zeile6]
+    zeilen: list[Zeile7]
     zuschuss: NotRequired[Zuschuss | None]
     zuschuss_versorgung: NotRequired[tuple[Decimal | str, Decimal | str] | None]
 
@@ -1166,6 +1171,13 @@ class BlattZeile(TypedDict):
 
 
 class Blattzeile(TypedDict):
+    "One entry of the input sheet: the line of the scheme, its label and the value."
+    bezeichnung: str
+    nr: NotRequired[int | None]
+    wert: str
+
+
+class Blattzeile2(TypedDict):
     art: str
     bezeichnung: str
     eingeben: bool
@@ -1457,7 +1469,7 @@ class EingabeblattAusgabe(TypedDict):
     steuernummer: NotRequired[str | None]
     veraltet: bool
     version: int
-    zeilen: list[Blattzeile]
+    zeilen: list[Blattzeile2]
     zeitraum: Any
 
 
@@ -1853,14 +1865,14 @@ class Ergebnis3(TypedDict):
     abziehbare_zuwendungen: Decimal | str
     einkommen: Decimal | str
     gesamtbetrag_der_einkuenfte: Decimal | str
-    markierungen: list[Markierung2]
+    markierungen: list[Markierung3]
     rueckfragen: list[Rueckfrage2]
     ruecktrag: Decimal | str
     steuer: NotRequired[Steuer | None]
     summe_der_einkuenfte: Decimal | str
     verlustabzug: Decimal | str
     verlustvortrag: Decimal | str
-    zeilen: list[Zeile3]
+    zeilen: list[Zeile5]
     zuwendungsvortrag: Decimal | str
 
 
@@ -2189,6 +2201,12 @@ class ExternErfasst(TypedDict):
     version: int
 
 
+class ExternErfasst2(TypedDict):
+    meldung: str
+    uebermittelt_am: str
+    version: int
+
+
 class ExternPayload(TypedDict):
     ab: NotRequired[str | None]
     jahr: int
@@ -2198,12 +2216,19 @@ class ExternPayload(TypedDict):
 
 
 class ExternPayload2(TypedDict):
+    jahr: int
+    transferticket: str
+    uebermittelt_am: str
+    werte: NotRequired[dict[str, str] | None]
+
+
+class ExternPayload3(TypedDict):
     transferticket: str
     uebermittelt_am: str
     zufluss: str
 
 
-class ExternPayload3(TypedDict):
+class ExternPayload4(TypedDict):
     meldung: str
     protokoll: NotRequired[str | None]
     transferticket: str
@@ -2211,7 +2236,7 @@ class ExternPayload3(TypedDict):
     werte: dict[str, str]
 
 
-class ExternPayload4(TypedDict):
+class ExternPayload5(TypedDict):
     jahr: int
     transferticket: str
     uebermittelt_am: str
@@ -2491,6 +2516,13 @@ class Formularzeile(TypedDict):
     zeile: int
 
 
+class Frage(TypedDict):
+    "A required Angabe that is missing, with its question: it blocks the Freigabe."
+    frage: str
+    norm: str
+    schluessel: str
+
+
 class Freigabe(TypedDict):
     am: str
     freigabe_id: str
@@ -2512,16 +2544,23 @@ class FreigebenPayload(TypedDict):
 class FreigebenPayload2(TypedDict):
     geprueft: bool
     hash: str
-    id: str
+    jahr: int
+    markierungen_gesehen: NotRequired[bool]
 
 
 class FreigebenPayload3(TypedDict):
     geprueft: bool
     hash: str
-    zufluss: str
+    id: str
 
 
 class FreigebenPayload4(TypedDict):
+    geprueft: bool
+    hash: str
+    zufluss: str
+
+
+class FreigebenPayload5(TypedDict):
     geprueft: bool
     hash: str
     meldung: str
@@ -2530,7 +2569,7 @@ class FreigebenPayload4(TypedDict):
     werte: dict[str, str]
 
 
-class FreigebenPayload5(TypedDict):
+class FreigebenPayload6(TypedDict):
     abweichungen_bestaetigt: NotRequired[bool]
     geprueft: bool
     hash: str
@@ -2541,10 +2580,16 @@ class Freigegeben(TypedDict):
     freigabe_id: str
     hash: str
     meldung: str
-    version: int
 
 
 class Freigegeben2(TypedDict):
+    freigabe_id: str
+    hash: str
+    meldung: str
+    version: int
+
+
+class Freigegeben3(TypedDict):
     freigabe_id: str
     hash: str
     meldung: str
@@ -2724,13 +2769,13 @@ class GewErgebnis(TypedDict):
     hinzurechnung_8_nr_5: Decimal | str
     kuerzung_gewerbeverlust: Decimal | str
     kuerzungen: Decimal | str
-    markierungen: list[Markierung2]
+    markierungen: list[Markierung3]
     massgebender_gewerbeertrag: Decimal | str
     rueckfragen: list[Rueckfrage2]
     steuer: NotRequired[Decimal | str | None]
     steuermessbetrag: Decimal | str
     summe_finanzierungsanteile: Decimal | str
-    zeilen: list[Zeile3]
+    zeilen: list[Zeile5]
 
 
 class Gewerbesteuer(TypedDict):
@@ -2999,14 +3044,18 @@ class JahrPayload3(TypedDict):
 
 
 class JahrPayload4(TypedDict):
-    jahr: NotRequired[int | None]
-
-
-class JahrPayload5(TypedDict):
     jahr: int
 
 
+class JahrPayload5(TypedDict):
+    jahr: NotRequired[int | None]
+
+
 class JahrPayload6(TypedDict):
+    jahr: int
+
+
+class JahrPayload7(TypedDict):
     jahr: int
 
 
@@ -3015,6 +3064,28 @@ class JahresabschlussAusgabe(TypedDict):
     datei: NotRequired[Datei | None]
     gespeichert: NotRequired[Gespeichert | None]
     werte: Werte
+
+
+class Jahresmeldung(TypedDict):
+    abgabe: str
+    abschluss: NotRequired[Decimal | str | None]
+    angaben: Any
+    bericht: Any
+    berichtigung: bool
+    frist: NotRequired[str | None]
+    frist_bezeichnung: str
+    jahr: int
+    markierungen: list[Markierung2]
+    meldung: str
+    meldungsart: str
+    naechster_schritt: str
+    nicht_unterstuetzt: NotRequired[str | None]
+    rueckfragen: list[Frage]
+    stand: Any
+    stand_hash: str
+    version: int
+    zeilen: list[Zeile3]
+    zustand: str
 
 
 class Journal(TypedDict):
@@ -3600,7 +3671,7 @@ class Liste11(TypedDict):
     gesamt: int
     pro_seite: int
     seite: int
-    zeilen: list[Zeile5]
+    zeilen: list[Zeile6]
 
 
 class Liste12(TypedDict):
@@ -4130,6 +4201,14 @@ class ManuelleBuchung(TypedDict):
 
 
 class Markierung2(TypedDict):
+    "A question of judgement the person confirms having seen before the Freigabe."
+    ausloeser: list[str]
+    norm: str
+    schluessel: str
+    titel: str
+
+
+class Markierung3(TypedDict):
     "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading."
     ausloeser: list[str]
     norm: str
@@ -4304,7 +4383,7 @@ class Monat(TypedDict):
 class Monat2(TypedDict):
     abrechnungen: list[Abrechnung]
     beitragsnachweise: dict[str, list[tuple[str, Decimal | str]]]
-    buchungen: list[Zeile7]
+    buchungen: list[Zeile8]
     lohnsteuer_anmeldung: list[tuple[str, Decimal | str]]
     ueber_versicherungspflichtgrenze: list[int]
 
@@ -4595,7 +4674,7 @@ class Pflicht(TypedDict):
 class Plan(TypedDict):
     jahr: int
     ohne_betrag: int
-    zeilen: list[Zeile8]
+    zeilen: list[Zeile9]
 
 
 class PlanZeile(TypedDict):
@@ -5789,16 +5868,21 @@ class VermerkenPayload(TypedDict):
 
 
 class VermerkenPayload2(TypedDict):
+    jahr: int
+    transferticket: str
+
+
+class VermerkenPayload3(TypedDict):
     transferticket: str
     zufluss: str
 
 
-class VermerkenPayload3(TypedDict):
+class VermerkenPayload4(TypedDict):
     meldung: str
     transferticket: str
 
 
-class VermerkenPayload4(TypedDict):
+class VermerkenPayload5(TypedDict):
     bankumsatz_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
     gezahlt_am: str
@@ -5806,24 +5890,31 @@ class VermerkenPayload4(TypedDict):
     schluessel: str
 
 
-class VermerkenPayload5(TypedDict):
+class VermerkenPayload6(TypedDict):
     jahr: int
     transferticket: str
 
 
 class Vermerkt(TypedDict):
+    abschluss: NotRequired[Decimal | str | None]
+    hinweis: str
+    meldung: str
+    uebermittelt_am: str
+
+
+class Vermerkt2(TypedDict):
     transferticket: str
     uebermittelt_am: str
     uebermittlung_id: str
     zustand: str
 
 
-class Vermerkt2(TypedDict):
-    saeumniszuschlag: NotRequired[Decimal | str | None]
-    zeile: Zeile8
-
-
 class Vermerkt3(TypedDict):
+    saeumniszuschlag: NotRequired[Decimal | str | None]
+    zeile: Zeile9
+
+
+class Vermerkt4(TypedDict):
     abschluss: Decimal | str
     faellig: NotRequired[str | None]
     hinweis: str
@@ -6291,11 +6382,12 @@ class Zeile2(TypedDict):
 
 
 class Zeile3(TypedDict):
-    betrag: NotRequired[Decimal | str | None]
-    herkunft: Herkunft2
-    norm: str
+    "One line of a scheme as shown and as entered."
+    bezeichnung: str
+    herkunft: str
     nr: NotRequired[int | None]
     schluessel: str
+    wert: NotRequired[Decimal | str | None]
 
 
 class Zeile4(TypedDict):
@@ -6305,6 +6397,14 @@ class Zeile4(TypedDict):
 
 
 class Zeile5(TypedDict):
+    betrag: NotRequired[Decimal | str | None]
+    herkunft: Herkunft2
+    norm: str
+    nr: NotRequired[int | None]
+    schluessel: str
+
+
+class Zeile6(TypedDict):
     angelegt_am: str
     archiviert_am: NotRequired[str | None]
     bezeichnung: str
@@ -6313,7 +6413,7 @@ class Zeile5(TypedDict):
     zustand: str
 
 
-class Zeile6(TypedDict):
+class Zeile7(TypedDict):
     arbeitgeber: Decimal | str
     arbeitnehmer: Decimal | str
     bemessungsgrundlage: Decimal | str
@@ -6322,7 +6422,7 @@ class Zeile6(TypedDict):
     zweig: Zweig
 
 
-class Zeile7(TypedDict):
+class Zeile8(TypedDict):
     "One line of a Buchungssatz: Soll or Haben of one Funktion."
     betrag: Decimal | str
     funktion: Funktion
@@ -6331,7 +6431,7 @@ class Zeile7(TypedDict):
     text: str
 
 
-class Zeile8(TypedDict):
+class Zeile9(TypedDict):
     art: str
     betrag: NotRequired[Decimal | str | None]
     bezeichnung: str
@@ -7139,6 +7239,14 @@ class Methods:
         "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
         return self.command("dauerfristverlaengerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def ebilanz_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("ebilanz.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def ebilanz_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("ebilanz.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def eingang_einstellungen_setzen(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangEinstellungen:
         "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked)."
         return self.command("eingang.einstellungen_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -7183,7 +7291,7 @@ class Methods:
         "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document."
         return self.command("einreichung.antwort_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def einreichung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
+    def einreichung_freigeben(self, payload: FreigebenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einreichung:
         "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung."
         return self.command("einreichung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7299,6 +7407,22 @@ class Methods:
         "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
         return self.command("gesellschafter.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def gewerbesteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("gewerbesteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def gewerbesteuererklaerung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("gewerbesteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def gewerbesteuererklaerung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("gewerbesteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def gewerbesteuererklaerung_uebermitteln(self, payload: JahrPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("gewerbesteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def hinweis_beiseite(self, payload: BeiseitePayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EstZustand:
         "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back."
         return self.command("hinweis.beiseite", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -7343,15 +7467,15 @@ class Methods:
         "Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation."
         return self.command("jahresabschluss.offenlegung_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def kapitalertragsteuer_anmeldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+    def kapitalertragsteuer_anmeldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
         "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked."
         return self.command("kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def kapitalertragsteuer_anmeldung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+    def kapitalertragsteuer_anmeldung_extern_erfassen(self, payload: ExternPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
         "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day."
         return self.command("kapitalertragsteuer_anmeldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def kapitalertragsteuer_anmeldung_freigeben(self, payload: FreigebenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+    def kapitalertragsteuer_anmeldung_freigeben(self, payload: FreigebenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
         "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted."
         return self.command("kapitalertragsteuer_anmeldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7374,6 +7498,22 @@ class Methods:
     def kassensturz_erfassen(self, payload: Sturz, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kassensturz:
         "Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg."
         return self.command("kassensturz.erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def koerperschaftsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("koerperschaftsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def koerperschaftsteuererklaerung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("koerperschaftsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def koerperschaftsteuererklaerung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("koerperschaftsteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def koerperschaftsteuererklaerung_uebermitteln(self, payload: JahrPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("koerperschaftsteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def kontenrahmen_waehlen(self, payload: KontenrahmenWahl, *, idempotency_key: str | None = None, begruendung: str | None = None) -> KontenrahmenGewaehlt:
         "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change."
@@ -7479,7 +7619,7 @@ class Methods:
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone."
         return self.command("mandant.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
         "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
         return self.command("meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7487,11 +7627,11 @@ class Methods:
         "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
         return self.command("meldung.angabe_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_extern_erfassen(self, payload: ExternPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
+    def meldung_extern_erfassen(self, payload: ExternPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
         "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
         return self.command("meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_freigeben(self, payload: FreigebenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+    def meldung_freigeben(self, payload: FreigebenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben2:
         "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
         return self.command("meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7675,23 +7815,23 @@ class Methods:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def steuerzahlung_vermerken(self, payload: VermerkenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
+    def steuerzahlung_vermerken(self, payload: VermerkenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt3:
         "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt3:
+    def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt4:
         "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
         return self.command("umsatzsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def umsatzsteuererklaerung_extern_erfassen(self, payload: ExternPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
+    def umsatzsteuererklaerung_extern_erfassen(self, payload: ExternPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst2:
         "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year."
         return self.command("umsatzsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def umsatzsteuererklaerung_freigeben(self, payload: FreigebenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben2:
+    def umsatzsteuererklaerung_freigeben(self, payload: FreigebenPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben3:
         "Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while a Voranmeldung of the year is neither transmitted nor recorded as filed elsewhere, while the Zusammenfassenden Meldungen differ, and while a check of the form is open; a Voranmeldung that differs from the books needs abweichungen_bestaetigt."
         return self.command("umsatzsteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def umsatzsteuererklaerung_uebermitteln(self, payload: JahrPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
+    def umsatzsteuererklaerung_uebermitteln(self, payload: JahrPayload7, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen3:
         "Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket."
         return self.command("umsatzsteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7907,6 +8047,10 @@ class Methods:
         "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
         return self.query("dauerfristverlaengerung.lesen", payload)
 
+    def ebilanz_lesen(self, payload: JahrPayload3) -> Jahresmeldung:
+        "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release."
+        return self.query("ebilanz.lesen", payload)
+
     def eingang_einstellungen(self, payload: Leer4 | None = None) -> EingangEinstellungen:
         "The settings of the Eingang: what happens to the same file sent twice."
         return self.query("eingang.einstellungen", payload)
@@ -7963,7 +8107,7 @@ class Methods:
         "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations)."
         return self.query("erklaerung.wirkung", payload)
 
-    def ertragsteuern_lesen(self, payload: JahrPayload3) -> Ertragsteuern:
+    def ertragsteuern_lesen(self, payload: JahrPayload4) -> Ertragsteuern:
         "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
         return self.query("ertragsteuern.lesen", payload)
 
@@ -8019,6 +8163,10 @@ class Methods:
         "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
         return self.query("gesellschafter.liste", payload)
 
+    def gewerbesteuererklaerung_lesen(self, payload: JahrPayload3) -> Jahresmeldung:
+        "The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
+        return self.query("gewerbesteuererklaerung.lesen", payload)
+
     def installation_einrichtungscode_lesen(self, payload: CodePayload) -> CodeStand:
         "The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt. An unknown code counts toward the lock after five wrong ones."
         return self.query("installation.einrichtungscode_lesen", payload)
@@ -8063,9 +8211,13 @@ class Methods:
         "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
         return self.query("kategorie.liste", payload)
 
-    def kleinunternehmer_status(self, payload: JahrPayload4 | None = None) -> KleinunternehmerStatus:
+    def kleinunternehmer_status(self, payload: JahrPayload5 | None = None) -> KleinunternehmerStatus:
         "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
         return self.query("kleinunternehmer.status", payload)
+
+    def koerperschaftsteuererklaerung_lesen(self, payload: JahrPayload3) -> Jahresmeldung:
+        "The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
+        return self.query("koerperschaftsteuererklaerung.lesen", payload)
 
     def kontenplan_lesen(self, payload: KontenplanPayload | None = None) -> Kontenplan:
         "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day."
@@ -8275,7 +8427,7 @@ class Methods:
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
         return self.query("steuerschluessel.gueltig", payload)
 
-    def steuerzahlungen_plan(self, payload: JahrPayload5) -> Plan:
+    def steuerzahlungen_plan(self, payload: JahrPayload6) -> Plan:
         "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
         return self.query("steuerzahlungen.plan", payload)
 
@@ -8287,7 +8439,7 @@ class Methods:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."
         return self.query("team.liste", payload)
 
-    def umsatzsteuererklaerung_lesen(self, payload: JahrPayload6) -> Erklaerung2:
+    def umsatzsteuererklaerung_lesen(self, payload: JahrPayload7) -> Erklaerung2:
         "The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release."
         return self.query("umsatzsteuererklaerung.lesen", payload)
 

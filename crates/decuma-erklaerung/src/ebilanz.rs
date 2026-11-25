@@ -56,6 +56,75 @@ pub struct Position {
     pub mussfeld: bool,
     /// "nicht zuordenbar" or "ohne Zuordnung".
     pub auffang: bool,
+    /// Period type instant (Bilanz) or duration (GuV).
+    pub stichtag: bool,
+}
+
+/// The sign of a Konto balance in the Kontennachweis (parameter `vorzeichen_kontennachweis`):
+/// neither the Leitfaden nor the official examples settle it; the value of the position is the
+/// same either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vorzeichen {
+    /// The balance as added into the position (Leitfaden A.13): the sum of the balances of a
+    /// position equals its value.
+    Position,
+    /// The balance as the books carry it (Soll positive).
+    Buchfuehrung,
+}
+
+/// The rule data `abschluss ebilanz` of a year for one Kontenrahmen.
+pub struct Regeldaten {
+    pub versionen: Vec<Version>,
+    pub zuordnung: Vec<Zuordnung>,
+    pub positionen: Vec<Position>,
+    pub vorzeichen: Vorzeichen,
+}
+
+pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
+    let d = |v: &serde_json::Value, k: &str| v[k].as_str()?.parse::<NaiveDate>().ok();
+    let typ = |t: &'static str| e.iter().filter(move |x| x["typ"] == t);
+    let mut versionen = vec![];
+    for x in typ("version") {
+        versionen.push(Version {
+            kennung: x["schluessel"].as_str()?.into(),
+            regel_beginn_nach: d(x, "regel_beginn_nach")?,
+            auch_beginn_nach: d(x, "auch_beginn_nach")?,
+            letztmalig_ende_vor: d(x, "letztmalig_ende_vor")?,
+            echtfaelle_ab: d(x, "echtfaelle_ab")?,
+        });
+    }
+    let mut zuordnung = vec![];
+    for x in typ("zuordnung").filter(|x| x["kontenrahmen"] == kontenrahmen) {
+        zuordnung.push(Zuordnung {
+            konto: x["konto"].as_str()?.into(),
+            steuerschluessel: x["steuerschluessel"].as_str().map(Into::into),
+            soll: x["soll"].as_str()?.into(),
+            haben: x["haben"].as_str()?.into(),
+        });
+    }
+    let mut positionen = vec![];
+    for x in typ("position") {
+        positionen.push(Position {
+            name: x["schluessel"].as_str()?.into(),
+            eltern: x["eltern"].as_str().map(Into::into),
+            gewicht: x["gewicht"].as_i64().unwrap_or(1) as i32,
+            soll: x["seite"] == "soll",
+            mussfeld: x["mussfeld"].as_bool() == Some(true),
+            auffang: x["auffang"].as_bool() == Some(true),
+            stichtag: x["stichtag"].as_bool() == Some(true),
+        });
+    }
+    let vorzeichen =
+        match typ("parameter").find(|x| x["schluessel"] == "vorzeichen_kontennachweis")?["wert"].as_str()? {
+            "buchfuehrung" => Vorzeichen::Buchfuehrung,
+            _ => Vorzeichen::Position,
+        };
+    Some(Regeldaten {
+        versionen,
+        zuordnung,
+        positionen,
+        vorzeichen,
+    })
 }
 
 /// A Sachkonto with its balance (Soll positive) and, where the taxonomy is finer than the Konto,
@@ -126,7 +195,12 @@ pub fn pruefen(aktiva: Betrag, passiva: Betrag, guv: Betrag, bilanz: Betrag) -> 
 
 /// The run. Personenkonten are not passed (they are not transmitted); every Sachkonto stays its own
 /// line of the Kontennachweis (unverdichtet).
-pub fn lauf(salden: &[Saldo], zuordnung: &[Zuordnung], positionen: &[Position]) -> Result<Lauf, Fehler> {
+pub fn lauf(
+    salden: &[Saldo],
+    zuordnung: &[Zuordnung],
+    positionen: &[Position],
+    vorzeichen: Vorzeichen,
+) -> Result<Lauf, Fehler> {
     let pos: BTreeMap<&str, &Position> = positionen.iter().map(|p| (p.name.as_str(), p)).collect();
     let mut ohne = vec![];
     let mut blatt: Vec<(&Saldo, &Position)> = vec![];
@@ -159,7 +233,10 @@ pub fn lauf(salden: &[Saldo], zuordnung: &[Zuordnung], positionen: &[Position]) 
             position: p.name.clone(),
             konto: s.konto.clone(),
             bezeichnung: s.bezeichnung.clone(),
-            saldo: v,
+            saldo: match vorzeichen {
+                Vorzeichen::Position => v,
+                Vorzeichen::Buchfuehrung => s.saldo,
+            },
         });
         gesamt += s.saldo.abs();
         if p.auffang {

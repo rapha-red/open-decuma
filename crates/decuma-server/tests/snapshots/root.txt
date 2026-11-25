@@ -241,6 +241,12 @@ Commands:
           The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.
   dauerfristverlaengerung.uebermitteln
           Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.
+  ebilanz.extern_erfassen
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+  ebilanz.freigeben
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+  ebilanz.lesen
+          The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release.
   eingang.einstellungen
           The settings of the Eingang: what happens to the same file sent twice.
   eingang.einstellungen_setzen
@@ -377,6 +383,16 @@ Commands:
           Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter.
   gesellschafter.liste
           The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten.
+  gewerbesteuererklaerung.als_uebermittelt_vermerken
+          Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
+  gewerbesteuererklaerung.extern_erfassen
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+  gewerbesteuererklaerung.freigeben
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+  gewerbesteuererklaerung.lesen
+          The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
+  gewerbesteuererklaerung.uebermitteln
+          Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   hinweis.beiseite
           Sets a Hinweis aside ("Nicht relevant"), or takes that back.
   hinweis.erfassen
@@ -439,6 +455,16 @@ Commands:
           The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on.
   kleinunternehmer.status
           The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
+  koerperschaftsteuererklaerung.als_uebermittelt_vermerken
+          Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
+  koerperschaftsteuererklaerung.extern_erfassen
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+  koerperschaftsteuererklaerung.freigeben
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+  koerperschaftsteuererklaerung.lesen
+          The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.
+  koerperschaftsteuererklaerung.uebermitteln
+          Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   kontenplan.lesen
           The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
   kontenrahmen.waehlen

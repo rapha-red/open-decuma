@@ -264,3 +264,294 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
     )
     .await;
 }
+
+fn golden(name: &str, inhalt: &str) {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/snapshots")
+        .join(name);
+    if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
+        std::fs::write(&p, inhalt).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&p).unwrap_or_default(),
+        inhalt,
+        "golden file {name} differs (UPDATE_SNAPSHOTS=1 rewrites it)"
+    );
+}
+
+/// The seeded Muster GmbH (seed muster-gmbh-jahresabschluss) closed by Year-end 1, then the
+/// Körperschaftsteuer-, Gewerbesteuererklärung and E-Bilanz as Meldungen: before the Aufstellung
+/// they wait and their Freigabe names the workbook; after it the schemes are golden and the tax
+/// equals Steuerrückstellungen plus Vorauszahlungen of the Jahresabschluss; a missing Angabe blocks
+/// the Freigabe with its question, the Angabe changes the hash; Freigabe, input sheet without the
+/// form's line numbers, Transferticket and lock; the E-Bilanz asks once for the tax balance sheet
+/// and is recorded as handed in elsewhere; 2025 is refused like its Jahresabschluss and recorded
+/// as filed elsewhere with its values.
+#[tokio::test]
+async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let vars = decuma_server::seed(&i.app, "muster-gmbh-jahresabschluss")
+        .await
+        .unwrap();
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/sitzung.anmelden",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "passwort": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let jahr = json!({ "jahr": 2026 });
+
+    // Before the Aufstellung: waiting, and the Freigabe names the workbook.
+    let (s, k) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
+    assert_eq!(
+        (s, k["zustand"].as_str()),
+        (200, Some("wartet_auf_jahresabschluss")),
+        "{k}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "koerperschaftsteuererklaerung.freigeben",
+            json!({ "jahr": 2026, "hash": k["stand_hash"], "geprueft": true }),
+        )
+        .await;
+    assert_eq!(s, 409, "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("Arbeitsmappe"), "{r}");
+
+    // Year-end 1: the open purchase, the asked amounts, the closing entries with the taxes last,
+    // the two notes, aufstellen.
+    let a = i.query(&t, &m, "anlage.liste", jahr.clone()).await.1;
+    for k in a["offene_kaeufe"].as_array().unwrap() {
+        i.ok(
+            &t,
+            &m,
+            "anlage.anlegen",
+            json!({ "buchung_id": k["buchung_id"], "bezeichnung": "Server", "lieferung": "2026-07-01", "jahre": 3,
+                "herkunft": "eigene_schaetzung", "begruendung": "Einsatz im Betrieb drei Jahre" }),
+        )
+        .await;
+    }
+    for (s, w) in [
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
+        ("hebesatz", json!({ "prozent": "400" })),
+        ("haftungsverhaeltnisse", json!({ "keine": true })),
+        ("vorschuesse_geschaeftsfuehrer", json!({ "keine": true })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", jahr.clone()).await;
+    for s in [
+        "rueckstellung_abschlusskosten",
+        "gewerbesteuer",
+        "koerperschaftsteuer",
+        "solidaritaetszuschlag",
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.uebernehmen",
+            json!({ "jahr": 2026, "schluessel": s }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "jahresabschluss.aufstellen", jahr.clone()).await;
+
+    // A missing Angabe blocks the Freigabe with its question; setting it changes the hash.
+    let (_, k) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
+    {
+        let q = &k["rueckfragen"][0];
+        assert_eq!(q["schluessel"], "verlustvortrag", "{k}");
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "koerperschaftsteuererklaerung.freigeben",
+                json!({ "jahr": 2026, "hash": k["stand_hash"], "geprueft": true }),
+            )
+            .await;
+        assert_eq!(s, 409, "{r}");
+        assert!(r.to_string().contains(q["frage"].as_str().unwrap()), "{r}");
+    }
+    i.ok(
+        &t,
+        &m,
+        "meldung.angabe_setzen",
+        json!({ "meldungsart": "koerperschaftsteuererklaerung", "jahr": 2026, "zeile": "verlustvortrag", "wert": "0.00", "grund": "Neugründung 2026" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "meldung.angabe_setzen",
+        json!({ "meldungsart": "gewerbesteuererklaerung", "jahr": 2026, "zeile": "fehlbetrag", "wert": "0.00", "grund": "Neugründung 2026" }),
+    )
+    .await;
+    let (_, k2) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
+    assert_ne!(k2["stand_hash"], k["stand_hash"]);
+    assert_eq!(k2["zustand"], "entwurf");
+
+    // The schemes: tax = Steuerrückstellungen plus Vorauszahlungen of the Jahresabschluss.
+    let (s, e) = i.query(&t, &m, "ertragsteuern.lesen", jahr.clone()).await;
+    assert_eq!(s, 200, "{e}");
+    let v = &e["vergleich_jahresabschluss"];
+    assert_eq!(v[0], v[1], "tax of the returns against the tax expense booked: {e}");
+    assert!(v[0].is_string() && v[0] != "0.00", "{e}");
+    let zeilen = |x: &Value| -> String {
+        x["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|z| {
+                format!(
+                    "{} {} {}\n",
+                    z["schluessel"].as_str().unwrap(),
+                    z["herkunft"].as_str().unwrap(),
+                    z["wert"]
+                )
+            })
+            .chain(
+                x["markierungen"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|z| format!("markierung {}\n", z["schluessel"])),
+            )
+            .collect::<String>()
+            + &format!("abschluss {}\n", x["abschluss"])
+    };
+    let (_, k) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
+    let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.lesen", jahr.clone()).await;
+    assert!(
+        k["rueckfragen"].as_array().unwrap().is_empty() && g["rueckfragen"].as_array().unwrap().is_empty(),
+        "{k} {g}"
+    );
+    golden(
+        "ertragsteuern-muster-gmbh-2026.txt",
+        &format!(
+            "# koerperschaftsteuererklaerung\n{}# gewerbesteuererklaerung\n{}",
+            zeilen(&k),
+            zeilen(&g)
+        ),
+    );
+
+    let f = json!({ "jahr": 2026, "hash": k2["stand_hash"], "geprueft": true, "markierungen_gesehen": true });
+    i.ok(&t, &m, "koerperschaftsteuererklaerung.freigeben", f.clone()).await;
+    let b = i
+        .ok(&t, &m, "koerperschaftsteuererklaerung.uebermitteln", jahr.clone())
+        .await;
+    assert!(b["warnungen"].to_string().contains("ohne_formularzeilen"), "{b}");
+    assert!(!b["eingabeblatt"].as_array().unwrap().is_empty());
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "koerperschaftsteuererklaerung.als_uebermittelt_vermerken",
+            json!({ "jahr": 2026, "transferticket": "et-kst" }),
+        )
+        .await;
+    assert!(
+        v["hinweis"].as_str().unwrap().contains("Bescheid") || v["abschluss"] == "0.00",
+        "{v}"
+    );
+    let (_, k3) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.lesen", jahr.clone())
+        .await;
+    assert_eq!(k3["zustand"], "uebermittelt");
+    let (s, _) = i.cmd(&t, &m, "koerperschaftsteuererklaerung.freigeben", f).await;
+    assert_eq!(s, 409, "locked after the transmission");
+
+    // Gewerbesteuer: the two notices that follow.
+    let (_, g) = i.query(&t, &m, "gewerbesteuererklaerung.lesen", jahr.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "gewerbesteuererklaerung.freigeben",
+        json!({ "jahr": 2026, "hash": g["stand_hash"], "geprueft": true, "markierungen_gesehen": true }),
+    )
+    .await;
+    i.ok(&t, &m, "gewerbesteuererklaerung.uebermitteln", jahr.clone()).await;
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "gewerbesteuererklaerung.als_uebermittelt_vermerken",
+            json!({ "jahr": 2026, "transferticket": "et-gewst" }),
+        )
+        .await;
+    assert!(v["hinweis"].as_str().unwrap().contains("Gemeinde"), "{v}");
+
+    // E-Bilanz: Bilanzsumme and Jahresergebnis equal the Jahresabschluss; one Rückfrage per year.
+    let (s, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
+    assert_eq!(s, 200, "{eb}");
+    let ja = i.query(&t, &m, "jahresabschluss.lesen", jahr.clone()).await.1;
+    let wert = |k: &str| {
+        eb["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .map(|z| z["wert"].clone())
+    };
+    assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
+    assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
+    assert_eq!(eb["rueckfragen"][0]["schluessel"], "steuerbilanz_abweichend");
+    assert!(!eb["bericht"]["kontennachweis"].as_array().unwrap().is_empty());
+    i.ok(
+        &t,
+        &m,
+        "meldung.angabe_setzen",
+        json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": "steuerbilanz_abweichend", "wert": false, "grund": "Einheitsbilanz" }),
+    )
+    .await;
+    let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "ebilanz.freigeben",
+        json!({ "jahr": 2026, "hash": eb["stand_hash"], "geprueft": true }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "ebilanz.extern_erfassen",
+        json!({ "jahr": 2026, "uebermittelt_am": "2027-03-01", "transferticket": "et-ebilanz" }),
+    )
+    .await;
+    let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
+    assert_eq!(eb["zustand"], "uebermittelt");
+
+    // 2025: refused like its Jahresabschluss; recorded as filed elsewhere with its values.
+    let (s, r) = i
+        .query(&t, &m, "gewerbesteuererklaerung.lesen", json!({ "jahr": 2025 }))
+        .await;
+    assert_eq!(s, 409, "{r}");
+    i.ok(
+        &t,
+        &m,
+        "gewerbesteuererklaerung.extern_erfassen",
+        json!({ "jahr": 2025, "uebermittelt_am": "2026-07-15", "transferticket": "et-2025", "werte": { "gewerbesteuer": "0.00" } }),
+    )
+    .await;
+}

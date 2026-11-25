@@ -1262,6 +1262,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/ebilanz.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        post: operations["ebilanz.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/ebilanz.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support. */
+        post: operations["ebilanz.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/eingang.einstellungen_setzen": {
         parameters: {
             query?: never;
@@ -1942,6 +1976,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/gewerbesteuererklaerung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount). */
+        post: operations["gewerbesteuererklaerung.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/gewerbesteuererklaerung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        post: operations["gewerbesteuererklaerung.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/gewerbesteuererklaerung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support. */
+        post: operations["gewerbesteuererklaerung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/gewerbesteuererklaerung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket. */
+        post: operations["gewerbesteuererklaerung.uebermitteln"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/hinweis.beiseite": {
         parameters: {
             query?: never;
@@ -2259,6 +2361,74 @@ export interface paths {
         put?: never;
         /** Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg. */
         post: operations["kassensturz.erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/koerperschaftsteuererklaerung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount). */
+        post: operations["koerperschaftsteuererklaerung.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/koerperschaftsteuererklaerung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        post: operations["koerperschaftsteuererklaerung.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/koerperschaftsteuererklaerung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support. */
+        post: operations["koerperschaftsteuererklaerung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/koerperschaftsteuererklaerung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket. */
+        post: operations["koerperschaftsteuererklaerung.uebermitteln"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4560,6 +4730,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/ebilanz.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release. */
+        post: operations["ebilanz.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/eingang.einstellungen": {
         parameters: {
             query?: never;
@@ -5036,6 +5223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/gewerbesteuererklaerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss. */
+        post: operations["gewerbesteuererklaerung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/installation.einrichtungscode_lesen": {
         parameters: {
             query?: never;
@@ -5234,6 +5438,23 @@ export interface paths {
         put?: never;
         /** The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences. */
         post: operations["kleinunternehmer.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/koerperschaftsteuererklaerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss. */
+        post: operations["koerperschaftsteuererklaerung.lesen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6881,7 +7102,7 @@ export interface components {
             grund: string;
             /** Format: int32 */
             jahr: number;
-            /** @description koerperschaftsteuererklaerung or gewerbesteuererklaerung. */
+            /** @description koerperschaftsteuererklaerung, gewerbesteuererklaerung or ebilanz. */
             meldungsart: string;
             /**
              * @description An amount as a decimal string, true or false, or for `beteiligungen` a list of
@@ -7822,6 +8043,12 @@ export interface components {
             uebermittlung_id: string;
         };
         Begonnen2: {
+            /** @description What to enter in the portal, in the order of the scheme. */
+            eingabeblatt: components["schemas"]["Blattzeile"][];
+            /** Format: uuid */
+            uebermittlung_id: string;
+        };
+        Begonnen3: {
             /** @description What to enter in the portal, in the order of the form: (Zeile, Kennzahl, Wert). */
             eingabeblatt: [
                 number,
@@ -7854,7 +8081,7 @@ export interface components {
         };
         Beitraege: {
             beitragsgruppe: string;
-            zeilen: components["schemas"]["Zeile6"][];
+            zeilen: components["schemas"]["Zeile7"][];
             zuschuss?: components["schemas"]["Zuschuss"] | null;
             /**
              * @description Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
@@ -8384,7 +8611,14 @@ export interface components {
             soll: string | number;
             text: string;
         };
+        /** @description One entry of the input sheet: the line of the scheme, its label and the value. */
         Blattzeile: {
+            bezeichnung: string;
+            /** Format: uint32 */
+            nr?: number | null;
+            wert: string;
+        };
+        Blattzeile2: {
             art: string;
             bezeichnung: string;
             /**
@@ -8878,7 +9112,7 @@ export interface components {
             veraltet: boolean;
             /** Format: int32 */
             version: number;
-            zeilen: components["schemas"]["Blattzeile"][];
+            zeilen: components["schemas"]["Blattzeile2"][];
             zeitraum: unknown;
         };
         /** @description What the person enters for a Meldung that cannot come from the books. */
@@ -9543,7 +9777,7 @@ export interface components {
             abziehbare_zuwendungen: string | number;
             einkommen: string | number;
             gesamtbetrag_der_einkuenfte: string | number;
-            markierungen: components["schemas"]["Markierung2"][];
+            markierungen: components["schemas"]["Markierung3"][];
             rueckfragen: components["schemas"]["Rueckfrage2"][];
             ruecktrag: string | number;
             /** @description None while a Rückfrage is open. */
@@ -9553,7 +9787,7 @@ export interface components {
             verlustabzug: string | number;
             /** @description Carried to the next year as a proposal the person confirms against the notice. */
             verlustvortrag: string | number;
-            zeilen: components["schemas"]["Zeile3"][];
+            zeilen: components["schemas"]["Zeile5"][];
             zuwendungsvortrag: string | number;
         };
         /** @description The result for one invoice. */
@@ -9951,6 +10185,13 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ExternErfasst2: {
+            meldung: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** Format: int32 */
+            version: number;
+        };
         ExternPayload: {
             /**
              * Format: date
@@ -9970,13 +10211,28 @@ export interface components {
             uebermittelt_am: string;
         };
         ExternPayload2: {
+            /** Format: int32 */
+            jahr: number;
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /**
+             * @description The values as filed, by line of the scheme (a year before Decuma keeps the books); default
+             *     the values computed now.
+             * @default null
+             */
+            werte?: {
+                [key: string]: string;
+            } | null;
+        };
+        ExternPayload3: {
             transferticket: string;
             /** Format: date */
             uebermittelt_am: string;
             /** Format: date */
             zufluss: string;
         };
-        ExternPayload3: {
+        ExternPayload4: {
             meldung: string;
             /**
              * @description SHA-256 hex of the portal's protocol stored through POST /v1/dateien.
@@ -9991,7 +10247,7 @@ export interface components {
                 [key: string]: string;
             };
         };
-        ExternPayload4: {
+        ExternPayload5: {
             /** Format: int32 */
             jahr: number;
             transferticket: string;
@@ -10408,6 +10664,12 @@ export interface components {
             /** Format: uint32 */
             zeile: number;
         };
+        /** @description A required Angabe that is missing, with its question: it blocks the Freigabe. */
+        Frage: {
+            frage: string;
+            norm: string;
+            schluessel: string;
+        };
         Freigabe: {
             /** Format: date-time */
             am: string;
@@ -10442,6 +10704,19 @@ export interface components {
             jahr: number;
         };
         FreigebenPayload2: {
+            /** @description "Ich habe die Werte geprüft". */
+            geprueft: boolean;
+            /** @description `stand_hash` of the Meldung the person saw. */
+            hash: string;
+            /** Format: int32 */
+            jahr: number;
+            /**
+             * @description The person saw every flag with its triggers.
+             * @default false
+             */
+            markierungen_gesehen?: boolean;
+        };
+        FreigebenPayload3: {
             /** @description "Ich habe den Inhalt geprüft". */
             geprueft: boolean;
             /** @description `hash` of the content the person saw. */
@@ -10449,13 +10724,13 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
-        FreigebenPayload3: {
+        FreigebenPayload4: {
             geprueft: boolean;
             hash: string;
             /** Format: date */
             zufluss: string;
         };
-        FreigebenPayload4: {
+        FreigebenPayload5: {
             /** @description "Ich habe die Werte geprüft". */
             geprueft: boolean;
             /** @description `stand_hash` of the Meldung the person saw. */
@@ -10477,7 +10752,7 @@ export interface components {
                 [key: string]: string;
             };
         };
-        FreigebenPayload5: {
+        FreigebenPayload6: {
             /**
              * @description The person saw that Voranmeldungen differ from the books and releases the yearly values.
              * @default false
@@ -10495,10 +10770,16 @@ export interface components {
             freigabe_id: string;
             hash: string;
             meldung: string;
+        };
+        Freigegeben2: {
+            /** Format: uuid */
+            freigabe_id: string;
+            hash: string;
+            meldung: string;
             /** Format: int32 */
             version: number;
         };
-        Freigegeben2: {
+        Freigegeben3: {
             /** Format: uuid */
             freigabe_id: string;
             hash: string;
@@ -10771,14 +11052,14 @@ export interface components {
             hinzurechnung_8_nr_5: string | number;
             kuerzung_gewerbeverlust: string | number;
             kuerzungen: string | number;
-            markierungen: components["schemas"]["Markierung2"][];
+            markierungen: components["schemas"]["Markierung3"][];
             massgebender_gewerbeertrag: string | number;
             rueckfragen: components["schemas"]["Rueckfrage2"][];
             /** @description None while a Rückfrage is open. */
             steuer?: string | number | null;
             steuermessbetrag: string | number;
             summe_finanzierungsanteile: string | number;
-            zeilen: components["schemas"]["Zeile3"][];
+            zeilen: components["schemas"]["Zeile5"][];
         };
         Gewerbesteuer: {
             freibetrag: string | number;
@@ -11125,17 +11406,21 @@ export interface components {
             jahr: number;
         };
         JahrPayload4: {
+            /** Format: int32 */
+            jahr: number;
+        };
+        JahrPayload5: {
             /**
              * Format: int32
              * @default null
              */
             jahr?: number | null;
         };
-        JahrPayload5: {
+        JahrPayload6: {
             /** Format: int32 */
             jahr: number;
         };
-        JahrPayload6: {
+        JahrPayload7: {
             /** Format: int32 */
             jahr: number;
         };
@@ -11144,6 +11429,36 @@ export interface components {
             datei?: components["schemas"]["Datei"] | null;
             gespeichert?: components["schemas"]["Gespeichert"] | null;
             werte: components["schemas"]["Werte"];
+        };
+        Jahresmeldung: {
+            /** @description How the Meldung is handed in, in one sentence. */
+            abgabe: string;
+            /** @description Positive: to pay, negative: refund; none where the Meldung carries no amount. */
+            abschluss?: string | number | null;
+            /** @description The Angaben of the Mandant that are part of the Meldungsstand, by line. */
+            angaben: unknown;
+            bericht: unknown;
+            berichtigung: boolean;
+            /** Format: date */
+            frist?: string | null;
+            /** @description What the Frist is (the E-Bilanz has the one of the tax return). */
+            frist_bezeichnung: string;
+            /** Format: int32 */
+            jahr: number;
+            markierungen: components["schemas"]["Markierung2"][];
+            meldung: string;
+            meldungsart: string;
+            naechster_schritt: string;
+            /** @description A case this version does not support, in one sentence. */
+            nicht_unterstuetzt?: string | null;
+            rueckfragen: components["schemas"]["Frage"][];
+            stand: unknown;
+            stand_hash: string;
+            /** Format: int32 */
+            version: number;
+            zeilen: components["schemas"]["Zeile3"][];
+            /** @description wartet_auf_jahresabschluss, entwurf, freigegeben, uebermittelt or berichtigung_noetig. */
+            zustand: string;
         };
         /** @description One page of a list. */
         Journal: {
@@ -11893,7 +12208,7 @@ export interface components {
             pro_seite: number;
             /** Format: uint32 */
             seite: number;
-            zeilen: components["schemas"]["Zeile5"][];
+            zeilen: components["schemas"]["Zeile6"][];
         };
         /** @description One page of a list. */
         Liste12: {
@@ -12798,11 +13113,18 @@ export interface components {
         };
         /** @description A question of judgement the product flags and never decides (the text is the Command's). */
         Markierung: "fremdueblichkeit" | "vertrag_fehlt" | "soll_saldo_gesellschafter" | "verzicht_kleinbetrag" | "bestaende" | "rechteueberlassung" | "forderungsbewertung";
+        /** @description A question of judgement the person confirms having seen before the Freigabe. */
+        Markierung2: {
+            ausloeser: string[];
+            norm: string;
+            schluessel: string;
+            titel: string;
+        };
         /**
          * @description A question of judgement with what triggered it and, where the result depends on it, the
          *     results of each reading.
          */
-        Markierung2: {
+        Markierung3: {
             ausloeser: string[];
             norm: string;
             schluessel: string;
@@ -13063,7 +13385,7 @@ export interface components {
                     string | number
                 ][];
             };
-            buchungen: components["schemas"]["Zeile7"][];
+            buchungen: components["schemas"]["Zeile8"][];
             /** @description Lohnsteuer-Anmeldung: Kennzahl and value. */
             lohnsteuer_anmeldung: [
                 string,
@@ -13503,7 +13825,7 @@ export interface components {
              * @description Statutory days without amounts: the Vorauszahlungsbescheid is missing.
              */
             ohne_betrag: number;
-            zeilen: components["schemas"]["Zeile8"][];
+            zeilen: components["schemas"]["Zeile9"][];
         };
         PlanZeile: {
             afa: string | number;
@@ -15347,15 +15669,20 @@ export interface components {
             transferticket: string;
         };
         VermerkenPayload2: {
+            /** Format: int32 */
+            jahr: number;
+            transferticket: string;
+        };
+        VermerkenPayload3: {
             transferticket: string;
             /** Format: date */
             zufluss: string;
         };
-        VermerkenPayload3: {
+        VermerkenPayload4: {
             meldung: string;
             transferticket: string;
         };
-        VermerkenPayload4: {
+        VermerkenPayload5: {
             /**
              * Format: uuid
              * @description The imported Bankumsatz it was paid with.
@@ -15378,12 +15705,19 @@ export interface components {
             /** @description `schluessel` of the row. */
             schluessel: string;
         };
-        VermerkenPayload5: {
+        VermerkenPayload6: {
             /** Format: int32 */
             jahr: number;
             transferticket: string;
         };
         Vermerkt: {
+            abschluss?: string | number | null;
+            hinweis: string;
+            meldung: string;
+            /** Format: date */
+            uebermittelt_am: string;
+        };
+        Vermerkt2: {
             transferticket: string;
             /** Format: date */
             uebermittelt_am: string;
@@ -15391,12 +15725,12 @@ export interface components {
             uebermittlung_id: string;
             zustand: string;
         };
-        Vermerkt2: {
+        Vermerkt3: {
             /** @description The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO). */
             saeumniszuschlag?: string | number | null;
-            zeile: components["schemas"]["Zeile8"];
+            zeile: components["schemas"]["Zeile9"];
         };
-        Vermerkt3: {
+        Vermerkt4: {
             /** @description Line 126: positive to pay, negative a refund. */
             abschluss: string | number;
             /**
@@ -16067,7 +16401,27 @@ export interface components {
             bezeichnung: string;
             erklaert: string | number;
         };
+        /** @description One line of a scheme as shown and as entered. */
         Zeile3: {
+            bezeichnung: string;
+            /** @description berechnet, angabe, markierung or rechenschritt. */
+            herkunft: string;
+            /**
+             * Format: uint32
+             * @description The number in the scheme (R 7.1 KStR, the Rechenweg of the Gewerbesteuer, the line of the
+             *     Anlage EÜR); none for a position of the E-Bilanz.
+             */
+            nr?: number | null;
+            schluessel: string;
+            /** @description None: the line does not apply ("entfällt"), or NIL in the E-Bilanz. */
+            wert?: string | number | null;
+        };
+        Zeile4: {
+            betrag: string | number;
+            label: string;
+            teile: components["schemas"]["EstTeil"][];
+        };
+        Zeile5: {
             /** @description None: the line does not apply ("entfällt"). */
             betrag?: string | number | null;
             herkunft: components["schemas"]["Herkunft2"];
@@ -16079,12 +16433,7 @@ export interface components {
             nr?: number | null;
             schluessel: string;
         };
-        Zeile4: {
-            betrag: string | number;
-            label: string;
-            teile: components["schemas"]["EstTeil"][];
-        };
-        Zeile5: {
+        Zeile6: {
             /** Format: date-time */
             angelegt_am: string;
             /** Format: date-time */
@@ -16096,7 +16445,7 @@ export interface components {
             /** @description aktiv or archiviert. */
             zustand: string;
         };
-        Zeile6: {
+        Zeile7: {
             arbeitgeber: string | number;
             arbeitnehmer: string | number;
             bemessungsgrundlage: string | number;
@@ -16105,7 +16454,7 @@ export interface components {
             zweig: components["schemas"]["Zweig"];
         };
         /** @description One line of a Buchungssatz: Soll or Haben of one Funktion. */
-        Zeile7: {
+        Zeile8: {
             betrag: string | number;
             funktion: components["schemas"]["Funktion"];
             /** Format: uint32 */
@@ -16113,7 +16462,7 @@ export interface components {
             soll: boolean;
             text: string;
         };
-        Zeile8: {
+        Zeile9: {
             /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
             art: string;
             /** @description None until a Vorauszahlungsbescheid is recorded and confirmed. */
@@ -19721,6 +20070,86 @@ export interface operations {
             };
         };
     };
+    "ebilanz.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ExternPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ebilanz.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FreigebenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "eingang.einstellungen_setzen": {
         parameters: {
             query?: never;
@@ -20172,7 +20601,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload2"];
+                    payload?: components["schemas"]["FreigebenPayload3"];
                 };
             };
         };
@@ -21323,6 +21752,166 @@ export interface operations {
             };
         };
     };
+    "gewerbesteuererklaerung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VermerkenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "gewerbesteuererklaerung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ExternPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "gewerbesteuererklaerung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FreigebenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "gewerbesteuererklaerung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Begonnen2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "hinweis.beiseite": {
         parameters: {
             query?: never;
@@ -21775,7 +22364,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload2"];
+                    payload?: components["schemas"]["VermerkenPayload3"];
                 };
             };
         };
@@ -21815,7 +22404,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ExternPayload2"];
+                    payload?: components["schemas"]["ExternPayload3"];
                 };
             };
         };
@@ -21855,7 +22444,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload3"];
+                    payload?: components["schemas"]["FreigebenPayload4"];
                 };
             };
         };
@@ -22073,6 +22662,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Kassensturz"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "koerperschaftsteuererklaerung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VermerkenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "koerperschaftsteuererklaerung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ExternPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "koerperschaftsteuererklaerung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FreigebenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "koerperschaftsteuererklaerung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Begonnen2"];
                 };
             };
             /** @description Problem */
@@ -23141,7 +23890,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload3"];
+                    payload?: components["schemas"]["VermerkenPayload4"];
                 };
             };
         };
@@ -23152,7 +23901,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Vermerkt"];
+                    "application/json": components["schemas"]["Vermerkt2"];
                 };
             };
             /** @description Problem */
@@ -23221,7 +23970,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ExternPayload3"];
+                    payload?: components["schemas"]["ExternPayload4"];
                 };
             };
         };
@@ -23261,7 +24010,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload4"];
+                    payload?: components["schemas"]["FreigebenPayload5"];
                 };
             };
         };
@@ -23272,7 +24021,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Freigegeben"];
+                    "application/json": components["schemas"]["Freigegeben2"];
                 };
             };
             /** @description Problem */
@@ -25093,7 +25842,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload4"];
+                    payload?: components["schemas"]["VermerkenPayload5"];
                 };
             };
         };
@@ -25104,7 +25853,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Vermerkt2"];
+                    "application/json": components["schemas"]["Vermerkt3"];
                 };
             };
             /** @description Problem */
@@ -25133,7 +25882,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload5"];
+                    payload?: components["schemas"]["VermerkenPayload6"];
                 };
             };
         };
@@ -25144,7 +25893,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Vermerkt3"];
+                    "application/json": components["schemas"]["Vermerkt4"];
                 };
             };
             /** @description Problem */
@@ -25173,7 +25922,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ExternPayload4"];
+                    payload?: components["schemas"]["ExternPayload5"];
                 };
             };
         };
@@ -25184,7 +25933,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExternErfasst"];
+                    "application/json": components["schemas"]["ExternErfasst2"];
                 };
             };
             /** @description Problem */
@@ -25213,7 +25962,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload5"];
+                    payload?: components["schemas"]["FreigebenPayload6"];
                 };
             };
         };
@@ -25224,7 +25973,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Freigegeben2"];
+                    "application/json": components["schemas"]["Freigegeben3"];
                 };
             };
             /** @description Problem */
@@ -25253,7 +26002,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload6"];
+                    payload?: components["schemas"]["JahrPayload7"];
                 };
             };
         };
@@ -25264,7 +26013,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Begonnen2"];
+                    "application/json": components["schemas"]["Begonnen3"];
                 };
             };
             /** @description Problem */
@@ -27468,6 +28217,46 @@ export interface operations {
             };
         };
     };
+    "ebilanz.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Jahresmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "eingang.einstellungen": {
         parameters: {
             query?: never;
@@ -28037,7 +28826,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload3"];
+                    payload?: components["schemas"]["JahrPayload4"];
                 };
             };
         };
@@ -28576,6 +29365,46 @@ export interface operations {
             };
         };
     };
+    "gewerbesteuererklaerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Jahresmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "installation.einrichtungscode_lesen": {
         parameters: {
             query?: never;
@@ -29016,7 +29845,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload4"];
+                    payload?: components["schemas"]["JahrPayload5"];
                 };
             };
         };
@@ -29028,6 +29857,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KleinunternehmerStatus"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "koerperschaftsteuererklaerung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Jahresmeldung"];
                 };
             };
             /** @description Problem */
@@ -31118,7 +31987,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload5"];
+                    payload?: components["schemas"]["JahrPayload6"];
                 };
             };
         };
@@ -31238,7 +32107,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload6"];
+                    payload?: components["schemas"]["JahrPayload7"];
                 };
             };
         };

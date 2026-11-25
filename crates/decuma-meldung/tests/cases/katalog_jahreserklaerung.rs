@@ -1400,25 +1400,11 @@ fn ebilanz_regeln() -> (
     )
 }
 
-/// The positions of the taxonomy 6.9 derived by `scripts/ebilanz-taxonomie.py positionen` into
-/// target/ebilanz (the taxonomy is fetched, never committed). None: not fetched.
+/// The positions of the taxonomy 6.9 as the rule data `abschluss ebilanz` ship them (identifiers
+/// and structure written by `scripts/ebilanz-taxonomie.py regeldaten`).
 fn taxonomie() -> Option<Vec<decuma_erklaerung::ebilanz::Position>> {
-    let p = std::env::var("DECUMA_EBILANZ_POSITIONEN")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| crate::wurzel().join("target/ebilanz/positionen-6.9.json"));
-    let v: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
-    Some(
-        v.iter()
-            .map(|x| decuma_erklaerung::ebilanz::Position {
-                name: x["name"].as_str().unwrap().into(),
-                eltern: x["eltern"].as_str().map(Into::into),
-                gewicht: x["gewicht"].as_i64().unwrap() as i32,
-                soll: x["soll"].as_bool().unwrap(),
-                mussfeld: x["mussfeld"].as_bool().unwrap(),
-                auffang: x["auffang"].as_bool().unwrap(),
-            })
-            .collect(),
-    )
+    let e = abschluss("ebilanz", 2026)?;
+    Some(decuma_erklaerung::ebilanz::regeldaten(&e, "skr04")?.positionen)
 }
 
 /// The flat positions of the mapping rows (for the checks that need no tree).
@@ -1432,6 +1418,7 @@ fn flach(z: &[decuma_erklaerung::ebilanz::Zuordnung], auffang: &[bool]) -> Vec<d
             soll: z.soll.starts_with("bs.ass") || !z.soll.starts_with("bs."),
             mussfeld: false,
             auffang: *a,
+            stichtag: z.soll.starts_with("bs."),
         })
         .collect()
 }
@@ -1477,7 +1464,8 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
             let Some(t) = taxonomie() else {
                 return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
             };
-            let l = eb::lauf(&muster_nach_abschluss(), &zuordnung, &t).map_err(|x| format!("{x:?}"))?;
+            let l = eb::lauf(&muster_nach_abschluss(), &zuordnung, &t, eb::Vorzeichen::Position)
+                .map_err(|x| format!("{x:?}"))?;
             if id == "ja-ebilanz-001" {
                 for p in arr(e, "positionen") {
                     let n = s(p, "name").unwrap();
@@ -1530,7 +1518,7 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
             let k = &g["konto"];
             let mut sa = muster_nach_abschluss();
             sa.push(saldo(s(k, "nummer").unwrap(), b(k, "saldo").unwrap(), None));
-            return match eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang)) {
+            return match eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang), eb::Vorzeichen::Position) {
                 Err(Fehler::OhneZuordnung(k)) if k == ["6999"] => Ok(()),
                 x => Err(format!("engine {:?}", x.err())),
             };
@@ -1558,7 +1546,8 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
                     )
                 })
                 .collect();
-            let l = eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang)).map_err(|x| format!("{x:?}"))?;
+            let l = eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang), eb::Vorzeichen::Position)
+                .map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["anzahl_tupel"].as_integer() {
                 diff.push(format!("{} lines", l.kontennachweis.len()));
             }
@@ -1587,7 +1576,7 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
                 soll: "bs.ass.currAss.cashEquiv.bank".into(),
                 haben: "bs.ass.currAss.cashEquiv.bank".into(),
             }];
-            let l = eb::lauf(&sa, &z, &flach(&z, &[false])).map_err(|x| format!("{x:?}"))?;
+            let l = eb::lauf(&sa, &z, &flach(&z, &[false]), eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
                 diff.push(format!("{} lines", l.kontennachweis.len()));
             }
@@ -1622,7 +1611,8 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
                 saldo("4400", -Betrag::from(200000), Some("UST_19")),
                 saldo("4499", -Betrag::from(5000), None),
             ];
-            let l = eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang)).map_err(|x| format!("{x:?}"))?;
+            let l = eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang), eb::Vorzeichen::Position)
+                .map_err(|x| format!("{x:?}"))?;
             if l.auffang_konten != ["4499"] || l.auffang_anteil.is_zero() {
                 diff.push(format!("engine {:?} {}", l.auffang_konten, l.auffang_anteil));
             }
@@ -1709,8 +1699,14 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
             .collect()
     };
     match id {
-        // The run of the Muster GmbH reads every mapping row; the version table, every version.
-        "ja-ebilanz-001" => ZEILEN.get_or_init(|| ebilanz("zuordnung")),
+        // The run of the Muster GmbH reads every mapping row and the tree of positions; the
+        // version table, every version; the Kontennachweis, the sign parameter.
+        "ja-ebilanz-001" => ZEILEN.get_or_init(|| {
+            let mut v = ebilanz("zuordnung");
+            v.extend(ebilanz("position"));
+            v
+        }),
+        "ja-ebilanz-008" => &["abschluss.ebilanz.vorzeichen_kontennachweis"],
         "ja-ebilanz-011" => Box::leak(ebilanz("version").into_boxed_slice()),
         "ja-steuer-023" => &["abschluss.erklaerung.mindestbesteuerung"],
         "ja-steuer-027" => &["abschluss.erklaerung.verlustruecktrag"],

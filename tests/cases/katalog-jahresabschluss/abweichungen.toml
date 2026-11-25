@@ -225,8 +225,8 @@ herleitung = "Not built: the opening balance of a Bankkonto when starting during
 
 [[abweichung]]
 id = "ja-ebilanz-010"
-urteil = "rueckfrage"
-herleitung = "The sign of a Konto balance in the Kontennachweis is not settled by the Leitfaden or the official examples. The engine gives it with the sign of the position (Leitfaden A.13, the rule for the position value); the value of the position is the same either way. To be settled against the official check."
+urteil = "produktentscheidung"
+herleitung = "Variante gewählt: Vorzeichen der Position. The sign of a Konto balance in the Kontennachweis is a named parameter of the rule data abschluss ebilanz (vorzeichen_kontennachweis = \"position\", reservation list of ADR 0039), reasoned from \"Summe der Kontensalden je Position gleich Wert der Position\" (Leitfaden A.13); the alternative \"buchfuehrung\" is built. The value of the position is the same either way. The case gets two variants in the next catalog round."
 
 [[abweichung]]
 id = "ja-ebilanz-005"

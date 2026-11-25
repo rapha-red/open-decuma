@@ -1441,7 +1441,7 @@
             "type": "integer"
           },
           "meldungsart": {
-            "description": "koerperschaftsteuererklaerung or gewerbesteuererklaerung.",
+            "description": "koerperschaftsteuererklaerung, gewerbesteuererklaerung or ebilanz.",
             "type": "string"
           },
           "wert": {
@@ -4207,6 +4207,26 @@
       "Begonnen2": {
         "properties": {
           "eingabeblatt": {
+            "description": "What to enter in the portal, in the order of the scheme.",
+            "items": {
+              "$ref": "#/components/schemas/Blattzeile"
+            },
+            "type": "array"
+          },
+          "uebermittlung_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uebermittlung_id",
+          "eingabeblatt"
+        ],
+        "type": "object"
+      },
+      "Begonnen3": {
+        "properties": {
+          "eingabeblatt": {
             "description": "What to enter in the portal, in the order of the form: (Zeile, Kennzahl, Wert).",
             "items": {
               "maxItems": 3,
@@ -4295,7 +4315,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile6"
+              "$ref": "#/components/schemas/Zeile7"
             },
             "type": "array"
           },
@@ -5981,6 +6001,30 @@
         "type": "object"
       },
       "Blattzeile": {
+        "description": "One entry of the input sheet: the line of the scheme, its label and the value.",
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "nr": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "wert": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bezeichnung",
+          "wert"
+        ],
+        "type": "object"
+      },
+      "Blattzeile2": {
         "properties": {
           "art": {
             "type": "string"
@@ -7439,7 +7483,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Blattzeile"
+              "$ref": "#/components/schemas/Blattzeile2"
             },
             "type": "array"
           },
@@ -9368,7 +9412,7 @@
           },
           "markierungen": {
             "items": {
-              "$ref": "#/components/schemas/Markierung2"
+              "$ref": "#/components/schemas/Markierung3"
             },
             "type": "array"
           },
@@ -9421,7 +9465,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile3"
+              "$ref": "#/components/schemas/Zeile5"
             },
             "type": "array"
           },
@@ -10990,6 +11034,27 @@
         ],
         "type": "object"
       },
+      "ExternErfasst2": {
+        "properties": {
+          "meldung": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meldung",
+          "uebermittelt_am",
+          "version"
+        ],
+        "type": "object"
+      },
       "ExternPayload": {
         "additionalProperties": false,
         "properties": {
@@ -11034,6 +11099,39 @@
       "ExternPayload2": {
         "additionalProperties": false,
         "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "transferticket": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "werte": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": null,
+            "description": "The values as filed, by line of the scheme (a year before Decuma keeps the books); default\nthe values computed now.",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "jahr",
+          "uebermittelt_am",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "ExternPayload3": {
+        "additionalProperties": false,
+        "properties": {
           "transferticket": {
             "type": "string"
           },
@@ -11053,7 +11151,7 @@
         ],
         "type": "object"
       },
-      "ExternPayload3": {
+      "ExternPayload4": {
         "additionalProperties": false,
         "properties": {
           "meldung": {
@@ -11090,7 +11188,7 @@
         ],
         "type": "object"
       },
-      "ExternPayload4": {
+      "ExternPayload5": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -12473,6 +12571,26 @@
         ],
         "type": "object"
       },
+      "Frage": {
+        "description": "A required Angabe that is missing, with its question: it blocks the Freigabe.",
+        "properties": {
+          "frage": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "frage",
+          "norm"
+        ],
+        "type": "object"
+      },
       "Freigabe": {
         "properties": {
           "am": {
@@ -12584,6 +12702,34 @@
         "additionalProperties": false,
         "properties": {
           "geprueft": {
+            "description": "\"Ich habe die Werte geprüft\".",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "`stand_hash` of the Meldung the person saw.",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "markierungen_gesehen": {
+            "default": false,
+            "description": "The person saw every flag with its triggers.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "jahr",
+          "hash",
+          "geprueft"
+        ],
+        "type": "object"
+      },
+      "FreigebenPayload3": {
+        "additionalProperties": false,
+        "properties": {
+          "geprueft": {
             "description": "\"Ich habe den Inhalt geprüft\".",
             "type": "boolean"
           },
@@ -12603,7 +12749,7 @@
         ],
         "type": "object"
       },
-      "FreigebenPayload3": {
+      "FreigebenPayload4": {
         "additionalProperties": false,
         "properties": {
           "geprueft": {
@@ -12624,7 +12770,7 @@
         ],
         "type": "object"
       },
-      "FreigebenPayload4": {
+      "FreigebenPayload5": {
         "additionalProperties": false,
         "properties": {
           "geprueft": {
@@ -12671,7 +12817,7 @@
         ],
         "type": "object"
       },
-      "FreigebenPayload5": {
+      "FreigebenPayload6": {
         "additionalProperties": false,
         "properties": {
           "abweichungen_bestaetigt": {
@@ -12710,6 +12856,26 @@
           },
           "meldung": {
             "type": "string"
+          }
+        },
+        "required": [
+          "freigabe_id",
+          "meldung",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "Freigegeben2": {
+        "properties": {
+          "freigabe_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
           },
           "version": {
             "format": "int32",
@@ -12724,7 +12890,7 @@
         ],
         "type": "object"
       },
-      "Freigegeben2": {
+      "Freigegeben3": {
         "properties": {
           "freigabe_id": {
             "format": "uuid",
@@ -13597,7 +13763,7 @@
           },
           "markierungen": {
             "items": {
-              "$ref": "#/components/schemas/Markierung2"
+              "$ref": "#/components/schemas/Markierung3"
             },
             "type": "array"
           },
@@ -13639,7 +13805,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile3"
+              "$ref": "#/components/schemas/Zeile5"
             },
             "type": "array"
           }
@@ -14929,6 +15095,19 @@
         "additionalProperties": false,
         "properties": {
           "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "JahrPayload5": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
             "default": null,
             "format": "int32",
             "type": [
@@ -14939,7 +15118,7 @@
         },
         "type": "object"
       },
-      "JahrPayload5": {
+      "JahrPayload6": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -14952,7 +15131,7 @@
         ],
         "type": "object"
       },
-      "JahrPayload6": {
+      "JahrPayload7": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -14999,6 +15178,110 @@
         },
         "required": [
           "werte"
+        ],
+        "type": "object"
+      },
+      "Jahresmeldung": {
+        "properties": {
+          "abgabe": {
+            "description": "How the Meldung is handed in, in one sentence.",
+            "type": "string"
+          },
+          "abschluss": {
+            "description": "Positive: to pay, negative: refund; none where the Meldung carries no amount.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "angaben": {
+            "description": "The Angaben of the Mandant that are part of the Meldungsstand, by line."
+          },
+          "bericht": true,
+          "berichtigung": {
+            "type": "boolean"
+          },
+          "frist": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frist_bezeichnung": {
+            "description": "What the Frist is (the E-Bilanz has the one of the tax return).",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "markierungen": {
+            "items": {
+              "$ref": "#/components/schemas/Markierung2"
+            },
+            "type": "array"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "meldungsart": {
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "nicht_unterstuetzt": {
+            "description": "A case this version does not support, in one sentence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rueckfragen": {
+            "items": {
+              "$ref": "#/components/schemas/Frage"
+            },
+            "type": "array"
+          },
+          "stand": true,
+          "stand_hash": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Zeile3"
+            },
+            "type": "array"
+          },
+          "zustand": {
+            "description": "wartet_auf_jahresabschluss, entwurf, freigegeben, uebermittelt or berichtigung_noetig.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "meldungsart",
+          "jahr",
+          "zustand",
+          "version",
+          "berichtigung",
+          "zeilen",
+          "rueckfragen",
+          "markierungen",
+          "angaben",
+          "frist_bezeichnung",
+          "abgabe",
+          "bericht",
+          "stand_hash",
+          "stand",
+          "naechster_schritt"
         ],
         "type": "object"
       },
@@ -17561,7 +17844,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile5"
+              "$ref": "#/components/schemas/Zeile6"
             },
             "type": "array"
           }
@@ -20194,6 +20477,33 @@
         ]
       },
       "Markierung2": {
+        "description": "A question of judgement the person confirms having seen before the Freigabe.",
+        "properties": {
+          "ausloeser": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "titel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "titel",
+          "norm",
+          "ausloeser"
+        ],
+        "type": "object"
+      },
+      "Markierung3": {
         "description": "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading.",
         "properties": {
           "ausloeser": {
@@ -21124,7 +21434,7 @@
           },
           "buchungen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile7"
+              "$ref": "#/components/schemas/Zeile8"
             },
             "type": "array"
           },
@@ -22459,7 +22769,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Zeile8"
+              "$ref": "#/components/schemas/Zeile9"
             },
             "type": "array"
           }
@@ -28360,6 +28670,23 @@
       "VermerkenPayload2": {
         "additionalProperties": false,
         "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "transferticket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "VermerkenPayload3": {
+        "additionalProperties": false,
+        "properties": {
           "transferticket": {
             "type": "string"
           },
@@ -28374,7 +28701,7 @@
         ],
         "type": "object"
       },
-      "VermerkenPayload3": {
+      "VermerkenPayload4": {
         "additionalProperties": false,
         "properties": {
           "meldung": {
@@ -28390,7 +28717,7 @@
         ],
         "type": "object"
       },
-      "VermerkenPayload4": {
+      "VermerkenPayload5": {
         "additionalProperties": false,
         "properties": {
           "bankumsatz_id": {
@@ -28432,7 +28759,7 @@
         ],
         "type": "object"
       },
-      "VermerkenPayload5": {
+      "VermerkenPayload6": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -28450,6 +28777,34 @@
         "type": "object"
       },
       "Vermerkt": {
+        "properties": {
+          "abschluss": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "hinweis": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "uebermittelt_am",
+          "hinweis"
+        ],
+        "type": "object"
+      },
+      "Vermerkt2": {
         "properties": {
           "transferticket": {
             "type": "string"
@@ -28474,7 +28829,7 @@
         ],
         "type": "object"
       },
-      "Vermerkt2": {
+      "Vermerkt3": {
         "properties": {
           "saeumniszuschlag": {
             "description": "The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO).",
@@ -28486,7 +28841,7 @@
             ]
           },
           "zeile": {
-            "$ref": "#/components/schemas/Zeile8"
+            "$ref": "#/components/schemas/Zeile9"
           }
         },
         "required": [
@@ -28494,7 +28849,7 @@
         ],
         "type": "object"
       },
-      "Vermerkt3": {
+      "Vermerkt4": {
         "properties": {
           "abschluss": {
             "description": "Line 126: positive to pay, negative a refund.",
@@ -30582,6 +30937,71 @@
         "type": "object"
       },
       "Zeile3": {
+        "description": "One line of a scheme as shown and as entered.",
+        "properties": {
+          "bezeichnung": {
+            "type": "string"
+          },
+          "herkunft": {
+            "description": "berechnet, angabe, markierung or rechenschritt.",
+            "type": "string"
+          },
+          "nr": {
+            "description": "The number in the scheme (R 7.1 KStR, the Rechenweg of the Gewerbesteuer, the line of the\nAnlage EÜR); none for a position of the E-Bilanz.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "wert": {
+            "description": "None: the line does not apply (\"entfällt\"), or NIL in the E-Bilanz.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schluessel",
+          "bezeichnung",
+          "herkunft"
+        ],
+        "type": "object"
+      },
+      "Zeile4": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "teile": {
+            "items": {
+              "$ref": "#/components/schemas/EstTeil"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "betrag",
+          "teile"
+        ],
+        "type": "object"
+      },
+      "Zeile5": {
         "properties": {
           "betrag": {
             "description": "None: the line does not apply (\"entfällt\").",
@@ -30619,33 +31039,7 @@
         ],
         "type": "object"
       },
-      "Zeile4": {
-        "properties": {
-          "betrag": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "teile": {
-            "items": {
-              "$ref": "#/components/schemas/EstTeil"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "label",
-          "betrag",
-          "teile"
-        ],
-        "type": "object"
-      },
-      "Zeile5": {
+      "Zeile6": {
         "properties": {
           "angelegt_am": {
             "format": "date-time",
@@ -30682,7 +31076,7 @@
         ],
         "type": "object"
       },
-      "Zeile6": {
+      "Zeile7": {
         "properties": {
           "arbeitgeber": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -30729,7 +31123,7 @@
         ],
         "type": "object"
       },
-      "Zeile7": {
+      "Zeile8": {
         "description": "One line of a Buchungssatz: Soll or Haben of one Funktion.",
         "properties": {
           "betrag": {
@@ -30763,7 +31157,7 @@
         ],
         "type": "object"
       },
-      "Zeile8": {
+      "Zeile9": {
         "properties": {
           "art": {
             "description": "meldung, sondervorauszahlung, vorauszahlung or bescheid.",
@@ -38727,6 +39121,166 @@
         }
       }
     },
+    "/v1/commands/ebilanz.extern_erfassen": {
+      "post": {
+        "operationId": "ebilanz.extern_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ExternPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "tags": [
+          "ebilanz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/ebilanz.freigeben": {
+      "post": {
+        "operationId": "ebilanz.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FreigebenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freigegeben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.",
+        "tags": [
+          "ebilanz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
     "/v1/commands/eingang.einstellungen_setzen": {
       "post": {
         "operationId": "eingang.einstellungen_setzen",
@@ -39621,7 +40175,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload2"
+                    "$ref": "#/components/schemas/FreigebenPayload3"
                   }
                 },
                 "type": "object"
@@ -41942,6 +42496,326 @@
         }
       }
     },
+    "/v1/commands/gewerbesteuererklaerung.als_uebermittelt_vermerken": {
+      "post": {
+        "operationId": "gewerbesteuererklaerung.als_uebermittelt_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VermerkenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vermerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).",
+        "tags": [
+          "gewerbesteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/gewerbesteuererklaerung.extern_erfassen": {
+      "post": {
+        "operationId": "gewerbesteuererklaerung.extern_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ExternPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "tags": [
+          "gewerbesteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/gewerbesteuererklaerung.freigeben": {
+      "post": {
+        "operationId": "gewerbesteuererklaerung.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FreigebenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freigegeben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.",
+        "tags": [
+          "gewerbesteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/gewerbesteuererklaerung.uebermitteln": {
+      "post": {
+        "operationId": "gewerbesteuererklaerung.uebermitteln",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Begonnen2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.",
+        "tags": [
+          "gewerbesteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/hinweis.beiseite": {
       "post": {
         "operationId": "hinweis.beiseite",
@@ -42837,7 +43711,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload2"
+                    "$ref": "#/components/schemas/VermerkenPayload3"
                   }
                 },
                 "type": "object"
@@ -42917,7 +43791,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ExternPayload2"
+                    "$ref": "#/components/schemas/ExternPayload3"
                   }
                 },
                 "type": "object"
@@ -42997,7 +43871,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload3"
+                    "$ref": "#/components/schemas/FreigebenPayload4"
                   }
                 },
                 "type": "object"
@@ -43472,6 +44346,326 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/koerperschaftsteuererklaerung.als_uebermittelt_vermerken": {
+      "post": {
+        "operationId": "koerperschaftsteuererklaerung.als_uebermittelt_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VermerkenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vermerkt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).",
+        "tags": [
+          "koerperschaftsteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/koerperschaftsteuererklaerung.extern_erfassen": {
+      "post": {
+        "operationId": "koerperschaftsteuererklaerung.extern_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ExternPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternErfasst"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "tags": [
+          "koerperschaftsteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/koerperschaftsteuererklaerung.freigeben": {
+      "post": {
+        "operationId": "koerperschaftsteuererklaerung.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FreigebenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freigegeben"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.",
+        "tags": [
+          "koerperschaftsteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/koerperschaftsteuererklaerung.uebermitteln": {
+      "post": {
+        "operationId": "koerperschaftsteuererklaerung.uebermitteln",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Begonnen2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.",
+        "tags": [
+          "koerperschaftsteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -45583,7 +46777,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload3"
+                    "$ref": "#/components/schemas/VermerkenPayload4"
                   }
                 },
                 "type": "object"
@@ -45597,7 +46791,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Vermerkt"
+                  "$ref": "#/components/schemas/Vermerkt2"
                 }
               }
             },
@@ -45743,7 +46937,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ExternPayload3"
+                    "$ref": "#/components/schemas/ExternPayload4"
                   }
                 },
                 "type": "object"
@@ -45823,7 +47017,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload4"
+                    "$ref": "#/components/schemas/FreigebenPayload5"
                   }
                 },
                 "type": "object"
@@ -45837,7 +47031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Freigegeben"
+                  "$ref": "#/components/schemas/Freigegeben2"
                 }
               }
             },
@@ -49483,7 +50677,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload4"
+                    "$ref": "#/components/schemas/VermerkenPayload5"
                   }
                 },
                 "type": "object"
@@ -49497,7 +50691,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Vermerkt2"
+                  "$ref": "#/components/schemas/Vermerkt3"
                 }
               }
             },
@@ -49563,7 +50757,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload5"
+                    "$ref": "#/components/schemas/VermerkenPayload6"
                   }
                 },
                 "type": "object"
@@ -49577,7 +50771,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Vermerkt3"
+                  "$ref": "#/components/schemas/Vermerkt4"
                 }
               }
             },
@@ -49643,7 +50837,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ExternPayload4"
+                    "$ref": "#/components/schemas/ExternPayload5"
                   }
                 },
                 "type": "object"
@@ -49657,7 +50851,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExternErfasst"
+                  "$ref": "#/components/schemas/ExternErfasst2"
                 }
               }
             },
@@ -49723,7 +50917,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload5"
+                    "$ref": "#/components/schemas/FreigebenPayload6"
                   }
                 },
                 "type": "object"
@@ -49737,7 +50931,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Freigegeben2"
+                  "$ref": "#/components/schemas/Freigegeben3"
                 }
               }
             },
@@ -49803,7 +50997,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload6"
+                    "$ref": "#/components/schemas/JahrPayload7"
                   }
                 },
                 "type": "object"
@@ -49817,7 +51011,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Begonnen2"
+                  "$ref": "#/components/schemas/Begonnen3"
                 }
               }
             },
@@ -54227,6 +55421,86 @@
         }
       }
     },
+    "/v1/queries/ebilanz.lesen": {
+      "post": {
+        "operationId": "ebilanz.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jahresmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release.",
+        "tags": [
+          "ebilanz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/eingang.einstellungen": {
       "post": {
         "operationId": "eingang.einstellungen",
@@ -55366,7 +56640,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload3"
+                    "$ref": "#/components/schemas/JahrPayload4"
                   }
                 },
                 "type": "object"
@@ -56449,6 +57723,86 @@
         }
       }
     },
+    "/v1/queries/gewerbesteuererklaerung.lesen": {
+      "post": {
+        "operationId": "gewerbesteuererklaerung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jahresmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
+        "tags": [
+          "gewerbesteuererklaerung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/installation.einrichtungscode_lesen": {
       "post": {
         "operationId": "installation.einrichtungscode_lesen",
@@ -57313,7 +58667,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload4"
+                    "$ref": "#/components/schemas/JahrPayload5"
                   }
                 },
                 "type": "object"
@@ -57355,6 +58709,86 @@
         "summary": "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.",
         "tags": [
           "kleinunternehmer"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/koerperschaftsteuererklaerung.lesen": {
+      "post": {
+        "operationId": "koerperschaftsteuererklaerung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jahresmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
+        "tags": [
+          "koerperschaftsteuererklaerung"
         ],
         "x-decuma": {
           "flag": null,
@@ -61518,7 +62952,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload5"
+                    "$ref": "#/components/schemas/JahrPayload6"
                   }
                 },
                 "type": "object"
@@ -61758,7 +63192,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload6"
+                    "$ref": "#/components/schemas/JahrPayload7"
                   }
                 },
                 "type": "object"

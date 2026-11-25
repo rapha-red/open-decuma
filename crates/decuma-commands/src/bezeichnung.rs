@@ -237,6 +237,12 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Übermittlung des Antrags auf Dauerfristverlängerung begonnen",
     ),
     (
+        "ebilanz.extern_erfassen",
+        "E-Bilanz filed elsewhere recorded",
+        "E-Bilanz als extern abgegeben erfasst",
+    ),
+    ("ebilanz.freigeben", "E-Bilanz released", "E-Bilanz freigegeben"),
+    (
         "eingang.einstellungen_setzen",
         "Eingang settings changed",
         "Einstellungen des Eingangs geändert",
@@ -324,6 +330,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Übermittlung der Einkommensteuererklärung begonnen",
     ),
     (
+        "euer.als_uebermittelt_vermerken",
+        "Einnahmenüberschussrechnung recorded as transmitted",
+        "Einnahmenüberschussrechnung als übermittelt vermerkt",
+    ),
+    (
+        "euer.extern_erfassen",
+        "Einnahmenüberschussrechnung filed elsewhere recorded",
+        "Einnahmenüberschussrechnung als extern abgegeben erfasst",
+    ),
+    (
+        "euer.freigeben",
+        "Einnahmenüberschussrechnung released",
+        "Einnahmenüberschussrechnung freigegeben",
+    ),
+    (
+        "euer.uebermitteln",
+        "Transmission of the Einnahmenüberschussrechnung begun",
+        "Übermittlung der Einnahmenüberschussrechnung begonnen",
+    ),
+    (
         "fixkosten.abweichung_klaeren",
         "Different amount clarified",
         "Abweichenden Betrag geklärt",
@@ -383,6 +409,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "gesellschafter.anlegen",
         "Gesellschafter added",
         "Gesellschafter angelegt",
+    ),
+    (
+        "gewerbesteuererklaerung.als_uebermittelt_vermerken",
+        "Gewerbesteuererklärung recorded as transmitted",
+        "Gewerbesteuererklärung als übermittelt vermerkt",
+    ),
+    (
+        "gewerbesteuererklaerung.extern_erfassen",
+        "Gewerbesteuererklärung filed elsewhere recorded",
+        "Gewerbesteuererklärung als extern abgegeben erfasst",
+    ),
+    (
+        "gewerbesteuererklaerung.freigeben",
+        "Gewerbesteuererklärung released",
+        "Gewerbesteuererklärung freigegeben",
+    ),
+    (
+        "gewerbesteuererklaerung.uebermitteln",
+        "Transmission of the Gewerbesteuererklärung begun",
+        "Übermittlung der Gewerbesteuererklärung begonnen",
     ),
     ("hinweis.beiseite", "Hinweis put aside", "Hinweis beiseitegelegt"),
     ("hinweis.erfassen", "Hinweis recorded", "Hinweis erfasst"),
@@ -455,6 +501,26 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Kassenbuch-Eintrag storniert",
     ),
     ("kassensturz.erfassen", "Kassensturz recorded", "Kassensturz erfasst"),
+    (
+        "koerperschaftsteuererklaerung.als_uebermittelt_vermerken",
+        "Körperschaftsteuererklärung recorded as transmitted",
+        "Körperschaftsteuererklärung als übermittelt vermerkt",
+    ),
+    (
+        "koerperschaftsteuererklaerung.extern_erfassen",
+        "Körperschaftsteuererklärung filed elsewhere recorded",
+        "Körperschaftsteuererklärung als extern abgegeben erfasst",
+    ),
+    (
+        "koerperschaftsteuererklaerung.freigeben",
+        "Körperschaftsteuererklärung released",
+        "Körperschaftsteuererklärung freigegeben",
+    ),
+    (
+        "koerperschaftsteuererklaerung.uebermitteln",
+        "Transmission of the Körperschaftsteuererklärung begun",
+        "Übermittlung der Körperschaftsteuererklärung begonnen",
+    ),
     ("kontenrahmen.waehlen", "Kontenrahmen chosen", "Kontenrahmen gewählt"),
     ("konto.anlegen", "Own Konto added", "Eigenes Konto angelegt"),
     ("kostenstelle.anlegen", "Kostenstelle created", "Kostenstelle angelegt"),
