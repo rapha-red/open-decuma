@@ -219,7 +219,7 @@ impl Command for Anlegen {
                 )
                 .de("Eine natürliche Person hat keine Rechtsform; jeder Betrieb gibt an, ob er ein Gewerbebetrieb oder eine freiberufliche Tätigkeit ist.")
                 .next("Leave rechtsform out; give taetigkeitsart with betrieb.anlegen.")
-                .next_de("Lass rechtsform weg; gib bei betrieb.anlegen die taetigkeitsart an."));
+                .next_de("Gib keine Rechtsform an; beim Betrieb gibst du an, ob er ein Gewerbe oder freiberuflich ist."));
             }
             (false, None) => {
                 return Err(Error::new(Code::Validation, "the Rechtsform is required")
@@ -1127,7 +1127,7 @@ impl Command for RechtsformSetzen {
             )
             .de("Eine natürliche Person hat keine Rechtsform; jeder Betrieb gibt an, ob er ein Gewerbebetrieb oder eine freiberufliche Tätigkeit ist.")
             .next("Set it per Betrieb (betrieb.taetigkeit_setzen, taetigkeitsart).")
-            .next_de("Gib es je Betrieb an (betrieb.taetigkeit_setzen, taetigkeitsart)."));
+            .next_de("Gib es je Betrieb an: Konto > Unternehmen > Betriebe."));
         }
         passt(p.rechtsform, art)?;
         let aenderung = vorher.is_some_and(|v| v != p.rechtsform);
@@ -1292,7 +1292,7 @@ impl Command for TaetigkeitSetzen {
             )
             .de("Gewerbebetrieb oder freiberuflich gibt nur der Betrieb einer natürlichen Person an; eine Gesellschaft gibt ihre Rechtsform an.")
             .next("Leave taetigkeitsart out; set the Rechtsform with rechtsform.setzen.")
-            .next_de("Lass taetigkeitsart weg; die Rechtsform setzt rechtsform.setzen."));
+            .next_de("Gib stattdessen die Rechtsform an: Konto > Unternehmen > Rechtsform."));
         }
         let art: Option<Option<String>> = sqlx::query_scalar(
             "update betrieb set taetigkeit_beginn = $2, taetigkeit_ende = $3, taetigkeitsart = coalesce($4, taetigkeitsart)
