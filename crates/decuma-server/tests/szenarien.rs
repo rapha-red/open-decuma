@@ -33,7 +33,7 @@ fn pfad<'a>(v: &'a Value, p: &str) -> Option<&'a Value> {
             let arr = if name.is_empty() { v } else { v.get(name)? };
             arr.as_array()?
                 .iter()
-                .find(|x| x.get(k).is_some_and(|f| f.as_str() == Some(w) || f.to_string() == w))
+                .find(|x| x.get(k).is_some_and(|f| f.as_str() == Some(w) || f == w))
         } else if let Ok(i) = seg.parse::<usize>() {
             v.get(i)
         } else {
@@ -420,10 +420,10 @@ impl Lauf {
                         ));
                     }
                     let k = format!("ustva-{kennung}");
-                    if let Some(andere) = self.gemeldet.insert(key, k.clone()) {
-                        if andere != k {
-                            self.fund(format!("line {key:?} declared in {andere} and {k}"));
-                        }
+                    if let Some(andere) = self.gemeldet.insert(key, k.clone())
+                        && andere != k
+                    {
+                        self.fund(format!("line {key:?} declared in {andere} and {k}"));
                     }
                 }
             }
