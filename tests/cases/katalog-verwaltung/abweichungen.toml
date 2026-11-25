@@ -15,3 +15,8 @@ herleitung = "Not expressible without the database: the joined determinations an
 id = "vw-bescheid-006"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: einspruch.vorbereiten creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
+
+[[abweichung]]
+id = "vw-stnr-004"
+urteil = "nicht_gebaut"
+herleitung = "Nr. 5 needs the list of the Finanzämter supported by ELSTER (Finanzamtsdaten of the ERiC documentation); the list is not rule data here (its terms of use are not checked, kb open point), so a Bundesfinanzamtsnummer outside it passes the formal check and is left to the official check. Nr. 1 to 4 and 6 pass (the run names only nr 5)."

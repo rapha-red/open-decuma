@@ -1,0 +1,179 @@
+# The Steuernummer in the ELSTER format (13 digits): per Land of the Finanzamt the Landesnummer put
+# before the Finanzamtsnummer of the Bescheid (`vorsatz`), the way the Bescheid writes the number
+# (`schreibweise`: F Finanzamt, B Bezirk, U Unterscheidungsnummer, P Prüfziffer, 0 a literal zero that
+# is dropped; `auch`: a second way read the same), and whether the Bezirk must be 100 or more
+# (`bezirk_ab_100`). kb foundation/steuernummer-elster-format.md (Tabelle 4-1 and Kapitel 5 of the
+# source); read by decuma-mandant::steuernummer.
+art = "verwaltung"
+kennung = "steuernummer"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "BW"
+vorsatz = "28"
+schreibweise = "FFBBB/UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "BY"
+vorsatz = "9"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "BE"
+vorsatz = "11"
+schreibweise = "FF/BBB/UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "BB"
+vorsatz = "3"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "HB"
+vorsatz = "24"
+schreibweise = "FF BBB UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "HH"
+vorsatz = "22"
+schreibweise = "FF/BBB/UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "HE"
+vorsatz = "26"
+schreibweise = "0FF BBB UUUUP"
+auch = "FF BBB UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1) und Hinweise; Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "MV"
+vorsatz = "4"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "NI"
+vorsatz = "23"
+schreibweise = "FF/BBB/UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "NW"
+vorsatz = "5"
+schreibweise = "FFF/BBBB/UUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "RP"
+vorsatz = "27"
+schreibweise = "FF/BBB/UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "SL"
+vorsatz = "1"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "SN"
+vorsatz = "3"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "ST"
+vorsatz = "3"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "SH"
+vorsatz = "21"
+schreibweise = "FF/BBB/UUUUP"
+bezirk_ab_100 = false
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "TH"
+vorsatz = "4"
+schreibweise = "FFF/BBB/UUUUP"
+bezirk_ab_100 = true
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Tabelle 4-1); Kapitel 5"
+[eintrag.quelle]
+url = "https://download.elster.de/download/schnittstellen/Pruefung_der_Steuer_und_Steueridentifikatsnummer.pdf"
+abgerufen_am = 2026-11-25

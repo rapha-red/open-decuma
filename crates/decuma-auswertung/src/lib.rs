@@ -669,6 +669,11 @@ pub struct Knoten {
     pub summe: bool,
     pub kinder: Vec<Knoten>,
     pub konten: Vec<KontoWert>,
+    /// The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
+    /// Satz 2 HGB; kb abschlussbuchungen.md, section 10): "davon Gewinnvortrag" or "davon
+    /// Verlustvortrag" with the amount; not in the Kleinst form.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub davon: Option<KontoWert>,
 }
 
 /// Builds the tree of `wurzeln` (positions in file order) with the Konten placed at positions.
@@ -695,6 +700,7 @@ fn baum(alle: &[&PositionRegel], eltern: Option<&str>, konten: &mut BTreeMap<Str
             summe: p.summe,
             kinder,
             konten: eigene,
+            davon: None,
         });
     }
     out
@@ -1305,6 +1311,12 @@ fn virtuell_benennen(ctx: &Ctx, knoten: &mut [Knoten]) {
                 _ => {}
             }
         }
+        if let Some(d) = &mut n.davon {
+            d.bezeichnung = match d.virtuell.as_deref() {
+                Some("davon_gewinnvortrag") => tx(ctx, "of which Gewinnvortrag", "davon Gewinnvortrag"),
+                _ => tx(ctx, "of which Verlustvortrag", "davon Verlustvortrag"),
+            };
+        }
         virtuell_benennen(ctx, &mut n.kinder);
     }
 }
@@ -1419,10 +1431,25 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
         None => Betrag::ZERO,
     };
     // Partial use of the result (§ 268 Abs. 1 Satz 2 HGB): Bilanzgewinn/Bilanzverlust stands in place of A.IV and A.V.
+    let mut vortrag: Option<(Betrag, Betrag)> = None;
     if konten
         .get("passiva.A.VI")
         .is_some_and(|v| v.iter().any(|k| !k.wert.is_zero() || !k.vergleich.is_zero()))
     {
+        let ist_vortrag = |k: &KontoWert| {
+            k.konto
+                .as_deref()
+                .and_then(|nr| b.konto(nr))
+                .is_some_and(|x| x.eigenkapital.as_deref() == Some("vortrag"))
+        };
+        let mut v = konten["passiva.A.VI"]
+            .iter()
+            .filter(|k| ist_vortrag(k))
+            .fold((Betrag::ZERO, Betrag::ZERO), |a, k| (a.0 + k.wert, a.1 + k.vergleich));
+        for k in konten.get("passiva.A.IV").into_iter().flatten() {
+            v = (v.0 + k.wert, v.1 + k.vergleich);
+        }
+        vortrag = Some(v);
         for p in ["passiva.A.IV", "passiva.A.V"] {
             if let Some(v) = konten.remove(p) {
                 konten.entry("passiva.A.VI".into()).or_default().extend(v);
@@ -1450,6 +1477,38 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
     let mut passiva = baum(&seite("passiva."), None, &mut sichtbar_konten);
     leerposten_weg(&mut aktiva);
     leerposten_weg(&mut passiva);
+    if let (Some((w, v)), true) = (vortrag, max > 1)
+        && (!w.is_zero() || !v.is_zero())
+        && let Some(n) = passiva
+            .iter_mut()
+            .flat_map(|n| n.kinder.iter_mut())
+            .find(|n| n.position == "passiva.A.VI")
+    {
+        let gewinn = if w.is_zero() {
+            v > Betrag::ZERO
+        } else {
+            w > Betrag::ZERO
+        };
+        n.davon = Some(KontoWert {
+            konto: None,
+            bezeichnung: if gewinn {
+                "davon Gewinnvortrag"
+            } else {
+                "davon Verlustvortrag"
+            }
+            .into(),
+            wert: w.abs(),
+            vergleich: v.abs(),
+            virtuell: Some(
+                if gewinn {
+                    "davon_gewinnvortrag"
+                } else {
+                    "davon_verlustvortrag"
+                }
+                .into(),
+            ),
+        });
+    }
     if b.einzelunternehmen {
         eigenkapital_ein_posten(b, &mut passiva);
     }

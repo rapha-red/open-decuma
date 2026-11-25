@@ -16,6 +16,10 @@ pub struct AbPayload {
     pub berater_fuer_erklaerungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub besteuerungsart: Option<Besteuerungsart>,
+    /// The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid
+    /// leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundesfinanzamtsnummer: Option<String>,
     /// Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dauerfristverlaengerung: Option<bool>,
@@ -32,6 +36,11 @@ pub struct AbPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gewinnermittlung: Option<Gewinnermittlung>,
     pub gueltig_ab: chrono::NaiveDate,
+    /// Whether a GWG written off at once also shows as an Abgang in the Anlagenspiegel of its year
+    /// (the one of § 284 Abs. 3 HGB and the one of the E-Bilanz alike). Without a value: no; the book
+    /// value and the result are the same either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gwg_als_abgang: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer: Option<bool>,
     /// The Verzicht on the Kleinunternehmer status (§ 19 Abs. 3 UStG): from 1 January of its first
@@ -557,7 +566,7 @@ pub struct AngabePayload {
     pub jahr: i32,
     /// hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the
     /// remaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,
-    /// gwg_als_abgang, rueckstellung_<art>,
+    /// rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, forderung.ausbuchen).
@@ -6078,6 +6087,11 @@ pub struct KleinunternehmerStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Knoten {
     pub bezeichnung: String,
+    /// The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
+    /// Satz 2 HGB; kb abschlussbuchungen.md, section 10): "davon Gewinnvortrag" or "davon
+    /// Verlustvortrag" with the amount; not in the Kleinst form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub davon: Option<KontoWert>,
     pub ebene: u8,
     pub kinder: Vec<Knoten>,
     pub konten: Vec<KontoWert>,
@@ -9604,8 +9618,6 @@ pub struct Spiegelzeile {
     pub anschaffungskosten_ende: rust_decimal::Decimal,
     pub buchwert_ende: rust_decimal::Decimal,
     pub buchwert_vorjahr: rust_decimal::Decimal,
-    /// A GWG of the year: whether it also shows as an Abgang is the person's answer (Rückfrage).
-    pub frage_gwg_als_abgang: bool,
     pub position: String,
     pub zugaenge: rust_decimal::Decimal,
 }
@@ -9662,7 +9674,8 @@ pub struct StammdatenAmTag {
 }
 
 /// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-/// USt-IdNr. are stored as entered: no format check without a documented primary source.
+/// USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
+/// formal checks (decuma_mandant::steuernummer).
 /// The Mandantenart is not among them; it is fixed at creation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StammdatenGesetzt {
@@ -9689,7 +9702,8 @@ pub struct StammdatenGesetzt {
 }
 
 /// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-/// USt-IdNr. are stored as entered: no format check without a documented primary source.
+/// USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
+/// formal checks (decuma_mandant::steuernummer).
 /// The Mandantenart is not among them; it is fixed at creation.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct StammdatenPayload {
@@ -10903,8 +10917,6 @@ pub struct VersionenPayload {
 pub struct Verzeichnis {
     pub anlagen: Vec<AnlageZeile>,
     pub anlagenspiegel: Vec<Spiegelzeile>,
-    /// Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang).
-    pub fragen: Vec<String>,
     pub grenzen: serde_json::Value,
     pub jahr: i32,
     /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).

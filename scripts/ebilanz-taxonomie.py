@@ -51,7 +51,7 @@ def lade(d):
         if r is not None and not isinstance(r, str) and r.get(XL + "role", "").endswith("/label"):
             labels[c] = r.text
     eltern = {}
-    for f in ("balanceSheet", "incomeStatement"):
+    for f in ("balanceSheet", "incomeStatement", "appropriationProfits"):
         for a, b, arc in links(os.path.join(p, f"{G}-calculation-{f}.xml"), "calculationArc"):
             eltern[b] = (a, arc.get("weight"))
     anforderung = {}

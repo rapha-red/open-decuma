@@ -14,11 +14,13 @@ class AbPayload(TypedDict):
     "The master data that change from one year to the next. Each given field is appended with\n`gueltig_ab`; an earlier value stays for the dates before."
     berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
+    bundesfinanzamtsnummer: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
     gueltig_ab: str
+    gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
@@ -3703,6 +3705,7 @@ class KleinunternehmerStatus(TypedDict):
 
 class Knoten(TypedDict):
     bezeichnung: str
+    davon: NotRequired[KontoWert | None]
     ebene: int
     kinder: list[Knoten]
     konten: list[KontoWert]
@@ -5934,7 +5937,6 @@ class Spiegelzeile(TypedDict):
     anschaffungskosten_ende: Decimal | str
     buchwert_ende: Decimal | str
     buchwert_vorjahr: Decimal | str
-    frage_gwg_als_abgang: bool
     position: str
     zugaenge: Decimal | str
 
@@ -5963,7 +5965,7 @@ class StammdatenAmTag(TypedDict):
 
 
 class StammdatenGesetzt(TypedDict):
-    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
     anzeigename: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
     ort: NotRequired[str | None]
@@ -5977,7 +5979,7 @@ class StammdatenGesetzt(TypedDict):
 
 
 class StammdatenPayload(TypedDict):
-    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
     anzeigename: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
     ort: NotRequired[str | None]
@@ -6754,7 +6756,6 @@ class VersionenPayload(TypedDict):
 class Verzeichnis(TypedDict):
     anlagen: list[AnlageZeile]
     anlagenspiegel: list[Spiegelzeile]
-    fragen: list[str]
     grenzen: Any
     jahr: int
     offene_kaeufe: list[OffenerKauf]

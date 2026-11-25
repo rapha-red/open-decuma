@@ -1,7 +1,7 @@
 <script lang="ts" module>
   /** A position of a report tree as the instance returns it (Bilanz, GuV, BWA, Kostenstellen). */
   export type KontoWert = { konto?: string | null; bezeichnung: string; wert: string | number; vergleich: string | number; virtuell?: string | null }
-  export type Knoten = { id: string; bezeichnung: string; wert: string | number; vergleich: string | number; summe?: boolean; kinder: Knoten[]; konten: KontoWert[] }
+  export type Knoten = { id: string; bezeichnung: string; wert: string | number; vergleich: string | number; summe?: boolean; kinder: Knoten[]; konten: KontoWert[]; davon?: KontoWert | null }
   export const ids = (list: Knoten[]): string[] => list.flatMap((k) => [k.id, ...ids(k.kinder)])
 </script>
 
@@ -76,6 +76,7 @@
       </span>
       {@render werte(k.wert, k.vergleich)}
     </div>
+    {#if k.davon}<div class="tr konto davon" role="row" style="--d: {tiefe + 1}"><span role="cell" class="first">{k.davon.bezeichnung}</span>{@render werte(k.davon.wert, k.davon.vergleich)}</div>{/if}
     {#if offen(k)}
       {#each k.kinder as c (c.id)}{@render zweig(c, tiefe + 1)}{/each}
       {#each k.konten as x, i (i)}{@render konto(x, k, tiefe + 1)}{/each}
@@ -96,6 +97,9 @@
 </div>
 
 <style>
+  .davon {
+    font-style: italic;
+  }
   .seite-titel {
     margin: 0 0 var(--s2);
     font-size: var(--fs-lg);
