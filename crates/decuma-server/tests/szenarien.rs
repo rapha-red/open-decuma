@@ -191,7 +191,7 @@ impl Lauf {
                     if dat > d {
                         continue;
                     }
-                    let eb = bu["zeilen"].as_array().unwrap().iter().any(|z| z["konto"] == "9000");
+                    let eb = bu["zeilen"].as_array().unwrap().iter().any(|z| plan_saldo.get(z["konto"].as_str().unwrap()).is_some_and(|x| x.1 == "vortrag"));
                     for zz in bu["zeilen"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
                         let w = b(&zz["betrag"]);
                         let soll_seite = zz["seite"] == "soll";
@@ -215,8 +215,10 @@ impl Lauf {
                 }
                 let von = if erfolg(&art) { json!(wj) } else { Value::Null };
                 if let Some(bl) = self.q("konto.blatt", json!({ "konto": k, "von": von, "bis": d })).await {
-                    if b(&bl["endsaldo"]) != saldo {
-                        self.fund(format!("{d} Konto {k}: SuSa balance {saldo} != Kontoblatt {}", bl["endsaldo"]));
+                    // An Erfolgskonto counts from the start of the Wirtschaftsjahr.
+                    let blatt = b(&bl["endsaldo"]) - if erfolg(&art) { b(&bl["anfangssaldo"]) } else { Betrag::ZERO };
+                    if blatt != saldo {
+                        self.fund(format!("{d} Konto {k}: SuSa balance {saldo} != Kontoblatt {blatt}"));
                     }
                 }
             }
@@ -225,16 +227,18 @@ impl Lauf {
             if d.month() == 1 && d.year() > 2026 {
                 let ende = wj.pred_opt().unwrap();
                 if let Some(vj) = self.q("bericht.susa", json!({ "von": NaiveDate::from_ymd_opt(ende.year(), 1, 1), "bis": ende, "ohne_vergleich": true })).await {
-                    let alt: BTreeMap<String, Betrag> = vj["zeilen"].as_array().unwrap().iter().map(|z| (z["konto"].as_str().unwrap().to_string(), b(&z["saldo"]))).collect();
-                    for z in susa["zeilen"].as_array().unwrap() {
-                        let k = z["konto"].as_str().unwrap();
+                    let saldo_von = |v: &Value, f: &str| -> BTreeMap<String, Betrag> {
+                        v["zeilen"].as_array().unwrap().iter().map(|z| (z["konto"].as_str().unwrap().to_string(), b(&z[f]))).collect()
+                    };
+                    let (alt, neu) = (saldo_von(&vj, "saldo"), saldo_von(&susa, "anfangswert"));
+                    for k in alt.keys().chain(neu.keys()).collect::<BTreeSet<_>>() {
                         let art = plan_saldo.get(k).map(|x| x.1.clone()).unwrap_or_default();
-                        if erfolg(&art) || k == "9000" {
+                        // The result of the year goes into the equity: checked by the sums above.
+                        if erfolg(&art) || art == "vortrag" || art == "eigenkapital" {
                             continue;
                         }
-                        let a = b(&z["anfangswert"]);
-                        let c = alt.get(k).copied().unwrap_or_default();
-                        if a != c && !["2970", "2978", "2860", "2868"].contains(&k) {
+                        let (a, c) = (neu.get(k).copied().unwrap_or_default(), alt.get(k).copied().unwrap_or_default());
+                        if a != c {
                             self.fund(format!("opening {} {k}: {a} != closing {} {c}", wj.year(), ende.year()));
                         }
                     }
@@ -398,4 +402,16 @@ async fn szenario(name: &str, text: &str) {
 #[ignore = "scenario run: scripts/test.sh szenarien"]
 async fn gmbh() {
     szenario("gmbh", include_str!("../../../tests/fixtures/szenarien/gmbh.json")).await;
+}
+
+#[tokio::test]
+#[ignore = "scenario run: scripts/test.sh szenarien"]
+async fn ug() {
+    szenario("ug", include_str!("../../../tests/fixtures/szenarien/ug.json")).await;
+}
+
+#[tokio::test]
+#[ignore = "scenario run: scripts/test.sh szenarien"]
+async fn freiberuflerin() {
+    szenario("freiberuflerin", include_str!("../../../tests/fixtures/szenarien/freiberuflerin.json")).await;
 }
