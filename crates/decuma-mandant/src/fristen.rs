@@ -86,6 +86,8 @@ pub enum Feiertagspruefung {
     Landesfeiertage,
     /// Only Saturday and Sunday moved the end: no Land, or no holiday data for the date.
     OhneFeiertagspruefung,
+    /// Not moved at all (a Frist of the HGB or GmbHG): the day stands; a neutral mark, no text.
+    VerschiebungNichtAngewandt,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]

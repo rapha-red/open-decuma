@@ -1013,6 +1013,120 @@ async fn abschlusszahlung_gegen_rueckstellung() {
     i.ende().await;
 }
 
+/// fristen.liste of 2027 without the Voranmeldungen: (meldungsart, abgabe_bis).
+async fn fristen_ohne_va(i: &I, t: &str, m: &str) -> Vec<(String, String)> {
+    let f = i.q(t, m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["meldungsart"] != "umsatzsteuer_voranmeldung")
+        .map(|f| {
+            (
+                f["meldungsart"].as_str().unwrap().to_string(),
+                f["abgabe_bis"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Feststellung, Offenlegung and the further duties in fristen.liste (kb verwaltung/offenlegung-feststellung-
+/// transparenzregister.md, "Folgen für die Software"; fristen-abschluss-003, -005; vw-kal-003 Lohnnachweis 16.02.;
+/// vw-offen-002 the order; vw-offen-003 the Ordnungsgeld 2.500 to 25.000). Recorded steps leave the list; a
+/// duty set aside needs a reason, stays visible in the calendar and leaves the list until taken up again.
+#[tokio::test]
+async fn offenlegung_und_kalender() {
+    let i = start("2027-01-10T09:00:00Z").await;
+    let (t, m) = i.gmbh("offen@example.com", "monat").await;
+    let o = i.q(&t, &m, "abschluss.offenlegung", json!({ "jahr": 2026 })).await;
+    assert_eq!(
+        (
+            o["abschlussstichtag"].as_str(),
+            o["fristen"]["offenlegung"].as_str(),
+            o["naechster_schritt"].as_str()
+        ),
+        (Some("2026-12-31"), Some("2027-12-31"), Some("Größenklasse angeben"))
+    );
+    assert_eq!(o["ordnungsgeld"]["mindestens"], "2500");
+    assert!(
+        o["ordnungsgeld"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("2.500,00 € bis 25.000,00 €"),
+        "{o}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "pflichten.angaben_setzen",
+        json!({ "groessenklasse": "klein", "versicherte_beschaeftigte_vorjahr": true }),
+    )
+    .await;
+    let l = fristen_ohne_va(&i, &t, &m).await;
+    for x in [
+        ("lohnnachweis", "2027-02-16"),
+        ("feststellung", "2027-11-30"),
+        ("offenlegung", "2027-12-31"),
+    ] {
+        assert!(l.contains(&(x.0.into(), x.1.into())), "{x:?} in {l:?}");
+    }
+    assert!(!l.iter().any(|x| x.0 == "rundfunkbeitrag"), "no Betriebsstätte: {l:?}");
+
+    let tag = json!({ "jahr": 2026, "am": "2027-06-20" });
+    let (s, r) = i.cmd(&t, &m, "abschluss.offenlegung_erfassen", tag.clone()).await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Feststellungsbeschluss erfassen")),
+        "{r}"
+    );
+    i.ok(&t, &m, "abschluss.feststellung_erfassen", tag.clone()).await;
+    let o = i
+        .ok(
+            &t,
+            &m,
+            "abschluss.offenlegung_erfassen",
+            json!({ "jahr": 2026, "am": "2027-07-01" }),
+        )
+        .await;
+    assert_eq!(o["offengelegt_am"], "2027-07-01");
+    let l = fristen_ohne_va(&i, &t, &m).await;
+    assert!(
+        !l.iter().any(|x| x.0 == "feststellung" || x.0 == "offenlegung"),
+        "{l:?}"
+    );
+
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "pflicht.zuruecklegen",
+            json!({ "pflicht": "lohnnachweis", "grund": " " }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "pflicht.zuruecklegen",
+            json!({ "pflicht": "lohnnachweis", "grund": "Keine Beschäftigten mehr" }),
+        )
+        .await;
+    let e = k["eintraege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == "lohnnachweis")
+        .unwrap()
+        .clone();
+    assert_eq!(e["zurueckgelegt"], "Keine Beschäftigten mehr");
+    assert!(!fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "lohnnachweis"));
+    i.ok(&t, &m, "pflicht.aufnehmen", json!({ "pflicht": "lohnnachweis" }))
+        .await;
+    assert!(fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "lohnnachweis"));
+    i.ende().await;
+}
+
 /// The Gewinnausschüttung in the Journal and its Anmeldung (kb verwaltung/gewinnausschuettung-gmbh.md;
 /// vw-aus-002, the day path): two Gesellschafter with Kirchensteuer 9 and 8 percent, 80.000 gross.
 /// The resolution on its day, withholding, payout and payment on the day of receipt; the

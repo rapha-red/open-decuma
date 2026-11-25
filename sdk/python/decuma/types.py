@@ -91,6 +91,14 @@ class Abrechnung(TypedDict):
     umlagen: Decimal | str
 
 
+class Abschlussfristen(TypedDict):
+    abschlussstichtag: str
+    aufstellung_regelfrist: str
+    aufstellung_spaetestens: NotRequired[str | None]
+    feststellung: str
+    offenlegung: str
+
+
 class Abschnitt(TypedDict):
     aufschlag: Decimal | str
     basiszins: NotRequired[Decimal | str | None]
@@ -279,6 +287,16 @@ class Angaben(TypedDict):
     vorlaeufig: NotRequired[str | None]
     zeilen: NotRequired[dict[str, Decimal | str]]
     zugang_am: NotRequired[str | None]
+
+
+class AngabenPayload(TypedDict):
+    betriebsstaette: NotRequired[bool | None]
+    eingaenge_eu: NotRequired[Decimal | str | None]
+    erloese_nichtunternehmer_eu: NotRequired[Decimal | str | None]
+    groessenklasse: NotRequired[str | None]
+    kuenstler_entgelte_vorjahr: NotRequired[Decimal | str | None]
+    versendungen_eu: NotRequired[Decimal | str | None]
+    versicherte_beschaeftigte_vorjahr: NotRequired[bool | None]
 
 
 class AngabenSetzen(TypedDict):
@@ -475,6 +493,10 @@ class ArbeitnehmerZeile(TypedDict):
     name: str
     personalnummer: int
     staende: list[StandAb]
+
+
+class AufnehmenPayload(TypedDict):
+    pflicht: str
 
 
 class AusbuchenPayload(TypedDict):
@@ -2072,7 +2094,7 @@ class FesthaltenPayload(TypedDict):
     hash: str
     kommentar: NotRequired[str | None]
     meldung: str
-    umfang: Umfang
+    umfang: Umfang2
 
 
 class FlagState(TypedDict):
@@ -2578,15 +2600,19 @@ class JahrOut(TypedDict):
 
 
 class JahrPayload(TypedDict):
-    eingaben: NotRequired[Eingaben]
     jahr: int
 
 
 class JahrPayload2(TypedDict):
-    jahr: NotRequired[int | None]
+    eingaben: NotRequired[Eingaben]
+    jahr: int
 
 
 class JahrPayload3(TypedDict):
+    jahr: NotRequired[int | None]
+
+
+class JahrPayload4(TypedDict):
     jahr: int
 
 
@@ -2626,6 +2652,28 @@ class JournalZeile(TypedDict):
     text: str
     vorgang_id: NotRequired[str | None]
     zeilen: list[Buchungszeile]
+
+
+class Kalender(TypedDict):
+    angaben: AngabenPayload
+    eintraege: list[KalenderEintrag]
+    jahr: int
+
+
+class KalenderEintrag(TypedDict):
+    datum: NotRequired[str | None]
+    hinweis: NotRequired[str | None]
+    id: str
+    norm: str
+    pflicht: str
+    trifft_zu: bool
+    verweis: NotRequired[str | None]
+    von: NotRequired[str | None]
+    zurueckgelegt: NotRequired[str | None]
+
+
+class KalenderPayload(TypedDict):
+    jahr: int
 
 
 class Kanaele(TypedDict):
@@ -3961,6 +4009,19 @@ class OffenerVorgang(TypedDict):
     zustand: str
 
 
+class Offenlegung(TypedDict):
+    abschlussstichtag: str
+    festgestellt_am: NotRequired[str | None]
+    fristen: Abschlussfristen
+    groessenklasse: NotRequired[str | None]
+    hinterlegt: bool
+    jahr: int
+    naechster_schritt: str
+    offengelegt_am: NotRequired[str | None]
+    ordnungsgeld: Ordnungsgeld
+    umfang: NotRequired[Umfang | None]
+
+
 class OhneBankumsatz(TypedDict):
     grund: str
     umsatz_id: str
@@ -3972,6 +4033,16 @@ class Ok_(TypedDict):
 
 class Ok_2(TypedDict):
     ok: bool
+
+
+class Ordnungsgeld(TypedDict):
+    herabgesetzt_klein: Decimal | str
+    herabgesetzt_kleinst_hinterlegt: Decimal | str
+    herabgesetzt_uebrige: Decimal | str
+    hoechstens: Decimal | str
+    mindestens: Decimal | str
+    nachfrist_wochen: int
+    text: str
 
 
 class OrgankreisAntwort(TypedDict):
@@ -4229,7 +4300,7 @@ class Pruefvermerk(TypedDict):
     kommentar: NotRequired[str | None]
     meldung: str
     name: str
-    umfang: Umfang
+    umfang: Umfang2
     version: int
 
 
@@ -4552,6 +4623,13 @@ class Schritt2(TypedDict):
     code: str
     href: NotRequired[str | None]
     text: str
+
+
+class SchrittPayload(TypedDict):
+    am: str
+    beleg_id: NotRequired[str | None]
+    hinterlegt: NotRequired[bool]
+    jahr: int
 
 
 class SeiteInfo(TypedDict):
@@ -5021,6 +5099,12 @@ class UebersichtAusgabe(TypedDict):
 class Uebertragen(TypedDict):
     account_id: str
     zugriff_id: str
+
+
+class Umfang(TypedDict):
+    bestandteile: list[str]
+    gewinn_und_verlustrechnung: bool
+    hinterlegung_waehlbar: bool
 
 
 class Umsatz(TypedDict):
@@ -5844,6 +5928,11 @@ class Zurueckgezogen2(TypedDict):
     zustand: str
 
 
+class ZuruecklegenPayload(TypedDict):
+    grund: str
+    pflicht: str
+
+
 class ZuruecknehmenPayload(TypedDict):
     auswahl: NotRequired[Auswahl]
     begruendung: NotRequired[str | None]
@@ -5929,7 +6018,7 @@ Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaen
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 FaultKind = Literal["content", "previous", "gap"]
-Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung"]
+Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "verschiebung_nicht_angewandt"]
 Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
@@ -5961,7 +6050,7 @@ Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
-Umfang = Literal["ganz", "umsatz", "vorsteuer"]
+Umfang2 = Literal["ganz", "umsatz", "vorsteuer"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
 Vorzeichen = VorzeichenImBetrag | VorzeichenKennzeichen
@@ -5977,6 +6066,14 @@ class Methods:
 
     command: Callable[..., Any]
     query: Callable[..., Any]
+
+    def abschluss_feststellung_erfassen(self, payload: SchrittPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Offenlegung:
+        "Records the Feststellung of the Jahresabschluss of a business year with its day and the signed Beschluss. Once per year."
+        return self.command("abschluss.feststellung_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def abschluss_offenlegung_erfassen(self, payload: SchrittPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Offenlegung:
+        "Records the Offenlegung (or the Hinterlegung of a Kleinstkapitalgesellschaft) of a business year with the day and the confirmation of the register. Refused before the Feststellung is recorded."
+        return self.command("abschluss.offenlegung_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def account_daten_setzen(self, payload: DatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AccountInfo:
         "Set your name or your language; fields left out stay."
@@ -6554,6 +6651,18 @@ class Methods:
         "Add the second Person to a natürliche Person (Zusammenveranlagung)."
         return self.command("person.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def pflicht_aufnehmen(self, payload: AufnehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kalender:
+        "Takes a duty set aside up again."
+        return self.command("pflicht.aufnehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def pflicht_zuruecklegen(self, payload: ZuruecklegenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kalender:
+        "Sets a duty of the calendar aside (\"betrifft mich nicht\") with a required reason; it stays visible and can be taken up again."
+        return self.command("pflicht.zuruecklegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def pflichten_angaben_setzen(self, payload: AngabenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kalender:
+        "Answers the questions behind the calendar of further duties and the Offenlegung (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states, size class); each answer can be changed."
+        return self.command("pflichten.angaben_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def posten_rest_erlassen(self, payload: ErlassenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ausgebucht:
         "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (forderung.ausbuchen)."
         return self.command("posten.rest_erlassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6794,6 +6903,10 @@ class Methods:
         "Change the capabilities of a Zugriff; they apply from the next request."
         return self.command("zugriff.rechte_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def abschluss_offenlegung(self, payload: JahrPayload) -> Offenlegung:
+        "Feststellung and Offenlegung of the business year ending in a year: the Abschlussstichtag, the size class given, the Fristen (Aufstellung, Feststellung, Offenlegung; never moved past a weekend), what is filed, the recorded days, the Ordnungsgeld after a missed Offenlegung and the next step."
+        return self.query("abschluss.offenlegung", payload)
+
     def account_lesen(self, payload: Leer2 | None = None) -> AccountInfo:
         "Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on."
         return self.query("account.lesen", payload)
@@ -6906,7 +7019,7 @@ class Methods:
         "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
         return self.query("datei.lesen", payload)
 
-    def dauerfristverlaengerung_lesen(self, payload: JahrPayload) -> Dfv:
+    def dauerfristverlaengerung_lesen(self, payload: JahrPayload2) -> Dfv:
         "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
         return self.query("dauerfristverlaengerung.lesen", payload)
 
@@ -7046,7 +7159,7 @@ class Methods:
         "The Kategorien valid on a day: the sentence a user sees, its Konto and Steuerschlüssel per rate, and the knowledge it rests on."
         return self.query("kategorie.liste", payload)
 
-    def kleinunternehmer_status(self, payload: JahrPayload2 | None = None) -> KleinunternehmerStatus:
+    def kleinunternehmer_status(self, payload: JahrPayload3 | None = None) -> KleinunternehmerStatus:
         "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
         return self.query("kleinunternehmer.status", payload)
 
@@ -7149,6 +7262,10 @@ class Methods:
     def offener_posten_lesen(self, payload: PostenId) -> OffenerPosten:
         "One Offener Posten with its Buchung, Belege and payments."
         return self.query("offener_posten.lesen", payload)
+
+    def pflichten_kalender(self, payload: KalenderPayload) -> Kalender:
+        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
+        return self.query("pflichten.kalender", payload)
 
     def produkt_liste(self, payload: Listenabfrage | None = None) -> Liste9:
         "Produkte and Leistungen with search, filters, sorting and CSV."
@@ -7254,7 +7371,7 @@ class Methods:
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."
         return self.query("steuerschluessel.gueltig", payload)
 
-    def steuerzahlungen_plan(self, payload: JahrPayload3) -> Plan:
+    def steuerzahlungen_plan(self, payload: JahrPayload4) -> Plan:
         "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
         return self.query("steuerzahlungen.plan", payload)
 

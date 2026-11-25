@@ -458,6 +458,44 @@
         ],
         "type": "object"
       },
+      "Abschlussfristen": {
+        "properties": {
+          "abschlussstichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "aufstellung_regelfrist": {
+            "description": "§ 264 Abs. 1 Satz 3 HGB.",
+            "format": "date",
+            "type": "string"
+          },
+          "aufstellung_spaetestens": {
+            "description": "A small company in the ordinary course of business (§ 264 Abs. 1 Satz 4 HGB).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feststellung": {
+            "description": "§ 42a Abs. 2 Satz 1 GmbHG.",
+            "format": "date",
+            "type": "string"
+          },
+          "offenlegung": {
+            "description": "§ 325 Abs. 1a Satz 1, Abs. 4 Satz 1 HGB.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "abschlussstichtag",
+          "aufstellung_regelfrist",
+          "feststellung",
+          "offenlegung"
+        ],
+        "type": "object"
+      },
       "Abschnitt": {
         "properties": {
           "aufschlag": {
@@ -1310,6 +1348,70 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "AngabenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betriebsstaette": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "eingaenge_eu": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "erloese_nichtunternehmer_eu": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "groessenklasse": {
+            "default": null,
+            "description": "kleinst, klein, mittelgross or gross (§§ 267, 267a HGB); which one fits in a borderline case\ndepends on your case.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kuenstler_entgelte_vorjahr": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "versendungen_eu": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "versicherte_beschaeftigte_vorjahr": {
+            "default": null,
+            "type": [
+              "boolean",
               "null"
             ]
           }
@@ -2423,6 +2525,18 @@
             "type": "string"
           }
         ]
+      },
+      "AufnehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "pflicht": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pflicht"
+        ],
+        "type": "object"
       },
       "AusbuchenPayload": {
         "additionalProperties": false,
@@ -9964,6 +10078,11 @@
             "const": "ohne_feiertagspruefung",
             "description": "Only Saturday and Sunday moved the end: no Land, or no holiday data for the date.",
             "type": "string"
+          },
+          {
+            "const": "verschiebung_nicht_angewandt",
+            "description": "Not moved at all (a Frist of the HGB or GmbHG): the day stands; a neutral mark, no text.",
+            "type": "string"
           }
         ]
       },
@@ -10250,7 +10369,7 @@
             "type": "string"
           },
           "umfang": {
-            "$ref": "#/components/schemas/Umfang"
+            "$ref": "#/components/schemas/Umfang2"
           }
         },
         "required": [
@@ -12637,6 +12756,20 @@
       "JahrPayload": {
         "additionalProperties": false,
         "properties": {
+          "jahr": {
+            "description": "The year in which the business year ends.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "JahrPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "eingaben": {
             "$ref": "#/components/schemas/Eingaben",
             "default": {
@@ -12656,7 +12789,7 @@
         ],
         "type": "object"
       },
-      "JahrPayload2": {
+      "JahrPayload3": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -12670,7 +12803,7 @@
         },
         "type": "object"
       },
-      "JahrPayload3": {
+      "JahrPayload4": {
         "additionalProperties": false,
         "properties": {
           "jahr": {
@@ -12892,6 +13025,101 @@
           "haben",
           "konto",
           "suchtext"
+        ],
+        "type": "object"
+      },
+      "Kalender": {
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/AngabenPayload",
+            "description": "The answers the calendar and the Offenlegung read."
+          },
+          "eintraege": {
+            "items": {
+              "$ref": "#/components/schemas/KalenderEintrag"
+            },
+            "type": "array"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "eintraege",
+          "angaben"
+        ],
+        "type": "object"
+      },
+      "KalenderEintrag": {
+        "properties": {
+          "datum": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hinweis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          },
+          "pflicht": {
+            "type": "string"
+          },
+          "trifft_zu": {
+            "description": "The facts of the Mandant call for it.",
+            "type": "boolean"
+          },
+          "verweis": {
+            "description": "Where the duty lives when another page holds it (Feststellung, Offenlegung).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "von": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zurueckgelegt": {
+            "description": "Set aside with this reason (\"betrifft mich nicht\"), or ruled out by the facts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "pflicht",
+          "trifft_zu",
+          "norm"
+        ],
+        "type": "object"
+      },
+      "KalenderPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr"
         ],
         "type": "object"
       },
@@ -19096,6 +19324,71 @@
         ],
         "type": "object"
       },
+      "Offenlegung": {
+        "properties": {
+          "abschlussstichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "festgestellt_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fristen": {
+            "$ref": "#/components/schemas/Abschlussfristen"
+          },
+          "groessenklasse": {
+            "description": "kleinst, klein, mittelgross, gross as the Mandant gave it; none until given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hinterlegt": {
+            "type": "boolean"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "offengelegt_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ordnungsgeld": {
+            "$ref": "#/components/schemas/Ordnungsgeld"
+          },
+          "umfang": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Umfang"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is filed; none for a medium or large company (not covered)."
+          }
+        },
+        "required": [
+          "jahr",
+          "abschlussstichtag",
+          "fristen",
+          "hinterlegt",
+          "ordnungsgeld",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
       "OhneBankumsatz": {
         "additionalProperties": false,
         "properties": {
@@ -19149,6 +19442,65 @@
           "eines_von"
         ],
         "type": "string"
+      },
+      "Ordnungsgeld": {
+        "properties": {
+          "herabgesetzt_klein": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "herabgesetzt_kleinst_hinterlegt": {
+            "description": "The reduced amounts after the six weeks (§ 335 Abs. 4 Satz 2 HGB).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "herabgesetzt_uebrige": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hoechstens": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "mindestens": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "nachfrist_wochen": {
+            "description": "Weeks from the arrival of an Androhung to fulfil without a Festsetzung.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mindestens",
+          "hoechstens",
+          "nachfrist_wochen",
+          "herabgesetzt_kleinst_hinterlegt",
+          "herabgesetzt_klein",
+          "herabgesetzt_uebrige",
+          "text"
+        ],
+        "type": "object"
       },
       "OrgankreisAntwort": {
         "properties": {
@@ -20411,7 +20763,7 @@
             "type": "string"
           },
           "umfang": {
-            "$ref": "#/components/schemas/Umfang"
+            "$ref": "#/components/schemas/Umfang2"
           },
           "version": {
             "description": "The version of the Meldung that was reviewed.",
@@ -21954,6 +22306,39 @@
         "required": [
           "code",
           "text"
+        ],
+        "type": "object"
+      },
+      "SchrittPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "am": {
+            "description": "The day of the Feststellungsbeschluss, or of the confirmation of the register.",
+            "format": "date",
+            "type": "string"
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The signed Beschluss, or the confirmation of the register, in the Belegablage.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hinterlegt": {
+            "default": false,
+            "description": "Offenlegung only: deposited (Hinterlegung, § 326 Abs. 2 HGB) instead of published.",
+            "type": "boolean"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jahr",
+          "am"
         ],
         "type": "object"
       },
@@ -24247,6 +24632,29 @@
         "type": "object"
       },
       "Umfang": {
+        "properties": {
+          "bestandteile": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gewinn_und_verlustrechnung": {
+            "type": "boolean"
+          },
+          "hinterlegung_waehlbar": {
+            "description": "Hinterlegung instead of publication (§ 326 Abs. 2 HGB), with the notice on the criteria.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bestandteile",
+          "hinterlegung_waehlbar",
+          "gewinn_und_verlustrechnung"
+        ],
+        "type": "object"
+      },
+      "Umfang2": {
         "oneOf": [
           {
             "const": "ganz",
@@ -28150,6 +28558,23 @@
         ],
         "type": "object"
       },
+      "ZuruecklegenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "pflicht": {
+            "description": "`id` of the entry.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pflicht",
+          "grund"
+        ],
+        "type": "object"
+      },
       "ZuruecknehmenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -28497,6 +28922,166 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/commands/abschluss.feststellung_erfassen": {
+      "post": {
+        "operationId": "abschluss.feststellung_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SchrittPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offenlegung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Feststellung of the Jahresabschluss of a business year with its day and the signed Beschluss. Once per year.",
+        "tags": [
+          "abschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/abschluss.offenlegung_erfassen": {
+      "post": {
+        "operationId": "abschluss.offenlegung_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SchrittPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offenlegung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Offenlegung (or the Hinterlegung of a Kleinstkapitalgesellschaft) of a business year with the day and the confirmation of the register. Refused before the Feststellung is recorded.",
+        "tags": [
+          "abschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/account.daten_setzen": {
       "post": {
         "operationId": "account.daten_setzen",
@@ -39994,6 +40579,246 @@
         }
       }
     },
+    "/v1/commands/pflicht.aufnehmen": {
+      "post": {
+        "operationId": "pflicht.aufnehmen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AufnehmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kalender"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Takes a duty set aside up again.",
+        "tags": [
+          "pflicht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/pflicht.zuruecklegen": {
+      "post": {
+        "operationId": "pflicht.zuruecklegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuruecklegenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kalender"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Sets a duty of the calendar aside (\"betrifft mich nicht\") with a required reason; it stays visible and can be taken up again.",
+        "tags": [
+          "pflicht"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/pflichten.angaben_setzen": {
+      "post": {
+        "operationId": "pflichten.angaben_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AngabenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kalender"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answers the questions behind the calendar of further duties and the Offenlegung (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states, size class); each answer can be changed.",
+        "tags": [
+          "pflichten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/posten.rest_erlassen": {
       "post": {
         "operationId": "posten.rest_erlassen",
@@ -44931,6 +45756,86 @@
         ]
       }
     },
+    "/v1/queries/abschluss.offenlegung": {
+      "post": {
+        "operationId": "abschluss.offenlegung",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/JahrPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offenlegung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Feststellung and Offenlegung of the business year ending in a year: the Abschlussstichtag, the size class given, the Fristen (Aufstellung, Feststellung, Offenlegung; never moved past a weekend), what is filed, the recorded days, the Ordnungsgeld after a missed Offenlegung and the next step.",
+        "tags": [
+          "abschluss"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/account.lesen": {
       "post": {
         "operationId": "account.lesen",
@@ -47170,7 +48075,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload"
+                    "$ref": "#/components/schemas/JahrPayload2"
                   }
                 },
                 "type": "object"
@@ -49910,7 +50815,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload2"
+                    "$ref": "#/components/schemas/JahrPayload3"
                   }
                 },
                 "type": "object"
@@ -51950,6 +52855,86 @@
         "summary": "One Offener Posten with its Buchung, Belege and payments.",
         "tags": [
           "offener_posten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/pflichten.kalender": {
+      "post": {
+        "operationId": "pflichten.kalender",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KalenderPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kalender"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.",
+        "tags": [
+          "pflichten"
         ],
         "x-decuma": {
           "flag": null,
@@ -54035,7 +55020,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/JahrPayload3"
+                    "$ref": "#/components/schemas/JahrPayload4"
                   }
                 },
                 "type": "object"

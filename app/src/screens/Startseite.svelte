@@ -14,7 +14,7 @@
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
   import Vorgang from './Vorgang.svelte'
-  import { fristTitel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { fristTitel, fristZiel, meldungListe, meldungVon, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -94,7 +94,7 @@
         <ul class="rows">
           {#each fristen as { f, z } (f.zeitraum.kennung)}
             <li class="row frist" data-testid="start-frist">
-              <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else}{fristTitel(f)}{/if}</span>
+              <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>
               <span class="status {zustandKlasse(z?.zustand, z?.aktion.code)}">{zustandText(z?.zustand, z?.aktion.code)}</span>
               <strong class="row-value">{datum(f.abgabe_bis)}</strong>
             </li>

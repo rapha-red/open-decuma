@@ -26,6 +26,14 @@ impl Werte {
             .and_then(|w| w.parse().ok())
             .unwrap_or_else(|| panic!("rule data verwaltung lack {k}"))
     }
+    /// The norm and the source URL of an entry.
+    pub fn norm(&self, k: &str) -> (String, String) {
+        let e = self.eintrag(k);
+        (
+            e.and_then(|e| e["norm"].as_str()).unwrap_or_default().into(),
+            e.and_then(|e| e["quelle"]["url"].as_str()).unwrap_or_default().into(),
+        )
+    }
     pub fn text_opt(&self, k: &str) -> Option<String> {
         self.eintrag(k).and_then(|e| e["wert"].as_str()).map(String::from)
     }

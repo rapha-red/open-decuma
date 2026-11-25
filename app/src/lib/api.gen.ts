@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/v1/commands/abschluss.feststellung_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Feststellung of the Jahresabschluss of a business year with its day and the signed Beschluss. Once per year. */
+        post: operations["abschluss.feststellung_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/abschluss.offenlegung_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Offenlegung (or the Hinterlegung of a Kleinstkapitalgesellschaft) of a business year with the day and the confirmation of the register. Refused before the Feststellung is recorded. */
+        post: operations["abschluss.offenlegung_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.daten_setzen": {
         parameters: {
             query?: never;
@@ -2452,6 +2486,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/pflicht.aufnehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a duty set aside up again. */
+        post: operations["pflicht.aufnehmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/pflicht.zuruecklegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets a duty of the calendar aside ("betrifft mich nicht") with a required reason; it stays visible and can be taken up again. */
+        post: operations["pflicht.zuruecklegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/pflichten.angaben_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answers the questions behind the calendar of further duties and the Offenlegung (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states, size class); each answer can be changed. */
+        post: operations["pflichten.angaben_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/posten.rest_erlassen": {
         parameters: {
             query?: never;
@@ -3500,6 +3585,23 @@ export interface paths {
         get: operations["dateien.laden"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/abschluss.offenlegung": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Feststellung and Offenlegung of the business year ending in a year: the Abschlussstichtag, the size class given, the Fristen (Aufstellung, Feststellung, Offenlegung; never moved past a weekend), what is filed, the recorded days, the Ordnungsgeld after a missed Offenlegung and the next step. */
+        post: operations["abschluss.offenlegung"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5019,6 +5121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/pflichten.kalender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason. */
+        post: operations["pflichten.kalender"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/produkt.liste": {
         parameters: {
             query?: never;
@@ -5832,6 +5951,30 @@ export interface components {
             solidaritaetszuschlag: string | number;
             umlagen: string | number;
         };
+        Abschlussfristen: {
+            /** Format: date */
+            abschlussstichtag: string;
+            /**
+             * Format: date
+             * @description § 264 Abs. 1 Satz 3 HGB.
+             */
+            aufstellung_regelfrist: string;
+            /**
+             * Format: date
+             * @description A small company in the ordinary course of business (§ 264 Abs. 1 Satz 4 HGB).
+             */
+            aufstellung_spaetestens?: string | null;
+            /**
+             * Format: date
+             * @description § 42a Abs. 2 Satz 1 GmbHG.
+             */
+            feststellung: string;
+            /**
+             * Format: date
+             * @description § 325 Abs. 1a Satz 1, Abs. 4 Satz 1 HGB.
+             */
+            offenlegung: string;
+        };
         Abschnitt: {
             aufschlag: string | number;
             basiszins?: string | number | null;
@@ -6116,6 +6259,26 @@ export interface components {
              * @default null
              */
             zugang_am?: string | null;
+        };
+        AngabenPayload: {
+            /** @default null */
+            betriebsstaette?: boolean | null;
+            /** @default null */
+            eingaenge_eu?: string | number | null;
+            /** @default null */
+            erloese_nichtunternehmer_eu?: string | number | null;
+            /**
+             * @description kleinst, klein, mittelgross or gross (§§ 267, 267a HGB); which one fits in a borderline case
+             *     depends on your case.
+             * @default null
+             */
+            groessenklasse?: string | null;
+            /** @default null */
+            kuenstler_entgelte_vorjahr?: string | number | null;
+            /** @default null */
+            versendungen_eu?: string | number | null;
+            /** @default null */
+            versicherte_beschaeftigte_vorjahr?: boolean | null;
         };
         AngabenSetzen: {
             /** @default null */
@@ -6447,6 +6610,9 @@ export interface components {
         /** @enum {string} */
         Art4: "kontierungsregel" | "automatisierung" | "webhook_aktion";
         Art5: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "verwaltung";
+        AufnehmenPayload: {
+            pflicht: string;
+        };
         AusbuchenPayload: {
             /**
              * @description With `vorlaeufiger_verwalter`: the powers the court order names.
@@ -8891,7 +9057,7 @@ export interface components {
             at: string;
             grund: string;
         };
-        Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung";
+        Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "verschiebung_nicht_angewandt";
         Feld: {
             wert: components["schemas"]["Belegart"];
             zustand: components["schemas"]["Zustand"];
@@ -8952,7 +9118,7 @@ export interface components {
             kommentar?: string | null;
             /** @description The Meldung, as in its screen (`ustva-2026-03`). */
             meldung: string;
-            umfang: components["schemas"]["Umfang"];
+            umfang: components["schemas"]["Umfang2"];
         };
         FlagState: {
             description: string;
@@ -9654,6 +9820,13 @@ export interface components {
         };
         JahrPayload: {
             /**
+             * Format: int32
+             * @description The year in which the business year ends.
+             */
+            jahr: number;
+        };
+        JahrPayload2: {
+            /**
              * @default {
              *       "ab": null,
              *       "erwartete_vorauszahlungen": null,
@@ -9665,14 +9838,14 @@ export interface components {
             /** Format: int32 */
             jahr: number;
         };
-        JahrPayload2: {
+        JahrPayload3: {
             /**
              * Format: int32
              * @default null
              */
             jahr?: number | null;
         };
-        JahrPayload3: {
+        JahrPayload4: {
             /** Format: int32 */
             jahr: number;
         };
@@ -9737,6 +9910,33 @@ export interface components {
             /** Format: uuid */
             vorgang_id?: string | null;
             zeilen: components["schemas"]["Buchungszeile"][];
+        };
+        Kalender: {
+            /** @description The answers the calendar and the Offenlegung read. */
+            angaben: components["schemas"]["AngabenPayload"];
+            eintraege: components["schemas"]["KalenderEintrag"][];
+            /** Format: int32 */
+            jahr: number;
+        };
+        KalenderEintrag: {
+            /** Format: date */
+            datum?: string | null;
+            hinweis?: string | null;
+            id: string;
+            norm: string;
+            pflicht: string;
+            /** @description The facts of the Mandant call for it. */
+            trifft_zu: boolean;
+            /** @description Where the duty lives when another page holds it (Feststellung, Offenlegung). */
+            verweis?: string | null;
+            /** Format: date */
+            von?: string | null;
+            /** @description Set aside with this reason ("betrifft mich nicht"), or ruled out by the facts. */
+            zurueckgelegt?: string | null;
+        };
+        KalenderPayload: {
+            /** Format: int32 */
+            jahr: number;
         };
         Kanaele: {
             anlass: string;
@@ -11696,6 +11896,24 @@ export interface components {
             zeile: string;
             zustand: string;
         };
+        Offenlegung: {
+            /** Format: date */
+            abschlussstichtag: string;
+            /** Format: date */
+            festgestellt_am?: string | null;
+            fristen: components["schemas"]["Abschlussfristen"];
+            /** @description kleinst, klein, mittelgross, gross as the Mandant gave it; none until given. */
+            groessenklasse?: string | null;
+            hinterlegt: boolean;
+            /** Format: int32 */
+            jahr: number;
+            naechster_schritt: string;
+            /** Format: date */
+            offengelegt_am?: string | null;
+            ordnungsgeld: components["schemas"]["Ordnungsgeld"];
+            /** @description What is filed; none for a medium or large company (not covered). */
+            umfang?: components["schemas"]["Umfang"] | null;
+        };
         OhneBankumsatz: {
             /** @description Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts). */
             grund: string;
@@ -11710,6 +11928,20 @@ export interface components {
         };
         /** @enum {string} */
         Op: "gleich" | "ungleich" | "kleiner" | "kleiner_gleich" | "groesser" | "groesser_gleich" | "enthaelt" | "beginnt_mit" | "eines_von";
+        Ordnungsgeld: {
+            herabgesetzt_klein: string | number;
+            /** @description The reduced amounts after the six weeks (§ 335 Abs. 4 Satz 2 HGB). */
+            herabgesetzt_kleinst_hinterlegt: string | number;
+            herabgesetzt_uebrige: string | number;
+            hoechstens: string | number;
+            mindestens: string | number;
+            /**
+             * Format: uint32
+             * @description Weeks from the arrival of an Androhung to fulfil without a Festsetzung.
+             */
+            nachfrist_wochen: number;
+            text: string;
+        };
         OrgankreisAntwort: {
             /** Format: date */
             ab?: string | null;
@@ -12098,7 +12330,7 @@ export interface components {
             kommentar?: string | null;
             meldung: string;
             name: string;
-            umfang: components["schemas"]["Umfang"];
+            umfang: components["schemas"]["Umfang2"];
             /**
              * Format: int32
              * @description The version of the Meldung that was reviewed.
@@ -12592,6 +12824,26 @@ export interface components {
             code: string;
             href?: string | null;
             text: string;
+        };
+        SchrittPayload: {
+            /**
+             * Format: date
+             * @description The day of the Feststellungsbeschluss, or of the confirmation of the register.
+             */
+            am: string;
+            /**
+             * Format: uuid
+             * @description The signed Beschluss, or the confirmation of the register, in the Belegablage.
+             * @default null
+             */
+            beleg_id?: string | null;
+            /**
+             * @description Offenlegung only: deposited (Hinterlegung, § 326 Abs. 2 HGB) instead of published.
+             * @default false
+             */
+            hinterlegt?: boolean;
+            /** Format: int32 */
+            jahr: number;
         };
         /** @enum {string} */
         Seite: "soll" | "haben";
@@ -13338,7 +13590,13 @@ export interface components {
              */
             zugriff_id: string;
         };
-        Umfang: "ganz" | "umsatz" | "vorsteuer";
+        Umfang: {
+            bestandteile: string[];
+            gewinn_und_verlustrechnung: boolean;
+            /** @description Hinterlegung instead of publication (§ 326 Abs. 2 HGB), with the notice on the criteria. */
+            hinterlegung_waehlbar: boolean;
+        };
+        Umfang2: "ganz" | "umsatz" | "vorsteuer";
         Umsatz: {
             betrag: string | number;
             grenze: string | number;
@@ -14614,6 +14872,11 @@ export interface components {
             vorgang_id: string;
             zustand: string;
         };
+        ZuruecklegenPayload: {
+            grund: string;
+            /** @description `id` of the entry. */
+            pflicht: string;
+        };
         ZuruecknehmenPayload: {
             /**
              * @default {
@@ -14724,6 +14987,86 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "abschluss.feststellung_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SchrittPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offenlegung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "abschluss.offenlegung_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SchrittPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offenlegung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.daten_setzen": {
         parameters: {
             query?: never;
@@ -20467,6 +20810,126 @@ export interface operations {
             };
         };
     };
+    "pflicht.aufnehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AufnehmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kalender"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "pflicht.zuruecklegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuruecklegenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kalender"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "pflichten.angaben_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AngabenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kalender"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "posten.rest_erlassen": {
         parameters: {
             query?: never;
@@ -22938,6 +23401,46 @@ export interface operations {
             };
         };
     };
+    "abschluss.offenlegung": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["JahrPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offenlegung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.lesen": {
         parameters: {
             query?: never;
@@ -24064,7 +24567,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload"];
+                    payload?: components["schemas"]["JahrPayload2"];
                 };
             };
         };
@@ -25437,7 +25940,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload2"];
+                    payload?: components["schemas"]["JahrPayload3"];
                 };
             };
         };
@@ -26446,6 +26949,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OffenerPosten"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "pflichten.kalender": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KalenderPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kalender"];
                 };
             };
             /** @description Problem */
@@ -27499,7 +28042,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["JahrPayload3"];
+                    payload?: components["schemas"]["JahrPayload4"];
                 };
             };
         };

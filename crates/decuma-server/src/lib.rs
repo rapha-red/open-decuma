@@ -981,7 +981,7 @@ impl decuma_ports::UstId for Evatr {
 }
 
 /// The Fristen of crates the Fristen part cannot depend on: the Einkommensteuererklärung and the
-/// Einspruchsfristen of open Bescheide (Verwaltung 1).
+/// Einspruchsfristen of open Bescheide, Feststellung, Offenlegung and the further duties (Verwaltung 1).
 fn weitere_fristen(
     ctx: &mut decuma_commands::Ctx,
     jahr: i32,
@@ -989,6 +989,7 @@ fn weitere_fristen(
     Box::pin(async move {
         let mut v = decuma_privat::weitere_fristen(ctx, jahr).await?;
         v.extend(decuma_verwaltung::bescheide::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::abschluss::fristen(ctx, jahr).await?);
         Ok(v)
     })
 }

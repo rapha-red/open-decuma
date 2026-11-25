@@ -29,6 +29,9 @@ pub struct Fakten {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Eintrag {
+    /// Stable key of the duty (rundfunkbeitrag, lohnnachweis, kuenstlersozialabgabe, oss, intrastat, ihk,
+    /// feststellung, offenlegung).
+    pub id: String,
     pub pflicht: String,
     pub von: Option<NaiveDate>,
     pub datum: Option<NaiveDate>,
@@ -37,8 +40,9 @@ pub struct Eintrag {
     pub eintrag: bool,
 }
 
-fn e(pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>, eintrag: bool) -> Eintrag {
+fn e(id: &str, pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>, eintrag: bool) -> Eintrag {
     Eintrag {
+        id: id.into(),
         pflicht,
         von,
         datum,
@@ -64,18 +68,21 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
     let fenster = w.tage("rundfunkbeitrag_meldefenster");
     let mut v = vec![
         e(
+            "rundfunkbeitrag",
             "Rundfunkbeitrag, Beschäftigtenzahl prüfen".into(),
             fenster.first().and_then(|t| tag(jahr, t)),
             fenster.get(1).and_then(|t| tag(jahr, t)),
             f.betriebsstaette,
         ),
         e(
+            "lohnnachweis",
             format!("Lohnnachweis {vor}"),
             None,
             w.tage("lohnnachweis").first().and_then(|t| tag(jahr, t)),
             f.versicherte_beschaeftigte_vorjahr,
         ),
         e(
+            "kuenstlersozialabgabe",
             format!("Künstlersozialabgabe, Meldung {vor}"),
             None,
             w.tage("kuenstlersozialabgabe_meldung")
@@ -84,12 +91,14 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
             kuenstlersozialabgabe(w, f.kuenstler_entgelte_vorjahr),
         ),
         e(
+            "oss",
             "One-Stop-Shop".into(),
             None,
             None,
             oss(w, f.erloese_nichtunternehmer_eu),
         ),
         e(
+            "intrastat",
             "Intrastat".into(),
             None,
             None,
@@ -97,7 +106,7 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
         ),
         Eintrag {
             hinweis: Some("laut Bescheid, bei Zugang".into()),
-            ..e("IHK-Beitrag".into(), None, None, f.kapitalgesellschaft)
+            ..e("ihk", "IHK-Beitrag".into(), None, None, f.kapitalgesellschaft)
         },
     ];
     if f.kapitalgesellschaft {
@@ -105,6 +114,7 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
         let ende = |k: &str| jan.map(|d| d + Months::new(w.ganz(k)) - Days::new(1));
         if f.klein {
             v.push(e(
+                "feststellung",
                 format!("Feststellung Jahresabschluss {vor}"),
                 None,
                 ende("feststellung_monate_klein"),
@@ -112,6 +122,7 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
             ));
         }
         v.push(e(
+            "offenlegung",
             format!("Hinterlegung oder Offenlegung {vor}"),
             None,
             ende("offenlegung_monate"),

@@ -5,6 +5,7 @@
 
 use decuma_commands::{Code, Entry, Error, entry};
 
+pub mod abschluss;
 pub mod ausschuettung;
 pub mod ausschuettungen;
 pub mod bescheid;
@@ -32,6 +33,13 @@ pub fn commands() -> Vec<Entry> {
         entry::<zahlungsplan::PlanLesen>(),
         entry::<zahlungsplan::Vermerken>(),
         entry::<zahlungsplan::Abgleichen>(),
+        entry::<abschluss::OffenlegungLesen>(),
+        entry::<abschluss::FeststellungErfassen>(),
+        entry::<abschluss::OffenlegungErfassen>(),
+        entry::<abschluss::KalenderLesen>(),
+        entry::<abschluss::AngabenSetzen>(),
+        entry::<abschluss::Zuruecklegen>(),
+        entry::<abschluss::Aufnehmen>(),
         entry::<ausschuettungen::Buchen>(),
         entry::<ausschuettungen::AnmeldungLesen>(),
         entry::<ausschuettungen::AnmeldungFreigeben>(),
