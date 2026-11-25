@@ -613,7 +613,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
     // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
-    // figure of the previous year (first year in Decuma), the Kapitalanpassung, hidden distributions.
+    // figure of the previous year (first year in Decuma), the Kapitalanpassung.
     let fragen: Vec<&str> = eb["rueckfragen"]
         .as_array()
         .unwrap()
@@ -626,7 +626,6 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             "steuerbilanz_abweichend",
             "betriebsvermoegen_vorjahr",
             "kapitalanpassung",
-            "verdeckte_gewinnausschuettung_einlage"
         ],
         "{eb}"
     );
@@ -646,7 +645,6 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
             "Neugründung 2026, kein Vorjahr",
         ),
         ("kapitalanpassung", json!("0.00"), "keine Betriebsprüfung"),
-        ("verdeckte_gewinnausschuettung_einlage", json!(false), "keine"),
     ] {
         i.ok(
             &t,

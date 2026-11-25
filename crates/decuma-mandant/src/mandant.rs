@@ -657,6 +657,11 @@ pub struct AbPayload {
     /// and the Kleinunternehmer limit of the previous year (instead of the sum of the books).
     #[serde(default)]
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
+    /// Whether a GWG written off at once also shows as an Abgang in the Anlagenspiegel of its year
+    /// (the one of § 284 Abs. 3 HGB and the one of the E-Bilanz alike). Without a value: no; the book
+    /// value and the result are the same either way.
+    #[serde(default)]
+    pub gwg_als_abgang: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -872,6 +877,7 @@ impl Command for StammdatenAbSetzen {
                 "berater_fuer_erklaerungen",
                 serde_json::to_value(p.berater_fuer_erklaerungen).map_err(internal)?,
             ),
+            ("gwg_als_abgang", json!(p.gwg_als_abgang)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;

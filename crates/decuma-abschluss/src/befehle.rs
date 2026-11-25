@@ -297,8 +297,6 @@ pub struct Verzeichnis {
     /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).
     pub offene_kaeufe: Vec<OffenerKauf>,
     pub anlagenspiegel: Vec<Spiegelzeile>,
-    /// Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang).
-    pub fragen: Vec<String>,
     pub wahl_des_jahres: Option<String>,
     pub grenzen: Value,
 }
@@ -328,6 +326,19 @@ async fn wahl(ctx: &mut Ctx, j: &Jahr) -> Result<Option<Wahl>, Error> {
         "sammelposten" => Some(Wahl::Sammelposten),
         _ => None,
     }))
+}
+
+/// The setting of the Mandant whether a GWG written off at once also shows as an Abgang in the
+/// Anlagenspiegel of its year (`stammdaten.ab_setzen gwg_als_abgang`), for both Anlagenspiegel, the
+/// one of § 284 Abs. 3 HGB and the one of the E-Bilanz; default no (kb anlagenverzeichnis-und-afa.md).
+pub async fn gwg_als_abgang(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<bool, Error> {
+    let v: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_verlauf where feld = 'gwg_als_abgang' and gueltig_ab <= $1 order by gueltig_ab desc, erfasst_am desc limit 1",
+    )
+    .bind(stichtag)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(v.and_then(|v| v.as_bool()) == Some(true))
 }
 
 async fn angabe(ctx: &mut Ctx, j: &Jahr, schluessel: &str) -> Result<Option<Value>, Error> {
@@ -376,19 +387,11 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
             .unwrap_or_default();
         positionen.entry(pos).or_default().push(a.anlage.clone());
     }
-    let antwort = angabe(ctx, j, "gwg_als_abgang").await?.and_then(|v| v["ja"].as_bool());
+    let gwg = gwg_als_abgang(ctx, j.stichtag).await?;
     let spiegel: Vec<Spiegelzeile> = positionen
         .iter()
-        .map(|(p, a)| verzeichnis::spiegel(p, a, j.jahr, &j.r, j.wj_monat, j.grenzen.rundung, antwort))
+        .map(|(p, a)| verzeichnis::spiegel(p, a, j.jahr, &j.r, j.wj_monat, j.grenzen.rundung, gwg))
         .collect();
-    let mut fragen = vec![];
-    if spiegel.iter().any(|z| z.frage_gwg_als_abgang) {
-        fragen.push(tx(
-            ctx,
-            "Shall the geringwertige Wirtschaftsgüter of the year also show as Abgang in the Anlagenspiegel? The book value is the same either way (abschluss.angabe gwg_als_abgang).",
-            "Sollen die geringwertigen Wirtschaftsgüter des Jahres im Anlagenspiegel zugleich als Abgang erscheinen? Der Buchwert ist in beiden Fällen gleich.",
-        ));
-    }
     let w = wahl(ctx, j).await?;
     Ok(Verzeichnis {
         jahr: j.jahr,
@@ -405,7 +408,6 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
             })
             .collect(),
         anlagenspiegel: spiegel,
-        fragen,
         wahl_des_jahres: w.map(|w| format!("{w:?}").to_lowercase()),
         grenzen: json!({ "aufwand": j.grenzen.aufwand, "gwg": j.grenzen.gwg, "sammelposten": j.grenzen.sammelposten }),
     })
@@ -840,7 +842,7 @@ impl Command for AnlageAbgangErfassen {
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
     pub jahr: i32,
-    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// hebesatz, arbeitnehmer, vorjahr, holding, rueckstellung_<art>,
     /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,
     /// einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
     /// year takes the posted amount first, forderung.ausbuchen).
@@ -2928,7 +2930,7 @@ pub async fn werte(
             .unwrap_or_default();
         pos.entry(p).or_default().push(a.anlage);
     }
-    let antwort = angabe(ctx, j, "gwg_als_abgang").await?.and_then(|v| v["ja"].as_bool());
+    let gwg = gwg_als_abgang(ctx, j.stichtag).await?;
     for (p, a) in &pos {
         sp.push(verzeichnis::spiegel(
             p,
@@ -2937,7 +2939,7 @@ pub async fn werte(
             &j.r,
             j.wj_monat,
             j.grenzen.rundung,
-            antwort,
+            gwg,
         ));
     }
     let passiva_summe = summe_knoten(&t.passiva, |n| n.wert);

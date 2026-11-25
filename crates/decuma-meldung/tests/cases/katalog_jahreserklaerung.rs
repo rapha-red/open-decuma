@@ -1413,19 +1413,22 @@ fn ebilanz_regeln() -> (
             echtfaelle_ab: d(x, "echtfaelle_ab"),
         })
         .collect();
-    let z: Vec<&serde_json::Value> = e.iter().filter(|x| x["typ"] == "zuordnung").collect();
-    (
-        versionen,
-        z.iter()
-            .map(|x| Zuordnung {
-                konto: x["konto"].as_str().unwrap().into(),
-                steuerschluessel: x["steuerschluessel"].as_str().map(Into::into),
-                soll: x["soll"].as_str().unwrap().into(),
-                haben: x["haben"].as_str().unwrap().into(),
-            })
-            .collect(),
-        z.iter().map(|x| x["auffang"].as_bool() == Some(true)).collect(),
-    )
+    let z: Vec<Zuordnung> = decuma_erklaerung::ebilanz::regeldaten(&e, "skr04").unwrap().zuordnung;
+    let auffang = z.iter().map(|z| z.auffang).collect();
+    (versionen, z, auffang)
+}
+
+/// The mapping of the Muster GmbH as the cases of the Anlagenspiegel state it (ja-ebilanz-025,
+/// given `zuordnung`): the hardware on Konto 0690 as office equipment. The kb maps the Konto itself
+/// to the other equipment; an asset's own position is the case's (kb
+/// e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Auswahl, 0690).
+fn muster_zuordnung() -> Vec<decuma_erklaerung::ebilanz::Zuordnung> {
+    let mut z = ebilanz_regeln().1;
+    for r in z.iter_mut().filter(|r| r.konto == "0690") {
+        r.soll = "bs.ass.fixAss.tan.otherEquipm.office".into();
+        r.haben = r.soll.clone();
+    }
+    z
 }
 
 /// The positions of the taxonomy 6.9 as the rule data `abschluss ebilanz` ship them (identifiers
@@ -1439,14 +1442,15 @@ fn taxonomie() -> Option<Vec<decuma_erklaerung::ebilanz::Position>> {
 fn flach(z: &[decuma_erklaerung::ebilanz::Zuordnung], auffang: &[bool]) -> Vec<decuma_erklaerung::ebilanz::Position> {
     z.iter()
         .zip(auffang)
-        .map(|(z, a)| decuma_erklaerung::ebilanz::Position {
-            name: z.soll.clone(),
+        .flat_map(|(z, a)| [(z.soll.clone(), *a), (z.haben.clone(), *a)])
+        .map(|(name, a)| decuma_erklaerung::ebilanz::Position {
             eltern: None,
             gewicht: 1,
-            soll: z.soll.starts_with("bs.ass") || !z.soll.starts_with("bs."),
+            soll: name.starts_with("bs.ass") || !name.starts_with("bs."),
             mussfeld: false,
-            auffang: *a,
-            stichtag: z.soll.starts_with("bs."),
+            auffang: a,
+            stichtag: name.starts_with("bs."),
+            name,
         })
         .collect()
 }
@@ -1469,6 +1473,7 @@ fn muster_nach_abschluss() -> Vec<decuma_erklaerung::ebilanz::Saldo> {
             bezeichnung: format!("Konto {k}"),
             konto: k,
             saldo: v,
+            aktiv: None,
         })
         .collect()
 }
@@ -1488,15 +1493,26 @@ fn muster_instanz(r: &Alle, am: NaiveDate) -> String {
 /// fixed assets, its 3.300,00 in the bank), the choice of the Abschreibungsart of an immediate
 /// write-off and whether a GWG shows as a disposal in its year.
 fn muster_instanz_mit(r: &Alle, am: NaiveDate, ohne_anlagen: bool, art: Sofortart, gwg_abgang: bool) -> String {
+    let l = muster_lauf(ohne_anlagen);
+    let anlagen = if ohne_anlagen { vec![] } else { muster_anlagen() };
+    instanz_aus(r, am, &l, &anlagen, art, gwg_abgang, "GMBH")
+}
+
+/// The instance of a run with the Betriebsvermögensvergleich of the Muster GmbH (equity at the end
+/// of 2025 35.000,00) and the Anlagenspiegel of `anlagen`.
+fn instanz_aus(
+    r: &Alle,
+    am: NaiveDate,
+    l: &decuma_erklaerung::ebilanz::Lauf,
+    anlagen: &[Anlage],
+    art: Sofortart,
+    gwg_abgang: bool,
+    rechtsform: &str,
+) -> String {
     use decuma_erklaerung::ebilanz_xbrl::{Instanz, Stammdaten, instanz};
     let t = taxonomie().expect("positions");
-    let l = muster_lauf(ohne_anlagen);
-    let bvv = muster_bvv(&l);
-    let anlagen = if ohne_anlagen {
-        spiegel_von(r, &[], art, gwg_abgang)
-    } else {
-        spiegel_von(r, &muster_anlagen(), art, gwg_abgang)
-    };
+    let bvv = muster_bvv(l);
+    let anlagen = spiegel_von(r, anlagen, art, gwg_abgang);
     let d = |m, t| NaiveDate::from_ymd_opt(2026, m, t).unwrap();
     instanz(&Instanz {
         stammdaten: Stammdaten {
@@ -1505,13 +1521,13 @@ fn muster_instanz_mit(r: &Alle, am: NaiveDate, ohne_anlagen: bool, art: Sofortar
             plz: "12345",
             ort: "Musterstadt",
             steuernummer: &st13(),
-            rechtsform: "GMBH",
+            rechtsform,
         },
         beginn: d(1, 1),
         ende: d(12, 31),
         stichtag: d(12, 31),
         am,
-        lauf: &l,
+        lauf: l,
         positionen: &t,
         bvv: &bvv,
         anlagen: &anlagen,
@@ -1545,7 +1561,7 @@ fn anlage(bez: &str, konto: &str, beh: &str, ak: i64, lieferung: &str, jahre: Op
 /// The Anlagenspiegel of assets as the Commands build it: the rows by the mapping of the Konten,
 /// the sums above them.
 fn spiegel_von(r: &Alle, anlagen: &[Anlage], art: Sofortart, gwg_abgang: bool) -> Anlagenspiegel {
-    let (_, z, _) = ebilanz_regeln();
+    let z = muster_zuordnung();
     let g = crate::ausgaben::grenzen(r);
     let zeilen = anlagen_zeilen(
         anlagen,
@@ -1562,7 +1578,7 @@ fn spiegel_von(r: &Alle, anlagen: &[Anlage], art: Sofortart, gwg_abgang: bool) -
 
 /// The run of the Muster GmbH after the closing entries; `ohne_anlagen`: the assets in the bank.
 fn muster_lauf(ohne_anlagen: bool) -> decuma_erklaerung::ebilanz::Lauf {
-    let (_, zuordnung, _) = ebilanz_regeln();
+    let zuordnung = muster_zuordnung();
     let mut sa = muster_nach_abschluss();
     if ohne_anlagen {
         let anlage = sa.iter().position(|s| s.konto == "0690").unwrap();
@@ -1591,6 +1607,23 @@ fn muster_bvv(l: &decuma_erklaerung::ebilanz::Lauf) -> Bvv {
         einlage: Betrag::ZERO,
     })
     .expect("the Muster GmbH balances")
+}
+
+/// The facts of a Betriebsvermögensvergleich against a result line of a case (short names, "NIL").
+fn bvv_vergleichen(eingabe: &BvvEingabe, soll: &Value, diff: &mut Vec<String>) {
+    let v = match bvv(eingabe) {
+        Ok(v) => v,
+        Err(d) => return diff.push(format!("no BVV: difference {d}")),
+    };
+    for (n, x) in v.fakten() {
+        let kurz = n.rsplit('.').next().unwrap();
+        let kurz = if n == "BVV.profitLoss" { "profitLoss" } else { kurz };
+        if let Some(e) = s(soll, kurz)
+            && bvv_text(x) != e
+        {
+            diff.push(format!("{n}: engine {}, expected {e}", bvv_text(x)));
+        }
+    }
 }
 
 fn erzeugt() -> NaiveDate {
@@ -1834,6 +1867,7 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 kontennachweis: vec![],
                 auffang_konten: vec![],
                 auffang_anteil: Betrag::ZERO,
+                bilanzgewinn: false,
             };
             let d = |y, m, t| NaiveDate::from_ymd_opt(y, m, t).unwrap();
             let fall = |st: &str, stichtag: NaiveDate, am: NaiveDate| {
@@ -2409,6 +2443,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         bezeichnung: konto.into(),
         saldo: b,
         steuerschluessel: key.map(Into::into),
+        aktiv: None,
     };
     let mut diff = vec![];
     match id {
@@ -2527,6 +2562,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 steuerschluessel: None,
                 soll: "bs.ass.currAss.cashEquiv.bank".into(),
                 haben: "bs.ass.currAss.cashEquiv.bank".into(),
+                auffang: false,
             }];
             let l = eb::lauf(&sa, &z, &flach(&z, &[false]), eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
@@ -2594,6 +2630,233 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 .map_err(|x| format!("{x:?}"))?;
             if l.auffang_konten != ["4499"] || l.auffang_anteil.is_zero() {
                 diff.push(format!("engine {:?} {}", l.auffang_konten, l.auffang_anteil));
+            }
+        }
+        // The UG with an Einstellung: Bilanzgewinn, the Ergebnisverwendung with its 26 positions, the
+        // ties, the Kontennachweis of its Konten and the GCD of the file.
+        "ja-ebilanz-031" => {
+            let t = taxonomie().ok_or("positions")?;
+            let mut sa = muster_nach_abschluss();
+            sa.retain(|x| x.konto != "2970");
+            for z in arr(g, "salden_am_stichtag") {
+                let v = b(z, "saldo").unwrap();
+                if !v.is_zero() {
+                    sa.push(saldo(s(z, "konto").unwrap(), v, None));
+                }
+            }
+            let l = eb::lauf(&sa, &muster_zuordnung(), &t, eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
+            let wert = |n: &str| match l.werte.get(n) {
+                Some(v) => format!("{v:.2}"),
+                None if l.nil.iter().any(|x| x == n) => "NIL".into(),
+                None => "absent".into(),
+            };
+            for p in arr(e, "bilanz_stichtag")
+                .iter()
+                .chain(arr(e, "ergebnisverwendung_zeitraum"))
+            {
+                let (n, soll) = (s(p, "name").unwrap(), s(p, "wert").unwrap());
+                if wert(n) != soll {
+                    diff.push(format!("{n}: engine {}, expected {soll}", wert(n)));
+                }
+            }
+            for n in arr(e, "ergebnisverwendung_nil").iter().filter_map(Value::as_str) {
+                if wert(n) != "NIL" {
+                    diff.push(format!("{n}: engine {}, expected NIL", wert(n)));
+                }
+            }
+            let ev = l.werte.keys().chain(&l.nil).filter(|n| n.starts_with(eb::EV)).count();
+            if ev != 26 || !l.bilanzgewinn {
+                diff.push(format!(
+                    "{ev} positions of the Ergebnisverwendung, bilanzgewinn {}",
+                    l.bilanzgewinn
+                ));
+            }
+            for k in arr(e, "kontennachweis") {
+                let nr = s(k, "konto").unwrap();
+                match l.kontennachweis.iter().find(|n| n.konto == nr) {
+                    Some(n)
+                        if Some(n.position.as_str()) == s(k, "position") && Some(n.saldo) == b(k, "saldo_betrag") => {}
+                    x => diff.push(format!("Kontennachweis {nr}: {x:?}")),
+                }
+            }
+            for nr in arr(e, "nicht_im_kontennachweis").iter().filter_map(Value::as_str) {
+                if l.kontennachweis.iter().any(|n| n.konto == nr) {
+                    diff.push(format!("{nr} in the Kontennachweis"));
+                }
+            }
+            let w = |n: &str| l.werte.get(n).copied().unwrap_or_default();
+            gleich(&mut diff, &e["abgleich_bilanzgewinn"], "bilanz", w(eb::BILANZGEWINN));
+            gleich(
+                &mut diff,
+                &e["abgleich_bilanzgewinn"],
+                "ergebnisverwendung",
+                w(eb::EV_BILANZGEWINN),
+            );
+            gleich(
+                &mut diff,
+                &e["abgleich_jahresueberschuss"],
+                "ergebnisverwendung",
+                w("incomeUse.gainLoss.netIncome"),
+            );
+            gleich(&mut diff, &e["abgleich_jahresueberschuss"], "guv", w("is.netIncome"));
+            let v = muster_bvv(&l);
+            for (n, x) in v.fakten() {
+                if let Some(soll) = s(&e["betriebsvermoegensvergleich"], n)
+                    && x.map(|x| format!("{x:.2}")).as_deref() != Some(soll)
+                {
+                    diff.push(format!("{n}: engine {x:?}"));
+                }
+            }
+            // The file: GCD yes and the part announced; the GmbH without an Einstellung says no and
+            // carries no fact of the part, not even NIL.
+            let xml = instanz_aus(r, erzeugt(), &l, &muster_anlagen(), Sofortart::Regular, false, "UG");
+            let gmbh = muster_instanz(r, erzeugt());
+            if !xml.contains(r#"incomeStatementendswithBalProfit contextRef="D-AKTJAHR">true<"#)
+                || !xml.contains("reportElements.EV")
+                || !gmbh.contains(r#"incomeStatementendswithBalProfit contextRef="D-AKTJAHR">false<"#)
+                || gmbh.contains("reportElements.EV")
+                || gmbh.contains("incomeUse.")
+            {
+                diff.push("GCD of the Bilanzgewinn".into());
+            }
+            let befunde = decuma_erklaerung::ebilanz_xbrl::vorabpruefung(&xml);
+            if !befunde.is_empty() {
+                diff.push(format!("pre-check {befunde:?}"));
+            }
+            if let Some(a) = arelle("031-ug", &xml)
+                && !a.starts_with("OK")
+            {
+                diff.push(format!("Arelle: {a}"));
+            }
+        }
+        // One Konto per rule of the mapping, in both Kontenrahmen; and every Konto of the rule data
+        // but the Vortragskonten has a row (kb, Folgen für die Software).
+        "ja-ebilanz-032" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
+            let flat: Vec<eb::Position> = taxonomie()
+                .ok_or("positions")?
+                .into_iter()
+                .map(|p| eb::Position { eltern: None, ..p })
+                .collect();
+            for kr in ["skr04", "skr03"] {
+                let z = eb::regeldaten(&alle, kr).ok_or("rule data")?.zuordnung;
+                for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                    let nr = s(k, kr).unwrap();
+                    let text = s(k, "saldo").unwrap();
+                    let v = if text.starts_with("Haben") {
+                        -Betrag::ONE_HUNDRED
+                    } else {
+                        Betrag::ONE_HUNDRED
+                    };
+                    let key = s(k, "steuerschluessel").filter(|x| *x != "ohne");
+                    let aktiv = if text.contains("ergeben eine Schuld") {
+                        Some(false)
+                    } else if text.contains("ergeben eine Forderung") {
+                        Some(true)
+                    } else {
+                        None
+                    };
+                    let x = Saldo {
+                        saldo: if text.starts_with("ohne") { Betrag::ZERO } else { v },
+                        aktiv,
+                        ..saldo(nr, v, key)
+                    };
+                    let l =
+                        eb::lauf(&[x], &z, &flat, eb::Vorzeichen::Position).map_err(|x| format!("{kr} {nr}: {x:?}"))?;
+                    let ist = l.kontennachweis.first().map_or("keine", |n| n.position.as_str());
+                    let auffang = !l.auffang_konten.is_empty();
+                    if Some(ist) != s(soll, "position")
+                        || soll
+                            .get("auffang")
+                            .and_then(Value::as_bool)
+                            .is_some_and(|a| a != auffang)
+                    {
+                        diff.push(format!("{kr} {nr}: engine {ist} (auffang {auffang})"));
+                    }
+                }
+                let plan = crate::katalog_jahresabschluss::plan(kr);
+                for k in plan.konten.values().filter(|k| k.art != "vortrag") {
+                    if !z.iter().any(|r| r.konto == k.nummer && r.steuerschluessel.is_none()) {
+                        diff.push(format!("{kr} {}: no row", k.nummer));
+                    }
+                }
+                for k in plan.konten.values().filter(|k| k.art == "vortrag") {
+                    if z.iter().any(|r| r.konto == k.nummer) {
+                        diff.push(format!("{kr} {}: a Vortragskonto has a row", k.nummer));
+                    }
+                }
+            }
+        }
+        // A Konto outside the list takes the catch-all of its Posten, or refuses.
+        "ja-ebilanz-033" => {
+            let flat: Vec<eb::Position> = taxonomie()
+                .ok_or("positions")?
+                .into_iter()
+                .map(|p| eb::Position { eltern: None, ..p })
+                .collect();
+            for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                let nr = s(k, "skr04").unwrap();
+                let x = saldo(nr, -Betrag::ONE_HUNDRED, None);
+                match (
+                    eb::lauf(&[x], &zuordnung, &flat, eb::Vorzeichen::Position),
+                    s(soll, "position"),
+                ) {
+                    (Err(Fehler::OhneZuordnung(o)), Some("keine")) if o == [nr] => {}
+                    (Ok(l), Some(p))
+                        if l.kontennachweis.first().map(|n| n.position.as_str()) == Some(p)
+                            && l.auffang_konten == [nr] => {}
+                    (x, _) => diff.push(format!("{nr}: engine {:?}", x.map(|l| l.kontennachweis))),
+                }
+            }
+        }
+        // The Betriebsvermögensvergleich from the books: the distribution in the year of its
+        // resolution, a contribution on the subscribed capital or the capital reserve; a vGA booked as
+        // an expense and a hidden contribution booked as income stay in the result.
+        "ja-ebilanz-034" => {
+            let vorjahr = b(g, "eigenkapital_ende_vorjahr").unwrap();
+            for (f, soll) in arr(g, "faelle").iter().zip(arr(e, "ergebnis")) {
+                let ausschuettung = f
+                    .get("ausschuettung")
+                    .filter(|a| s(a, "beschluss").is_some_and(|d| d.starts_with("2026")))
+                    .and_then(|a| b(a, "betrag"))
+                    .unwrap_or_default();
+                let einlage = f
+                    .get("verdeckte_einlage")
+                    .filter(|a| s(a, "gebucht").is_some_and(|t| t.contains("an 2920")))
+                    .and_then(|a| b(a, "betrag"))
+                    .unwrap_or_default();
+                bvv_vergleichen(
+                    &BvvEingabe {
+                        ende: b(f, "eigenkapital_ende").unwrap(),
+                        jahresueberschuss: b(f, "jahresueberschuss_guv").unwrap(),
+                        vorjahr,
+                        kapitalanpassung: Betrag::ZERO,
+                        ausschuettung,
+                        einlage,
+                    },
+                    soll,
+                    &mut diff,
+                );
+            }
+        }
+        // The first year after the founding: the previous year is the equity of the opening values,
+        // NIL without them; the Stammkapital booked in the year is a contribution.
+        "ja-ebilanz-035" => {
+            for (f, soll) in arr(g, "faelle").iter().zip(arr(e, "ergebnis")) {
+                let eroeffnung = s(f, "eroeffnungswerte") != Some("keine");
+                let stammkapital = f.get("stammkapital").and_then(|x| b(x, "betrag")).unwrap_or_default();
+                bvv_vergleichen(
+                    &BvvEingabe {
+                        ende: b(g, "eigenkapital_ende").unwrap(),
+                        jahresueberschuss: b(g, "jahresueberschuss_guv").unwrap(),
+                        vorjahr: if eroeffnung { Betrag::from(25000) } else { Betrag::ZERO },
+                        kapitalanpassung: Betrag::ZERO,
+                        ausschuettung: Betrag::ZERO,
+                        einlage: stammkapital,
+                    },
+                    soll,
+                    &mut diff,
+                );
             }
         }
         "ja-ebilanz-005" | "ja-ebilanz-006" | "ja-ebilanz-012" | "ja-ebilanz-013" | "ja-ebilanz-014"
@@ -2705,10 +2968,7 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         // Kleinunternehmer revenue in Zeile 12; the row itself: decuma-erklaerung euer_befehle test.
         "ja-euer-012" => &["abschluss.euer.skr04.4184"],
         "ja-ebilanz-011" => Box::leak(ebilanz("version").into_boxed_slice()),
-        "ja-ebilanz-027" => &[
-            "abschluss.ebilanz.abschreibungsart_sofort_und_aufloesung",
-            "abschluss.ebilanz.gwg_abgang_im_zugangsjahr",
-        ],
+        "ja-ebilanz-027" => &["abschluss.ebilanz.abschreibungsart_sofort_und_aufloesung"],
         "ja-steuer-023" => &["abschluss.erklaerung.mindestbesteuerung"],
         "ja-steuer-027" => &["abschluss.erklaerung.verlustruecktrag"],
         "ja-steuer-026" => &["abschluss.erklaerung.gewerbeverlust"],

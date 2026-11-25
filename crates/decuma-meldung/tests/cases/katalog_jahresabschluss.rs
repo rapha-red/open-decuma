@@ -79,7 +79,7 @@ pub(crate) fn j26() -> &'static Jahr {
 }
 
 /// The Kontenplan of a Kontenrahmen of the build, with the positions of the Gliederung.
-fn plan(kennung: &str) -> Plan {
+pub(crate) fn plan(kennung: &str) -> Plan {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let (_, k, ab, inhalt) = alle
         .iter()
@@ -689,7 +689,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 abgang: Some(t),
                 zeitanteil: None,
             };
-            let sp = verzeichnis::spiegel("aktiva.A.II.3", &[anl], 2028, j, 1, grenzen.rundung, None);
+            let sp = verzeichnis::spiegel("aktiva.A.II.3", &[anl], 2028, j, 1, grenzen.rundung, false);
             for (k, ist) in [
                 ("afa_2028", x.afa.unwrap_or(Betrag::ONE)),
                 ("restbuchwert_aufwand", x.restbuchwert.unwrap_or(Betrag::ONE)),
@@ -726,7 +726,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 j,
                 1,
                 grenzen.rundung,
-                None,
+                false,
             );
             let (bestand, _) = verzeichnis::verzeichnisse(anl.behandlung());
             if !bestand
@@ -821,7 +821,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     zeitanteil: None,
                 },
             ];
-            let sp = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, None);
+            // The setting of the Mandant without a value: no Abgang (default).
+            let sp = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, false);
             for (k, ist) in [
                 ("anschaffungskosten_beginn", sp.anschaffungskosten_beginn),
                 ("zugaenge", sp.zugaenge),
@@ -837,11 +838,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             if !diff.is_empty() {
                 return Err(format!("computed part: {}", diff.join("; ")));
             }
-            // Open field: asked (Rückfrage), never set silently; both answers give the candidates.
-            let mit = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, Some(true));
-            let status = e["darstellung_des_sofortabzugs"].get("status").and_then(Value::as_str);
-            if !sp.frage_gwg_als_abgang
-                || status != Some("nicht_berechenbar")
+            // A setting with a default, no Rückfrage (the row has no question); the other variant
+            // with the setting.
+            let mit = verzeichnis::spiegel("aktiva.A.II.3", &anl, 2026, j, 1, grenzen.rundung, true);
+            let d = &e["darstellung_des_sofortabzugs"];
+            if s(d, "vorgabe") != Some("ohne Abgang")
+                || d.get("rueckfrage").and_then(Value::as_bool) != Some(false)
                 || (sp.anschaffungskosten_ende, sp.abschreibungen_ende) != (Betrag::from(6000), Betrag::from(2700))
                 || (mit.anschaffungskosten_ende, mit.abschreibungen_ende, mit.buchwert_ende)
                     != (Betrag::from(5400), Betrag::from(2100), sp.buchwert_ende)

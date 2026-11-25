@@ -44,6 +44,14 @@ pub fn versionen(alle: &[Version], beginn: NaiveDate, ende: NaiveDate, am: Naive
 
 const GUV: &str = "is.netIncome";
 const BILANZ_ERGEBNIS: &str = "bs.eqLiab.equity.netIncome";
+/// The report part Ergebnisverwendung (kb e-bilanz-kontenzuordnung-und-ergebnisverwendung.md,
+/// "Bilanzgewinn der UG mit gesetzlicher Rücklage"): a Konto on one of its positions means the Bilanz
+/// shows the Bilanzgewinn.
+pub const EV: &str = "incomeUse.";
+const EV_ERGEBNIS: &str = "incomeUse.gainLoss.netIncome";
+pub const EV_BILANZGEWINN: &str = "incomeUse.gainLoss";
+pub const BILANZGEWINN: &str = "bs.eqLiab.equity.profitLoss";
+const VORTRAG: &str = "bs.eqLiab.equity.retainedEarnings";
 
 /// A position of the taxonomy as the run needs it.
 #[derive(Clone, Debug)]
@@ -80,8 +88,6 @@ pub struct Regeldaten {
     pub vorzeichen: Vorzeichen,
     /// Kind of Abschreibung of an immediate write-off and a pool release (reservation list).
     pub sofortart: crate::ebilanz_teile::Sofortart,
-    /// Whether a GWG written off at once also shows as a disposal in its year (reservation list).
-    pub gwg_abgang: bool,
 }
 
 pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
@@ -104,6 +110,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             steuerschluessel: x["steuerschluessel"].as_str().map(Into::into),
             soll: x["soll"].as_str()?.into(),
             haben: x["haben"].as_str()?.into(),
+            auffang: x["auffang"].as_bool() == Some(true),
         });
     }
     let mut positionen = vec![];
@@ -134,7 +141,6 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
         positionen,
         vorzeichen,
         sofortart: crate::ebilanz_teile::Sofortart::aus(&param("abschreibungsart_sofort_und_aufloesung")?),
-        gwg_abgang: param("gwg_abgang_im_zugangsjahr")? == "abgang",
     })
 }
 
@@ -146,16 +152,20 @@ pub struct Saldo {
     pub bezeichnung: String,
     pub saldo: Betrag,
     pub steuerschluessel: Option<String>,
+    /// The side the Bilanz of the program placed this balance on (true: Aktiva), where a row names
+    /// two positions; None: by the sign of the balance (kb, Regeln der Zuordnung, Regel 1).
+    pub aktiv: Option<bool>,
 }
 
 /// A mapping row: Konto (or range `4400-4499`), optional key, the position for a debit and for a
-/// credit balance.
+/// credit balance, and whether the row itself is a catch-all.
 #[derive(Clone, Debug)]
 pub struct Zuordnung {
     pub konto: String,
     pub steuerschluessel: Option<String>,
     pub soll: String,
     pub haben: String,
+    pub auffang: bool,
 }
 
 fn trifft(z: &Zuordnung, s: &Saldo) -> bool {
@@ -184,13 +194,24 @@ pub struct Lauf {
     /// Konten on catch-all positions and their share of the absolute amounts.
     pub auffang_konten: Vec<String>,
     pub auffang_anteil: Betrag,
+    /// The Bilanz shows the Bilanzgewinn (a Konto of the Ergebnisverwendung has a balance): the GCD
+    /// says so and the report part Ergebnisverwendung is announced.
+    pub bilanzgewinn: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fehler {
     OhneZuordnung(Vec<String>),
-    AktivaPassiva { aktiva: Betrag, passiva: Betrag },
-    Jahresergebnis { guv: Betrag, bilanz: Betrag },
+    AktivaPassiva {
+        aktiva: Betrag,
+        passiva: Betrag,
+    },
+    Jahresergebnis {
+        guv: Betrag,
+        bilanz: Betrag,
+    },
+    /// A Gewinn- or Verlustvortrag beside the Bilanzgewinn: the Vortrag was not rebooked.
+    VortragNebenBilanzgewinn(Betrag),
 }
 
 /// The checks of the Bilanz (kb Regel 4).
@@ -214,16 +235,26 @@ pub fn lauf(
 ) -> Result<Lauf, Fehler> {
     let pos: BTreeMap<&str, &Position> = positionen.iter().map(|p| (p.name.as_str(), p)).collect();
     let mut ohne = vec![];
-    let mut blatt: Vec<(&Saldo, &Position)> = vec![];
+    let mut blatt: Vec<(&Saldo, &Position, bool)> = vec![];
     for s in salden.iter().filter(|s| !s.saldo.is_zero()) {
         // The most specific row wins: a key before the plain Konto before a range.
         let z = zuordnung
             .iter()
             .filter(|z| trifft(z, s))
             .max_by_key(|z| (z.steuerschluessel.is_some(), !z.konto.contains('-')));
-        let ziel = z.map(|z| if s.saldo > Betrag::ZERO { &z.soll } else { &z.haben });
+        let ziel = z.map(|z| match s.aktiv {
+            Some(a) if z.soll != z.haben => {
+                if z.soll.starts_with("bs.ass") == a {
+                    &z.soll
+                } else {
+                    &z.haben
+                }
+            }
+            _ if s.saldo > Betrag::ZERO => &z.soll,
+            _ => &z.haben,
+        });
         match ziel.and_then(|n| pos.get(n.as_str())) {
-            Some(p) => blatt.push((s, p)),
+            Some(p) => blatt.push((s, p, z.is_some_and(|z| z.auffang))),
             None => ohne.push(s.konto.clone()),
         }
     }
@@ -236,7 +267,7 @@ pub fn lauf(
     let mut nachweis = vec![];
     let (mut auffang, mut gesamt) = (Betrag::ZERO, Betrag::ZERO);
     let mut auffang_konten = vec![];
-    for (s, p) in &blatt {
+    for (s, p, zeile_auffang) in &blatt {
         // Added when the side of the Konto is the side of the position, else times -1 (A.13).
         let v = if p.soll { s.saldo } else { -s.saldo };
         *werte.entry(p.name.clone()).or_default() += v;
@@ -250,7 +281,7 @@ pub fn lauf(
             },
         });
         gesamt += s.saldo.abs();
-        if p.auffang {
+        if p.auffang || *zeile_auffang {
             auffang += s.saldo.abs();
             auffang_konten.push(s.konto.clone());
         }
@@ -270,20 +301,45 @@ pub fn lauf(
         hoch(&mut werte, &name, v);
     }
     // The result of the GuV stands in the Eigenkapital of the Bilanz (no Konto carries it before
-    // the resolution).
-    if let (Some(e), true) = (werte.get(GUV).copied(), pos.contains_key(BILANZ_ERGEBNIS)) {
-        *werte.entry(BILANZ_ERGEBNIS.into()).or_default() += e;
-        hoch(&mut werte, BILANZ_ERGEBNIS, e);
+    // the resolution). With a Konto of the Ergebnisverwendung it enters the Ergebnisverwendung, and
+    // its result, the Bilanzgewinn, stands in the Bilanz in place of result and Vortrag (Leitfaden
+    // B.9.1.1, B.14.3.2.3.4.2).
+    let bilanzgewinn = werte.keys().any(|k| k.starts_with(EV));
+    let e = werte.get(GUV).copied().unwrap_or_default();
+    let (ergebnis, bilanz) = if bilanzgewinn {
+        (EV_ERGEBNIS, BILANZGEWINN)
+    } else {
+        (BILANZ_ERGEBNIS, BILANZ_ERGEBNIS)
+    };
+    if pos.contains_key(ergebnis) && (werte.contains_key(GUV) || bilanzgewinn) {
+        *werte.entry(ergebnis.into()).or_default() += e;
+        hoch(&mut werte, ergebnis, e);
+    }
+    if bilanzgewinn && pos.contains_key(bilanz) {
+        let g = werte.get(EV_BILANZGEWINN).copied().unwrap_or_default();
+        *werte.entry(bilanz.into()).or_default() += g;
+        hoch(&mut werte, bilanz, g);
     }
     let w = |k: &str| werte.get(k).copied().unwrap_or_default();
+    if bilanzgewinn && werte.contains_key(VORTRAG) {
+        return Err(Fehler::VortragNebenBilanzgewinn(w(VORTRAG)));
+    }
     if pos.contains_key("bs.ass") {
-        pruefen(w("bs.ass"), w("bs.eqLiab"), w(GUV), w(BILANZ_ERGEBNIS))?;
+        if bilanzgewinn {
+            pruefen(w("bs.ass"), w("bs.eqLiab"), w(GUV), w(EV_ERGEBNIS))?;
+            pruefen(Betrag::ZERO, Betrag::ZERO, w(EV_BILANZGEWINN), w(BILANZGEWINN))?;
+        } else {
+            pruefen(w("bs.ass"), w("bs.eqLiab"), w(GUV), w(BILANZ_ERGEBNIS))?;
+        }
     }
     let mit: BTreeSet<&str> = werte.keys().map(String::as_str).collect();
+    // Every Mussfeld of the announced Ergebnisverwendung is in the data set (Leitfaden B.14.2.2).
     let nil = positionen
         .iter()
         .filter(|p| {
-            p.mussfeld && !mit.contains(p.name.as_str()) && p.eltern.as_deref().is_some_and(|e| mit.contains(e))
+            p.mussfeld
+                && !mit.contains(p.name.as_str())
+                && (p.eltern.as_deref().is_some_and(|e| mit.contains(e)) || bilanzgewinn && p.name.starts_with(EV))
         })
         .map(|p| p.name.clone())
         .collect();
@@ -297,5 +353,6 @@ pub fn lauf(
         } else {
             (auffang / gesamt).round_dp(4)
         },
+        bilanzgewinn,
     })
 }
