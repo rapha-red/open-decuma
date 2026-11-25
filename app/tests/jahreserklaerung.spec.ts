@@ -148,3 +148,40 @@ test('Jahreserklärungen: Abstimmung, Wartezustand, Angabe, Freigabe mit zweitem
   await expect(page.getByLabel('Beziehung zu dir')).toBeVisible()
   if (phone) await keinQuerscrollen(page)
 })
+
+test.describe('Einnahmenüberschussrechnung', () => {
+  const eur = basis.extend<object, { instanz: string }>({
+    instanz: [
+      async ({}, use) => {
+        const i = await starte(['--clock', UHR], {}, 'muster-freiberuflerin')
+        await use(i.url)
+        await i.stop()
+      },
+      { scope: 'worker' },
+    ],
+    baseURL: async ({ instanz }, use) => use(instanz),
+  })
+  eur('EÜR der Freiberuflerin: Zeilen der Anlage, Freigabe mit zweitem Faktor, Transferticket', async ({ page }, info) => {
+    eur.setTimeout(120_000)
+    await page.clock.setFixedTime(new Date(UHR))
+    expect((await api(page.request, 'commands', 'sitzung.anmelden', { email: 'mia.muster@example.com', passwort: PW })).status).toBe(200)
+    await page.goto('/#/steuern/euer-2026')
+    await expect(page.getByRole('heading', { name: 'Einnahmenüberschussrechnung 2026' })).toBeVisible()
+    await expect(page.getByTestId('ergebnis')).toBeVisible()
+    await expect(page.getByTestId('rueckfragen')).toHaveCount(0)
+    await keinQuerscrollen(page)
+    await a11y(page)
+    await shot(page, 'euer-2026', info.project.name)
+    await page.getByRole('link', { name: 'Prüfen und freigeben' }).click()
+    await page.getByLabel(/Ich habe die Werte geprüft/).check()
+    await page.getByRole('button', { name: 'Freigeben und Eingabeblatt öffnen' }).click()
+    await stepUp(page, PW)
+    await expect(page.getByTestId('eingabeblatt')).toBeVisible()
+    await keinQuerscrollen(page)
+    await shot(page, 'euer-eingabeblatt', info.project.name)
+    await page.getByLabel('Transferticket').fill('et-2026-euer')
+    await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
+    await expect(page.getByTestId('transferticket')).toHaveText('et-2026-euer')
+    await a11y(page)
+  })
+})
