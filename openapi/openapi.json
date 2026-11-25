@@ -6635,7 +6635,7 @@
             ]
           },
           "ergebnis": {
-            "$ref": "#/components/schemas/Ergebnis"
+            "$ref": "#/components/schemas/Ergebnis2"
           },
           "form": {
             "$ref": "#/components/schemas/Form"
@@ -10407,6 +10407,25 @@
         "type": "object"
       },
       "Ergebnis": {
+        "oneOf": [
+          {
+            "const": "ausfuehrbar",
+            "description": "It would execute now, for you, without anyone's confirmation.",
+            "type": "string"
+          },
+          {
+            "const": "braucht_menschen",
+            "description": "A human must confirm or give it; executing it would answer `needs_human`.",
+            "type": "string"
+          },
+          {
+            "const": "abgelehnt",
+            "description": "It would be refused; `code`, `detail` and `next_step` say why and what to do.",
+            "type": "string"
+          }
+        ]
+      },
+      "Ergebnis2": {
         "properties": {
           "guv": {
             "$ref": "#/components/schemas/Zeitraum",
@@ -10434,7 +10453,7 @@
         ],
         "type": "object"
       },
-      "Ergebnis2": {
+      "Ergebnis3": {
         "properties": {
           "anlagen_v": {
             "items": {
@@ -10517,7 +10536,7 @@
         ],
         "type": "object"
       },
-      "Ergebnis3": {
+      "Ergebnis4": {
         "properties": {
           "abziehbare_zuwendungen": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -10622,7 +10641,7 @@
         ],
         "type": "object"
       },
-      "Ergebnis4": {
+      "Ergebnis5": {
         "description": "The result for one invoice.",
         "properties": {
           "kleinbetrag": {
@@ -10630,7 +10649,7 @@
           },
           "pruefungen": {
             "items": {
-              "$ref": "#/components/schemas/Pruefung3"
+              "$ref": "#/components/schemas/Pruefung4"
             },
             "type": "array"
           }
@@ -10691,7 +10710,7 @@
             "$ref": "#/components/schemas/Einfach"
           },
           "ergebnis": {
-            "$ref": "#/components/schemas/Ergebnis2"
+            "$ref": "#/components/schemas/Ergebnis3"
           },
           "frist": {
             "$ref": "#/components/schemas/EstFrist"
@@ -10849,7 +10868,7 @@
           },
           "pruefungen": {
             "items": {
-              "$ref": "#/components/schemas/Pruefung2"
+              "$ref": "#/components/schemas/Pruefung3"
             },
             "type": "array"
           },
@@ -11169,7 +11188,7 @@
           "koerperschaftsteuer": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Ergebnis3"
+                "$ref": "#/components/schemas/Ergebnis4"
               },
               {
                 "type": "null"
@@ -17737,6 +17756,13 @@
         ],
         "type": "object"
       },
+      "Kind": {
+        "enum": [
+          "command",
+          "query"
+        ],
+        "type": "string"
+      },
       "Kirchensteuermerkmal": {
         "additionalProperties": false,
         "properties": {
@@ -22379,7 +22405,7 @@
           },
           "pruefungen": {
             "items": {
-              "$ref": "#/components/schemas/Pruefung2"
+              "$ref": "#/components/schemas/Pruefung3"
             },
             "type": "array"
           },
@@ -25209,6 +25235,28 @@
       "PruefenPayload": {
         "additionalProperties": false,
         "properties": {
+          "befehl": {
+            "description": "The Command, for example `buchung.erfassen`.",
+            "type": "string"
+          },
+          "begruendung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": true
+        },
+        "required": [
+          "befehl",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "PruefenPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "geschaeftspartner_id": {
             "default": null,
             "format": "uuid",
@@ -25287,6 +25335,45 @@
       "Pruefung2": {
         "properties": {
           "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ergebnis": {
+            "$ref": "#/components/schemas/Ergebnis"
+          },
+          "freigabeklasse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Freigabeklasse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ergebnis"
+        ],
+        "type": "object"
+      },
+      "Pruefung3": {
+        "properties": {
+          "code": {
             "type": "string"
           },
           "kennzahl": {
@@ -25309,7 +25396,7 @@
         ],
         "type": "object"
       },
-      "Pruefung3": {
+      "Pruefung4": {
         "description": "One requirement and whether the Belegdaten state it.",
         "properties": {
           "angabe": {
@@ -33103,6 +33190,56 @@
           "privat_ausgelegt"
         ],
         "type": "string"
+      },
+      "Werkzeug": {
+        "description": "One tool of the catalogue: a Command or query with its schemas and marks.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "begruendung_pflicht": {
+            "description": "A Begründung is required when an Agent issues it (every Command).",
+            "type": "boolean"
+          },
+          "beschreibung": {
+            "type": "string"
+          },
+          "freigabeklasse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Freigabeklasse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row of the Freigaberichtlinie that decides a Command; none for queries and\nadministration."
+          },
+          "idempotent": {
+            "description": "Accepts an idempotency key.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nur_mensch": {
+            "description": "Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it.",
+            "type": "boolean"
+          },
+          "output_schema": true,
+          "payload_schema": true
+        },
+        "required": [
+          "name",
+          "art",
+          "beschreibung",
+          "nur_mensch",
+          "idempotent",
+          "begruendung_pflicht",
+          "payload_schema",
+          "output_schema"
+        ],
+        "type": "object"
       },
       "Werte": {
         "properties": {
@@ -56411,7 +56548,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/PruefenPayload"
+                    "$ref": "#/components/schemas/PruefenPayload2"
                   }
                 },
                 "type": "object"
@@ -59637,6 +59774,86 @@
         "summary": "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.",
         "tags": [
           "bankumsatz"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/befehl.pruefen": {
+      "post": {
+        "operationId": "befehl.pruefen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PruefenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pruefung2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.",
+        "tags": [
+          "befehl"
         ],
         "x-decuma": {
           "flag": null,
@@ -67612,7 +67829,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ergebnis4"
+                  "$ref": "#/components/schemas/Ergebnis5"
                 }
               }
             },
@@ -70101,6 +70318,89 @@
           }
         ],
         "summary": "List the Commands and queries you can use on this Mandant (MCP tools follow it).",
+        "tags": [
+          "zugang"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/zugang.werkzeuge": {
+      "post": {
+        "operationId": "zugang.werkzeuge",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Werkzeug"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen.",
         "tags": [
           "zugang"
         ],

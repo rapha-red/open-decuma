@@ -179,12 +179,7 @@ impl Client {
 }
 
 /// The payload schema with every definition inlined, as CLI and MCP need it.
-pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) -> Value {
-    let mut g = schemars::generate::SchemaSettings::draft2020_12()
-        .with(|s| s.inline_subschemas = true)
-        .into_generator();
-    f(&mut g).to_value()
-}
+pub use decuma_commands::inline_schema;
 
 const RESERVED: &[&str] = &[
     "payload",

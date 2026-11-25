@@ -47,3 +47,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0041 | [Work 1b: Rücknahme of a Regel](0041-work-1b-ruecknahme.md) | accepted |
 | 0042 | [Year-end 1: Anlagenverzeichnis, closing entries, Jahresabschluss, year lock](0042-year-end-1.md) | accepted |
 | 0043 | [Year-end 2: yearly returns from the Journal](0043-year-end-2.md) | accepted |
+| 0044 | [Agent harness surface: tool catalogue, dry run, Begründung on agent writes](0044-agent-harness-surface.md) | accepted |

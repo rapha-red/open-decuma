@@ -441,7 +441,7 @@ async fn umstieg_im_laufenden_jahr() {
     let res = decuma_mcp::handle(
         &registry,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "umstieg_anwenden", "arguments": { "payload": payload } } }),
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "umstieg_anwenden", "arguments": { "payload": payload, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();

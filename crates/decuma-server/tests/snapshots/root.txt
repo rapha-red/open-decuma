@@ -167,6 +167,8 @@ Commands:
           Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.
   bankumsatz.zuordnen
           Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
+  befehl.pruefen
+          Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
   beispiel.buchen
           Sample ledger write.
   beispiel.lesen
@@ -859,6 +861,8 @@ Commands:
           Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
   zugang.befehle
           List the Commands and queries you can use on this Mandant (MCP tools follow it).
+  zugang.werkzeuge
+          List the Commands and queries you can use on this Mandant as tools: payload and output schema, Freigabeklasse and marks. Check a concrete call with befehl.pruefen.
   zugriff.beruf_aendern
           As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.
   zugriff.einladen
