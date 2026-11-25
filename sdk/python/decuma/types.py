@@ -144,6 +144,12 @@ class AbsenderPayload(TypedDict):
     absender: list[str]
 
 
+class Abstimmung(TypedDict):
+    differenzen: list[Differenz2]
+    offen: list[str]
+    paare: list[tuple[str, Decimal | str, Decimal | str]]
+
+
 class Abweichung(TypedDict):
     berechnet: NotRequired[str | None]
     kennzahl: NotRequired[str | None]
@@ -809,6 +815,11 @@ class Begonnen(TypedDict):
     uebermittlung_id: str
 
 
+class Begonnen2(TypedDict):
+    eingabeblatt: list[tuple[int, str, str]]
+    uebermittlung_id: str
+
+
 class BeiseitePayload(TypedDict):
     code: NotRequired[str | None]
     id: NotRequired[str | None]
@@ -1357,6 +1368,15 @@ class DfvVermerkt(TypedDict):
     zahlung_mit_dem_antrag: bool
 
 
+class Differenz2(TypedDict):
+    "One named difference."
+    buecher: Decimal | str
+    differenz: Decimal | str
+    feld: str
+    gemeldet: Decimal | str
+    zeitraum: str
+
+
 class Durchsucht(TypedDict):
     art: str
     felder: list[str]
@@ -1847,6 +1867,26 @@ class Erklaerung(TypedDict):
     zusammen_moeglich: bool
 
 
+class Erklaerung2(TypedDict):
+    abschluss: Decimal | str
+    abstimmung: Abstimmung
+    berichtigung: bool
+    frist: NotRequired[str | None]
+    jahr: int
+    jahressteuer: Decimal | str
+    meldung: str
+    naechster_schritt: str
+    nicht_unterstuetzt: list[tuple[str, str, str]]
+    pruefungen: list[Pruefung2]
+    stand: Any
+    stand_hash: str
+    steuerkonten: NotRequired[Differenz2 | None]
+    vorauszahlungssoll: Decimal | str
+    zeilen: list[Formularzeile]
+    zusammenfassende_meldungen: list[Differenz2]
+    zustand: str
+
+
 class ErlassenPayload(TypedDict):
     datum: str
     lieferant_verzichtet: NotRequired[bool]
@@ -2104,6 +2144,12 @@ class Extern(TypedDict):
     version: int
 
 
+class ExternErfasst(TypedDict):
+    meldung: str
+    uebermittelt_am: str
+    version: int
+
+
 class ExternPayload(TypedDict):
     ab: NotRequired[str | None]
     jahr: int
@@ -2124,6 +2170,13 @@ class ExternPayload3(TypedDict):
     transferticket: str
     uebermittelt_am: str
     werte: dict[str, str]
+
+
+class ExternPayload4(TypedDict):
+    jahr: int
+    transferticket: str
+    uebermittelt_am: str
+    werte: NotRequired[dict[str, str] | None]
 
 
 class Faellig(TypedDict):
@@ -2389,6 +2442,16 @@ class Formularwert(TypedDict):
     zeile: NotRequired[int | None]
 
 
+class Formularzeile(TypedDict):
+    "One line of the form as shown and as entered in the portal."
+    bezeichnung: str
+    buchungen: list[str]
+    feld: str
+    kennzahl: NotRequired[str | None]
+    wert: str
+    zeile: int
+
+
 class Freigabe(TypedDict):
     am: str
     freigabe_id: str
@@ -2428,11 +2491,24 @@ class FreigebenPayload4(TypedDict):
     werte: dict[str, str]
 
 
+class FreigebenPayload5(TypedDict):
+    abweichungen_bestaetigt: NotRequired[bool]
+    geprueft: bool
+    hash: str
+    jahr: int
+
+
 class Freigegeben(TypedDict):
     freigabe_id: str
     hash: str
     meldung: str
     version: int
+
+
+class Freigegeben2(TypedDict):
+    freigabe_id: str
+    hash: str
+    meldung: str
 
 
 class Frist(TypedDict):
@@ -2867,6 +2943,10 @@ class JahrPayload3(TypedDict):
 
 
 class JahrPayload4(TypedDict):
+    jahr: int
+
+
+class JahrPayload5(TypedDict):
     jahr: int
 
 
@@ -5642,6 +5722,11 @@ class VermerkenPayload4(TypedDict):
     schluessel: str
 
 
+class VermerkenPayload5(TypedDict):
+    jahr: int
+    transferticket: str
+
+
 class Vermerkt(TypedDict):
     transferticket: str
     uebermittelt_am: str
@@ -5652,6 +5737,14 @@ class Vermerkt(TypedDict):
 class Vermerkt2(TypedDict):
     saeumniszuschlag: NotRequired[Decimal | str | None]
     zeile: Zeile7
+
+
+class Vermerkt3(TypedDict):
+    abschluss: Decimal | str
+    faellig: NotRequired[str | None]
+    hinweis: str
+    meldung: str
+    uebermittelt_am: str
 
 
 class Verschiebung(TypedDict):
@@ -7489,6 +7582,22 @@ class Methods:
         "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt3:
+        "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
+        return self.command("umsatzsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def umsatzsteuererklaerung_extern_erfassen(self, payload: ExternPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
+        "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year."
+        return self.command("umsatzsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def umsatzsteuererklaerung_freigeben(self, payload: FreigebenPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben2:
+        "Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while a Voranmeldung of the year is neither transmitted nor recorded as filed elsewhere, while the Zusammenfassenden Meldungen differ, and while a check of the form is open; a Voranmeldung that differs from the books needs abweichungen_bestaetigt."
+        return self.command("umsatzsteuererklaerung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def umsatzsteuererklaerung_uebermitteln(self, payload: JahrPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Begonnen2:
+        "Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket."
+        return self.command("umsatzsteuererklaerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
         "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer."
         return self.command("ustidnr.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -8076,6 +8185,10 @@ class Methods:
     def team_liste(self, payload: Listenabfrage | None = None) -> Liste16:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."
         return self.query("team.liste", payload)
+
+    def umsatzsteuererklaerung_lesen(self, payload: JahrPayload5) -> Erklaerung2:
+        "The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release."
+        return self.query("umsatzsteuererklaerung.lesen", payload)
 
     def verlauf_lesen(self, payload: SeqPayload) -> VerlaufDetail:
         "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value."
