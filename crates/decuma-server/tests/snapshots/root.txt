@@ -87,6 +87,8 @@ Commands:
           Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.
   arbeitnehmer.liste
           The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
+  ausschuettung.buchen
+          Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankimport.anfangsdatum_festlegen
@@ -353,6 +355,16 @@ Commands:
           The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
   kanzlei.liste
           The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
+  kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken
+          Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.
+  kapitalertragsteuer_anmeldung.extern_erfassen
+          Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day.
+  kapitalertragsteuer_anmeldung.freigeben
+          Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted.
+  kapitalertragsteuer_anmeldung.lesen
+          The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.
+  kapitalertragsteuer_anmeldung.uebermitteln
+          Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket.
   kasse.anlegen
           Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
   kasse.liste

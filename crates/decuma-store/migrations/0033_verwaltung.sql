@@ -90,3 +90,19 @@ create table steuerzahlung (
 );
 select decuma_mandant_table('steuerzahlung');
 select decuma_insert_only('steuerzahlung');
+
+-- A Gewinnausschüttung as posted: its inputs, the withholding of the day and its Buchungen. The
+-- Kapitalertragsteuer-Anmeldung of the day is computed from it.
+create table ausschuettung (
+  mandant_id uuid not null references mandant,
+  id uuid not null,
+  beschluss_am date not null,
+  zufluss date not null,
+  angaben jsonb not null,
+  tag jsonb not null,
+  buchungen uuid[] not null,
+  erfasst_am timestamptz not null,
+  primary key (mandant_id, id)
+);
+select decuma_mandant_table('ausschuettung');
+select decuma_insert_only('ausschuettung');

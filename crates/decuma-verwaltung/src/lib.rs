@@ -6,6 +6,7 @@
 use decuma_commands::{Code, Entry, Error, entry};
 
 pub mod ausschuettung;
+pub mod ausschuettungen;
 pub mod bescheid;
 pub mod bescheide;
 pub mod einreichung;
@@ -30,6 +31,12 @@ pub fn commands() -> Vec<Entry> {
         entry::<bescheide::EinspruchVorbereiten>(),
         entry::<zahlungsplan::PlanLesen>(),
         entry::<zahlungsplan::Vermerken>(),
+        entry::<ausschuettungen::Buchen>(),
+        entry::<ausschuettungen::AnmeldungLesen>(),
+        entry::<ausschuettungen::AnmeldungFreigeben>(),
+        entry::<ausschuettungen::AnmeldungUebermitteln>(),
+        entry::<ausschuettungen::AnmeldungVermerken>(),
+        entry::<ausschuettungen::AnmeldungExtern>(),
     ]
 }
 

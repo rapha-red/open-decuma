@@ -709,3 +709,117 @@ async fn steuerzahlungen_plan() {
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     i.ende().await;
 }
+
+/// The Gewinnausschüttung in the Journal and its Anmeldung (kb verwaltung/gewinnausschuettung-gmbh.md;
+/// vw-aus-002, the day path): two Gesellschafter with Kirchensteuer 9 and 8 percent, 80.000 gross.
+/// The resolution on its day, withholding, payout and payment on the day of receipt; the
+/// liability to the Gesellschafter ends at 0, Konto 3760 keeps the 0,87 of the rounding. The
+/// Anmeldung declares 19.583 Kapitalertragsteuer; an API-Schlüssel never releases it, a human
+/// does; after the Transferticket it is locked; the payment row is due on the same day.
+#[tokio::test]
+async fn ausschuettung_buchen_und_anmelden() {
+    let i = start("2027-06-30T09:00:00Z").await;
+    let (t, m) = i.gmbh("ausschuettung@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "0.00", "eroeffnet_am": "2027-01-01" }),
+        )
+        .await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Gesellschafterbeschluss\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "ausschuettung.buchen",
+            json!({ "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "betrag": "80000.00",
+                    "bankkonto_id": bk["bankkonto_id"], "beleg_id": beleg["beleg_id"], "gesellschafter": [
+                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "jahr": 2027 } },
+                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "jahr": 2027 } } ] }),
+        )
+        .await;
+    assert_eq!(
+        (
+            r["verbindlichkeit_gesellschafter_danach"].as_str(),
+            r["rest_einbehaltung"].as_str(),
+            r["tag"]["kapitalertragsteuer_abzufuehren"].as_str()
+        ),
+        (Some("0.00"), Some("0.87"), Some("19583"))
+    );
+    assert_eq!(r["buchungen"].as_array().unwrap().len(), 4);
+    assert!(warn_codes(&r).contains(&"rundungsrest_einbehaltung".into()));
+    let blatt = i.q(&t, &m, "konto.blatt", json!({ "konto": "3760" })).await;
+    assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
+
+    let a = i
+        .q(
+            &t,
+            &m,
+            "kapitalertragsteuer_anmeldung.lesen",
+            json!({ "zufluss": "2027-06-30" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            a["werte"]["kapitalertragsteuer"].as_str(),
+            a["werte"]["kapitalertraege"].as_str(),
+            a["frist"].as_str()
+        ),
+        (Some("19583"), Some("80000.00"), Some("2027-06-30"))
+    );
+    let frei = json!({ "zufluss": "2027-06-30", "hash": a["stand_hash"], "geprueft": true });
+    let k = i.schluessel(&t, &m, json!(["filing", "einreichung"])).await;
+    let (s, x) = i
+        .cmd(&k, &m, "kapitalertragsteuer_anmeldung.freigeben", frei.clone())
+        .await;
+    assert_eq!((s, x["code"].as_str()), (403, Some("needs_human")), "{x}");
+    i.ok(&t, &m, "kapitalertragsteuer_anmeldung.freigeben", frei.clone())
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "kapitalertragsteuer_anmeldung.uebermitteln",
+        json!({ "zufluss": "2027-06-30" }),
+    )
+    .await;
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken",
+            json!({ "zufluss": "2027-06-30", "transferticket": "et-kapest" }),
+        )
+        .await;
+    assert_eq!(v["zustand"], "uebermittelt");
+    let (s, _) = i.cmd(&t, &m, "kapitalertragsteuer_anmeldung.freigeben", frei).await;
+    assert_eq!(s, 409, "locked");
+    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    let z = p["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["schluessel"] == "kapest-2027-06-30")
+        .unwrap();
+    // 19.583 + 1.077,10 SolZ + 1.664,51 KiSt.
+    assert_eq!(
+        (z["faellig"].as_str(), z["betrag"].as_str()),
+        (Some("2027-06-30"), Some("22324.61")),
+        "{z}"
+    );
+    i.ende().await;
+}

@@ -246,6 +246,23 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         }
     }
 
+    // The withheld taxes of a distribution, due on the day of receipt; they cannot be deferred.
+    for (tag, b) in crate::ausschuettungen::plan_zeilen(ctx, jahr).await? {
+        zeilen.push(zeile(
+            format!("kapest-{tag}"),
+            "kapitalertragsteuer",
+            "anmeldung",
+            format!(
+                "Kapitalertragsteuer mit Solidaritätszuschlag und Kirchensteuer, Zufluss {}",
+                ctx.sprache.tag(tag)
+            ),
+            Some(tag),
+            Some(tag),
+            Some(b),
+            &tag.to_string(),
+        ));
+    }
+
     let bezahlt: Vec<(String, NaiveDate)> = sqlx::query_as("select schluessel, gezahlt_am from steuerzahlung")
         .fetch_all(ctx.db())
         .await?;

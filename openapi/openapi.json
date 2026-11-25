@@ -662,6 +662,78 @@
         ],
         "type": "object"
       },
+      "Abzug": {
+        "properties": {
+          "auszahlung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einbehalten_nicht_abgefuehrt": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalertragsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalertragsteuer_abzufuehren": {
+            "description": "After the full-euro step of § 44 Abs. 1 Satz 6 EStG.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_abzug": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "brutto",
+          "kapitalertragsteuer",
+          "kapitalertragsteuer_abzufuehren",
+          "solidaritaetszuschlag",
+          "kirchensteuer",
+          "summe_abzug",
+          "auszahlung",
+          "einbehalten_nicht_abgefuehrt"
+        ],
+        "type": "object"
+      },
       "AccountInfo": {
         "properties": {
           "account_id": {
@@ -1734,6 +1806,49 @@
         "type": "object"
       },
       "Anmeldung": {
+        "properties": {
+          "aufgaben": {
+            "description": "A copy of the resolution goes with the Anmeldung.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "frist": {
+            "description": "Due with the receipt: Anmeldung and payment on that day (§§ 44 Abs. 1 Satz 5, 45a Abs. 1 EStG).",
+            "format": "date",
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "stand_hash": {
+            "type": "string"
+          },
+          "werte": {
+            "description": "Labels to values; the lines of the official form beyond these follow from the portal."
+          },
+          "zufluss": {
+            "format": "date",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "entwurf, freigegeben or uebermittelt.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "zufluss",
+          "frist",
+          "werte",
+          "zustand",
+          "stand_hash",
+          "aufgaben"
+        ],
+        "type": "object"
+      },
+      "Anmeldung2": {
         "properties": {
           "abweichungen": {
             "description": "After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one.",
@@ -5000,6 +5115,55 @@
         },
         "required": [
           "kasse_id"
+        ],
+        "type": "object"
+      },
+      "BuchenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "auszahlungstag": {
+            "default": null,
+            "description": "The day of payment the resolution names; without it the day after (§ 44 Abs. 2 EStG).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bankkonto_id": {
+            "description": "The Bankkonto that pays out and pays the Finanzamt.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "beleg_id": {
+            "description": "The signed Gesellschafterbeschluss in the Belegablage: the Beleg of the Buchungen.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "beschluss_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "gesellschafter": {
+            "items": {
+              "$ref": "#/components/schemas/Gesellschafter"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "beschluss_am",
+          "betrag",
+          "gesellschafter",
+          "bankkonto_id",
+          "beleg_id"
         ],
         "type": "object"
       },
@@ -9443,6 +9607,28 @@
       "ExternPayload2": {
         "additionalProperties": false,
         "properties": {
+          "transferticket": {
+            "type": "string"
+          },
+          "uebermittelt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "zufluss": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zufluss",
+          "uebermittelt_am",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "ExternPayload3": {
+        "additionalProperties": false,
+        "properties": {
           "meldung": {
             "type": "string"
           },
@@ -10490,6 +10676,27 @@
         "additionalProperties": false,
         "properties": {
           "geprueft": {
+            "type": "boolean"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "zufluss": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zufluss",
+          "hash",
+          "geprueft"
+        ],
+        "type": "object"
+      },
+      "FreigebenPayload4": {
+        "additionalProperties": false,
+        "properties": {
+          "geprueft": {
             "description": "\"Ich habe die Werte geprüft\".",
             "type": "boolean"
           },
@@ -10689,6 +10896,64 @@
         "type": "string"
       },
       "Gebucht": {
+        "properties": {
+          "abfluss_bank": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ausschuettung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "buchungen": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "rest_einbehaltung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "tag": {
+            "$ref": "#/components/schemas/Tag"
+          },
+          "verbindlichkeit_gesellschafter_danach": {
+            "description": "Liability to the Gesellschafter afterwards (0), the bank outflow (the gross amount less\nthe rounding rest), the rest left on the Konto of the withheld taxes.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zufluss": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ausschuettung_id",
+          "zufluss",
+          "tag",
+          "buchungen",
+          "verbindlichkeit_gesellschafter_danach",
+          "abfluss_bank",
+          "rest_einbehaltung",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "Gebucht2": {
         "properties": {
           "buchung_id": {
             "format": "uuid",
@@ -11116,6 +11381,43 @@
         "type": "object"
       },
       "Gesellschafter": {
+        "additionalProperties": false,
+        "properties": {
+          "anteil_prozent": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalgesellschaft": {
+            "default": false,
+            "description": "A domestic Kapitalgesellschaft; otherwise a natural person.",
+            "type": "boolean"
+          },
+          "kirchensteuermerkmal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kirchensteuermerkmal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "None: not kirchensteuerpflichtig or a Nullwert."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "anteil_prozent"
+        ],
+        "type": "object"
+      },
+      "Gesellschafter2": {
         "properties": {
           "einlage_konto": {
             "type": "string"
@@ -13136,6 +13438,29 @@
           "differenz",
           "buchungen",
           "betriebe"
+        ],
+        "type": "object"
+      },
+      "Kirchensteuermerkmal": {
+        "additionalProperties": false,
+        "properties": {
+          "jahr": {
+            "description": "The year it holds for.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "satz": {
+            "description": "8 or 9 (percent), as the Bundeszentralamt für Steuern returned it.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "satz",
+          "jahr"
         ],
         "type": "object"
       },
@@ -23331,6 +23656,49 @@
         ],
         "type": "object"
       },
+      "Tag": {
+        "description": "What is declared and paid over for one day of receipt with several Gesellschafter.",
+        "properties": {
+          "einbehalten_nicht_abgefuehrt": {
+            "description": "The rest on one named line: \"einbehalten, nicht abgeführt\". No source splits the rounded\nsum back to the Gesellschafter, so it is not split.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "je_gesellschafter": {
+            "description": "Each Gesellschafter's withholding to the cent: the amounts of the Steuerbescheinigungen.",
+            "items": {
+              "$ref": "#/components/schemas/Abzug"
+            },
+            "type": "array"
+          },
+          "kapitalertragsteuer_abzufuehren": {
+            "description": "Declared and paid over: the sum of the day down to full euros (§ 44 Abs. 1 Satz 6 EStG:\n\"die zu demselben Zeitpunkt abzuführen ist\").",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalertragsteuer_einbehalten": {
+            "description": "The Kapitalertragsteuer withheld on the day, to the cent.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "je_gesellschafter",
+          "kapitalertragsteuer_einbehalten",
+          "kapitalertragsteuer_abzufuehren",
+          "einbehalten_nicht_abgefuehrt"
+        ],
+        "type": "object"
+      },
       "Tagesabschluss": {
         "additionalProperties": false,
         "properties": {
@@ -24628,6 +24996,23 @@
       "VermerkenPayload2": {
         "additionalProperties": false,
         "properties": {
+          "transferticket": {
+            "type": "string"
+          },
+          "zufluss": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zufluss",
+          "transferticket"
+        ],
+        "type": "object"
+      },
+      "VermerkenPayload3": {
+        "additionalProperties": false,
+        "properties": {
           "meldung": {
             "type": "string"
           },
@@ -24641,7 +25026,7 @@
         ],
         "type": "object"
       },
-      "VermerkenPayload3": {
+      "VermerkenPayload4": {
         "additionalProperties": false,
         "properties": {
           "bankumsatz_id": {
@@ -27121,6 +27506,19 @@
         "required": [
           "abschnitte",
           "hinweis"
+        ],
+        "type": "object"
+      },
+      "ZuflussPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "zufluss": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zufluss"
         ],
         "type": "object"
       },
@@ -29896,6 +30294,86 @@
         }
       }
     },
+    "/v1/commands/ausschuettung.buchen": {
+      "post": {
+        "operationId": "ausschuettung.buchen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BuchenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.",
+        "tags": [
+          "ausschuettung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/bankdatei.importieren": {
       "post": {
         "operationId": "bankdatei.importieren",
@@ -32406,7 +32884,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Gebucht"
+                  "$ref": "#/components/schemas/Gebucht2"
                 }
               }
             },
@@ -35728,7 +36206,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Gesellschafter"
+                  "$ref": "#/components/schemas/Gesellschafter2"
                 }
               }
             },
@@ -36153,6 +36631,326 @@
           "idempotent": false,
           "kind": "command",
           "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken": {
+      "post": {
+        "operationId": "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/VermerkenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked.",
+        "tags": [
+          "kapitalertragsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/kapitalertragsteuer_anmeldung.extern_erfassen": {
+      "post": {
+        "operationId": "kapitalertragsteuer_anmeldung.extern_erfassen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ExternPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day.",
+        "tags": [
+          "kapitalertragsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/kapitalertragsteuer_anmeldung.freigeben": {
+      "post": {
+        "operationId": "kapitalertragsteuer_anmeldung.freigeben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FreigebenPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted.",
+        "tags": [
+          "kapitalertragsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/kapitalertragsteuer_anmeldung.uebermitteln": {
+      "post": {
+        "operationId": "kapitalertragsteuer_anmeldung.uebermitteln",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuflussPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket.",
+        "tags": [
+          "kapitalertragsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
           "secondFactor": false
         }
       }
@@ -38609,7 +39407,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload2"
+                    "$ref": "#/components/schemas/VermerkenPayload3"
                   }
                 },
                 "type": "object"
@@ -38689,7 +39487,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ExternPayload2"
+                    "$ref": "#/components/schemas/ExternPayload3"
                   }
                 },
                 "type": "object"
@@ -38769,7 +39567,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/FreigebenPayload3"
+                    "$ref": "#/components/schemas/FreigebenPayload4"
                   }
                 },
                 "type": "object"
@@ -42349,7 +43147,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/VermerkenPayload3"
+                    "$ref": "#/components/schemas/VermerkenPayload4"
                   }
                 },
                 "type": "object"
@@ -48153,7 +48951,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Gesellschafter"
+                    "$ref": "#/components/schemas/Gesellschafter2"
                   },
                   "type": "array"
                 }
@@ -48556,6 +49354,86 @@
           "idempotent": false,
           "kind": "query",
           "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/kapitalertragsteuer_anmeldung.lesen": {
+      "post": {
+        "operationId": "kapitalertragsteuer_anmeldung.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuflussPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anmeldung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash.",
+        "tags": [
+          "kapitalertragsteuer_anmeldung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
           "secondFactor": false
         }
       }
@@ -49799,7 +50677,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Anmeldung"
+                  "$ref": "#/components/schemas/Anmeldung2"
                 }
               }
             },

@@ -135,6 +135,17 @@ class Abweichung(TypedDict):
     uebermittelt: NotRequired[str | None]
 
 
+class Abzug(TypedDict):
+    auszahlung: Decimal | str
+    brutto: Decimal | str
+    einbehalten_nicht_abgefuehrt: Decimal | str
+    kapitalertragsteuer: Decimal | str
+    kapitalertragsteuer_abzufuehren: Decimal | str
+    kirchensteuer: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    summe_abzug: Decimal | str
+
+
 class AccountInfo(TypedDict):
     account_id: str
     anzeigename: NotRequired[str | None]
@@ -363,6 +374,16 @@ class AnmeldenPayload(TypedDict):
 
 
 class Anmeldung(TypedDict):
+    aufgaben: list[str]
+    frist: str
+    meldung: str
+    stand_hash: str
+    werte: Any
+    zufluss: str
+    zustand: str
+
+
+class Anmeldung2(TypedDict):
     abweichungen: list[LstaAbweichung]
     bis: str
     freigabe: NotRequired[LstaFreigabe | None]
@@ -987,6 +1008,15 @@ class BuchPayload(TypedDict):
     bis: NotRequired[str | None]
     kasse_id: str
     von: NotRequired[str | None]
+
+
+class BuchenPayload(TypedDict):
+    auszahlungstag: NotRequired[str | None]
+    bankkonto_id: str
+    beleg_id: str
+    beschluss_am: str
+    betrag: Decimal | str
+    gesellschafter: list[Gesellschafter]
 
 
 class Buchung(TypedDict):
@@ -1909,6 +1939,12 @@ class ExternPayload(TypedDict):
 
 
 class ExternPayload2(TypedDict):
+    transferticket: str
+    uebermittelt_am: str
+    zufluss: str
+
+
+class ExternPayload3(TypedDict):
     meldung: str
     protokoll: NotRequired[str | None]
     transferticket: str
@@ -2128,6 +2164,12 @@ class FreigebenPayload2(TypedDict):
 class FreigebenPayload3(TypedDict):
     geprueft: bool
     hash: str
+    zufluss: str
+
+
+class FreigebenPayload4(TypedDict):
+    geprueft: bool
+    hash: str
     meldung: str
     ohne_bankumsaetze: NotRequired[list[OhneBankumsatz]]
     ohne_vorgaenge: NotRequired[list[str]]
@@ -2169,6 +2211,17 @@ class Fundstelle(TypedDict):
 
 
 class Gebucht(TypedDict):
+    abfluss_bank: Decimal | str
+    ausschuettung_id: str
+    buchungen: list[str]
+    naechster_schritt: str
+    rest_einbehaltung: Decimal | str
+    tag: Tag
+    verbindlichkeit_gesellschafter_danach: Decimal | str
+    zufluss: str
+
+
+class Gebucht2(TypedDict):
     buchung_id: str
     nummer: int
 
@@ -2250,6 +2303,13 @@ class GeschaeftspartnerEingabe(TypedDict):
 
 
 class Gesellschafter(TypedDict):
+    anteil_prozent: Decimal | str
+    kapitalgesellschaft: NotRequired[bool]
+    kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
+    name: str
+
+
+class Gesellschafter2(TypedDict):
     einlage_konto: str
     entnahme_konto: str
     gesellschafter_id: str
@@ -2676,6 +2736,11 @@ class Kennzahlwert(TypedDict):
     quelle: Fundstelle
     schluessel: str
     zeile: int
+
+
+class Kirchensteuermerkmal(TypedDict):
+    jahr: int
+    satz: Decimal | str
 
 
 class KlaerenPayload(TypedDict):
@@ -4825,6 +4890,14 @@ class TaetigkeitPayload(TypedDict):
     ende: NotRequired[str | None]
 
 
+class Tag(TypedDict):
+    "What is declared and paid over for one day of receipt with several Gesellschafter."
+    einbehalten_nicht_abgefuehrt: Decimal | str
+    je_gesellschafter: list[Abzug]
+    kapitalertragsteuer_abzufuehren: Decimal | str
+    kapitalertragsteuer_einbehalten: Decimal | str
+
+
 class Tagesabschluss(TypedDict):
     beleg_id: str
     nummer: str
@@ -5094,11 +5167,16 @@ class VermerkenPayload(TypedDict):
 
 
 class VermerkenPayload2(TypedDict):
+    transferticket: str
+    zufluss: str
+
+
+class VermerkenPayload3(TypedDict):
     meldung: str
     transferticket: str
 
 
-class VermerkenPayload3(TypedDict):
+class VermerkenPayload4(TypedDict):
     bankumsatz_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
     gezahlt_am: str
@@ -5641,6 +5719,10 @@ class Zinsaufstellung(TypedDict):
     zinsen_offen: NotRequired[Decimal | str | None]
 
 
+class ZuflussPayload(TypedDict):
+    zufluss: str
+
+
 class Zugeordnet(TypedDict):
     buchung_id: str
     posten: list[PostenStand]
@@ -5980,6 +6062,10 @@ class Methods:
         "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
         return self.command("arbeitnehmer.austritt_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def ausschuettung_buchen(self, payload: BuchenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht:
+        "Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
+        return self.command("ausschuettung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6100,7 +6186,7 @@ class Methods:
         "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing."
         return self.command("betrieb.taetigkeit_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def buchung_buchen(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht:
+    def buchung_buchen(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht2:
         "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg."
         return self.command("buchung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6264,7 +6350,7 @@ class Methods:
         "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged."
         return self.command("geschaeftspartner.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter:
+    def gesellschafter_anlegen(self, payload: GesellschafterNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gesellschafter2:
         "Add a persönlich haftender Gesellschafter of a Personengesellschaft with own Entnahme and Einlage Konten; private bookings name the Gesellschafter."
         return self.command("gesellschafter.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6287,6 +6373,22 @@ class Methods:
     def installation_einrichtungscode_erzeugen(self, payload: Leer13 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Einmallink:
         "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server)."
         return self.command("installation.einrichtungscode_erzeugen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked."
+        return self.command("kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day."
+        return self.command("kapitalertragsteuer_anmeldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_freigeben(self, payload: FreigebenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted."
+        return self.command("kapitalertragsteuer_anmeldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def kapitalertragsteuer_anmeldung_uebermitteln(self, payload: ZuflussPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Anmeldung:
+        "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket."
+        return self.command("kapitalertragsteuer_anmeldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def kasse_anlegen(self, payload: KasseNeu, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Kasse:
         "Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch."
@@ -6408,15 +6510,15 @@ class Methods:
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone."
         return self.command("mandant.loeschen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
+    def meldung_als_uebermittelt_vermerken(self, payload: VermerkenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt:
         "Records the Transferticket of a Meldung typed into Mein ELSTER: the Übermittlung is angenommen, the Freigabe used up and the period festgeschrieben. Refused when a value changed since the Freigabe."
         return self.command("meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
+    def meldung_extern_erfassen(self, payload: ExternPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Extern:
         "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
         return self.command("meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def meldung_freigeben(self, payload: FreigebenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
+    def meldung_freigeben(self, payload: FreigebenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
         "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
         return self.command("meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6596,7 +6698,7 @@ class Methods:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def steuerzahlung_vermerken(self, payload: VermerkenPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
+    def steuerzahlung_vermerken(self, payload: VermerkenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
         "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -6880,7 +6982,7 @@ class Methods:
         "Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV."
         return self.query("geschaeftspartner.liste", payload)
 
-    def gesellschafter_liste(self, payload: Leer12 | None = None) -> list[Gesellschafter]:
+    def gesellschafter_liste(self, payload: Leer12 | None = None) -> list[Gesellschafter2]:
         "The Gesellschafter of the Personengesellschaft with their Entnahme and Einlage Konten."
         return self.query("gesellschafter.liste", payload)
 
@@ -6903,6 +7005,10 @@ class Methods:
     def kanzlei_liste(self, payload: Leer14 | None = None) -> list[KanzleiZeile]:
         "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
         return self.query("kanzlei.liste", payload)
+
+    def kapitalertragsteuer_anmeldung_lesen(self, payload: ZuflussPayload) -> Anmeldung:
+        "The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash."
+        return self.query("kapitalertragsteuer_anmeldung.lesen", payload)
 
     def kasse_liste(self, payload: Leer15 | None = None) -> list[Kasse]:
         "The Kassen of the Mandant with opening balance and current balance."
@@ -6964,7 +7070,7 @@ class Methods:
         "The input sheet of the newest Freigabe of the Lohnsteuer-Anmeldung in the order of the form, to enter the values by hand in Mein ELSTER."
         return self.query("lohnsteuer_anmeldung.eingabeblatt", payload)
 
-    def lohnsteuer_anmeldung_lesen(self, payload: ZeitraumPayload) -> Anmeldung:
+    def lohnsteuer_anmeldung_lesen(self, payload: ZeitraumPayload) -> Anmeldung2:
         "The Lohnsteuer-Anmeldung of an Anmeldungszeitraum (month, quarter or year) as a Meldung: the Kennzahlen from the settled Abrechnungen of its months, each with the Abrechnungen behind it, the Meldungsstand and its hash, the Frist, the check against the Journal, the Freigabe, and after the Übermittlung the difference to the transmitted values and the amount to pay."
         return self.query("lohnsteuer_anmeldung.lesen", payload)
 

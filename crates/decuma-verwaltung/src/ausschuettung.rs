@@ -107,7 +107,7 @@ pub fn kirchensteuer_satz(merkmal: Option<(Betrag, i32)>, zufluss: NaiveDate) ->
         .map(|(s, _)| s)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Abzug {
     pub brutto: Betrag,
     pub kapitalertragsteuer: Betrag,
@@ -300,7 +300,7 @@ pub fn bescheinigungsdaten(
 }
 
 /// What is declared and paid over for one day of receipt with several Gesellschafter.
-#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Tag {
     /// Each Gesellschafter's withholding to the cent: the amounts of the Steuerbescheinigungen.
     pub je_gesellschafter: Vec<Abzug>,

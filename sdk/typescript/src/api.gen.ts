@@ -447,6 +447,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/ausschuettung.buchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes. */
+        post: operations["ausschuettung.buchen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -1750,6 +1767,74 @@ export interface paths {
         put?: never;
         /** Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma einrichtungslink on the server). */
         post: operations["installation.einrichtungscode_erzeugen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the Transferticket of the Kapitalertragsteuer-Anmeldung: transmitted and locked. */
+        post: operations["kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kapitalertragsteuer_anmeldung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records a Kapitalertragsteuer-Anmeldung filed outside the product (extern abgegeben) for the computed values of the day. */
+        post: operations["kapitalertragsteuer_anmeldung.extern_erfassen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kapitalertragsteuer_anmeldung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted. */
+        post: operations["kapitalertragsteuer_anmeldung.freigeben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kapitalertragsteuer_anmeldung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket. */
+        post: operations["kapitalertragsteuer_anmeldung.uebermitteln"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4408,6 +4493,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/kapitalertragsteuer_anmeldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Kapitalertragsteuer-Anmeldung of a day of receipt, computed from the posted distributions: Kapitalerträge, Kapitalertragsteuer in full euros, Solidaritätszuschlag, Kirchensteuer; its day, state and hash. */
+        post: operations["kapitalertragsteuer_anmeldung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/kasse.liste": {
         parameters: {
             query?: never;
@@ -5763,6 +5865,17 @@ export interface components {
             schluessel: string;
             uebermittelt?: string | null;
         };
+        Abzug: {
+            auszahlung: string | number;
+            brutto: string | number;
+            einbehalten_nicht_abgefuehrt: string | number;
+            kapitalertragsteuer: string | number;
+            /** @description After the full-euro step of § 44 Abs. 1 Satz 6 EStG. */
+            kapitalertragsteuer_abzufuehren: string | number;
+            kirchensteuer: string | number;
+            solidaritaetszuschlag: string | number;
+            summe_abzug: string | number;
+        };
         AccountInfo: {
             /** Format: uuid */
             account_id: string;
@@ -6144,6 +6257,23 @@ export interface components {
             passwort: string;
         };
         Anmeldung: {
+            /** @description A copy of the resolution goes with the Anmeldung. */
+            aufgaben: string[];
+            /**
+             * Format: date
+             * @description Due with the receipt: Anmeldung and payment on that day (§§ 44 Abs. 1 Satz 5, 45a Abs. 1 EStG).
+             */
+            frist: string;
+            meldung: string;
+            stand_hash: string;
+            /** @description Labels to values; the lines of the official form beyond these follow from the portal. */
+            werte: unknown;
+            /** Format: date */
+            zufluss: string;
+            /** @description entwurf, freigegeben or uebermittelt. */
+            zustand: string;
+        };
+        Anmeldung2: {
             /** @description After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one. */
             abweichungen: components["schemas"]["LstaAbweichung"][];
             /** Format: date */
@@ -7192,6 +7322,28 @@ export interface components {
              * @default null
              */
             von?: string | null;
+        };
+        BuchenPayload: {
+            /**
+             * Format: date
+             * @description The day of payment the resolution names; without it the day after (§ 44 Abs. 2 EStG).
+             * @default null
+             */
+            auszahlungstag?: string | null;
+            /**
+             * Format: uuid
+             * @description The Bankkonto that pays out and pays the Finanzamt.
+             */
+            bankkonto_id: string;
+            /**
+             * Format: uuid
+             * @description The signed Gesellschafterbeschluss in the Belegablage: the Beleg of the Buchungen.
+             */
+            beleg_id: string;
+            /** Format: date */
+            beschluss_am: string;
+            betrag: string | number;
+            gesellschafter: components["schemas"]["Gesellschafter"][];
         };
         Buchung: {
             actor: unknown;
@@ -8602,6 +8754,13 @@ export interface components {
             uebermittelt_am: string;
         };
         ExternPayload2: {
+            transferticket: string;
+            /** Format: date */
+            uebermittelt_am: string;
+            /** Format: date */
+            zufluss: string;
+        };
+        ExternPayload3: {
             meldung: string;
             /**
              * @description SHA-256 hex of the portal's protocol stored through POST /v1/dateien.
@@ -8892,6 +9051,12 @@ export interface components {
             id: string;
         };
         FreigebenPayload3: {
+            geprueft: boolean;
+            hash: string;
+            /** Format: date */
+            zufluss: string;
+        };
+        FreigebenPayload4: {
             /** @description "Ich habe die Werte geprüft". */
             geprueft: boolean;
             /** @description `stand_hash` of the Meldung the person saw. */
@@ -8970,6 +9135,22 @@ export interface components {
          */
         Funktion: "gehaelter" | "geschaeftsfuehrergehalt" | "gesetzliche_soziale_aufwendungen" | "verbindlichkeiten_lohnsteuer" | "verbindlichkeiten_soziale_sicherheit" | "verbindlichkeiten_lohn_gehalt" | "loehne_geringfuegig" | "pauschsteuer_geringfuegig" | "soziale_abgaben_geringfuegig" | "bank";
         Gebucht: {
+            abfluss_bank: string | number;
+            /** Format: uuid */
+            ausschuettung_id: string;
+            buchungen: string[];
+            naechster_schritt: string;
+            rest_einbehaltung: string | number;
+            tag: components["schemas"]["Tag"];
+            /**
+             * @description Liability to the Gesellschafter afterwards (0), the bank outflow (the gross amount less
+             *     the rounding rest), the rest left on the Konto of the withheld taxes.
+             */
+            verbindlichkeit_gesellschafter_danach: string | number;
+            /** Format: date */
+            zufluss: string;
+        };
+        Gebucht2: {
             /** Format: uuid */
             buchung_id: string;
             /** Format: int64 */
@@ -9102,6 +9283,20 @@ export interface components {
             zahlungsziel_tage?: number | null;
         };
         Gesellschafter: {
+            anteil_prozent: string | number;
+            /**
+             * @description A domestic Kapitalgesellschaft; otherwise a natural person.
+             * @default false
+             */
+            kapitalgesellschaft?: boolean;
+            /**
+             * @description None: not kirchensteuerpflichtig or a Nullwert.
+             * @default null
+             */
+            kirchensteuermerkmal?: components["schemas"]["Kirchensteuermerkmal"] | null;
+            name: string;
+        };
+        Gesellschafter2: {
             einlage_konto: string;
             entnahme_konto: string;
             /** Format: uuid */
@@ -9679,6 +9874,15 @@ export interface components {
             schluessel: string;
             /** Format: uint32 */
             zeile: number;
+        };
+        Kirchensteuermerkmal: {
+            /**
+             * Format: int32
+             * @description The year it holds for.
+             */
+            jahr: number;
+            /** @description 8 or 9 (percent), as the Bundeszentralamt für Steuern returned it. */
+            satz: string | number;
         };
         KlaerenPayload: {
             antwort: components["schemas"]["Antwort"];
@@ -12942,6 +13146,23 @@ export interface components {
              */
             ende?: string | null;
         };
+        /** @description What is declared and paid over for one day of receipt with several Gesellschafter. */
+        Tag: {
+            /**
+             * @description The rest on one named line: "einbehalten, nicht abgeführt". No source splits the rounded
+             *     sum back to the Gesellschafter, so it is not split.
+             */
+            einbehalten_nicht_abgefuehrt: string | number;
+            /** @description Each Gesellschafter's withholding to the cent: the amounts of the Steuerbescheinigungen. */
+            je_gesellschafter: components["schemas"]["Abzug"][];
+            /**
+             * @description Declared and paid over: the sum of the day down to full euros (§ 44 Abs. 1 Satz 6 EStG:
+             *     "die zu demselben Zeitpunkt abzuführen ist").
+             */
+            kapitalertragsteuer_abzufuehren: string | number;
+            /** @description The Kapitalertragsteuer withheld on the day, to the cent. */
+            kapitalertragsteuer_einbehalten: string | number;
+        };
         Tagesabschluss: {
             /** Format: uuid */
             beleg_id: string;
@@ -13321,10 +13542,15 @@ export interface components {
             transferticket: string;
         };
         VermerkenPayload2: {
+            transferticket: string;
+            /** Format: date */
+            zufluss: string;
+        };
+        VermerkenPayload3: {
             meldung: string;
             transferticket: string;
         };
-        VermerkenPayload3: {
+        VermerkenPayload4: {
             /**
              * Format: uuid
              * @description The imported Bankumsatz it was paid with.
@@ -14149,6 +14375,10 @@ export interface components {
             kosten_offen?: string | number;
             /** @default null */
             zinsen_offen?: string | number | null;
+        };
+        ZuflussPayload: {
+            /** Format: date */
+            zufluss: string;
         };
         Zugeordnet: {
             /** Format: uuid */
@@ -15406,6 +15636,46 @@ export interface operations {
             };
         };
     };
+    "ausschuettung.buchen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BuchenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gebucht"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -16647,7 +16917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Gebucht"];
+                    "application/json": components["schemas"]["Gebucht2"];
                 };
             };
             /** @description Problem */
@@ -18295,7 +18565,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Gesellschafter"];
+                    "application/json": components["schemas"]["Gesellschafter2"];
                 };
             };
             /** @description Problem */
@@ -18493,6 +18763,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Einmallink"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VermerkenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kapitalertragsteuer_anmeldung.extern_erfassen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ExternPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kapitalertragsteuer_anmeldung.freigeben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["FreigebenPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kapitalertragsteuer_anmeldung.uebermitteln": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuflussPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
                 };
             };
             /** @description Problem */
@@ -19727,7 +20157,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload2"];
+                    payload?: components["schemas"]["VermerkenPayload3"];
                 };
             };
         };
@@ -19767,7 +20197,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ExternPayload2"];
+                    payload?: components["schemas"]["ExternPayload3"];
                 };
             };
         };
@@ -19807,7 +20237,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["FreigebenPayload3"];
+                    payload?: components["schemas"]["FreigebenPayload4"];
                 };
             };
         };
@@ -21599,7 +22029,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["VermerkenPayload3"];
+                    payload?: components["schemas"]["VermerkenPayload4"];
                 };
             };
         };
@@ -24508,7 +24938,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Gesellschafter"][];
+                    "application/json": components["schemas"]["Gesellschafter2"][];
                 };
             };
             /** @description Problem */
@@ -24697,6 +25127,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KanzleiZeile"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kapitalertragsteuer_anmeldung.lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuflussPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
                 };
             };
             /** @description Problem */
@@ -25333,7 +25803,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Anmeldung"];
+                    "application/json": components["schemas"]["Anmeldung2"];
                 };
             };
             /** @description Problem */

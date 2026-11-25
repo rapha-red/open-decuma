@@ -1992,3 +1992,32 @@ nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/hgb/__275.html"
 abgerufen_am = 2026-11-24
+
+# Verwaltung 1 (#134): the Konten of an open distribution (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Ergebnisverwendung und Gewinnvortrag der GmbH"; requirements session 2026-11-25): Passiva C. 8. "davon aus Steuern" by the
+# ranges of the kb (3500-3899), no side change.
+[[eintrag]]
+schluessel = "3519"
+bezeichnung = "Verbindlichkeiten gegenüber Gesellschaftern für offene Ausschüttungen"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+norm = "§ 266 Abs. 3 C. 8. HGB; § 29 GmbHG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "3760"
+bezeichnung = "Verbindlichkeiten aus Einbehaltungen für offene Ausschüttungen"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 8."
+position = "passiva.C.8"
+norm = "§ 266 Abs. 3 C. 8. HGB (davon aus Steuern); § 44 Abs. 1 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
