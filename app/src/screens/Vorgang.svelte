@@ -58,6 +58,8 @@
   const bd = $derived(beleg?.belegdaten ?? null)
   const fe = $derived((bd?.felder ?? {}) as Record<string, Feld<string> | undefined>)
   const text = (x: Feld<unknown> | null | undefined) => (x?.wert == null ? '' : String(x.wert))
+  /** An amount of the Beleg in its currency (a foreign one as read, else euros). */
+  const inWaehrung = (c: number | null) => (text(fe.waehrung) && text(fe.waehrung) !== 'EUR' ? geld(c).replace('€', text(fe.waehrung)) : geld(c))
 
   function fuellen() {
     const fd = beleg?.belegdaten?.felder
@@ -139,6 +141,8 @@
       belegdatum: f.belegdatum || undefined,
       leistungsdatum: f.leistungsdatum || undefined,
       rechnungsnummer: f.rechnungsnummer.trim() || undefined,
+      // The currency as read: a foreign amount is converted at the official monthly rate.
+      waehrung: text(fe.waehrung) || undefined,
       rechnung_erhalten_am: f.erhalten || undefined,
       zeilen: zeilen.map(zeileEingabe),
     }
@@ -246,7 +250,7 @@
   const zustand = $derived(v ? (nachRueckfrage ? t('grund.rueckfrage_beantwortet') : t(`zustand.${v.zustand}` as Key)) : '')
   const beantwortet = $derived(v?.rueckfragen.filter((r) => r.zustand === 'beantwortet') ?? [])
   /** The answer as the person chose it. */
-  const antwortText = (r: Vorgang['rueckfragen'][number]) => r.antworten.find((a) => a.code === r.antwort)?.text ?? (r.antwort === 'datiert' ? t('vorgang.antwort.datiert') : r.antwort === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
+  const antwortText = (r: Vorgang['rueckfragen'][number]) => r.antworten.find((a) => a.code === r.antwort)?.text ?? (r.antwort === 'datiert' ? t('vorgang.antwort.datiert') : r.antwort === 'kurs_erfasst' ? t('vorgang.antwort.kurs') : r.antwort === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
 </script>
 
 <Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
@@ -356,11 +360,11 @@
           </ul>
         {/if}
         {#each beantwortet as r (r.rueckfrage_id)}
-          <div class="naechster" role="group" aria-label={t('vorgang.rueckfrage')} data-testid="beantwortet">
+          <div class="naechster beantwortet" role="group" aria-label={t('vorgang.rueckfrage')} data-testid="beantwortet">
             <p><span class="label">{t('vorgang.rueckfrage')}</span> {r.frage}</p>
             <p>{t('vorgang.deine_antwort', { antwort: antwortText(r) })}</p>
-            {#if r.zeilen.some((z) => z.uebernommen != null)}
-              <ul class="plain">{#each r.zeilen as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span>: {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
+            {#if (r.zeilen ?? []).some((z) => z.uebernommen != null)}
+              <ul class="plain">{#each r.zeilen ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span> · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
             {:else if !v.buchungen.length}<p class="quiet">{t('vorgang.antwort.ohne_buchung')}</p>{/if}
           </div>
         {/each}
@@ -387,14 +391,14 @@
           {/each}
           {#if bearbeitbar && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}
-            <Zeilen bind:zeilen {liste} id="vg" />
+            <Zeilen bind:zeilen {liste} id="vg" waehrung={text(fe.waehrung) || undefined} />
             {#if zeilenPruefen}<p class="note">{t('vorgang.zeilen_pruefen')} <button type="button" class="btn" onclick={() => (bestaetigt.zeilen = true)}>{t('karte.stimmt')}</button></p>{/if}
           {:else}
             <table class="zeilen" aria-label={t('vorgang.betraege')}>
               <thead><tr><th scope="col">{t('beleg.feld.kategorie')}</th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
               <tbody>
                 {#each zeilen as z, i (i)}
-                  <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{geld(cent(z.netto))}</td><td class="betrag">{geld(cent(z.steuer))}</td><td class="betrag">{geld(cent(z.brutto))}</td></tr>
+                  <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{inWaehrung(cent(z.netto))}</td><td class="betrag">{inWaehrung(cent(z.steuer))}</td><td class="betrag">{inWaehrung(cent(z.brutto))}</td></tr>
                 {/each}
               </tbody>
             </table>

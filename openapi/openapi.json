@@ -2406,6 +2406,10 @@
             ],
             "default": null
           },
+          "dann": {
+            "description": "The action in words (\"den Beleg buchen\"), never the Command name.",
+            "type": "string"
+          },
           "erstellt_am": {
             "format": "date-time",
             "type": "string"
@@ -2442,6 +2446,7 @@
           "ausloeser",
           "aktion",
           "satz",
+          "dann",
           "aktiv",
           "pruefsumme",
           "erstellt_am",

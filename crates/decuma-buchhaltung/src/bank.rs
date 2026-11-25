@@ -1205,8 +1205,12 @@ async fn einspielen(
                 &[],
                 serde_json::json!({
                     "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg, "zeilen": zeilen,
-                    "zeile": format!("{vorgelegt} Umsätze zur Entscheidung, {}", k.name),
-                    "frage_de": format!("{vorgelegt} Umsätze dieser Datei gleichen schon eingelesenen Umsätzen von {}. Sind es neue Zahlungen? Entscheide je Umsatz; bis dahin werden sie weder gebucht noch gezählt.", k.name),
+                    "zeile": format!("{vorgelegt} {} zur Entscheidung, {}", if vorgelegt == 1 { "Umsatz" } else { "Umsätze" }, k.name),
+                    "frage_de": if vorgelegt == 1 {
+                        format!("Ein Umsatz dieser Datei gleicht einem schon eingelesenen Umsatz von {}. Ist es eine neue Zahlung? Bis zu deiner Entscheidung wird er weder gebucht noch gezählt.", k.name)
+                    } else {
+                        format!("{vorgelegt} Umsätze dieser Datei gleichen schon eingelesenen Umsätzen von {}. Sind es neue Zahlungen? Entscheide je Umsatz; bis dahin werden sie weder gebucht noch gezählt.", k.name)
+                    },
                     "frage_en": format!("{vorgelegt} lines of this file equal lines of {} read already. Are they new payments? Decide per line; until then they are neither booked nor counted.", k.name),
                 }),
             )
@@ -1215,7 +1219,11 @@ async fn einspielen(
         ctx.warn(
             "zeilen_vorgelegt",
             &format!("{vorgelegt} lines equal lines read already and wait for your decision (bankumsaetze.vorgelegt_entscheiden)."),
-            &format!("{vorgelegt} Umsätze gleichen schon eingelesenen und warten auf deine Entscheidung in der Rückfrage im Eingang."),
+            &if vorgelegt == 1 {
+                "Ein Umsatz gleicht einem schon eingelesenen und wartet auf deine Entscheidung in der Rückfrage im Eingang.".to_string()
+            } else {
+                format!("{vorgelegt} Umsätze gleichen schon eingelesenen und warten auf deine Entscheidung in der Rückfrage im Eingang.")
+            },
         );
     }
     let offen = einordnung.datum_offen.len();

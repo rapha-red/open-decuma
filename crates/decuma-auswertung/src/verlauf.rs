@@ -113,6 +113,11 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
             .await?
             .into_iter()
             .collect();
+    let regeln: BTreeMap<Uuid, String> = sqlx::query_as::<_, (Uuid, String)>("select id, name from regel")
+        .fetch_all(ctx.db())
+        .await?
+        .into_iter()
+        .collect();
     let ich = match &ctx.actor {
         Actor::Human { account_id } => Some(account_id.0),
         _ => None,
@@ -139,7 +144,13 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
                     schluessel.get(id).cloned().unwrap_or_else(|| id.to_string())
                 ),
             ),
-            Actor::Regel { id } => (Some(id.to_string()), format!("{} {id}", sp.pick("Rule", "Regel"))),
+            Actor::Regel { id } => (
+                Some(id.to_string()),
+                match regeln.get(id) {
+                    Some(n) => format!("{} „{n}“", sp.pick("Regel", "Regel")),
+                    None => sp.pick("a Regel", "eine Regel").to_string(),
+                },
+            ),
             Actor::Agent { id } => (Some(id.to_string()), format!("Agent {id}")),
             // The internal name of the system task stays in the log, not in the sentence.
             Actor::System { .. } => (None, "System".to_string()),

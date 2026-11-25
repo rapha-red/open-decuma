@@ -761,7 +761,7 @@ impl Command for KassensturzErfassen {
                     linie(&gegen, Seite::Haben, betrag),
                 ]
             };
-            let text = format!("Kassendifferenz {}", p.datum);
+            let text = format!("Kassendifferenz laut Kassensturz vom {}", DE.tag(p.datum));
             let (bid, beleg) = buchen(ctx, b, p.datum, text.clone(), zeilen, beleg).await?;
             let (eid, nummer) = eintragen(
                 ctx,

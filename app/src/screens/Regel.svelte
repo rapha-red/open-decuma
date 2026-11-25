@@ -244,6 +244,7 @@
     <fieldset>
       <legend>{t('regel.dann')}</legend>
       <!-- The action in words; its Command and payload only behind "Experte" (D-262). -->
+      {#if regel}<p data-testid="dann">{regel.dann}</p>{/if}
       <details class="experte" open={!regel}>
         <summary>{t('regel.experte')}</summary>
         <div class="field"><label for="r-cmd" use:tip={t('regel.befehl.tip')}>{t('regel.befehl')}</label><input id="r-cmd" class="mono" bind:value={befehl} required autocomplete="off" /></div>

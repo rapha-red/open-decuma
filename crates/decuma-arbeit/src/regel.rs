@@ -220,6 +220,8 @@ pub struct Regel {
     #[serde(flatten)]
     pub regel: RegelDaten,
     pub satz: String,
+    /// The action in words ("den Beleg buchen"), never the Command name.
+    pub dann: String,
     pub aktiv: bool,
     /// null, von_hand or schleife.
     pub pausiert_grund: Option<String>,
@@ -257,6 +259,7 @@ fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
     Ok(Regel {
         regel_id,
         satz: regel.satz(sp),
+        dann: aktion_wort(&regel.aktion.command, sp).into(),
         pruefsumme: regel.pruefsumme(),
         regel,
         aktiv,

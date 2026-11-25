@@ -344,6 +344,13 @@ legend {
 .naechster {
   flex-wrap: wrap;
 }
+/* An answered Rückfrage: question, answer and its effect one under the other. */
+.naechster.beantwortet {
+  display: block;
+}
+.naechster.beantwortet > * + * {
+  margin-top: var(--s2);
+}
 /* A Rückfrage with long answers: the answers take their own line and wrap. */
 .naechster > .actions,
 .naechster > .field {

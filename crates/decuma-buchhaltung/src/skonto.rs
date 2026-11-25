@@ -147,10 +147,13 @@ pub(crate) async fn korrektur(
         if !ok {
             return Err(validation(
                 format!("a change of the base of a line with {key} is not booked by this product"),
-                format!("Eine Änderung der Bemessungsgrundlage einer Zeile mit {key} bucht dieses Produkt nicht."),
+                format!(
+                    "Eine Änderung der Bemessungsgrundlage einer Zeile mit „{}“ bucht dieses Produkt nicht.",
+                    r.bezeichnung
+                ),
             )
             .next("Record the payment without differenz; clarify the rest with your Steuerberater.")
-            .next_de("Erfasse die Zahlung ohne differenz; kläre den Rest mit deinem Steuerberater."));
+            .next_de("Lass den Rest offen und kläre ihn mit deinem Steuerberater."));
         }
         anteile.push(Anteil {
             brutto: *brutto,

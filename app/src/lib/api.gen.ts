@@ -5838,6 +5838,8 @@ export interface components {
             ausloeser: string;
             /** @default null */
             bedingung?: components["schemas"]["Bedingung"] | null;
+            /** @description The action in words ("den Beleg buchen"), never the Command name. */
+            dann: string;
             /** Format: date-time */
             erstellt_am: string;
             /** Format: date-time */

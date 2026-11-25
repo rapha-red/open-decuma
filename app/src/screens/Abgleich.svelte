@@ -73,14 +73,17 @@
       const p: Parameters<typeof command<'bankumsatz.zuordnen'>>[1] =
         art === 'zahlung' ? { umsatz_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { umsatz_id: umsatzId, umbuchung_umsatz_id: id } : { umsatz_id: umsatzId, posten, differenz: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
       const r = await command('bankumsatz.zuordnen', p, { idempotencyKey: crypto.randomUUID() })
-      // Rest erlassen: the payment leaves the rest open, then the rest is waived for good.
+      // Rest erlassen: the payment leaves the rest open, then the rest is waived for good. A
+      // refused waiver leaves the payment linked and the rest open; its refusal is shown.
+      let erlass: unknown = null
       if (diff > 0 && differenz === 'rest_erlassen') {
-        await command('posten.rest_erlassen', { posten_id: posten[0], datum: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() })
+        await command('posten.rest_erlassen', { posten_id: posten[0], datum: a!.umsatz.buchungstag, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
       }
       toast(t('abgleich.zugeordnet'))
       zaehlen()
       await laden()
       warnungen = r.warnungen ?? []
+      error = erlass
     } catch (e) {
       error = e
     } finally {
