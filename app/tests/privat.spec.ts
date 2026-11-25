@@ -21,6 +21,9 @@ async function haushalt(page: Page) {
   ] as const) expect((await api(page.request, 'commands', n, p, h)).status, n).toBe(200)
   await page.goto('/#/startseite')
   await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), m.body.mandant_id)
+  // The household is known once its own navigation shows; before that /belege is the business
+  // Belege screen and redirects away (the flake of the Belege test).
+  await expect(page.locator('a[href="#/privat/est/ergebnis"]').first()).toBeAttached()
   return { h, max, erika }
 }
 
