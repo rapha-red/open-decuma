@@ -69,6 +69,7 @@ umrechnung = "the conversion of an immutable Buchung"
 forderungsausfall = "a write-off is a fact; it ends with the Storno of its Buchung"
 kasse = "a Kasse with its fixed opening balance (kb buchfuehrung/kassenbuch-und-bargeld.md)"
 kassenbuch_eintrag = "a Kassenbuch entry is never changed; a mistake is a Storno entry"
+buchung_generalumkehr = "the mark that an immutable Buchung is a Generalumkehr"
 gesellschafter = "a Gesellschafter of a Personengesellschaft with the Konten given to them; their Buchungen cite those Konten"
 # Berater (D-282)
 pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
@@ -90,6 +91,7 @@ jahressperre = "the year lock: who, when, the state of the books; a Berichtigung
 [not_seeded]
 umstieg = "the reference seed switches from no other program"
 umstieg_zuordnung = "the reference seed maps no key of another program"
+buchung_generalumkehr = "the reference seed imports no Generalumkehr"
 anlage = "the reference seed records no Anlagen yet"
 anlage_aenderung = "the reference seed changes no Anlage"
 gwg_wahl = "the reference seed makes no choice of a year"

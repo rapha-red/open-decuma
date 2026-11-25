@@ -155,6 +155,26 @@ fn wj_beginn(d: NaiveDate) -> NaiveDate {
     NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap_or(d)
 }
 
+/// A Voranmeldungszeitraum before the cut of an applied Umstieg is never filed from Decuma: its
+/// values would come from imported lines (requirements answer 2). Answered "extern abgegeben" it
+/// is recorded; answered "nicht abgegeben" it is handed in from the previous system first.
+pub async fn vor_dem_stichtag(ctx: &mut Ctx, bis: NaiveDate) -> Result<(), Error> {
+    let vor: bool =
+        sqlx::query_scalar("select exists(select 1 from umstieg where zustand = 'angewendet' and beginn > $1)")
+            .bind(bis)
+            .fetch_one(ctx.db())
+            .await?;
+    if vor {
+        return Err(conflict(
+            "this period lies before the switch to Decuma; its Voranmeldung is not filed from Decuma",
+            "Dieser Zeitraum liegt vor dem Umstieg auf Decuma; seine Voranmeldung wird nicht aus Decuma abgegeben.",
+            "File it from the previous system, then record it as filed elsewhere.",
+            "aus dem bisherigen System abgeben, dann als extern abgegeben erfassen",
+        ));
+    }
+    Ok(())
+}
+
 // ---------- anlegen ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -299,6 +319,15 @@ impl Command for DateiHinzufuegen {
             )
             .next("Export the books from the previous program with an account length of 4.")
             .next_de("Exportiere die Bücher im bisherigen Programm mit der Sachkontenlänge 4."));
+        }
+        let b = st.vorlauf.wirtschaftsjahr_beginn;
+        if (b.month(), b.day()) != (1, 1) {
+            return Err(validation(
+                format!("{}: the Wirtschaftsjahr begins on {b}; Decuma takes over books whose Wirtschaftsjahr is the calendar year", p.name),
+                format!("{}: Das Wirtschaftsjahr beginnt am {}; Decuma übernimmt Bücher, deren Wirtschaftsjahr das Kalenderjahr ist.", p.name, ctx.sprache.tag(b)),
+            )
+            .next("Keep these books in the previous program.")
+            .next_de("Führe diese Bücher im bisherigen Programm weiter."));
         }
         let hash = hex::encode(Sha256::digest(&bytes));
         let mut dateien: Vec<DateiEintrag> = von(&r.dateien);
@@ -737,7 +766,7 @@ impl Command for MeldungBeantworten {
 
 /// What the DATEV-Format does not carry: the rows of the checklist (kb "Was das Format nicht
 /// trägt"; issue #126), each with its screen.
-const CHECKLISTE: [(&str, &str, &str); 6] = [
+const CHECKLISTE: [(&str, &str, &str); 7] = [
     (
         "anlagen",
         "Anlagevermögen ins Anlagenverzeichnis übernehmen",
@@ -767,6 +796,12 @@ const CHECKLISTE: [(&str, &str, &str); 6] = [
         "kontoauszug",
         "Ersten Kontoauszug nach dem Stichtag einlesen",
         "#/konto/unternehmen/bank",
+    ),
+    // A known limit (requirements answer 3): the master data files and the Belegpaket are not read.
+    (
+        "kontakte_belege",
+        "Kontakte und Belege werden nicht übernommen",
+        "#/einnahmen/kunden",
     ),
 ];
 
@@ -1038,17 +1073,6 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                 &format!("{name} nennt den Kontenrahmen {h}; der Betrieb führt SKR{kr}. Umgerechnet wird nichts."),
             );
         }
-        let b = st.vorlauf.wirtschaftsjahr_beginn;
-        if (b.month(), b.day()) != (1, 1) {
-            ctx.warn(
-                "wirtschaftsjahr_weicht_ab",
-                &format!("{name}: the Wirtschaftsjahr begins on {b}; Decuma keeps the calendar year."),
-                &format!(
-                    "{name}: Das Wirtschaftsjahr beginnt am {}; Decuma führt das Kalenderjahr.",
-                    sp.tag(b)
-                ),
-            );
-        }
     }
     let mut folge: Vec<(NaiveDate, NaiveDate)> = stapel.iter().map(|(_, s)| (s.vorlauf.von, s.vorlauf.bis)).collect();
     folge.sort();
@@ -1234,9 +1258,9 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                 Some(s) => {
                     let seite = if s.konto == z.soll { Seite::Soll } else { Seite::Haben };
                     let gegen = if s.konto == z.soll { &z.haben } else { &z.soll };
-                    // ponytail: the day that decides the Meldezeitraum of an imported line is its
-                    // Belegdatum, the period the old program reported it in (open point to the
-                    // requirements session).
+                    // The deciding day of an imported line is its Belegdatum, for the comparison with
+                    // the Meldungen filed before only: no period before the cut is filed from Decuma
+                    // (vor_dem_stichtag).
                     let t = Tage {
                         leistung: Some(z.datum),
                         rechnung: Some(z.datum),
@@ -1736,6 +1760,15 @@ impl Command for Anwenden {
                 },
             )
             .await?;
+            // The Generalumkehr of the file: the lines keep the sides of its Kennzeichen, the mark
+            // makes the reports lower the turnover totals (same side, minus; datev-zeile-020).
+            if e.herkunft["generalumkehr"] == json!(true) {
+                sqlx::query("insert into buchung_generalumkehr (mandant_id, buchung_id) values ($1, $2)")
+                    .bind(ctx.target.id())
+                    .bind(id)
+                    .execute(ctx.db())
+                    .await?;
+            }
             ids.push(id);
         }
         let antworten: BTreeMap<String, MeldungAntwort> = von(&r.meldungen);
@@ -2048,7 +2081,7 @@ impl Command for DatevExportieren {
         let plan = journal::plan(ctx, betrieb, p.von, true).await?;
         let (zu, _, _) = zuordnung(ctx, betrieb, &plan).await?;
         let rows: Vec<ExportZeile> = sqlx::query_as(
-            "select b.id as buchung_id, b.nummer, b.datum, b.text, b.storno_von is not null as storno, b.erfassung,
+            "select b.id as buchung_id, b.nummer, b.datum, b.text, (b.storno_von is not null or exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)) as storno, b.erfassung,
                     (select min(x.nummer) from buchung_beleg bb join beleg x on x.id = bb.beleg_id where bb.buchung_id = b.id) as beleg,
                     z.konto, z.seite, z.betrag, z.steuerschluessel, z.rolle
              from buchung b join buchungszeile z on z.buchung_id = b.id

@@ -270,7 +270,9 @@ impl Command for PruefungExportieren {
             ),
         ];
         let mut dateien = vec![];
-        let mut beschreibung = String::from("datei,inhalt,spalte,typ\r\n");
+        let mut beschreibung = String::from(
+            "datei,inhalt,spalte,typ\r\n,\"Diese Beschreibung ist nicht der amtliche Beschreibungsstandard für die Datenträgerüberlassung; sie nennt jede Datei, Spalte und ihren Typ.\",,\r\n",
+        );
         for (t, inhalt, sql) in &tabellen {
             let (csv, typen) = tabelle(ctx, t, sql, p.von, p.bis, betrieb).await?;
             for (c, typ) in &typen {

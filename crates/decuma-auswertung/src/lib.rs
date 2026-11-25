@@ -378,6 +378,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
         bool,
         Option<Uuid>,
         Option<String>,
+        bool,
     );
     let rows: Vec<Row> = sqlx::query_as(
         "select b.datum, l.konto, l.seite, l.betrag, l.kostenstelle_id,
@@ -397,7 +398,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
                     join bankkonto k on k.id = u.bankkonto_id where zo.buchung_id = o.id and k.konto = l.konto limit 1),
                   (select (array_agg(k.id))[1] from bankkonto k where k.konto = l.konto and k.betrieb_id = b.betrieb_id
                     having count(*) = 1)) end,
-                case when l.konto = any($6) then extract(year from l.meldedatum)::int::text end
+                case when l.konto = any($6) then extract(year from l.meldedatum)::int::text end,
+                exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
          where b.betrieb_id = $1 and b.datum <= $2",
@@ -418,11 +420,13 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
     let zeilen = rows
         .into_iter()
         .map(
-            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr)| {
-                let (soll, haben) = if seite == "soll" {
-                    (betrag, Betrag::ZERO)
-                } else {
-                    (Betrag::ZERO, betrag)
+            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr, gu)| {
+                // A Generalumkehr counts as a minus on the other side: same balance, lower totals.
+                let (soll, haben) = match (seite == "soll", gu) {
+                    (true, false) => (betrag, Betrag::ZERO),
+                    (false, false) => (Betrag::ZERO, betrag),
+                    (true, true) => (Betrag::ZERO, -betrag),
+                    (false, true) => (-betrag, Betrag::ZERO),
                 };
                 // A Buchung is an Offener Posten when it is no payment and has the line of a
                 // Posten on this Konto (Soll on Forderungen, Haben on Verbindlichkeiten).

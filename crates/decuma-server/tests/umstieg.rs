@@ -20,7 +20,6 @@ struct I {
     db: DevDatabase,
     url: String,
     app: App,
-    clock: Arc<SettableClock>,
     http: reqwest::Client,
     geheimnisse: Mutex<std::collections::HashMap<String, String>>,
 }
@@ -69,7 +68,7 @@ async fn start(zeit: &str) -> I {
         .unwrap();
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    let app = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -79,7 +78,6 @@ async fn start(zeit: &str) -> I {
         db,
         url,
         app,
-        clock,
         http: reqwest::Client::new(),
         geheimnisse: Default::default(),
     }
@@ -243,7 +241,7 @@ impl I {
 /// Buchung before the cut warns zeitraum_bereits_gemeldet and March warns meldung_weicht_ab.
 /// Export: identical bytes for an unchanged period, and the round trip into an empty Mandant
 /// yields the same balances. Take back: every balance zero, Stornos exist, a new import applies;
-/// after a Voranmeldung of Decuma was released on top, take back is conflict naming it.
+/// a period before the cut answered "nicht abgegeben" is never released from Decuma.
 #[tokio::test(flavor = "multi_thread")]
 async fn umstieg_im_laufenden_jahr() {
     let i = start("2026-04-10T09:00:00Z").await;
@@ -730,22 +728,197 @@ async fn umstieg_im_laufenden_jahr() {
     )
     .await;
 
-    // February, not filed before, is released from Decuma: the import can no longer be taken back.
-    i.clock.set("2026-04-11T09:00:00Z".parse().unwrap());
+    // February, before the cut and not filed (requirements answer 2): never filed from Decuma.
     let l = i
         .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-02" }))
         .await;
+    let (st, r) = i
+        .cmd(&t, &m, "meldung.freigeben", json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }))
+        .await;
+    assert_eq!((st, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert_eq!(
+        r["next_step"],
+        "aus dem bisherigen System abgeben, dann als extern abgegeben erfassen"
+    );
+    i.ende().await;
+}
+
+/// The Generalumkehr after apply (datev-zeile-020, binding verdict): the four pairs of the case,
+/// each an original and its reversal (field 118 with 1 and G, the former key 20, and a pair with 0
+/// that is no reversal); the posted Buchungen give the case's Verkehrszahlen in the SuSa: the
+/// reversal lowers the totals on the side of the original, an ordinary reverse entry raises them.
+#[tokio::test(flavor = "multi_thread")]
+async fn generalumkehr_senkt_die_verkehrszahlen() {
+    let i = start("2026-04-10T09:00:00Z").await;
+    let (t, m) = i.gmbh("gu@example.com").await;
+    // Founded in 2026: the file needs no opening entries (datev-stapel-007 does not apply).
+    let b = i.q(&t, &m, "mandant.lesen", json!({})).await["betriebe"][0]["id"].clone();
     i.ok(
         &t,
         &m,
-        "meldung.freigeben",
-        json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "geprueft": true }),
+        "betrieb.taetigkeit_setzen",
+        json!({ "betrieb_id": b, "beginn": "2026-01-01", "ende": null }),
     )
     .await;
-    let (s, r) = i
-        .cmd(&t, &m, "umstieg.zuruecknehmen", json!({ "umstieg_id": id3 }))
+    let kopf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"";
+    let zeilen: [&[(usize, &str)]; 8] = [
+        &[(1, "119,00"), (2, "\"S\""), (7, "4930"), (8, "70000"), (10, "1503")],
+        &[
+            (1, "119,00"),
+            (2, "\"H\""),
+            (7, "4930"),
+            (8, "70000"),
+            (10, "1603"),
+            (118, "\"1\""),
+        ],
+        &[(1, "50,00"), (2, "\"S\""), (7, "4210"), (8, "1200"), (10, "1703")],
+        &[
+            (1, "50,00"),
+            (2, "\"H\""),
+            (7, "4210"),
+            (8, "1200"),
+            (10, "1803"),
+            (118, "\"G\""),
+        ],
+        &[(1, "30,00"), (2, "\"S\""), (7, "4920"), (8, "1200"), (10, "1903")],
+        &[
+            (1, "30,00"),
+            (2, "\"H\""),
+            (7, "4920"),
+            (8, "1200"),
+            (9, "\"20\""),
+            (10, "2003"),
+        ],
+        &[
+            (1, "70,00"),
+            (2, "\"S\""),
+            (7, "4940"),
+            (8, "1200"),
+            (10, "2103"),
+            (118, "\"0\""),
+        ],
+        &[
+            (1, "70,00"),
+            (2, "\"H\""),
+            (7, "4940"),
+            (8, "1200"),
+            (10, "2203"),
+            (118, "\"0\""),
+        ],
+    ];
+    let mut text = vec![
+        kopf.to_string(),
+        (1..=125).map(|n| format!("Feld {n}")).collect::<Vec<_>>().join(";"),
+    ];
+    for z in zeilen {
+        let mut f = vec![String::new(); 125];
+        for (n, v) in z {
+            f[n - 1] = v.to_string();
+        }
+        text.push(f.join(";"));
+    }
+    let datei = (text.join("\r\n") + "\r\n").into_bytes();
+    let id = i
+        .ok(
+            &t,
+            &m,
+            "umstieg.anlegen",
+            json!({ "art": "laufendes_jahr", "beginn": "2026-04-01" }),
+        )
+        .await["umstieg_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    i.ok(
+        &t,
+        &m,
+        "umstieg.datei_hinzufuegen",
+        json!({ "umstieg_id": id, "name": "gu.csv", "inhalt": b64(&datei) }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "umstieg.salden_setzen",
+        json!({ "umstieg_id": id, "art": "stichtag", "salden": [] }),
+    )
+    .await;
+    // The accounts of the case: unknown ones named, those with a tax meaning answered "no tax".
+    for q in i.analyse(&t, &m, &id).await["rueckfragen"].as_array().unwrap() {
+        let k = q["schluessel"].as_str().unwrap();
+        match q["art"].as_str().unwrap() {
+            "konto" => {
+                i.ok(
+                    &t,
+                    &m,
+                    "umstieg.konto_festlegen",
+                    json!({ "umstieg_id": id, "konto": k, "art": "ertrag", "bezeichnung": format!("Konto {k}") }),
+                )
+                .await
+            }
+            "konto_steuer" => {
+                i.ok(&t, &m, "umstieg.zuordnen", json!({ "umstieg_id": id, "konto": k }))
+                    .await
+            }
+            x => panic!("unexpected Rückfrage {x}"),
+        };
+    }
+    for mo in ["01", "02", "03"] {
+        i.ok(
+            &t,
+            &m,
+            "umstieg.meldung_beantworten",
+            json!({ "umstieg_id": id, "meldung": format!("ustva-2026-{mo}"), "antwort": "nicht_abgegeben" }),
+        )
         .await;
-    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("ustva-2026-02"), "{r}");
+    }
+    let a = i.analyse(&t, &m, &id).await;
+    assert_eq!(a["bereit"], true, "{a}");
+    i.ok(
+        &t,
+        &m,
+        "umstieg.anwenden",
+        json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
+    )
+    .await;
+    let s = i
+        .q(
+            &t,
+            &m,
+            "bericht.susa",
+            json!({ "von": "2026-01-01", "bis": "2026-12-31", "ohne_vergleich": true }),
+        )
+        .await;
+    let ist: BTreeMap<String, (String, String, String)> = s["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|z| {
+            let v = |k: &str| format!("{:.2}", z[k].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap());
+            (
+                z["konto"].as_str().unwrap().to_string(),
+                (v("soll"), v("haben"), v("saldo")),
+            )
+        })
+        .collect();
+    let soll = |s: &str, h: &str, x: &str| (s.to_string(), h.to_string(), x.to_string());
+    let erwartet: BTreeMap<String, (String, String, String)> = [
+        ("1200", soll("70.00", "70.00", "0.00")),
+        ("4210", soll("0.00", "0.00", "0.00")),
+        ("4920", soll("0.00", "0.00", "0.00")),
+        ("4930", soll("0.00", "0.00", "0.00")),
+        ("4940", soll("70.00", "70.00", "0.00")),
+        ("70000", soll("0.00", "0.00", "0.00")),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    // The SuSa leaves out a Konto whose totals are all zero: such a Konto reads as zeros.
+    let null = soll("0.00", "0.00", "0.00");
+    let ist: BTreeMap<_, _> = erwartet
+        .keys()
+        .map(|k| (k.clone(), ist.get(k).cloned().unwrap_or_else(|| null.clone())))
+        .collect();
+    assert_eq!(ist, erwartet);
     i.ende().await;
 }

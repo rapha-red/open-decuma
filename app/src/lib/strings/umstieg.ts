@@ -1,6 +1,6 @@
 // Texts of Konto > Unternehmen > Daten > Umstieg von anderer Software (Migration 1, prototype round
 // v10c), German and English. The prototype's sample-file actions are left out (the app reads real
-// files); its mention of the "Steuerberater" is "Berater" here (owner rule on product wording).
+// files). Texts of the source step as prototype af00544 (no profession named).
 export const UMSTIEG = {
   'um.titel': { de: 'Umstieg von anderer Software', en: 'Switching from other software' },
   'um.row': { de: 'Eröffnungswerte oder das laufende Jahr, mit Saldenabgleich', en: 'Opening balances or the running year, with a balance check' },
@@ -19,8 +19,8 @@ export const UMSTIEG = {
   'um.zurueck': { de: 'Zurück', en: 'Back' },
   'um.weiter': { de: 'Weiter', en: 'Next' },
   'um.a.h': { de: 'Aus welchem Programm kommst du?', en: 'Which program do you come from?' },
-  'um.q.datev': { de: 'DATEV (von deinem Berater oder Unternehmen online)', en: 'DATEV (from your Berater or Unternehmen online)' },
-  'um.q.datev.wie': { de: 'Bitte deinen Berater um den Buchungsstapel im DATEV-Format oder exportiere ihn selbst.', en: 'Ask your Berater for the Buchungsstapel in DATEV format, or export it yourself.' },
+  'um.q.datev': { de: 'DATEV (aus der bisherigen Buchführung oder Unternehmen online)', en: 'DATEV (from your previous bookkeeping or Unternehmen online)' },
+  'um.q.datev.wie': { de: 'Bitte die Stelle, die deine Bücher bisher führt, um den Buchungsstapel im DATEV-Format, oder exportiere ihn selbst im Programm unter Export.', en: 'Ask whoever has kept your books so far for the Buchungsstapel in DATEV format, or export it yourself in the program under Export.' },
   'um.q.lexoffice': { de: 'Lexware Office', en: 'Lexware Office' },
   'um.q.lexware': { de: 'Lexware buchhaltung', en: 'Lexware buchhaltung' },
   'um.q.sevdesk': { de: 'sevdesk', en: 'sevdesk' },
@@ -123,6 +123,7 @@ export const UMSTIEG = {
   'um.g.produkte': { de: 'Produkte und Leistungen anlegen', en: 'Create products and services' },
   'um.g.dauerfrist': { de: 'Dauerfristverlängerung und Sondervorauszahlung des Jahres erfassen', en: 'Record the Dauerfristverlängerung and the Sondervorauszahlung of the year' },
   'um.g.kontoauszug': { de: 'Ersten Kontoauszug nach dem Stichtag einlesen', en: 'Read in the first bank statement after the Stichtag' },
+  'um.g.kontakte_belege': { de: 'Kontakte und Belege werden nicht übernommen', en: 'Contacts and Belege are not taken over' },
   'um.g.oeffnen': { de: 'Öffnen', en: 'Open' },
   'um.g.offen': { de: 'offen', en: 'open' },
   'um.g.spaeter': { de: 'später', en: 'later' },
@@ -130,15 +131,15 @@ export const UMSTIEG = {
   'um.g.erledigt.do': { de: 'Erledigt', en: 'Done' },
   'um.g.behalte': { de: 'Behalte den Export und die Belege aus deinem alten Programm. Decuma ersetzt es für frühere Jahre nicht.', en: 'Keep the export and the Belege from your old program. Decuma does not replace it for earlier years.' },
   'um.g.fertig': { de: 'Zur Startseite', en: 'To the Startseite' },
-  'daten.pruefung.titel': { de: 'Für Berater und Betriebsprüfung', en: 'For the Berater and the tax audit' },
+  'daten.pruefung.titel': { de: 'Austausch und Betriebsprüfung', en: 'Exchange and tax audit' },
   'daten.datev': { de: 'DATEV-Format', en: 'DATEV format' },
-  'daten.datev.text': { de: 'Buchungsstapel eines Zeitraums für deinen Berater.', en: 'Buchungsstapel of a period for your Berater.' },
+  'daten.datev.text': { de: 'Buchungsstapel eines Zeitraums für die Stelle, die deine Bücher weiterverarbeitet.', en: 'Buchungsstapel of a period for whoever processes your books.' },
   'daten.datev.berater': { de: 'Beraternummer', en: 'Beraternummer' },
   'daten.datev.mandant': { de: 'Mandantennummer', en: 'Mandantennummer' },
   'daten.von': { de: 'Von', en: 'From' },
   'daten.bis': { de: 'Bis', en: 'To' },
   'daten.eroeffnung': { de: 'Mit Eröffnungsbuchungen', en: 'With the opening entries' },
-  'daten.eroeffnung.tip': { de: 'Sprich mit deinem Berater ab, ob er die Eröffnungswerte selbst vorträgt. Sonst stehen sie doppelt.', en: 'Agree with your Berater whether he carries the opening balances forward himself. Otherwise they appear twice.' },
+  'daten.eroeffnung.tip': { de: 'Sprich mit dem Empfänger der Datei ab, ob er die Eröffnungswerte selbst vorträgt. Sonst stehen sie doppelt.', en: 'Agree with the recipient of the file whether the opening balances are carried forward there. Otherwise they appear twice.' },
   'daten.datev.aktion': { de: 'DATEV-Datei erzeugen', en: 'Create the DATEV file' },
   'daten.vd': { de: 'Verfahrensdokumentation', en: 'Verfahrensdokumentation' },
   'daten.vd.text': { de: 'Was Decuma zusichert, je mit dem Nachweis, und deine eigenen Abschnitte zum Ergänzen.', en: 'What Decuma vouches for, each with its proof, and your own sections to complete.' },

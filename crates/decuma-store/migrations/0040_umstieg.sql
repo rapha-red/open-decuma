@@ -44,3 +44,13 @@ select decuma_mandant_table('umstieg_zuordnung');
 -- and 12); master data the person enters, never invented.
 alter table betrieb add column datev_beraternummer integer check (datev_beraternummer between 1001 and 9999999),
   add column datev_mandantennummer integer check (datev_mandantennummer between 1 and 99999);
+
+-- A Buchung that is a Generalumkehr (kb datev-format-export-und-import.md, "Generalumkehr"): its
+-- lines stay positive on the side the Kennzeichen names, and the reports count each as a negative
+-- amount on the other side, so the turnover totals go down instead of up (datev-zeile-020).
+create table buchung_generalumkehr (
+  mandant_id uuid not null references mandant,
+  buchung_id uuid primary key references buchung
+);
+select decuma_mandant_table('buchung_generalumkehr');
+select decuma_insert_only('buchung_generalumkehr');

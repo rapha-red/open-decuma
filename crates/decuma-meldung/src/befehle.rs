@@ -1392,6 +1392,7 @@ impl Command for Freigeben {
     type Output = Freigegeben;
     async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
         let s = stand(ctx, &p.meldung).await?;
+        crate::umstieg::vor_dem_stichtag(ctx, s.z.bis).await?;
         match s.organkreis.as_str() {
             "offen" => {
                 return Err(conflict(
