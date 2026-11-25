@@ -106,7 +106,7 @@ test('Vorsteuer mit Rechnung aus dem Vormonat: die Ablehnung fragt "Rechnung erh
   await expect(form.getByLabel('Rechnung erhalten am')).toHaveCount(0)
   await form.getByRole('button', { name: 'Passt, buchen' }).click()
   // The refusal as the instance sent it, and the field it names.
-  await expect(form.locator('.refusal[data-code="validation"]')).toContainText('rechnung_erhalten_am')
+  await expect(form.locator('.refusal[data-code="validation"]')).toContainText('Rechnung erhalten am')
   await form.getByLabel('Rechnung erhalten am').fill(heute())
   await a11y(page)
   await form.getByRole('button', { name: 'Passt, buchen' }).click()
@@ -175,7 +175,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
 
   await page.goto(`/#/belege/alle/${e.beleg_id}`)
   const sheet = page.getByRole('dialog', { name: 'Druckerei Muster' })
-  await expect(sheet).toContainText('Gebucht von du')
+  await expect(sheet).toContainText('Gebucht von dir')
   await a11y(page)
   await sheet.getByRole('button', { name: 'Korrigieren' }).click()
   await sheet.getByLabel('Netto').first().fill('110,00')
@@ -185,7 +185,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   await expect(frage).toContainText('storniert die Buchung')
   await a11y(page)
   await frage.getByRole('button', { name: 'Korrektur buchen' }).click()
-  await expect(sheet).toContainText('korrigiert von du')
+  await expect(sheet).toContainText('korrigiert von dir')
   await expect(sheet).toContainText('vorher: 100,00 € (Netto)')
 
   const beleg = (await api(page.request, 'queries', 'beleg.lesen', { beleg_id: e.beleg_id }, h)).body
@@ -194,6 +194,29 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   const j = await journal(page, mandant!)
   expect(j.zeilen.map((x: { art: string }) => x.art).sort()).toEqual(['buchung', 'buchung', 'storno'])
   await a11y(page)
+})
+
+// UI check train 8 #5: the currency read from a Beleg stays with it; a USD amount is never booked as euros.
+test('Beleg in fremder Währung: Beträge in USD, die Währung geht mit der Buchung', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Dollar Muster GmbH' })
+  const [a, sa] = await zweiSaetze(page)
+  const bild = png()
+  await lesung(page.request, bild, {
+    aussteller: { wert: 'Cloud Muster Inc.', zustand: 'gelesen' },
+    belegdatum: { wert: heute(), zustand: 'gelesen' },
+    leistungsdatum: { wert: heute(), zustand: 'gelesen' },
+    waehrung: { wert: 'USD', zustand: 'gelesen' },
+    zeilen: [{ kategorie: { wert: a.schluessel, zustand: 'gelesen' }, steuersatz: { wert: sa, zustand: 'gelesen' }, brutto: { wert: '100.00', zustand: 'gelesen' } }],
+  })
+  const e = await einliefern(page.request, mandant!, [bild])
+  await page.goto(`/#/eingang/${e.vorgang_id}`)
+  const sheet = page.getByRole('dialog', { name: 'Cloud Muster Inc.' })
+  await expect(sheet.getByTestId('fremdwaehrung')).toContainText('USD')
+  await expect(sheet.locator('.summen')).toContainText('100,00 USD')
+  const gesendet = page.waitForRequest((r) => r.url().endsWith('/v1/commands/buchung.erfassen'))
+  await sheet.getByRole('button', { name: 'Passt, buchen' }).click()
+  expect((await gesendet).postDataJSON().payload.belegdaten.waehrung).toBe('USD')
+  await keinQuerscrollen(page)
 })
 
 test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant nur mit Grund', async ({ page }) => {

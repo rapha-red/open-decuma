@@ -518,11 +518,11 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
                 "{key}: the Vorsteuer belongs to the period in which the performance is done and the invoice is in your possession (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); the invoice date ({r}) and the Eingang in Decuma ({g}) do not settle the month, or rechnung_erhalten_am lies outside them"
             ),
             format!(
-                "Die Vorsteuer gehört in den Zeitraum, in dem die Leistung ausgeführt ist und du die Rechnung besitzt (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); Rechnungsdatum ({r_de}) und Eingang in Decuma ({g_de}) legen den Monat nicht fest, oder der Tag des Rechnungseingangs liegt außerhalb davon."
+                "Die Vorsteuer gehört in den Zeitraum, in dem die Leistung ausgeführt ist und du die Rechnung besitzt (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 2 Satz 6 UStAE); Rechnungsdatum ({r_de}) und Eingang in Decuma ({g_de}) legen den Monat nicht fest, oder „Rechnung erhalten am“ liegt außerhalb davon."
             ),
         )
         .next("Enter rechnung_erhalten_am: the day the invoice reached you, between the invoice date and the Eingang.")
-        .next_de("Trag den Tag des Rechnungseingangs ein: den Tag, an dem die Rechnung bei dir einging, zwischen Rechnungsdatum und Eingang.");
+        .next_de("Trag „Rechnung erhalten am“ ein: den Tag, an dem die Rechnung bei dir einging, zwischen Rechnungsdatum und Eingang.");
     }
     let name = feld_name(feld);
     validation(
@@ -538,7 +538,7 @@ pub(crate) fn feld_name(feld: &str) -> &str {
     match feld {
         "leistungsdatum" => "Leistungsdatum",
         "belegdatum" => "Belegdatum",
-        "rechnung_erhalten_am" => "Datum des Rechnungseingangs",
+        "rechnung_erhalten_am" => "Datum „Rechnung erhalten am“",
         "meldezeitraum" => "Datum für den Meldezeitraum",
         x => x,
     }
