@@ -13,7 +13,7 @@
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
   type Schritt = 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
-  // A Gründung chooses from the juristische Personen, like a company.
+  // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
   let rahmen = $state('skr04')
   const a = $state({

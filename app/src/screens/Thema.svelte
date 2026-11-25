@@ -107,6 +107,11 @@
     register: ['registergericht', 'registernummer'],
     personen: ['steuernummer', 'finanzamt'],
   }
+  // I-26: after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung.
+  let idGrund = $state('')
+  const identitaetGeaendert = $derived(
+    info.gemeldet && (f.anzeigename.trim() !== info.anzeigename || (FELDER[thema] ?? []).some((k) => (k === 'steuernummer' || k === 'ust_idnr') && leer(f[k]) !== (info[k] ?? null))),
+  )
 
   async function speichern(e: SubmitEvent) {
     e.preventDefault()
@@ -159,10 +164,12 @@
         const vorher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? info.anzeigename : (info[k] ?? null)]))
         const nachher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
-          const r = await command('stammdaten.setzen', nachher as never)
+          const r = await command('stammdaten.setzen', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
           warnungen = r.warnungen
-          // A change in place can be taken back: the earlier values are set again.
-          toast(t('toast.gespeichert'), () => command('stammdaten.setzen', vorher as never).then(geaendert))
+          // A change in place can be taken back: the earlier values are set again (before the first
+          // Meldung; after it a change of the identity is a recorded change with its reason).
+          if (identitaetGeaendert) toast(t('toast.gespeichert'))
+          else toast(t('toast.gespeichert'), () => command('stammdaten.setzen', vorher as never).then(geaendert))
         } else toast(t('toast.gespeichert'))
         geaendert()
         if (!warnungen?.length) go(zurueck)
@@ -258,6 +265,12 @@
           <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
         </div>
       {/each}
+      {#if identitaetGeaendert}
+        <div class="field">
+          <label for="id-grund" use:tip={t('id.grund.tip')}>{t('id.grund')}</label>
+          <textarea id="id-grund" bind:value={idGrund} required rows="2"></textarea>
+        </div>
+      {/if}
     {:else if thema === 'rechtsform'}
       <div class="field">
         <label for="rf" use:tip={t('thema.rechtsform.tip')}>{t('fakt.rechtsform')}</label>

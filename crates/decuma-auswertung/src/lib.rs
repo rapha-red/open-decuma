@@ -554,7 +554,7 @@ async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
     }
 }
 
-/// The Bilanz exists for a Kapitalgesellschaft (GmbH, UG, AG: § 266 HGB) and a natürliche Person
+/// The Bilanz exists for a Kapitalgesellschaft (GmbH, UG: § 266 HGB) and a natürliche Person
 /// that keeps one. A Personengesellschaft's equity per Gesellschafter (§§ 120, 169, 264c HGB) does
 /// not follow from the mapping yet (kb jahresabschluss/gliederung-bilanz-und-guv.md, table "Was das
 /// Produkt zeigen kann"), and eG and eingetragener Verein have no rule here: refused, neutrally; the

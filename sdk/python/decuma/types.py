@@ -2256,6 +2256,13 @@ class IdPayload(TypedDict):
     id: str
 
 
+class Identitaet(TypedDict):
+    "The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The\nCommand-Log keeps it with the new values."
+    anzeigename: str
+    steuernummer: NotRequired[str | None]
+    ust_idnr: NotRequired[str | None]
+
+
 class Import(TypedDict):
     anfangssaldo: NotRequired[Saldo | None]
     bankkonto_id: str
@@ -4411,6 +4418,20 @@ class StammdatenAmTag(TypedDict):
     wirtschaftsjahr_beginn_monat: NotRequired[int | None]
 
 
+class StammdatenGesetzt(TypedDict):
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
+    anzeigename: NotRequired[str | None]
+    finanzamt: NotRequired[str | None]
+    ort: NotRequired[str | None]
+    plz: NotRequired[str | None]
+    registergericht: NotRequired[str | None]
+    registernummer: NotRequired[str | None]
+    steuernummer: NotRequired[str | None]
+    strasse: NotRequired[str | None]
+    ust_idnr: NotRequired[str | None]
+    vorher: Identitaet
+
+
 class StammdatenPayload(TypedDict):
     "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
     anzeigename: NotRequired[str | None]
@@ -6279,8 +6300,8 @@ class Methods:
         "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates."
         return self.command("stammdaten.ab_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def stammdaten_setzen(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> StammdatenPayload:
-        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay."
+    def stammdaten_setzen(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> StammdatenGesetzt:
+        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:

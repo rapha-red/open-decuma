@@ -230,7 +230,10 @@ impl Command for Anlegen {
                     ))
                     .next_de("Gib die Rechtsform an, so wie sie im Register oder im Gesellschaftsvertrag steht."));
             }
-            (false, Some(rf)) => passt(rf, p.mandantenart)?,
+            (false, Some(rf)) => {
+                passt(rf, p.mandantenart)?;
+                angeboten(rf)?;
+            }
             (true, None) => {}
         }
         let id = MandantId::new();
@@ -393,7 +396,7 @@ pub struct MandantInfo {
     pub ort: Option<String>,
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
-    /// The Bilanz report is offered for this Rechtsform (GmbH, UG, AG; a natürliche Person that keeps one).
+    /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
     pub bilanzbericht: bool,
     /// The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).
     pub bilanz: bool,
@@ -511,14 +514,55 @@ pub struct StammdatenPayload {
     pub ort: Option<String>,
 }
 
+/// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
+/// Command-Log keeps it with the new values.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Identitaet {
+    pub anzeigename: String,
+    pub steuernummer: Option<String>,
+    pub ust_idnr: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct StammdatenGesetzt {
+    #[serde(flatten)]
+    pub gesetzt: StammdatenPayload,
+    pub vorher: Identitaet,
+}
+
 pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "stammdaten.setzen";
-    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.";
+    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";
     type Payload = StammdatenPayload;
-    type Output = StammdatenPayload;
-    async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenPayload, Error> {
+    type Output = StammdatenGesetzt;
+    async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenGesetzt, Error> {
+        let (anzeigename, steuernummer, ust_idnr): (String, Option<String>, Option<String>) =
+            sqlx::query_as("select anzeigename, steuernummer, ust_idnr from mandant where mandant_id = $1")
+                .bind(ctx.target.id())
+                .fetch_one(ctx.db())
+                .await?;
+        let vorher = Identitaet {
+            anzeigename,
+            steuernummer,
+            ust_idnr,
+        };
+        // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
+        let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
+            || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
+            || p.ust_idnr.is_some() && p.ust_idnr != vorher.ust_idnr;
+        if identitaet && ctx.begruendung().is_none_or(|b| b.trim().is_empty()) && gemeldet(ctx).await? {
+            return Err(Error::new(
+                Code::Validation,
+                "after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung",
+            )
+            .de("Nach der ersten Meldung ändern sich Name, Steuernummer und USt-IdNr. nur mit einer Begründung.")
+            .next(
+                "Give the reason (begruendung), for example the letter of the Finanzamt or the entry in the register.",
+            )
+            .next_de("Gib die Begründung an, etwa das Schreiben des Finanzamts oder die Eintragung im Register."));
+        }
         sqlx::query(
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
@@ -539,7 +583,7 @@ impl Command for StammdatenSetzen {
         .execute(ctx.db())
         .await?;
         ctx.emit("stammdaten.geaendert", json!({}));
-        Ok(p)
+        Ok(StammdatenGesetzt { gesetzt: p, vorher })
     }
 }
 
@@ -617,8 +661,8 @@ pub enum Gewinnermittlung {
 }
 
 /// The Gewinnermittlung on a day: always `bilanz` for a Kapitalgesellschaft (GmbH, UG: § 13 Abs. 3
-/// GmbHG, § 6 Abs. 1, § 238 Abs. 1 HGB, § 140 AO, kb jahresabschluss/euer-und-anlage-aveuer.md;
-/// AG with them by the owner's decision D-273), else the master data; none when unset.
+/// GmbHG, § 6 Abs. 1, § 238 Abs. 1 HGB, § 140 AO, kb jahresabschluss/euer-und-anlage-aveuer.md),
+/// else the master data; none when unset.
 pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Gewinnermittlung>, Error> {
     if roh(ctx).await?.1.is_some_and(Rechtsform::kapitalgesellschaft) {
         return Ok(Some(Gewinnermittlung::Bilanz));
@@ -1061,6 +1105,24 @@ pub fn nicht_fuer(rf: Rechtsform, was_en: &str, was_de: &str) -> Error {
     .next_de("Die übrigen Auswertungen und das Buchen gehen wie gewohnt; diesen Teil kläre mit deinem Steuerberater.")
 }
 
+/// GmbH, UG, GbR and PartG can be chosen (D-154); the other Rechtsformen of the list are kept for
+/// later and refused neutrally.
+fn angeboten(rf: Rechtsform) -> Result<(), Error> {
+    if rf.angeboten() {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        format!("Decuma does not keep the books of a {} yet; it can take GmbH, UG, GbR and PartG", rf.bezeichnung()),
+    )
+    .de(format!(
+        "Die Bücher einer {} führt Decuma noch nicht; anlegen kannst du eine GmbH, UG, GbR oder PartG.",
+        rf.bezeichnung()
+    ))
+    .next("Keep the books of this company elsewhere for now; for a natürliche Person with a Betrieb choose mandantenart natuerliche_person.")
+    .next_de("Führe die Bücher dieses Unternehmens vorerst anderswo; als natürliche Person mit Betrieb wähle die Art natürliche Person."))
+}
+
 fn passt(rf: Rechtsform, art: Mandantenart) -> Result<(), Error> {
     let soll = if rf.personengesellschaft() {
         Mandantenart::Personengesellschaft
@@ -1130,6 +1192,7 @@ impl Command for RechtsformSetzen {
             .next_de("Gib es je Betrieb an: Konto > Unternehmen > Betriebe."));
         }
         passt(p.rechtsform, art)?;
+        angeboten(p.rechtsform)?;
         let aenderung = vorher.is_some_and(|v| v != p.rechtsform);
         if aenderung && ctx.begruendung().is_none_or(|b| b.trim().is_empty()) && gemeldet(ctx).await? {
             return Err(Error::new(

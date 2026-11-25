@@ -11075,6 +11075,30 @@
         ],
         "type": "object"
       },
+      "Identitaet": {
+        "description": "The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The\nCommand-Log keeps it with the new values.",
+        "properties": {
+          "anzeigename": {
+            "type": "string"
+          },
+          "steuernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ust_idnr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "anzeigename"
+        ],
+        "type": "object"
+      },
       "Import": {
         "properties": {
           "anfangssaldo": {
@@ -16172,7 +16196,7 @@
             "type": "boolean"
           },
           "bilanzbericht": {
-            "description": "The Bilanz report is offered for this Rechtsform (GmbH, UG, AG; a natürliche Person that keeps one).",
+            "description": "The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).",
             "type": "boolean"
           },
           "finanzamt": {
@@ -21389,6 +21413,82 @@
         },
         "required": [
           "datum"
+        ],
+        "type": "object"
+      },
+      "StammdatenGesetzt": {
+        "description": "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation.",
+        "properties": {
+          "anzeigename": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finanzamt": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ort": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plz": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registergericht": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registernummer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuernummer": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strasse": {
+            "default": null,
+            "description": "The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ust_idnr": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vorher": {
+            "$ref": "#/components/schemas/Identitaet"
+          }
+        },
+        "required": [
+          "vorher"
         ],
         "type": "object"
       },
@@ -40132,7 +40232,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StammdatenPayload"
+                  "$ref": "#/components/schemas/StammdatenGesetzt"
                 }
               }
             },
@@ -40157,7 +40257,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.",
+        "summary": "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.",
         "tags": [
           "stammdaten"
         ],

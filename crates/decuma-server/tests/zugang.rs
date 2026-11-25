@@ -652,10 +652,11 @@ async fn mandant_invariants_hold() {
     i.db.drop().await.unwrap();
 }
 
-/// D-273, I-26: a company states its Rechtsform at creation; after the first Meldung it changes
-/// only with a Begründung, kept in the Command-Log; a track not built refuses neutrally.
+/// D-273, I-26: a company states its Rechtsform at creation; after the first Meldung the
+/// Rechtsform, the name, the Steuernummer and the USt-IdNr. change only with a Begründung, kept in
+/// the Command-Log with the old value.
 #[tokio::test]
-async fn rechtsform_is_required_and_changes_after_the_first_meldung_only_with_a_reason() {
+async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_with_a_reason() {
     let i = start().await;
     let (_, t) = i.account("rechtsform@example.com").await;
     let (s, r) = i
@@ -727,16 +728,88 @@ async fn rechtsform_is_required_and_changes_after_the_first_meldung_only_with_a_
         .find(|e| e["command"] == "rechtsform.setzen")
         .unwrap();
     assert_eq!(e["begruendung"], "Umwandlung, eingetragen am 2026-02-27", "{e}");
-    // A Rechtsform without its own rules here: recorded, and its Bilanz is refused neutrally.
-    let eg = i
-        .mandant(
+    // I-26 for name, Steuernummer and USt-IdNr.: after the first Meldung only with a reason,
+    // and the old value stays in the record.
+    let stamm = |payload: Value, grund: Option<&str>| {
+        let mut body = json!({ "payload": payload });
+        if let Some(g) = grund {
+            body["begruendung"] = json!(g);
+        }
+        i.http
+            .post(format!("{}/v1/commands/stammdaten.setzen", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .json(&body)
+            .send()
+    };
+    for f in ["anzeigename", "steuernummer", "ust_idnr"] {
+        let r = stamm(json!({ f: "Neu 1" }), None).await.unwrap();
+        assert_eq!(r.status(), 422, "{f}");
+    }
+    assert_eq!(
+        stamm(json!({ "finanzamt": "Finanzamt Musterstadt" }), None)
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let r: Value = stamm(json!({ "anzeigename": "Muster Neu GmbH" }), Some("Umfirmierung"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r["vorher"]["anzeigename"], "Muster GmbH", "{r}");
+    let (_, v) = i.query("verlauf.liste", Some(&t), Some(&m), json!({})).await;
+    let seq = v["zeilen"][0]["seq"].clone();
+    let (_, d) = i
+        .query("verlauf.lesen", Some(&t), Some(&m), json!({ "seq": seq }))
+        .await;
+    assert_eq!(
+        (d["begruendung"].as_str(), d["aenderung"][0]["alt"].as_str()),
+        (Some("Umfirmierung"), Some("Muster GmbH")),
+        "{d}"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// D-154: GmbH, UG, GbR and PartG can be chosen; the other Rechtsformen of the list are refused
+/// neutrally at creation and in rechtsform.setzen.
+#[tokio::test]
+async fn only_gmbh_ug_gbr_and_partg_can_be_chosen() {
+    let i = start().await;
+    let (_, t) = i.account("formen@example.com").await;
+    let art = |rf: &str| {
+        if ["gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg"].contains(&rf) {
+            "personengesellschaft"
+        } else {
+            "juristische_person"
+        }
+    };
+    for rf in ["gmbh", "ug", "gbr", "partg"] {
+        i.mandant(
             &t,
-            json!({ "anzeigename": "Muster eG", "mandantenart": "juristische_person", "rechtsform": "eg" }),
+            json!({ "anzeigename": "Muster", "mandantenart": art(rf), "rechtsform": rf }),
         )
         .await;
-    let (s, r) = i.query("bericht.bilanz", Some(&t), Some(&eg), json!({})).await;
+    }
+    for rf in ["partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"] {
+        let (s, r) = i
+            .cmd(
+                "mandant.anlegen",
+                Some(&t),
+                None,
+                json!({ "anzeigename": "Muster", "mandantenart": art(rf), "rechtsform": rf }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{rf}: {r}");
+        assert!(r["next_step"].as_str().is_some(), "{rf}: {r}");
+    }
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (s, r) = i
+        .cmd("rechtsform.setzen", Some(&t), Some(&m), json!({ "rechtsform": "ag" }))
+        .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("eG"), "{r}");
     i.db.drop().await.unwrap();
 }
 

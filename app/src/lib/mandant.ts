@@ -16,10 +16,10 @@ export const gruppe = (m: Pick<MandantInfo, 'mandantenart' | 'betriebe'>): Grupp
 export type Thema = 'rechtsform' | 'ust' | 'wirtschaftsjahr' | 'firma' | 'register' | 'personen' | 'betriebe'
 export type Rechtsform = NonNullable<MandantInfo['rechtsform']>
 
-/** The fixed list (D-273) by Mandantenart: juristische Person, Personengesellschaft. */
+/** The Rechtsformen that can be chosen (D-154) by Mandantenart: juristische Person, Personengesellschaft. */
 export const FORMEN: Record<'firma' | 'gesellschaft', Rechtsform[]> = {
-  firma: ['gmbh', 'ug', 'ag', 'eg', 'ev'],
-  gesellschaft: ['gbr', 'partg', 'partg_mbb', 'ohg', 'kg', 'gmbh_co_kg'],
+  firma: ['gmbh', 'ug'],
+  gesellschaft: ['gbr', 'partg'],
 }
 
 export const THEMEN: Record<Gruppe, Thema[]> = {

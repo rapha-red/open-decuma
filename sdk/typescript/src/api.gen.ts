@@ -2853,7 +2853,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
+        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. */
         post: operations["stammdaten.setzen"];
         delete?: never;
         options?: never;
@@ -8603,6 +8603,15 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /**
+         * @description The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
+         *     Command-Log keeps it with the new values.
+         */
+        Identitaet: {
+            anzeigename: string;
+            steuernummer?: string | null;
+            ust_idnr?: string | null;
+        };
         Import: {
             /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
             anfangssaldo?: components["schemas"]["Saldo"] | null;
@@ -10226,7 +10235,7 @@ export interface components {
             betriebe: components["schemas"]["BetriebInfo"][];
             /** @description The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1). */
             bilanz: boolean;
-            /** @description The Bilanz report is offered for this Rechtsform (GmbH, UG, AG; a natürliche Person that keeps one). */
+            /** @description The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one). */
             bilanzbericht: boolean;
             finanzamt?: string | null;
             /** @description A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung. */
@@ -11837,6 +11846,35 @@ export interface components {
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** Format: uint8 */
             wirtschaftsjahr_beginn_monat?: number | null;
+        };
+        /**
+         * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
+         *     USt-IdNr. are stored as entered: no format check without a documented primary source.
+         *     The Mandantenart is not among them; it is fixed at creation.
+         */
+        StammdatenGesetzt: {
+            /** @default null */
+            anzeigename?: string | null;
+            /** @default null */
+            finanzamt?: string | null;
+            /** @default null */
+            ort?: string | null;
+            /** @default null */
+            plz?: string | null;
+            /** @default null */
+            registergericht?: string | null;
+            /** @default null */
+            registernummer?: string | null;
+            /** @default null */
+            steuernummer?: string | null;
+            /**
+             * @description The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).
+             * @default null
+             */
+            strasse?: string | null;
+            /** @default null */
+            ust_idnr?: string | null;
+            vorher: components["schemas"]["Identitaet"];
         };
         /**
          * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
@@ -20260,7 +20298,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StammdatenPayload"];
+                    "application/json": components["schemas"]["StammdatenGesetzt"];
                 };
             };
             /** @description Problem */

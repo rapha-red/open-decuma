@@ -9,23 +9,18 @@ alter table mandant add constraint mandant_rechtsform_art check (
   or (mandantenart = 'personengesellschaft' and rechtsform in ('gbr', 'partg', 'partg_mbb', 'ohg', 'kg', 'gmbh_co_kg')));
 alter table betrieb add column taetigkeitsart text check (taetigkeitsart in ('gewerbebetrieb', 'freiberuflich'));
 
--- Existing Mandanten: derived where the end of the name names exactly one Rechtsform that fits the
--- Mandantenart (the reference Mandant "Muster GmbH" becomes a GmbH); otherwise it stays empty.
+-- Existing Mandanten: derived where the end of the name names exactly one Rechtsform that can be
+-- chosen today (GmbH, UG, GbR, PartG; D-154) and fits the Mandantenart (the reference Mandant
+-- "Muster GmbH" becomes a GmbH). A name of a later form (PartG mbB, OHG, KG, GmbH & Co. KG, AG,
+-- eG, e. V.) or none leaves it empty, and the app asks.
 update mandant m set rechtsform = d.rechtsform
   from (select mandant_id, case
-          when anzeigename ~ ' GmbH & Co\.? KG$' then 'gmbh_co_kg'
           when anzeigename ~ ' UG( \(haftungsbeschränkt\))?$' then 'ug'
-          when anzeigename ~ ' PartG mbB$' then 'partg_mbb'
           when anzeigename ~ ' PartG$' then 'partg'
           when anzeigename ~ ' GmbH$' then 'gmbh'
-          when anzeigename ~ ' AG$' then 'ag'
-          when anzeigename ~ ' eG$' then 'eg'
-          when anzeigename ~ ' e\. ?V\.$' then 'ev'
           when anzeigename ~ ' GbR$' then 'gbr'
-          when anzeigename ~ ' OHG$' then 'ohg'
-          when anzeigename ~ ' KG$' then 'kg'
         end as rechtsform
         from mandant) d
   where d.mandant_id = m.mandant_id
-    and (m.mandantenart = 'juristische_person' and d.rechtsform in ('gmbh', 'ug', 'ag', 'eg', 'ev')
-      or m.mandantenart = 'personengesellschaft' and d.rechtsform in ('gbr', 'partg', 'partg_mbb', 'ohg', 'kg', 'gmbh_co_kg'));
+    and (m.mandantenart = 'juristische_person' and d.rechtsform in ('gmbh', 'ug')
+      or m.mandantenart = 'personengesellschaft' and d.rechtsform in ('gbr', 'partg'));

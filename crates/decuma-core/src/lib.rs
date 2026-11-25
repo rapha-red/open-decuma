@@ -154,10 +154,19 @@ impl Rechtsform {
         )
     }
 
-    /// GmbH, UG and AG: the built track of a juristische Person (Bilanz of § 266 HGB, books by law,
-    /// the Gesellschafter Konto of "privat ausgelegt"). eG and eingetragener Verein are recorded
-    /// and refused where their own rules would apply.
+    /// GmbH and UG: the built track of a juristische Person (Bilanz of § 266 HGB, books by law, the
+    /// Gesellschafter Konto of "privat ausgelegt"; kb jahresabschluss/euer-und-anlage-aveuer.md). The
+    /// other juristische Personen are refused at creation (D-154) and where their own rules apply.
     pub fn kapitalgesellschaft(self) -> bool {
-        matches!(self, Rechtsform::Gmbh | Rechtsform::Ug | Rechtsform::Ag)
+        matches!(self, Rechtsform::Gmbh | Rechtsform::Ug)
+    }
+
+    /// The Rechtsformen that can be chosen today (D-154): GmbH, UG, GbR, PartG. The others stay on
+    /// the list for later and are refused at creation and in `rechtsform.setzen`.
+    pub fn angeboten(self) -> bool {
+        matches!(
+            self,
+            Rechtsform::Gmbh | Rechtsform::Ug | Rechtsform::Gbr | Rechtsform::Partg
+        )
     }
 }

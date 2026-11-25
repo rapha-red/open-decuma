@@ -403,14 +403,18 @@ impl Command for VerlaufLesen {
                     for (k, neu) in m.iter().filter(|(k, v)| *k != "gueltig_ab" && !v.is_null()) {
                         // The value before this entry: of stammdaten_verlauf for dated fields, of
                         // the previous setting in the log for the plain ones.
-                        let alt: Option<Value> = sqlx::query_scalar(
-                            "select payload->$1 from command_log where command = $2 and seq < $3 and payload ? $1 order by seq desc limit 1",
-                        )
-                        .bind(k)
-                        .bind(c)
-                        .bind(p.seq)
-                        .fetch_optional(ctx.db())
-                        .await?;
+                        // stammdaten.setzen records the identity before the change itself (I-26).
+                        let alt: Option<Value> = match result.get("vorher").and_then(|v| v.get(k)) {
+                            Some(v) => Some(v.clone()),
+                            None => sqlx::query_scalar(
+                                "select payload->$1 from command_log where command = $2 and seq < $3 and payload ? $1 order by seq desc limit 1",
+                            )
+                            .bind(k)
+                            .bind(c)
+                            .bind(p.seq)
+                            .fetch_optional(ctx.db())
+                            .await?,
+                        };
                         l.push(Aenderung {
                             feld: k.clone(),
                             alt: alt.unwrap_or(Value::Null),

@@ -15,7 +15,7 @@ export const RECHTSFORM = {
   'rf.kg': { de: 'KG', en: 'KG' },
   'rf.gmbh_co_kg': { de: 'GmbH & Co. KG', en: 'GmbH & Co. KG' },
   'ob.form.frage': { de: 'Welche Rechtsform hat es?', en: 'Which legal form does it have?' },
-  'ob.form.steht': { de: 'Im Handels-, Partnerschafts-, Genossenschafts- oder Vereinsregister, bei einer GbR im Gesellschaftsvertrag.', en: 'In the commercial, partnership, cooperative or association register; for a GbR in the partnership agreement.' },
+  'ob.form.steht': { de: 'Im Handels- oder Partnerschaftsregister, bei einer GbR im Gesellschaftsvertrag.', en: 'In the commercial or partnership register; for a GbR in the partnership agreement.' },
   'ob.form.warum': { de: 'Die Rechtsform entscheidet, welche Meldungen anfallen und welche Auswertungen Decuma zeigt.', en: 'The legal form decides which Meldungen apply and which reports Decuma shows.' },
   'ob.taetigkeit.frage': { de: 'Ist es ein Gewerbe oder eine freiberufliche Tätigkeit?', en: 'Is it a trade or a freelance profession?' },
   'ob.taetigkeit.steht': { de: 'Im Fragebogen zur steuerlichen Erfassung, den du dem Finanzamt zu Beginn geschickt hast.', en: 'In the questionnaire for tax registration you sent to the Finanzamt at the start.' },
@@ -29,5 +29,7 @@ export const RECHTSFORM = {
   'thema.rechtsform.tip': { de: 'Die Rechtsform entscheidet, welche Meldungen anfallen.', en: 'The legal form decides which Meldungen apply.' },
   'thema.rechtsform.sub': { de: 'So steht es im Register oder im Gesellschaftsvertrag.', en: 'As it appears in the register or the partnership agreement.' },
   'rf.grund': { de: 'Begründung der Änderung', en: 'Reason for the change' },
+  'id.grund': { de: 'Begründung der Änderung', en: 'Reason for the change' },
+  'id.grund.tip': { de: 'Nach der ersten Meldung ändern sich Name, Steuernummer und USt-IdNr. nur mit Begründung, zum Beispiel dem Schreiben des Finanzamts. Der frühere Wert bleibt im Verlauf.', en: 'After the first Meldung the name, Steuernummer and USt-IdNr. change only with a reason, for example the letter of the Finanzamt. The earlier value stays in the Verlauf.' },
   'rf.grund.tip': { de: 'Nach der ersten Meldung ändert sich die Rechtsform nur mit Begründung, zum Beispiel der Eintragung im Register und ihrem Datum. Sie steht danach im Verlauf.', en: 'After the first Meldung the legal form changes only with a reason, for example the entry in the register and its date. It then appears in the Verlauf.' },
 } satisfies Record<string, Entry>
