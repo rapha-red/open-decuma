@@ -137,12 +137,16 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
             "Das Jahr ist noch nicht festgestellt: Die Zahlen sind die der Bücher, wie sie stehen.",
         );
     }
+    // From the latest Saldenvortrag on: the opening values carry what lies before them.
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let ab = decuma_buchhaltung::journal::eroeffnung(ctx, betrieb, Some(ctx.heute())).await?;
     let bankguthaben: Betrag = sqlx::query_scalar(
         "select coalesce(sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), 0)
            from buchungszeile l join buchung b on b.id = l.buchung_id
-          where l.konto in (select konto from bankkonto) and b.datum <= $1",
+          where l.konto in (select konto from bankkonto) and b.datum <= $1 and ($2::date is null or b.datum >= $2)",
     )
     .bind(ctx.heute())
+    .bind(ab)
     .fetch_one(ctx.db())
     .await?;
     let heute = ctx.heute();

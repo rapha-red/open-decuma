@@ -782,7 +782,7 @@ pub fn susa(b: &Basis) -> (Vec<SusaZeile>, SusaSumme, Betrag) {
     let wj = b.wj_beginn(b.z.von);
     let mut m: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
     let mut vortrag = Betrag::ZERO;
-    for z in b.zeilen.iter().filter(|z| z.datum <= b.z.bis && b.ks_ok(z)) {
+    for z in b.bis(b.z.bis).filter(|z| b.ks_ok(z)) {
         let e = m.entry(z.konto.clone()).or_default();
         let im = z.datum >= b.z.von;
         if b.erfolg(&z.konto) || b.verwendung(&z.konto) {
