@@ -1446,6 +1446,21 @@ async fn fixkosten_by_the_clock() {
         0,
         "the run never books"
     );
+    // The shipped Regel "Passende Bankumsätze zuordnen" is on: it links no payment that fits two
+    // open rates either.
+    let v = i.q(&t, &m, "regel.vorlagen", json!({})).await;
+    let vorlage = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["vorlage"] == "bankumsatz_passt_zuordnen")
+        .unwrap()
+        .clone();
+    let r = i
+        .ok(&t, &m, "regel.anlegen", json!({ "regel": vorlage["regel"] }))
+        .await;
+    i.ok(&t, &m, "regel.aktivieren", json!({ "regel_id": r["regel_id"] }))
+        .await;
     let u = i
         .liefern(
             &t,
@@ -1454,9 +1469,25 @@ async fn fixkosten_by_the_clock() {
             &[
                 ("2026-03-02", "-1190.00", "Muster Leasing GmbH", "Dauerauftrag V-0001"),
                 ("2026-05-04", "-1309.00", "Muster Leasing GmbH", "V-0001 Rate Mai"),
+                ("2026-05-04", "-1190.00", "Muster Leasing GmbH", "V-0001 Rate Mai"),
             ],
         )
         .await;
+    i.zustellen().await;
+    // Requirements: a payment that fits two open rates (April and May) is never linked by itself;
+    // the month in the reference text only puts May first.
+    let a = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[2] })).await;
+    let termine: Vec<_> = a["kandidaten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| (k["datum"].clone(), k["passt"].clone()))
+        .collect();
+    assert_eq!(
+        termine,
+        vec![(json!("2026-05-01"), json!(false)), (json!("2026-04-01"), json!(false))],
+        "{a}"
+    );
     let f = i.q(&t, &m, "fixkosten.lesen", json!({ "fixkosten_id": id })).await;
     let maerz = &f["laeufe"][0];
     assert_eq!(

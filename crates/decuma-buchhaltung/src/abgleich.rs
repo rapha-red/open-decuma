@@ -438,6 +438,28 @@ impl Lage {
                 k.passt = false;
             }
         }
+        // A month named in the reference text only orders the expected expenses (that month
+        // first); it never makes one of several the match.
+        // ponytail: substring match on German month names, a word parser if "mai" in other words misorders.
+        const MONATE: [&str; 12] = [
+            "januar",
+            "februar",
+            "märz",
+            "april",
+            "mai",
+            "juni",
+            "juli",
+            "august",
+            "september",
+            "oktober",
+            "november",
+            "dezember",
+        ];
+        let genannt = |k: &Kandidat| {
+            let m = MONATE[k.datum.month0() as usize];
+            k.art == "fixkosten" && (vwz.contains(m) || (m == "märz" && vwz.contains("maerz")))
+        };
+        out.sort_by_key(|k| !genannt(k));
         out
     }
 
