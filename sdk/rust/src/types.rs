@@ -483,6 +483,43 @@ pub struct AnfangsdatumFestlegung {
     pub rueckfrage_id: uuid::Uuid,
 }
 
+/// The parameters of an authorization request, as the client sent them to /oauth/authorize.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Anfrage {
+    pub client_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_challenge: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_challenge_method: Option<String>,
+    pub redirect_uri: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnfrageInfo {
+    /// Where the browser goes when the person declines.
+    pub ablehnen: String,
+    /// The Freigabeklassen the app asks for; reading is always included.
+    pub angefragt: Vec<Freigabeklasse>,
+    /// The host the app's Client ID Metadata Document came from, which vouches for the name; null
+    /// for an app that registered itself, whose name nobody vouches for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_host: Option<String>,
+    pub client_id: String,
+    pub client_name: String,
+    /// Only a program on this computer receives the answer (loopback): any local program could.
+    pub nur_lokal: bool,
+    /// The host the browser returns to after consent.
+    pub redirect_host: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnfragePayload {
     /// The Meldung, as in its Freigabe screen (`#/steuern/<meldung>/freigabe`).
@@ -5457,6 +5494,9 @@ pub struct ImportZeile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Info {
+    /// The app connected over OAuth (its client_id); none for a key created by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub bezeichnung: String,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub freigabeklassen: Vec<String>,
@@ -5510,6 +5550,8 @@ pub struct Installation {
     pub gehostet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impressum: Option<String>,
+    /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
+    pub mcp: Mcp,
     /// Areas of the app this installation does not offer (e.g. `lohn`): the app hides their
     /// screens and navigation. Empty in the open build.
     pub nicht_angeboten: Vec<String>,
@@ -7435,6 +7477,18 @@ pub struct Markierung3 {
     pub schluessel: String,
     /// (reading, amount of the line under it).
     pub varianten: Vec<(String, rust_decimal::Decimal)>,
+}
+
+/// The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
+/// `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Mcp {
+    #[serde(rename = "aus")]
+    Aus,
+    #[serde(rename = "an")]
+    An,
+    #[serde(rename = "oauth")]
+    Oauth,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11022,6 +11076,12 @@ pub enum Weg3 {
     PrivatAusgelegt,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Weiterleitung {
+    /// The address the browser goes to: the app's redirect with the authorization code.
+    pub weiterleitung: String,
+}
+
 /// One tool of the catalogue: a Command or query with its schemas and marks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Werkzeug {
@@ -11945,6 +12005,13 @@ pub enum Zustellung2 {
     DevPost,
     #[serde(rename = "protokoll")]
     Protokoll,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZustimmenPayload {
+    pub anfrage: Anfrage,
+    /// What the app may do on its own on this Mandant; reading is always included.
+    pub freigabeklassen: Vec<Freigabeklasse>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13561,6 +13628,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Uebermittelt>, crate::Error> {
         self.command("meldung.uebermitteln", payload, opts).await
     }
+    /// Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.
+    pub async fn oauth_zustimmen(
+        &self,
+        payload: &ZustimmenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Weiterleitung>, crate::Error> {
+        self.command("oauth.zustimmen", payload, opts).await
+    }
     /// Answers the Rückfrage "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
     pub async fn organkreis_beantworten(
         &self,
@@ -14715,6 +14790,10 @@ impl crate::Client {
     /// Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.
     pub async fn meldung_liste(&self, payload: &Listenabfrage) -> Result<MeldungsListe, crate::Error> {
         self.query("meldung.liste", payload).await
+    }
+    /// Check an app's request to connect over OAuth and say who asks for what (the consent screen).
+    pub async fn oauth_anfrage(&self, payload: &Anfrage) -> Result<AnfrageInfo, crate::Error> {
+        self.query("oauth.anfrage", payload).await
     }
     /// The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.
     pub async fn offene_posten_liste(&self, payload: &Listenabfrage) -> Result<PostenListe, crate::Error> {

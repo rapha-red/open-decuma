@@ -1536,6 +1536,109 @@
         ],
         "type": "object"
       },
+      "Anfrage": {
+        "description": "The parameters of an authorization request, as the client sent them to /oauth/authorize.",
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "code_challenge": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge_method": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uri": {
+            "type": "string"
+          },
+          "resource": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_type": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "client_id",
+          "redirect_uri"
+        ],
+        "type": "object"
+      },
+      "AnfrageInfo": {
+        "properties": {
+          "ablehnen": {
+            "description": "Where the browser goes when the person declines.",
+            "type": "string"
+          },
+          "angefragt": {
+            "description": "The Freigabeklassen the app asks for; reading is always included.",
+            "items": {
+              "$ref": "#/components/schemas/Freigabeklasse"
+            },
+            "type": "array"
+          },
+          "client_host": {
+            "description": "The host the app's Client ID Metadata Document came from, which vouches for the name; null\nfor an app that registered itself, whose name nobody vouches for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_name": {
+            "type": "string"
+          },
+          "nur_lokal": {
+            "description": "Only a program on this computer receives the answer (loopback): any local program could.",
+            "type": "boolean"
+          },
+          "redirect_host": {
+            "description": "The host the browser returns to after consent.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_name",
+          "client_id",
+          "redirect_host",
+          "nur_lokal",
+          "angefragt",
+          "ablehnen"
+        ],
+        "type": "object"
+      },
       "AnfragePayload": {
         "additionalProperties": false,
         "properties": {
@@ -16395,6 +16498,13 @@
       },
       "Info": {
         "properties": {
+          "app": {
+            "description": "The app connected over OAuth (its client_id); none for a key created by hand.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "bezeichnung": {
             "type": "string"
           },
@@ -16537,6 +16647,10 @@
               "null"
             ]
           },
+          "mcp": {
+            "$ref": "#/components/schemas/Mcp",
+            "description": "The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps)."
+          },
           "nicht_angeboten": {
             "description": "Areas of the app this installation does not offer (e.g. `lohn`): the app hides their\nscreens and navigation. Empty in the open build.",
             "items": {
@@ -16563,6 +16677,7 @@
           "registrierung",
           "eingerichtet",
           "gehostet",
+          "mcp",
           "nicht_angeboten",
           "rechtstexte"
         ],
@@ -22282,6 +22397,15 @@
           "varianten"
         ],
         "type": "object"
+      },
+      "Mcp": {
+        "description": "The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),\n`oauth` (also apps a person connects over OAuth, with this installation as authorization server).",
+        "enum": [
+          "aus",
+          "an",
+          "oauth"
+        ],
+        "type": "string"
       },
       "Meiner": {
         "properties": {
@@ -33223,6 +33347,18 @@
         ],
         "type": "string"
       },
+      "Weiterleitung": {
+        "properties": {
+          "weiterleitung": {
+            "description": "The address the browser goes to: the app's redirect with the authorization code.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weiterleitung"
+        ],
+        "type": "object"
+      },
       "Werkzeug": {
         "description": "One tool of the catalogue: a Command or query with its schemas and marks.",
         "properties": {
@@ -36091,6 +36227,26 @@
             "type": "string"
           }
         ]
+      },
+      "ZustimmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anfrage": {
+            "$ref": "#/components/schemas/Anfrage"
+          },
+          "freigabeklassen": {
+            "description": "What the app may do on its own on this Mandant; reading is always included.",
+            "items": {
+              "$ref": "#/components/schemas/Freigabeklasse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "anfrage",
+          "freigabeklassen"
+        ],
+        "type": "object"
       },
       "ZustimmungErfasst": {
         "properties": {
@@ -51360,6 +51516,86 @@
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/oauth.zustimmen": {
+      "post": {
+        "operationId": "oauth.zustimmen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZustimmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Weiterleitung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.",
+        "tags": [
+          "oauth"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
         }
       }
     },
@@ -67013,6 +67249,75 @@
           "idempotent": false,
           "kind": "query",
           "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/oauth.anfrage": {
+      "post": {
+        "operationId": "oauth.anfrage",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Anfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnfrageInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Check an app's request to connect over OAuth and say who asks for what (the consent screen).",
+        "tags": [
+          "oauth"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account",
           "secondFactor": false
         }
       }
