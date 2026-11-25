@@ -1009,6 +1009,51 @@ async fn an_posten(
     })
 }
 
+/// The Bankumsätze not linked yet (for another Command's candidates, a tax payment).
+pub async fn offene(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
+    let l = lage(ctx).await?;
+    Ok(l.umsaetze
+        .iter()
+        .filter(|u| l.zugeordnet(u.umsatz_id).is_zero())
+        .cloned()
+        .collect())
+}
+
+/// Links a Bankumsatz to a payment Buchung on the Konto of its Bankkonto that another Command
+/// posted (a tax payment): nothing is booked again. A line or a Buchung linked already is refused.
+pub async fn an_buchung(ctx: &mut Ctx, umsatz_id: Uuid, buchung_id: Uuid) -> Result<Bankumsatz, Error> {
+    let l = lage(ctx).await?;
+    let u = l.umsatz(umsatz_id)?.clone();
+    if !l.zugeordnet(u.umsatz_id).is_zero() {
+        return Err(voll_zugeordnet());
+    }
+    let f = l.frei.iter().find(|f| f.buchung_id == buchung_id).ok_or_else(|| {
+        konflikt(
+            "a Bankumsatz is linked to this payment already",
+            "Dieser Zahlung ist schon ein Bankumsatz zugeordnet.",
+        )
+        .next("Undo that link first (bankumsatz.loesen).")
+        .next_de("Zuordnung lösen")
+    })?;
+    let (konto, _) = l.konto(u.bankkonto_id);
+    if f.betrag != u.betrag || f.konto != konto {
+        return Err(validation(
+            format!(
+                "the payment {} on Konto {} is not the Bankumsatz {} on Konto {konto}",
+                f.betrag, f.konto, u.betrag
+            ),
+            format!(
+                "Die Zahlung {} auf Konto {} ist nicht der Bankumsatz {} auf Konto {konto}.",
+                decuma_commands::Sprache::De.eur(f.betrag),
+                f.konto,
+                decuma_commands::Sprache::De.eur(u.betrag)
+            ),
+        ));
+    }
+    verknuepfen(ctx, &u, buchung_id, false).await?;
+    Ok(u)
+}
+
 pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeordnet, Error> {
     betrieb(ctx, None).await?;
     let l = lage(ctx).await?;

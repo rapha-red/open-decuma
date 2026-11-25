@@ -244,6 +244,44 @@
         ],
         "type": "object"
       },
+      "AbgleichenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "gezahlt_am": {
+            "default": null,
+            "description": "For a row not recorded as paid yet: the day of the credit at the Finanzamt.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "konto": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "umsatz_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "jahr",
+          "schluessel",
+          "umsatz_id"
+        ],
+        "type": "object"
+      },
       "AboPayload": {
         "additionalProperties": false,
         "properties": {
@@ -25029,9 +25067,27 @@
       "VermerkenPayload4": {
         "additionalProperties": false,
         "properties": {
+          "bankkonto_id": {
+            "default": null,
+            "description": "The Bankkonto it was paid from: the payment Buchung \"<Steuerkonto> an Bank\" is posted.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "bankumsatz_id": {
             "default": null,
-            "description": "The imported Bankumsatz it was paid with.",
+            "description": "The imported Bankumsatz it was paid with: the Buchung is posted for it and linked.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.",
             "format": "uuid",
             "type": [
               "string",
@@ -25055,6 +25111,14 @@
           "jahr": {
             "format": "int32",
             "type": "integer"
+          },
+          "konto": {
+            "default": null,
+            "description": "The Konto of the tax, for a kind of payment whose Konto the rule data do not name.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "schluessel": {
             "description": "`schluessel` of the row.",
@@ -25343,6 +25407,16 @@
             "type": [
               "string",
               "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "default": null,
+            "description": "The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
             ]
           },
           "termin": {
@@ -26572,9 +26646,14 @@
               "string",
               "null"
             ]
+          },
+          "steuer": {
+            "description": "The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag).",
+            "type": "string"
           }
         },
         "required": [
+          "steuer",
           "bezeichnung",
           "betrag"
         ],
@@ -26962,6 +27041,14 @@
             "description": "meldung, sondervorauszahlung, vorauszahlung or bescheid.",
             "type": "string"
           },
+          "bankumsatz_id": {
+            "description": "The Bankumsatz linked to that Buchung.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "betrag": {
             "description": "None until a Vorauszahlungsbescheid is recorded and confirmed.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -26973,6 +27060,14 @@
           },
           "bezeichnung": {
             "type": "string"
+          },
+          "buchung_id": {
+            "description": "The payment Buchung of a paid row.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "empfaenger": {
             "description": "Finanzamt or Gemeinde.",
@@ -27000,6 +27095,14 @@
               "null"
             ]
           },
+          "kandidat": {
+            "description": "An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "naechster_schritt": {
             "type": [
               "string",
@@ -27009,6 +27112,15 @@
           "schluessel": {
             "description": "Stable key of the row, to record it as paid.",
             "type": "string"
+          },
+          "solidaritaetszuschlag": {
+            "description": "The Solidaritätszuschlag in `betrag`, shown apart.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           },
           "steuerart": {
             "type": "string"
@@ -43121,6 +43233,86 @@
         }
       }
     },
+    "/v1/commands/steuerzahlung.abgleichen": {
+      "post": {
+        "operationId": "steuerzahlung.abgleichen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AbgleichenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vermerkt2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.",
+        "tags": [
+          "steuerzahlung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/steuerzahlung.vermerken": {
       "post": {
         "operationId": "steuerzahlung.vermerken",
@@ -43186,13 +43378,13 @@
             "cookie": []
           }
         ],
-        "summary": "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.",
+        "summary": "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.",
         "tags": [
           "steuerzahlung"
         ],
         "x-decuma": {
           "flag": null,
-          "freigabeklasse": null,
+          "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",

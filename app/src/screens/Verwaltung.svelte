@@ -35,6 +35,7 @@
     error = null
     query('bescheid.liste', {}).then((r) => (bescheide = r), (e) => (error = e))
     if (teil === '' || teil === 'zahlungen') query('steuerzahlungen.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
+    if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
 
   async function tun(f: () => Promise<unknown>, ok?: string) {
@@ -72,6 +73,10 @@
   const filter = $derived(route.query['f.zustand'] ?? 'offen')
   const zahlZeilen = $derived((plan?.zeilen ?? []).filter((z) => filter === 'alle' || z.zustand === filter))
   let bezahlt = $state<Record<string, string>>({})
+  let konten = $state<Schemas['Bankkonto'][]>([])
+  let konto = $state('')
+  const vermerken = (schluessel: string) => tun(() => command('steuerzahlung.vermerken', { jahr, schluessel, gezahlt_am: bezahlt[schluessel] || heute(), bankkonto_id: konto }), t('toast.gespeichert')).then(() => (offenFuer = ''))
+  const abgleichen = (schluessel: string, umsatz_id: string, offen: boolean) => tun(() => command('steuerzahlung.abgleichen', { jahr, schluessel, umsatz_id, ...(offen ? { gezahlt_am: bezahlt[schluessel] || heute() } : {}) }), t('toast.gespeichert'))
   let offenFuer = $state('')
 
   // ---------- Dauerfristverlängerung ----------
@@ -201,17 +206,20 @@
           <li data-testid="zahlung-{z.schluessel}">
             <div class="was">
               <span class="strong">{z.bezeichnung}</span>
-              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span></p>
+              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag} · {t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
             </div>
             <div class="tun">
               <span class="amount">{z.betrag ? geld(z.betrag) : t('vw.zahl.ohne_betrag')}</span>
-              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}</span>
+              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id} · {t('vw.zahl.bank')}{:else if z.buchung_id} · {t('vw.zahl.gebucht')}{/if}</span>
+                {#if z.kandidat}<button type="button" class="btn primary" disabled={busy} use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => abgleichen(z.schluessel, z.kandidat!, false)}>{t('vw.zahl.abgleichen')}</button>{/if}
               {:else if z.betrag}
                 {#if offenFuer === z.schluessel}
-                  <form class="inline-form" onsubmit={(e) => (e.preventDefault(), tun(() => command('steuerzahlung.vermerken', { jahr, schluessel: z.schluessel, gezahlt_am: bezahlt[z.schluessel] || heute() }), t('toast.gespeichert')).then(() => (offenFuer = '')))}>
+                  <form class="inline-form" onsubmit={(e) => (e.preventDefault(), z.kandidat ? abgleichen(z.schluessel, z.kandidat, true) : vermerken(z.schluessel))}>
                     <label class="field"><span>{t('vw.zahl.am')}</span><input type="date" bind:value={bezahlt[z.schluessel]} required /></label>
-                    <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+                    {#if !z.kandidat && konten.length > 1}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name}</option>{/each}</select></label>{/if}
+                    <button class="btn primary" disabled={busy}>{z.kandidat ? t('vw.zahl.abgleichen') : t('aktion.speichern')}</button>
                   </form>
+                {:else if z.kandidat}<button type="button" class="btn primary" use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = heute()))}>{t('vw.zahl.abgleichen')}</button>
                 {:else}<button type="button" class="btn" onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = heute()))}>{t('vw.zahl.bezahlt')}</button>{/if}
               {/if}
             </div>

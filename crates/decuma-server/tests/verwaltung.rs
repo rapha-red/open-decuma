@@ -644,6 +644,15 @@ async fn bescheid_vergleich_und_einspruch() {
 async fn steuerzahlungen_plan() {
     let i = start("2027-01-25T09:00:00Z").await;
     let (t, m) = i.gmbh("plan@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 3), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+        )
+        .await["bankkonto_id"]
+        .clone();
     i.ok(
         &t,
         &m,
@@ -690,7 +699,7 @@ async fn steuerzahlungen_plan() {
             &t,
             &m,
             "steuerzahlung.vermerken",
-            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-20" }),
+            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-20", "bankkonto_id": bk }),
         )
         .await;
     assert_eq!(
@@ -707,6 +716,174 @@ async fn steuerzahlungen_plan() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    i.ende().await;
+}
+
+/// A tax payment posts one Buchung and the bank Abgleich completes it without a second (#134 block 3;
+/// kb accounting/konten-je-funktion-skr03-skr04.md, "Anwendung": Umsatzsteuer-Vorauszahlungen 3820 an
+/// Bank; kb jahresabschluss/beispiel-muster-gmbh-2026.md: Vorauszahlungen on 7600 and 7608; vw-zahl-001
+/// 2.254,00 + 123,97). Order A: vermerken, then the Bankumsatz is offered and linked. Order B: the
+/// Bankumsatz first, then the row is paid with it. A second link is refused.
+#[tokio::test]
+async fn steuerzahlung_bucht_einmal() {
+    let i = start("2027-03-12T09:00:00Z").await;
+    let (t, m) = i.gmbh("zahlung@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+        )
+        .await["bankkonto_id"]
+        .clone();
+    i.ok(
+        &t,
+        &m,
+        "meldung.extern_erfassen",
+        json!({ "meldung": "ustva-2026-12", "uebermittelt_am": "2027-01-08", "transferticket": "et-12", "werte": { "83": "3492.00" } }),
+    )
+    .await;
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.erfassen",
+            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2027, "art": "vorauszahlungsbescheid", "datum": "2027-01-20",
+                    "bekanntgabeweg": "post", "angaben": { "neue_vorauszahlungen": [
+                        { "termin": "2027-03-10", "betrag": "2254.00", "solidaritaetszuschlag": "123.97" } ] } }),
+        )
+        .await;
+    i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+    let anzahl = |j: Value| j["gesamt"].as_u64().unwrap();
+    let einliefern = |von: &str, bis: &str, betrag: &str, tag: &str, vwz: &str| {
+        json!({ "bankkonto_id": bk, "anfangssaldo": { "betrag": von, "datum": tag }, "endsaldo": { "betrag": bis, "datum": tag },
+                "umsaetze": [{ "buchungstag": tag, "betrag": betrag, "name": "Finanzamt", "verwendungszweck": vwz }] })
+    };
+
+    // Order A: recorded as paid from the Bankkonto, one Buchung "3820 an Bank".
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "steuerzahlung.vermerken",
+            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "gezahlt_am": "2027-01-11", "bankkonto_id": bk }),
+        )
+        .await;
+    assert!(v["zeile"]["buchung_id"].is_string(), "{v}");
+    assert_eq!(
+        i.q(&t, &m, "konto.blatt", json!({ "konto": "3820" })).await["endsaldo"],
+        "3492.00"
+    );
+    assert_eq!(anzahl(i.q(&t, &m, "journal.liste", json!({})).await), 1);
+    i.ok(
+        &t,
+        &m,
+        "bankumsaetze.einliefern",
+        einliefern(
+            "0.00",
+            "-3492.00",
+            "-3492.00",
+            "2027-01-11",
+            "Muster-Steuernummer USt 12/2026",
+        ),
+    )
+    .await;
+    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    let zeile = |p: &Value, k: &str| {
+        p["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .unwrap()
+            .clone()
+    };
+    let u1 = zeile(&p, "ustva-2026-12")["kandidat"].clone();
+    assert!(u1.is_string(), "the Bankumsatz is offered: {p}");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "steuerzahlung.abgleichen",
+            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
+        )
+        .await;
+    assert_eq!(a["zeile"]["bankumsatz_id"], u1);
+    assert_eq!(
+        anzahl(i.q(&t, &m, "journal.liste", json!({})).await),
+        1,
+        "no second Buchung"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "steuerzahlung.abgleichen",
+            json!({ "jahr": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+
+    // Order B: the Bankumsatz first; the row is paid with it, 7600 and 7608 at Bank.
+    i.ok(
+        &t,
+        &m,
+        "bankumsaetze.einliefern",
+        einliefern(
+            "-3492.00",
+            "-5869.97",
+            "-2377.97",
+            "2027-03-10",
+            "Muster-Steuernummer KSt I/2027",
+        ),
+    )
+    .await;
+    let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": 2027 })).await;
+    let z = zeile(&p, "vz-koerperschaftsteuer-2027-1");
+    assert_eq!(
+        (z["betrag"].as_str(), z["solidaritaetszuschlag"].as_str()),
+        (Some("2377.97"), Some("123.97"))
+    );
+    let u2 = z["kandidat"].clone();
+    assert!(u2.is_string(), "{z}");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "steuerzahlung.abgleichen",
+            json!({ "jahr": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "umsatz_id": u2, "gezahlt_am": "2027-03-10" }),
+        )
+        .await;
+    assert_eq!(
+        (a["zeile"]["zustand"].as_str(), &a["zeile"]["bankumsatz_id"]),
+        (Some("bezahlt"), &u2)
+    );
+    for (k, saldo) in [("7600", "2254.00"), ("7608", "123.97")] {
+        assert_eq!(
+            i.q(&t, &m, "konto.blatt", json!({ "konto": k })).await["endsaldo"],
+            saldo
+        );
+    }
+    assert_eq!(anzahl(i.q(&t, &m, "journal.liste", json!({})).await), 2);
+    let l = i.q(&t, &m, "bankumsatz.liste", json!({})).await;
+    assert!(
+        l["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| u["zustand"] == "zugeordnet"),
+        "{l}"
+    );
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "steuerzahlung.vermerken",
+            json!({ "jahr": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "gezahlt_am": "2027-03-10", "bankkonto_id": bk }),
+        )
+        .await;
+    assert_eq!(s, 409, "settled once");
     i.ende().await;
 }
 

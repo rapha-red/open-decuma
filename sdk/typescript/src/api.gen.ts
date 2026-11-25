@@ -3150,6 +3150,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/steuerzahlung.abgleichen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused. */
+        post: operations["steuerzahlung.abgleichen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/steuerzahlung.vermerken": {
         parameters: {
             query?: never;
@@ -3159,7 +3176,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect. */
+        /** Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect. */
         post: operations["steuerzahlung.vermerken"];
         delete?: never;
         options?: never;
@@ -5760,6 +5777,21 @@ export interface components {
             zugeordnet: string | number;
             zuordnungen: components["schemas"]["Zuordnung"][];
             zustand: string;
+        };
+        AbgleichenPayload: {
+            /**
+             * Format: date
+             * @description For a row not recorded as paid yet: the day of the credit at the Finanzamt.
+             * @default null
+             */
+            gezahlt_am?: string | null;
+            /** Format: int32 */
+            jahr: number;
+            /** @default null */
+            konto?: string | null;
+            schluessel: string;
+            /** Format: uuid */
+            umsatz_id: string;
         };
         AboPayload: {
             auth: string;
@@ -13553,10 +13585,22 @@ export interface components {
         VermerkenPayload4: {
             /**
              * Format: uuid
-             * @description The imported Bankumsatz it was paid with.
+             * @description The Bankkonto it was paid from: the payment Buchung "<Steuerkonto> an Bank" is posted.
+             * @default null
+             */
+            bankkonto_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The imported Bankumsatz it was paid with: the Buchung is posted for it and linked.
              * @default null
              */
             bankumsatz_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.
+             * @default null
+             */
+            beleg_id?: string | null;
             /**
              * Format: uuid
              * @description A Buchung of the payment made by hand: linked, never booked twice.
@@ -13570,6 +13614,11 @@ export interface components {
             gezahlt_am: string;
             /** Format: int32 */
             jahr: number;
+            /**
+             * @description The Konto of the tax, for a kind of payment whose Konto the rule data do not name.
+             * @default null
+             */
+            konto?: string | null;
             /** @description `schluessel` of the row. */
             schluessel: string;
         };
@@ -13672,6 +13721,11 @@ export interface components {
         Voranmeldungszeitraum: "monat" | "quartal" | "befreit";
         Vorauszahlung: {
             betrag: string | number;
+            /**
+             * @description The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+             * @default null
+             */
+            solidaritaetszuschlag?: string | number | null;
             /** Format: date */
             termin: string;
         };
@@ -14070,6 +14124,8 @@ export interface components {
             bezeichnung: string;
             /** Format: date */
             faellig?: string | null;
+            /** @description The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag). */
+            steuer: string;
         };
         Zahlung2: {
             /** Format: uuid */
@@ -14186,9 +14242,19 @@ export interface components {
         Zeile6: {
             /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
             art: string;
+            /**
+             * Format: uuid
+             * @description The Bankumsatz linked to that Buchung.
+             */
+            bankumsatz_id?: string | null;
             /** @description None until a Vorauszahlungsbescheid is recorded and confirmed. */
             betrag?: string | number | null;
             bezeichnung: string;
+            /**
+             * Format: uuid
+             * @description The payment Buchung of a paid row.
+             */
+            buchung_id?: string | null;
             /** @description Finanzamt or Gemeinde. */
             empfaenger: string;
             /**
@@ -14200,9 +14266,16 @@ export interface components {
             gesetzlicher_tag?: string | null;
             /** Format: date */
             gezahlt_am?: string | null;
+            /**
+             * Format: uuid
+             * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
+             */
+            kandidat?: string | null;
             naechster_schritt?: string | null;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;
+            /** @description The Solidaritätszuschlag in `betrag`, shown apart. */
+            solidaritaetszuschlag?: string | number | null;
             steuerart: string;
             /** @description Steuernummer, Steuerart and period, as every transfer needs them. */
             verwendungszweck: string;
@@ -22001,6 +22074,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StammdatenPayload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "steuerzahlung.abgleichen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AbgleichenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vermerkt2"];
                 };
             };
             /** @description Problem */

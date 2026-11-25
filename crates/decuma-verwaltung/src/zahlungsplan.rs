@@ -4,7 +4,7 @@
 //! and the Abschlusszahlungen of confirmed Bescheide. kb verwaltung/steuerzahlungen-und-vorauszahlungen.md.
 
 use chrono::{Datelike, NaiveDate};
-use decuma_commands::{Code, Command, Ctx, Error, Kind};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{self, Land, Zeitraum};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::bescheid::Orte;
 use crate::zahlung::{self, Werte};
-use crate::{internal, validation};
+use crate::{conflict, internal, validation};
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Zeile {
@@ -31,9 +31,17 @@ pub struct Zeile {
     pub betrag: Option<Betrag>,
     /// Steuernummer, Steuerart and period, as every transfer needs them.
     pub verwendungszweck: String,
+    /// The Solidaritätszuschlag in `betrag`, shown apart.
+    pub solidaritaetszuschlag: Option<Betrag>,
     /// offen or bezahlt.
     pub zustand: String,
     pub gezahlt_am: Option<NaiveDate>,
+    /// The payment Buchung of a paid row.
+    pub buchung_id: Option<Uuid>,
+    /// The Bankumsatz linked to that Buchung.
+    pub bankumsatz_id: Option<Uuid>,
+    /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
+    pub kandidat: Option<Uuid>,
     pub naechster_schritt: Option<String>,
 }
 
@@ -141,8 +149,12 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         }
         .into(),
         betrag,
+        solidaritaetszuschlag: None,
         zustand: "offen".into(),
         gezahlt_am: None,
+        buchung_id: None,
+        bankumsatz_id: None,
+        kandidat: None,
         naechster_schritt: None,
     };
 
@@ -212,11 +224,15 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     .fetch_all(ctx.db())
     .await?;
     for (steuerart, n, tag) in zahlung::termine(&w, jahr) {
-        let betrag = vz
+        let v = vz
             .iter()
             .rev()
             .find(|(s, v)| s == steuerart && v["termin"].as_str().and_then(|t| t.parse().ok()) == Some(tag))
-            .and_then(|(_, v)| v["betrag"].as_str()?.parse().ok());
+            .map(|(_, v)| v);
+        let soli: Option<Betrag> = v.and_then(|v| v["solidaritaetszuschlag"].as_str()?.parse().ok());
+        let betrag = v
+            .and_then(|v| v["betrag"].as_str()?.parse::<Betrag>().ok())
+            .map(|b| b + soli.unwrap_or_default());
         let mut z = zeile(
             format!("vz-{steuerart}-{jahr}-{n}"),
             steuerart,
@@ -227,6 +243,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             betrag,
             &format!("{jahr} {}", ROEMISCH[n - 1]),
         );
+        z.solidaritaetszuschlag = soli;
         if betrag.is_none() {
             z.naechster_schritt = Some(
                 ctx.sprache
@@ -252,7 +269,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             if z.faellig.is_some_and(|f| f.year() == jahr) {
                 zeilen.push(zeile(
                     format!("bescheid-{id}-{n}"),
-                    &b.steuerart,
+                    &z.steuer,
                     "bescheid",
                     z.bezeichnung.clone(),
                     None,
@@ -281,13 +298,34 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         ));
     }
 
-    let bezahlt: Vec<(String, NaiveDate)> = sqlx::query_as("select schluessel, gezahlt_am from steuerzahlung")
-        .fetch_all(ctx.db())
-        .await?;
+    // The Bankumsatz of a payment: the live link of its Buchung (made here or in the Abgleich).
+    let bezahlt: Vec<(String, NaiveDate, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "select s.schluessel, s.gezahlt_am, s.buchung_id,
+                (select o.umsatz_id from zuordnung o where o.buchung_id = s.buchung_id
+                   and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = o.id) limit 1)
+           from steuerzahlung s",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let offen = decuma_buchhaltung::abgleich::offene(ctx).await?;
+    let nr = norm(&stnr);
     for z in &mut zeilen {
-        if let Some((_, am)) = bezahlt.iter().find(|(k, _)| *k == z.schluessel) {
+        if let Some((_, am, buchung, umsatz)) = bezahlt.iter().find(|x| x.0 == z.schluessel) {
             z.zustand = "bezahlt".into();
             z.gezahlt_am = Some(*am);
+            z.buchung_id = *buchung;
+            z.bankumsatz_id = *umsatz;
+        }
+        if z.bankumsatz_id.is_some() || (z.zustand == "bezahlt" && z.buchung_id.is_none()) {
+            continue;
+        }
+        let passend: Vec<Uuid> = offen
+            .iter()
+            .filter(|u| Some(-u.betrag) == z.betrag && !nr.is_empty() && norm(&u.verwendungszweck).contains(&nr))
+            .map(|u| u.umsatz_id)
+            .collect();
+        if let [u] = passend[..] {
+            z.kandidat = Some(u);
         }
     }
     zeilen.sort_by_key(|z| z.faellig);
@@ -297,6 +335,13 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         zeilen,
         ohne_betrag,
     })
+}
+
+fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 pub struct PlanLesen;
@@ -320,12 +365,21 @@ pub struct VermerkenPayload {
     pub schluessel: String,
     /// The day the payment counts as made (the credit at the Finanzamt).
     pub gezahlt_am: NaiveDate,
-    /// The imported Bankumsatz it was paid with.
+    /// The Bankkonto it was paid from: the payment Buchung "<Steuerkonto> an Bank" is posted.
+    #[serde(default)]
+    pub bankkonto_id: Option<Uuid>,
+    /// The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
+    /// The imported Bankumsatz it was paid with: the Buchung is posted for it and linked.
     #[serde(default)]
     pub bankumsatz_id: Option<Uuid>,
     /// A Buchung of the payment made by hand: linked, never booked twice.
     #[serde(default)]
     pub buchung_id: Option<Uuid>,
+    /// The Konto of the tax, for a kind of payment whose Konto the rule data do not name.
+    #[serde(default)]
+    pub konto: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -335,74 +389,316 @@ pub struct Vermerkt {
     pub saeumniszuschlag: Option<Betrag>,
 }
 
+async fn zeile_im_plan(ctx: &mut Ctx, jahr: i32, schluessel: &str) -> Result<Zeile, Error> {
+    plan(ctx, jahr)
+        .await?
+        .zeilen
+        .into_iter()
+        .find(|z| z.schluessel == schluessel)
+        .ok_or_else(|| {
+            Error::new(Code::NotFound, "no such row of the payment plan").de("Diese Zahlung steht nicht im Plan.")
+        })
+}
+
+/// "<Steuerkonto> an Bank" for a row, on the Konten of the rule data (SKR04, mapped to the
+/// Kontenplan of the Betrieb). A kind the rule data do not name needs `konto`.
+async fn buchen(
+    ctx: &mut Ctx,
+    z: &Zeile,
+    datum: NaiveDate,
+    bank: &str,
+    beleg: Uuid,
+    konto: Option<String>,
+) -> Result<Uuid, Error> {
+    use decuma_buchhaltung::journal::{self, Neu, Seite, Zeile as JZeile};
+    let betrag = z.betrag.ok_or_else(|| {
+        conflict(
+            "this row has no amount yet",
+            "Diese Zahlung hat noch keinen Betrag.",
+            "Record and confirm the Vorauszahlungsbescheid.",
+            "Vorauszahlungsbescheid erfassen",
+        )
+    })?;
+    let b = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let kplan = journal::plan(ctx, b, datum, true).await?;
+    let w = werte(ctx, "zahlungen", datum).await?;
+    let zeile = |konto: String, seite, betrag| JZeile {
+        konto,
+        seite,
+        betrag,
+        steuerschluessel: None,
+        steuerschluessel_ab: None,
+        rolle: None,
+        meldedatum: None,
+        bei_zahlung: false,
+        leistung_meldedatum: None,
+        kostenstelle_id: None,
+    };
+    let regel = |k: &str| w.text_opt(&format!("konto_{}_{k}", z.art));
+    let haupt = match (konto, regel(&z.steuerart)) {
+        (Some(k), _) => k,
+        (None, Some(k)) => kplan.konto_der_regel(&k)?,
+        (None, None) => {
+            return Err(validation(
+                format!("no Konto is set for a payment of kind {} ({})", z.art, z.steuerart),
+                format!("Für diese Zahlung ({}) ist kein Konto festgelegt.", z.bezeichnung),
+            )
+            .next("Give the Konto of the tax (konto).")
+            .next_de("Gib das Konto an, auf das die Zahlung gehört."));
+        }
+    };
+    let soli = z.solidaritaetszuschlag.unwrap_or_default();
+    let mut zeilen = vec![zeile(haupt, Seite::Soll, betrag - soli)];
+    if soli > Betrag::ZERO {
+        let k = regel("solidaritaetszuschlag")
+            .ok_or_else(|| internal("rule data lack the Konto of the Solidaritätszuschlag"))?;
+        zeilen.push(zeile(kplan.konto_der_regel(&k)?, Seite::Soll, soli));
+    }
+    zeilen.push(zeile(bank.into(), Seite::Haben, betrag));
+    let (id, _) = journal::buchen(
+        ctx,
+        &kplan,
+        Neu {
+            betrieb: b,
+            datum,
+            text: format!("Zahlung {}, {}", z.bezeichnung, z.verwendungszweck),
+            zeilen,
+            belege: vec![beleg],
+            vorgang: None,
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: None,
+        },
+    )
+    .await?;
+    Ok(id)
+}
+
+async fn festhalten(
+    ctx: &mut Ctx,
+    schluessel: &str,
+    gezahlt_am: NaiveDate,
+    umsatz: Option<Uuid>,
+    buchung: Option<Uuid>,
+) -> Result<(), Error> {
+    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+    sqlx::query(
+        "insert into steuerzahlung (mandant_id, schluessel, gezahlt_am, bankumsatz_id, buchung_id, actor, erfasst_am)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(ctx.target.id())
+    .bind(schluessel)
+    .bind(gezahlt_am)
+    .bind(umsatz)
+    .bind(buchung)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+fn schon_bezahlt() -> Error {
+    conflict(
+        "this payment is recorded already",
+        "Diese Zahlung ist schon festgehalten.",
+        "Nothing to do.",
+        "Nichts zu tun",
+    )
+}
+
+async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error> {
+    let z = zeile_im_plan(ctx, p.jahr, &p.schluessel).await?;
+    if z.zustand == "bezahlt" {
+        return Err(schon_bezahlt());
+    }
+    let buchung = if let Some(b) = p.buchung_id {
+        // Booked by hand: linked, never booked twice.
+        let da: bool = sqlx::query_scalar("select exists(select 1 from buchung where id = $1)")
+            .bind(b)
+            .fetch_one(ctx.db())
+            .await?;
+        if !da {
+            return Err(Error::new(Code::NotFound, "no such Buchung").de("Diese Buchung gibt es nicht."));
+        }
+        Some(b)
+    } else if z.art == "anmeldung" {
+        // The withheld taxes of a distribution: ausschuettung.buchen posted their payment.
+        sqlx::query_scalar(
+            "select buchungen[4] from ausschuettung where zufluss::text = $1 order by erfasst_am limit 1",
+        )
+        .bind(p.schluessel.trim_start_matches("kapest-"))
+        .fetch_optional(ctx.db())
+        .await?
+    } else if let Some(u) = p.bankumsatz_id {
+        let umsatz = decuma_buchhaltung::abgleich::offene(ctx)
+            .await?
+            .into_iter()
+            .find(|x| x.umsatz_id == u)
+            .ok_or_else(|| {
+                conflict(
+                    "this Bankumsatz is linked already",
+                    "Dieser Bankumsatz ist schon zugeordnet.",
+                    "Undo the link first (bankumsatz.loesen).",
+                    "Zuordnung lösen",
+                )
+            })?;
+        if Some(-umsatz.betrag) != z.betrag {
+            return Err(validation(
+                format!("the Bankumsatz {} is not the payment {:?}", umsatz.betrag, z.betrag),
+                format!(
+                    "Der Bankumsatz über {} ist nicht diese Zahlung über {}.",
+                    decuma_commands::Sprache::De.eur(umsatz.betrag),
+                    z.betrag
+                        .map(|b| decuma_commands::Sprache::De.eur(b))
+                        .unwrap_or_default()
+                ),
+            ));
+        }
+        let bank: String = sqlx::query_scalar("select konto from bankkonto where id = $1")
+            .bind(umsatz.bankkonto_id)
+            .fetch_one(ctx.db())
+            .await?;
+        let id = buchen(ctx, &z, umsatz.buchungstag, &bank, umsatz.beleg_id, p.konto).await?;
+        decuma_buchhaltung::abgleich::an_buchung(ctx, u, id).await?;
+        Some(id)
+    } else {
+        let bk = p.bankkonto_id.ok_or_else(|| {
+            validation(
+                "name the Bankkonto it was paid from, or the Bankumsatz",
+                "Nenne das Bankkonto, von dem gezahlt wurde, oder den Bankumsatz.",
+            )
+        })?;
+        let bank: String = sqlx::query_scalar("select konto from bankkonto where id = $1")
+            .bind(bk)
+            .fetch_optional(ctx.db())
+            .await?
+            .ok_or_else(|| Error::new(Code::NotFound, "no such Bankkonto").de("Dieses Bankkonto gibt es nicht."))?;
+        let beleg = match p.beleg_id {
+            Some(b) => b,
+            None => {
+                let e = decuma_buchhaltung::journal::EigenbelegEingabe {
+                    begruendung:
+                        "Zahlung an die Finanzbehörde nach dem Zahlungsplan; der Kontoauszug folgt mit dem Abgleich."
+                            .into(),
+                    empfaenger: z.empfaenger.clone(),
+                    zweck: z.verwendungszweck.clone(),
+                };
+                let betrag = z.betrag.unwrap_or_default();
+                decuma_buchhaltung::journal::eigenbeleg_anlegen(ctx, &e, p.gezahlt_am, betrag, None).await?
+            }
+        };
+        Some(buchen(ctx, &z, p.gezahlt_am, &bank, beleg, p.konto).await?)
+    };
+    festhalten(ctx, &p.schluessel, p.gezahlt_am, p.bankumsatz_id, buchung).await?;
+    let mut saeumniszuschlag = None;
+    if let (Some(f), Some(b)) = (z.faellig, z.betrag) {
+        let w = werte(ctx, "zahlungen", f).await?;
+        let s = zahlung::saeumniszuschlag(&w, b, f, None, p.gezahlt_am, zahlung::Weg::Ueberweisung, |d| {
+            fristen::verschieben(d, None).0
+        });
+        if s.saeumniszuschlag > Betrag::ZERO {
+            let de = format!(
+                "Gutschrift nach der Schonfrist: zu erwarten ist ein Säumniszuschlag von {} ({} angefangene Monate, 1 Prozent des auf 50 Euro abgerundeten Betrags; § 240 AO).",
+                decuma_commands::Sprache::De.eur(s.saeumniszuschlag),
+                s.angefangene_monate
+            );
+            ctx.warn(
+                "zahlung_nach_schonfrist",
+                &format!(
+                    "Credited after the Schonfrist: expect a Säumniszuschlag of {}.",
+                    s.saeumniszuschlag
+                ),
+                &de,
+            );
+            saeumniszuschlag = Some(s.saeumniszuschlag);
+        }
+    }
+    let zeile = zeile_im_plan(ctx, p.jahr, &p.schluessel).await?;
+    Ok(Vermerkt {
+        zeile,
+        saeumniszuschlag,
+    })
+}
+
 pub struct Vermerken;
 
 impl Command for Vermerken {
     const NAME: &'static str = "steuerzahlung.vermerken";
-    const DESCRIPTION: &'static str = "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.";
+    const DESCRIPTION: &'static str = "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VermerkenPayload;
     type Output = Vermerkt;
     async fn handle(p: VermerkenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
-        let pl = plan(ctx, p.jahr).await?;
-        let z = pl
-            .zeilen
-            .into_iter()
-            .find(|z| z.schluessel == p.schluessel)
-            .ok_or_else(|| {
-                Error::new(Code::NotFound, "no such row of the payment plan").de("Diese Zahlung steht nicht im Plan.")
+        vermerken(ctx, p).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AbgleichenPayload {
+    pub jahr: i32,
+    pub schluessel: String,
+    pub umsatz_id: Uuid,
+    /// For a row not recorded as paid yet: the day of the credit at the Finanzamt.
+    #[serde(default)]
+    pub gezahlt_am: Option<NaiveDate>,
+    #[serde(default)]
+    pub konto: Option<String>,
+}
+
+pub struct Abgleichen;
+
+impl Command for Abgleichen {
+    const NAME: &'static str = "steuerzahlung.abgleichen";
+    const DESCRIPTION: &'static str = "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AbgleichenPayload;
+    type Output = Vermerkt;
+    async fn handle(p: AbgleichenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
+        let z = zeile_im_plan(ctx, p.jahr, &p.schluessel).await?;
+        if z.zustand == "offen" {
+            let gezahlt_am = p.gezahlt_am.ok_or_else(|| {
+                validation(
+                    "give the day of the credit at the Finanzamt (gezahlt_am)",
+                    "Gib den Tag der Gutschrift bei der Finanzbehörde an.",
+                )
             })?;
-        if z.zustand == "bezahlt" {
-            return Err(Error::new(Code::Conflict, "this payment is recorded already")
-                .de("Diese Zahlung ist schon festgehalten.")
-                .next("Nothing to do.")
-                .next_de("Nichts zu tun"));
+            return vermerken(
+                ctx,
+                VermerkenPayload {
+                    jahr: p.jahr,
+                    schluessel: p.schluessel,
+                    gezahlt_am,
+                    bankkonto_id: None,
+                    beleg_id: None,
+                    bankumsatz_id: Some(p.umsatz_id),
+                    buchung_id: None,
+                    konto: p.konto,
+                },
+            )
+            .await;
         }
-        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-        sqlx::query(
-            "insert into steuerzahlung (mandant_id, schluessel, gezahlt_am, bankumsatz_id, buchung_id, actor, erfasst_am)
-             values ($1, $2, $3, $4, $5, $6, $7)",
-        )
-        .bind(ctx.target.id())
-        .bind(&p.schluessel)
-        .bind(p.gezahlt_am)
-        .bind(p.bankumsatz_id)
-        .bind(p.buchung_id)
-        .bind(actor)
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?;
-        let mut saeumniszuschlag = None;
-        if let (Some(f), Some(b)) = (z.faellig, z.betrag) {
-            let w = werte(ctx, "zahlungen", f).await?;
-            let s = zahlung::saeumniszuschlag(&w, b, f, None, p.gezahlt_am, zahlung::Weg::Ueberweisung, |d| {
-                fristen::verschieben(d, None).0
-            });
-            if s.saeumniszuschlag > Betrag::ZERO {
-                let de = format!(
-                    "Gutschrift nach der Schonfrist: zu erwarten ist ein Säumniszuschlag von {} ({} angefangene Monate, 1 Prozent des auf 50 Euro abgerundeten Betrags; § 240 AO).",
-                    ctx.sprache.eur(s.saeumniszuschlag),
-                    s.angefangene_monate
-                );
-                ctx.warn(
-                    "zahlung_nach_schonfrist",
-                    &format!(
-                        "Credited after the Schonfrist: expect a Säumniszuschlag of {}.",
-                        s.saeumniszuschlag
-                    ),
-                    &de,
-                );
-                saeumniszuschlag = Some(s.saeumniszuschlag);
-            }
+        if z.bankumsatz_id.is_some() {
+            return Err(conflict(
+                "a Bankumsatz is linked to this payment already",
+                "Dieser Zahlung ist schon ein Bankumsatz zugeordnet.",
+                "Undo that link first (bankumsatz.loesen).",
+                "Zuordnung lösen",
+            ));
         }
-        let zeile = plan(ctx, p.jahr)
-            .await?
-            .zeilen
-            .into_iter()
-            .find(|x| x.schluessel == p.schluessel)
-            .ok_or_else(|| internal("row vanished"))?;
+        let b = z.buchung_id.ok_or_else(|| {
+            conflict(
+                "this payment was recorded without a Buchung",
+                "Diese Zahlung wurde ohne Buchung festgehalten.",
+                "Link the Bankumsatz in the Abgleich of the bank.",
+                "Bankumsatz im Bankabgleich zuordnen",
+            )
+        })?;
+        decuma_buchhaltung::abgleich::an_buchung(ctx, p.umsatz_id, b).await?;
         Ok(Vermerkt {
-            zeile,
-            saeumniszuschlag,
+            zeile: zeile_im_plan(ctx, p.jahr, &p.schluessel).await?,
+            saeumniszuschlag: None,
         })
     }
 }

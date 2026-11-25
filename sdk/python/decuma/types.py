@@ -52,6 +52,14 @@ class Abgleich(TypedDict):
     zustand: str
 
 
+class AbgleichenPayload(TypedDict):
+    gezahlt_am: NotRequired[str | None]
+    jahr: int
+    konto: NotRequired[str | None]
+    schluessel: str
+    umsatz_id: str
+
+
 class AboPayload(TypedDict):
     auth: str
     endpoint: str
@@ -5177,10 +5185,13 @@ class VermerkenPayload3(TypedDict):
 
 
 class VermerkenPayload4(TypedDict):
+    bankkonto_id: NotRequired[str | None]
     bankumsatz_id: NotRequired[str | None]
+    beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
     gezahlt_am: str
     jahr: int
+    konto: NotRequired[str | None]
     schluessel: str
 
 
@@ -5253,6 +5264,7 @@ class Verzug(TypedDict):
 
 class Vorauszahlung(TypedDict):
     betrag: Decimal | str
+    solidaritaetszuschlag: NotRequired[Decimal | str | None]
     termin: str
 
 
@@ -5531,6 +5543,7 @@ class Zahlung(TypedDict):
     betrag: Decimal | str
     bezeichnung: str
     faellig: NotRequired[str | None]
+    steuer: str
 
 
 class Zahlung2(TypedDict):
@@ -5614,14 +5627,18 @@ class Zeile5(TypedDict):
 
 class Zeile6(TypedDict):
     art: str
+    bankumsatz_id: NotRequired[str | None]
     betrag: NotRequired[Decimal | str | None]
     bezeichnung: str
+    buchung_id: NotRequired[str | None]
     empfaenger: str
     faellig: NotRequired[str | None]
     gesetzlicher_tag: NotRequired[str | None]
     gezahlt_am: NotRequired[str | None]
+    kandidat: NotRequired[str | None]
     naechster_schritt: NotRequired[str | None]
     schluessel: str
+    solidaritaetszuschlag: NotRequired[Decimal | str | None]
     steuerart: str
     verwendungszweck: str
     zustand: str
@@ -6698,8 +6715,12 @@ class Methods:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def steuerzahlung_abgleichen(self, payload: AbgleichenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
+        "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused."
+        return self.command("steuerzahlung.abgleichen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def steuerzahlung_vermerken(self, payload: VermerkenPayload4, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt2:
-        "Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
+        "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("steuerzahlung.vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:

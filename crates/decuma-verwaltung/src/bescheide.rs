@@ -29,6 +29,9 @@ const ARTEN: [&str; 5] = [
 pub struct Vorauszahlung {
     pub termin: NaiveDate,
     pub betrag: Betrag,
+    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+    #[serde(default)]
+    pub solidaritaetszuschlag: Option<Betrag>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -86,6 +89,8 @@ pub struct ErfassenPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zahlung {
+    /// The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag).
+    pub steuer: String,
     pub bezeichnung: String,
     pub betrag: Betrag,
     pub faellig: Option<NaiveDate>,
@@ -197,6 +202,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         .iter()
         .filter_map(|(k, b)| {
             k.strip_prefix("abschlusszahlung_").map(|s| Zahlung {
+                steuer: s.into(),
                 bezeichnung: format!("Abschlusszahlung {}", steuer_name(s)),
                 betrag: *b,
                 faellig,
@@ -204,6 +210,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
         })
         .collect();
     zahlungen.extend(angaben.neue_vorauszahlungen.iter().map(|v| Zahlung {
+        steuer: steuerart.clone(),
         bezeichnung: format!("Vorauszahlung {}", steuer_name(&steuerart)),
         betrag: v.betrag,
         faellig: Some(v.termin),

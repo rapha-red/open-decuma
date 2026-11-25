@@ -323,6 +323,24 @@ nummer_geprueft = true
 url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-24
 
+# kb accounting/konten-je-funktion-skr03-skr04.md, group Abrechnung: the Sondervorauszahlung (1/11)
+# paid by steuerzahlung.vermerken; SKR04 3830, SKR03 1781 (lists 2026, page 14 / 11).
+[[eintrag]]
+schluessel = "1781"
+bezeichnung = "Umsatzsteuer, Sondervorauszahlung 1/11"
+klasse = 1
+art = "steuer"
+posten = "Passiva C.8 (Saldo auf der Gegenseite: Aktiva B.II.4)"
+position = "passiva.C.8"
+position_gegenseite = "aktiva.B.II.4"
+norm = "§ 266 Abs. 3 C. 8. HGB"
+skr04 = "3830"
+seitenwechsel = "saldiert_finanzamt"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-24
+
 # kb umsatzsteuer/storno-und-14c.md, "Buchung der Steuer nach § 14c UStG": SKR03 1783 beside SKR04 3851.
 [[eintrag]]
 schluessel = "1783"

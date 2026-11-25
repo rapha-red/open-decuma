@@ -31,6 +31,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<bescheide::EinspruchVorbereiten>(),
         entry::<zahlungsplan::PlanLesen>(),
         entry::<zahlungsplan::Vermerken>(),
+        entry::<zahlungsplan::Abgleichen>(),
         entry::<ausschuettungen::Buchen>(),
         entry::<ausschuettungen::AnmeldungLesen>(),
         entry::<ausschuettungen::AnmeldungFreigeben>(),

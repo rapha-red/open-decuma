@@ -84,6 +84,18 @@ pub struct Abgleich {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AbgleichenPayload {
+    /// For a row not recorded as paid yet: the day of the credit at the Finanzamt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gezahlt_am: Option<chrono::NaiveDate>,
+    pub jahr: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub konto: Option<String>,
+    pub schluessel: String,
+    pub umsatz_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AboPayload {
     pub auth: String,
     pub endpoint: String,
@@ -8306,15 +8318,24 @@ pub struct VermerkenPayload3 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VermerkenPayload4 {
-    /// The imported Bankumsatz it was paid with.
+    /// The Bankkonto it was paid from: the payment Buchung "<Steuerkonto> an Bank" is posted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankkonto_id: Option<uuid::Uuid>,
+    /// The imported Bankumsatz it was paid with: the Buchung is posted for it and linked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bankumsatz_id: Option<uuid::Uuid>,
+    /// The Beleg of the payment (statement, confirmation); without one an Eigenbeleg is written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
     /// A Buchung of the payment made by hand: linked, never booked twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buchung_id: Option<uuid::Uuid>,
     /// The day the payment counts as made (the credit at the Finanzamt).
     pub gezahlt_am: chrono::NaiveDate,
     pub jahr: i32,
+    /// The Konto of the tax, for a kind of payment whose Konto the rule data do not name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub konto: Option<String>,
     /// `schluessel` of the row.
     pub schluessel: String,
 }
@@ -8425,6 +8446,9 @@ pub enum Voranmeldungszeitraum {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorauszahlung {
     pub betrag: rust_decimal::Decimal,
+    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solidaritaetszuschlag: Option<rust_decimal::Decimal>,
     pub termin: chrono::NaiveDate,
 }
 
@@ -8814,6 +8838,8 @@ pub struct Zahlung {
     pub bezeichnung: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faellig: Option<chrono::NaiveDate>,
+    /// The Steuerart of the payment (a Körperschaftsteuerbescheid also sets the Solidaritätszuschlag).
+    pub steuer: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8928,10 +8954,16 @@ pub struct Zeile5 {
 pub struct Zeile6 {
     /// meldung, sondervorauszahlung, vorauszahlung or bescheid.
     pub art: String,
+    /// The Bankumsatz linked to that Buchung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bankumsatz_id: Option<uuid::Uuid>,
     /// None until a Vorauszahlungsbescheid is recorded and confirmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrag: Option<rust_decimal::Decimal>,
     pub bezeichnung: String,
+    /// The payment Buchung of a paid row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
     /// Finanzamt or Gemeinde.
     pub empfaenger: String,
     /// After the shift of § 108 Abs. 3 AO; none where it is due with an Antrag.
@@ -8941,10 +8973,16 @@ pub struct Zeile6 {
     pub gesetzlicher_tag: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gezahlt_am: Option<chrono::NaiveDate>,
+    /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kandidat: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
     /// Stable key of the row, to record it as paid.
     pub schluessel: String,
+    /// The Solidaritätszuschlag in `betrag`, shown apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solidaritaetszuschlag: Option<rust_decimal::Decimal>,
     pub steuerart: String,
     /// Steuernummer, Steuerart and period, as every transfer needs them.
     pub verwendungszweck: String,
@@ -10897,7 +10935,15 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<StammdatenPayload>, crate::Error> {
         self.command("stammdaten.setzen", payload, opts).await
     }
-    /// Records a row of the payment plan as paid on a day, optionally linked to its Bankumsatz or Buchung; a row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.
+    /// Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.
+    pub async fn steuerzahlung_abgleichen(
+        &self,
+        payload: &AbgleichenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Vermerkt2>, crate::Error> {
+        self.command("steuerzahlung.abgleichen", payload, opts).await
+    }
+    /// Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect.
     pub async fn steuerzahlung_vermerken(
         &self,
         payload: &VermerkenPayload4,
