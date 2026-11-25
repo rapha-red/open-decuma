@@ -952,10 +952,13 @@ name = "decuma-sdk"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hex",
+ "hmac",
  "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "uuid",
 ]

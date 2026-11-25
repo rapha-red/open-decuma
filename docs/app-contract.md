@@ -210,6 +210,8 @@ Warnings (`warnungen`, never blocking; the app shows each beside its field): `be
 
 ### Dev only
 
+`decuma dev --seed muster-gmbh` prints the line `api-key <token>`: the API-Schlüssel of the seed (Muster GmbH, Freigabeklasse `ledger_write`) for scripts and the SDK examples (`docs/sdk.md`); the database is thrown away on exit.
+
 | Route | Use |
 |---|---|
 | `PUT /dev/hinweisquelle/{hash}` | `DECUMA_HINWEISQUELLE=fake decuma dev`: the Hinweise the fake provider proposes for a Beleg whose first page has this hash, `{hinweise: [{titel, norm, vorschlag: {art, bezug?, werte}}]}` |

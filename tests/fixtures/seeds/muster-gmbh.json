@@ -71,6 +71,9 @@
         "freigabeklassen": [
           "ledger_write"
         ]
+      },
+      "merke": {
+        "api_schluessel": "token"
       }
     },
     {
