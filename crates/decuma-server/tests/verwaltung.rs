@@ -1192,6 +1192,14 @@ async fn ausschuettung_rahmen_und_beschluss() {
         json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "betrag": betrag,
                 "gesellschafter": [{ "name": "Martin Muster", "anteil_prozent": "100" }] })
     };
+    let mut vorab = beschluss("1000.00");
+    vorab["beschluss_am"] = json!("2026-10-01");
+    let (s, e) = i.cmd(&t, &m, "ausschuettung.beschliessen", vorab).await;
+    assert_eq!(
+        e["code"], "not_allowed",
+        "an advance distribution is not supported: {s} {e}"
+    );
+    assert!(e["next_step"].is_string());
     let (s, e) = i.cmd(&t, &m, "ausschuettung.beschliessen", beschluss("52194.02")).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
     let b = i.ok(&t, &m, "ausschuettung.beschliessen", beschluss("40000.00")).await;

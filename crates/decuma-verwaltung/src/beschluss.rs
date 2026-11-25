@@ -86,7 +86,10 @@ pub struct RahmenPayload {
     pub steuerliches_einlagekonto: Option<Betrag>,
 }
 
-pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
+/// The one place that refuses a UG (haftungsbeschränkt): its statutory reserve (§ 5a Abs. 3 GmbHG)
+/// is not computed. The year-end follow-up that posts the reserve lifts this and excludes the
+/// reserve from the distributable amount.
+async fn ug_gesperrt(ctx: &mut Ctx) -> Result<(), Error> {
     let rechtsform: Option<String> = sqlx::query_scalar("select rechtsform from mandant")
         .fetch_one(ctx.db())
         .await?;
@@ -98,6 +101,11 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
             "Rücklage vor dem Beschluss klären und die Ausschüttung von Hand buchen",
         ));
     }
+    Ok(())
+}
+
+pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
+    ug_gesperrt(ctx).await?;
     let j = ja::jahr_laden(ctx, p.geschaeftsjahr, true).await?;
     let (x, _, _) = ja::werte(ctx, &j, false, Some(decuma_auswertung::Form::Klein)).await?;
     let st = ja::stand(ctx, p.geschaeftsjahr).await?;
@@ -373,13 +381,14 @@ impl Command for Beschliessen {
             return Err(validation("the amount is positive", "Der Betrag ist positiv."));
         }
         if p.beschluss_am < chrono::NaiveDate::from_ymd_opt(p.geschaeftsjahr + 1, 1, 1).unwrap_or(p.beschluss_am) {
-            // An advance distribution during the year depends on your case.
-            return Err(conflict(
-                "a resolution before the end of the business year is an advance distribution; whether it is allowed depends on your case",
-                "Ein Beschluss vor dem Ende des Geschäftsjahrs ist eine Vorabausschüttung; ob sie zulässig ist, hängt von deinem Fall ab.",
-                "Clarify the advance distribution first.",
-                "Vorabausschüttung zuerst klären",
-            ));
+            // An advance distribution during the year is not supported (no rule).
+            return Err(Error::new(
+                Code::NotAllowed,
+                "a resolution before the end of the business year (an advance distribution) is not supported",
+            )
+            .de("Einen Beschluss vor dem Ende des Geschäftsjahrs (Vorabausschüttung) unterstützt Decuma nicht.")
+            .next("Resolve the distribution after the end of the business year, or prepare and book it outside Decuma.")
+            .next_de("Nach dem Ende des Geschäftsjahrs beschließen oder außerhalb von Decuma vorbereiten und buchen"));
         }
         // The distributable amount is checked BEFORE the resolution is written.
         let r = rahmen(
