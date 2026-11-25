@@ -148,6 +148,7 @@ ul.plain li {
 .icon-btn {
   display: inline-grid;
   place-items: center;
+  flex: none;
   width: 36px;
   height: 36px;
   border: 0;
@@ -619,6 +620,7 @@ input[type='file']::file-selector-button {
   margin-left: auto;
 }
 .wordmark {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
@@ -1168,6 +1170,17 @@ th.num {
 .small {
   font-size: var(--fs-xs);
 }
+.scannen .art {
+  display: flex;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.scannen .mail {
+  margin-top: var(--s6);
+}
+.scannen .mail .secret {
+  margin-top: var(--s3);
+}
 .drop {
   display: flex;
   flex-direction: column;
@@ -1472,6 +1485,14 @@ td.betrag {
 .brand .bell {
   margin-left: auto;
 }
+/* `.side a` pads and left-borders every sidebar link; the bell is an icon button and must keep its 36 px */
+.side .brand a.bell {
+  display: inline-grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  border-left: 0;
+}
 .brand .bell + .toggle {
   margin-left: 0;
 }
@@ -1481,8 +1502,8 @@ td.betrag {
 }
 .badge {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: -2px;
+  right: -4px;
   min-width: 16px;
   padding: 0 4px;
   border-radius: 8px;

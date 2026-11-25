@@ -8,6 +8,8 @@
   import type { Key } from '../lib/strings'
   import { pushStand } from '../lib/push'
   import Refusal from '../lib/Refusal.svelte'
+  import { tip } from '../lib/tip'
+  import Crumbs from '../lib/Crumbs.svelte'
   import Empty from '../lib/Empty.svelte'
 
   let liste = $state<Schemas['Benachrichtigung'][] | null>(null)
@@ -34,6 +36,7 @@
 </script>
 
 <section class="page">
+  <Crumbs trail={[[t('nav.startseite'), '#/startseite']]} current={t('nt.titel')} />
   <div class="page-head">
     <h1>{t('nt.titel')}</h1>
     <p><a href="#/konto/du/benachrichtigungen">{t('nt.einstellungen')}</a></p>
@@ -42,13 +45,12 @@
   {#if liste && !liste.length}
     <Empty title={t('nt.leer.titel')} text={t('nt.leer.text')} />
   {:else if liste}
-    <ul class="rows">
+    <ul class="rows meldungen">
       {#each liste as n (n.benachrichtigung_id)}
-        <li>
-          <button type="button" class="row" class:ungelesen={!n.gelesen} onclick={() => oeffnen(n)}>
-            <span class="row-label"><span class="status" class:attn={!n.gelesen}>{t(`nt.anlass.${n.anlass}` as Key)}</span></span>
-            <span class="row-value">{n.text}<span class="quiet"> · {datum(n.erstellt_am, true)}</span>{#if !n.gelesen}<span class="sr"> ({t('nt.ungelesen')})</span>{/if}</span>
-          </button>
+        <li class:ungelesen={!n.gelesen} data-testid="benachrichtigung">
+          <span class="status" class:attn={!n.gelesen} use:tip={t(`nt.anlass.${n.anlass}.tip` as Key)}>{t(`nt.anlass.${n.anlass}` as Key)}</span>
+          <span class="was"><button type="button" class="link-btn" onclick={() => oeffnen(n)}>{n.text}</button><span class="quiet">&nbsp;·&nbsp;{datum(n.erstellt_am, true)}</span>{#if !n.gelesen}<span class="sr"> ({t('nt.ungelesen')})</span>{/if}</span>
+          <button type="button" class="btn" onclick={() => oeffnen(n)}>{t('nt.oeffnen')}<span class="sr"> {n.text}</span></button>
         </li>
       {/each}
     </ul>
@@ -58,3 +60,30 @@
     <p class="quiet">{t(`pu.hinweis.${stand}` as Key)} <a href="#/konto/du/benachrichtigungen">{t('nt.einstellungen')}</a></p>
   {/if}
 </section>
+
+<style>
+  .meldungen > li {
+    display: grid;
+    grid-template-columns: 170px minmax(0, 1fr) auto;
+    gap: var(--s1) var(--s4);
+    align-items: center;
+    min-height: 56px;
+    padding: var(--s2) 0;
+    border-bottom: var(--hairline);
+  }
+  .meldungen .was {
+    min-width: 0;
+  }
+  .meldungen li.ungelesen .link-btn {
+    font-weight: var(--fw-semibold);
+  }
+  @media (max-width: 760px) {
+    .meldungen > li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .meldungen .was {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+  }
+</style>

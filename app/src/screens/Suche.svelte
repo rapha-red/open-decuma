@@ -9,6 +9,8 @@
   import { geld } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
+  import { sucheZiel as ziel } from '../lib/startseite.svelte'
 
   const s = $derived(seg())
   const frage = $derived(decodeURIComponent(s[1] ?? '').trim())
@@ -28,13 +30,12 @@
     const voll = x.gruppen.find((y) => y.art === g.art)
     if (voll) mehr[g.art] = voll
   }
-  /** The instance names its objects by their own routes; these are the screens of the app. */
-  const ziel = (h: string) => h.replace(/^#\/journal\//, '#/auswertungen/journal/').replace(/^#\/belege\/(?!alle\/|ohne-buchung\/)/, '#/belege/alle/')
   const n = $derived(r?.gruppen.reduce((a, g) => a + g.anzahl, 0) ?? 0)
   const was = $derived(r ? t('su.was', { felder: r.durchsucht.map((d) => t(`su.g.${d.art}` as Key)).join(', ') }) : '')
 </script>
 
 <section class="page">
+  <Crumbs trail={[[t('nav.startseite'), '#/startseite']]} current={t('su.title')} />
   <div class="page-head"><h1>{t('su.title')}</h1></div>
   <form
     class="bar"
@@ -57,11 +58,11 @@
   {#each r?.gruppen ?? [] as g (g.art)}
     {@const voll = mehr[g.art] ?? g}
     <section class="gruppe-block">
-      <h2 class="section-title"><span>{t(`su.g.${g.art}` as Key)}</span> <span class="quiet">{g.anzahl}</span></h2>
-      <ul class="plain treffer">
+      <h2 class="list-head"><span>{t(`su.g.${g.art}` as Key)}</span> <span class="quiet">{g.anzahl}</span></h2>
+      <ul class="plain treffer rows">
         {#each voll.treffer as x (x.id)}
           <li>
-            <a href={ziel(x.href)}>{x.zeile}</a>
+            <a class="zeile" href={ziel(x.href)}>{x.zeile}</a>
             <span class="quiet small">{x.datum ? datum(x.datum) : ''}</span>
             <span class="betrag">{x.betrag != null ? geld(x.betrag) : ''}</span>
           </li>
@@ -85,6 +86,9 @@
   .gruppe-block {
     margin-top: var(--s5);
   }
+  .zeile {
+    font-weight: var(--fw-semibold);
+  }
   .treffer li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 140px 130px;
@@ -94,7 +98,10 @@
     border-bottom: var(--hairline);
   }
   @media (max-width: 760px) {
-    .treffer li {
+    .zeile {
+    font-weight: var(--fw-semibold);
+  }
+  .treffer li {
       grid-template-columns: minmax(0, 1fr) auto;
     }
     .treffer li > :first-child {
