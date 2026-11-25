@@ -1,0 +1,122 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/euer.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-euer-001"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Beispiel Muster Freiberuflerin 2026“"
+norm = "§ 4 Abs. 3, § 11 Abs. 1 und 2 EStG; Anlage EÜR 2026"
+gegeben = { mandant = { art = "Einzelunternehmen, freiberuflich", besteuerung = "Regelbesteuerung, Istversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }, vereinnahmt = [{ quartal = "2026-Q1", netto = "14000.00", umsatzsteuer = "2660.00" }, { quartal = "2026-Q2", netto = "15000.00", umsatzsteuer = "2850.00" }, { quartal = "2026-Q3", netto = "15000.00", umsatzsteuer = "2850.00" }, { quartal = "2026-Q4", netto = "16000.00", umsatzsteuer = "3040.00" }], ausgaben_bezahlt = [{ beschreibung = "Büromiete ohne Umsatzsteuer", netto = "6000.00", vorsteuer = "0.00" }, { beschreibung = "Telefon und Internet", netto = "1200.00", vorsteuer = "228.00" }, { beschreibung = "Fortbildung", netto = "1000.00", vorsteuer = "190.00" }, { beschreibung = "Arbeitsmittel", netto = "400.00", vorsteuer = "76.00" }, { beschreibung = "Bürostuhl, geringwertiges Wirtschaftsgut", netto = "500.00", vorsteuer = "95.00" }, { beschreibung = "Notebook, geliefert und bezahlt am 2026-04-01, linear drei Jahre", netto = "1800.00", vorsteuer = "342.00" }], zahlungen_an_das_finanzamt = [{ voranmeldung = "2025-Q4", faellig = "2026-01-12", gezahlt = "2026-01-12", betrag = "2000.00" }, { voranmeldung = "2026-Q1", faellig = "2026-04-10", gezahlt = "2026-04-10", betrag = "2489.00" }, { voranmeldung = "2026-Q2", faellig = "2026-07-10", gezahlt = "2026-07-10", betrag = "2242.00" }, { voranmeldung = "2026-Q3", faellig = "2026-10-12", gezahlt = "2026-10-12", betrag = "2774.00" }, { voranmeldung = "2026-Q4", faellig = "2027-01-11", gezahlt = "2027-01-11", betrag = "2964.00" }] }
+erwartet = { zeilen = [{ zeile = 8, wert = "3" }, { zeile = 15, betrag = "60000.00" }, { zeile = 17, betrag = "11400.00" }, { zeile = 23, betrag = "71400.00" }, { zeile = 34, betrag = "450.00" }, { zeile = 37, betrag = "500.00" }, { zeile = 40, betrag = "6000.00" }, { zeile = 44, betrag = "1200.00" }, { zeile = 46, betrag = "1000.00" }, { zeile = 52, betrag = "400.00" }, { zeile = 58, betrag = "931.00" }, { zeile = 59, betrag = "9505.00" }, { zeile = 76, betrag = "19986.00" }, { zeile = 98, betrag = "51414.00" }], probe_umsatzsteuer_effekt = "964.00" }
+
+[[fall]]
+id = "ja-euer-002"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Beispiel Muster Freiberuflerin 2026“ (Variante)"
+norm = "§ 11 Abs. 2 Satz 2 EStG; H 11 „Allgemeines“ EStH"
+gegeben = { basis = "Eingaben wie ja-euer-001", zahlung = { voranmeldung = "2026-Q4", gesetzlich_faellig = "2027-01-10", verschoben_auf = "2027-01-11", gezahlt = "2027-01-08", betrag = "2964.00" } }
+erwartet = { jahr_der_betriebsausgabe = 2026, zeile_59 = "12469.00", zeile_98 = "48450.00" }
+
+[[fall]]
+id = "ja-euer-003"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Zufluss und Abfluss“ (dritter Punkt) und „Beispiel Muster Freiberuflerin 2026“ (Zahlungen an das Finanzamt)"
+norm = "§ 11 Abs. 2 Satz 2 EStG; § 108 Abs. 3 AO; H 11 „Allgemeines“ EStH"
+gegeben = { zahlungen = [{ nr = 1, voranmeldung = "2025-Q4", gesetzlich_faellig = "2026-01-10", verschoben_auf = "2026-01-12", gezahlt = "2026-01-12", betrag = "2000.00" }, { nr = 2, voranmeldung = "2026-Q4", gesetzlich_faellig = "2027-01-10", verschoben_auf = "2027-01-11", gezahlt = "2027-01-11", betrag = "2964.00" }] }
+erwartet = { jahr_der_betriebsausgabe = [{ nr = 1, jahr = 2026 }, { nr = 2, jahr = 2027 }] }
+
+[[fall]]
+id = "ja-euer-004"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Zufluss und Abfluss“ (Lastschrift)"
+norm = "§ 11 Abs. 2 Satz 2 EStG; Anleitung zur Anlage EÜR 2026, Zeile 59"
+gegeben = { zahlung = { voranmeldung = "2027-Q4", abgegeben = "2028-01-07", faellig = "2028-01-10", lastschriftmandat = true, konto_gedeckt = true, belastet = "2028-01-13", betrag = "3000.00" } }
+erwartet = { abfluss_gilt_als_erfolgt_am = "2028-01-10", jahr_der_betriebsausgabe = 2027 }
+
+[[fall]]
+id = "ja-euer-005"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Zufluss und Abfluss“ (zweiter Punkt: fällig und geleistet)"
+norm = "§ 11 Abs. 2 Satz 2 EStG; H 11 „Allgemeines“ EStH"
+gegeben = { zahlung = { beschreibung = "Miete Dezember 2026, regelmäßig wiederkehrend", faellig = "2026-12-01", gezahlt = "2027-01-05", betrag = "500.00" } }
+erwartet = { jahr_der_betriebsausgabe = 2027 }
+
+[[fall]]
+id = "ja-euer-006"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Zufluss und Abfluss“ (erster und zweiter Punkt)"
+norm = "§ 11 Abs. 2 Satz 1 EStG"
+gegeben = { zahlung = { beschreibung = "einmalige Fortbildung, Rechnung vom 2026-12-15", faellig = "2027-01-04", gezahlt = "2027-01-04", betrag = "1190.00" } }
+erwartet = { jahr_der_betriebsausgabe = 2027 }
+
+[[fall]]
+id = "ja-euer-007"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Zufluss und Abfluss“ (zweiter Punkt) und „Folgen für die Software“ (Stichtagslogik, 22. bis 31. Dezember)"
+norm = "§ 11 Abs. 1 Satz 2, Abs. 2 Satz 2 EStG"
+gegeben = { zahlung = { beschreibung = "Miete Januar 2027, regelmäßig wiederkehrend", faellig = "2026-12-30", gezahlt = "2026-12-30", betrag = "500.00" } }
+erwartet = { jahr_der_betriebsausgabe = 2027, darstellung = "Vorschlag des Programms mit Anzeige der Regel" }
+
+[[fall]]
+id = "ja-euer-008"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Beispiel Muster Freiberuflerin 2026“ (Rechnung vom Dezember)"
+norm = "§ 11 Abs. 1 Satz 1 EStG"
+gegeben = { rechnung = { datum = "2026-12-10", netto = "5000.00", umsatzsteuer = "950.00", zahlungseingang = "2027-01-20" } }
+erwartet = { zeile_15_2026 = "0.00", zeile_17_2026 = "0.00", zeile_15_2027 = "5000.00", zeile_17_2027 = "950.00" }
+
+[[fall]]
+id = "ja-euer-009"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Anlage AVEÜR 2026“ und „Beispiel Muster Freiberuflerin 2026“"
+norm = "§ 4 Abs. 3 Satz 3, § 7 Abs. 1 Satz 4 EStG"
+gegeben = { wirtschaftsgut = { beschreibung = "Notebook", anschaffungskosten = "1800.00", lieferung = "2026-04-01", nutzungsdauer_jahre = 3 } }
+erwartet = { afa_2026 = "450.00", aveuer = { zugaenge = "1800.00", afa = "450.00", buchwert_ende = "1350.00", zeile_63 = "450.00" }, euer_zeile_34 = "450.00", anfangswert_2027 = "1350.00", gruppe = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "ja-euer-010"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Anlage AVEÜR 2026“ (vierter Punkt) und „Beispiel Muster Freiberuflerin 2026“"
+norm = "§ 6 Abs. 2 Satz 1 und 4 EStG; Anleitung zur Anlage EÜR 2026, Zeile 37"
+gegeben = { wirtschaftsgut = { beschreibung = "Bürostuhl", anschaffungskosten = "500.00", lieferung = "2026-02-10" } }
+erwartet = { euer_zeile_37 = "500.00", in_anlage_aveuer = false, verzeichnis_geringwertige = true }
+
+[[fall]]
+id = "ja-euer-011"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Umsatzsteuer in der Einnahmenüberschussrechnung“ (zweiter Punkt)"
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 58"
+gegeben = { ausgabe = { beschreibung = "Cloud-Dienst eines EU-Unternehmers", netto = "1000.00", behandlung = "§ 13b Abs. 1 UStG", gezahlt = "2026-05-05" } }
+erwartet = { ausgabenzeile_betrag = "1000.00", zeile_58 = "leer" }
+
+[[fall]]
+id = "ja-euer-012"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Umsatzsteuer in der Einnahmenüberschussrechnung“ (erster und dritter Punkt)"
+norm = "Anleitung zur Anlage EÜR 2026, Zeilen 12 und 58"
+gegeben = { mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }, einnahme = { vereinnahmt = "2000.00" }, ausgabe = { beschreibung = "Arbeitsmittel", brutto = "119.00", steuer = "19.00" } }
+erwartet = { zeile_12 = "2000.00", zeilen_15_bis_17 = "leer", ausgabenzeile_betrag = "119.00", zeile_58 = "leer" }
+
+[[fall]]
+id = "ja-euer-013"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Teilzahlungen)"
+norm = "§ 11 Abs. 1 Satz 1 EStG"
+gegeben = { rechnung = { netto = "1000.00", umsatzsteuer = "190.00", brutto = "1190.00" }, zahlungseingaenge = [{ datum = "2026-12-15", betrag = "595.00" }, { datum = "2027-01-15", betrag = "595.00" }] }
+erwartet = { jahr_2026 = { zeile_15 = "500.00", zeile_17 = "95.00" }, jahr_2027 = { zeile_15 = "500.00", zeile_17 = "95.00" } }
+
+[[fall]]
+id = "ja-euer-014"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Anlagenabgang); kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Abgang eines Anlageguts“"
+norm = "Anleitung zur Anlage EÜR 2026, Zeilen 19 und 39"
+gegeben = { abgaenge = [{ nr = 1, beschreibung = "Anlagegut, Restbuchwert zum Abgang 400,00 (gegeben)", erloes_netto = "600.00", zufluss = "2026-08-20" }, { nr = 2, beschreibung = "Wirtschaftsgut eines Sammelpostens", erloes_netto = "300.00", zufluss = "2026-08-20" }] }
+erwartet = { ergebnis = [{ nr = 1, zeile_19 = "600.00", zeile_39 = "400.00" }, { nr = 2, zeile_19 = "300.00", zeile_39 = "leer" }] }
+
+[[fall]]
+id = "ja-euer-015"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Die EÜR als Bericht über ein doppeltes Journal“ (erster Punkt nach der Tabelle) und „Offene Punkte“"
+norm = "§ 4 Abs. 3 EStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { vorgang = { beschreibung = "Aufnahme eines Bankdarlehens", zufluss = "2026-03-01", betrag = "20000.00" } }
+
+[[fall]]
+id = "ja-euer-016"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Wer die Einnahmenüberschussrechnung nutzen darf“"
+norm = "§ 4 Abs. 3 Satz 1 EStG; §§ 140, 141 Abs. 1 und 2 AO; § 13 Abs. 3 GmbHG; § 238 Abs. 1 HGB"
+gegeben = { betriebe = [{ nr = 1, art = "GmbH", umsatz = "50000.00" }, { nr = 2, art = "Freiberufler (§ 18 EStG), bilanziert nicht freiwillig", umsatz = "1000000.00", gewinn = "300000.00" }, { nr = 3, art = "Gewerbetreibender ohne Kaufmannseigenschaft", gewinn_2026 = "90000.00", mitteilung_der_finanzbehoerde = "bekanntgegeben 2027-09-01" }] }
+erwartet = { ergebnis = [{ nr = 1, euer = "abgelehnt, Bilanz" }, { nr = 2, euer = "zulässig" }, { nr = 3, euer = "zulässig für 2026 und 2027; Buchführungspflicht ab dem Wirtschaftsjahr 2028" }] }
+
+[[fall]]
+id = "ja-euer-017"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitte „Wer die Einnahmenüberschussrechnung nutzen darf“ (Einzelkaufmann) und „Rechtsgrundlagen“ (§ 241a Satz 1 HGB)"
+norm = "§ 241a Satz 1, § 242 Abs. 4 HGB"
+gegeben = { kaufleute = [{ nr = 1, stichtage = [{ umsatzerloese = "800000.00", jahresueberschuss = "80000.00" }, { umsatzerloese = "800000.00", jahresueberschuss = "80000.00" }] }, { nr = 2, stichtage = [{ umsatzerloese = "800000.00", jahresueberschuss = "80000.00" }, { umsatzerloese = "800001.00", jahresueberschuss = "80000.00" }] }] }
+erwartet = { ergebnis = [{ nr = 1, befreit_nach_241a = true }, { nr = 2, befreit_nach_241a = false }] }

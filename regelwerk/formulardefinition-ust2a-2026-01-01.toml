@@ -1,0 +1,630 @@
+# Formulardefinition of the Umsatzsteuererklärung for the calendar year 2026 (Vordruckmuster USt 2 A
+# 2026, BMF vom 29.12.2025), read by the same interpreter as the Voranmeldung (crate decuma-meldung,
+# module formular) over the Buchungszeilen of the whole year with the same deciding days. Lines and
+# Kennzahlen as kb jahresabschluss/umsatzsteuererklaerung-jahr.md reads them from the form (sections
+# "Vordruck USt 2 A 2026", Rechenweg Abschnitt K, and "Dieselben Steuerschlüssel speisen
+# Voranmeldung und Jahreserklärung"). Schema: the head of formulardefinition-ustva-2026-01-01.toml;
+# besides: `voranmeldung` names the Kennzahl of the Voranmeldung a field is reconciled with,
+# `quelle_wert = "eingabe"` takes the value from outside the lines (Kennzahl 133 from the
+# Besteuerungsart, line 125 the Vorauszahlungssoll or, in a berichtigte Erklärung, the tax assessed
+# so far), and a pruefung with code `rueckfrage` asks the year when a line of its keys needs a split
+# the key does not carry.
+art = "formulardefinition"
+kennung = "ust2a"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # rounding direction as in the Voranmeldung, not verified (kb umsatzsteuererklaerung-jahr.md, Offene Punkte)
+zweite_ableitung = true # the catalog recomputes the year of the Muster GmbH (ja-ust-001 to -012)
+golden_tests = true
+
+# ---------- Rounding parameters: the values of the Voranmeldung (ADR 0039: not gated) ----------
+
+[[eintrag]]
+schluessel = "bemessungsgrundlage"
+typ = "parameter"
+wert = "kaufmaennisch"
+verifiziert = false
+fundstelle = "Anleitung USt 2 E 2026, allgemeiner Teil: Bemessungsgrundlagen in vollen Euro"
+# internal (ADR 0039, not shown): Richtung wie in der Voranmeldung, nicht verifiziert (kb Offene Punkte, erster Punkt).
+hinweis = "Kaufmännisch gerundet auf volle Euro, halbe Euro vom Nullpunkt weg."
+
+[[eintrag]]
+schluessel = "steuer_basis"
+typ = "parameter"
+wert = "exakte_summe"
+verifiziert = false
+fundstelle = "§ 16 Abs. 1 Satz 3 UStG: von der Summe der Umsätze ausgehen"
+# internal (ADR 0039, not shown): ob die Steuer aus der gerundeten oder der centgenauen Summe zu rechnen ist, nicht verifiziert; Wert der Voranmeldung.
+hinweis = "Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
+abgerufen_am = 2026-11-23
+
+# ---------- Fields, in the order of the form ----------
+
+[[eintrag]]
+schluessel = "110"
+typ = "feld"
+kennzahl = "110"
+zeile = 3
+art = "angabe"
+einheit = "angabe"
+label = "ust2a.110"
+bezeichnung = "Berichtigte Steuererklärung (1 = Ja)"
+quelle_wert = "berichtigte_anmeldung"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 3; kb umsatzsteuererklaerung-jahr.md, Berichtigung"
+
+[[eintrag]]
+schluessel = "133"
+typ = "feld"
+kennzahl = "133"
+zeile = 21
+art = "angabe"
+einheit = "angabe"
+label = "ust2a.133"
+bezeichnung = "Besteuerung der Entgelte: 1 vereinbarte, 2 vereinnahmte Entgelte"
+quelle_wert = "eingabe"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 21"
+
+# Abschnitt B
+
+[[eintrag]]
+schluessel = "177"
+typ = "feld"
+kennzahl = "177"
+zeile = 24
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.177"
+bezeichnung = "Lieferungen und sonstige Leistungen zu 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_19"], rolle = "basis", plus = "haben" }]
+voranmeldung = "81"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 24"
+
+[[eintrag]]
+schluessel = "z24.steuer"
+typ = "feld"
+zeile = 24
+art = "steuer"
+einheit = "cent"
+label = "ust2a.z24.steuer"
+bezeichnung = "Steuer zu Kennzahl 177"
+auswahl = [{ schluessel = ["UST_19"], rolle = "steuer", plus = "haben" }]
+aus = "177"
+voranmeldung = "z13.steuer"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 24"
+
+[[eintrag]]
+schluessel = "275"
+typ = "feld"
+kennzahl = "275"
+zeile = 27
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.275"
+bezeichnung = "Lieferungen und sonstige Leistungen zu 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_7"], rolle = "basis", plus = "haben" }]
+voranmeldung = "86"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 27"
+
+[[eintrag]]
+schluessel = "z27.steuer"
+typ = "feld"
+zeile = 27
+art = "steuer"
+einheit = "cent"
+label = "ust2a.z27.steuer"
+bezeichnung = "Steuer zu Kennzahl 275"
+auswahl = [{ schluessel = ["UST_7"], rolle = "steuer", plus = "haben" }]
+aus = "275"
+voranmeldung = "z14.steuer"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 27"
+
+[[eintrag]]
+schluessel = "z41"
+typ = "feld"
+zeile = 41
+art = "summe"
+einheit = "cent"
+label = "ust2a.z41"
+bezeichnung = "Summe der Steuer Abschnitt B"
+plus = ["z24.steuer", "z27.steuer"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 41"
+
+# Abschnitt C
+
+[[eintrag]]
+schluessel = "741"
+typ = "feld"
+kennzahl = "741"
+zeile = 42
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.741"
+bezeichnung = "Steuerfreie innergemeinschaftliche Lieferungen"
+auswahl = [{ schluessel = ["FREI_IGL"], rolle = "basis", plus = "haben" }]
+voranmeldung = "41"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 42"
+
+[[eintrag]]
+schluessel = "236"
+typ = "feld"
+kennzahl = "236"
+zeile = 53
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.236"
+bezeichnung = "Umsätze nach § 19 Abs. 1 UStG"
+auswahl = [{ schluessel = ["KLEINUNTERNEHMER"], rolle = "basis", plus = "haben" }]
+voranmeldung = "48"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 53"
+
+# Abschnitt D
+
+[[eintrag]]
+schluessel = "781"
+typ = "feld"
+kennzahl = "781"
+zeile = 57
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.781"
+bezeichnung = "Innergemeinschaftliche Erwerbe zu 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["IGE_19"], rolle = "basis", plus = "soll" }]
+voranmeldung = "89"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 57"
+
+[[eintrag]]
+schluessel = "z57.steuer"
+typ = "feld"
+zeile = 57
+art = "steuer"
+einheit = "cent"
+label = "ust2a.z57.steuer"
+bezeichnung = "Steuer zu Kennzahl 781"
+auswahl = [{ schluessel = ["IGE_19"], rolle = "steuer", plus = "haben" }]
+aus = "781"
+voranmeldung = "z25.steuer"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 57"
+
+[[eintrag]]
+schluessel = "793"
+typ = "feld"
+kennzahl = "793"
+zeile = 58
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.793"
+bezeichnung = "Innergemeinschaftliche Erwerbe zu 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["IGE_7"], rolle = "basis", plus = "soll" }]
+voranmeldung = "93"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 58"
+
+[[eintrag]]
+schluessel = "z58.steuer"
+typ = "feld"
+zeile = 58
+art = "steuer"
+einheit = "cent"
+label = "ust2a.z58.steuer"
+bezeichnung = "Steuer zu Kennzahl 793"
+auswahl = [{ schluessel = ["IGE_7"], rolle = "steuer", plus = "haben" }]
+aus = "793"
+voranmeldung = "z26.steuer"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 58"
+
+[[eintrag]]
+schluessel = "z62"
+typ = "feld"
+zeile = 62
+art = "summe"
+einheit = "cent"
+label = "ust2a.z62"
+bezeichnung = "Summe der Steuer Abschnitt D"
+plus = ["z57.steuer", "z58.steuer"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 62"
+
+# Abschnitt G
+
+[[eintrag]]
+schluessel = "846"
+typ = "feld"
+kennzahl = "846"
+zeile = 71
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.846"
+bezeichnung = "Sonstige Leistungen eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers (§ 13b Abs. 1 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7"], rolle = "basis", plus = "soll" }]
+voranmeldung = "46"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 71"
+
+[[eintrag]]
+schluessel = "847"
+typ = "feld"
+kennzahl = "847"
+zeile = 71
+art = "steuer"
+einheit = "cent"
+label = "ust2a.847"
+bezeichnung = "Steuer zu Kennzahl 846"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7"], rolle = "steuer", plus = "haben" }]
+aus = "846"
+voranmeldung = "47"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 71"
+
+[[eintrag]]
+schluessel = "873"
+typ = "feld"
+kennzahl = "873"
+zeile = 72
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.873"
+bezeichnung = "Umsätze, die unter das Grunderwerbsteuergesetz fallen, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "basis", plus = "soll" }]
+voranmeldung = "73"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 72"
+
+[[eintrag]]
+schluessel = "874"
+typ = "feld"
+kennzahl = "874"
+zeile = 72
+art = "steuer"
+einheit = "cent"
+label = "ust2a.874"
+bezeichnung = "Steuer zu Kennzahl 873"
+auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "steuer", plus = "haben" }]
+aus = "873"
+voranmeldung = "74"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 72"
+
+[[eintrag]]
+schluessel = "877"
+typ = "feld"
+kennzahl = "877"
+zeile = 73
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.877"
+bezeichnung = "Andere Leistungen (§ 13b Abs. 2 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST"], rolle = "basis", plus = "soll" }]
+voranmeldung = "84"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 73"
+
+[[eintrag]]
+schluessel = "878"
+typ = "feld"
+kennzahl = "878"
+zeile = 73
+art = "steuer"
+einheit = "cent"
+label = "ust2a.878"
+bezeichnung = "Steuer zu Kennzahl 877"
+auswahl = [{ schluessel = ["RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST"], rolle = "steuer", plus = "haben" }]
+aus = "877"
+voranmeldung = "85"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 73"
+
+[[eintrag]]
+schluessel = "z74"
+typ = "feld"
+zeile = 74
+art = "summe"
+einheit = "cent"
+label = "ust2a.z74"
+bezeichnung = "Summe der Steuer Abschnitt G"
+plus = ["847", "874", "878"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 74"
+
+# Abschnitt H
+
+[[eintrag]]
+schluessel = "209"
+typ = "feld"
+kennzahl = "209"
+zeile = 76
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.209"
+bezeichnung = "Steuerpflichtige Umsätze, für die der Leistungsempfänger die Steuer schuldet"
+auswahl = [{ schluessel = ["UST_13B_AUSGANG"], rolle = "basis", plus = "haben" }]
+voranmeldung = "60"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 76"
+
+[[eintrag]]
+schluessel = "721"
+typ = "feld"
+kennzahl = "721"
+zeile = 80
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.721"
+bezeichnung = "Nicht steuerbare sonstige Leistungen (§ 18b Satz 1 Nr. 2 UStG)"
+auswahl = [{ schluessel = ["NSTB_EU_B2B"], rolle = "basis", plus = "haben" }]
+voranmeldung = "21"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 80"
+
+[[eintrag]]
+schluessel = "205"
+typ = "feld"
+kennzahl = "205"
+zeile = 81
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ust2a.205"
+bezeichnung = "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)"
+auswahl = [{ schluessel = ["NSTB_AUSLAND"], rolle = "basis", plus = "haben" }]
+voranmeldung = "45"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 81"
+
+# Abschnitt I
+
+[[eintrag]]
+schluessel = "320"
+typ = "feld"
+kennzahl = "320"
+zeile = 85
+art = "vorsteuer"
+einheit = "cent"
+label = "ust2a.320"
+bezeichnung = "Vorsteuerbeträge aus Rechnungen von anderen Unternehmern"
+auswahl = [{ schluessel = ["VST_19", "VST_7"], rolle = "vorsteuer", plus = "soll" }]
+voranmeldung = "66"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 85"
+
+[[eintrag]]
+schluessel = "761"
+typ = "feld"
+kennzahl = "761"
+zeile = 86
+art = "vorsteuer"
+einheit = "cent"
+label = "ust2a.761"
+bezeichnung = "Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen"
+auswahl = [{ schluessel = ["IGE_19", "IGE_7"], rolle = "vorsteuer", plus = "soll" }]
+abzug_von = ["z57.steuer", "z58.steuer"]
+voranmeldung = "61"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 86"
+
+[[eintrag]]
+schluessel = "762"
+typ = "feld"
+kennzahl = "762"
+zeile = 87
+art = "vorsteuer"
+einheit = "cent"
+label = "ust2a.762"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer"
+auswahl = [{ schluessel = ["EUST"], rolle = "basis", plus = "soll" }]
+voranmeldung = "62"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 87"
+
+[[eintrag]]
+schluessel = "467"
+typ = "feld"
+kennzahl = "467"
+zeile = 89
+art = "vorsteuer"
+einheit = "cent"
+label = "ust2a.467"
+bezeichnung = "Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7", "RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST", "RC_GRESTG"], rolle = "vorsteuer", plus = "soll" }]
+abzug_von = ["847", "874", "878"]
+voranmeldung = "67"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 89"
+
+[[eintrag]]
+schluessel = "z93"
+typ = "feld"
+zeile = 93
+art = "summe"
+einheit = "cent"
+label = "ust2a.z93"
+bezeichnung = "Summe der Vorsteuerbeträge"
+plus = ["320", "761", "762", "467"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 93"
+
+# Abschnitt K: Zeile 114 = Zeilen 109 bis 113; 117 = 114 - 115; 122 = 117 + 119; 124 = 122; 126 = 124 - 125
+
+[[eintrag]]
+schluessel = "z109"
+typ = "feld"
+zeile = 109
+art = "summe"
+einheit = "cent"
+label = "ust2a.z109"
+bezeichnung = "Umsatzsteuer aus Zeile 41"
+plus = ["z41"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 109"
+
+[[eintrag]]
+schluessel = "z110"
+typ = "feld"
+zeile = 110
+art = "summe"
+einheit = "cent"
+label = "ust2a.z110"
+bezeichnung = "Umsatzsteuer aus Zeile 62"
+plus = ["z62"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 110"
+
+[[eintrag]]
+schluessel = "z113"
+typ = "feld"
+zeile = 113
+art = "summe"
+einheit = "cent"
+label = "ust2a.z113"
+bezeichnung = "Umsatzsteuer nach § 13b UStG aus Zeile 74"
+plus = ["z74"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 113"
+
+[[eintrag]]
+schluessel = "z114"
+typ = "feld"
+zeile = 114
+art = "summe"
+einheit = "cent"
+label = "ust2a.z114"
+bezeichnung = "Zwischensumme"
+plus = ["z109", "z110", "z113"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 114"
+
+[[eintrag]]
+schluessel = "z115"
+typ = "feld"
+zeile = 115
+art = "summe"
+einheit = "cent"
+label = "ust2a.z115"
+bezeichnung = "Abziehbare Vorsteuerbeträge aus Zeile 93"
+plus = ["z93"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 115"
+
+[[eintrag]]
+schluessel = "z117"
+typ = "feld"
+zeile = 117
+art = "summe"
+einheit = "cent"
+label = "ust2a.z117"
+bezeichnung = "Verbleibender Betrag"
+plus = ["z114"]
+minus = ["z115"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 117"
+
+[[eintrag]]
+schluessel = "318"
+typ = "feld"
+kennzahl = "318"
+zeile = 119
+art = "steuer"
+einheit = "cent"
+label = "ust2a.318"
+bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbeträge (§ 14c UStG)"
+auswahl = [{ schluessel = ["UST_14C"], rolle = "steuer", plus = "haben" }]
+voranmeldung = "69"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 119"
+
+[[eintrag]]
+schluessel = "z122"
+typ = "feld"
+zeile = 122
+art = "summe"
+einheit = "cent"
+label = "ust2a.z122"
+bezeichnung = "Umsatzsteuer"
+plus = ["z117", "318"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 122"
+
+[[eintrag]]
+schluessel = "816"
+typ = "feld"
+kennzahl = "816"
+zeile = 124
+art = "summe"
+einheit = "cent"
+label = "ust2a.816"
+bezeichnung = "Verbleibende Umsatzsteuer oder verbleibender Überschuss"
+plus = ["z122"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 124"
+
+[[eintrag]]
+schluessel = "z125"
+typ = "feld"
+zeile = 125
+art = "angabe"
+einheit = "cent"
+label = "ust2a.z125"
+bezeichnung = "Vorauszahlungssoll (in einer berichtigten Erklärung: die bisher festgesetzte Umsatzsteuer)"
+quelle_wert = "eingabe"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 125; Anleitung USt 2 E 2026 zu den Zeilen 124 bis 126"
+
+[[eintrag]]
+schluessel = "820"
+typ = "feld"
+kennzahl = "820"
+zeile = 126
+art = "summe"
+einheit = "cent"
+label = "ust2a.820"
+bezeichnung = "Abschlusszahlung oder Erstattungsanspruch"
+plus = ["816"]
+minus = ["z125"]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 126"
+
+# ---------- Checks ----------
+
+[[eintrag]]
+schluessel = "816.pflicht"
+typ = "pruefung"
+code = "pflicht"
+felder = ["816", "820", "133"]
+fundstelle = "Vordruck USt 2 A 2026, Zeilen 124 und 126: in jedem Fall ausfüllen; Zeile 21 aus der Besteuerungsart"
+
+[[eintrag]]
+schluessel = "steuerfrei.rueckfrage"
+typ = "pruefung"
+code = "rueckfrage"
+steuerschluessel = ["FREI_MIT_VST", "FREI_OHNE_VST", "IGE_FREI"]
+fundstelle = "Vordruck USt 2 A 2026, Zeilen 45 bis 54 und Abschnitt D: steuerfreie Umsätze nach Befreiungsnorm getrennt"
+
+# ---------- Kennzahlen of the form (kb umsatzsteuererklaerung-jahr.md, table of the sections) ----------
+
+[[eintrag]]
+schluessel = "vordruck"
+typ = "vordruck"
+fundstelle = "Vordruck USt 2 A 2026, Seiten 4 bis 9, aus dem Text des Vordruckmusters"
+kennzahlen = [
+  { kennzahl = "110", zeilen = "3" },
+  { kennzahl = "133", zeilen = "21" },
+  { kennzahl = "129", zeilen = "22", grund = "Angabe zur Verrechnung, nicht angeboten" },
+  { kennzahl = "500", zeilen = "23", grund = "Ergänzende Angaben, nicht angeboten" },
+  { kennzahl = "177", zeilen = "24" },
+  { kennzahl = "178", zeilen = "25", grund = "Unentgeltliche Wertabgaben: kein eigener Steuerschlüssel" },
+  { kennzahl = "179", zeilen = "26", grund = "Unentgeltliche Wertabgaben: kein eigener Steuerschlüssel" },
+  { kennzahl = "275", zeilen = "27" },
+  { kennzahl = "157", zeilen = "30", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk" },
+  { kennzahl = "155", zeilen = "33", grund = "Andere Steuersätze: kein Steuerschlüssel im Regelwerk" },
+  { kennzahl = "156", zeilen = "33", grund = "Andere Steuersätze: kein Steuerschlüssel im Regelwerk" },
+  { kennzahl = "741", zeilen = "42" },
+  { kennzahl = "752", zeilen = "45", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" },
+  { kennzahl = "237", zeilen = "50", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" },
+  { kennzahl = "286", zeilen = "51", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" },
+  { kennzahl = "287", zeilen = "52", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" },
+  { kennzahl = "236", zeilen = "53" },
+  { kennzahl = "240", zeilen = "54", grund = "Steuerfreie Umsätze nach Befreiungsnorm: der Steuerschlüssel trägt die Norm nicht (Rückfrage)" },
+  { kennzahl = "781", zeilen = "57" },
+  { kennzahl = "793", zeilen = "58" },
+  { kennzahl = "852", zeilen = "63", grund = "Steuerschuldner bei Auslagerung (§ 27 Abs. 40a UStG): nicht unterstützt" },
+  { kennzahl = "853", zeilen = "63", grund = "Steuerschuldner bei Auslagerung (§ 27 Abs. 40a UStG): nicht unterstützt" },
+  { kennzahl = "742", zeilen = "65", grund = "Innergemeinschaftliche Dreiecksgeschäfte: nicht unterstützt" },
+  { kennzahl = "846", zeilen = "71" },
+  { kennzahl = "847", zeilen = "71" },
+  { kennzahl = "873", zeilen = "72" },
+  { kennzahl = "874", zeilen = "72" },
+  { kennzahl = "877", zeilen = "73" },
+  { kennzahl = "878", zeilen = "73" },
+  { kennzahl = "209", zeilen = "76" },
+  { kennzahl = "211", zeilen = "79", grund = "Geschäftsveräußerung im Ganzen: kein Steuerschlüssel" },
+  { kennzahl = "721", zeilen = "80" },
+  { kennzahl = "205", zeilen = "81" },
+  { kennzahl = "650", zeilen = "84", grund = "Uneinbringlichkeit, ergänzende Angabe: nicht angeboten" },
+  { kennzahl = "320", zeilen = "85" },
+  { kennzahl = "761", zeilen = "86" },
+  { kennzahl = "762", zeilen = "87" },
+  { kennzahl = "467", zeilen = "89" },
+  { kennzahl = "357", zeilen = "95 bis 108", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): folgt nicht aus Steuerschlüsseln, nicht unterstützt" },
+  { kennzahl = "359", zeilen = "108", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): folgt nicht aus Steuerschlüsseln, nicht unterstützt" },
+  { kennzahl = "318", zeilen = "119" },
+  { kennzahl = "816", zeilen = "124" },
+  { kennzahl = "820", zeilen = "126" },
+]

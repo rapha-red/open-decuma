@@ -1,0 +1,37 @@
+# Abgabefrist of the yearly returns (Umsatzsteuererklärung, Körperschaftsteuer- and
+# Gewerbesteuererklärung, Einkommensteuererklärung with the Anlage EÜR): seven months after the
+# Kalenderjahr, with an adviser engaged for the returns the last day of February of the second
+# following year, both moved past a Saturday, Sunday or holiday. The Dauerfristverlängerung does not
+# extend it. Read by decuma-erklaerung::fristen. kb jahresabschluss/umsatzsteuererklaerung-jahr.md
+# ("Pflicht und Frist"), jahresabschluss/koerperschaftsteuer-erklaerung.md ("Frist, elektronische
+# Abgabe, E-Bilanz"), umsatzsteuer/dauerfristverlaengerung.md. The special dates of Art. 97 § 36
+# Abs. 3 EGAO end with 2024 and are not carried here.
+art = "frist"
+kennung = "jahreserklaerung"
+gueltig_ab = 2025-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__149.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # catalog fristen-jahr-001 to -004, -006
+golden_tests = true
+
+[[eintrag]]
+schluessel = "regelfrist"
+monate_nach_ablauf = 7
+norm = "§ 149 Abs. 2 Satz 1 AO"
+
+[[eintrag]]
+schluessel = "beraten"
+februar_des_jahres_nach_ablauf = 2
+norm = "§ 149 Abs. 3 Nr. 2 bis 4 AO"
+
+[[eintrag]]
+schluessel = "verschiebung"
+norm = "§ 108 Abs. 3 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__108.html"
+abgerufen_am = 2026-11-23

@@ -20,6 +20,8 @@
   import Extern from './Extern.svelte'
   import Einstellungen from './SteuernEinstellungen.svelte'
   import Jahresabschluss from './Jahresabschluss.svelte'
+  import Jahreserklaerung from './Jahreserklaerung.svelte'
+  import { jahrMeldung } from '../lib/jahr'
   import { app } from '../lib/app.svelte'
   import Verwaltung from './Verwaltung.svelte'
 
@@ -33,6 +35,8 @@
   let error = $state<unknown>(null)
   const jahr = Number(heute().slice(0, 4))
   let neu = $state(0)
+  /** The yearly returns of this Mandant: a Kapitalgesellschaft keeps books; a natural person with an EÜR has the EÜR. */
+  const jahresarten = $derived(app.info?.mandantenart === 'juristische_person' ? (['ust', 'kst', 'gewst', 'ebilanz'] as const) : app.info?.bilanz === false ? (['ust', 'euer'] as const) : (['ust', 'ebilanz'] as const))
   $effect(() => {
     void neu
     if (tab === 'einstellungen' || tab === 'verwaltung' || !tab) return
@@ -94,7 +98,7 @@
 {#if s[1] === 'jahresabschluss'}
   {#key s[2]}<Jahresabschluss />{/key}
 {:else if !tab}
-  {#key s[1]}{#if s[1].startsWith('zm-')}<Zm id={s[1]} />{:else}<Meldung id={s[1]} />{/if}{/key}
+  {#key s[1]}{#if s[1].startsWith('zm-')}<Zm id={s[1]} />{:else if jahrMeldung(s[1])}<Jahreserklaerung id={s[1]} />{:else}<Meldung id={s[1]} />{/if}{/key}
 {:else}
   <section class="page">
     <div class="page-head"><h1>{t('nav.steuern')}</h1></div>
@@ -141,6 +145,11 @@
       </ol>
     {:else if tab === 'meldungen'}
       {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
+      <section class="jahres" data-testid="jahreserklaerungen">
+        {#each [jahr - 1, jahr] as j (j)}
+          <p><span class="term" use:tip={t('je.liste.tip')}>{t('je.liste', { jahr: j })}</span>{#each jahresarten as a (a)}{' · '}<a href={`#/steuern/${a}-${j}`}>{t(`je.titel.${a}` as Key, { jahr: '' }).trim()}</a>{/each}</p>
+        {/each}
+      </section>
       <div class="toolbar">
         <label class="field inline"><span class="sr">{t('meldungen.jahr')}</span>
           <select value={fJahr} onchange={(e) => setQuery({ 'f.jahr': e.currentTarget.value || undefined })}>
@@ -285,6 +294,9 @@
   }
   .klein {
     font-size: var(--fs-xs);
+  }
+  .jahres p {
+    margin: var(--s1) 0;
   }
   .extern {
     margin-top: var(--s5);

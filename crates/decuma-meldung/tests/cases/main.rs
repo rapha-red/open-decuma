@@ -17,6 +17,7 @@ mod katalog_bankformate;
 mod katalog_datev;
 mod katalog_fristen;
 mod katalog_jahresabschluss;
+mod katalog_jahreserklaerung;
 mod katalog_lohn;
 mod katalog_rechnungen;
 mod katalog_serie;

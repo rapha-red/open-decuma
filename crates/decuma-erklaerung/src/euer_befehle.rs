@@ -1,0 +1,348 @@
+//! The Einnahmenüberschussrechnung of a year as a Meldung over the payments of the Journal (kb
+//! jahresabschluss/euer-und-anlage-aveuer.md, "Die EÜR als Bericht über ein doppeltes Journal"):
+//! a Buchung paid at once counts on its day; a Buchung that opened an Offener Posten counts with
+//! each payment of Books 2 (`zahlung`) on its day, net amount and tax in proportion; a payment
+//! Buchung itself counts nothing (its money counts through the Posten it settles); Buchungen
+//! without money (Abschreibung, Umbuchung) count nothing; the Abschreibung comes from the
+//! Anlagenverzeichnis through the Anlage AVEÜR. A Konto of Ertrag or Aufwand without a line is a
+//! Rückfrage the person answers once (Angabe `zeile.<Konto>`), the group of an asset in the Anlage
+//! AVEÜR too (Angabe `gruppe.<Anlage>`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{Datelike, NaiveDate};
+use decuma_abschluss::afa::Linear;
+use decuma_buchhaltung::regeln;
+use decuma_commands::{Code, Ctx, Error};
+use decuma_core::{Betrag, Uuid};
+use decuma_mandant::mandant::Gewinnermittlung;
+use decuma_meldung::tx;
+use serde_json::{Value, json};
+
+use crate::euer::{self as eu, Anlagegut, Posten, Wiederkehrend};
+use crate::jahr_meldung::{Berechnung, Frage, Zeile, zwei};
+
+/// The labels of the lines of the Anlage EÜR 2026 the report fills (kb, "Anlage EÜR 2026").
+fn zeilenname(z: u32) -> &'static str {
+    match z {
+        8 => "Einkunftsart",
+        12 => "Betriebseinnahmen als Kleinunternehmer",
+        15 => "Umsatzsteuerpflichtige Betriebseinnahmen",
+        16 => "Steuerfreie und nicht steuerbare Betriebseinnahmen",
+        17 => "Vereinnahmte Umsatzsteuer",
+        18 => "Vom Finanzamt erstattete Umsatzsteuer",
+        19 => "Veräußerung von Anlagevermögen",
+        23 => "Summe der Betriebseinnahmen",
+        34 => "AfA auf bewegliche Wirtschaftsgüter",
+        37 => "Geringwertige Wirtschaftsgüter",
+        39 => "Restbuchwerte ausgeschiedener Anlagegüter",
+        40 => "Miete für Geschäftsräume",
+        44 => "Telekommunikation",
+        46 => "Fortbildungskosten",
+        52 => "Arbeitsmittel",
+        58 => "Gezahlte abziehbare Vorsteuer",
+        59 => "An das Finanzamt gezahlte Umsatzsteuer",
+        76 => "Summe der Betriebsausgaben",
+        98 => "Steuerpflichtiger Gewinn oder Verlust",
+        _ => "Zeile der Anlage EÜR",
+    }
+}
+
+struct Regeln {
+    konten: BTreeMap<(String, Option<String>), u32>,
+    steuer: u32,
+    vorsteuer: u32,
+    finanzamt: Option<(String, u32, u32)>,
+    einkunftsart: (u32, u32, u32),
+    anlage: (u32, u32),
+}
+
+fn regeln_aus(e: &[Value], kr: &str) -> Option<Regeln> {
+    let n = |x: &Value, k: &str| x[k].as_u64().map(|v| v as u32);
+    let typ = |t: &'static str| e.iter().filter(move |x| x["typ"] == t);
+    let mut konten = BTreeMap::new();
+    for x in typ("konto").filter(|x| x["kontenrahmen"] == kr) {
+        konten.insert(
+            (
+                x["konto"].as_str()?.to_string(),
+                x["steuerschluessel"].as_str().map(Into::into),
+            ),
+            n(x, "zeile")?,
+        );
+    }
+    let st = typ("steuer").next()?;
+    let ea = typ("einkunftsart").next()?;
+    let an = typ("anlage").next()?;
+    Some(Regeln {
+        konten,
+        steuer: n(st, "steuer")?,
+        vorsteuer: n(st, "vorsteuer")?,
+        finanzamt: typ("finanzamt")
+            .find(|x| x["kontenrahmen"] == kr)
+            .and_then(|x| Some((x["konto"].as_str()?.to_string(), n(x, "abfluss")?, n(x, "zufluss")?))),
+        einkunftsart: (n(ea, "zeile")?, n(ea, "freiberuflich")?, n(ea, "gewerbebetrieb")?),
+        anlage: (n(an, "linear")?, n(an, "gwg")?),
+    })
+}
+
+/// The window of the ten-day rule around the turn into `wende`: a Voranmeldung of the last period
+/// of the old year is due on 10 January (§ 18 Abs. 1 UStG, no Dauerfristverlängerung).
+fn ust_wiederkehrend(d: NaiveDate) -> Option<Wiederkehrend> {
+    let wende = if d.month() == 12 { d.year() + 1 } else { d.year() };
+    let faellig = NaiveDate::from_ymd_opt(wende, 1, 10)?;
+    let ab = NaiveDate::from_ymd_opt(wende - 1, 12, 22)?;
+    (d >= ab && d <= faellig).then_some(Wiederkehrend {
+        faellig,
+        jahr: wende - 1,
+    })
+}
+
+type Zeilen = Vec<(Uuid, NaiveDate, String, String, Betrag, Option<String>, Option<String>)>;
+
+pub struct Ergebnis {
+    pub e: eu::Ergebnis,
+    pub aveuer: eu::Aveuer,
+    pub rueckfragen: Vec<Frage>,
+}
+
+pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
+    let sp = ctx.sprache;
+    let bis = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| Error::new(Code::Validation, "no such year"))?;
+    if decuma_mandant::mandant::gewinnermittlung(ctx, bis).await? != Some(Gewinnermittlung::Einnahmenueberschuss) {
+        return Err(Error::new(
+            Code::NotAllowed,
+            "this Betrieb keeps a balance sheet; the Einnahmenüberschussrechnung is for a Betrieb that determines its profit by it",
+        )
+        .de("Dieser Betrieb bilanziert; die Einnahmenüberschussrechnung gibt es nur für einen Betrieb, der seinen Gewinn so ermittelt.")
+        .next("Use the Jahresabschluss and the E-Bilanz of the year.")
+        .next_de("Jahresabschluss und E-Bilanz des Jahres nutzen"));
+    }
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let r = regeln::version(ctx, "abschluss", "euer", bis)
+        .await
+        .map_err(|_| decuma_abschluss::regeln::ohne_regeln(jahr, "euer"))?;
+    let plan = decuma_buchhaltung::journal::plan(ctx, betrieb, bis, false).await?;
+    let rg = regeln_aus(&r.inhalt, &plan.version.kennung)
+        .ok_or_else(|| Error::new(Code::Internal, "rule data abschluss euer"))?;
+    let angaben = crate::jahr_meldung::angaben_lesen(ctx, crate::jahr_meldung::EUER, jahr).await?;
+    // ponytail: every Buchung of the Betrieb is read; a window around the year when books grow.
+    let zeilen: Zeilen = sqlx::query_as(
+        "select b.id, b.datum, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle from buchungszeile l
+           join buchung b on b.id = l.buchung_id where b.betrieb_id = $1 order by b.nummer, l.pos",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    let zahlungen: Vec<(Uuid, Uuid, Betrag, NaiveDate)> =
+        sqlx::query_as("select buchung_id, posten_id, betrag, datum from zahlung")
+            .fetch_all(ctx.db())
+            .await?;
+    let zahlbuchungen: BTreeSet<Uuid> = zahlungen.iter().filter(|z| z.0 != z.1).map(|z| z.0).collect();
+    let mut je: BTreeMap<Uuid, (NaiveDate, Vec<_>)> = BTreeMap::new();
+    for (id, d, k, s, b, st, rolle) in zeilen {
+        je.entry(id).or_insert((d, vec![])).1.push((k, s, b, st, rolle));
+    }
+    let rolle = |k: &str| plan.konten.get(k).and_then(|x| x.rolle.clone());
+    let kontoart = |k: &str| plan.konten.get(k).map(|x| x.art.clone()).unwrap_or_default();
+    let mut posten = vec![];
+    let mut offen: BTreeMap<String, String> = BTreeMap::new();
+    for (id, (datum, l)) in &je {
+        if zahlbuchungen.contains(id) {
+            continue;
+        }
+        let op: Option<Betrag> = l
+            .iter()
+            .filter(|x| matches!(rolle(&x.0).as_deref(), Some("forderungen" | "verbindlichkeiten")))
+            .map(|x| x.2)
+            .reduce(|a, b| a + b);
+        let geld = l
+            .iter()
+            .any(|x| matches!(rolle(&x.0).as_deref(), Some("bank" | "kasse" | "privateinlage")));
+        // (day, share of the Buchung paid that day).
+        let anteile: Vec<(NaiveDate, Betrag)> = match op {
+            Some(brutto) if !brutto.is_zero() => zahlungen
+                .iter()
+                .filter(|z| z.1 == *id)
+                .map(|z| (z.3, z.2 / brutto))
+                .collect(),
+            _ if geld => vec![(*datum, Betrag::ONE)],
+            _ => vec![],
+        };
+        for (tag, anteil) in anteile {
+            for (k, seite, b, st, r) in l {
+                let soll = seite == "soll";
+                let v = (*b * anteil).round_dp(2);
+                let fa = rg.finanzamt.as_ref().filter(|f| f.0 == *k);
+                let p = |zeile: u32, betrag: Betrag, w: Option<Wiederkehrend>| Posten {
+                    zeile,
+                    betrag,
+                    steuer: Betrag::ZERO,
+                    steuerzeile: None,
+                    gezahlt: tag,
+                    wiederkehrend: w,
+                };
+                if let Some((_, abfluss, zufluss)) = fa {
+                    posten.push(if soll {
+                        p(*abfluss, v, ust_wiederkehrend(tag))
+                    } else {
+                        p(*zufluss, v, ust_wiederkehrend(tag))
+                    });
+                    continue;
+                }
+                match r.as_deref() {
+                    Some("steuer") => {
+                        posten.push(p(rg.steuer, if soll { -v } else { v }, None));
+                        continue;
+                    }
+                    Some("vorsteuer") => {
+                        posten.push(p(rg.vorsteuer, if soll { v } else { -v }, None));
+                        continue;
+                    }
+                    _ => {}
+                }
+                let art = kontoart(k);
+                if art != "ertrag" && art != "aufwand" {
+                    continue;
+                }
+                let zeile = rg
+                    .konten
+                    .get(&(k.clone(), st.clone()))
+                    .or(rg.konten.get(&(k.clone(), None)))
+                    .copied()
+                    .or_else(|| {
+                        angaben
+                            .get(&format!("zeile.{k}"))
+                            .and_then(|v| v.as_str()?.parse().ok())
+                    });
+                let Some(zeile) = zeile else {
+                    let name = plan.konten.get(k).map(|x| x.bezeichnung.clone()).unwrap_or_default();
+                    offen.insert(k.clone(), name);
+                    continue;
+                };
+                // Ertrag counts on the Haben side, Aufwand on the Soll side.
+                let betrag = if (art == "ertrag") != soll { v } else { -v };
+                posten.push(p(zeile, betrag, None));
+            }
+        }
+    }
+    // The assets of the Anlagenverzeichnis.
+    #[allow(clippy::type_complexity)]
+    let anlagen: Vec<(Uuid, String, String, Betrag, NaiveDate, Option<i32>, bool)> = sqlx::query_as(
+        "select id, bezeichnung, behandlung, anschaffungskosten, lieferung, jahre, voll_im_ersten_jahr from anlage
+          where betrieb_id = $1 order by lieferung, angelegt_am",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut rueckfragen = vec![];
+    let mut weitere = vec![];
+    let mut gueter = vec![];
+    for (aid, bez, beh, ak, lief, jahre, voll) in anlagen {
+        match (beh.as_str(), jahre) {
+            ("gwg", _) if lief.year() == jahr => weitere.push((rg.anlage.1, ak)),
+            ("anlage", Some(j)) => {
+                let gruppe = angaben
+                    .get(&format!("gruppe.{aid}"))
+                    .and_then(|v| v.as_str().map(str::to_owned));
+                if gruppe.is_none() {
+                    rueckfragen.push(Frage {
+                        schluessel: format!("gruppe.{aid}"),
+                        frage: tx(
+                            sp,
+                            format!("Which group of the Anlage AVEÜR does {bez} belong to (kfz, bueroausstattung, andere, immateriell)?"),
+                            format!("Zu welcher Gruppe der Anlage AVEÜR gehört {bez} (kfz, bueroausstattung, andere, immateriell)?"),
+                        ),
+                        norm: "Anleitung zur Anlage AVEÜR 2026".into(),
+                    });
+                }
+                gueter.push(Anlagegut {
+                    linear: Linear {
+                        anschaffungskosten: ak,
+                        lieferung: lief,
+                        jahre: j as u32,
+                        voll_im_ersten_jahr: voll,
+                    },
+                    beweglich: gruppe.as_deref() != Some("immateriell"),
+                    gruppe,
+                });
+            }
+            _ => {}
+        }
+    }
+    let av = eu::aveuer(jahr, &gueter, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
+    weitere.push((rg.anlage.0, av.zeile_63));
+    let art: Option<String> = sqlx::query_scalar("select taetigkeitsart from betrieb where id = $1")
+        .bind(betrieb)
+        .fetch_one(ctx.db())
+        .await?;
+    let ea = match art.as_deref() {
+        Some("freiberuflich") => rg.einkunftsart.1,
+        _ => rg.einkunftsart.2,
+    };
+    let mut e = eu::berechnen(jahr, &posten, &weitere);
+    e.zeilen.insert(rg.einkunftsart.0, Betrag::from(ea));
+    for (k, name) in offen {
+        rueckfragen.push(Frage {
+            schluessel: format!("zeile.{k}"),
+            frage: tx(
+                sp,
+                format!("Which line of the Anlage EÜR does Konto {k} {name} belong to?"),
+                format!("Zu welcher Zeile der Anlage EÜR gehört das Konto {k} {name}?"),
+            ),
+            norm: "Anleitung zur Anlage EÜR 2026".into(),
+        });
+    }
+    Ok(Ergebnis {
+        e,
+        aveuer: av,
+        rueckfragen,
+    })
+}
+
+pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> {
+    let sp = ctx.sprache;
+    let x = rechnen(ctx, jahr).await?;
+    let mut b = Berechnung::leer(Error::new(Code::Conflict, ""));
+    b.wartet = None;
+    b.zeilen =
+        x.e.zeilen
+            .iter()
+            .map(|(z, v)| Zeile {
+                schluessel: format!("zeile_{z}"),
+                nr: Some(*z),
+                bezeichnung: zeilenname(*z).into(),
+                herkunft: if [23, 76, 98].contains(z) {
+                    "rechenschritt"
+                } else {
+                    "berechnet"
+                }
+                .into(),
+                wert: Some(if *z == 8 { *v } else { zwei(*v) }),
+            })
+            .collect();
+    b.rueckfragen = x.rueckfragen;
+    for (d, betrag, j) in &x.e.zehn_tage {
+        b.warnungen.push((
+            "zehn_tage_regel",
+            format!(
+                "The payment of {} on {d} counts in {j} (ten-day rule, H 11 EStH).",
+                sp.eur(*betrag)
+            ),
+            format!(
+                "Die Zahlung über {} vom {} zählt im Jahr {j} (Zehn-Tage-Regel, H 11 EStH).",
+                decuma_commands::Sprache::De.eur(*betrag),
+                decuma_commands::Sprache::De.tag(*d)
+            ),
+        ));
+    }
+    b.bericht = json!({
+        "aveuer": x.aveuer,
+        "umsatzsteuer_effekt": x.e.umsatzsteuer_effekt,
+        "zehn_tage": x.e.zehn_tage,
+        "einnahmen": x.e.zeilen.get(&23),
+        "ausgaben": x.e.zeilen.get(&76),
+        "gewinn": x.e.zeilen.get(&98),
+    });
+    b.zusatz = json!({ "aveuer": x.aveuer });
+    Ok(b)
+}

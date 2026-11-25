@@ -49,6 +49,7 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_meldung::commands());
     entries.extend(decuma_auswertung::commands());
     entries.extend(decuma_abschluss::commands());
+    entries.extend(decuma_erklaerung::commands());
     entries.extend(decuma_privat::commands());
     entries.extend(decuma_lohn::befehle::commands());
     entries.extend(decuma_verwaltung::commands());
@@ -800,6 +801,15 @@ fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String
                 .cloned()
                 .with_context(|| format!("seed variable {s} not set"))?;
         }
+        // A variable inside a text (`gruppe.$anlage`): replaced by its value.
+        serde_json::Value::String(s) if s.contains('$') => {
+            let (vor, name) = s.split_once('$').unwrap_or_default();
+            let w = vars
+                .get(name)
+                .and_then(|x| x.as_str())
+                .with_context(|| format!("seed variable ${name} not set"))?;
+            *v = serde_json::Value::String(format!("{vor}{w}"));
+        }
         serde_json::Value::Array(a) => a.iter_mut().try_for_each(|x| einsetzen(x, vars))?,
         serde_json::Value::Object(o) => o.values_mut().try_for_each(|x| einsetzen(x, vars))?,
         _ => {}
@@ -815,7 +825,10 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
-        other => bail!("unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss"),
+        "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
+        other => bail!(
+            "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
+        ),
     };
     let seed: Seed = serde_json::from_str(text)?;
     // The seed books against the rule data of this build; loading is idempotent.

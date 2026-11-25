@@ -41,6 +41,19 @@ pub enum EFormat {
     Pdf,
 }
 
+/// How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
+/// (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
+/// a Buchung with such a partner is a trigger the person looks at, never an amount.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Beziehung {
+    Gesellschafter,
+    Geschaeftsfuehrer,
+    NahestehendePerson,
+    /// Sets the relation back to none (never stored).
+    Keine,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GeschaeftspartnerEingabe {
@@ -79,6 +92,9 @@ pub struct GeschaeftspartnerEingabe {
     pub leitweg_id: Option<String>,
     #[serde(default)]
     pub e_rechnung: Option<EFormat>,
+    /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+    #[serde(default)]
+    pub beziehung: Option<Beziehung>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -131,6 +147,9 @@ pub struct Geschaeftspartner {
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default)]
     pub e_rechnung: Option<EFormat>,
+    /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+    #[serde(default)]
+    pub beziehung: Option<Beziehung>,
     pub erstellt_am: DateTime<Utc>,
     pub archiviert_am: Option<DateTime<Utc>>,
 }
@@ -160,7 +179,7 @@ pub(crate) fn aus_text<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, Err
 }
 
 const SPALTEN_SQL: &str = "select id, rollen, name, nummer, strasse, plz, ort, land, sitz, email_rechnung, ust_idnr,
-  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, erstellt_am, archiviert_am
+  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, beziehung, erstellt_am, archiviert_am
   from geschaeftspartner";
 
 fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
@@ -187,6 +206,11 @@ fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
         leitweg_id: z.try_get("leitweg_id")?,
         e_rechnung: z
             .try_get::<Option<String>, _>("e_rechnung")?
+            .as_deref()
+            .map(aus_text)
+            .transpose()?,
+        beziehung: z
+            .try_get::<Option<String>, _>("beziehung")?
             .as_deref()
             .map(aus_text)
             .transpose()?,
@@ -239,6 +263,7 @@ fn zusammen(
         ustid_pruefung: None,
         leitweg_id: None,
         e_rechnung: None,
+        beziehung: None,
         erstellt_am: now,
         archiviert_am: None,
     });
@@ -255,6 +280,9 @@ fn zusammen(
     opt!(nummer, strasse, plz, ort, email_rechnung, steuernummer, leitweg_id);
     if e.e_rechnung.is_some() {
         g.e_rechnung = e.e_rechnung;
+    }
+    if let Some(b) = e.beziehung {
+        g.beziehung = Some(b).filter(|b| *b != Beziehung::Keine);
     }
     if e.ust_idnr.is_some() {
         let n = leer(e.ust_idnr).map(|s| s.replace(' ', "").to_uppercase());
@@ -320,11 +348,11 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     sqlx::query(
         "insert into geschaeftspartner (mandant_id, id, rollen, name, nummer, strasse, plz, ort, land, sitz,
            email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am,
-           leitweg_id, e_rechnung)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+           leitweg_id, e_rechnung, beziehung)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          on conflict (id) do update set rollen = $3, name = $4, nummer = $5, strasse = $6, plz = $7, ort = $8,
            land = $9, sitz = $10, email_rechnung = $11, ust_idnr = $12, steuernummer = $13, zahlungsziel_tage = $14,
-           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20",
+           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20, beziehung = $21",
     )
     .bind(ctx.target.id())
     .bind(g.geschaeftspartner_id)
@@ -346,6 +374,7 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     .bind(g.archiviert_am)
     .bind(&g.leitweg_id)
     .bind(g.e_rechnung.as_ref().map(text_von))
+    .bind(g.beziehung.as_ref().map(text_von))
     .execute(ctx.db())
     .await?;
     Ok(())

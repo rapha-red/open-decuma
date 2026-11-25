@@ -1,0 +1,86 @@
+# The Einnahmenüberschussrechnung over the double-entry Journal (Year-end 2, crate decuma-erklaerung,
+# module euer_befehle): which Konto and Steuerschlüssel feed which line of the Anlage EÜR 2026 (kb
+# jahresabschluss/euer-und-anlage-aveuer.md, "Anlage EÜR 2026", "Umsatzsteuer in der
+# Einnahmenüberschussrechnung", "Die EÜR als Bericht über ein doppeltes Journal", Anwendung). Entries
+# by `typ`: konto (an SKR04 Konto, optional `steuerschluessel`, its `zeile`), steuer (the rolle of a
+# tax line: steuer to line 17, vorsteuer to line 58), finanzamt (the Konto of the Umsatzsteuer
+# payments: paid to the Finanzamt line 59, refunded line 18), einkunftsart (line 8 per
+# Tätigkeitsart), anlage (line of the Abschreibung from the Anlagenverzeichnis: linear through line 63
+# of the Anlage AVEÜR into line 34, a GWG in line 37). A Konto of Ertrag or Aufwand without a row is
+# asked for (the person names the line once), never guessed. Only 2026: the lines change every year.
+art = "abschluss"
+kennung = "euer"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # line numbers and names of the Anlage EÜR 2026 through the kb; Konten by their label
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.4400"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "4400"
+zeile = 15
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 15 (umsatzsteuerpflichtige Betriebseinnahmen)"
+
+[[eintrag]]
+schluessel = "skr04.6310"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6310"
+zeile = 40
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 40 (Miete für Geschäftsräume); Konto Miete für Räume"
+
+[[eintrag]]
+schluessel = "skr04.6805"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6805"
+zeile = 44
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 44 (Telekommunikation); Konto Telefon, Mobilfunk und Internet"
+
+[[eintrag]]
+schluessel = "skr04.6821"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6821"
+zeile = 46
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 46 (Fortbildungskosten); Konto Fortbildung"
+
+[[eintrag]]
+schluessel = "steuer"
+typ = "steuer"
+steuer = 17
+vorsteuer = 58
+norm = "Anleitung zur Anlage EÜR 2026, Zeilen 17 und 58; § 11 EStG"
+
+[[eintrag]]
+schluessel = "finanzamt.skr04"
+typ = "finanzamt"
+kontenrahmen = "skr04"
+konto = "3820"
+abfluss = 59
+zufluss = 18
+norm = "Anleitung zur Anlage EÜR 2026, Zeilen 18 und 59; H 11 EStH (zehn Tage)"
+
+[[eintrag]]
+schluessel = "einkunftsart"
+typ = "einkunftsart"
+zeile = 8
+freiberuflich = 3
+gewerbebetrieb = 2
+norm = "Anlage EÜR 2026, Zeile 8 (1 Land- und Forstwirtschaft, 2 Gewerbebetrieb, 3 selbständige Arbeit)"
+
+[[eintrag]]
+schluessel = "anlage"
+typ = "anlage"
+linear = 34
+gwg = 37
+norm = "Anleitung zur Anlage AVEÜR 2026 (Zeile 63 in Zeile 34); Anleitung zur Anlage EÜR 2026, Zeile 37"

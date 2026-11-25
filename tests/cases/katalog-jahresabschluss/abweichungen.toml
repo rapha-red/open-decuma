@@ -209,101 +209,26 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
-id = "ja-steuer-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+id = "ja-ebilanz-010"
+urteil = "produktentscheidung"
+herleitung = "Variante gewählt: Vorzeichen der Position. The sign of a Konto balance in the Kontennachweis is a named parameter of the rule data abschluss ebilanz (vorzeichen_kontennachweis = \"position\", reservation list of ADR 0039), reasoned from \"Summe der Kontensalden je Position gleich Wert der Position\" (Leitfaden A.13); the alternative \"buchfuehrung\" is built. The value of the position is the same either way. The case gets two variants in the next catalog round."
 
 [[abweichung]]
-id = "ja-steuer-014"
+id = "ja-ebilanz-012"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+herleitung = "Not built (nicht gebaut): the product writes only the form of the kleine Kapitalgesellschaft with the full entry schema (de-gaap-ci-2025-04-01-shell-fiscal.xsd); the MicroBilG form is not offered (nr 1). Nr 2 passes: two schema references, GCD and the full fiscal entry schema."
 
 [[abweichung]]
-id = "ja-steuer-015"
+id = "ja-ebilanz-014"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+herleitung = "Not built: the steuerlicher Betriebsvermögensvergleich (BVV) is a required part; its derivation is pending in the kb. Every other GCD value of the case is written as expected; the pre-check names the missing BVV. Until it is built the product does not offer the E-Bilanz file (ebilanz.datei refuses neutrally); the writer, these cases and the oracle keep running."
 
 [[abweichung]]
-id = "ja-steuer-016"
+id = "ja-ebilanz-015"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are refused by the pre-check (hindernisse); nr 4: the report status vorläufig is not offered, the writer makes final data sets only."
 
 [[abweichung]]
-id = "ja-steuer-017"
+id = "ja-ebilanz-017"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-018"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-019"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-021"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-022"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-023"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-024"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-025"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-026"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-027"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-028"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-029"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-030"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-031"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-steuer-032"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
+herleitung = "Not built: nr 1, the Anlagenspiegel is a required part; its derivation (dimensional table) is pending in the kb, so the writer does not write it and the product does not offer the file. Nr 2 to 4 are found by the pre-check."
