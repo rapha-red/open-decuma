@@ -298,3 +298,75 @@ pub fn bescheinigungsdaten(
         leistungen_aus_dem_einlagekonto: Betrag::ZERO,
     })
 }
+
+/// What is declared and paid over for one day of receipt with several Gesellschafter.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Tag {
+    /// Each Gesellschafter's withholding to the cent: the amounts of the Steuerbescheinigungen.
+    pub je_gesellschafter: Vec<Abzug>,
+    /// The Kapitalertragsteuer withheld on the day, to the cent.
+    pub kapitalertragsteuer_einbehalten: Betrag,
+    /// Declared and paid over: the sum of the day down to full euros (§ 44 Abs. 1 Satz 6 EStG:
+    /// "die zu demselben Zeitpunkt abzuführen ist").
+    pub kapitalertragsteuer_abzufuehren: Betrag,
+    /// The rest on one named line: "einbehalten, nicht abgeführt". No source splits the rounded
+    /// sum back to the Gesellschafter, so it is not split.
+    pub einbehalten_nicht_abgefuehrt: Betrag,
+}
+
+/// The withholding of one day for several Gesellschafter: each to the cent, the full-euro step
+/// once on the sum of the day.
+pub fn tag(w: &Werte, brutto_je: &[(Betrag, Empfaenger)]) -> Tag {
+    let kaufm = w.text("kirchensteuer_rundung");
+    let je: Vec<Abzug> = brutto_je
+        .iter()
+        .map(|(b, e)| abzug(w, *b, *e, Some((&kaufm, "nur_abfuehrung_abgerundet"))))
+        .collect();
+    let summe: Betrag = je.iter().map(|a| a.kapitalertragsteuer).sum();
+    Tag {
+        kapitalertragsteuer_einbehalten: summe,
+        kapitalertragsteuer_abzufuehren: summe.floor(),
+        einbehalten_nicht_abgefuehrt: summe - summe.floor(),
+        je_gesellschafter: je,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn werte() -> Werte {
+        Werte::aus(&json!([
+            { "schluessel": "kapitalertragsteuer_satz", "wert": "25" },
+            { "schluessel": "solidaritaetszuschlag_satz", "wert": "5.5" },
+            { "schluessel": "kirchensteuer_rundung", "wert": "kaufmaennisch" },
+            { "schluessel": "volle_euro", "wert": "einbehalt_abgerundet" },
+        ]))
+    }
+
+    /// Several Gesellschafter, one payment day (kb verwaltung/gewinnausschuettung-gmbh.md,
+    /// "Rundung"; § 44 Abs. 1 Satz 6 EStG): the full euro is taken once from the sum of the day;
+    /// the Steuerbescheinigungen add up exactly to what is declared and paid plus the named rest.
+    #[test]
+    fn volle_euro_auf_die_summe_des_tages() {
+        let w = werte();
+        let p = |s: i64| Empfaenger::Person {
+            kirchensteuer_satz: Some(Betrag::from(s)),
+        };
+        let t = tag(&w, &[(Betrag::from(40000), p(9)), (Betrag::from(40000), p(8))]);
+        assert_eq!(t.je_gesellschafter[0].kapitalertragsteuer, "9779.95".parse().unwrap());
+        assert_eq!(t.je_gesellschafter[1].kapitalertragsteuer, "9803.92".parse().unwrap());
+        assert_eq!(
+            t.kapitalertragsteuer_abzufuehren,
+            Betrag::from(19583),
+            "not 9779 + 9803"
+        );
+        assert_eq!(t.einbehalten_nicht_abgefuehrt, "0.87".parse().unwrap());
+        let bescheinigt: Betrag = t.je_gesellschafter.iter().map(|a| a.kapitalertragsteuer).sum();
+        assert_eq!(
+            bescheinigt,
+            t.kapitalertragsteuer_abzufuehren + t.einbehalten_nicht_abgefuehrt
+        );
+    }
+}
