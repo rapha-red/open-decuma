@@ -451,6 +451,28 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
 /// blocks with its number until the Storno; after the Übermittlung a Stornorechnung changes one line
 /// and the Berichtigung holds only that line, due within one month (§ 18a Abs. 10 UStG). No
 /// Zusammenfassende Meldung for a Kleinunternehmer (§ 18a Abs. 4 UStG).
+/// Audit finding (UI check 2026-11-25): the Jahresabschluss checks listed the Zusammenfassende
+/// Meldungen of the year with the Voranmeldungen and failed with "zm-2026-Q3 is not a Meldung of
+/// this Mandant". Only a Voranmeldung carries Kennzahl 83; the year's checks read the open
+/// Voranmeldungen and are not refused by the presence of a ZM.
+#[tokio::test(flavor = "multi_thread")]
+async fn year_checks_are_not_refused_by_a_zm_in_the_year() {
+    let i = start("2026-11-20T09:00:00Z").await;
+    let (t, m) = i.mandant("zmja@example.com", false, "ist").await;
+    let fr = i.eu_kunde(&t, &m, "FR", FR).await;
+    i.leistung(&t, &m, &fr, "2026-08-15", "9100.00").await;
+    let (s, w) = i
+        .post(
+            "/v1/queries/abschluss.arbeitsmappe",
+            Some(&t),
+            Some(&m),
+            json!({ "jahr": 2026 }),
+        )
+        .await;
+    assert_eq!(s, 200, "{w}");
+    assert!(!w.to_string().contains("is not a Meldung"), "{w}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn zm_refusals_and_berichtigung() {
     let i = start("2026-11-20T09:00:00Z").await;

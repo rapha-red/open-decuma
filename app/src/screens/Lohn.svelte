@@ -12,6 +12,8 @@
 
   const s = $derived(seg())
   const TABS = ['beschaeftigte', 'abrechnungen', 'meldungen'] as const
+  /** A tab that is no tab of Lohn says so; it is not Beschäftigte under another name. */
+  const unbekannt = $derived(!!s[1] && !(TABS as readonly string[]).includes(s[1]))
   const tab = $derived((TABS as readonly string[]).includes(s[1]) ? s[1] : 'beschaeftigte')
 </script>
 
@@ -23,7 +25,9 @@
     <nav class="tabs" aria-label={t('nav.lohn')}>
       {#each TABS as k (k)}<a href={'#/lohn/' + k} aria-current={tab === k ? 'page' : undefined}>{t(`lohn.tab.${k}`)}</a>{/each}
     </nav>
-    {#if tab === 'abrechnungen'}
+    {#if unbekannt}
+      <p class="note" data-testid="lohn-unbekannt">{t('lohn.unbekannt')} <a href="#/lohn/beschaeftigte">{t('lohn.tab.beschaeftigte')}</a></p>
+    {:else if tab === 'abrechnungen'}
       {#key route.query.monat}<Abrechnungen id={s[2]} />{/key}
     {:else if tab === 'meldungen' && s[2]?.startsWith('lsta-')}
       {#key s[2]}<Anmeldung zeitraum={s[2].slice(5)} />{/key}

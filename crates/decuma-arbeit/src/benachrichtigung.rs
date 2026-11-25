@@ -594,6 +594,28 @@ impl Command for Abbestellen {
 
 // ---------- Fristen reminders ----------
 
+/// The Meldung of a Frist by its name (`ustva-2026-Q3`, `zm-2026-Q3`, `est-2025`); none for a Frist
+/// that is no Meldung (an Einspruchsfrist), which gets no Meldung reminder.
+fn meldung_der_frist(art: &str, kennung: &str) -> Option<String> {
+    let vorsilbe = match art {
+        "umsatzsteuer_voranmeldung" => "ustva",
+        "zusammenfassende_meldung" => "zm",
+        "einkommensteuer" => "est",
+        _ => return None,
+    };
+    Some(format!("{vorsilbe}-{kennung}"))
+}
+
+#[test]
+fn a_zm_is_announced_as_a_zm() {
+    let n = meldung_der_frist("zusammenfassende_meldung", "2026-Q3").unwrap();
+    assert_eq!(
+        decuma_meldung::meldung_name(&n),
+        "Zusammenfassende Meldung 3. Quartal 2026"
+    );
+    assert_eq!(meldung_der_frist("einspruchsfrist", "x"), None);
+}
+
 /// The reminder Events that are due and not emitted yet: `frist.erinnerung` when a Frist lies
 /// within a person's lead time, `meldung.bereit` when a period ended and is not transmitted.
 async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
@@ -614,7 +636,9 @@ async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
     }
     let mut out = vec![];
     for f in fristen {
-        let meldung = format!("ustva-{}", f.zeitraum.kennung);
+        let Some(meldung) = meldung_der_frist(&f.meldungsart, &f.zeitraum.kennung) else {
+            continue;
+        };
         let uebermittelt: bool = sqlx::query_scalar("select exists(select 1 from uebermittelt where meldung = $1)")
             .bind(&meldung)
             .fetch_one(ctx.db())

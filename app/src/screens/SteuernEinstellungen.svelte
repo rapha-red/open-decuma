@@ -151,6 +151,16 @@
       <span class="row-value">{t('einst.weg.v')}</span>
       <span></span>
     </li>
+    <li class="row">
+      <span class="row-label">{t('einst.erinnerung')}</span>
+      <span class="row-value">{t('einst.erinnerung.v')}</span>
+      <a class="link-btn" href="#/konto/du/benachrichtigungen">{t('aktion.aendern')}</a>
+    </li>
+    <li class="row">
+      <span class="row-label">{t('einst.zahlung')}</span>
+      <span class="row-value">{t('einst.zahlung.v')}</span>
+      <a class="link-btn" href="#/steuern/verwaltung/zahlungen">{t('einst.zahlung.zu')}</a>
+    </li>
   </ul>
   {#if e.unter_altem_wert.length}
     <section class="note attn alt">
