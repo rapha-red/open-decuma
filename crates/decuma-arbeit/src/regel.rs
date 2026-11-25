@@ -1327,7 +1327,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             r.satz(Sprache::De),
-            "Wenn ein Beleg gelesen wurde und Aussteller enthält \"Muster\" und Bruttobetrag höchstens \"119.00\", dann den Beleg buchen."
+            "Wenn ein Beleg gelesen wurde und Aussteller enthält \"Muster\" und Bruttobetrag höchstens \"119,00\", dann den Beleg buchen."
         );
         assert_eq!(
             r.satz(Sprache::En),

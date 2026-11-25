@@ -364,7 +364,7 @@
             <p><span class="label">{t('vorgang.rueckfrage')}</span> {r.frage}</p>
             <p>{t('vorgang.deine_antwort', { antwort: antwortText(r) })}</p>
             {#if (r.zeilen ?? []).some((z) => z.uebernommen != null)}
-              <ul class="plain">{#each r.zeilen ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span> · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
+              <ul class="plain">{#each r.zeilen ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · {geld(String(z.betrag))} · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
             {:else if !v.buchungen.length}<p class="quiet">{t('vorgang.antwort.ohne_buchung')}</p>{/if}
           </div>
         {/each}
@@ -394,6 +394,7 @@
             <Zeilen bind:zeilen {liste} id="vg" waehrung={text(fe.waehrung) || undefined} />
             {#if zeilenPruefen}<p class="note">{t('vorgang.zeilen_pruefen')} <button type="button" class="btn" onclick={() => (bestaetigt.zeilen = true)}>{t('karte.stimmt')}</button></p>{/if}
           {:else}
+            <div class="rahmen-quer">
             <table class="zeilen" aria-label={t('vorgang.betraege')}>
               <thead><tr><th scope="col">{t('beleg.feld.kategorie')}</th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
               <tbody>
@@ -402,6 +403,7 @@
                 {/each}
               </tbody>
             </table>
+            </div>
           {/if}
           {#if zeilenAlt}
             <p class="quiet">{t('mark.korrigiert', { wer: vonWem(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>

@@ -1834,3 +1834,9 @@ td.betrag {
     transition: none !important;
   }
 }
+
+/* A table wider than the phone scrolls inside its frame, never the page. */
+.rahmen-quer {
+  overflow-x: auto;
+  max-width: 100%;
+}
