@@ -422,6 +422,7 @@
 
         {#if v.vorschlag && !gebucht}
           <p class="lead">{v.vorschlag.satz}</p>
+          {#if v.vorschlag.grund}<p class="note" data-testid="vorschlag-grund">{v.vorschlag.grund}</p>{/if}
           {#if app.profi}
             <ul class="plain mono">{#each v.vorschlag.erfassung.belegdaten.zeilen ?? [] as z, i (i)}{@const k = liste.find((x) => x.schluessel === z.kategorie)}<li>{k?.konto ?? ''} · {(z.steuerschluessel ?? k?.steuerschluessel[String(z.steuersatz ?? '')]) || ''} · {geld(String(z.brutto ?? z.netto ?? ''))}</li>{/each}</ul>
           {/if}

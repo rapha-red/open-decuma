@@ -3410,6 +3410,13 @@ pub struct Entschieden {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entschieden2 {
+    pub ergebnis: Ergebnis5,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rueckfrage_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entwurf {
     pub regel: RegelDaten,
     pub satz: String,
@@ -3582,6 +3589,16 @@ pub struct Ergebnis4 {
 pub struct Ergebnis5 {
     pub kleinbetrag: bool,
     pub pruefungen: Vec<Pruefung4>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Ergebnis5 {
+    #[serde(rename = "vorgeschlagen")]
+    Vorgeschlagen,
+    #[serde(rename = "rueckfrage")]
+    Rueckfrage,
+    #[serde(rename = "nichts")]
+    Nichts,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10679,6 +10696,11 @@ pub struct VorgangId2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VorgangPayload {
+    pub vorgang_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorgangZustand {
     pub vorgang_id: uuid::Uuid,
     pub zustand: String,
@@ -10876,6 +10898,9 @@ pub struct Vorschlag3 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorschlag4 {
     pub erfassung: Erfassung,
+    /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
     pub satz: String,
 }
 
@@ -14976,6 +15001,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
+    }
+    /// Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
+    pub async fn vorgang_kategorie_vorschlagen(
+        &self,
+        payload: &VorgangPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Entschieden2>, crate::Error> {
+        self.command("vorgang.kategorie_vorschlagen", payload, opts).await
     }
     /// Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
     pub async fn vorgang_ohne_buchung_erledigen(

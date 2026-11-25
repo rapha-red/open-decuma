@@ -2021,6 +2021,11 @@ class Entschieden(TypedDict):
     zustand: str
 
 
+class Entschieden2(TypedDict):
+    ergebnis: Ergebnis5
+    rueckfrage_id: NotRequired[str | None]
+
+
 class Entwurf(TypedDict):
     regel: RegelDaten
     satz: str
@@ -6622,6 +6627,10 @@ class VorgangId2(TypedDict):
     vorgang_id: str
 
 
+class VorgangPayload(TypedDict):
+    vorgang_id: str
+
+
 class VorgangZustand(TypedDict):
     vorgang_id: str
     zustand: str
@@ -6767,6 +6776,7 @@ class Vorschlag3(TypedDict):
 class Vorschlag4(TypedDict):
     "A Vorschlag: the sentence, and the capture that \"Passt\" books."
     erfassung: Erfassung
+    grund: NotRequired[str | None]
     satz: str
 
 
@@ -7520,6 +7530,7 @@ EFormat = Literal["zugferd", "xrechnung", "pdf"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ergebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
+Ergebnis5 = Literal["vorgeschlagen", "rueckfrage", "nichts"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
@@ -9474,6 +9485,10 @@ class Methods:
     def voranmeldungszeitraum_pruefen(self, payload: Leer19 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Geprueft:
         "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
         return self.command("voranmeldungszeitraum.pruefen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def vorgang_kategorie_vorschlagen(self, payload: VorgangPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Entschieden2:
+        "Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln)."
+        return self.command("vorgang.kategorie_vorschlagen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def vorgang_ohne_buchung_erledigen(self, payload: ErledigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> VorgangZustand:
         "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."

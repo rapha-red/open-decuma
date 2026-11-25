@@ -790,6 +790,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Voranmeldungszeitraum geprüft",
     ),
     (
+        "vorgang.kategorie_vorschlagen",
+        "Kategorie proposed",
+        "Kategorie vorgeschlagen",
+    ),
+    (
         "vorgang.ohne_buchung_erledigen",
         "Vorgang closed without Buchung",
         "Vorgang ohne Buchung erledigt",

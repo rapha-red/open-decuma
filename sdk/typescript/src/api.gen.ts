@@ -4425,6 +4425,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/vorgang.kategorie_vorschlagen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln). */
+        post: operations["vorgang.kategorie_vorschlagen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/vorgang.ohne_buchung_erledigen": {
         parameters: {
             query?: never;
@@ -10762,6 +10779,11 @@ export interface components {
             ergebnis?: unknown;
             zustand: string;
         };
+        Entschieden2: {
+            ergebnis: components["schemas"]["Ergebnis5"];
+            /** Format: uuid */
+            rueckfrage_id?: string | null;
+        };
         Entwurf: {
             regel: components["schemas"]["RegelDaten"];
             satz: string;
@@ -10957,6 +10979,7 @@ export interface components {
             kleinbetrag: boolean;
             pruefungen: components["schemas"]["Pruefung4"][];
         };
+        Ergebnis5: "vorgeschlagen" | "rueckfrage" | "nichts";
         Erklaerung: {
             abschnitte: components["schemas"]["AbschnittStand"][];
             angaben: components["schemas"]["AngabeInfo"][];
@@ -17650,6 +17673,10 @@ export interface components {
             /** Format: uuid */
             vorgang_id: string;
         };
+        VorgangPayload: {
+            /** Format: uuid */
+            vorgang_id: string;
+        };
         VorgangZustand: {
             /** Format: uuid */
             vorgang_id: string;
@@ -17867,6 +17894,8 @@ export interface components {
         /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         Vorschlag4: {
             erfassung: components["schemas"]["Erfassung"];
+            /** @description Why this is proposed, in one plain line; none for a Vorschlag from the reading alone. */
+            grund?: string | null;
             satz: string;
         };
         VorschlagPayload: {
@@ -29315,6 +29344,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Geprueft"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "vorgang.kategorie_vorschlagen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["VorgangPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entschieden2"];
                 };
             };
             /** @description Problem */
