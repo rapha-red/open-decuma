@@ -142,13 +142,22 @@ async fn metadokument(netz: &decuma_arbeit::webhook::Netz, client_id: &str) -> R
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
         .unwrap_or_default();
-    if redirect_uris.is_empty() {
-        return Err(fehler("no redirect_uris".into()));
+    if redirect_uris.is_empty() || !redirect_uris.iter().all(|u| redirect_erlaubt(u)) {
+        return Err(fehler(
+            "redirect_uris must be https or http on a loopback address".into(),
+        ));
     }
     let name = doc["client_name"]
         .as_str()
         .map_or(host, |n| n.chars().take(100).collect());
     Ok(Klient { name, redirect_uris })
+}
+
+/// A redirect address a client may name: https, or http on a loopback address; no fragment, at
+/// most 2000 characters. The same rule for registered clients and metadata documents.
+fn redirect_erlaubt(u: &str) -> bool {
+    u.len() <= 2000
+        && reqwest::Url::parse(u).is_ok_and(|x| (x.scheme() == "https" || loopback(&x)) && x.fragment().is_none())
 }
 
 fn loopback(u: &reqwest::Url) -> bool {
@@ -705,13 +714,11 @@ async fn register(State(app): State<App>, Json(b): Json<Value>) -> Response {
         );
     }
     for u in &uris {
-        let ok =
-            reqwest::Url::parse(u).is_ok_and(|x| (x.scheme() == "https" || loopback(&x)) && x.fragment().is_none());
-        if !ok {
+        if !redirect_erlaubt(u) {
             return oauth_fehler(
                 StatusCode::BAD_REQUEST,
                 "invalid_redirect_uri",
-                "redirect_uris must be https or http on a loopback address",
+                "redirect_uris must be https or http on a loopback address, at most 2000 characters",
             );
         }
     }

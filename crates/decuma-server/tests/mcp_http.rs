@@ -37,6 +37,18 @@ macro_rules! sample {
 sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
+/// Administration: a Command without a Freigabeklasse (like stammdaten.setzen, bankkonto.anlegen).
+struct Verwalten;
+impl Command for Verwalten {
+    const NAME: &'static str = "beispiel.verwalten";
+    const DESCRIPTION: &'static str = "Sample.";
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
 struct I {
     db: DevDatabase,
     url: String,
@@ -52,7 +64,7 @@ async fn start(mcp: Mcp) -> I {
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let mut e = decuma_server::entries();
-    e.extend([entry::<Buchen>(), entry::<Freigeben>()]);
+    e.extend([entry::<Buchen>(), entry::<Freigeben>(), entry::<Verwalten>()]);
     let registry = Registry::new(e, &decuma_server::declared_flags(), &[]);
     let ablage = decuma_belege::Ablage::new(&format!(
         "file:{}",
@@ -706,5 +718,101 @@ async fn oauth_connects_an_app_for_one_mandant() {
         .unwrap();
     assert_eq!(r.status(), 200);
     assert_eq!(i.rpc(Some(&access), "tools/list", json!({}), true).await.0, 401);
+    i.db.drop().await.unwrap();
+}
+
+// ---------- audit (remote MCP security review) ----------
+
+/// Audit finding: an app connected "Nur lesen" ran every Command without a Freigabeklasse
+/// (Stammdaten, Bankkonten, Arbeitnehmer, ...). Read only runs no Command; with a Freigabeklasse
+/// administration stays open as for any API-Schlüssel.
+#[tokio::test]
+async fn audit_read_only_app_runs_no_command() {
+    let i = start(Mcp::Oauth).await;
+    let client = i.register("http://127.0.0.1/callback").await.1["client_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let sa = i.account("a@example.com").await;
+    let ma = i.gmbh(&sa, "A GmbH").await;
+    i.zweiter_faktor(&sa).await;
+    let args = json!({ "payload": {}, "begruendung": "Stammdaten ergänzt" });
+    let lesen = i.verbinden(&client, &sa, &ma, json!([])).await;
+    let r = i
+        .tool(
+            lesen["access_token"].as_str().unwrap(),
+            "beispiel_verwalten",
+            args.clone(),
+        )
+        .await;
+    assert_eq!(
+        (r["isError"].as_bool(), r["structuredContent"]["code"].as_str()),
+        (Some(true), Some("not_allowed")),
+        "{r}"
+    );
+    let buchen = i.verbinden(&client, &sa, &ma, json!(["ledger_write"])).await;
+    let r = i
+        .tool(buchen["access_token"].as_str().unwrap(), "beispiel_verwalten", args)
+        .await;
+    assert_eq!(r["isError"], false, "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Audit finding: redirect addresses of a Client ID Metadata Document were not checked (any
+/// scheme, http to any host), unlike registered ones; and a registered one had no length limit.
+#[tokio::test]
+async fn audit_metadata_document_redirects_follow_the_registration_rule() {
+    let mut i = start(Mcp::Oauth).await;
+    let netz = decuma_arbeit::webhook::Netz {
+        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").unwrap(),
+        ..Default::default()
+    };
+    i.app.exec.services = Arc::new((*i.app.exec.services).clone().with(netz));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let doc_url = format!("http://{}/client.json", listener.local_addr().unwrap());
+    let schlecht = ["javascript:alert(document.domain)//", "http://evil.example/cb"];
+    let doc = json!({ "client_id": doc_url, "client_name": "Muster-App", "redirect_uris": schlecht });
+    let router = axum::Router::new().route(
+        "/client.json",
+        axum::routing::get(move || async move { axum::Json(doc) }),
+    );
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    // The router of `start` holds the old services; serve a second one with the outbound network.
+    let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    i.url = format!("http://{}", l2.local_addr().unwrap());
+    let router = decuma_server::router(i.app.clone());
+    tokio::spawn(async move { axum::serve(l2, router).await.unwrap() });
+    let (_, challenge) = pkce();
+    for r in schlecht {
+        let (s, loc) = i
+            .authorize(&[
+                ("response_type", "code"),
+                ("client_id", &doc_url),
+                ("redirect_uri", r),
+                ("code_challenge", &challenge),
+                ("code_challenge_method", "S256"),
+            ])
+            .await;
+        assert_eq!((s, loc.as_str()), (400, ""), "{r}");
+    }
+    let lang = format!("https://app.example/{}", "x".repeat(3000));
+    assert_eq!(i.register(&lang).await.0, 400);
+    i.db.drop().await.unwrap();
+}
+
+/// Audit finding (not fixed, RFC 9700 section 4.11.2): anyone can register an https redirect,
+/// and an invalid request is then redirected there: /oauth/authorize is an open redirector.
+#[tokio::test]
+#[ignore = "audit finding: open redirect through dynamic registration, not fixed"]
+async fn audit_invalid_request_of_a_registered_client_is_not_redirected() {
+    let i = start(Mcp::Oauth).await;
+    let client = i.register("https://evil.example/landing").await.1["client_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (s, loc) = i
+        .authorize(&[("client_id", &client), ("redirect_uri", "https://evil.example/landing")])
+        .await;
+    assert_eq!((s, loc.as_str()), (400, ""));
     i.db.drop().await.unwrap();
 }

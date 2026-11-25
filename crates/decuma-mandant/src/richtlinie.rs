@@ -425,6 +425,22 @@ impl Policy for Richtlinie {
                 }
             }
             let Some(klasse) = entry.freigabeklasse else {
+                // An app connected "read only" over OAuth (ADR 0046) runs no Command at all.
+                if kind == "api_schluessel" {
+                    let nur_lesen: Option<bool> = sqlx::query_scalar(
+                        "select oauth_client_id is not null and cardinality(freigabeklassen) = 0
+                         from api_schluessel where id = $1",
+                    )
+                    .bind(id)
+                    .fetch_optional(&mut *db)
+                    .await?;
+                    if nur_lesen == Some(true) {
+                        return Err(Error::new(Code::NotAllowed, "this app is connected read only")
+                            .de("Diese App ist nur zum Lesen verbunden.")
+                            .next("Connect the app again with the rights it needs.")
+                            .next_de("Verbinde die App neu mit den Rechten, die sie braucht."));
+                    }
+                }
                 // Administration (master data and the like): within an API-Schlüssel's Mandant;
                 // a Regel or the Agent asks.
                 return Ok(if kind == "api_schluessel" {
