@@ -367,7 +367,6 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
         text,
         anlagen: vec![],
     };
-    let mut bezug = bezug;
     bezug["antrag"] = serde_json::to_value(&a).map_err(internal)?;
     let id = einreichung::anlegen(ctx, "antrag", formular, bezug, &inhalt).await?;
     Ok(Vorbereitet {
