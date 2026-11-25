@@ -266,6 +266,7 @@
       <div class="fact"><dt>{t('abgleich.zweck')}</dt><dd>{a.umsatz.verwendungszweck}</dd></div>
       {#if a.umsatz.iban}<div class="fact"><dt>{t('abgleich.iban')}</dt><dd class="mono">{a.umsatz.iban}</dd></div>{/if}
       <div class="fact"><dt>{t('abgleich.bankkonto')}</dt><dd>{a.bankkonto.name}</dd></div>
+      <div class="fact"><dt>{t('import.saldo')}</dt><dd class="betrag" data-testid="saldo-danach">{geld(a.saldo_danach)}</dd></div>
       {#if Number(a.zugeordnet) !== 0 && Number(a.offen) !== 0}<div class="fact"><dt>{t('abgleich.offen')}</dt><dd class="betrag">{geld(a.offen)}</dd></div>{/if}
     </dl>
     <p class="quiet small">{t('abgleich.wie')}</p>
