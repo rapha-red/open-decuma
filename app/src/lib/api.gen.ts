@@ -1007,6 +1007,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/betrieb.datev_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export. */
+        post: operations["betrieb.datev_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/betrieb.taetigkeit_setzen": {
         parameters: {
             query?: never;
@@ -1120,6 +1137,23 @@ export interface paths {
         put?: never;
         /** Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64. */
         post: operations["datei.ablegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/datev.exportieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes. */
+        post: operations["datev.exportieren"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3194,6 +3228,210 @@ export interface paths {
         put?: never;
         /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
         post: operations["stammdaten.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.anlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day. */
+        post: operations["umstieg.anlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.anwenden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed. */
+        post: operations["umstieg.anwenden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.checkliste_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter. */
+        post: operations["umstieg.checkliste_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.datei_entfernen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a file out of an Umstieg that is not applied yet; the stored file itself stays. */
+        post: operations["umstieg.datei_entfernen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.datei_hinzufuegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result. */
+        post: operations["umstieg.datei_hinzufuegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.differenz_akzeptieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log). */
+        post: operations["umstieg.differenz_akzeptieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.konto_festlegen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied. */
+        post: operations["umstieg.konto_festlegen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.meldung_beantworten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben). */
+        post: operations["umstieg.meldung_beantworten"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.salden_setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben). */
+        post: operations["umstieg.salden_setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.zeile_beantworten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly. */
+        post: operations["umstieg.zeile_beantworten"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.zuordnen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb. */
+        post: operations["umstieg.zuordnen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/umstieg.zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew. */
+        post: operations["umstieg.zuruecknehmen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5529,6 +5767,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/umstieg.analyse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for umstieg.anwenden. */
+        post: operations["umstieg.analyse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/umstieg.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Umstiege of the Mandant, newest first. */
+        post: operations["umstieg.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/verlauf.lesen": {
         parameters: {
             query?: never;
@@ -6051,6 +6323,38 @@ export interface components {
             klasse: string;
             summe: string | number;
         };
+        Analyse: {
+            /** @description Over the state of the analysis; umstieg.anwenden carries it. */
+            analyse_hash: string;
+            art: string;
+            /** Format: date */
+            beginn: string;
+            /** @description Nothing is open: the Umstieg can be applied. */
+            bereit: boolean;
+            /** Format: uint */
+            buchungen: number;
+            checkliste: components["schemas"]["Punkt"][];
+            dateien: components["schemas"]["DateiInfo"][];
+            /** @description The opening entries of the files (against a Vortragskonto). */
+            eroeffnung?: components["schemas"]["Eroeffnung"] | null;
+            kontenrahmen: string;
+            meldungen: components["schemas"]["MeldungZeile"][];
+            /** @description Own Konten created when applying. */
+            neue_konten: string[];
+            /** Format: uint */
+            offene_differenzen: number;
+            probleme: components["schemas"]["Problem"][];
+            rueckfragen: components["schemas"]["Rueckfrage2"][];
+            salden: components["schemas"]["SaldoZeile"][];
+            /** Format: date */
+            stichtag: string;
+            summe_haben: string | number;
+            summe_soll: string | number;
+            /** Format: uuid */
+            umstieg_id: string;
+            /** @description offen, angewendet or zurueckgenommen. */
+            zustand: string;
+        };
         /** @enum {string} */
         AndererWeg: "post" | "eigenes_mailprogramm" | "persoenlich";
         AnfangsdatumFestlegung: {
@@ -6252,11 +6556,30 @@ export interface components {
             mandant_id: string;
             personen: string[];
         };
+        Angelegt2: {
+            /**
+             * Format: date
+             * @description The last day of the old program's books.
+             */
+            stichtag: string;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         Angenommen: {
             /** Format: uuid */
             mandant_id: string;
             /** Format: uuid */
             zugriff_id: string;
+        };
+        Angewendet: {
+            /** Format: uint */
+            buchungen: number;
+            /** Format: uint */
+            konten_angelegt: number;
+            /** @description Meldungen recorded as extern abgegeben. */
+            meldungen_erfasst: string[];
+            /** Format: uuid */
+            umstieg_id: string;
         };
         AnlageAngelegt: {
             /** Format: uuid */
@@ -6396,6 +6719,20 @@ export interface components {
             regel: components["schemas"]["RegelDaten"];
         };
         AnlegenPayload4: {
+            art: components["schemas"]["Art7"];
+            /**
+             * Format: date
+             * @description The first day Decuma keeps the books: the start of the Wirtschaftsjahr, or the day after
+             *     the end of a Voranmeldungszeitraum (the cut).
+             */
+            beginn: string;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+        };
+        AnlegenPayload5: {
             /** @default null */
             beschreibung?: string | null;
             ereignisse: string[];
@@ -6493,6 +6830,12 @@ export interface components {
             /** Format: uuid */
             rueckfrage_id: string;
         };
+        AnwendenPayload: {
+            /** @description The analyse_hash of umstieg.analyse that the person looked at. */
+            analyse_hash: string;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         ArbeitnehmerAenderung: {
             /** Format: uuid */
             arbeitnehmer_id: string;
@@ -6562,6 +6905,7 @@ export interface components {
         /** @enum {string} */
         Art5: "kontierungsregel" | "automatisierung" | "webhook_aktion";
         Art6: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss";
+        Art7: "jahresbeginn" | "laufendes_jahr";
         /** @description The retention of one kind of record. */
         Aufbewahrung: {
             art: string;
@@ -7564,6 +7908,13 @@ export interface components {
             wert: string | number;
             zeile: string;
         };
+        ChecklistePayload: {
+            punkt: string;
+            /** Format: uuid */
+            umstieg_id: string;
+            /** @description erledigt or spaeter. */
+            zustand: string;
+        };
         Code6: {
             code: string;
         };
@@ -7596,6 +7947,25 @@ export interface components {
             inhalt: string;
             medientyp: string;
         };
+        DateiAufgenommen: {
+            /** Format: date */
+            bis: string;
+            hash: string;
+            /** @description The same file was added before; nothing changed. */
+            schon_da: boolean;
+            /** Format: uuid */
+            umstieg_id: string;
+            /** Format: date */
+            von: string;
+            /** Format: uint */
+            zeilen: number;
+        };
+        DateiEntfernenPayload: {
+            /** @description The SHA-256 of the file as the analysis shows it. */
+            hash: string;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         DateiImport: {
             /** Format: uuid */
             bankkonto_id: string;
@@ -7625,10 +7995,31 @@ export interface components {
              */
             ueberschriften_uebernehmen?: boolean;
         };
+        DateiInfo: {
+            /** Format: date */
+            bis: string;
+            festschreibung_laut_datei: boolean;
+            hash: string;
+            kennzeichen: string;
+            name: string;
+            sachkontenrahmen?: string | null;
+            /** Format: date */
+            von: string;
+            /** Format: uint */
+            zeilen: number;
+        };
         DateiPayload: {
             /** @description The content, base64. Not written to the Command-Log. */
             inhalt: string;
             medientyp: string;
+        };
+        DateiPayload2: {
+            /** @description The DATEV-Format file (Buchungsstapel), base64. Not written to the Command-Log. */
+            inhalt: string;
+            /** @description The file name, for the messages. */
+            name: string;
+            /** Format: uuid */
+            umstieg_id: string;
         };
         Dateien: {
             dateien: components["schemas"]["RechnungDatei"][];
@@ -7641,6 +8032,57 @@ export interface components {
              * @default null
              */
             sprache?: components["schemas"]["Sprache"] | null;
+        };
+        DatevExport: {
+            /** Format: uint */
+            buchungen: number;
+            dateien: components["schemas"]["Datei"][];
+        };
+        DatevExportPayload: {
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /** Format: date */
+            bis: string;
+            /**
+             * @description Whether the opening entries go along; asked when the period holds them.
+             * @default null
+             */
+            eroeffnung?: boolean | null;
+            /**
+             * @description The mark of the file that its Buchungen are final (header field 21).
+             * @default false
+             */
+            festschreibung?: boolean;
+            /** Format: date */
+            von: string;
+        };
+        DatevNummern: {
+            /** Format: uint32 */
+            beraternummer: number;
+            /** Format: uuid */
+            betrieb_id: string;
+            /** Format: uint32 */
+            mandantennummer: number;
+        };
+        DatevNummernPayload: {
+            /**
+             * Format: uint32
+             * @description 1001 to 9999999, as the Berater gives it.
+             */
+            beraternummer: number;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            betrieb_id?: string | null;
+            /**
+             * Format: uint32
+             * @description 1 to 99999.
+             */
+            mandantennummer: number;
         };
         Datierung: {
             /**
@@ -7671,6 +8113,13 @@ export interface components {
             event_type: string;
         };
         Differenz: "rest_offen" | "bankgebuehr" | "kursdifferenz" | "skonto";
+        DifferenzPayload: {
+            /** @description Why the difference is right; it stays in the Command-Log. */
+            begruendung: string;
+            konto: string;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
         Durchsucht: {
@@ -8440,6 +8889,19 @@ export interface components {
             regel_id: string;
             /** Format: uuid */
             ruecknahme_id: string;
+        };
+        /**
+         * @description The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus
+         *     Haben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero).
+         */
+        Eroeffnung: {
+            /** Format: uint */
+            buchungen: number;
+            salden: {
+                [key: string]: string | number;
+            };
+            summe: string | number;
+            vollstaendig: boolean;
         };
         Ersatz: {
             buchung: components["schemas"]["ManuelleBuchung"];
@@ -9559,6 +10021,10 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        IdPayload2: {
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         Import: {
             /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
             anfangssaldo?: components["schemas"]["Saldo"] | null;
@@ -10069,6 +10535,15 @@ export interface components {
              */
             nummer: string;
         };
+        KontoPayload: {
+            /** @description aktiv, passiv, eigenkapital, ertrag, aufwand or steuer. */
+            art: string;
+            bezeichnung: string;
+            /** @description An account of the files that the Kontenrahmen does not know. */
+            konto: string;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         KontoWert: {
             bezeichnung: string;
             konto?: string | null;
@@ -10287,6 +10762,7 @@ export interface components {
         Leer18: Record<string, never>;
         Leer19: Record<string, never>;
         Leer2: Record<string, never>;
+        Leer20: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
@@ -11372,6 +11848,28 @@ export interface components {
         MeldungPayload2: {
             meldung: string;
         };
+        MeldungPayload3: {
+            /**
+             * @description extern_abgegeben (then uebermittelt_am, transferticket and werte as transmitted) or
+             *     nicht_abgegeben (the period stays open and is filed from Decuma).
+             */
+            antwort: string;
+            /** @description The Meldung of a Voranmeldungszeitraum before the cut, as the analysis names it. */
+            meldung: string;
+            /** @default null */
+            transferticket?: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            uebermittelt_am?: string | null;
+            /** Format: uuid */
+            umstieg_id: string;
+            /** @default {} */
+            werte?: {
+                [key: string]: string;
+            };
+        };
         /**
          * @description One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes
          *     of the open points that block its Freigabe, and its duty with the Frist.
@@ -11381,6 +11879,21 @@ export interface components {
             person?: number | null;
             pflicht: components["schemas"]["Pflicht"];
             sperrt: string[];
+        };
+        MeldungZeile: {
+            /**
+             * @description extern_abgegeben, nicht_abgegeben, bereits_erfasst (recorded or transmitted before) or
+             *     none (unanswered).
+             */
+            antwort?: string | null;
+            /** Format: date */
+            bis: string;
+            meldung: string;
+            /** @description Recomputed from the imported Buchungen. */
+            umsatzsteuer: string | number;
+            /** Format: date */
+            von: string;
+            vorsteuer: string | number;
         };
         /** @description One page of a list. */
         MeldungsListe: {
@@ -12221,6 +12734,13 @@ export interface components {
              */
             version: number;
         };
+        Punkt: {
+            link: string;
+            punkt: string;
+            text: string;
+            /** @description offen, erledigt or spaeter. */
+            zustand: string;
+        };
         PushId: {
             /** Format: uuid */
             push_id: string;
@@ -12632,6 +13152,24 @@ export interface components {
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };
+        Rueckfrage2: {
+            /**
+             * @description bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
+             *     meaning, used without a key: automatic function in the old program?), konto (an account the
+             *     Kontenrahmen does not know), zeile (a line: net account or tax).
+             */
+            art: string;
+            datei?: string | null;
+            schluessel: string;
+            text: string;
+            /** Format: uint */
+            zeile?: number | null;
+            /**
+             * Format: uint
+             * @description Lines it concerns.
+             */
+            zeilen: number;
+        };
         RueckfrageId: {
             /** Format: uuid */
             rueckfrage_id: string;
@@ -12670,10 +13208,32 @@ export interface components {
             quelle: components["schemas"]["Fundstelle"];
             wert: string;
         };
+        SaldenGesetzt: {
+            /** Format: uint */
+            konten: number;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
+        SaldenPayload: {
+            /**
+             * @description stichtag: the Summen- und Saldenliste of the old program at the last day of its books, the
+             *     comparison of the balance check; eroeffnung: the opening values at the start of the
+             *     Wirtschaftsjahr when the files carry none (one Buchung against the Vortragskonto).
+             */
+            art: string;
+            salden: components["schemas"]["Saldo2"][];
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         Saldo: {
             betrag: string | number;
             /** Format: date */
             datum: string;
+        };
+        /** @description One balance of a Summen- und Saldenliste: Soll minus Haben. */
+        Saldo2: {
+            konto: string;
+            saldo: string | number;
         };
         SaldoPruefung: {
             /** Format: uuid */
@@ -12685,6 +13245,18 @@ export interface components {
             einlieferung_id: string;
             /** @description The closing balance the bank statement states for the file's last booking day. */
             endsaldo: string | number;
+        };
+        SaldoZeile: {
+            /** @description The balance of the old program (Summen- und Saldenliste). */
+            alt?: string | number | null;
+            begruendung?: string | null;
+            bezeichnung?: string | null;
+            differenz: string | number;
+            konto: string;
+            /** @description The balance after the import. */
+            neu: string | number;
+            /** @description gleich, akzeptiert or offen. */
+            zustand: string;
         };
         Schaetzung: {
             erstattung: string | number;
@@ -13596,6 +14168,16 @@ export interface components {
             /** @description offen, zugeordnet, rueckfrage. */
             zustand: string;
         };
+        UmstiegKurz: {
+            art: string;
+            /** Format: date */
+            beginn: string;
+            /** Format: uint */
+            dateien: number;
+            /** Format: uuid */
+            umstieg_id: string;
+            zustand: string;
+        };
         UstIdErgebnis: {
             /**
              * @description Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not
@@ -14452,6 +15034,25 @@ export interface components {
             steuer?: components["schemas"]["Feld4"] | null;
             steuersatz?: components["schemas"]["Feld4"] | null;
         };
+        ZeilePayload: {
+            /** @description The file name and the line number as the analysis shows them. */
+            datei: string;
+            /**
+             * @description For a line with a tax key and two Sachkonten: the one that bears the net amount.
+             * @default null
+             */
+            nettokonto?: string | null;
+            /**
+             * @description For a gross amount that does not divide evenly: the tax of the line as the old program
+             *     booked it.
+             * @default null
+             */
+            steuer?: string | number | null;
+            /** Format: uuid */
+            umstieg_id: string;
+            /** Format: uint */
+            zeile: number;
+        };
         /**
          * @description How the share of the year of an Abgang is counted (rule data `abgang_zeitanteil`, a parameter;
          *     the person confirms the amount).
@@ -14558,6 +15159,10 @@ export interface components {
             /** Format: uuid */
             buchung_id: string;
         };
+        Zugeordnet3: {
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         Zugriff: {
             /** Format: uuid */
             account_id: string;
@@ -14644,6 +15249,26 @@ export interface components {
             /** Format: uuid */
             buchung_id: string;
         };
+        ZuordnenPayload3: {
+            /**
+             * @description A BU-Schlüssel of the files, or
+             * @default null
+             */
+            bu?: string | null;
+            /**
+             * @description an account of the old program with an automatic function.
+             * @default null
+             */
+            konto?: string | null;
+            /**
+             * @description The own Steuerschlüssel; none: no tax (a key without tax meaning, an account without
+             *     automatic function).
+             * @default null
+             */
+            steuerschluessel?: string | null;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         Zuordnung: {
             /** Format: date-time */
             angelegt_am: string;
@@ -14688,6 +15313,12 @@ export interface components {
             vorschlaege: number;
             zeitraeume: components["schemas"]["Zeitraum2"][];
         };
+        Zurueckgenommen2: {
+            /** Format: uint */
+            stornos: number;
+            /** Format: uuid */
+            umstieg_id: string;
+        };
         Zurueckgezogen: {
             /** Format: uuid */
             einladung_id: string;
@@ -14724,6 +15355,10 @@ export interface components {
              * @default null
              */
             vorschau_hash?: string | null;
+        };
+        ZuruecknehmenPayload2: {
+            /** Format: uuid */
+            umstieg_id: string;
         };
         ZuruecksetzenPayload: {
             neues_passwort: string;
@@ -17140,6 +17775,46 @@ export interface operations {
             };
         };
     };
+    "betrieb.datev_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DatevNummernPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatevNummern"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "betrieb.taetigkeit_setzen": {
         parameters: {
             query?: never;
@@ -17415,6 +18090,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Abgelegt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "datev.exportieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DatevExportPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatevExport"];
                 };
             };
             /** @description Problem */
@@ -22305,6 +23020,486 @@ export interface operations {
             };
         };
     };
+    "umstieg.anlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnlegenPayload4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angelegt2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.anwenden": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnwendenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angewendet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.checkliste_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ChecklistePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.datei_entfernen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DateiEntfernenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.datei_hinzufuegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DateiPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DateiAufgenommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.differenz_akzeptieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DifferenzPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.konto_festlegen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["KontoPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.meldung_beantworten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["MeldungPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.salden_setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["SaldenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaldenGesetzt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.zeile_beantworten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZeilePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.zuordnen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuordnenPayload3"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zugeordnet3"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.zuruecknehmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ZuruecknehmenPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Zurueckgenommen2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "ustidnr.pruefen": {
         parameters: {
             query?: never;
@@ -22402,7 +23597,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer17"];
+                    payload?: components["schemas"]["Leer18"];
                 };
             };
         };
@@ -22562,7 +23757,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["AnlegenPayload4"];
+                    payload?: components["schemas"]["AnlegenPayload5"];
                 };
             };
         };
@@ -27730,6 +28925,86 @@ export interface operations {
             };
         };
     };
+    "umstieg.analyse": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["IdPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analyse"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umstieg.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer17"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmstiegKurz"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "verlauf.lesen": {
         parameters: {
             query?: never;
@@ -27945,7 +29220,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer18"];
+                    payload?: components["schemas"]["Leer19"];
                 };
             };
         };
@@ -28105,7 +29380,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer19"];
+                    payload?: components["schemas"]["Leer20"];
                 };
             };
         };

@@ -1,0 +1,2137 @@
+//! Migration 1 (#126): switching from another program. The journal comes in as DATEV-Format files
+//! (`decuma_buchhaltung::datev`), is analysed without posting (a query with a hash of its state),
+//! checked against the Summen- und Saldenliste of the old system and against the Meldungen filed
+//! before, and applied in one Command that only a person gives. Take back reverses everything by
+//! Storno. Rules: kb accounting/datev-format-export-und-import.md ("Folgen für die Software") and
+//! jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md ("Einstieg während des
+//! Geschäftsjahrs", Weg B and C).
+//!
+//! Foreign keys and accounts with an automatic function are mapped by the Mandant's answers, which
+//! are remembered per Betrieb (`umstieg_zuordnung`); the kb names no rows of a mapping table, so no
+//! key is mapped by default and none is guessed.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use base64::Engine;
+use chrono::{Datelike, NaiveDate};
+use decuma_belege::Ablage;
+use decuma_buchhaltung::datev::{self, Zuordnung};
+use decuma_buchhaltung::journal::{self, Basis, Neu, Plan, Seite, Zeile};
+use decuma_buchhaltung::regeln::Tage;
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache, Target};
+use decuma_core::{Betrag, Uuid};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::{Verlauf, conflict, internal, validation};
+
+fn nicht_gefunden() -> Error {
+    Error::new(Code::NotFound, "no such Umstieg")
+        .de("Diesen Umstieg gibt es nicht.")
+        .next("List the Umstiege with umstieg.liste.")
+        .next_de("Sieh in der Liste der Umstiege nach.")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Art {
+    /// At the start of a Wirtschaftsjahr: opening balances only.
+    Jahresbeginn,
+    /// During the year: opening balances and every Buchung up to the end of a Voranmeldungszeitraum.
+    LaufendesJahr,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DateiEintrag {
+    pub name: String,
+    pub hash: String,
+    pub einlieferung_id: Uuid,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct MeldungAntwort {
+    /// extern_abgegeben or nicht_abgegeben.
+    pub antwort: String,
+    #[serde(default)]
+    pub uebermittelt_am: Option<NaiveDate>,
+    #[serde(default)]
+    pub transferticket: Option<String>,
+    /// Kennzahl to value as transmitted.
+    #[serde(default)]
+    pub werte: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct KontoAntwort {
+    pub art: String,
+    pub bezeichnung: String,
+}
+
+/// One balance of a Summen- und Saldenliste: Soll minus Haben.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Saldo {
+    pub konto: String,
+    pub saldo: Betrag,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    betrieb_id: Uuid,
+    art: String,
+    beginn: NaiveDate,
+    zustand: String,
+    dateien: Value,
+    salden: Option<Value>,
+    eroeffnung: Option<Value>,
+    akzeptiert: Value,
+    meldungen: Value,
+    antworten: Value,
+    konten: Value,
+    checkliste: Value,
+    buchungen: Vec<Uuid>,
+}
+
+async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Row, Error> {
+    sqlx::query_as(
+        "select id, betrieb_id, art, beginn, zustand, dateien, salden, eroeffnung, akzeptiert, meldungen,
+                antworten, konten, checkliste, buchungen
+         from umstieg where id = $1",
+    )
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?
+    .ok_or_else(nicht_gefunden)
+}
+
+fn von<T: serde::de::DeserializeOwned + Default>(v: &Value) -> T {
+    serde_json::from_value(v.clone()).unwrap_or_default()
+}
+
+async fn offen(ctx: &mut Ctx, id: Uuid) -> Result<Row, Error> {
+    let r = laden(ctx, id).await?;
+    if r.zustand != "offen" {
+        return Err(conflict(
+            format!("this Umstieg is {}; it is not changed any more", r.zustand),
+            format!(
+                "Dieser Umstieg ist {}; er wird nicht mehr geändert.",
+                zustand_de(&r.zustand)
+            ),
+            "Take it back (umstieg.zuruecknehmen) or start a new Umstieg.",
+            "Nimm ihn zurück oder beginne einen neuen Umstieg.",
+        ));
+    }
+    Ok(r)
+}
+
+fn zustand_de(z: &str) -> &str {
+    match z {
+        "angewendet" => "angewendet",
+        "zurueckgenommen" => "zurückgenommen",
+        _ => "offen",
+    }
+}
+
+async fn setzen(ctx: &mut Ctx, id: Uuid, feld: &str, wert: Value) -> Result<(), Error> {
+    let sql = match feld {
+        "dateien" => "update umstieg set dateien = $2 where id = $1",
+        "salden" => "update umstieg set salden = $2 where id = $1",
+        "eroeffnung" => "update umstieg set eroeffnung = $2 where id = $1",
+        "akzeptiert" => "update umstieg set akzeptiert = $2 where id = $1",
+        "meldungen" => "update umstieg set meldungen = $2 where id = $1",
+        "antworten" => "update umstieg set antworten = $2 where id = $1",
+        "konten" => "update umstieg set konten = $2 where id = $1",
+        _ => "update umstieg set checkliste = $2 where id = $1",
+    };
+    sqlx::query(sql).bind(id).bind(wert).execute(ctx.db()).await?;
+    Ok(())
+}
+
+/// The Wirtschaftsjahr of the Betrieb is the calendar year (the product keeps no other one).
+fn wj_beginn(d: NaiveDate) -> NaiveDate {
+    NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap_or(d)
+}
+
+// ---------- anlegen ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnlegenPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub art: Art,
+    /// The first day Decuma keeps the books: the start of the Wirtschaftsjahr, or the day after
+    /// the end of a Voranmeldungszeitraum (the cut).
+    pub beginn: NaiveDate,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Angelegt {
+    pub umstieg_id: Uuid,
+    /// The last day of the old program's books.
+    pub stichtag: NaiveDate,
+}
+
+pub struct Anlegen;
+
+impl Command for Anlegen {
+    const NAME: &'static str = "umstieg.anlegen";
+    const DESCRIPTION: &'static str = "Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = AnlegenPayload;
+    type Output = Angelegt;
+    async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Angelegt, Error> {
+        let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
+        let erster_tag = |d: NaiveDate| d.day() == 1;
+        let gueltig = match p.art {
+            Art::Jahresbeginn => p.beginn == wj_beginn(p.beginn),
+            Art::LaufendesJahr => erster_tag(p.beginn) && p.beginn != wj_beginn(p.beginn),
+        };
+        if !gueltig {
+            return Err(validation(
+                "beginn is the first day of the Wirtschaftsjahr (jahresbeginn) or the first day after a Voranmeldungszeitraum within the year (laufendes_jahr)",
+                "Der Beginn ist der erste Tag des Wirtschaftsjahrs (zum Jahresbeginn) oder der erste Tag nach einem Voranmeldungszeitraum im laufenden Jahr.",
+            ));
+        }
+        let laufend: Option<Uuid> =
+            sqlx::query_scalar("select id from umstieg where betrieb_id = $1 and zustand <> 'zurueckgenommen'")
+                .bind(betrieb)
+                .fetch_optional(ctx.db())
+                .await?;
+        if let Some(id) = laufend {
+            return Err(conflict(
+                format!("the Betrieb has an Umstieg already ({id})"),
+                "Für diesen Betrieb gibt es schon einen Umstieg.",
+                "Continue that Umstieg, or take it back first.",
+                "Setze diesen Umstieg fort oder nimm ihn zuerst zurück.",
+            ));
+        }
+        let vorher: i64 = sqlx::query_scalar(
+            "select count(*) from buchung b where b.betrieb_id = $1 and b.datum < $2 and b.storno_von is null
+               and not exists (select 1 from buchung s where s.storno_von = b.id)",
+        )
+        .bind(betrieb)
+        .bind(p.beginn)
+        .fetch_one(ctx.db())
+        .await?;
+        if vorher > 0 {
+            return Err(conflict(
+                format!("the Betrieb has {vorher} Buchungen before {}", p.beginn),
+                format!(
+                    "Der Betrieb hat schon {vorher} Buchungen vor dem {}.",
+                    ctx.sprache.tag(p.beginn)
+                ),
+                "Import into a Betrieb without Buchungen before the cut, or reverse them first.",
+                "Importiere in einen Betrieb ohne Buchungen vor dem Stichtag oder storniere diese zuerst.",
+            ));
+        }
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into umstieg (mandant_id, id, betrieb_id, art, beginn, erstellt_am) values ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(ctx.target.id())
+        .bind(id)
+        .bind(betrieb)
+        .bind(if p.art == Art::Jahresbeginn { "jahresbeginn" } else { "laufendes_jahr" })
+        .bind(p.beginn)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Angelegt {
+            umstieg_id: id,
+            stichtag: p.beginn.pred_opt().unwrap_or(p.beginn),
+        })
+    }
+}
+
+// ---------- Dateien ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DateiPayload {
+    pub umstieg_id: Uuid,
+    /// The file name, for the messages.
+    pub name: String,
+    /// The DATEV-Format file (Buchungsstapel), base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
+    pub inhalt: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DateiAufgenommen {
+    pub umstieg_id: Uuid,
+    pub hash: String,
+    pub zeilen: usize,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    /// The same file was added before; nothing changed.
+    pub schon_da: bool,
+}
+
+pub struct DateiHinzufuegen;
+
+impl Command for DateiHinzufuegen {
+    const NAME: &'static str = "umstieg.datei_hinzufuegen";
+    const DESCRIPTION: &'static str = "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const SECRET: &'static [&'static str] = &["inhalt"];
+    type Payload = DateiPayload;
+    type Output = DateiAufgenommen;
+    async fn handle(p: DateiPayload, ctx: &mut Ctx) -> Result<DateiAufgenommen, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(p.inhalt.as_bytes())
+            .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
+        let st = datev::lesen(&p.name, &bytes)?;
+        if st.vorlauf.sachkontenlaenge != 4 {
+            return Err(validation(
+                format!(
+                    "{}: Sachkontenlänge {}; Decuma keeps Sachkonten of four digits",
+                    p.name, st.vorlauf.sachkontenlaenge
+                ),
+                format!(
+                    "{}: Sachkontenlänge {}; Decuma führt vierstellige Sachkonten.",
+                    p.name, st.vorlauf.sachkontenlaenge
+                ),
+            )
+            .next("Export the books from the previous program with an account length of 4.")
+            .next_de("Exportiere die Bücher im bisherigen Programm mit der Sachkontenlänge 4."));
+        }
+        let hash = hex::encode(Sha256::digest(&bytes));
+        let mut dateien: Vec<DateiEintrag> = von(&r.dateien);
+        let antwort = |schon_da| DateiAufgenommen {
+            umstieg_id: r.id,
+            hash: hash.clone(),
+            zeilen: st.zeilen.len(),
+            von: st.vorlauf.von,
+            bis: st.vorlauf.bis,
+            schon_da,
+        };
+        if dateien.iter().any(|d| d.hash == hash) {
+            return Ok(antwort(true));
+        }
+        let ablage = ctx.services.get::<Ablage>()?;
+        let h = ablage.ablegen(ctx, bytes, "text/csv").await?;
+        let einlieferung = Uuid::new_v4();
+        sqlx::query(
+            "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
+             values ($1, $2, 'datei_import', $3, $4, $5, $6)",
+        )
+        .bind(ctx.target.id())
+        .bind(einlieferung)
+        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+        .bind(format!("umstieg:{}:{hash}", r.id))
+        .bind(vec![h.to_vec()])
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        dateien.push(DateiEintrag {
+            name: p.name,
+            hash: hash.clone(),
+            einlieferung_id: einlieferung,
+        });
+        setzen(ctx, r.id, "dateien", json!(dateien)).await?;
+        Ok(antwort(false))
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DateiEntfernenPayload {
+    pub umstieg_id: Uuid,
+    /// The SHA-256 of the file as the analysis shows it.
+    pub hash: String,
+}
+
+pub struct DateiEntfernen;
+
+impl Command for DateiEntfernen {
+    const NAME: &'static str = "umstieg.datei_entfernen";
+    const DESCRIPTION: &'static str =
+        "Take a file out of an Umstieg that is not applied yet; the stored file itself stays.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = DateiEntfernenPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: DateiEntfernenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let mut d: Vec<DateiEintrag> = von(&r.dateien);
+        let n = d.len();
+        d.retain(|x| x.hash != p.hash);
+        if d.len() == n {
+            return Err(validation(
+                "no file of this Umstieg has this hash",
+                "Keine Datei dieses Umstiegs hat diesen Hash.",
+            ));
+        }
+        setzen(ctx, r.id, "dateien", json!(d)).await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+// ---------- Salden ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaldenPayload {
+    pub umstieg_id: Uuid,
+    /// stichtag: the Summen- und Saldenliste of the old program at the last day of its books, the
+    /// comparison of the balance check; eroeffnung: the opening values at the start of the
+    /// Wirtschaftsjahr when the files carry none (one Buchung against the Vortragskonto).
+    pub art: String,
+    pub salden: Vec<Saldo>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SaldenGesetzt {
+    pub umstieg_id: Uuid,
+    pub konten: usize,
+}
+
+pub struct SaldenSetzen;
+
+impl Command for SaldenSetzen {
+    const NAME: &'static str = "umstieg.salden_setzen";
+    const DESCRIPTION: &'static str = "Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = SaldenPayload;
+    type Output = SaldenGesetzt;
+    async fn handle(p: SaldenPayload, ctx: &mut Ctx) -> Result<SaldenGesetzt, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let mut m: BTreeMap<String, Betrag> = BTreeMap::new();
+        for s in &p.salden {
+            if s.saldo.scale() > 2 {
+                return Err(validation(
+                    format!("Konto {}: {} has more than two decimals", s.konto, s.saldo),
+                    format!("Konto {}: {} hat mehr als zwei Nachkommastellen.", s.konto, s.saldo),
+                ));
+            }
+            if m.insert(s.konto.clone(), s.saldo).is_some() {
+                return Err(validation(
+                    format!("Konto {} appears twice", s.konto),
+                    format!("Das Konto {} steht zweimal in der Liste.", s.konto),
+                ));
+            }
+        }
+        let feld = match p.art.as_str() {
+            "stichtag" => "salden",
+            "eroeffnung" => {
+                eroeffnung_pruefen(&m, ctx.sprache)?;
+                "eroeffnung"
+            }
+            _ => {
+                return Err(validation(
+                    "art is stichtag or eroeffnung",
+                    "art ist stichtag oder eroeffnung.",
+                ));
+            }
+        };
+        setzen(ctx, r.id, feld, json!(m)).await?;
+        Ok(SaldenGesetzt {
+            umstieg_id: r.id,
+            konten: m.len(),
+        })
+    }
+}
+
+/// Weg C of the kb: the opening values are taken only when Soll equals Haben, so that the
+/// Vortragskonto has no balance afterwards (ja-wechsel-016, -017 nr 4).
+pub fn eroeffnung_pruefen(m: &BTreeMap<String, Betrag>, sp: Sprache) -> Result<(), Error> {
+    let soll: Betrag = m.values().filter(|b| b.is_sign_positive()).copied().sum();
+    let haben: Betrag = -m.values().filter(|b| b.is_sign_negative()).copied().sum::<Betrag>();
+    if soll != haben {
+        return Err(validation(
+            format!("the opening values do not balance: Soll {soll}, Haben {haben}"),
+            format!(
+                "Die Eröffnungswerte gehen nicht auf: Soll {}, Haben {}.",
+                sp.eur(soll),
+                sp.eur(haben)
+            ),
+        )
+        .next("Enter every balance of the list at the cut-off date; Soll and Haben must be equal.")
+        .next_de("Trag alle Salden der Liste zum Stichtag ein; Soll und Haben müssen gleich sein."));
+    }
+    Ok(())
+}
+
+// ---------- Antworten ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZuordnenPayload {
+    pub umstieg_id: Uuid,
+    /// A BU-Schlüssel of the files, or
+    #[serde(default)]
+    pub bu: Option<String>,
+    /// an account of the old program with an automatic function.
+    #[serde(default)]
+    pub konto: Option<String>,
+    /// The own Steuerschlüssel; none: no tax (a key without tax meaning, an account without
+    /// automatic function).
+    #[serde(default)]
+    pub steuerschluessel: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zugeordnet {
+    pub umstieg_id: Uuid,
+}
+
+pub struct Zuordnen;
+
+impl Command for Zuordnen {
+    const NAME: &'static str = "umstieg.zuordnen";
+    const DESCRIPTION: &'static str = "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZuordnenPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let (art, schluessel) = match (&p.bu, &p.konto) {
+            (Some(b), None) => ("bu", b.clone()),
+            (None, Some(k)) => ("konto", k.clone()),
+            _ => return Err(validation("give either bu or konto", "Gib entweder bu oder konto an.")),
+        };
+        if let Some(k) = &p.steuerschluessel {
+            let plan = journal::plan(ctx, r.betrieb_id, r.beginn, true).await?;
+            plan.regel(k)?;
+        }
+        sqlx::query(
+            "insert into umstieg_zuordnung (mandant_id, betrieb_id, art, schluessel, steuerschluessel, am)
+             values ($1, $2, $3, $4, $5, $6)
+             on conflict (betrieb_id, art, schluessel) do update set steuerschluessel = excluded.steuerschluessel, am = excluded.am",
+        )
+        .bind(ctx.target.id())
+        .bind(r.betrieb_id)
+        .bind(art)
+        .bind(&schluessel)
+        .bind(&p.steuerschluessel)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KontoPayload {
+    pub umstieg_id: Uuid,
+    /// An account of the files that the Kontenrahmen does not know.
+    pub konto: String,
+    /// aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.
+    pub art: String,
+    pub bezeichnung: String,
+}
+
+pub struct KontoFestlegen;
+
+impl Command for KontoFestlegen {
+    const NAME: &'static str = "umstieg.konto_festlegen";
+    const DESCRIPTION: &'static str = "Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = KontoPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: KontoPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        if p.bezeichnung.trim().is_empty() {
+            return Err(validation("give the Konto a label", "Gib dem Konto eine Bezeichnung."));
+        }
+        let mut k: BTreeMap<String, KontoAntwort> = von(&r.konten);
+        k.insert(
+            p.konto,
+            KontoAntwort {
+                art: p.art,
+                bezeichnung: p.bezeichnung.trim().into(),
+            },
+        );
+        setzen(ctx, r.id, "konten", json!(k)).await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZeilePayload {
+    pub umstieg_id: Uuid,
+    /// The file name and the line number as the analysis shows them.
+    pub datei: String,
+    pub zeile: usize,
+    /// For a line with a tax key and two Sachkonten: the one that bears the net amount.
+    #[serde(default)]
+    pub nettokonto: Option<String>,
+    /// For a gross amount that does not divide evenly: the tax of the line as the old program
+    /// booked it.
+    #[serde(default)]
+    pub steuer: Option<Betrag>,
+}
+
+pub struct ZeileBeantworten;
+
+impl Command for ZeileBeantworten {
+    const NAME: &'static str = "umstieg.zeile_beantworten";
+    const DESCRIPTION: &'static str = "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ZeilePayload;
+    type Output = Zugeordnet;
+    async fn handle(p: ZeilePayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let mut a: BTreeMap<String, datev::Antwort> = von(&r.antworten);
+        a.insert(
+            format!("{}:{}", p.datei, p.zeile),
+            datev::Antwort {
+                nettokonto: p.nettokonto,
+                steuer: p.steuer,
+            },
+        );
+        setzen(ctx, r.id, "antworten", json!(a)).await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DifferenzPayload {
+    pub umstieg_id: Uuid,
+    pub konto: String,
+    /// Why the difference is right; it stays in the Command-Log.
+    pub begruendung: String,
+}
+
+pub struct DifferenzAkzeptieren;
+
+impl Command for DifferenzAkzeptieren {
+    const NAME: &'static str = "umstieg.differenz_akzeptieren";
+    const DESCRIPTION: &'static str = "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = DifferenzPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: DifferenzPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        if p.begruendung.trim().len() < 5 {
+            return Err(validation(
+                "a difference is accepted only with a reason",
+                "Eine Differenz wird nur mit Begründung akzeptiert.",
+            )
+            .next("Say in a sentence why the balance differs.")
+            .next_de("Sag in einem Satz, warum der Saldo abweicht."));
+        }
+        let mut a: BTreeMap<String, String> = von(&r.akzeptiert);
+        a.insert(p.konto, p.begruendung.trim().into());
+        setzen(ctx, r.id, "akzeptiert", json!(a)).await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MeldungPayload {
+    pub umstieg_id: Uuid,
+    /// The Meldung of a Voranmeldungszeitraum before the cut, as the analysis names it.
+    pub meldung: String,
+    /// extern_abgegeben (then uebermittelt_am, transferticket and werte as transmitted) or
+    /// nicht_abgegeben (the period stays open and is filed from Decuma).
+    pub antwort: String,
+    #[serde(default)]
+    pub uebermittelt_am: Option<NaiveDate>,
+    #[serde(default)]
+    pub transferticket: Option<String>,
+    #[serde(default)]
+    pub werte: BTreeMap<String, String>,
+}
+
+pub struct MeldungBeantworten;
+
+impl Command for MeldungBeantworten {
+    const NAME: &'static str = "umstieg.meldung_beantworten";
+    const DESCRIPTION: &'static str = "Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = MeldungPayload;
+    type Output = Zugeordnet;
+    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        match p.antwort.as_str() {
+            "nicht_abgegeben" => {}
+            "extern_abgegeben"
+                if p.uebermittelt_am.is_some() && p.transferticket.as_deref().is_some_and(|t| !t.trim().is_empty()) => {
+            }
+            "extern_abgegeben" => {
+                return Err(validation(
+                    "extern_abgegeben needs uebermittelt_am and transferticket",
+                    "Für „extern abgegeben“ fehlen Übermittlungsdatum und Transferticket.",
+                ));
+            }
+            _ => {
+                return Err(validation(
+                    "antwort is extern_abgegeben or nicht_abgegeben",
+                    "antwort ist extern_abgegeben oder nicht_abgegeben.",
+                ));
+            }
+        }
+        let a = analysieren(ctx, &r).await?;
+        if !a.analyse.meldungen.iter().any(|m| m.meldung == p.meldung) {
+            return Err(validation(
+                format!("{} is no Voranmeldungszeitraum before the cut", p.meldung),
+                format!("{} ist kein Voranmeldungszeitraum vor dem Stichtag.", p.meldung),
+            ));
+        }
+        let mut m: BTreeMap<String, MeldungAntwort> = von(&r.meldungen);
+        m.insert(
+            p.meldung,
+            MeldungAntwort {
+                antwort: p.antwort,
+                uebermittelt_am: p.uebermittelt_am,
+                transferticket: p.transferticket,
+                werte: p.werte,
+            },
+        );
+        setzen(ctx, r.id, "meldungen", json!(m)).await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+/// What the DATEV-Format does not carry: the rows of the checklist (kb "Was das Format nicht
+/// trägt"; issue #126), each with its screen.
+const CHECKLISTE: [(&str, &str, &str); 6] = [
+    (
+        "anlagen",
+        "Anlagevermögen ins Anlagenverzeichnis übernehmen",
+        "#/auswertungen/anlagen",
+    ),
+    ("serien", "Wiederkehrende Rechnungen neu anlegen", "#/rechnungen"),
+    (
+        "rechnungsnummer",
+        "Nächste Rechnungsnummer festlegen",
+        "#/einstellungen/rechnungen",
+    ),
+    ("produkte", "Produkte und Leistungen anlegen", "#/rechnungen/produkte"),
+    (
+        "dauerfrist",
+        "Dauerfristverlängerung und Sondervorauszahlung des Jahres erfassen",
+        "#/steuern/dauerfrist",
+    ),
+    ("kontoauszug", "Ersten Kontoauszug nach dem Stichtag einlesen", "#/bank"),
+];
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChecklistePayload {
+    pub umstieg_id: Uuid,
+    pub punkt: String,
+    /// erledigt or spaeter.
+    pub zustand: String,
+}
+
+pub struct ChecklisteSetzen;
+
+impl Command for ChecklisteSetzen {
+    const NAME: &'static str = "umstieg.checkliste_setzen";
+    const DESCRIPTION: &'static str = "Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ChecklistePayload;
+    type Output = Zugeordnet;
+    async fn handle(p: ChecklistePayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        let r = laden(ctx, p.umstieg_id).await?;
+        if !CHECKLISTE.iter().any(|c| c.0 == p.punkt) || !["erledigt", "spaeter"].contains(&p.zustand.as_str()) {
+            return Err(validation(
+                format!(
+                    "punkt is one of {}; zustand erledigt or spaeter",
+                    CHECKLISTE.map(|c| c.0).join(", ")
+                ),
+                format!(
+                    "punkt ist einer von {}; zustand erledigt oder spaeter.",
+                    CHECKLISTE.map(|c| c.0).join(", ")
+                ),
+            ));
+        }
+        let mut c: BTreeMap<String, String> = von(&r.checkliste);
+        c.insert(p.punkt, p.zustand);
+        setzen(ctx, r.id, "checkliste", json!(c)).await?;
+        Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+// ---------- Analyse ----------
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct DateiInfo {
+    pub name: String,
+    pub hash: String,
+    pub kennzeichen: String,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    pub zeilen: usize,
+    pub sachkontenrahmen: Option<String>,
+    pub festschreibung_laut_datei: bool,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Rueckfrage {
+    /// bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
+    /// meaning, used without a key: automatic function in the old program?), konto (an account the
+    /// Kontenrahmen does not know), zeile (a line: net account or tax).
+    pub art: String,
+    pub schluessel: String,
+    pub datei: Option<String>,
+    pub zeile: Option<usize>,
+    pub text: String,
+    /// Lines it concerns.
+    pub zeilen: usize,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Problem {
+    pub datei: String,
+    pub zeile: Option<usize>,
+    pub text: String,
+    pub naechster_schritt: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct SaldoZeile {
+    pub konto: String,
+    pub bezeichnung: Option<String>,
+    /// The balance of the old program (Summen- und Saldenliste).
+    pub alt: Option<Betrag>,
+    /// The balance after the import.
+    pub neu: Betrag,
+    pub differenz: Betrag,
+    /// gleich, akzeptiert or offen.
+    pub zustand: String,
+    pub begruendung: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct MeldungZeile {
+    pub meldung: String,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    /// Recomputed from the imported Buchungen.
+    pub umsatzsteuer: Betrag,
+    pub vorsteuer: Betrag,
+    /// extern_abgegeben, nicht_abgegeben, bereits_erfasst (recorded or transmitted before) or
+    /// none (unanswered).
+    pub antwort: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Punkt {
+    pub punkt: String,
+    pub text: String,
+    pub link: String,
+    /// offen, erledigt or spaeter.
+    pub zustand: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Analyse {
+    pub umstieg_id: Uuid,
+    pub art: String,
+    pub beginn: NaiveDate,
+    pub stichtag: NaiveDate,
+    /// offen, angewendet or zurueckgenommen.
+    pub zustand: String,
+    pub dateien: Vec<DateiInfo>,
+    pub buchungen: usize,
+    pub kontenrahmen: String,
+    /// Own Konten created when applying.
+    pub neue_konten: Vec<String>,
+    pub rueckfragen: Vec<Rueckfrage>,
+    pub probleme: Vec<Problem>,
+    pub salden: Vec<SaldoZeile>,
+    pub offene_differenzen: usize,
+    pub summe_soll: Betrag,
+    pub summe_haben: Betrag,
+    /// The opening entries of the files (against a Vortragskonto).
+    pub eroeffnung: Option<datev::Eroeffnung>,
+    pub meldungen: Vec<MeldungZeile>,
+    pub checkliste: Vec<Punkt>,
+    /// Nothing is open: the Umstieg can be applied.
+    pub bereit: bool,
+    /// Over the state of the analysis; umstieg.anwenden carries it.
+    pub analyse_hash: String,
+}
+
+/// A Buchung to post when applying.
+struct Entwurf {
+    datum: NaiveDate,
+    text: String,
+    zeilen: Vec<Zeile>,
+    herkunft: Value,
+}
+
+struct Stand {
+    analyse: Analyse,
+    entwuerfe: Vec<Entwurf>,
+    konten_neu: Vec<(String, String, String)>,
+    dateien: Vec<DateiEintrag>,
+}
+
+/// An amount with two decimals and without a negative zero, as the analysis shows it.
+fn cent(b: Betrag) -> Betrag {
+    let mut b = if b.is_zero() { Betrag::ZERO } else { b };
+    b.rescale(2);
+    b
+}
+
+fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
+    Zeile {
+        konto: konto.into(),
+        seite,
+        betrag,
+        steuerschluessel: None,
+        steuerschluessel_ab: None,
+        rolle: None,
+        meldedatum: None,
+        bei_zahlung: false,
+        leistung_meldedatum: None,
+        kostenstelle_id: None,
+    }
+}
+
+async fn zuordnung(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    plan: &Plan,
+) -> Result<(Zuordnung, BTreeSet<String>, BTreeSet<String>), Error> {
+    let rows: Vec<(String, String, Option<String>)> =
+        sqlx::query_as("select art, schluessel, steuerschluessel from umstieg_zuordnung where betrieb_id = $1")
+            .bind(betrieb)
+            .fetch_all(ctx.db())
+            .await?;
+    let mut zu = Zuordnung::default();
+    // Keys answered "no tax" and accounts answered "no automatic function".
+    let (mut bu_ohne, mut konto_ohne) = (BTreeSet::new(), BTreeSet::new());
+    for (art, s, k) in rows {
+        let satz = |k: &str| plan.regel(k).ok().map(|r| r.satz.unwrap_or_default());
+        match (art.as_str(), k) {
+            ("bu", Some(k)) => {
+                if let Some(x) = satz(&k) {
+                    zu.schluessel.insert(s, (k, x));
+                }
+            }
+            ("bu", None) => {
+                bu_ohne.insert(s);
+            }
+            ("konto", Some(k)) => {
+                if let Some(x) = satz(&k) {
+                    zu.automatik.insert(s, (k, x));
+                }
+            }
+            _ => {
+                konto_ohne.insert(s);
+            }
+        }
+    }
+    Ok((zu, bu_ohne, konto_ohne))
+}
+
+async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
+    let sp = ctx.sprache;
+    let stichtag = r.beginn.pred_opt().unwrap_or(r.beginn);
+    let jahr_beginn = wj_beginn(if r.art == "jahresbeginn" { r.beginn } else { stichtag });
+    let plan = journal::plan(ctx, r.betrieb_id, jahr_beginn, true).await?;
+    let (zu, bu_ohne, konto_ohne) = zuordnung(ctx, r.betrieb_id, &plan).await?;
+    let dateien: Vec<DateiEintrag> = von(&r.dateien);
+    let antworten: BTreeMap<String, datev::Antwort> = von(&r.antworten);
+    let konten_antwort: BTreeMap<String, KontoAntwort> = von(&r.konten);
+    let vortrag: BTreeSet<String> = plan
+        .konten
+        .values()
+        .filter(|k| k.art == "vortrag")
+        .map(|k| k.nummer.clone())
+        .collect();
+    let ablage = ctx.services.get::<Ablage>()?;
+    let Target::Mandant(mandant) = ctx.target else {
+        return Err(internal("an Umstieg belongs to a Mandant"));
+    };
+    let mut info = vec![];
+    let mut stapel = vec![];
+    for d in &dateien {
+        let h: decuma_belege::Hash = hex::decode(&d.hash)
+            .ok()
+            .and_then(|v| v.try_into().ok())
+            .ok_or_else(|| internal("stored hash"))?;
+        let (_, bytes) = ablage.lesen(ctx.db(), mandant, &h).await?;
+        let st = datev::lesen(&d.name, &bytes)?;
+        info.push(DateiInfo {
+            name: d.name.clone(),
+            hash: d.hash.clone(),
+            kennzeichen: st.vorlauf.kennzeichen.clone(),
+            von: st.vorlauf.von,
+            bis: st.vorlauf.bis,
+            zeilen: st.zeilen.len(),
+            sachkontenrahmen: st.vorlauf.sachkontenrahmen.clone(),
+            festschreibung_laut_datei: st.festschreibung_laut_datei(),
+        });
+        stapel.push((d.name.clone(), st));
+    }
+    // Warnings of the files against the Mandant (kb: a hint is warned about, never reinterpreted).
+    let kr = plan.version.kennung.trim_start_matches("skr").to_string();
+    for (name, st) in &stapel {
+        if let Some(h) = &st.vorlauf.sachkontenrahmen
+            && *h != kr
+        {
+            ctx.warn(
+                "kontenrahmen_weicht_ab",
+                &format!("{name} names Kontenrahmen {h}; the Betrieb keeps SKR{kr}. Nothing is converted."),
+                &format!("{name} nennt den Kontenrahmen {h}; der Betrieb führt SKR{kr}. Umgerechnet wird nichts."),
+            );
+        }
+        let b = st.vorlauf.wirtschaftsjahr_beginn;
+        if (b.month(), b.day()) != (1, 1) {
+            ctx.warn(
+                "wirtschaftsjahr_weicht_ab",
+                &format!("{name}: the Wirtschaftsjahr begins on {b}; Decuma keeps the calendar year."),
+                &format!(
+                    "{name}: Das Wirtschaftsjahr beginnt am {}; Decuma führt das Kalenderjahr.",
+                    sp.tag(b)
+                ),
+            );
+        }
+    }
+    let mut folge: Vec<(NaiveDate, NaiveDate)> = stapel.iter().map(|(_, s)| (s.vorlauf.von, s.vorlauf.bis)).collect();
+    folge.sort();
+    for w in folge.windows(2) {
+        if w[1].0 <= w[0].1 {
+            ctx.warn(
+                "stapel_ueberschneiden_sich",
+                &format!(
+                    "two batches overlap ({} to {} and {} to {}); check for Buchungen read twice",
+                    w[0].0, w[0].1, w[1].0, w[1].1
+                ),
+                &format!(
+                    "Zwei Stapel überschneiden sich ({} bis {} und {} bis {}); prüfe, ob Buchungen doppelt stehen.",
+                    sp.tag(w[0].0),
+                    sp.tag(w[0].1),
+                    sp.tag(w[1].0),
+                    sp.tag(w[1].1)
+                ),
+            );
+        } else if w[1].0 > w[0].1.succ_opt().unwrap_or(w[0].1) {
+            ctx.warn(
+                "luecke_zwischen_stapeln",
+                &format!(
+                    "no batch covers {} to {}",
+                    w[0].1.succ_opt().unwrap_or(w[0].1),
+                    w[1].0.pred_opt().unwrap_or(w[1].0)
+                ),
+                &format!(
+                    "Kein Stapel deckt {} bis {}.",
+                    sp.tag(w[0].1.succ_opt().unwrap_or(w[0].1)),
+                    sp.tag(w[1].0.pred_opt().unwrap_or(w[1].0))
+                ),
+            );
+        }
+    }
+
+    let mut rueckfragen: BTreeMap<(String, String), Rueckfrage> = BTreeMap::new();
+    let mut frage = |art: &str, schluessel: &str, datei: Option<&str>, zeile: Option<usize>, text: String| {
+        rueckfragen
+            .entry((
+                art.to_string(),
+                format!("{schluessel}:{}:{}", datei.unwrap_or(""), zeile.unwrap_or(0)),
+            ))
+            .and_modify(|q| q.zeilen += 1)
+            .or_insert(Rueckfrage {
+                art: art.into(),
+                schluessel: schluessel.into(),
+                datei: datei.map(String::from),
+                zeile,
+                text,
+                zeilen: 1,
+            });
+    };
+    let mut probleme = vec![];
+    let mut entwuerfe = vec![];
+    let mut konten_neu: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut alle_zeilen = vec![];
+    let mut eb: (Vec<Zeile>, Vec<Value>, NaiveDate) = (vec![], vec![], NaiveDate::MAX);
+    for (name, st) in &stapel {
+        for z in &st.zeilen {
+            alle_zeilen.push(z.clone());
+            let eroeffnet = vortrag.contains(&z.soll) || vortrag.contains(&z.haben);
+            let ausserhalb = if r.art == "jahresbeginn" {
+                !eroeffnet
+            } else {
+                z.datum > stichtag || z.datum < jahr_beginn
+            };
+            if ausserhalb {
+                probleme.push(Problem {
+                    datei: name.clone(),
+                    zeile: Some(z.nr),
+                    text: sp
+                        .pick(
+                            &format!(
+                                "Buchung of {} lies outside the books taken over ({} to {})",
+                                z.datum, jahr_beginn, stichtag
+                            ),
+                            &format!(
+                                "Die Buchung vom {} liegt außerhalb der übernommenen Bücher ({} bis {}).",
+                                sp.tag(z.datum),
+                                sp.tag(jahr_beginn),
+                                sp.tag(stichtag)
+                            ),
+                        )
+                        .into(),
+                    naechster_schritt: sp
+                        .pick(
+                            "Export only the period up to the cut.",
+                            "Exportiere nur den Zeitraum bis zum Stichtag.",
+                        )
+                        .into(),
+                });
+                continue;
+            }
+            // Accounts: of the Kontenplan, a Personenkonto (own Konto, kind by its number), or an
+            // own Konto the Mandant names.
+            let mut fehlt = false;
+            for k in [&z.soll, &z.haben] {
+                if plan.konten.contains_key(k) || konten_neu.contains_key(k) {
+                    continue;
+                }
+                if k.len() == 5 {
+                    let art = if k.as_str() < "70000" { "aktiv" } else { "passiv" };
+                    konten_neu.insert(k.clone(), (art.into(), format!("Personenkonto {k}")));
+                } else if let Some(a) = konten_antwort.get(k) {
+                    konten_neu.insert(k.clone(), (a.art.clone(), a.bezeichnung.clone()));
+                } else {
+                    fehlt = true;
+                    frage(
+                        "konto",
+                        k,
+                        None,
+                        None,
+                        sp.pick(
+                            &format!("Konto {k} is not in the Kontenrahmen: give its kind and label"),
+                            &format!("Das Konto {k} steht nicht im Kontenrahmen: gib Art und Bezeichnung an."),
+                        )
+                        .into(),
+                    );
+                }
+            }
+            let mut z2 = z.clone();
+            if bu_ohne.contains(&z2.bu) {
+                z2.bu.clear();
+            }
+            // An account with a tax meaning used without a key may carry an automatic function in
+            // the old program: the Mandant says which (the format does not carry it).
+            if z2.bu.is_empty() && !eroeffnet {
+                for k in [&z.soll, &z.haben] {
+                    let steuerlich = plan
+                        .konten
+                        .get(k)
+                        .is_some_and(|x| x.steuerschluessel.is_some() || x.art == "steuer");
+                    if steuerlich && !zu.automatik.contains_key(k) && !konto_ohne.contains(k) {
+                        fehlt = true;
+                        frage(
+                            "konto_steuer",
+                            k,
+                            None,
+                            None,
+                            sp.pick(
+                                &format!("Konto {k} has a tax meaning: was it an account with automatic function in the old program, and with which Steuerschlüssel?"),
+                                &format!("Das Konto {k} hat eine steuerliche Bedeutung: War es im bisherigen Programm ein Automatikkonto, und mit welchem Steuerschlüssel?"),
+                            )
+                            .into(),
+                        );
+                    }
+                }
+            }
+            if fehlt {
+                continue;
+            }
+            let antwort = antworten.get(&format!("{name}:{}", z.nr));
+            let st_ = match datev::steuer(&z2, &zu, 4, antwort) {
+                Ok(s) => s,
+                Err(o) => {
+                    let (en, de) = o.text();
+                    match o {
+                        datev::Offen::SchluesselUnbekannt { bu } => frage("bu", &bu, None, None, sp.pick(&en, &de).into()),
+                        datev::Offen::NettokontoOffen | datev::Offen::RundungOffen => {
+                            frage("zeile", &z.nr.to_string(), Some(name), Some(z.nr), sp.pick(&en, &de).into())
+                        }
+                        _ => probleme.push(Problem {
+                            datei: name.clone(),
+                            zeile: Some(z.nr),
+                            text: sp.pick(&en, &de).into(),
+                            naechster_schritt: sp
+                                .pick(
+                                    "Book the line without this key in the previous program and export again.",
+                                    "Buche die Zeile im bisherigen Programm ohne diesen Schlüssel und exportiere erneut.",
+                                )
+                                .into(),
+                        }),
+                    }
+                    continue;
+                }
+            };
+            let zeilen = match st_ {
+                None => vec![
+                    zeile(&z.soll, Seite::Soll, z.betrag),
+                    zeile(&z.haben, Seite::Haben, z.betrag),
+                ],
+                Some(s) => {
+                    let seite = if s.konto == z.soll { Seite::Soll } else { Seite::Haben };
+                    let gegen = if s.konto == z.soll { &z.haben } else { &z.soll };
+                    // ponytail: the day that decides the Meldezeitraum of an imported line is its
+                    // Belegdatum, the period the old program reported it in (open point to the
+                    // requirements session).
+                    let t = Tage {
+                        leistung: Some(z.datum),
+                        rechnung: Some(z.datum),
+                        erhalten: Some(z.datum),
+                        eingang: Some(z.datum),
+                    };
+                    let basis = Basis {
+                        konto: s.konto.clone(),
+                        seite,
+                        betrag: s.brutto,
+                        ist_brutto: true,
+                        steuer: Some(s.steuer),
+                        schluessel: s.eigener_schluessel.clone(),
+                        vorsteuer_abziehbar: true,
+                        kostenstelle_id: None,
+                    };
+                    match journal::ableiten(&plan, &basis, &t) {
+                        Ok(a) => {
+                            let mut v = a.zeilen;
+                            v.push(zeile(gegen, seite.gegen(), s.brutto));
+                            v
+                        }
+                        Err(e) => {
+                            probleme.push(Problem {
+                                datei: name.clone(),
+                                zeile: Some(z.nr),
+                                text: e.detail(sp).into(),
+                                naechster_schritt: e.next_step(sp).into(),
+                            });
+                            continue;
+                        }
+                    }
+                }
+            };
+            // The opening entries go into one Buchung against the Vortragskonto (kb jahreswechsel:
+            // the Vortragskonto is the counter account of a complete opening, never of one Konto).
+            if eroeffnet {
+                eb.0.extend(zeilen);
+                eb.1.push(json!({ "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1 }));
+                eb.2 = eb.2.min(z.datum);
+                continue;
+            }
+            entwuerfe.push(Entwurf {
+                datum: z.datum,
+                text: if z.text.is_empty() { format!("Übernahme {name} Zeile {}", z.nr) } else { z.text.clone() },
+                zeilen,
+                herkunft: json!({ "umstieg_id": r.id, "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr }),
+            });
+        }
+    }
+    if !eb.0.is_empty() {
+        entwuerfe.insert(
+            0,
+            Entwurf {
+                datum: eb.2,
+                text: "Eröffnungswerte aus der bisherigen Buchführung".into(),
+                zeilen: eb.0,
+                herkunft: json!({ "umstieg_id": r.id, "eroeffnung": eb.1 }),
+            },
+        );
+    }
+    // Opening values typed (Weg C, ja-wechsel-016): one Buchung against the Vortragskonto.
+    let eroeffnung_liste: Option<BTreeMap<String, Betrag>> = r.eroeffnung.as_ref().map(von);
+    if let Some(m) = &eroeffnung_liste {
+        let vk = vortrag.iter().next().cloned().unwrap_or_else(|| "9000".into());
+        let mut zeilen = vec![];
+        let mut summe = Betrag::ZERO;
+        for (k, b) in m.iter().filter(|(_, b)| !b.is_zero()) {
+            if !plan.konten.contains_key(k) && !konten_neu.contains_key(k) {
+                if k.len() == 5 {
+                    let art = if k.as_str() < "70000" { "aktiv" } else { "passiv" };
+                    konten_neu.insert(k.clone(), (art.into(), format!("Personenkonto {k}")));
+                } else if let Some(a) = konten_antwort.get(k) {
+                    konten_neu.insert(k.clone(), (a.art.clone(), a.bezeichnung.clone()));
+                } else {
+                    frage(
+                        "konto",
+                        k,
+                        None,
+                        None,
+                        sp.pick(
+                            &format!("Konto {k} is not in the Kontenrahmen: give its kind and label"),
+                            &format!("Das Konto {k} steht nicht im Kontenrahmen: gib Art und Bezeichnung an."),
+                        )
+                        .into(),
+                    );
+                }
+            }
+            zeilen.push(zeile(
+                k,
+                if b.is_sign_positive() {
+                    Seite::Soll
+                } else {
+                    Seite::Haben
+                },
+                b.abs(),
+            ));
+            summe += *b;
+        }
+        // Each side against the Vortragskonto, so the Vortragskonto shows both and ends at zero.
+        let soll: Betrag = m.values().filter(|b| b.is_sign_positive()).copied().sum();
+        if soll > Betrag::ZERO && summe.is_zero() {
+            zeilen.push(zeile(&vk, Seite::Haben, soll));
+            zeilen.push(zeile(&vk, Seite::Soll, soll));
+            entwuerfe.insert(
+                0,
+                Entwurf {
+                    datum: jahr_beginn,
+                    text: "Eröffnungswerte aus der bisherigen Buchführung".into(),
+                    zeilen,
+                    herkunft: json!({ "umstieg_id": r.id, "eroeffnung": true }),
+                },
+            );
+        }
+    }
+    let eroeffnung = (!stapel.is_empty()).then(|| datev::eroeffnung(&alle_zeilen, &vortrag));
+    if let Some(e) = &eroeffnung {
+        if e.buchungen > 0 && !e.vollstaendig {
+            ctx.warn(
+                "eroeffnung_unvollstaendig",
+                &format!("the Vortragskonten do not cancel out (balance {}): the opening is incomplete; no balancing Buchung is made", e.summe),
+                &format!("Die Vortragskonten heben sich nicht auf (Saldo {}): Die Eröffnung ist unvollständig; es wird keine Ausgleichsbuchung erzeugt.", sp.eur(e.summe)),
+            );
+        }
+        let erstes_jahr = decuma_buchhaltung::taetigkeit_beginn(ctx)
+            .await?
+            .is_some_and(|b| b >= jahr_beginn);
+        if datev::anfangsbestand_fehlt(e, erstes_jahr) && eroeffnung_liste.is_none() {
+            probleme.push(Problem {
+                datei: String::new(),
+                zeile: None,
+                text: sp
+                    .pick(
+                        "the files carry no opening balances; the format holds none of its own",
+                        "Die Dateien enthalten keine Eröffnungswerte; das Format trägt keine eigenen.",
+                    )
+                    .into(),
+                naechster_schritt: sp
+                    .pick(
+                        "Give the opening values at the start of the Wirtschaftsjahr (umstieg.salden_setzen, art eroeffnung) from the closing balance of the previous year.",
+                        "Gib die Eröffnungswerte zum Beginn des Wirtschaftsjahrs aus der Schlussbilanz des Vorjahrs an.",
+                    )
+                    .into(),
+            });
+        }
+    }
+    // Balance check against the old program's list.
+    let mut neu: BTreeMap<String, Betrag> = BTreeMap::new();
+    let (mut summe_soll, mut summe_haben) = (Betrag::ZERO, Betrag::ZERO);
+    for e in &entwuerfe {
+        for z in &e.zeilen {
+            let v = neu.entry(z.konto.clone()).or_default();
+            if z.seite == Seite::Soll {
+                *v += z.betrag;
+                summe_soll += z.betrag;
+            } else {
+                *v -= z.betrag;
+                summe_haben += z.betrag;
+            }
+        }
+    }
+    let alt: Option<BTreeMap<String, Betrag>> = r.salden.as_ref().map(von);
+    let akzeptiert: BTreeMap<String, String> = von(&r.akzeptiert);
+    let mut salden = vec![];
+    if let Some(alt) = &alt {
+        let konten: BTreeSet<&String> = alt.keys().chain(neu.keys()).collect();
+        for k in konten {
+            let (a, n) = (alt.get(k).copied(), neu.get(k).copied().unwrap_or_default());
+            if a.is_none() && n.is_zero() {
+                continue;
+            }
+            let d = n - a.unwrap_or_default();
+            let zustand = if d.is_zero() {
+                "gleich"
+            } else if akzeptiert.contains_key(k) {
+                "akzeptiert"
+            } else {
+                "offen"
+            };
+            salden.push(SaldoZeile {
+                konto: k.clone(),
+                bezeichnung: plan
+                    .konten
+                    .get(k)
+                    .map(|x| x.bezeichnung.clone())
+                    .or_else(|| konten_neu.get(k).map(|x| x.1.clone())),
+                alt: a.map(cent),
+                neu: cent(n),
+                differenz: cent(d),
+                zustand: zustand.into(),
+                begruendung: akzeptiert.get(k).cloned().filter(|_| zustand == "akzeptiert"),
+            });
+        }
+    }
+    let offene_differenzen = salden.iter().filter(|s| s.zustand == "offen").count();
+    // The Voranmeldungszeiträume before the cut, with the tax recomputed from the import.
+    let verlauf = Verlauf::laden(ctx).await?;
+    let antworten_m: BTreeMap<String, MeldungAntwort> = von(&r.meldungen);
+    // A period recorded or transmitted already (an earlier Umstieg, taken back) keeps its record.
+    let gemeldet: BTreeSet<String> = sqlx::query_scalar(
+        "select distinct u.meldung from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+         where u.meldungsart = 'umsatzsteuer_voranmeldung'",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
+    let meldungen: Vec<MeldungZeile> = if r.art == "jahresbeginn" {
+        vec![]
+    } else {
+        crate::zeitraeume(&verlauf, jahr_beginn.year())
+            .into_iter()
+            .filter(|z| z.bis <= stichtag)
+            .map(|z| {
+                let summe = |rolle: journal::Rolle| -> Betrag {
+                    entwuerfe
+                        .iter()
+                        .flat_map(|e| &e.zeilen)
+                        .filter(|x| {
+                            x.rolle == Some(rolle) && x.meldedatum.is_some_and(|d| (z.von..=z.bis).contains(&d))
+                        })
+                        .map(|x| if x.seite == Seite::Haben { x.betrag } else { -x.betrag })
+                        .sum()
+                };
+                let name = crate::name(&z);
+                MeldungZeile {
+                    antwort: if gemeldet.contains(&name) {
+                        Some("bereits_erfasst".into())
+                    } else {
+                        antworten_m.get(&name).map(|a| a.antwort.clone())
+                    },
+                    meldung: name,
+                    von: z.von,
+                    bis: z.bis,
+                    umsatzsteuer: cent(summe(journal::Rolle::Steuer)),
+                    vorsteuer: cent(-summe(journal::Rolle::Vorsteuer)),
+                }
+            })
+            .collect()
+    };
+    let checkliste_s: BTreeMap<String, String> = von(&r.checkliste);
+    let checkliste = CHECKLISTE
+        .iter()
+        .map(|(p, t, l)| Punkt {
+            punkt: (*p).into(),
+            text: (*t).into(),
+            link: (*l).into(),
+            zustand: checkliste_s.get(*p).cloned().unwrap_or_else(|| "offen".into()),
+        })
+        .collect();
+    let rueckfragen: Vec<Rueckfrage> = rueckfragen.into_values().collect();
+    let bereit = !stapel.is_empty() || eroeffnung_liste.is_some();
+    let bereit = bereit
+        && rueckfragen.is_empty()
+        && probleme.is_empty()
+        && alt.is_some()
+        && offene_differenzen == 0
+        && meldungen.iter().all(|m| m.antwort.is_some());
+    let mut analyse = Analyse {
+        umstieg_id: r.id,
+        art: r.art.clone(),
+        beginn: r.beginn,
+        stichtag,
+        zustand: r.zustand.clone(),
+        dateien: info,
+        buchungen: entwuerfe.len(),
+        kontenrahmen: plan.version.kennung.to_uppercase(),
+        neue_konten: konten_neu.keys().cloned().collect(),
+        rueckfragen,
+        probleme,
+        salden,
+        offene_differenzen,
+        summe_soll,
+        summe_haben,
+        eroeffnung,
+        meldungen,
+        checkliste,
+        bereit,
+        analyse_hash: String::new(),
+    };
+    // The hash covers what applying depends on, not the checklist.
+    let mut h = serde_json::to_value(&analyse).map_err(internal)?;
+    if let Some(o) = h.as_object_mut() {
+        o.remove("checkliste");
+        o.remove("zustand");
+    }
+    h["antworten_meldungen"] = json!(antworten_m);
+    h["zuordnung"] = json!(zu);
+    analyse.analyse_hash = hex::encode(Sha256::digest(h.to_string().as_bytes()));
+    Ok(Stand {
+        analyse,
+        entwuerfe,
+        konten_neu: konten_neu.into_iter().map(|(k, (a, b))| (k, a, b)).collect(),
+        dateien,
+    })
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IdPayload {
+    pub umstieg_id: Uuid,
+}
+
+pub struct AnalyseLesen;
+
+impl Command for AnalyseLesen {
+    const NAME: &'static str = "umstieg.analyse";
+    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for umstieg.anwenden.";
+    const KIND: Kind = Kind::Query;
+    type Payload = IdPayload;
+    type Output = Analyse;
+    async fn handle(p: IdPayload, ctx: &mut Ctx) -> Result<Analyse, Error> {
+        let r = laden(ctx, p.umstieg_id).await?;
+        Ok(analysieren(ctx, &r).await?.analyse)
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct UmstiegKurz {
+    pub umstieg_id: Uuid,
+    pub art: String,
+    pub beginn: NaiveDate,
+    pub zustand: String,
+    pub dateien: usize,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Leer {}
+
+pub struct Liste;
+
+impl Command for Liste {
+    const NAME: &'static str = "umstieg.liste";
+    const DESCRIPTION: &'static str = "The Umstiege of the Mandant, newest first.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Vec<UmstiegKurz>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<UmstiegKurz>, Error> {
+        let rows: Vec<(Uuid, String, NaiveDate, String, Value)> =
+            sqlx::query_as("select id, art, beginn, zustand, dateien from umstieg order by erstellt_am desc")
+                .fetch_all(ctx.db())
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, art, beginn, zustand, d)| UmstiegKurz {
+                umstieg_id: id,
+                art,
+                beginn,
+                zustand,
+                dateien: d.as_array().map_or(0, Vec::len),
+            })
+            .collect())
+    }
+}
+
+// ---------- anwenden, zurücknehmen ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnwendenPayload {
+    pub umstieg_id: Uuid,
+    /// The analyse_hash of umstieg.analyse that the person looked at.
+    pub analyse_hash: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Angewendet {
+    pub umstieg_id: Uuid,
+    pub buchungen: usize,
+    pub konten_angelegt: usize,
+    /// Meldungen recorded as extern abgegeben.
+    pub meldungen_erfasst: Vec<String>,
+}
+
+pub struct Anwenden;
+
+impl Command for Anwenden {
+    const NAME: &'static str = "umstieg.anwenden";
+    const DESCRIPTION: &'static str = "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.";
+    // Marked like the Freigabe: a person of the Mandant with the Freigabe capability, never a
+    // program, whatever the Freigaberichtlinie says.
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
+    const HUMAN_INHABER_ONLY: bool = true;
+    const FREIGABE_ORT: Option<&'static str> = Some("#/konto/unternehmen/umstieg/anwenden");
+    type Payload = AnwendenPayload;
+    type Output = Angewendet;
+    async fn handle(p: AnwendenPayload, ctx: &mut Ctx) -> Result<Angewendet, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let s = analysieren(ctx, &r).await?;
+        let a = &s.analyse;
+        if a.analyse_hash != p.analyse_hash {
+            return Err(conflict(
+                "the analysis changed since it was read",
+                "Die Analyse hat sich geändert, seit sie gelesen wurde.",
+                "Look at the analysis again and apply again.",
+                "Analyse neu ansehen und erneut anwenden",
+            ));
+        }
+        if a.offene_differenzen > 0 {
+            let k: Vec<&str> = a
+                .salden
+                .iter()
+                .filter(|x| x.zustand == "offen")
+                .map(|x| x.konto.as_str())
+                .collect();
+            return Err(conflict(
+                format!("balances differ from the old program on Konto {}", k.join(", ")),
+                format!("Die Salden weichen vom bisherigen Programm ab: Konto {}.", k.join(", ")),
+                "Clear up the difference or accept it with a reason.",
+                "Differenz klären oder mit Begründung akzeptieren",
+            ));
+        }
+        if !a.rueckfragen.is_empty() || !a.probleme.is_empty() {
+            return Err(conflict(
+                format!(
+                    "{} Rückfragen and {} lines are open",
+                    a.rueckfragen.len(),
+                    a.probleme.len()
+                ),
+                format!(
+                    "{} Rückfragen und {} Zeilen sind offen.",
+                    a.rueckfragen.len(),
+                    a.probleme.len()
+                ),
+                "Answer the Rückfragen of the analysis and correct the named lines.",
+                "Beantworte die Rückfragen der Analyse und berichtige die genannten Zeilen.",
+            ));
+        }
+        if let Some(m) = a.meldungen.iter().find(|m| m.antwort.is_none()) {
+            return Err(conflict(
+                format!("the period {} has no answer: filed elsewhere or not", m.meldung),
+                format!(
+                    "Für den Zeitraum {} fehlt die Antwort, ob die Voranmeldung abgegeben wurde.",
+                    m.meldung
+                ),
+                "Answer every period before the cut (umstieg.meldung_beantworten).",
+                "Beantworte jeden Zeitraum vor dem Stichtag.",
+            ));
+        }
+        if !a.bereit {
+            return Err(conflict(
+                "the Umstieg is not complete: a file or the balance list of the old program is missing",
+                "Der Umstieg ist nicht vollständig: Es fehlt eine Datei oder die Saldenliste des bisherigen Programms.",
+                "Add the files and the Summen- und Saldenliste at the cut.",
+                "Füge die Dateien und die Summen- und Saldenliste zum Stichtag hinzu.",
+            ));
+        }
+        for (k, art, bez) in &s.konten_neu {
+            ctx.ausfuehren(
+                "konto.anlegen",
+                json!({ "betrieb_id": r.betrieb_id, "nummer": k, "art": art, "bezeichnung": bez }),
+                None,
+            )
+            .await?;
+        }
+        // The imported files are the evidence of their Buchungen where no document exists.
+        let seiten: Vec<Vec<u8>> = s.dateien.iter().filter_map(|d| hex::decode(&d.hash).ok()).collect();
+        let beleg = if seiten.is_empty() {
+            let e = journal::EigenbelegEingabe {
+                begruendung: "Eröffnungswerte aus der Schlussbilanz der bisherigen Buchführung".into(),
+                empfaenger: "eigener Betrieb".into(),
+                zweck: "Übernahme der Salden beim Umstieg".into(),
+            };
+            let summe = s
+                .entwuerfe
+                .first()
+                .map(|e| {
+                    e.zeilen
+                        .iter()
+                        .filter(|z| z.seite == Seite::Soll)
+                        .map(|z| z.betrag)
+                        .sum()
+                })
+                .unwrap_or_default();
+            journal::eigenbeleg_anlegen(ctx, &e, r.beginn, summe, None).await?
+        } else {
+            journal::neuer_beleg(
+                ctx,
+                &seiten,
+                s.dateien.first().map(|d| d.einlieferung_id),
+                None,
+                None,
+                &[],
+                None,
+            )
+            .await?
+        };
+        let mut ids = vec![];
+        for e in s.entwuerfe {
+            let plan = journal::plan(ctx, r.betrieb_id, e.datum, true).await?;
+            let (id, _) = journal::buchen(
+                ctx,
+                &plan,
+                Neu {
+                    betrieb: r.betrieb_id,
+                    datum: e.datum,
+                    text: e.text,
+                    zeilen: e.zeilen,
+                    belege: vec![beleg],
+                    vorgang: None,
+                    storno_von: None,
+                    korrektur_von: None,
+                    erfassung: Some(json!({ "umstieg": e.herkunft })),
+                },
+            )
+            .await?;
+            ids.push(id);
+        }
+        let antworten: BTreeMap<String, MeldungAntwort> = von(&r.meldungen);
+        let mut erfasst = vec![];
+        let erfassen: BTreeSet<&str> = a
+            .meldungen
+            .iter()
+            .filter(|m| m.antwort.as_deref() == Some("extern_abgegeben"))
+            .map(|m| m.meldung.as_str())
+            .collect();
+        for (meldung, m) in antworten.iter().filter(|(k, _)| erfassen.contains(k.as_str())) {
+            let out = ctx
+                .ausfuehren(
+                    "meldung.extern_erfassen",
+                    json!({ "meldung": meldung, "uebermittelt_am": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
+                    None,
+                )
+                .await?;
+            let abw: Vec<String> = out["abweichungen"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|x| {
+                    format!(
+                        "Kennzahl {}",
+                        x["kennzahl"].as_str().or(x["schluessel"].as_str()).unwrap_or("?")
+                    )
+                })
+                .collect();
+            if !abw.is_empty() {
+                ctx.warn(
+                    "meldung_weicht_ab",
+                    &format!("{meldung}: the recorded values differ from the imported Buchungen in {}; Decuma corrects nothing.", abw.join(", ")),
+                    &format!("{meldung}: Die erfassten Werte weichen von den übernommenen Buchungen ab: {}. Decuma korrigiert nichts.", abw.join(", ")),
+                );
+            }
+            erfasst.push(meldung.clone());
+        }
+        sqlx::query("update umstieg set zustand = 'angewendet', buchungen = $2, analyse_hash = $3, angewendet_am = $4 where id = $1")
+            .bind(r.id)
+            .bind(&ids)
+            .bind(&p.analyse_hash)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        ctx.emit(
+            "umstieg.angewendet",
+            json!({ "umstieg_id": r.id, "buchungen": ids.len() }),
+        );
+        Ok(Angewendet {
+            umstieg_id: r.id,
+            buchungen: ids.len(),
+            konten_angelegt: s.konten_neu.len(),
+            meldungen_erfasst: erfasst,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZuruecknehmenPayload {
+    pub umstieg_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Zurueckgenommen {
+    pub umstieg_id: Uuid,
+    pub stornos: usize,
+}
+
+pub struct Zuruecknehmen;
+
+impl Command for Zuruecknehmen {
+    const NAME: &'static str = "umstieg.zuruecknehmen";
+    const DESCRIPTION: &'static str = "Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Sammelkorrektur);
+    type Payload = ZuruecknehmenPayload;
+    type Output = Zurueckgenommen;
+    async fn handle(p: ZuruecknehmenPayload, ctx: &mut Ctx) -> Result<Zurueckgenommen, Error> {
+        let r = laden(ctx, p.umstieg_id).await?;
+        if r.zustand != "angewendet" {
+            return Err(conflict(
+                "only an applied Umstieg is taken back",
+                "Zurückgenommen wird nur ein angewendeter Umstieg.",
+                "Nothing to take back.",
+                "Es gibt nichts zurückzunehmen.",
+            ));
+        }
+        // A Meldung of Decuma (released or transmitted, not a record of one filed elsewhere)
+        // whose period holds an imported Buchung builds on the import.
+        let stichtag = r.beginn.pred_opt().unwrap_or(r.beginn);
+        let freigaben: Vec<String> = sqlx::query_scalar(
+            "select distinct meldung from meldung_freigabe where erstellt_am > (select angewendet_am from umstieg where id = $1)",
+        )
+        .bind(r.id)
+        .fetch_all(ctx.db())
+        .await?;
+        let tage: Vec<NaiveDate> = sqlx::query_scalar("select datum from buchung where id = any($1) and datum <= $2")
+            .bind(&r.buchungen)
+            .bind(stichtag)
+            .fetch_all(ctx.db())
+            .await?;
+        let bauend = freigaben.into_iter().find(|m| {
+            tage.iter().any(|d| {
+                *m == format!("ustva-{}-{:02}", d.year(), d.month())
+                    || *m == format!("ustva-{}-Q{}", d.year(), (d.month() - 1) / 3 + 1)
+            })
+        });
+        if let Some(m) = bauend {
+            return Err(conflict(
+                format!("the Meldung {m} of Decuma builds on Buchungen of this Umstieg"),
+                format!("Die Meldung {m} baut auf Buchungen dieses Umstiegs auf."),
+                "Correct single Buchungen by Storno instead; the Umstieg as a whole stays.",
+                "Berichtige stattdessen einzelne Buchungen mit Storno; der Umstieg als Ganzes bleibt.",
+            ));
+        }
+        let mut n = 0;
+        for id in r.buchungen.iter().rev() {
+            journal::stornieren(ctx, *id).await?;
+            n += 1;
+        }
+        sqlx::query("update umstieg set zustand = 'zurueckgenommen' where id = $1")
+            .bind(r.id)
+            .execute(ctx.db())
+            .await?;
+        Ok(Zurueckgenommen {
+            umstieg_id: r.id,
+            stornos: n,
+        })
+    }
+}
+
+// ---------- DATEV-Format export ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DatevNummernPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    /// 1001 to 9999999, as the Berater gives it.
+    pub beraternummer: u32,
+    /// 1 to 99999.
+    pub mandantennummer: u32,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DatevNummern {
+    pub betrieb_id: Uuid,
+    pub beraternummer: u32,
+    pub mandantennummer: u32,
+}
+
+pub struct DatevNummernSetzen;
+
+impl Command for DatevNummernSetzen {
+    const NAME: &'static str = "betrieb.datev_setzen";
+    const DESCRIPTION: &'static str =
+        "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = DatevNummernPayload;
+    type Output = DatevNummern;
+    async fn handle(p: DatevNummernPayload, ctx: &mut Ctx) -> Result<DatevNummern, Error> {
+        let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
+        if !(1001..=9_999_999).contains(&p.beraternummer) || !(1..=99_999).contains(&p.mandantennummer) {
+            return Err(validation(
+                "Beraternummer 1001 to 9999999, Mandantennummer 1 to 99999",
+                "Beraternummer 1001 bis 9999999, Mandantennummer 1 bis 99999.",
+            ));
+        }
+        sqlx::query("update betrieb set datev_beraternummer = $2, datev_mandantennummer = $3 where id = $1")
+            .bind(betrieb)
+            .bind(p.beraternummer as i32)
+            .bind(p.mandantennummer as i32)
+            .execute(ctx.db())
+            .await?;
+        Ok(DatevNummern {
+            betrieb_id: betrieb,
+            beraternummer: p.beraternummer,
+            mandantennummer: p.mandantennummer,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DatevExportPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    /// The mark of the file that its Buchungen are final (header field 21).
+    #[serde(default)]
+    pub festschreibung: bool,
+    /// Whether the opening entries go along; asked when the period holds them.
+    #[serde(default)]
+    pub eroeffnung: Option<bool>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DatevExport {
+    pub dateien: Vec<decuma_commands::export::Datei>,
+    pub buchungen: usize,
+}
+
+#[derive(sqlx::FromRow)]
+struct ExportZeile {
+    buchung_id: Uuid,
+    nummer: i64,
+    datum: NaiveDate,
+    text: String,
+    storno: bool,
+    erfassung: Option<Value>,
+    beleg: Option<i64>,
+    konto: String,
+    seite: String,
+    betrag: Betrag,
+    steuerschluessel: Option<String>,
+    rolle: Option<String>,
+}
+
+/// Soll, Haben, gross amount, own Steuerschlüssel.
+type Brutto = (String, String, Betrag, Option<String>);
+
+/// The gross lines of one Buchung (kb "Folgen für die Software": a Buchung with several rates or
+/// a split becomes several gross lines against its one counter line; the tax lines are not
+/// exported). `None` when the Buchung cannot be expressed so.
+fn bruttozeilen(z: &[ExportZeile], vortrag: &BTreeSet<String>) -> Option<Vec<Brutto>> {
+    let soll = |x: &ExportZeile| x.seite == "soll";
+    // An opening Buchung: every Konto against its Vortragskonto, one line each (as datev-stapel-005).
+    if let Some(v) = z.iter().find(|x| vortrag.contains(&x.konto)).map(|x| x.konto.clone())
+        && z.iter().all(|x| x.steuerschluessel.is_none())
+    {
+        return Some(
+            z.iter()
+                .filter(|x| !vortrag.contains(&x.konto))
+                .map(|x| {
+                    if soll(x) {
+                        (x.konto.clone(), v.clone(), x.betrag, None)
+                    } else {
+                        (v.clone(), x.konto.clone(), x.betrag, None)
+                    }
+                })
+                .collect(),
+        );
+    }
+    // Groups: a base line with its key and the tax lines of that key.
+    let basen: Vec<&ExportZeile> = z.iter().filter(|x| x.rolle.as_deref() == Some("basis")).collect();
+    let steuer = |x: &ExportZeile| matches!(x.rolle.as_deref(), Some("steuer" | "vorsteuer" | "nicht_abziehbar"));
+    let rest: Vec<&ExportZeile> = z
+        .iter()
+        .filter(|x| x.rolle.as_deref() != Some("basis") && !steuer(x))
+        .collect();
+    let mut out = vec![];
+    if basen.is_empty() {
+        let s: Vec<&&ExportZeile> = rest.iter().filter(|x| soll(x)).collect();
+        let h: Vec<&&ExportZeile> = rest.iter().filter(|x| !soll(x)).collect();
+        match (s.as_slice(), h.as_slice()) {
+            ([a], many) => many
+                .iter()
+                .for_each(|b| out.push((a.konto.clone(), b.konto.clone(), b.betrag, None))),
+            (many, [b]) => many
+                .iter()
+                .for_each(|a| out.push((a.konto.clone(), b.konto.clone(), a.betrag, None))),
+            _ => return None,
+        }
+        return Some(out);
+    }
+    let [gegen] = rest.as_slice() else { return None };
+    let mut summe = Betrag::ZERO;
+    for b in &basen {
+        if soll(b) == soll(gegen) {
+            return None;
+        }
+        let key = b.steuerschluessel.clone();
+        let mut brutto = b.betrag;
+        for t in z.iter().filter(|x| steuer(x) && x.steuerschluessel == key) {
+            if t.rolle.as_deref() == Some("nicht_abziehbar") {
+                return None;
+            }
+            brutto += if soll(t) == soll(b) { t.betrag } else { -t.betrag };
+        }
+        summe += brutto;
+        let (s, h) = if soll(b) {
+            (b.konto.clone(), gegen.konto.clone())
+        } else {
+            (gegen.konto.clone(), b.konto.clone())
+        };
+        out.push((s, h, brutto, key));
+    }
+    (summe == gegen.betrag).then_some(out)
+}
+
+pub struct DatevExportieren;
+
+impl Command for DatevExportieren {
+    const NAME: &'static str = "datev.exportieren";
+    const DESCRIPTION: &'static str = "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.";
+    type Payload = DatevExportPayload;
+    type Output = DatevExport;
+    async fn handle(p: DatevExportPayload, ctx: &mut Ctx) -> Result<DatevExport, Error> {
+        let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
+        if p.von > p.bis {
+            return Err(validation("von lies after bis", "Der Beginn liegt nach dem Ende."));
+        }
+        let (berater, mandant): (Option<i32>, Option<i32>) =
+            sqlx::query_as("select datev_beraternummer, datev_mandantennummer from betrieb where id = $1")
+                .bind(betrieb)
+                .fetch_one(ctx.db())
+                .await?;
+        let plan = journal::plan(ctx, betrieb, p.von, true).await?;
+        let (zu, _, _) = zuordnung(ctx, betrieb, &plan).await?;
+        let rows: Vec<ExportZeile> = sqlx::query_as(
+            "select b.id as buchung_id, b.nummer, b.datum, b.text, b.storno_von is not null as storno, b.erfassung,
+                    (select min(x.nummer) from buchung_beleg bb join beleg x on x.id = bb.beleg_id where bb.buchung_id = b.id) as beleg,
+                    z.konto, z.seite, z.betrag, z.steuerschluessel, z.rolle
+             from buchung b join buchungszeile z on z.buchung_id = b.id
+             where b.betrieb_id = $1 and b.datum between $2 and $3
+             order by b.datum, b.nummer, z.pos",
+        )
+        .bind(betrieb)
+        .bind(p.von)
+        .bind(p.bis)
+        .fetch_all(ctx.db())
+        .await?;
+        let erzeugt: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+            "select max(erstellt_am) from buchung where betrieb_id = $1 and datum between $2 and $3",
+        )
+        .bind(betrieb)
+        .bind(p.von)
+        .bind(p.bis)
+        .fetch_one(ctx.db())
+        .await?;
+        let vortrag: BTreeSet<String> = plan
+            .konten
+            .values()
+            .filter(|k| k.art == "vortrag")
+            .map(|k| k.nummer.clone())
+            .collect();
+        let mut saetze = vec![];
+        let mut nicht = vec![];
+        let mut i = 0;
+        let mut anzahl = 0;
+        while i < rows.len() {
+            let j = rows[i..]
+                .iter()
+                .position(|r| r.buchung_id != rows[i].buchung_id)
+                .map_or(rows.len(), |n| i + n);
+            let b = &rows[i..j];
+            anzahl += 1;
+            let h = &b[0];
+            let beleg = h
+                .erfassung
+                .as_ref()
+                .and_then(|e| {
+                    e["umstieg"]["herkunft"]["belegfeld1"]
+                        .as_str()
+                        .or(e["umstieg"]["belegfeld1"].as_str())
+                        .map(String::from)
+                })
+                .filter(|s| !s.is_empty())
+                .or_else(|| h.beleg.map(|n| format!("BELEG{n}")))
+                .unwrap_or_default();
+            match bruttozeilen(b, &vortrag) {
+                Some(v) => {
+                    for (soll, haben, betrag, key) in v {
+                        saetze.push(datev::Satz {
+                            datum: h.datum,
+                            betrag,
+                            saldenvortrag: vortrag.contains(&soll) || vortrag.contains(&haben),
+                            soll,
+                            haben,
+                            steuerschluessel: key,
+                            belegnummer: beleg.clone(),
+                            text: h.text.clone(),
+                            generalumkehr: h.storno,
+                            bezug: format!("Buchung {}", h.nummer),
+                        });
+                    }
+                }
+                None => nicht.push(h.nummer),
+            }
+            i = j;
+        }
+        if !nicht.is_empty() {
+            let n = nicht.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
+            return Err(conflict(
+                format!(
+                    "the DATEV-Format cannot express Buchung {n} (several lines on both sides or a non-deductible tax)"
+                ),
+                format!(
+                    "Das DATEV-Format kann die Buchung {n} nicht ausdrücken (mehrere Zeilen auf beiden Seiten oder nicht abziehbare Steuer)."
+                ),
+                "Leave the period out, or correct the Buchung by Storno and Buchungen with one counter line.",
+                "Lass den Zeitraum weg oder berichtige die Buchung mit Storno und Buchungen mit einer Gegenzeile.",
+            ));
+        }
+        let offene: i64 = sqlx::query_scalar(
+            "select count(*) from vorgang where betrieb_id = $1 and zustand in ('neu', 'gelesen', 'vorgeschlagen', 'rueckfrage')",
+        )
+        .bind(betrieb)
+        .fetch_one(ctx.db())
+        .await?;
+        if offene > 0 {
+            ctx.warn(
+                "export_enthaelt_offene_vorgaenge",
+                &format!("{offene} Vorgänge in the Eingang are not booked yet; the export holds only what is booked."),
+                &format!("{offene} Vorgänge im Eingang sind noch nicht gebucht; der Export enthält nur Gebuchtes."),
+            );
+        }
+        let dateien = datev::schreiben(&datev::Ausfuhr {
+            stammdaten: datev::Stammdaten {
+                beraternummer: berater.map(|x| x as u32),
+                mandantennummer: mandant.map(|x| x as u32),
+                wirtschaftsjahr_beginn: wj_beginn(p.von),
+                sachkontenlaenge: 4,
+                kontenrahmen: Some(plan.version.kennung.to_uppercase()),
+            },
+            von: p.von,
+            bis: p.bis,
+            bezeichnung: format!("Decuma {} bis {}", p.von.format("%d.%m.%Y"), p.bis.format("%d.%m.%Y")),
+            festschreibung: p.festschreibung,
+            erzeugt_am: erzeugt.map_or_else(|| p.von.and_hms_opt(0, 0, 0).unwrap_or_default(), |t| t.naive_utc()),
+            saetze,
+            eroeffnung: p.eroeffnung,
+            zuordnung: &zu,
+        })?;
+        let gekuerzt: Vec<String> = dateien.iter().flat_map(|d| d.gekuerzt.clone()).collect();
+        if !gekuerzt.is_empty() {
+            ctx.warn(
+                "buchungstext_gekuerzt",
+                &format!("the Buchungstext of {} is cut to 60 characters", gekuerzt.join(", ")),
+                &format!(
+                    "Der Buchungstext von {} ist auf 60 Zeichen gekürzt.",
+                    gekuerzt.join(", ")
+                ),
+            );
+        }
+        Ok(DatevExport {
+            buchungen: anzahl,
+            dateien: dateien
+                .into_iter()
+                .map(|d| decuma_commands::export::Datei {
+                    dateiname: d.name,
+                    medientyp: "text/csv".into(),
+                    inhalt: base64::engine::general_purpose::STANDARD.encode(&d.bytes),
+                })
+                .collect(),
+        })
+    }
+}

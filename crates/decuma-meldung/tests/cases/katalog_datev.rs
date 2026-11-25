@@ -563,7 +563,10 @@ fn orakel(id: &str, nr: i64, dateien: &[datev::Datei]) -> Result<(), String> {
         std::fs::write(dir.join(&name), &x.bytes).map_err(|e| e.to_string())?;
         crate::golden(
             &format!("{name}.sha256"),
-            &format!("{}  # SHA-256, no tax id (leakguard: allow)\n", hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&x.bytes))),
+            &format!(
+                "{}  # SHA-256, no tax id (leakguard: allow)\n",
+                hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&x.bytes))
+            ),
         )?;
         if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
             continue;

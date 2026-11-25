@@ -844,9 +844,11 @@ dependencies = [
 name = "decuma-meldung"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "decuma-abschluss",
  "decuma-auswertung",
+ "decuma-belege",
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",

@@ -88,6 +88,8 @@ jahressperre = "the year lock: who, when, the state of the books; a Berichtigung
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
+umstieg = "the reference seed switches from no other program"
+umstieg_zuordnung = "the reference seed maps no key of another program"
 anlage = "the reference seed records no Anlagen yet"
 anlage_aenderung = "the reference seed changes no Anlage"
 gwg_wahl = "the reference seed makes no choice of a year"

@@ -1097,6 +1097,140 @@
         ],
         "type": "object"
       },
+      "Analyse": {
+        "properties": {
+          "analyse_hash": {
+            "description": "Over the state of the analysis; umstieg.anwenden carries it.",
+            "type": "string"
+          },
+          "art": {
+            "type": "string"
+          },
+          "beginn": {
+            "format": "date",
+            "type": "string"
+          },
+          "bereit": {
+            "description": "Nothing is open: the Umstieg can be applied.",
+            "type": "boolean"
+          },
+          "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "checkliste": {
+            "items": {
+              "$ref": "#/components/schemas/Punkt"
+            },
+            "type": "array"
+          },
+          "dateien": {
+            "items": {
+              "$ref": "#/components/schemas/DateiInfo"
+            },
+            "type": "array"
+          },
+          "eroeffnung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Eroeffnung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The opening entries of the files (against a Vortragskonto)."
+          },
+          "kontenrahmen": {
+            "type": "string"
+          },
+          "meldungen": {
+            "items": {
+              "$ref": "#/components/schemas/MeldungZeile"
+            },
+            "type": "array"
+          },
+          "neue_konten": {
+            "description": "Own Konten created when applying.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "offene_differenzen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "probleme": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
+          "rueckfragen": {
+            "items": {
+              "$ref": "#/components/schemas/Rueckfrage2"
+            },
+            "type": "array"
+          },
+          "salden": {
+            "items": {
+              "$ref": "#/components/schemas/SaldoZeile"
+            },
+            "type": "array"
+          },
+          "stichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "summe_haben": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "summe_soll": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "offen, angewendet or zurueckgenommen.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "art",
+          "beginn",
+          "stichtag",
+          "zustand",
+          "dateien",
+          "buchungen",
+          "kontenrahmen",
+          "neue_konten",
+          "rueckfragen",
+          "probleme",
+          "salden",
+          "offene_differenzen",
+          "summe_soll",
+          "summe_haben",
+          "meldungen",
+          "checkliste",
+          "bereit",
+          "analyse_hash"
+        ],
+        "type": "object"
+      },
       "AndererWeg": {
         "enum": [
           "post",
@@ -1614,6 +1748,24 @@
         ],
         "type": "object"
       },
+      "Angelegt2": {
+        "properties": {
+          "stichtag": {
+            "description": "The last day of the old program's books.",
+            "format": "date",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "stichtag"
+        ],
+        "type": "object"
+      },
       "Angenommen": {
         "properties": {
           "mandant_id": {
@@ -1628,6 +1780,38 @@
         "required": [
           "mandant_id",
           "zugriff_id"
+        ],
+        "type": "object"
+      },
+      "Angewendet": {
+        "properties": {
+          "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "konten_angelegt": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "meldungen_erfasst": {
+            "description": "Meldungen recorded as extern abgegeben.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "buchungen",
+          "konten_angelegt",
+          "meldungen_erfasst"
         ],
         "type": "object"
       },
@@ -2044,6 +2228,32 @@
       "AnlegenPayload4": {
         "additionalProperties": false,
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art7"
+          },
+          "beginn": {
+            "description": "The first day Decuma keeps the books: the start of the Wirtschaftsjahr, or the day after\nthe end of a Voranmeldungszeitraum (the cut).",
+            "format": "date",
+            "type": "string"
+          },
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "art",
+          "beginn"
+        ],
+        "type": "object"
+      },
+      "AnlegenPayload5": {
+        "additionalProperties": false,
+        "properties": {
           "beschreibung": {
             "default": null,
             "type": [
@@ -2371,6 +2581,24 @@
         "required": [
           "rueckfrage_id",
           "antwort"
+        ],
+        "type": "object"
+      },
+      "AnwendenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "analyse_hash": {
+            "description": "The analyse_hash of umstieg.analyse that the person looked at.",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "analyse_hash"
         ],
         "type": "object"
       },
@@ -2718,6 +2946,20 @@
           {
             "const": "abschluss",
             "description": "The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the\nSteuerrückstellungen, size classes, useful lives (Year-end 1).",
+            "type": "string"
+          }
+        ]
+      },
+      "Art7": {
+        "oneOf": [
+          {
+            "const": "jahresbeginn",
+            "description": "At the start of a Wirtschaftsjahr: opening balances only.",
+            "type": "string"
+          },
+          {
+            "const": "laufendes_jahr",
+            "description": "During the year: opening balances and every Buchung up to the end of a Voranmeldungszeitraum.",
             "type": "string"
           }
         ]
@@ -5815,6 +6057,28 @@
         ],
         "type": "object"
       },
+      "ChecklistePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "punkt": {
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "erledigt or spaeter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "punkt",
+          "zustand"
+        ],
+        "type": "object"
+      },
       "Code6": {
         "additionalProperties": false,
         "properties": {
@@ -5933,6 +6197,61 @@
         ],
         "type": "object"
       },
+      "DateiAufgenommen": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "schon_da": {
+            "description": "The same file was added before; nothing changed.",
+            "type": "boolean"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeilen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "hash",
+          "zeilen",
+          "von",
+          "bis",
+          "schon_da"
+        ],
+        "type": "object"
+      },
+      "DateiEntfernenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "description": "The SHA-256 of the file as the analysis shows it.",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "hash"
+        ],
+        "type": "object"
+      },
       "DateiImport": {
         "additionalProperties": false,
         "properties": {
@@ -5988,6 +6307,51 @@
         ],
         "type": "object"
       },
+      "DateiInfo": {
+        "properties": {
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "festschreibung_laut_datei": {
+            "type": "boolean"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "kennzeichen": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sachkontenrahmen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeilen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "hash",
+          "kennzeichen",
+          "von",
+          "bis",
+          "zeilen",
+          "festschreibung_laut_datei"
+        ],
+        "type": "object"
+      },
       "DateiPayload": {
         "additionalProperties": false,
         "properties": {
@@ -6002,6 +6366,30 @@
         },
         "required": [
           "medientyp",
+          "inhalt"
+        ],
+        "type": "object"
+      },
+      "DateiPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "inhalt": {
+            "contentEncoding": "base64",
+            "description": "The DATEV-Format file (Buchungsstapel), base64. Not written to the Command-Log.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file name, for the messages.",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "name",
           "inhalt"
         ],
         "type": "object"
@@ -6043,6 +6431,119 @@
             "description": "de or en."
           }
         },
+        "type": "object"
+      },
+      "DatevExport": {
+        "properties": {
+          "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dateien": {
+            "items": {
+              "$ref": "#/components/schemas/Datei"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dateien",
+          "buchungen"
+        ],
+        "type": "object"
+      },
+      "DatevExportPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "eroeffnung": {
+            "default": null,
+            "description": "Whether the opening entries go along; asked when the period holds them.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "festschreibung": {
+            "default": false,
+            "description": "The mark of the file that its Buchungen are final (header field 21).",
+            "type": "boolean"
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "von",
+          "bis"
+        ],
+        "type": "object"
+      },
+      "DatevNummern": {
+        "properties": {
+          "beraternummer": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandantennummer": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "beraternummer",
+          "mandantennummer"
+        ],
+        "type": "object"
+      },
+      "DatevNummernPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beraternummer": {
+            "description": "1001 to 9999999, as the Berater gives it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mandantennummer": {
+            "description": "1 to 99999.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "beraternummer",
+          "mandantennummer"
+        ],
         "type": "object"
       },
       "Datierung": {
@@ -6159,6 +6660,28 @@
             "type": "string"
           }
         ]
+      },
+      "DifferenzPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "begruendung": {
+            "description": "Why the difference is right; it stays in the Command-Log.",
+            "type": "string"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "konto",
+          "begruendung"
+        ],
+        "type": "object"
       },
       "Dubletten": {
         "enum": [
@@ -8491,6 +9014,43 @@
         "required": [
           "regel_id",
           "ruecknahme_id"
+        ],
+        "type": "object"
+      },
+      "Eroeffnung": {
+        "description": "The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus\nHaben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero).",
+        "properties": {
+          "buchungen": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "salden": {
+            "additionalProperties": {
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "type": "object"
+          },
+          "summe": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "vollstaendig": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "buchungen",
+          "salden",
+          "summe",
+          "vollstaendig"
         ],
         "type": "object"
       },
@@ -12476,6 +13036,19 @@
         ],
         "type": "object"
       },
+      "IdPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id"
+        ],
+        "type": "object"
+      },
       "Import": {
         "properties": {
           "anfangssaldo": {
@@ -14200,6 +14773,33 @@
         ],
         "type": "object"
       },
+      "KontoPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "description": "aktiv, passiv, eigenkapital, ertrag, aufwand or steuer.",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "konto": {
+            "description": "An account of the files that the Kontenrahmen does not know.",
+            "type": "string"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "konto",
+          "art",
+          "bezeichnung"
+        ],
+        "type": "object"
+      },
       "KontoWert": {
         "properties": {
           "bezeichnung": {
@@ -15007,6 +15607,10 @@
         "type": "object"
       },
       "Leer2": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer20": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -18268,6 +18872,51 @@
         ],
         "type": "object"
       },
+      "MeldungPayload3": {
+        "additionalProperties": false,
+        "properties": {
+          "antwort": {
+            "description": "extern_abgegeben (then uebermittelt_am, transferticket and werte as transmitted) or\nnicht_abgegeben (the period stays open and is filed from Decuma).",
+            "type": "string"
+          },
+          "meldung": {
+            "description": "The Meldung of a Voranmeldungszeitraum before the cut, as the analysis names it.",
+            "type": "string"
+          },
+          "transferticket": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uebermittelt_am": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "werte": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "meldung",
+          "antwort"
+        ],
+        "type": "object"
+      },
       "MeldungStand": {
         "description": "One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes\nof the open points that block its Freigabe, and its duty with the Frist.",
         "properties": {
@@ -18292,6 +18941,51 @@
         "required": [
           "sperrt",
           "pflicht"
+        ],
+        "type": "object"
+      },
+      "MeldungZeile": {
+        "properties": {
+          "antwort": {
+            "description": "extern_abgegeben, nicht_abgegeben, bereits_erfasst (recorded or transmitted before) or\nnone (unanswered).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "umsatzsteuer": {
+            "description": "Recomputed from the imported Buchungen.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "von": {
+            "format": "date",
+            "type": "string"
+          },
+          "vorsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "meldung",
+          "von",
+          "bis",
+          "umsatzsteuer",
+          "vorsteuer"
         ],
         "type": "object"
       },
@@ -20999,6 +21693,30 @@
         ],
         "type": "object"
       },
+      "Punkt": {
+        "properties": {
+          "link": {
+            "type": "string"
+          },
+          "punkt": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "zustand": {
+            "description": "offen, erledigt or spaeter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "punkt",
+          "text",
+          "link",
+          "zustand"
+        ],
+        "type": "object"
+      },
       "PushId": {
         "additionalProperties": false,
         "properties": {
@@ -22243,6 +22961,47 @@
         ],
         "type": "object"
       },
+      "Rueckfrage2": {
+        "properties": {
+          "art": {
+            "description": "bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax\nmeaning, used without a key: automatic function in the old program?), konto (an account the\nKontenrahmen does not know), zeile (a line: net account or tax).",
+            "type": "string"
+          },
+          "datei": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "zeile": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zeilen": {
+            "description": "Lines it concerns.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "art",
+          "schluessel",
+          "text",
+          "zeilen"
+        ],
+        "type": "object"
+      },
       "RueckfrageId": {
         "additionalProperties": false,
         "properties": {
@@ -22376,6 +23135,49 @@
         ],
         "type": "object"
       },
+      "SaldenGesetzt": {
+        "properties": {
+          "konten": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "konten"
+        ],
+        "type": "object"
+      },
+      "SaldenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "description": "stichtag: the Summen- und Saldenliste of the old program at the last day of its books, the\ncomparison of the balance check; eroeffnung: the opening values at the start of the\nWirtschaftsjahr when the files carry none (one Buchung against the Vortragskonto).",
+            "type": "string"
+          },
+          "salden": {
+            "items": {
+              "$ref": "#/components/schemas/Saldo2"
+            },
+            "type": "array"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "art",
+          "salden"
+        ],
+        "type": "object"
+      },
       "Saldo": {
         "additionalProperties": false,
         "properties": {
@@ -22394,6 +23196,27 @@
         "required": [
           "betrag",
           "datum"
+        ],
+        "type": "object"
+      },
+      "Saldo2": {
+        "additionalProperties": false,
+        "description": "One balance of a Summen- und Saldenliste: Soll minus Haben.",
+        "properties": {
+          "konto": {
+            "type": "string"
+          },
+          "saldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "saldo"
         ],
         "type": "object"
       },
@@ -22422,6 +23245,60 @@
           "bankkonto_id",
           "einlieferung_id",
           "endsaldo"
+        ],
+        "type": "object"
+      },
+      "SaldoZeile": {
+        "properties": {
+          "alt": {
+            "description": "The balance of the old program (Summen- und Saldenliste).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "begruendung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bezeichnung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "differenz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "konto": {
+            "type": "string"
+          },
+          "neu": {
+            "description": "The balance after the import.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zustand": {
+            "description": "gleich, akzeptiert or offen.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "konto",
+          "neu",
+          "differenz",
+          "zustand"
         ],
         "type": "object"
       },
@@ -25314,6 +26191,37 @@
         ],
         "type": "object"
       },
+      "UmstiegKurz": {
+        "properties": {
+          "art": {
+            "type": "string"
+          },
+          "beginn": {
+            "format": "date",
+            "type": "string"
+          },
+          "dateien": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zustand": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "art",
+          "beginn",
+          "zustand",
+          "dateien"
+        ],
+        "type": "object"
+      },
       "UstIdErgebnis": {
         "properties": {
           "abgleich": {
@@ -28028,6 +28936,48 @@
         },
         "type": "object"
       },
+      "ZeilePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "datei": {
+            "description": "The file name and the line number as the analysis shows them.",
+            "type": "string"
+          },
+          "nettokonto": {
+            "default": null,
+            "description": "For a line with a tax key and two Sachkonten: the one that bears the net amount.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "description": "For a gross amount that does not divide evenly: the tax of the line as the old program\nbooked it.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zeile": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "datei",
+          "zeile"
+        ],
+        "type": "object"
+      },
       "Zeitanteil": {
         "description": "How the share of the year of an Abgang is counted (rule data `abgang_zeitanteil`, a parameter;\nthe person confirms the amount).",
         "enum": [
@@ -28338,6 +29288,18 @@
         ],
         "type": "object"
       },
+      "Zugeordnet3": {
+        "properties": {
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id"
+        ],
+        "type": "object"
+      },
       "Zugriff": {
         "properties": {
           "account_id": {
@@ -28600,6 +29562,43 @@
         ],
         "type": "object"
       },
+      "ZuordnenPayload3": {
+        "additionalProperties": false,
+        "properties": {
+          "bu": {
+            "default": null,
+            "description": "A BU-Schlüssel of the files, or",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "konto": {
+            "default": null,
+            "description": "an account of the old program with an automatic function.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuerschluessel": {
+            "default": null,
+            "description": "The own Steuerschlüssel; none: no tax (a key without tax meaning, an account without\nautomatic function).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id"
+        ],
+        "type": "object"
+      },
       "Zuordnung": {
         "properties": {
           "angelegt_am": {
@@ -28764,6 +29763,24 @@
         ],
         "type": "object"
       },
+      "Zurueckgenommen2": {
+        "properties": {
+          "stornos": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id",
+          "stornos"
+        ],
+        "type": "object"
+      },
       "Zurueckgezogen": {
         "properties": {
           "einladung_id": {
@@ -28838,6 +29855,19 @@
         },
         "required": [
           "regel_id"
+        ],
+        "type": "object"
+      },
+      "ZuruecknehmenPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "umstieg_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "umstieg_id"
         ],
         "type": "object"
       },
@@ -33779,6 +34809,86 @@
         }
       }
     },
+    "/v1/commands/betrieb.datev_setzen": {
+      "post": {
+        "operationId": "betrieb.datev_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DatevNummernPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatevNummern"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.",
+        "tags": [
+          "betrieb"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/betrieb.taetigkeit_setzen": {
       "post": {
         "operationId": "betrieb.taetigkeit_setzen",
@@ -34367,6 +35477,86 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/datev.exportieren": {
+      "post": {
+        "operationId": "datev.exportieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DatevExportPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatevExport"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.",
+        "tags": [
+          "datev"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
@@ -44145,6 +45335,966 @@
         }
       }
     },
+    "/v1/commands/umstieg.anlegen": {
+      "post": {
+        "operationId": "umstieg.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnlegenPayload4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angelegt2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start switching from another program: at the start of the Wirtschaftsjahr (opening balances only) or during the year (opening balances and every Buchung up to the end of a Voranmeldungszeitraum). Refused when the Betrieb has Buchungen before that day.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.anwenden": {
+      "post": {
+        "operationId": "umstieg.anwenden",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnwendenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angewendet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "filing",
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.checkliste_setzen": {
+      "post": {
+        "operationId": "umstieg.checkliste_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ChecklistePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark a row of the Umstieg checklist (what the export of the old program does not hold) as erledigt or spaeter.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.datei_entfernen": {
+      "post": {
+        "operationId": "umstieg.datei_entfernen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DateiEntfernenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Take a file out of an Umstieg that is not applied yet; the stored file itself stays.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.datei_hinzufuegen": {
+      "post": {
+        "operationId": "umstieg.datei_hinzufuegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DateiPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateiAufgenommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.differenz_akzeptieren": {
+      "post": {
+        "operationId": "umstieg.differenz_akzeptieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/DifferenzPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.konto_festlegen": {
+      "post": {
+        "operationId": "umstieg.konto_festlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KontoPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Name an account of the files that the Kontenrahmen does not know: it becomes an own Konto with this kind and label when the Umstieg is applied.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.meldung_beantworten": {
+      "post": {
+        "operationId": "umstieg.meldung_beantworten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MeldungPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.salden_setzen": {
+      "post": {
+        "operationId": "umstieg.salden_setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SaldenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaldenGesetzt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Give the balances of the old program: the Summen- und Saldenliste at the cut (stichtag), or the opening values at the start of the Wirtschaftsjahr (eroeffnung; Soll must equal Haben).",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.zeile_beantworten": {
+      "post": {
+        "operationId": "umstieg.zeile_beantworten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZeilePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.zuordnen": {
+      "post": {
+        "operationId": "umstieg.zuordnen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuordnenPayload3"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugeordnet3"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umstieg.zuruecknehmen": {
+      "post": {
+        "operationId": "umstieg.zuruecknehmen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ZuruecknehmenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zurueckgenommen2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them. A corrected file is then imported anew.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "sammelkorrektur",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/ustidnr.pruefen": {
       "post": {
         "operationId": "ustidnr.pruefen",
@@ -44340,7 +46490,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"
@@ -44660,7 +46810,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AnlegenPayload4"
+                    "$ref": "#/components/schemas/AnlegenPayload5"
                   }
                 },
                 "type": "object"
@@ -54974,6 +57124,169 @@
         }
       }
     },
+    "/v1/queries/umstieg.analyse": {
+      "post": {
+        "operationId": "umstieg.analyse",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IdPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analyse"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for umstieg.anwenden.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/umstieg.liste": {
+      "post": {
+        "operationId": "umstieg.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer17"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UmstiegKurz"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Umstiege of the Mandant, newest first.",
+        "tags": [
+          "umstieg"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/verlauf.lesen": {
       "post": {
         "operationId": "verlauf.lesen",
@@ -55400,7 +57713,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"
@@ -55726,7 +58039,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer19"
+                    "$ref": "#/components/schemas/Leer20"
                   }
                 },
                 "type": "object"

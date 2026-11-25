@@ -1054,7 +1054,7 @@ pub async fn eigenbeleg_anlegen(
 }
 
 /// Inserts a Beleg with the next number of the Mandant.
-pub(crate) async fn neuer_beleg(
+pub async fn neuer_beleg(
     ctx: &mut Ctx,
     seiten: &[Vec<u8>],
     einlieferung: Option<Uuid>,
