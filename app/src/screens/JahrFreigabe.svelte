@@ -172,7 +172,7 @@
       {/if}
       <fieldset class="wege">
         <legend class="label">{t('fr.weg')}</legend>
-        <label class="opt on"><input type="radio" name="weg" checked /> <strong>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</strong>{#if j.art !== 'ebilanz'}<span class="quiet weg-zeile"> {t('fr.weg.von_hand.side')}</span>{/if}</label>
+        <label class="opt on"><input type="radio" name="weg" checked /> <strong>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</strong>{#if j.art !== 'ebilanz'}{' '}<span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>{/if}</label>
       </fieldset>
       <label class="check big"><input type="checkbox" bind:checked={geprueft} disabled={!!m.rueckfragen.length || m.zustand === 'wartet_auf_jahresabschluss'} /> <span>{t('fr.geprueft')}</span></label>
       <div class="knopf">

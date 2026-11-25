@@ -40,12 +40,17 @@
   const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
   const ergebnis = $derived(m && m.abschluss !== null ? geld(m.art === 'euer' ? m.abschluss : m.abschluss.replace('-', '')) : '')
   const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
+  /** The E-Bilanz lists every position of the taxonomy; the ones without a value (NIL) stay behind a switch. */
+  let alle = $state(false)
+  const sichtbar = $derived(!m ? [] : j?.art === 'ebilanz' && !alle ? m.zeilen.filter((z) => z.wert !== null) : m.zeilen)
+  const ohneWert = $derived(m ? m.zeilen.length - m.zeilen.filter((z) => z.wert !== null).length : 0)
   const blockiert = $derived(wartet || !!m?.nichtUnterstuetzt)
 
   // An Angabe: an amount or a value; a yes/no question as two buttons.
   let eingaben = $state<Record<string, { wert: string; grund: string }>>({})
   let busy = $state(false)
-  const feld = (k: string) => (eingaben[k] ??= { wert: '', grund: '' })
+  const feld = (k: string) => eingaben[k] ?? { wert: '', grund: '' }
+  const eintragen = (k: string, f: 'wert' | 'grund', v: string) => (eingaben[k] = { ...feld(k), [f]: v })
   async function setzen(k: string, wert: unknown) {
     if (!j || !m) return
     busy = true
@@ -74,7 +79,7 @@
   <Naechster text={m.naechster} attn={m.zustand !== 'uebermittelt'} />
   {#if m.berichtigung}<p class="note attn">{t('je.berichtigung')}</p>{/if}
   {#if m.nichtUnterstuetzt}<p class="note attn" data-testid="nicht-unterstuetzt">{m.nichtUnterstuetzt}</p>{/if}
-  {#if m.hinweis && !m.nichtUnterstuetzt && j.art === 'ust'}<p class="note">{m.hinweis}</p>{/if}
+  {#if m.ausgelassen.length}<p class="note" data-testid="ausgelassen">{t('je.ust.ausgelassen', { kennzahlen: m.ausgelassen.join(', ') })}</p>{/if}
 
   {#if j.art === 'ust'}
     <section class="block" data-testid="abstimmung">
@@ -103,8 +108,8 @@
             <p class="small quiet">{t('je.angabe.liste')}</p>
           {:else}
             <div class="felder">
-              <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => (feld(q.schluessel).wert = e.currentTarget.value)} required /></label>
-              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => (feld(q.schluessel).grund = e.currentTarget.value)} required /></label>
+              <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
+              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => eintragen(q.schluessel, 'grund', e.currentTarget.value)} required /></label>
               <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
             </div>
           {/if}
@@ -128,8 +133,8 @@
           {/if}
           {#if k.schluessel === 'verdeckte_gewinnausschuettung'}
             <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen(k.schluessel, feld(k.schluessel).wert.trim()))}>
-              <label class="field"><span>{t('je.marken.betrag')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k.schluessel).wert} oninput={(e) => (feld(k.schluessel).wert = e.currentTarget.value)} required /></label>
-              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" value={feld(k.schluessel).grund} oninput={(e) => (feld(k.schluessel).grund = e.currentTarget.value)} required /></label>
+              <label class="field"><span>{t('je.marken.betrag')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k.schluessel).wert} oninput={(e) => eintragen(k.schluessel, 'wert', e.currentTarget.value)} required /></label>
+              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" value={feld(k.schluessel).grund} oninput={(e) => eintragen(k.schluessel, 'grund', e.currentTarget.value)} required /></label>
               <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
             </form>
           {/if}
@@ -149,10 +154,10 @@
     <table aria-label={titel}>
       <thead><tr><th scope="col" class="nr">{t('je.nr')}</th><th scope="col">{t('je.zeile')}</th><th scope="col" class="num">{t('je.betrag')}</th></tr></thead>
       <tbody>
-        {#each m.zeilen as z (z.schluessel)}
+        {#each sichtbar as z (z.schluessel)}
           <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
             <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
-            <td class="first">{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'} <span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
+            <td class="first" class:mono={j.art === 'ebilanz'}>{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
             <td class="num amount">{zahl(z.wert)}</td>
           </tr>
         {/each}
@@ -162,6 +167,7 @@
       {/if}
     </table>
     {#if !m.zeilen.length}<p class="quiet">{t('je.leer')}</p>{/if}
+    {#if j.art === 'ebilanz' && ohneWert}<p class="small"><button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'je.eb.nil.aus' : 'je.eb.nil.an', { n: ohneWert })}</button></p>{/if}
   </div>
 
   <div class="actions left cta">

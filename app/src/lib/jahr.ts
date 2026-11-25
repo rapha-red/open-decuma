@@ -36,7 +36,8 @@ export type Sicht = {
   frist: string | null
   fristName: string
   naechster: string
-  hinweis: string | null
+  /** Umsatzsteuererklärung: the Kennzahlen of the form this version does not fill. */
+  ausgelassen: string[]
   nichtUnterstuetzt: string | null
   stand_hash: string
   /** Umsatzsteuererklärung only: Voranmeldungen still open and those that differ from the books. */
@@ -68,7 +69,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
       frist: r.frist,
       fristName: '',
       naechster: r.naechster_schritt,
-      hinweis: r.nicht_unterstuetzt.length ? r.nicht_unterstuetzt.map((n: string[]) => n[2]).filter(Boolean).join(' ') : null,
+      ausgelassen: r.nicht_unterstuetzt.map((n: string[]) => n[0]),
       nichtUnterstuetzt: null,
       stand_hash: r.stand_hash,
       offen: r.abstimmung.offen,
@@ -91,7 +92,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     frist: r.frist,
     fristName: r.frist_bezeichnung,
     naechster: r.naechster_schritt,
-    hinweis: r.abgabe,
+    ausgelassen: [],
     nichtUnterstuetzt: r.nicht_unterstuetzt,
     stand_hash: r.stand_hash,
     offen: [],

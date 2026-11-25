@@ -44,6 +44,7 @@ export const JE = {
   'je.abschluss.zahlen': { de: 'Nachzahlung', en: 'Amount to pay' },
   'je.abschluss.erstattung': { de: 'Erstattung', en: 'Refund' },
   'je.abschluss.gewinn': { de: 'Gewinn', en: 'Profit' },
+  'je.ust.ausgelassen': { de: 'Diese Kennzahlen des Formulars füllt Decuma nicht aus: {kennzahlen}. Trifft eine davon auf dich zu, trägst du sie in Mein ELSTER von Hand ein.', en: 'Decuma does not fill these Kennzahlen of the form: {kennzahlen}. If one applies to you, enter it by hand in Mein ELSTER.' },
   // Umsatzsteuererklärung: Abstimmung
   'je.abstimmung': { de: 'Abstimmung mit den Voranmeldungen', en: 'Reconciliation with the Voranmeldungen' },
   'je.abstimmung.offen': { de: 'Diese Zeiträume sind weder übermittelt noch als extern abgegeben vermerkt: {zeitraeume}.', en: 'These periods are neither transmitted nor recorded as filed elsewhere: {zeitraeume}.' },
@@ -64,6 +65,8 @@ export const JE = {
   'je.eb.pruefung.jahresergebnis_gleich_jahresabschluss': { de: 'Das Jahresergebnis ist das des Jahresabschlusses', en: 'The result is the one of the Jahresabschluss' },
   'je.eb.ok': { de: 'stimmt', en: 'agrees' },
   'je.eb.abweichung': { de: 'weicht ab', en: 'differs' },
+  'je.eb.nil.an': { de: 'Auch die {n} Positionen ohne Wert zeigen', en: 'Also show the {n} positions without a value' },
+  'je.eb.nil.aus': { de: 'Positionen ohne Wert ausblenden', en: 'Hide the positions without a value' },
   'je.eb.abgeben': { de: 'Die E-Bilanz lässt sich nicht in Mein ELSTER eintragen. Gib sie mit einem Programm mit amtlicher Schnittstelle ab und trag hier den Tag und das Transferticket ein.', en: 'The E-Bilanz cannot be entered in Mein ELSTER. Hand it in with a program that has the official interface and enter the day and the Transferticket here.' },
   'je.eb.tag': { de: 'Abgegeben am', en: 'Handed in on' },
   'je.eb.vermerken': { de: 'Als abgegeben vermerken', en: 'Record as handed in' },
