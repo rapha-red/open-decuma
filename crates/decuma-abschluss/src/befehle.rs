@@ -2246,6 +2246,9 @@ pub async fn vorschlaege(
             x.buchung_id = Some(g.buchung);
             x.zustand = if g.zeilen == x.zeilen { "gebucht" } else { "ueberholt" }.into();
             x.differenz = (g.zeilen != x.zeilen).then(|| summe(&x.zeilen) - summe(&g.zeilen));
+        } else if angabe(ctx, j, &format!("verzicht_{s}")).await?.is_some() {
+            // Declined like any other entry (a loss year has no provision to post).
+            x.zustand = "abgelehnt".into();
         } else if x.eingabe.is_some() {
             x.zustand = "frage".into();
         } else {

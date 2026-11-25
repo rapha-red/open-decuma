@@ -773,3 +773,45 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
     assert_eq!(v.len(), 2, "VST_19 and RC_EU_19: {v:?}");
     assert!(v.iter().all(|p| p["stand"] == "geprueft"), "{v:?}");
 }
+
+/// Found by the scenario runs: in a loss year the tax provisions read 0.00 and cannot be posted; the
+/// Jahresabschluss waited for them until they can be declined like every other entry.
+#[tokio::test]
+async fn a_loss_year_declines_the_tax_provisions() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "12000.00").await.0, 200);
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("hebesatz", json!({ "prozent": "400" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    for s in [
+        "rueckstellung_abschlusskosten",
+        "gewerbesteuer",
+        "koerperschaftsteuer",
+        "solidaritaetszuschlag",
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": format!("verzicht_{s}"), "wert": { "grund": "Verlustjahr" } }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        .await;
+}
