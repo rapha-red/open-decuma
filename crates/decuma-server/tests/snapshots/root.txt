@@ -45,6 +45,8 @@ Commands:
           Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.
   account.loeschen
           Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.
+  account.nutzung_setzen
+          Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: "your business", "your household" or "client" (Mandant) for several.
   account.passwort_aendern
           Change your password; needs the current one.
   account.passwort_mit_wiederherstellungscode

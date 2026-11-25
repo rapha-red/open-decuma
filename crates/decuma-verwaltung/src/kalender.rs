@@ -149,7 +149,7 @@ fn nicht_grund(sp: Sprache, id: &str) -> &'static str {
         ),
         _ => sp.pick(
             "Does not apply to this Mandant.",
-            "Trifft für diesen Mandanten nicht zu.",
+            "Trifft hier nicht zu.",
         ),
     }
 }

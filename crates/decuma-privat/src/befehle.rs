@@ -131,7 +131,7 @@ impl Command for ErklaerungEinstellen {
         {
             return Err(validation(
                 "person_a: no Person of this Mandant",
-                "person_a: keine Person dieses Mandanten",
+                "person_a: keine erfasste Person",
             ));
         }
         if let Some(a) = p.aufteilung_35a_a {
@@ -270,7 +270,7 @@ async fn bezug_pruefen(ctx: &mut Ctx, tabelle: &str, id: Option<Uuid>, was: &str
     if !da {
         return Err(validation(
             format!("bezug: the {was} is not part of this Mandant"),
-            format!("bezug: {was_de} gehört nicht zu diesem Mandanten"),
+            format!("bezug: {was_de} gehört nicht dazu"),
         ));
     }
     Ok(())
@@ -422,7 +422,7 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
             if !da {
                 return Err(validation(
                     format!("bezug: no {art} of this Mandant"),
-                    format!("bezug: kein Satz {art} dieses Mandanten"),
+                    format!("bezug: kein Satz {art} hier"),
                 ));
             }
         }

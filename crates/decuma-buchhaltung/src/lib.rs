@@ -228,15 +228,15 @@ pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
             Code::NotAllowed,
             "this Mandant has no Betrieb and therefore no Journal; nothing is booked here",
         )
-        .de("Dieser Mandant hat keinen Betrieb und damit kein Journal; hier wird nichts gebucht.")
+        .de("Hier gibt es keinen Betrieb und damit kein Journal; hier wird nichts gebucht.")
         .next("Collect and download Belege (beleg.einliefern, belege.liste); book in a Mandant with a Betrieb.")
-        .next_de("Lege Belege ab und lade sie herunter; gebucht wird in einem Mandanten mit Betrieb.")),
+        .next_de("Lege Belege ab und lade sie herunter; gebucht wird, sobald ein Betrieb angelegt ist.")),
         (Some(i), all) if all.contains(&i) => Ok(i),
         (Some(_), _) => Err(not_found("Betrieb", "Diesen Betrieb")),
         (None, [one]) => Ok(*one),
         (None, _) => Err(validation(
             "this Mandant has several Betriebe; give betrieb_id",
-            "Dieser Mandant hat mehrere Betriebe; gib betrieb_id an.",
+            "Es gibt mehrere Betriebe; gib betrieb_id an.",
         )),
     }
 }

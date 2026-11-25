@@ -110,11 +110,11 @@ pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Err
         (None, [one]) => Ok(*one),
         (_, []) => Err(
             Error::new(Code::NotAllowed, "this Mandant has no Betrieb and therefore no payroll")
-                .de("Dieser Mandant hat keinen Betrieb und damit keine Lohnabrechnung."),
+                .de("Hier gibt es keinen Betrieb und damit keine Lohnabrechnung."),
         ),
         _ => Err(
             Error::new(Code::Validation, "give betrieb_id of one Betrieb of this Mandant")
-                .de("Gib die betrieb_id eines Betriebs dieses Mandanten an."),
+                .de("Gib die betrieb_id eines deiner Betriebe an."),
         ),
     }
 }

@@ -165,7 +165,7 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
             Code::NotAllowed,
             "the export of the whole Mandant holds everything, payroll included: it is for persons who see everything",
         )
-        .de("Der Export des ganzen Mandanten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
+        .de("Der Export aller Daten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
         .next("Ask the Inhaber for the export, or for the right Sieht Lohn.")
         .next_de("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.");
     }
@@ -185,7 +185,7 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
         }
         None => (
             "only the Inhaber of the Mandant may do this".to_string(),
-            "Das darf nur der Inhaber des Mandanten.".to_string(),
+            "Das darf nur der Inhaber.".to_string(),
         ),
     };
     Error::new(Code::NotAllowed, en)
@@ -613,7 +613,7 @@ fn fest() -> Error {
         Code::Validation,
         "the rows of Freigabeklasse filing are fixed: only a human of the Mandant gives a Freigabe",
     )
-    .de("Die Zeile Übermittlung ist fest: nur ein Mensch des Mandanten gibt eine Freigabe.")
+    .de("Die Zeile Übermittlung ist fest: nur ein Mensch gibt eine Freigabe.")
     .next("Leave the rows of filing out; they cannot be changed.")
     .next_de("Lass die Zeile Übermittlung weg; sie lässt sich nicht ändern.")
 }
@@ -756,7 +756,7 @@ pub struct Zelle {
     pub entscheidung: Entscheidung,
     /// "darf allein bis": above it the Actor asks.
     pub bis_betrag: Option<decuma_core::Betrag>,
-    /// The row Übermittlung: "nur ein Mensch des Mandanten", not changeable.
+    /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
     pub text: Option<String>,
 }
@@ -811,7 +811,7 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             fest: true,
                             text: Some(
                                 ctx.sprache
-                                    .pick("only a human of the Mandant", "nur ein Mensch des Mandanten")
+                                    .pick("only a human of the Mandant", "nur ein Mensch")
                                     .into(),
                             ),
                         }

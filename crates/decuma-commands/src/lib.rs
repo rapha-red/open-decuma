@@ -183,11 +183,11 @@ impl Code {
             ),
             Code::NotAllowed => (
                 "This Actor may not do this. Ask the Inhaber of the Mandant to do it or to widen your access.",
-                "Das darfst du hier nicht. Bitte den Inhaber des Mandanten, es zu tun oder deinen Zugriff zu erweitern.",
+                "Das darfst du hier nicht. Bitte den Inhaber, es zu tun oder deinen Zugriff zu erweitern.",
             ),
             Code::NeedsHuman => (
                 "Nothing was executed. Ask a human of the Mandant to confirm it, or the Inhaber to allow it in the Freigaberichtlinie.",
-                "Nichts wurde ausgeführt. Bitte einen Menschen des Mandanten, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
+                "Nichts wurde ausgeführt. Bitte einen Menschen, es zu bestätigen, oder den Inhaber, es in der Freigaberichtlinie zu erlauben.",
             ),
             Code::SecondFactorRequired => (
                 "Nothing was executed. Set up the second factor (account.zweiter_faktor.einrichten, then account.zweiter_faktor.bestaetigen; in the app: Konto > Du > Sicherheit), then repeat this.",
@@ -1483,7 +1483,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
         // Another step only a person takes (the Anwenden of an Umstieg): its screen.
         e = e
             .next(format!("A person of the Mandant does this step on its screen: {ort}"))
-            .next_de(format!("Diesen Schritt macht eine Person des Mandanten selbst: {ort}"));
+            .next_de(format!("Diesen Schritt machst du selbst, als Mensch: {ort}"));
     }
     e
 }

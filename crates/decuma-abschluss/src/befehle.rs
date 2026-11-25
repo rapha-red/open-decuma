@@ -866,7 +866,7 @@ impl Command for AbschlussAngabe {
             return Err(err(
                 Code::NeedsHuman,
                 "an amount or decision of the closing comes from a person of the Mandant",
-                "Ein Betrag oder eine Entscheidung des Abschlusses kommt von einem Menschen des Mandanten.",
+                "Ein Betrag oder eine Entscheidung des Abschlusses kommt von einem Menschen.",
             )
             .next(format!(
                 "A person answers in the workbook: #/steuern/jahresabschluss/{}/buchungen",
@@ -3631,7 +3631,7 @@ fn nur_mensch(ctx: &Ctx, name: &str, jahr: i32) -> Result<(), Error> {
     Err(err(
         Code::NeedsHuman,
         format!("{name} needs a person of the Mandant; an API-Schlüssel, a Regel or the Agent cannot do it"),
-        "Das braucht einen Menschen des Mandanten; ein API-Schlüssel, eine Regel oder der Agent kann es nicht.",
+        "Das braucht einen Menschen; ein API-Schlüssel, eine Regel oder der Agent kann es nicht.",
     )
     .next(format!(
         "A person does it on the screen #/steuern/jahresabschluss/{jahr}/jahreswechsel"

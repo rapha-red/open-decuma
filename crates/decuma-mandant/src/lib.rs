@@ -48,6 +48,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<einrichtung::ZugangZuruecksetzen>(),
         entry::<konto::Lesen>(),
         entry::<konto::DatenSetzen>(),
+        entry::<konto::NutzungSetzen>(),
         entry::<konto::CodesErzeugen>(),
         entry::<konto::FaktorAusschalten>(),
         entry::<konto::AlleBeenden>(),

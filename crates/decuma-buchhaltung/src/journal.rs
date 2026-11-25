@@ -656,7 +656,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
         return Err(validation(
             format!("{key} is only for a Kleinunternehmer (§ 19 Abs. 1 UStG); the master data say this Mandant is none on that day"),
-            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten ist dieser Mandant an dem Tag keiner."),
+            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten trifft das an dem Tag nicht zu."),
         )
         .next(format!("Use a revenue key: {ok}; or correct the Kleinunternehmer status in Steuern > Einstellungen."))
         .next_de("Wähle eine Kategorie mit Umsatzsteuer; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen."));
@@ -742,7 +742,7 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
         None => Ok(()),
         Some((konto, "natuerliche_person")) => Err(validation(
             format!("Konto {konto} belongs to an Einzelunternehmen: Privatkonten and the unentgeltliche Wertabgabe are not booked for this Mandant"),
-            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt für diesen Mandanten nicht."),
+            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt hier nicht."),
         )
         .next(if art == "personengesellschaft" {
             "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."

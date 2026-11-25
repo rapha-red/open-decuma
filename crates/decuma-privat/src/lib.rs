@@ -76,7 +76,7 @@ pub(crate) async fn natuerlich(ctx: &mut Ctx) -> Result<(), Error> {
         )
         .de("Eine Einkommensteuererklärung gibt es nur für eine natürliche Person.")
         .next("Use a Mandant of the kind natürliche Person for the household.")
-        .next_de("Für den Haushalt einen Mandanten der Art natürliche Person anlegen"));
+        .next_de("Lege den Haushalt als natürliche Person an"));
     }
     Ok(())
 }
