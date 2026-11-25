@@ -120,7 +120,7 @@ impl I {
         let neu = if natuerlich {
             json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
         } else {
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": art })
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": art, "rechtsform": if art == "personengesellschaft" { "ohg" } else { "gmbh" } })
         };
         let (s, r) = self.post("/v1/commands/mandant.anlegen", Some(&t), None, neu).await;
         assert_eq!(s, 200, "{r}");
@@ -130,7 +130,7 @@ impl I {
                 &t,
                 &m,
                 "betrieb.anlegen",
-                json!({ "bezeichnung": "Muster e. K.", "person_id": r["personen"][0] }),
+                json!({ "bezeichnung": "Muster e. K.", "person_id": r["personen"][0], "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         }
@@ -794,7 +794,7 @@ async fn without_a_balance_sheet_bilanz_and_guv_are_refused() {
             &t,
             &m,
             "betrieb.anlegen",
-            json!({ "bezeichnung": "Werkstatt", "person_id": info["personen"][0]["id"] }),
+            json!({ "bezeichnung": "Werkstatt", "person_id": info["personen"][0]["id"], "taetigkeitsart": "gewerbebetrieb" }),
         )
         .await["id"]
         .clone();
@@ -858,7 +858,7 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             "/v1/commands/mandant.anlegen",
             Some(&t),
             None,
-            json!({ "anzeigename": "X GmbH", "mandantenart": "juristische_person", "kontenrahmen": "skr99" }),
+            json!({ "anzeigename": "X GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh", "kontenrahmen": "skr99" }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
@@ -870,7 +870,7 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             "/v1/commands/mandant.anlegen",
             Some(&t),
             None,
-            json!({ "anzeigename": "Y GmbH", "mandantenart": "juristische_person", "kontenrahmen": "skr03" }),
+            json!({ "anzeigename": "Y GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh", "kontenrahmen": "skr03" }),
         )
         .await;
     assert_eq!(s, 200, "{r}");

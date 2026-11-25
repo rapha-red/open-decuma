@@ -7,7 +7,7 @@
 //! Gesellschaftsvertrag that is not stored.
 
 use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
-use decuma_core::Uuid;
+use decuma_core::{Rechtsform, Uuid};
 use serde::{Deserialize, Serialize};
 
 use crate::{betrieb, journal, not_found, validation};
@@ -65,6 +65,17 @@ impl Command for GesellschafterAnlegen {
             return Err(validation(
                 "only a Personengesellschaft has Gesellschafter with Privatkonten",
                 "Nur eine Personengesellschaft hat Gesellschafter mit Privatkonten.",
+            ));
+        }
+        // GbR, PartG, OHG and the Komplementär of a KG (kb, "Privat ausgelegt, Einlage und Entnahme
+        // bei der Personengesellschaft"); the PartG mbB and the GmbH & Co. KG have no rule here.
+        if let Some(rf @ (Rechtsform::PartgMbb | Rechtsform::GmbhCoKg)) =
+            decuma_mandant::mandant::rechtsform(ctx).await?
+        {
+            return Err(decuma_mandant::mandant::nicht_fuer(
+                rf,
+                "Privatkonten per Gesellschafter",
+                "Privatkonten je Gesellschafter",
             ));
         }
         if p.haftung == Haftung::Kommanditist {

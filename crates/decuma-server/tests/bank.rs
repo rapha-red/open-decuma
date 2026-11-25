@@ -147,7 +147,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
                 None,
             )
             .await;

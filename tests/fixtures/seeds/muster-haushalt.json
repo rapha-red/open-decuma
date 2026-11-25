@@ -267,7 +267,8 @@
       "command": "betrieb.anlegen",
       "payload": {
         "bezeichnung": "Ingenieur (Gutachten)",
-        "person_id": "$max"
+        "person_id": "$max",
+        "taetigkeitsart": "freiberuflich"
       },
       "auf": "haushalt",
       "merke": {

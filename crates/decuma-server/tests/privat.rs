@@ -614,7 +614,7 @@ async fn refusals_warnings_and_hinweise() {
             "/v1/commands/mandant.anlegen",
             &t,
             None,
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             None,
         )
         .await;

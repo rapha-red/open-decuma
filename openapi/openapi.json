@@ -1547,6 +1547,18 @@
               "$ref": "#/components/schemas/PersonNeu"
             },
             "type": "array"
+          },
+          "rechtsform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rechtsform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required unless the Mandant is a natürliche Person, and it must fit the Mandantenart."
           }
         },
         "required": [
@@ -4241,6 +4253,17 @@
               "string",
               "null"
             ]
+          },
+          "taetigkeitsart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Taetigkeitsart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for)."
           }
         },
         "required": [
@@ -4267,11 +4290,16 @@
             "description": "The Person the Betrieb belongs to.",
             "format": "uuid",
             "type": "string"
+          },
+          "taetigkeitsart": {
+            "$ref": "#/components/schemas/Taetigkeitsart",
+            "description": "Gewerbebetrieb or freiberufliche Tätigkeit."
           }
         },
         "required": [
           "bezeichnung",
-          "person_id"
+          "person_id",
+          "taetigkeitsart"
         ],
         "type": "object"
       },
@@ -16143,11 +16171,19 @@
             "description": "The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).",
             "type": "boolean"
           },
+          "bilanzbericht": {
+            "description": "The Bilanz report is offered for this Rechtsform (GmbH, UG, AG; a natürliche Person that keeps one).",
+            "type": "boolean"
+          },
           "finanzamt": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "gemeldet": {
+            "description": "A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.",
+            "type": "boolean"
           },
           "mandant_id": {
             "format": "uuid",
@@ -16173,6 +16209,17 @@
               "string",
               "null"
             ]
+          },
+          "rechtsform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rechtsform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen)."
           },
           "registergericht": {
             "type": [
@@ -16209,8 +16256,10 @@
           "mandant_id",
           "anzeigename",
           "mandantenart",
+          "gemeldet",
           "personen",
           "betriebe",
+          "bilanzbericht",
           "bilanz"
         ],
         "type": "object"
@@ -19926,6 +19975,56 @@
         ],
         "type": "object"
       },
+      "Rechtsform": {
+        "description": "The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,\nMandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17\nAbs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are\nPersonengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).",
+        "enum": [
+          "gmbh",
+          "ug",
+          "gbr",
+          "partg",
+          "partg_mbb",
+          "ohg",
+          "kg",
+          "gmbh_co_kg",
+          "ag",
+          "eg",
+          "ev"
+        ],
+        "type": "string"
+      },
+      "RechtsformGesetzt": {
+        "properties": {
+          "rechtsform": {
+            "$ref": "#/components/schemas/Rechtsform"
+          },
+          "vorher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rechtsform"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "rechtsform"
+        ],
+        "type": "object"
+      },
+      "RechtsformPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "rechtsform": {
+            "$ref": "#/components/schemas/Rechtsform"
+          }
+        },
+        "required": [
+          "rechtsform"
+        ],
+        "type": "object"
+      },
       "Regel": {
         "additionalProperties": false,
         "properties": {
@@ -22241,6 +22340,16 @@
               "string",
               "null"
             ]
+          },
+          "taetigkeitsart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Taetigkeitsart"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -22272,12 +22381,32 @@
               "string",
               "null"
             ]
+          },
+          "taetigkeitsart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Taetigkeitsart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "natürliche Person: Gewerbebetrieb or freiberuflich; left out, it stays."
           }
         },
         "required": [
           "betrieb_id"
         ],
         "type": "object"
+      },
+      "Taetigkeitsart": {
+        "description": "Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche\nTätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).",
+        "enum": [
+          "gewerbebetrieb",
+          "freiberuflich"
+        ],
+        "type": "string"
       },
       "Tagesabschluss": {
         "additionalProperties": false,
@@ -38309,6 +38438,86 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/rechtsform.setzen": {
+      "post": {
+        "operationId": "rechtsform.setzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RechtsformPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RechtsformGesetzt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.",
+        "tags": [
+          "rechtsform"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",

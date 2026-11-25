@@ -348,18 +348,10 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
     Ok(())
 }
 
-/// Whether the Mandant draws up a Bilanz on `tag`: always a juristische Person, else the master
-/// data (as decuma_mandant::mandant::gewinnermittlung).
+/// Whether the Mandant draws up a Bilanz on `tag`.
 async fn bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar(
-        "select (select mandantenart from mandant where mandant_id = $1) = 'juristische_person'
-             or coalesce((select wert #>> '{}' from stammdaten_verlauf where feld = 'gewinnermittlung' and gueltig_ab <= $2
-                          order by gueltig_ab desc limit 1) = 'bilanz', false)",
-    )
-    .bind(ctx.target.id())
-    .bind(tag)
-    .fetch_one(ctx.db())
-    .await?)
+    Ok(decuma_mandant::mandant::gewinnermittlung(ctx, tag).await?
+        == Some(decuma_mandant::mandant::Gewinnermittlung::Bilanz))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

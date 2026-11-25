@@ -299,16 +299,19 @@ pub(crate) async fn einer(ctx: &mut Ctx, id: Uuid) -> Result<OffenerPosten, Erro
         .ok_or_else(|| not_found("Offener Posten", "Diesen Offenen Posten"))
 }
 
-/// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it.
+/// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it: the Gesellschafter
+/// of a Kapitalgesellschaft is owed the refund, the Einzelunternehmer makes a Privateinlage (kb
+/// buchfuehrung/zahlungsstand-eines-belegs.md). eG and eingetragener Verein: refused, no rule here.
 pub(crate) async fn privat_rolle(ctx: &mut Ctx) -> Result<&'static str, Error> {
-    let art: String = sqlx::query_scalar("select mandantenart from mandant")
-        .fetch_one(ctx.db())
-        .await?;
-    Ok(if art == "juristische_person" {
-        "gesellschafter"
-    } else {
-        "privateinlage"
-    })
+    match decuma_mandant::mandant::rechtsform(ctx).await? {
+        Some(rf) if rf.kapitalgesellschaft() => Ok("gesellschafter"),
+        Some(rf) if !rf.personengesellschaft() => Err(decuma_mandant::mandant::nicht_fuer(
+            rf,
+            "booking an amount paid privately",
+            "Das Buchen eines privat ausgelegten Betrags",
+        )),
+        _ => Ok("privateinlage"),
+    }
 }
 
 /// The share of `betrag` (a line of the Rechnung) that is due once `bezahlt` of `brutto` is paid,

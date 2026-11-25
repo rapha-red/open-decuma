@@ -224,7 +224,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 &t,
                 None,
-                json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" } }),
+                json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -3788,7 +3788,7 @@ async fn ownership_transfer_needs_the_second_factor() {
             "/v1/commands/mandant.anlegen",
             &t,
             None,
-            json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" } }),
+            json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
         )
         .await;
     assert_eq!(s, 200, "{r}");

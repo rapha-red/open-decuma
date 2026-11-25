@@ -209,7 +209,7 @@ impl I {
     async fn gmbh(&self, token: &str, name: &str) -> String {
         self.mandant(
             token,
-            json!({ "anzeigename": name, "mandantenart": "juristische_person" }),
+            json!({ "anzeigename": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
         )
         .await
     }
@@ -361,6 +361,8 @@ async fn cli_path_from_registration_to_a_key_query() {
             "Beispiel UG",
             "--mandantenart",
             "juristische_person",
+            "--rechtsform",
+            "gmbh",
         ])
         .args(["--output", "text"])
         .env("DECUMA_URL", &url)
@@ -410,6 +412,8 @@ async fn cli_path_from_registration_to_a_key_query() {
             "Beispiel UG",
             "--mandantenart",
             "juristische_person",
+            "--rechtsform",
+            "gmbh",
             "--output",
             "json",
         ],
@@ -572,7 +576,7 @@ async fn mandant_invariants_hold() {
     let gbr = i
         .mandant(
             &t,
-            json!({ "anzeigename": "Muster GbR", "mandantenart": "personengesellschaft" }),
+            json!({ "anzeigename": "Muster GbR", "mandantenart": "personengesellschaft", "rechtsform": "gbr" }),
         )
         .await;
     for m in [&gmbh, &gbr] {
@@ -581,7 +585,7 @@ async fn mandant_invariants_hold() {
                 "betrieb.anlegen",
                 Some(&t),
                 Some(m),
-                json!({ "bezeichnung": "Zweiter", "person_id": Uuid::new_v4() }),
+                json!({ "bezeichnung": "Zweiter", "person_id": Uuid::new_v4(), "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         assert_eq!((s, r["code"].as_str()), (409, Some("conflict")));
@@ -619,7 +623,7 @@ async fn mandant_invariants_hold() {
             "betrieb.anlegen",
             Some(&t),
             Some(&np),
-            json!({ "bezeichnung": "Praxis", "person_id": Uuid::new_v4() }),
+            json!({ "bezeichnung": "Praxis", "person_id": Uuid::new_v4(), "taetigkeitsart": "gewerbebetrieb" }),
         )
         .await;
     assert_eq!(s, 422, "a Betrieb without a Person of the Mandant");
@@ -628,7 +632,7 @@ async fn mandant_invariants_hold() {
             "betrieb.anlegen",
             Some(&t),
             Some(&np),
-            json!({ "bezeichnung": "Praxis", "person_id": p2["id"] }),
+            json!({ "bezeichnung": "Praxis", "person_id": p2["id"], "taetigkeitsart": "gewerbebetrieb" }),
         )
         .await;
     assert_eq!(s, 200);
@@ -645,6 +649,94 @@ async fn mandant_invariants_hold() {
         (422, Some("validation")),
         "the Mandantenart cannot be changed"
     );
+    i.db.drop().await.unwrap();
+}
+
+/// D-273, I-26: a company states its Rechtsform at creation; after the first Meldung it changes
+/// only with a Begründung, kept in the Command-Log; a track not built refuses neutrally.
+#[tokio::test]
+async fn rechtsform_is_required_and_changes_after_the_first_meldung_only_with_a_reason() {
+    let i = start().await;
+    let (_, t) = i.account("rechtsform@example.com").await;
+    let (s, r) = i
+        .cmd(
+            "mandant.anlegen",
+            Some(&t),
+            None,
+            json!({ "anzeigename": "Muster", "mandantenart": "juristische_person" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "no Rechtsform: {r}");
+    let (s, r) = i
+        .cmd(
+            "mandant.anlegen",
+            Some(&t),
+            None,
+            json!({ "anzeigename": "Muster", "mandantenart": "juristische_person", "rechtsform": "kg" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (422, Some("validation")),
+        "a KG is no juristische Person: {r}"
+    );
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let setzen = |rf: &str, grund: Option<&str>| {
+        let mut body = json!({ "payload": { "rechtsform": rf } });
+        if let Some(g) = grund {
+            body["begruendung"] = json!(g);
+        }
+        i.http
+            .post(format!("{}/v1/commands/rechtsform.setzen", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .json(&body)
+            .send()
+    };
+    // Before the first Meldung it is corrected freely.
+    assert_eq!(setzen("ug", None).await.unwrap().status(), 200);
+    let mut admin = i.admin().await;
+    sqlx::query(
+        "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, weg, hash, stand, stammdaten, actor, begonnen_am)
+         values ($1, gen_random_uuid(), 'ustva-2026-01', 'ustva', '2026-01-01', '2026-01-31', 1, 'extern', decode(repeat('00', 32), 'hex'), '{}', '{}', '{}', now())",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .execute(&mut admin)
+    .await
+    .unwrap();
+    let r = setzen("gmbh", None).await.unwrap();
+    assert_eq!(r.status(), 422);
+    assert!(r.text().await.unwrap().contains("Begründung"));
+    assert_eq!(
+        setzen("gmbh", Some("Umwandlung, eingetragen am 2026-02-27"))
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let (_, info) = i.query("mandant.lesen", Some(&t), Some(&m), json!({})).await;
+    assert_eq!(
+        (info["rechtsform"].as_str(), info["gemeldet"].as_bool()),
+        (Some("gmbh"), Some(true))
+    );
+    let (_, v) = i.query("verlauf.liste", Some(&t), Some(&m), json!({})).await;
+    let e = v["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["command"] == "rechtsform.setzen")
+        .unwrap();
+    assert_eq!(e["begruendung"], "Umwandlung, eingetragen am 2026-02-27", "{e}");
+    // A Rechtsform without its own rules here: recorded, and its Bilanz is refused neutrally.
+    let eg = i
+        .mandant(
+            &t,
+            json!({ "anzeigename": "Muster eG", "mandantenart": "juristische_person", "rechtsform": "eg" }),
+        )
+        .await;
+    let (s, r) = i.query("bericht.bilanz", Some(&t), Some(&eg), json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("eG"), "{r}");
     i.db.drop().await.unwrap();
 }
 
@@ -1073,7 +1165,7 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         )
         .await;
     let t = r["token"].as_str().unwrap().to_string();
-    let anlegen = json!({ "anzeigename": "Offen GmbH", "mandantenart": "juristische_person" });
+    let anlegen = json!({ "anzeigename": "Offen GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" });
     let bearer = format!("Bearer {t}");
     let (s, _, r) = raw(
         &i,

@@ -47,6 +47,7 @@ pub struct Verlaufseintrag {
 const SAETZE: &[(&str, &str, &str)] = &[
     ("mandant.anlegen", "Mandant created", "Mandant angelegt"),
     ("stammdaten.setzen", "Master data changed", "Stammdaten geändert"),
+    ("rechtsform.setzen", "Rechtsform set", "Rechtsform angegeben"),
     (
         "stammdaten.ab_setzen",
         "Master data changed from a date",

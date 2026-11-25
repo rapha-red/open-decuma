@@ -73,7 +73,7 @@ export async function konto(page: Page, opts: { mandant?: string; sprache?: 'de'
   if (opts.sprache) await api(r, 'commands', 'account.daten_setzen', { sprache: opts.sprache, anzeigename: 'Erika Muster' })
   let mandant: string | undefined
   if (opts.mandant) {
-    const m = await api(r, 'commands', 'mandant.anlegen', { anzeigename: opts.mandant, mandantenart: 'juristische_person' })
+    const m = await api(r, 'commands', 'mandant.anlegen', { anzeigename: opts.mandant, mandantenart: 'juristische_person', rechtsform: 'gmbh' })
     mandant = m.body.mandant_id
   }
   return { email, mandant }
