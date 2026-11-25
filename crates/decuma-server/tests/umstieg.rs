@@ -152,7 +152,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 &t,
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
