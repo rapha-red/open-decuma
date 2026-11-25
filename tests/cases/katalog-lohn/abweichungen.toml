@@ -42,3 +42,8 @@ herleitung = "Not expressible: the product has no Abrechnungskreise; every run o
 id = "lohn-konten-003"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible in the payroll runner: the side of a Lohn Konto is decided by the Bilanz per Konto; checked in both charts by tests/cases/auswertung/bilanz-lohnkonten-soll-saldo-skr04.toml and -skr03.toml (Aktiva B.II.4 122.50, Passiva C.8 2154.32), run by crates/decuma-auswertung/tests/cases.rs."
+
+[[abweichung]]
+id = "lohn-zahlung-005"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible in the payroll runner without the books: balances of the three liability Konten, matched Bankumsätze and Liquidität need the database; checked by the invariant test zahlungsposten_gleich_saldo in crates/decuma-server/tests/lohn.rs (balance of each liability Konto equals the sum of its open payment items after Bankumsätze are matched, incl. a debit by mandate; Liquidität lists only the open items)."

@@ -1,0 +1,17 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/lohnsteuerbescheinigung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-lstb-001"
+quelle_kb = "kb/lohn/lohnsteuer-anmeldung-und-bescheinigungen.md, Abschnitt „Lohnsteuerbescheinigung“ (Nummern 22 bis 27 beim pflichtversicherten Arbeitnehmer); kb/lohn/beispiel-muster-gmbh-lohn-2026.md, Abschnitt „Lohnsteuerbescheinigung 2026“"
+norm = "§ 41b Abs. 1 EStG; BMF-Schreiben vom 05.09.2024 (BStBl I S. 1255); § 58 Abs. 1 Satz 3 SGB XI; Muster der Lohnsteuerbescheinigung 2026"
+gegeben = { jahr = 2026, verweis = "lohn-muster-002, Arbeitnehmer nr 2", arbeitnehmer = { name = "Anna Beispiel", krankenversicherung = "gesetzlich, pflichtversichert", kinderlos_ueber_23 = true, kirchensteuermerkmal = "evangelisch", bescheinigungszeitraum = "2026-01-01 bis 2026-12-31" } }
+erwartet = { nummern = [{ nr = "3", betrag = "60000.00" }, { nr = "4", betrag = "9388.92" }, { nr = "5", betrag = "0.00" }, { nr = "6", betrag = "844.92" }, { nr = "22a", betrag = "5580.00" }, { nr = "23a", betrag = "5580.00" }, { nr = "25", betrag = "5250.00" }, { nr = "26", betrag = "1440.00" }, { nr = "27", betrag = "780.00" }], leer = ["24a", "24b", "24c"] }
+
+[[fall]]
+id = "lohn-lstb-002"
+quelle_kb = "kb/lohn/beispiel-muster-gmbh-lohn-2026.md, Abschnitt „Lohnsteuerbescheinigung 2026“; kb/lohn/freiwillig-und-privat-krankenversicherte.md, Abschnitt „Lohnsteuerbescheinigung 2026“"
+norm = "§ 41b Abs. 1 EStG; BMF-Schreiben vom 05.09.2024 (BStBl I S. 1255); Muster der Lohnsteuerbescheinigung 2026"
+gegeben = { jahr = 2026, verweis = "lohn-muster-002, Arbeitnehmer nr 1", arbeitnehmer = { name = "Martin Muster", krankenversicherung = "privat", arbeitgeberzuschuss = "0.00", private_basisbeitraege_monat = "600.00", rentenversicherung = false, arbeitslosenversicherung = false, kirchensteuermerkmal = "keines" } }
+erwartet = { nummern = [{ nr = "3", betrag = "72000.00" }, { nr = "4", betrag = "15618.00" }, { nr = "5", betrag = "0.00" }], leer = ["6", "22a", "23a", "24a", "24b", "24c", "25", "26", "27"], kopf_private_beitraege_monat = "600.00" }

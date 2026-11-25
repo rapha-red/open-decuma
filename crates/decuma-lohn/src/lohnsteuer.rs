@@ -266,10 +266,47 @@ pub fn kappung_pruefen(w: &Werte) -> Result<(), Error> {
     )
 }
 
-/// The Kirchensteuer rate of a Land (`kirchensteuer.satz.<Land>`, percent).
+/// The Kirchensteuer rate of a Land (`kirchensteuer.satz.<Land>`, percent). While the rate of
+/// the year is only a proposal (kb lohn/werte-2027.md, "Kirchensteuer 2027") it is a Rückfrage:
+/// the person confirms it once for the year and the Land, or enters the rate of their payroll.
 pub fn kirchensteuersatz(w: &Werte, land: &str) -> Result<Decimal, Error> {
-    w.d(&format!("kirchensteuer.satz.{land}"))
+    let key = format!("kirchensteuer.satz.{land}");
+    if let Some(v) = w.vorschlag(&key) {
+        let name = LAENDER.iter().find(|l| l.0 == land).map_or(land, |l| l.1);
+        let j = w.jahr;
+        return Err(Error::new(
+            Code::Validation,
+            format!("The Kirchensteuerbeschlüsse for {j} are not published yet. The proposal is the rate of {} ({v} percent in {name}). Confirm the rate or enter the rate of your payroll.", j - 1),
+        )
+        .de(format!(
+            "Die Kirchensteuerbeschlüsse für {j} sind noch nicht bekannt gemacht. Gerechnet wird mit dem Satz von {} ({v} Prozent in {name}). Bestätige den Satz oder trag den Satz deiner Lohnabrechnung ein.",
+            j - 1
+        ))
+        .next(format!("Confirm the rate for {j} (lohn.kirchensteuersatz_bestaetigen with jahr {j} and satz {v}), then settle the month again."))
+        .next_de(format!("Kirchensteuersatz für {j} bestätigen")));
+    }
+    w.d(&key)
 }
+
+/// The Länder by their two letters, for a person.
+pub const LAENDER: [(&str, &str); 16] = [
+    ("BW", "Baden-Württemberg"),
+    ("BY", "Bayern"),
+    ("BE", "Berlin"),
+    ("BB", "Brandenburg"),
+    ("HB", "Bremen"),
+    ("HH", "Hamburg"),
+    ("HE", "Hessen"),
+    ("MV", "Mecklenburg-Vorpommern"),
+    ("NI", "Niedersachsen"),
+    ("NW", "Nordrhein-Westfalen"),
+    ("RP", "Rheinland-Pfalz"),
+    ("SL", "Saarland"),
+    ("SN", "Sachsen"),
+    ("ST", "Sachsen-Anhalt"),
+    ("SH", "Schleswig-Holstein"),
+    ("TH", "Thüringen"),
+];
 
 pub fn euro(cent: Decimal) -> Decimal {
     (cent / Decimal::ONE_HUNDRED).round_dp(2)

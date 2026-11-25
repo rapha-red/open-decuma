@@ -63,6 +63,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "konten" => konten_fall(r, id, f),
         "lsta" => lsta_fall(r, g, f),
         "lstav" => lstav_fall(r, id, g, f),
+        "zahlung" => zahlung_fall(r, id, g, f),
+        "lstb" => lstb_fall(r, g, f.get("erwartet").ok_or("erwartet")?),
+        "meld" => meld_fall(r, id, g, f),
         _ => Err(format!("no runner for {id}")),
     }
 }
@@ -377,7 +380,6 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
             mi.gesamt - res.zuschuss.as_ref().unwrap().gesamt,
         );
     }
-    let _ = id;
     ergebnis(diff)
 }
 
@@ -966,6 +968,30 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
             None => Ok(()),
             Some(_) => Err("rule data of 2025 present".into()),
         },
+        // Kirchensteuer 2027 before the Bekanntmachungen: the rate of 2026 is proposed (a refusal
+        // that names it), computed after one confirmation; another rate entered holds instead.
+        "lohn-offen-022" => {
+            let mut w = lohn_werte(2027).ok_or("no rule data 2027")?;
+            let x = lohnsteuer::kirchensteuersatz(&w, "NW").err().ok_or("computed without a confirmation")?;
+            let de = x.message_de.unwrap_or_default();
+            if !de.contains("9 Prozent in Nordrhein-Westfalen") {
+                return Err(format!("the Rückfrage does not propose the rate of 2026: {de}"));
+            }
+            let bk = Decimal::new(78241, 2);
+            w.bestaetigen("kirchensteuer.satz.NW", Decimal::from(9));
+            let ist = lohnsteuer::kirchensteuer(&w, bk, lohnsteuer::kirchensteuersatz(&w, "NW").map_err(|x| x.message)?)
+                .map_err(|x| x.message)?;
+            // As lohn-offen-010: BK times rate, fractions of a cent dropped.
+            if ist != Decimal::new(7041, 2) {
+                return Err(format!("after the confirmation: {ist}"));
+            }
+            let mut w = lohn_werte(2027).unwrap();
+            w.bestaetigen("kirchensteuer.satz.NW", Decimal::from(8));
+            match lohnsteuer::kirchensteuersatz(&w, "NW") {
+                Ok(x) if x == Decimal::from(8) => Ok(()),
+                x => Err(format!("an entered rate: {x:?}")),
+            }
+        }
         // No code of the product calls the BMF interface: proven by the source scan in
         // crates/decuma-lohn/tests/keine_schnittstelle.rs.
         "lohn-offen-019" => Ok(()),
@@ -1251,4 +1277,263 @@ fn lstav_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
         }
         (z, _) => Err(format!("{z:?} instead of a determined number")),
     }
+}
+
+/// Payments of a payroll month (`zahlung.toml`): purpose and bank details per recipient through
+/// the pure functions of `decuma_lohn::zahlung`; the due days through the Fristen of the product.
+fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
+    use decuma_lohn::zahlung::{self as z, Einzugsstelle, Kreis, Weg};
+    let jahr = g.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
+    let w = lohn_werte(jahr).ok_or("rule data of the year")?;
+    let leer = Value::Table(Default::default());
+    let ag = g.get("arbeitgeber").unwrap_or(&leer);
+    let bnr = s(ag, "betriebsnummer").unwrap_or_default();
+    let a = g.get("abrechnung").ok_or("abrechnung")?;
+    let monat = tag(s(a, "zeitraum").unwrap());
+    let kasse = |e: &Value| Einzugsstelle {
+        name: s(e, "name").unwrap().into(),
+        sitz: Some(Land::Nw),
+        kreis: Kreis::Krankenkasse,
+        // A Kasse's account as the person entered it (synthetic).
+        iban: (s(e, "bankverbindung") == Some("von der Person eingetragen")).then(|| "DE79100100100000000003".into()), // leakguard: allow
+        lastschriftmandat: b(e, "lastschriftmandat"),
+    };
+    let sv_faellig = fristen::sv_termine(monat, std::slice::from_ref(&r.kalender), Land::Nw)
+        .map_err(|x| x.message)?
+        .faellig;
+    let mut diff = vec![];
+    match id {
+        "lohn-zahlung-001" => {
+            let e = &g["einzugsstellen"].as_array().unwrap()[0];
+            let st = kasse(e);
+            let zweck = z::zweck_beitraege(bnr, st.kreis, false, monat);
+            let betrag = dz(a, "beitraege_und_umlagen").unwrap();
+            let Ok(Weg::Ueberweisung { empfaenger, iban }) = z::weg(&w, &st, betrag, Some(sv_faellig), Some(&zweck)) else {
+                return Err("no transfer to the Kasse".into());
+            };
+            let ist = [
+                (empfaenger, iban == "DE79100100100000000003", zweck, betrag, sv_faellig), // leakguard: allow
+                (
+                    "Finanzamt".to_string(),
+                    true,
+                    z::zweck_lohnsteuer(s(ag, "steuernummer").unwrap(), monat),
+                    dz(a, "lohnsteuer_anmeldung_kz_83").unwrap(),
+                    lsta_frist(r, s(a, "zeitraum").unwrap())?,
+                ),
+            ];
+            for (soll, (wer, konto, zweck, betrag, faellig)) in
+                f["erwartet"]["zahlungen"].as_array().unwrap().iter().zip(ist)
+            {
+                if s(soll, "empfaenger") != Some(&wer)
+                    || !konto
+                    || s(soll, "verwendungszweck") != Some(&zweck)
+                    || dz(soll, "betrag") != Some(betrag)
+                    || s_of(soll, "faellig") != Some(faellig)
+                {
+                    diff.push(format!("{wer}: {zweck} {betrag} {faellig}"));
+                }
+            }
+        }
+        "lohn-zahlung-002" => {
+            let mz = w.s("sv.minijob_zentrale.iban").map_err(|x| x.message)?;
+            for (v, soll) in g["varianten"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(f["erwartet"]["ergebnis"].as_array().unwrap())
+            {
+                let kreise: Vec<&str> = v["an_minijob_zentrale"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                let beide = kreise.len() == 2;
+                for (k, soll_z) in kreise.iter().zip(soll["zahlungen"].as_array().unwrap()) {
+                    let (kreis, betrag) = match *k {
+                        "Minijob" => (Kreis::Minijob, dz(v, "betrag_minijob").unwrap()),
+                        _ => (Kreis::Knappschaft, dz(v, "betrag_knappschaft").unwrap()),
+                    };
+                    let st = Einzugsstelle {
+                        name: "Minijob-Zentrale".into(),
+                        sitz: Some(Land::Nw),
+                        kreis,
+                        iban: None,
+                        lastschriftmandat: b(v, "lastschriftmandat"),
+                    };
+                    let zweck = z::zweck_beitraege(bnr, kreis, beide, monat);
+                    match z::weg(&w, &st, betrag, None, Some(&zweck)) {
+                        Ok(Weg::Ueberweisung { empfaenger, iban })
+                            if s(soll_z, "empfaenger") == Some(&empfaenger)
+                                && iban == mz
+                                && s(soll_z, "verwendungszweck") == Some(&zweck)
+                                && dz(soll_z, "betrag") == Some(betrag) => {}
+                        _ => diff.push(format!("variant {}: {k} {zweck}", v["nr"])),
+                    }
+                }
+            }
+        }
+        "lohn-zahlung-003" => {
+            let st = kasse(&g["einzugsstellen"].as_array().unwrap()[0]);
+            let e = &f["erwartet"];
+            let ab = &e["erwartete_abbuchung"];
+            // A mandate: no transfer; the item stays open and is expected as a debit on the due day.
+            if !matches!(z::weg(&w, &st, dz(a, "beitraege_und_umlagen").unwrap(), Some(sv_faellig), None), Ok(Weg::Lastschrift))
+                || s_of(ab, "tag") != Some(sv_faellig)
+                || s_of(e, "tag_der_zahlung") != Some(sv_faellig)
+            {
+                diff.push(format!("mandate: debit expected on {sv_faellig}"));
+            }
+        }
+        "lohn-zahlung-004" => {
+            let st = kasse(&g["einzugsstellen"].as_array().unwrap()[0]);
+            let zweck = z::zweck_beitraege(bnr, st.kreis, false, monat);
+            return match z::weg(&w, &st, dz(a, "beitraege_und_umlagen").unwrap(), Some(sv_faellig), Some(&zweck)) {
+                Err(x) => {
+                    let de = x.message_de.unwrap_or_default();
+                    // The refusal shows amount, due day and purpose.
+                    if ["2.277,50", "28.01.2026", "12345678 Januar 2026"].iter().all(|t| de.contains(t)) {
+                        Ok(())
+                    } else {
+                        Err(format!("refusal without amount, due day or purpose: {de}"))
+                    }
+                }
+                Ok(_) => Err("a transfer without a recorded account".into()),
+            };
+        }
+        // Balances and open items need the books: crates/decuma-server/tests/lohn.rs (abweichungen.toml).
+        _ => return Err("no runner without the books".into()),
+    }
+    ergebnis(diff)
+}
+
+/// The Lohnsteuerbescheinigung of a Muster GmbH person (`verweis` lohn-muster-002: twelve months
+/// like lohn-muster-001) through `jahresende::nummern` over the stored form of the Abrechnungen.
+fn lstb_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
+    let w = &r.lohn;
+    let datei: toml::Table = toml::from_str(
+        &std::fs::read_to_string(crate::wurzel().join("tests/cases/katalog-lohn/muster-gmbh-monat.toml")).unwrap(),
+    )
+    .unwrap();
+    let g1 = datei["fall"].as_array().unwrap()[0].get("gegeben").unwrap().clone();
+    let personen = muster_personen(&g1);
+    let nr: u32 = s(g, "verweis")
+        .and_then(|v| v.rsplit(' ').next())
+        .and_then(|x| x.parse().ok())
+        .ok_or("verweis")?;
+    let m = monat::abrechnen(w, "NW", &personen).map_err(|x| x.message)?;
+    let a = m.abrechnungen.iter().find(|a| a.nr == nr).ok_or("person")?;
+    let p = personen.iter().find(|p| p.nr == nr).unwrap();
+    let jahr = vec![serde_json::to_value(a).unwrap(); 12];
+    let (zeilen, rueckfrage) = decuma_lohn::jahresende::nummern(
+        &jahr,
+        p.lohnsteuer.konfession.is_some(),
+        matches!(p.sv.krankenversicherung, Krankenversicherung::Pflicht | Krankenversicherung::Keine),
+    );
+    let mut diff = vec![];
+    if rueckfrage {
+        diff.push("a Rückfrage in the ordinary case".to_string());
+    }
+    let ist: BTreeMap<&str, Option<Decimal>> = zeilen.iter().map(|z| (z.nr.as_str(), z.betrag)).collect();
+    for soll in e.get("nummern").and_then(Value::as_array).ok_or("nummern")? {
+        let k = s(soll, "nr").unwrap();
+        if ist.get(k).copied().flatten() != dz(soll, "betrag") {
+            diff.push(format!("{k}: expected {:?}, engine {:?}", dz(soll, "betrag"), ist.get(k)));
+        }
+    }
+    for k in e.get("leer").and_then(Value::as_array).ok_or("leer")? {
+        if ist.contains_key(k.as_str().unwrap()) {
+            diff.push(format!("{k} is filled"));
+        }
+    }
+    if let Some(x) = dz(e, "kopf_private_beitraege_monat")
+        && p.lohnsteuer.private_basisbeitraege_monat != x
+    {
+        diff.push("private contributions in the head".into());
+    }
+    ergebnis(diff)
+}
+
+/// Reports to the Sozialversicherung (`meldungen.toml`): Abgabegrund, period and Frist through
+/// `jahresende::personenmeldungen`, the Entgelt through the pension base of the run and
+/// `entgelt_melden` (§ 5 Abs. 4 DEÜV).
+fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
+    use decuma_lohn::jahresende::{SvArt, entgelt_melden, personenmeldungen};
+    let jahr = g.get("jahr").and_then(Value::as_integer).unwrap() as i32;
+    let leer = Value::Table(Default::default());
+    let an = g.get("arbeitnehmer").unwrap_or(&leer);
+    let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
+    let beginn = s(an, "beginn").map(tag).unwrap_or(jan);
+    let ende = s(an, "ende").map(tag);
+    let meldungen = personenmeldungen(jahr, beginn, ende, ende.is_none());
+    // A month of 5,000.00 through the contribution engine, insured as the Beitragsgruppe says
+    // (second digit: pension insurance).
+    let gruppe = s(an, "beitragsgruppe").unwrap_or("1111");
+    let p = sv::Merkmale {
+        krankenversicherung: Krankenversicherung::Pflicht,
+        rentenversicherung: gruppe.chars().nth(1) != Some('0'),
+        arbeitslosenversicherung: gruppe.chars().nth(2) != Some('0'),
+        zusatzbeitragssatz: Decimal::new(290, 2),
+        kinderlos_ueber_23: true,
+        kinder_unter_25: 0,
+        sachsen: false,
+        beitrag_private_kv: Decimal::ZERO,
+        beitrag_private_pv: Decimal::ZERO,
+        geschaeftsfuehrer: false,
+        beschaeftigter: None,
+        berufsstaendisch: false,
+        beitrag_versorgungseinrichtung: Decimal::ZERO,
+    };
+    let x = sv::beitraege(&r.lohn, &p, &Umlagen::default(), Decimal::new(5000, 0), 30).map_err(|x| x.message)?;
+    let rv: Decimal = x
+        .zeilen
+        .iter()
+        .filter(|z| z.zweig == sv::Zweig::Rentenversicherung)
+        .map(|z| z.bemessungsgrundlage)
+        .sum::<Decimal>()
+        * Decimal::from(12);
+    if id == "lohn-meld-004" {
+        // No Entgelt proposed without pension insurance.
+        return match decuma_lohn::jahresende::meldung_entgelt(rv) {
+            None => Ok(()),
+            Some(v) => Err(format!("proposed {v}")),
+        };
+    }
+    let e = f.get("erwartet").ok_or("erwartet")?;
+    let grund = s(e, "abgabegrund").unwrap();
+    let m = meldungen.iter().find(|m| m.grund == grund).ok_or(format!("no report {grund}: {meldungen:?}"))?;
+    let mut diff = vec![];
+    if s_of(e, "zeitraum_beginn") != Some(m.von)
+        || s(e, "zeitraum_ende").map(|x| (!x.is_empty()).then(|| tag(x))) != Some(m.bis)
+        || s_of(e, "frist") != Some(m.frist)
+    {
+        diff.push(format!("{m:?}"));
+    }
+    if e.get("jahresmeldung_2026").and_then(Value::as_bool) == Some(false)
+        && meldungen.iter().any(|m| m.art == SvArt::Jahresmeldung)
+    {
+        diff.push("a Jahresmeldung beside the Abmeldung".into());
+    }
+    // The proposal of the reports without a confirmed group (no Besonderheit in the case).
+    if s(e, "personengruppe").is_some_and(|x| x != "101") {
+        diff.push("personengruppe".into());
+    }
+    if id == "lohn-meld-002" {
+        // Twelve months of 5,000.00 (capped at the Bemessungsgrenze by the engine).
+        vergleich(&mut diff, e, "entgelt", decuma_lohn::jahresende::meldung_entgelt(rv).unwrap_or_default());
+        if s(e, "beitragsgruppe") != Some(x.beitragsgruppe.replace('-', "").as_str()) {
+            diff.push(format!("beitragsgruppe {}", x.beitragsgruppe));
+        }
+    }
+    if id == "lohn-meld-003" {
+        for (v, soll) in g["varianten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(e["ergebnis"].as_array().unwrap())
+        {
+            vergleich(&mut diff, soll, "entgelt", entgelt_melden(dz(v, "rv_entgelt_im_zeitraum").unwrap()));
+        }
+    }
+    ergebnis(diff)
 }

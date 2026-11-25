@@ -1,0 +1,32 @@
+# Payment of the contributions to the Minijob-Zentrale (2026): account holder and bank account as the
+# Minijob-Zentrale publishes them on its page "Beitragszahlung und Fristen" (kb
+# lohn/sozialversicherung-beitraege.md, "Zahlung an die Einzugsstelle: Weg, Bankverbindung,
+# Verwendungszweck"). The page names three accounts of the same holder; the first is used, the
+# others are listed here for the person who prefers them: Deutsche Bank AG, Cottbus,
+# DE60120700000511038200; Landesbank Hessen-Thüringen, DE17300500000000666644. leakguard: allow
+# A Krankenkasse's account is master data the person enters; it is never rule data.
+art = "lohn"
+kennung = "einzugsstellen"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.minijob-zentrale.de/DE/fuer-gewerbetreibende/beitragszahlung-und-fristen"
+abgerufen_am = 2026-11-25
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "sv.minijob_zentrale.kontoinhaber"
+wert = "Deutsche Rentenversicherung Knappschaft-Bahn-See"
+status = "endgueltig"
+norm = "§ 28i Satz 5 SGB IV; Minijob-Zentrale, Beitragszahlung und Fristen (Kontoinhaber)"
+
+[[eintrag]]
+schluessel = "sv.minijob_zentrale.iban"
+wert = "DE86180400000156606600"  # leakguard: allow (Commerzbank AG, Cottbus, published account)
+status = "endgueltig"
+norm = "Minijob-Zentrale, Beitragszahlung und Fristen (Bankverbindungen)"

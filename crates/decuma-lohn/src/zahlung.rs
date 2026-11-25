@@ -35,6 +35,105 @@ impl Gruppe {
     }
 }
 
+/// Who collects the contributions of a Beitragsnachweis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kreis {
+    Krankenkasse,
+    /// The Minijob-Zentrale for the Minijobs.
+    Minijob,
+    /// The Knappschaft as Krankenkasse of employees subject to insurance; paid to the account of
+    /// the Minijob-Zentrale.
+    Knappschaft,
+}
+
+/// An Einzugsstelle with what its payment needs (kb lohn/sozialversicherung-beitraege.md,
+/// "Zahlung an die Einzugsstelle: Weg, Bankverbindung, Verwendungszweck").
+pub struct Einzugsstelle {
+    pub name: String,
+    /// Land of the seat of its Hauptverwaltung (Bankarbeitstage).
+    pub sitz: Option<fristen::Land>,
+    pub kreis: Kreis,
+    /// Entered by the person for a Krankenkasse; rule data for the Minijob-Zentrale.
+    pub iban: Option<String>,
+    pub lastschriftmandat: bool,
+}
+
+/// The purpose of the transfer of the net wage.
+pub fn zweck_nettolohn(m: NaiveDate) -> String {
+    format!("Lohn/Gehalt {}", Sprache::De.monat(m))
+}
+
+/// The purpose of a tax payment: Steuernummer, Steuerart and Zeitraum (§ 225 AO; kb
+/// verwaltung/steuerzahlungen-und-vorauszahlungen.md).
+pub fn zweck_lohnsteuer(steuernummer: &str, m: NaiveDate) -> String {
+    format!("StNr {steuernummer} Lohnsteuer {}", m.format("%m/%Y"))
+}
+
+/// The purpose proposed for the contributions of a month: "<Betriebsnummer> <Monat Jahr>", at the
+/// account of the Minijob-Zentrale marked FKMJ or FKAG when both groups are paid there.
+pub fn zweck_beitraege(betriebsnummer: &str, kreis: Kreis, beide: bool, m: NaiveDate) -> String {
+    let k = match (beide, kreis) {
+        (true, Kreis::Minijob) => "FKMJ ",
+        (true, Kreis::Knappschaft) => "FKAG ",
+        _ => "",
+    };
+    format!("{betriebsnummer} {k}{}", Sprache::De.monat(m))
+}
+
+pub enum Weg {
+    Ueberweisung { empfaenger: String, iban: String },
+    /// Collected by mandate on the due day: nothing is transferred.
+    Lastschrift,
+}
+
+/// How the contributions reach an Einzugsstelle. Without an account and without a mandate the
+/// transfer to this Einzugsstelle is refused with what the person needs to pay it by hand; no
+/// account is estimated.
+pub fn weg(
+    w: &crate::werte::Werte,
+    e: &Einzugsstelle,
+    betrag: Decimal,
+    faellig: Option<NaiveDate>,
+    zweck: Option<&str>,
+) -> Result<Weg, Error> {
+    if e.lastschriftmandat {
+        return Ok(Weg::Lastschrift);
+    }
+    if e.kreis != Kreis::Krankenkasse {
+        return Ok(Weg::Ueberweisung {
+            empfaenger: format!("{} (Minijob-Zentrale)", w.s("sv.minijob_zentrale.kontoinhaber")?),
+            iban: w.s("sv.minijob_zentrale.iban")?,
+        });
+    }
+    match &e.iban {
+        Some(i) => Ok(Weg::Ueberweisung {
+            empfaenger: e.name.clone(),
+            iban: i.clone(),
+        }),
+        None => {
+            let tag = faellig.map(|f| f.format("%d.%m.%Y").to_string());
+            Err(Error::new(
+                Code::Validation,
+                format!(
+                    "For {} neither a bank account nor a direct debit mandate is recorded: no transfer to it is created (amount {betrag}, due {}, purpose {}).",
+                    e.name,
+                    faellig.map(|f| f.to_string()).unwrap_or("-".into()),
+                    zweck.unwrap_or("-")
+                ),
+            )
+            .de(format!(
+                "Für {} ist weder eine Bankverbindung noch ein Lastschriftmandat eingetragen. Die Überweisung an diese Kasse wird nicht erzeugt; Betrag {}, fällig {}, Verwendungszweck „{}“.",
+                e.name,
+                Sprache::De.eur(betrag),
+                tag.as_deref().unwrap_or("laut Veröffentlichung der Kasse"),
+                zweck.unwrap_or("-")
+            ))
+            .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.anlegen).")
+            .next_de("Bankverbindung aus der Veröffentlichung der Kasse eintragen oder das Lastschriftmandat vermerken"))
+        }
+    }
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnBezahlt")]
 pub struct Bezahlt {
@@ -42,6 +141,15 @@ pub struct Bezahlt {
     pub datum: NaiveDate,
     pub betrag: Decimal,
     pub buchung_id: Uuid,
+    /// The Bankumsatz linked to the payment Buchung.
+    pub bankumsatz_id: Option<Uuid>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnZahlungKandidat")]
+pub struct Kandidat {
+    pub bankumsatz_id: Uuid,
+    pub buchungstag: NaiveDate,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -57,6 +165,16 @@ pub struct Posten {
     pub faellig: Option<NaiveDate>,
     /// The rule behind the day, in words with its norm.
     pub regel: String,
+    /// The account the transfer goes to, when known.
+    pub iban: Option<String>,
+    /// The proposed purpose; the transfer file takes another one per item.
+    pub verwendungszweck: Option<String>,
+    /// Collected by mandate on the due day: no transfer; open until the debit is matched.
+    pub lastschrift: bool,
+    /// Why no transfer can be created for this item, with the next step.
+    pub hinweis: Option<String>,
+    /// The one open Bankumsatz that pays this item (same amount, outgoing), to match.
+    pub kandidat: Option<Kandidat>,
     pub bezahlt: Option<Bezahlt>,
 }
 
@@ -97,27 +215,67 @@ pub(crate) async fn einstellungen(ctx: &mut Ctx, b: Uuid, tag: NaiveDate) -> Res
     e.map(serde_json::from_value).transpose().map_err(internal)
 }
 
-/// Name and seat of an Einzugsstelle by its key in the Beitragsnachweise (Betriebsnummer, or the
-/// Minijob-Zentrale with its seat from rule data).
+/// An Einzugsstelle by its key in the Beitragsnachweise (Betriebsnummer, or the Minijob-Zentrale
+/// with its seat and account from rule data), in its state on `tag`.
 pub(crate) async fn einzugsstelle(
     ctx: &mut Ctx,
     key: &str,
     w: &crate::werte::Werte,
-) -> Result<(String, Option<fristen::Land>), Error> {
+    tag: NaiveDate,
+    minijob_lastschrift: bool,
+) -> Result<Einzugsstelle, Error> {
     let land = |s: String| serde_json::from_value::<fristen::Land>(Value::String(s)).ok();
     if key == "Minijob-Zentrale" {
-        return Ok((key.into(), w.s("sv.sitz_minijob_zentrale").ok().and_then(land)));
+        return Ok(Einzugsstelle {
+            name: key.into(),
+            sitz: w.s("sv.sitz_minijob_zentrale").ok().and_then(land),
+            kreis: Kreis::Minijob,
+            iban: None,
+            lastschriftmandat: minijob_lastschrift,
+        });
     }
-    let r: Option<(String, String)> = sqlx::query_as(
-        "select name, sitz_land from krankenkasse where betriebsnummer = $1 order by gueltig_ab desc, angelegt_am desc limit 1",
+    let r: Option<(String, String, Option<String>, bool, bool)> = sqlx::query_as(
+        "select name, sitz_land, iban, lastschriftmandat, knappschaft from krankenkasse where betriebsnummer = $1
+          order by gueltig_ab <= $2 desc, gueltig_ab desc, angelegt_am desc limit 1",
     )
     .bind(key)
+    .bind(tag)
     .fetch_optional(ctx.db())
     .await?;
     Ok(match r {
-        Some((n, l)) => (n, land(l)),
-        None => (key.into(), None),
+        Some((name, l, iban, lastschriftmandat, kn)) => Einzugsstelle {
+            name,
+            sitz: land(l),
+            kreis: if kn { Kreis::Knappschaft } else { Kreis::Krankenkasse },
+            iban,
+            lastschriftmandat,
+        },
+        None => Einzugsstelle {
+            name: key.into(),
+            sitz: None,
+            kreis: Kreis::Krankenkasse,
+            iban: None,
+            lastschriftmandat: false,
+        },
     })
+}
+
+/// The IBAN in the newest state of an Arbeitnehmer.
+async fn iban_person(ctx: &mut Ctx, id: Uuid) -> Result<Option<String>, Error> {
+    let s: Option<Value> = sqlx::query_scalar(
+        "select daten from arbeitnehmer_stand where arbeitnehmer_id = $1 order by gueltig_ab desc, angelegt_am desc limit 1",
+    )
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(s.and_then(|s| s["iban"].as_str().map(String::from)))
+}
+
+fn text(sp: Sprache, e: &Error) -> String {
+    match sp {
+        Sprache::De => e.message_de.clone().unwrap_or_else(|| e.message.clone()),
+        _ => e.message.clone(),
+    }
 }
 
 /// What the settled run of a month owes, with the state of each item.
@@ -132,6 +290,21 @@ pub(crate) async fn posten(
     };
     let ende = monatsende(m);
     let w = crate::befehle::werte(ctx, ende).await?;
+    let es = einstellungen(ctx, b, ende).await?;
+    let neu = |schluessel: String, gruppe, empfaenger: String, betrag, faellig, regel: &str| Posten {
+        schluessel,
+        gruppe,
+        empfaenger,
+        betrag,
+        faellig,
+        regel: regel.into(),
+        iban: None,
+        verwendungszweck: None,
+        lastschrift: false,
+        hinweis: None,
+        kandidat: None,
+        bezahlt: None,
+    };
     let mut out = Vec::new();
     let personen: Vec<(Uuid, i32, String)> =
         sqlx::query_as("select id, personalnummer, name from arbeitnehmer where betrieb_id = $1")
@@ -144,20 +317,20 @@ pub(crate) async fn posten(
             continue;
         };
         if netto > Decimal::ZERO {
-            out.push(Posten {
-                schluessel: format!("nettolohn-{id}"),
-                gruppe: Gruppe::Nettolohn,
-                empfaenger: name.clone(),
-                betrag: netto,
-                faellig: Some(lohnzahlung),
-                regel: sp
-                    .pick(
-                        "the day of the Lohnzahlung given when the month was settled",
-                        "der Tag der Lohnzahlung, den du beim Abrechnen angegeben hast",
-                    )
-                    .into(),
-                bezahlt: None,
-            });
+            let mut x = neu(
+                format!("nettolohn-{id}"),
+                Gruppe::Nettolohn,
+                name.clone(),
+                netto,
+                Some(lohnzahlung),
+                sp.pick(
+                    "the day of the Lohnzahlung given when the month was settled",
+                    "der Tag der Lohnzahlung, den du beim Abrechnen angegeben hast",
+                ),
+            );
+            x.iban = iban_person(ctx, *id).await?;
+            x.verwendungszweck = Some(zweck_nettolohn(m));
+            out.push(x);
         }
     }
     let lst = e["lohnsteuer_anmeldung"]
@@ -168,7 +341,6 @@ pub(crate) async fn posten(
         .map(|k| d(&k[1]))
         .unwrap_or_default();
     if lst > Decimal::ZERO {
-        let es = einstellungen(ctx, b, ende).await?;
         let (faellig, regel) = match es.as_ref().and_then(|e| e.anmeldungszeitraum) {
             Some(art) => {
                 let (von, monate) = match art {
@@ -201,56 +373,89 @@ pub(crate) async fn posten(
                 ),
             ),
         };
-        out.push(Posten {
-            schluessel: "lohnsteuer".into(),
-            gruppe: Gruppe::Lohnsteuer,
-            empfaenger: es
-                .and_then(|e| e.lohnsteuer_finanzamt)
-                .unwrap_or_else(|| sp.pick("Finanzamt", "Finanzamt").into()),
-            betrag: lst,
+        let st: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+        let stnr = es.as_ref().and_then(|e| e.lohnsteuer_steuernummer.clone()).or(st);
+        let mut x = neu(
+            "lohnsteuer".into(),
+            Gruppe::Lohnsteuer,
+            es.as_ref()
+                .and_then(|e| e.lohnsteuer_finanzamt.clone())
+                .unwrap_or_else(|| "Finanzamt".into()),
+            lst,
             faellig,
-            regel: regel.into(),
-            bezahlt: None,
-        });
+            regel,
+        );
+        x.iban = es.as_ref().and_then(|e| e.finanzamt_iban.clone());
+        x.verwendungszweck = stnr.map(|n| zweck_lohnsteuer(&n, m));
+        out.push(x);
     }
     let kalender = fristen::kalender(ctx).await?;
-    if let Some(bn) = e["beitragsnachweise"].as_object() {
-        for (key, felder) in bn {
-            let summe = felder
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|f| f[0] == "Gesamtsumme")
-                .map(|f| d(&f[1]))
-                .unwrap_or_default();
-            if summe <= Decimal::ZERO {
-                continue;
-            }
-            let (name, sitz) = einzugsstelle(ctx, key, &w).await?;
-            let faellig = sitz.and_then(|l| fristen::sv_termine(m, &kalender, l).ok().map(|t| t.faellig));
-            out.push(Posten {
-                schluessel: format!("beitraege-{key}"),
-                gruppe: Gruppe::Beitraege,
-                empfaenger: name,
-                betrag: summe,
-                regel: match faellig {
-                    Some(_) => sp.pick(
-                        "the third-last Bankarbeitstag of the month at the seat of the Einzugsstelle (§ 23 Abs. 1 Satz 2 SGB IV)",
-                        "drittletzter Bankarbeitstag des Monats am Sitz der Einzugsstelle (§ 23 Abs. 1 Satz 2 SGB IV)",
-                    ),
-                    None => sp.pick(
-                        "the third-last Bankarbeitstag of the month at the seat of the Einzugsstelle; take the day from the published dates of the Einzugsstelle",
-                        "drittletzter Bankarbeitstag des Monats am Sitz der Einzugsstelle; den Tag aus den veröffentlichten Terminen der Einzugsstelle übernehmen",
-                    ),
-                }
-                .into(),
-                faellig,
-                bezahlt: None,
-            });
+    let minijob_lastschrift = es.as_ref().is_some_and(|e| e.minijob_lastschriftmandat);
+    let mut stellen = vec![];
+    for (key, felder) in e["beitragsnachweise"].as_object().into_iter().flatten() {
+        let summe = felder
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|f| f[0] == "Gesamtsumme")
+            .map(|f| d(&f[1]))
+            .unwrap_or_default();
+        if summe > Decimal::ZERO {
+            stellen.push((key.clone(), summe, einzugsstelle(ctx, key, &w, ende, minijob_lastschrift).await?));
         }
     }
-    let bezahlt: Vec<(Uuid, String, NaiveDate, Decimal, Uuid)> = sqlx::query_as(
-        "select z.id, z.schluessel, z.datum, z.betrag, z.buchung_id from lohn_zahlung z
+    // Minijob and Knappschaft contributions paid to the same account are told apart (FKMJ, FKAG).
+    let beide = [Kreis::Minijob, Kreis::Knappschaft]
+        .iter()
+        .all(|k| stellen.iter().any(|s| s.2.kreis == *k));
+    let bnr = es.as_ref().and_then(|e| e.betriebsnummer.clone());
+    for (key, summe, st) in stellen {
+        let faellig = st.sitz.and_then(|l| fristen::sv_termine(m, &kalender, l).ok().map(|t| t.faellig));
+        let zweck = bnr.as_deref().map(|n| zweck_beitraege(n, st.kreis, beide, m));
+        let mut x = neu(
+            format!("beitraege-{key}"),
+            Gruppe::Beitraege,
+            st.name.clone(),
+            summe,
+            faellig,
+            match faellig {
+                Some(_) => sp.pick(
+                    "the third-last Bankarbeitstag of the month at the seat of the Einzugsstelle (§ 23 Abs. 1 Satz 2 SGB IV)",
+                    "drittletzter Bankarbeitstag des Monats am Sitz der Einzugsstelle (§ 23 Abs. 1 Satz 2 SGB IV)",
+                ),
+                None => sp.pick(
+                    "the third-last Bankarbeitstag of the month at the seat of the Einzugsstelle; take the day from the published dates of the Einzugsstelle",
+                    "drittletzter Bankarbeitstag des Monats am Sitz der Einzugsstelle; den Tag aus den veröffentlichten Terminen der Einzugsstelle übernehmen",
+                ),
+            },
+        );
+        match weg(&w, &st, summe, faellig, zweck.as_deref()) {
+            Ok(Weg::Lastschrift) => x.lastschrift = true,
+            Ok(Weg::Ueberweisung { empfaenger, iban }) => {
+                x.empfaenger = empfaenger;
+                x.iban = Some(iban);
+            }
+            Err(f) => x.hinweis = Some(text(sp, &f)),
+        }
+        if zweck.is_none() && !x.lastschrift && x.hinweis.is_none() {
+            x.hinweis = Some(
+                sp.pick(
+                    "The purpose names the Betriebsnummer of the Betrieb: enter it in the payroll settings.",
+                    "Der Verwendungszweck nennt die Betriebsnummer des Betriebs: trag sie in den Lohneinstellungen ein.",
+                )
+                .into(),
+            );
+        }
+        x.verwendungszweck = zweck;
+        out.push(x);
+    }
+    let bezahlt: Vec<(Uuid, String, NaiveDate, Decimal, Uuid, Option<Uuid>)> = sqlx::query_as(
+        "select z.id, z.schluessel, z.datum, z.betrag, z.buchung_id,
+                (select o.umsatz_id from zuordnung o where o.buchung_id = z.buchung_id
+                   and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = o.id) limit 1)
+           from lohn_zahlung z
           where z.betrieb_id = $1 and z.monat = $2
             and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)",
     )
@@ -258,15 +463,63 @@ pub(crate) async fn posten(
     .bind(m)
     .fetch_all(ctx.db())
     .await?;
+    let offen = decuma_buchhaltung::abgleich::offene(ctx).await?;
     for p in &mut out {
         p.bezahlt = bezahlt.iter().find(|z| z.1 == p.schluessel).map(|z| Bezahlt {
             lohn_zahlung_id: z.0,
             datum: z.2,
             betrag: z.3,
             buchung_id: z.4,
+            bankumsatz_id: z.5,
         });
+        if p.bezahlt.is_some() {
+            continue;
+        }
+        // The one outgoing Bankumsatz of this amount (a transfer or the debit of a mandate); with
+        // several, the one whose purpose names the item's purpose.
+        let gleich: Vec<_> = offen.iter().filter(|u| -u.betrag == p.betrag).collect();
+        let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        let passend: Vec<_> = match gleich.as_slice() {
+            [_] => gleich,
+            _ => gleich
+                .into_iter()
+                .filter(|u| {
+                    p.verwendungszweck
+                        .as_deref()
+                        .is_some_and(|z| norm(&u.verwendungszweck).contains(&norm(z)))
+                })
+                .collect(),
+        };
+        if let [u] = passend.as_slice() {
+            p.kandidat = Some(Kandidat {
+                bankumsatz_id: u.umsatz_id,
+                buchungstag: u.buchungstag,
+            });
+        }
     }
     Ok(Some((lohnzahlung, beleg, out)))
+}
+
+/// The open payment items of every settled month of a Betrieb due up to `bis` (Liquidität: an item
+/// counts as an outflow until its payment is recorded or matched).
+pub async fn offene_posten(ctx: &mut Ctx, b: Uuid, bis: NaiveDate) -> Result<Vec<Posten>, Error> {
+    let monate: Vec<NaiveDate> = sqlx::query_scalar(
+        "select distinct l.monat from lohnlauf l where l.betrieb_id = $1
+           and not exists (select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id) order by 1",
+    )
+    .bind(b)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = vec![];
+    for m in monate {
+        if let Some((_, _, p)) = posten(ctx, b, m).await? {
+            out.extend(
+                p.into_iter()
+                    .filter(|x| x.bezahlt.is_none() && x.faellig.is_some_and(|f| f <= bis)),
+            );
+        }
+    }
+    Ok(out)
 }
 
 pub struct ZahlungenLesen;
@@ -300,10 +553,15 @@ pub struct VermerkenPayload {
     pub monat: String,
     /// The `schluessel` of the item (lohn.zahlungen).
     pub posten: String,
-    /// The day of the payment (value date); never assumed.
-    pub datum: NaiveDate,
+    /// The day of the payment (value date); never assumed. Without it, `bankumsatz_id` gives it.
+    #[serde(default)]
+    pub datum: Option<NaiveDate>,
     #[serde(default)]
     pub bankkonto_id: Option<Uuid>,
+    /// The Bankumsatz that pays the item (a transfer or the debit of a mandate): the payment is
+    /// posted on its booking day from its Bankkonto and linked to it, like an Offener Posten.
+    #[serde(default)]
+    pub bankumsatz_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -335,7 +593,7 @@ pub struct ZahlungVermerken;
 
 impl Command for ZahlungVermerken {
     const NAME: &'static str = "lohn.zahlung_vermerken";
-    const DESCRIPTION: &'static str = "Record that an item of a payroll month was paid, with the day of the payment: posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.";
+    const DESCRIPTION: &'static str = "Record that an item of a payroll month was paid, with the day of the payment or the Bankumsatz that paid it (same amount, outgoing; also the debit of a mandate): posts the payment Buchung (liability against the Bankkonto) with the Lohnjournal as Beleg and links the Bankumsatz. A payment dated before the run is valid. Warns zahlung_nach_faelligkeit after the due day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VermerkenPayload;
     type Output = ZahlungVermerkt;
@@ -348,10 +606,49 @@ impl Command for ZahlungVermerken {
                 .next("Take the recorded payment back first (lohn.zahlung_zuruecknehmen).")
                 .next_de("Zuerst die vermerkte Zahlung zurücknehmen"));
         }
+        let umsatz = match p.bankumsatz_id {
+            Some(u) => Some(
+                decuma_buchhaltung::abgleich::offene(ctx)
+                    .await?
+                    .into_iter()
+                    .find(|x| x.umsatz_id == u)
+                    .ok_or_else(|| {
+                        Error::new(Code::Conflict, "this Bankumsatz is linked already or does not exist")
+                            .de("Dieser Bankumsatz ist schon zugeordnet oder existiert nicht.")
+                            .next("Undo the link first (bankumsatz.loesen).")
+                            .next_de("Zuordnung lösen")
+                    })?,
+            ),
+            None => None,
+        };
+        if let Some(u) = &umsatz
+            && -u.betrag != x.betrag
+        {
+            return Err(Error::new(
+                Code::Validation,
+                format!("the Bankumsatz {} is not the payment {} of {}", u.betrag, x.betrag, x.empfaenger),
+            )
+            .de(format!(
+                "Der Bankumsatz über {} ist nicht die Zahlung über {} an {}.",
+                Sprache::De.eur(u.betrag),
+                Sprache::De.eur(x.betrag),
+                x.empfaenger
+            )));
+        }
+        let datum = match (&umsatz, p.datum) {
+            (Some(u), _) => u.buchungstag,
+            (None, Some(d)) => d,
+            (None, None) => {
+                return Err(Error::new(Code::Validation, "give the day of the payment (datum) or the Bankumsatz")
+                    .de("Gib den Tag der Zahlung oder den Bankumsatz an."));
+            }
+        };
         let w = crate::befehle::werte(ctx, monatsende(m)).await?;
-        let plan = journal::plan(ctx, b, p.datum, true).await?;
+        let plan = journal::plan(ctx, b, datum, true).await?;
         let schuld = crate::befehle::konten(&w, &plan, &[x.gruppe.funktion()])?.remove(0).1;
-        let (bank, _) = decuma_buchhaltung::zahlung::bank_konto(ctx, p.bankkonto_id).await?;
+        let (bank, _) =
+            decuma_buchhaltung::zahlung::bank_konto(ctx, umsatz.as_ref().map(|u| u.bankkonto_id).or(p.bankkonto_id))
+                .await?;
         let zeile = |konto: String, seite| JZeile {
             konto,
             seite,
@@ -369,10 +666,10 @@ impl Command for ZahlungVermerken {
             &plan,
             Neu {
                 betrieb: b,
-                datum: p.datum,
+                datum,
                 text: format!("Zahlung {} {}", x.empfaenger, p.monat),
                 zeilen: vec![zeile(schuld, Seite::Soll), zeile(bank, Seite::Haben)],
-                belege: vec![beleg],
+                belege: std::iter::once(beleg).chain(umsatz.as_ref().map(|u| u.beleg_id)).collect(),
                 vorgang: None,
                 storno_von: None,
                 korrektur_von: None,
@@ -390,13 +687,16 @@ impl Command for ZahlungVermerken {
         .bind(b)
         .bind(m)
         .bind(&x.schluessel)
-        .bind(p.datum)
+        .bind(datum)
         .bind(x.betrag)
         .bind(buchung_id)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-        if let Some(f) = x.faellig.filter(|f| p.datum > *f) {
+        if let Some(u) = &umsatz {
+            decuma_buchhaltung::abgleich::an_buchung(ctx, u.umsatz_id, buchung_id).await?;
+        }
+        if let Some(f) = x.faellig.filter(|f| datum > *f) {
             let (en, de) = if x.gruppe == Gruppe::Lohnsteuer {
                 (
                     " The Finanzamt charges a Säumniszuschlag of 1 % of the overdue tax rounded down to 50 euro (without Kirchensteuer) for every month begun.",
@@ -469,6 +769,21 @@ pub struct DateiPayload {
     pub ausfuehrung: NaiveDate,
     #[serde(default)]
     pub bankkonto_id: Option<Uuid>,
+    /// Another purpose per item (`schluessel` of lohn.zahlungen) instead of the proposed one.
+    #[serde(default)]
+    pub verwendungszwecke: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnNichtUeberwiesen")]
+pub struct NichtErzeugt {
+    pub schluessel: String,
+    pub empfaenger: String,
+    pub betrag: Decimal,
+    pub faellig: Option<NaiveDate>,
+    pub verwendungszweck: Option<String>,
+    /// Why, with the next step.
+    pub grund: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -479,6 +794,8 @@ pub struct Zahlungsdatei {
     pub inhalt: String,
     pub anzahl: usize,
     pub summe: Decimal,
+    /// Contributions of an Einzugsstelle without account and without mandate: not in the file.
+    pub nicht_erzeugt: Vec<NichtErzeugt>,
 }
 
 fn fehlt(en: String, de: String, next_de: &str) -> Error {
@@ -489,22 +806,13 @@ pub struct DateiLesen;
 
 impl Command for DateiLesen {
     const NAME: &'static str = "lohn.zahlungsdatei";
-    const DESCRIPTION: &'static str = "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, or the Lohnsteuer to the Finanzamt. The product initiates no payment.";
+    const DESCRIPTION: &'static str = "The SEPA credit transfer file (pain.001.001.09) of the open items of one group of a payroll month, from a Bankkonto of the Mandant, for upload at the bank: net wages to each person, the Lohnsteuer to the Finanzamt, or the contributions to each Einzugsstelle without a direct debit mandate (purpose \"<Betriebsnummer> <Monat Jahr>\", changeable per item). An Einzugsstelle without account is left out and listed with amount, due day and purpose. The product initiates no payment.";
     const KIND: Kind = Kind::Query;
     type Payload = DateiPayload;
     type Output = Zahlungsdatei;
     async fn handle(p: DateiPayload, ctx: &mut Ctx) -> Result<Zahlungsdatei, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
         let m = monat_parse(&p.monat)?;
-        if p.gruppe == Gruppe::Beitraege {
-            return Err(Error::new(
-                Code::Validation,
-                "A transfer file for the Einzugsstellen is not supported yet.",
-            )
-            .de("Eine Überweisungsdatei an die Einzugsstellen wird noch nicht unterstützt.")
-            .next("Copy the amounts from Zahlungen and enter the transfer in online banking.")
-            .next_de("Beträge unter Zahlungen kopieren und die Überweisung im Online-Banking anlegen"));
-        }
         let (_, _, alle) = posten(ctx, b, m).await?.ok_or_else(|| {
             Error::new(Code::Conflict, format!("{} is not settled", p.monat))
                 .de(format!("{} ist nicht abgerechnet.", Sprache::De.monat(m)))
@@ -543,77 +851,107 @@ impl Command for DateiLesen {
         let auftraggeber: String = sqlx::query_scalar("select anzeigename from mandant")
             .fetch_one(ctx.db())
             .await?;
-        let monat_de = Sprache::De.monat(m);
         let mut ue = Vec::new();
+        let mut nicht_erzeugt = Vec::new();
+        let mut lastschrift = 0;
         for x in &offen {
-            let (iban, zweck) = match x.gruppe {
-                Gruppe::Nettolohn => {
-                    let id: Uuid = x.schluessel["nettolohn-".len()..].parse().map_err(internal)?;
-                    let s: Option<Value> = sqlx::query_scalar(
-                        "select daten from arbeitnehmer_stand where arbeitnehmer_id = $1 order by gueltig_ab desc, angelegt_am desc limit 1",
-                    )
-                    .bind(id)
-                    .fetch_optional(ctx.db())
-                    .await?;
-                    let iban = s.and_then(|s| s["iban"].as_str().map(String::from)).ok_or_else(|| {
-                        fehlt(
-                            format!("{}: no IBAN recorded", x.empfaenger),
-                            format!("{}: Es ist keine IBAN eingetragen.", x.empfaenger),
-                            "IBAN der Person eintragen",
-                        )
-                    })?;
-                    (iban, format!("Lohn/Gehalt {monat_de}"))
+            let zweck = p
+                .verwendungszwecke
+                .get(&x.schluessel)
+                .cloned()
+                .or(x.verwendungszweck.clone());
+            let fehler = match (x.gruppe, &x.iban, &zweck) {
+                (Gruppe::Beitraege, _, _) if x.lastschrift => {
+                    lastschrift += 1;
+                    continue;
                 }
-                _ => {
-                    let e = einstellungen(ctx, b, monatsende(m)).await?;
-                    let st: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
-                        .fetch_one(ctx.db())
-                        .await?;
-                    let stnr = e.as_ref().and_then(|e| e.lohnsteuer_steuernummer.clone()).or(st);
-                    let iban = e.and_then(|e| e.finanzamt_iban).ok_or_else(|| {
-                        fehlt(
-                            "no IBAN of the Finanzamt recorded".into(),
-                            "Es ist keine IBAN des Finanzamts eingetragen.".into(),
-                            "IBAN des Finanzamts in den Einstellungen der Lohnabrechnung eintragen",
-                        )
-                    })?;
-                    let stnr = stnr.ok_or_else(|| {
-                        fehlt(
-                            "no Steuernummer for the Lohnsteuer recorded".into(),
-                            "Es ist keine Steuernummer für die Lohnsteuer eingetragen.".into(),
-                            "Steuernummer in den Einstellungen der Lohnabrechnung eintragen",
-                        )
-                    })?;
-                    // kb verwaltung/steuerzahlungen-und-vorauszahlungen.md: Steuernummer, Steuerart and
-                    // Zeitraum in the purpose of every tax payment (§ 225 AO).
-                    (iban, format!("StNr {stnr} Lohnsteuer {}", m.format("%m/%Y")))
+                (_, Some(_), Some(_)) => None,
+                (Gruppe::Nettolohn, None, _) => {
+                    return Err(fehlt(
+                        format!("{}: no IBAN recorded", x.empfaenger),
+                        format!("{}: Es ist keine IBAN eingetragen.", x.empfaenger),
+                        "IBAN der Person eintragen",
+                    ));
                 }
+                (Gruppe::Lohnsteuer, None, _) => {
+                    return Err(fehlt(
+                        "no IBAN of the Finanzamt recorded".into(),
+                        "Es ist keine IBAN des Finanzamts eingetragen.".into(),
+                        "IBAN des Finanzamts in den Einstellungen der Lohnabrechnung eintragen",
+                    ));
+                }
+                (Gruppe::Lohnsteuer, _, None) => {
+                    return Err(fehlt(
+                        "no Steuernummer for the Lohnsteuer recorded".into(),
+                        "Es ist keine Steuernummer für die Lohnsteuer eingetragen.".into(),
+                        "Steuernummer in den Einstellungen der Lohnabrechnung eintragen",
+                    ));
+                }
+                (Gruppe::Beitraege, _, _) => x.hinweis.clone(),
+                (Gruppe::Nettolohn, _, None) => None,
             };
+            if let Some(grund) = fehler {
+                nicht_erzeugt.push(NichtErzeugt {
+                    schluessel: x.schluessel.clone(),
+                    empfaenger: x.empfaenger.clone(),
+                    betrag: x.betrag,
+                    faellig: x.faellig,
+                    verwendungszweck: zweck,
+                    grund,
+                });
+                continue;
+            }
             ue.push(crate::sepa::Ueberweisung {
+                ausfuehrung: p.ausfuehrung,
                 empfaenger: x.empfaenger.clone(),
-                iban,
+                iban: x.iban.clone().unwrap_or_default(),
                 betrag: x.betrag,
-                zweck,
+                zweck: zweck.unwrap_or_default(),
                 referenz: format!("LOHN-{}-{}", m.format("%Y%m"), ue.len() + 1),
+            });
+        }
+        if ue.is_empty() {
+            return Err(match nicht_erzeugt.first() {
+                Some(n) => Error::new(Code::Validation, n.grund.clone()).de(n.grund.clone()),
+                None if lastschrift > 0 => Error::new(
+                    Code::Validation,
+                    "every open contribution is collected by direct debit; there is nothing to transfer",
+                )
+                .de("Jeder offene Beitrag wird per Lastschrift eingezogen; es gibt nichts zu überweisen."),
+                None => Error::new(Code::Validation, "nothing to transfer").de("Es gibt nichts zu überweisen."),
             });
         }
         let kuerzel = match p.gruppe {
             Gruppe::Nettolohn => "NETTO",
-            _ => "LST",
+            Gruppe::Lohnsteuer => "LST",
+            Gruppe::Beitraege => "SV",
         };
-        let inhalt = crate::sepa::pain001(&crate::sepa::Sammler {
-            kennung: format!("LOHN-{}-{kuerzel}", m.format("%Y-%m")),
+        let summe = ue.iter().map(|x| x.betrag).sum();
+        let anzahl = ue.len();
+        // A new MsgId for every file (the bank may refuse a file it has seen).
+        let inhalt = crate::sepa::pain001(&crate::sepa::Datei {
+            kennung: format!("LOHN-{}-{kuerzel}-{}", m.format("%Y%m"), ctx.now.format("%Y%m%d%H%M%S")),
             erstellt: ctx.now.naive_utc(),
             auftraggeber,
             iban: schuldner_iban,
-            ausfuehrung: p.ausfuehrung,
             posten: ue,
         })?;
+        if !nicht_erzeugt.is_empty() {
+            ctx.warn(
+                "ueberweisung_nicht_erzeugt",
+                &format!("{} item(s) are not in the file; see nicht_erzeugt.", nicht_erzeugt.len()),
+                &format!(
+                    "{} Zahlung(en) sind nicht in der Datei; Betrag, Fälligkeit und Verwendungszweck stehen in der Liste.",
+                    nicht_erzeugt.len()
+                ),
+            );
+        }
         Ok(Zahlungsdatei {
             dateiname: format!("sepa-lohn-{}-{}.xml", p.monat, kuerzel.to_lowercase()),
-            anzahl: offen.len(),
-            summe: offen.iter().map(|x| x.betrag).sum(),
+            anzahl,
+            summe,
             inhalt,
+            nicht_erzeugt,
         })
     }
 }
