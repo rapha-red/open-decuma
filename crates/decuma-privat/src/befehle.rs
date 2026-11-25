@@ -769,30 +769,20 @@ pub struct HinweisOut {
     pub wirkung: Decimal,
 }
 
-/// Outcome of the household with the proposed Angabe added.
+/// Outcome of the household with the proposed Angabe added minus without, computed in memory.
 async fn wirkung_vorschlag(ctx: &mut Ctx, jahr: i32, v: &Vorschlag) -> Result<Decimal, Error> {
     angabe_pruefen(&v.art, jahr, &v.werte)?;
-    let (_, ohne, _) = berechnen(ctx, jahr).await?;
-    // Computed in a savepoint: write, compute, roll back.
-    sqlx::query("savepoint est_wirkung").execute(ctx.db()).await?;
-    let p = AngabePayload {
-        jahr,
-        id: None,
+    let (_, ohne, p) = berechnen(ctx, jahr).await?;
+    let dazu = crate::AngabeInfo {
+        id: Uuid::new_v4(),
         art: v.art.clone(),
         bezug: v.bezug,
         werte: v.werte.clone(),
-        herkunft: None,
+        herkunft: "hinweis".into(),
         beleg_ids: vec![],
     };
-    let r = async {
-        angabe_schreiben(ctx, &p, "hinweis").await?;
-        berechnen(ctx, jahr).await
-    }
-    .await;
-    sqlx::query("rollback to savepoint est_wirkung")
-        .execute(ctx.db())
-        .await?;
-    let (_, mit, _) = r?;
+    let g = crate::laden_mit(ctx, jahr, Some(dazu)).await?;
+    let mit = v::veranlagen(&p, &g.haushalt).map_err(internal)?;
     Ok(v::ausgang(&mit) - v::ausgang(&ohne))
 }
 
@@ -1577,7 +1567,8 @@ fn regel_hinweise(
             titel,
             text,
             norm: norm.into(),
-            wirkung,
+            // never "-0" on a screen
+            wirkung: if wirkung.is_zero() { Z } else { wirkung },
             zustand: "offen".into(),
             beleg_id: None,
         });

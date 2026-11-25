@@ -1189,6 +1189,9 @@ async fn readings_through_the_ports() {
         (gespeichert["quelle"].as_str(), gespeichert["beleg_id"].as_str()),
         (Some("port"), Some(quittung.as_str()))
     );
+    // The read query computes the same effect as the Command (it runs read-only: no write).
+    assert_eq!(n(&gespeichert["wirkung"]), n(&h["wirkung"]), "{gespeichert}");
+    assert_ne!(n(&h["wirkung"]), "0");
     i.ok(&t, &m, "hinweis.uebernehmen", json!({ "id": h["id"] })).await;
     let e5 = i.q(&t, &m, "erklaerung.lesen", json!({ "jahr": 2025 })).await;
     let d = |x: &Value| {
