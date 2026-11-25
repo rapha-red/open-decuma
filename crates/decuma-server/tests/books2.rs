@@ -626,6 +626,64 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
     i.ende().await;
 }
 
+/// The Eingang puts what waits for a person first (Rückfrage, new, Vorschlag), booked and closed
+/// last, and a Vorgang is named by what it is about: a Rückfrage of a Bankumsatz by its payer or
+/// payee, with the amount and the date in the language of the caller.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_eingang_lists_what_waits_first_and_names_a_vorgang_by_its_subject() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("reihe@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    i.liefern(
+        &t,
+        &m,
+        &k,
+        &[("2026-02-27", "-50.00", "Musterbank", "Kontoführung Februar")],
+    )
+    .await;
+    // A Beleg that arrived after the Rückfrage: by arrival it would be first.
+    i.beleg(&t, &m, "neuer-beleg").await;
+    let e = i.q(&t, &m, "eingang.liste", json!({})).await;
+    let z: Vec<&str> = e["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["zustand"].as_str().unwrap())
+        .collect();
+    assert_eq!(z, ["rueckfrage", "neu"], "{e}");
+    assert_eq!(e["zeilen"][0]["zeile"], "Musterbank, -50,00 € vom 27.02.2026", "{e}");
+    let v = i
+        .q(
+            &t,
+            &m,
+            "vorgang.lesen",
+            json!({ "vorgang_id": e["zeilen"][0]["vorgang_id"] }),
+        )
+        .await;
+    assert_eq!(
+        (v["titel"].as_str(), v["betrag"].as_str()),
+        (Some("Musterbank"), Some("-50.00")),
+        "{v}"
+    );
+    assert!(
+        v["rueckfragen"][0]["frage"].as_str().unwrap().contains("27.02.2026"),
+        "{v}"
+    );
+    // An unread Beleg has no subject yet: no title, the sheet names it by its number.
+    let v = i
+        .q(
+            &t,
+            &m,
+            "vorgang.lesen",
+            json!({ "vorgang_id": e["zeilen"][1]["vorgang_id"] }),
+        )
+        .await;
+    assert!(v["titel"].is_null() && v["betrag"].is_null(), "{v}");
+    i.ende().await;
+}
+
 /// The rule files of the build plus a synthetic copy of the 2026 Steuerschlüssel, Kategorien and
 /// Formulardefinition for 2027 (no rule data of 2027 exist yet), so that a year end can be tested.
 fn mit_2027() -> Vec<Datei> {

@@ -1040,6 +1040,18 @@ async fn the_seed_has_einnahmen_and_the_export_their_tables() {
     for z in ["entwurf", "ausgestellt", "ueberfaellig", "bezahlt", "storniert"] {
         assert!(zustaende.contains(&z), "{z} in {zustaende:?}");
     }
+    // Default order: the Entwürfe first, then the newest Rechnung.
+    let zeilen = l["zeilen"].as_array().unwrap();
+    let ersten = zeilen.iter().take_while(|z| z["zustand"] == "entwurf").count();
+    assert!(
+        ersten > 0 && zeilen[ersten..].iter().all(|z| z["zustand"] != "entwurf"),
+        "{l}"
+    );
+    let tage: Vec<&str> = zeilen[ersten..]
+        .iter()
+        .map(|z| z["rechnungsdatum"].as_str().unwrap_or(""))
+        .collect();
+    assert!(tage.windows(2).all(|w| w[0] >= w[1]), "{tage:?}");
     let mahn = i
         .q(&t, &m, "mahnung.liste", json!({ "sortierung": "faellig_am" }))
         .await;

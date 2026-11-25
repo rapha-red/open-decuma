@@ -186,7 +186,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   expect((await api(page.request, 'queries', 'bankumsatz.liste', {}, h)).body.gesamt).toBe(2)
 
   await sheet.getByRole('link', { name: 'Zu den Zahlungen' }).click()
-  await expect(page).toHaveURL(/#\/ausgaben\/zahlungen$/)
+  await expect(page).toHaveURL(/#\/ausgaben\/zahlungen(\?sort=-buchungstag)?$/)
   await expect(page.getByTestId('summe-eingang')).toHaveText('1.000,00 €')
   await expect(page.getByTestId('summe-ausgang')).toHaveText('-200,00 €')
 })
