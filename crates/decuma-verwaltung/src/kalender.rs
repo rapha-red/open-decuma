@@ -109,6 +109,16 @@ pub struct Kalender {
     pub angaben: AngabenPayload,
 }
 
+/// The answers of `AngabenPayload`; the table also holds other keys (zurueckgelegt:*, gruendung).
+const ANGABEN: [&str; 6] = [
+    "betriebsstaette",
+    "versicherte_beschaeftigte_vorjahr",
+    "kuenstler_entgelte_vorjahr",
+    "erloese_nichtunternehmer_eu",
+    "versendungen_eu",
+    "eingaenge_eu",
+];
+
 const NORM: [(&str, &str); 6] = [
     ("rundfunkbeitrag", "rundfunkbeitrag_meldefenster"),
     ("lohnnachweis", "lohnnachweis"),
@@ -231,9 +241,7 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         jahr,
         eintraege,
         angaben: serde_json::from_value(Value::Object(
-            a.into_iter()
-                .filter(|(k, _)| !k.starts_with("zurueckgelegt:"))
-                .collect(),
+            a.into_iter().filter(|(k, _)| ANGABEN.contains(&k.as_str())).collect(),
         ))
         .map_err(internal)?,
     })
@@ -392,6 +400,7 @@ fn frist(
         norm: norm.0,
         quelle_url: norm.1,
         antrag_id: None,
+        bescheid_id: None,
     }
 }
 

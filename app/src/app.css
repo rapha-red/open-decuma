@@ -70,6 +70,13 @@ code {
 .right {
   text-align: right;
 }
+/* a label with a link beside it ("Passwort vergessen?") */
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+}
 ul.plain {
   list-style: none;
   padding: 0;
@@ -173,6 +180,7 @@ ul.plain li {
   margin-bottom: var(--s4);
 }
 .field > label,
+.field > .label-row > label,
 .field > .label,
 .field.inline > span {
   font-size: var(--fs-sm);
@@ -956,6 +964,11 @@ th.num {
   padding: var(--s4) var(--s7);
   border-bottom: var(--hairline);
 }
+.bare-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
 .langs {
   display: flex;
   gap: 0;
@@ -972,7 +985,10 @@ th.num {
   padding: var(--s7) var(--s4);
 }
 .bare-foot {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s4);
   padding: var(--s4);
 }
 .interview {

@@ -32,6 +32,8 @@
   const SCHRITTE = ['vorbereiten', 'buchungen', 'bilanz', 'feststellen', 'uebermitteln', 'jahreswechsel'] as const
   type Schritt = (typeof SCHRITTE)[number] | 'uebersicht'
   const STEUERN = ['gewerbesteuer', 'koerperschaftsteuer', 'solidaritaetszuschlag']
+  // The reserve of a UG follows the taxes; it never holds them back.
+  const UG = ['ug_gewinnvortrag', 'ug_ruecklage']
 
   const s = $derived(seg())
   const jahr = $derived(Number(s[2]) || Number(heute().slice(0, 4)) - 1)
@@ -224,8 +226,8 @@
       <h1>{t('ja.titel', { jahr })}</h1>
       <p class="quiet">
         {t('ja.meta', { von: datum(`${jahr}-01-01`), bis: datum(`${jahr}-12-31`) })}
-        {#if gk?.klasse} · <span use:tip={t('ja.gr.tip')}>{t(`ja.gr.${gk.klasse}` as Key)}</span>{/if}
-        {#if gesperrt} · <span class="status an">{t('ja.gesperrt')}</span>{:else if berichtigung} · <span class="status attn">{t('ja.berichtigung')}</span>{/if}
+        {#if gk?.klasse}{' · '}<span use:tip={t('ja.gr.tip')}>{t(`ja.gr.${gk.klasse}` as Key)}</span>{/if}
+        {#if gesperrt}{' · '}<span class="status an">{t('ja.gesperrt')}</span>{:else if berichtigung}{' · '}<span class="status attn">{t('ja.berichtigung')}</span>{/if}
       </p>
     </div>
     <div class="jahre" role="group" aria-label={t('av.jahr')}>
@@ -353,7 +355,8 @@
                 {:else if x.zustand === 'abgelehnt'}<span class="quiet">{t('ja.b.abgelehnt')}</span>
                 {:else if gesperrt}<span class="quiet">–</span>
                 {:else if x.zustand === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.anpassen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
-                {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.zustand !== 'frage' && am.vorschlaege.some((y) => !STEUERN.includes(y.schluessel) && y.art !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.zustand))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
+                {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.zustand !== 'frage' && am.vorschlaege.some((y) => !STEUERN.includes(y.schluessel) && !UG.includes(y.schluessel) && y.art !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.zustand))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
+                {:else if UG.includes(x.schluessel) && x.zustand === 'vorgeschlagen' && !x.zeilen.length}<span class="quiet">{t('ja.b.ug.wartet')}</span>
                 {:else if x.art !== 'markiert' && x.zustand === 'vorgeschlagen' && x.zeilen.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
               </span>
             </div>

@@ -127,7 +127,7 @@ test('Jahreserklärungen: Abstimmung, Wartezustand, Angabe, Freigabe mit zweitem
   await page.goto('/#/steuern/ebilanz-2026')
   await expect(page.getByRole('heading', { name: 'E-Bilanz 2026' })).toBeVisible()
   await expect(page.getByTestId('rueckfragen')).toContainText('Steuerbilanz')
-  await page.getByTestId('rueckfragen').getByRole('button', { name: 'Nein' }).click()
+  await page.getByTestId('rueckfragen').getByRole('button', { name: 'Nein' }).first().click()
   await expect(page.getByTestId('kontrollen')).toContainText('Aktiva und Passiva sind gleich')
   await keinQuerscrollen(page)
   await a11y(page)

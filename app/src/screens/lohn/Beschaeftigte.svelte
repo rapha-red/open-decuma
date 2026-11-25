@@ -173,7 +173,7 @@
             {@const s = aktuell(a)}
             <tr>
               <td class="first"><a href={'#' + ZU + '/' + a.arbeitnehmer_id}>{a.name}</a> <span class="mono quiet">{a.personalnummer}</span></td>
-              <td>{t(`lohn.art.${s.art}` as Key)}{#if s.ende} · {t('lohn.p.bis', { datum: datum(s.ende) })}{/if}</td>
+              <td>{t(`lohn.art.${s.art}` as Key)}{#if s.ende}{' · '}{t('lohn.p.bis', { datum: datum(s.ende) })}{/if}</td>
               <td>{s.art === 'minijob' ? '–' : s.lohnsteuer.steuerklasse}</td>
               <td>{s.art === 'minijob' ? t('lohn.minijobzentrale') : kasse(s.krankenkasse_id) || t(`lohn.kv.${s.sv.krankenversicherung}` as Key)}</td>
               <td>{datum(s.beginn)}</td>
@@ -317,7 +317,7 @@
     {#if person.staende.length > 1}
       <section>
         <h3 class="label">{t('lohn.p.staende')}</h3>
-        <ul class="plain small">{#each person.staende as st (st.gueltig_ab + JSON.stringify(st.stand))}<li>{t('lohn.p.stand_ab', { datum: datum(st.gueltig_ab) })}{#if st.stand.ende} · {t('lohn.p.bis', { datum: datum(st.stand.ende) })}{/if}</li>{/each}</ul>
+        <ul class="plain small">{#each person.staende as st (st.gueltig_ab + JSON.stringify(st.stand))}<li>{t('lohn.p.stand_ab', { datum: datum(st.gueltig_ab) })}{#if st.stand.ende}{' · '}{t('lohn.p.bis', { datum: datum(st.stand.ende) })}{/if}</li>{/each}</ul>
       </section>
     {/if}
     {#if !s.ende}

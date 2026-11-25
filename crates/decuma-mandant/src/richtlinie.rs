@@ -39,7 +39,7 @@ async fn key_klassen(db: &mut PgConnection, id: Uuid) -> Result<Option<Vec<Strin
 }
 
 fn not_found() -> Error {
-    Error::new(Code::NotFound, "no such Mandant or Account")
+    Error::new(Code::NotFound, "no such Mandant or Account").de("Diesen Mandanten oder Account gibt es nicht.")
 }
 
 /// The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
@@ -455,10 +455,10 @@ impl Policy for Richtlinie {
                     .iter()
                     .any(|k| k == klasse_str(klasse) || k == klasse_str(noetig))
                 {
-                    return Err(Error::new(
-                        Code::NotAllowed,
-                        "outside the Freigabeklassen of this API-Schlüssel",
-                    ));
+                    return Err(
+                        Error::new(Code::NotAllowed, "outside the Freigabeklassen of this API-Schlüssel")
+                            .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels."),
+                    );
                 }
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
@@ -616,7 +616,8 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         return Err(Error::new(
             Code::Validation,
             "actor_kind is api_schluessel, regel, agent or teammitglied",
-        ));
+        )
+        .de("Die Art des Akteurs ist api_schluessel, regel, agent oder teammitglied."));
     }
     if r.actor_kind == "regel"
         && matches!(
@@ -627,7 +628,8 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         return Err(nie());
     }
     if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
-        return Err(Error::new(Code::Validation, "entscheidung is allow or ask"));
+        return Err(Error::new(Code::Validation, "entscheidung is allow or ask")
+            .de("Die Entscheidung ist allow (erlauben) oder ask (nachfragen)."));
     }
     if let Some(b) = &r.bedingung {
         b.pruefen(POLICY_FELDER)?;
@@ -655,7 +657,7 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
         .bind(r.bedingung.as_ref().map(|b| serde_json::to_value(b).expect("serialises")))
         .execute(ctx.db())
         .await
-        .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")))?;
+        .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")).de("Diese Zeile ist doppelt oder ungültig."))?;
     }
     Ok(())
 }

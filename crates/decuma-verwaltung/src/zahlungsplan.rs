@@ -44,6 +44,8 @@ pub struct Zeile {
     pub bankumsatz_id: Option<Uuid>,
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     pub kandidat: Option<Uuid>,
+    /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    pub kandidat_datum: Option<NaiveDate>,
     pub naechster_schritt: Option<String>,
 }
 
@@ -158,6 +160,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         buchung_id: None,
         bankumsatz_id: None,
         kandidat: None,
+        kandidat_datum: None,
         naechster_schritt: None,
     };
 
@@ -328,13 +331,14 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         if z.bankumsatz_id.is_some() || (z.zustand == "bezahlt" && z.buchung_id.is_none()) {
             continue;
         }
-        let passend: Vec<Uuid> = offen
+        let passend: Vec<(Uuid, NaiveDate)> = offen
             .iter()
             .filter(|u| Some(-u.betrag) == z.betrag && !nr.is_empty() && norm(&u.verwendungszweck).contains(&nr))
-            .map(|u| u.umsatz_id)
+            .map(|u| (u.umsatz_id, u.buchungstag))
             .collect();
-        if let [u] = passend[..] {
+        if let [(u, tag)] = passend[..] {
             z.kandidat = Some(u);
+            z.kandidat_datum = Some(tag);
         }
     }
     zeilen.sort_by_key(|z| z.faellig);
@@ -528,12 +532,17 @@ async fn buchen(
         // unused rest is released for the Gewerbesteuer and asked for the others, never left silently.
         (None, Some(k)) if z.art == "bescheid" => {
             let k = kplan.konto_der_regel(&k)?;
+            // From the latest Saldenvortrag on: the opening values carry the Rückstellung of the year before.
+            let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+            let ab = decuma_buchhaltung::journal::eroeffnung(ctx, betrieb, Some(datum)).await?;
             let rueckstellung: Betrag = sqlx::query_scalar(
                 "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
-                   from buchungszeile l join buchung b on b.id = l.buchung_id where l.konto = $1 and b.datum <= $2",
+                   from buchungszeile l join buchung b on b.id = l.buchung_id
+                  where l.konto = $1 and b.datum <= $2 and ($3::date is null or b.datum >= $3)",
             )
             .bind(&k)
             .bind(datum)
+            .bind(ab)
             .fetch_one(ctx.db())
             .await?;
             let a = abschlusszahlung(&w, &kplan, &z.steuerart, betrag, rueckstellung)?;

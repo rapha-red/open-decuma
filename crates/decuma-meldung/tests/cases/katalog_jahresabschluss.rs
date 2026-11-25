@@ -73,7 +73,7 @@ fn jahr(j: i32) -> Jahr {
     .unwrap()
 }
 
-fn j26() -> &'static Jahr {
+pub(crate) fn j26() -> &'static Jahr {
     static J: OnceLock<Jahr> = OnceLock::new();
     J.get_or_init(|| jahr(2026))
 }
@@ -281,6 +281,7 @@ fn muster_basis() -> Basis {
             haben: (-saldo).max(Betrag::ZERO),
             kostenstelle: None,
             eb: false,
+            sv: false,
             posten: None,
         });
     };
@@ -1267,16 +1268,21 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     } else {
                         skr03(r, &j.konten.ergebnisvortrag_gewinn).unwrap_or_default()
                     };
-                    let ist = [
-                        vec![
-                            buchungen::soll(&vortrag, gv),
-                            buchungen::haben(&k(&format!("gewinnvortrag_umbuchung_{kr}")), gv),
-                        ],
-                        vec![
-                            buchungen::soll(&k(&format!("einstellung_{kr}")), rl),
-                            buchungen::haben(&k(&format!("ruecklage_{kr}")), rl),
-                        ],
-                    ];
+                    let verlust = if kr == "skr04" {
+                        j.konten.ergebnisvortrag_verlust.clone()
+                    } else {
+                        skr03(r, &j.konten.ergebnisvortrag_verlust).unwrap_or_default()
+                    };
+                    let kn = buchungen::UgKonten {
+                        einstellung: &k(&format!("einstellung_{kr}")),
+                        ruecklage: &k(&format!("ruecklage_{kr}")),
+                        gewinnvortrag_vor: &vortrag,
+                        gewinnvortrag_nach: &k(&format!("gewinnvortrag_umbuchung_{kr}")),
+                        verlustvortrag_vor: &verlust,
+                        verlustvortrag_nach: &k(&format!("verlustvortrag_umbuchung_{kr}")),
+                    };
+                    let (vortrag_buchung, einstellung) = buchungen::ug_buchungen(rl, gv, Betrag::ZERO, &kn);
+                    let ist = [vortrag_buchung, einstellung];
                     for (z, x) in ist.iter().zip(arr(e, feld)) {
                         diff.extend(gleiche_buchung(z, x).err().map(|d| format!("{feld}: {d}")));
                     }

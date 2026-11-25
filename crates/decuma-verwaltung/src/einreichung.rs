@@ -220,6 +220,18 @@ pub struct AendernPayload {
     pub inhalt: Inhalt,
 }
 
+/// The text of an Einspruch to copy: the opening and, where filled in, Umfang, Begründung and Beweismittel.
+pub fn einspruch_text(felder: &[(String, String)]) -> String {
+    let wert = |k: &str| felder.iter().find(|(l, _)| l == k).map_or("", |(_, v)| v.trim());
+    let mut text = format!("Hiermit lege ich Einspruch ein gegen den {}.", wert("Bescheid"));
+    for k in ["Umfang", "Begründung", "Beweismittel"] {
+        if !wert(k).is_empty() {
+            text.push_str(&format!("\n\n{k}: {}", wert(k)));
+        }
+    }
+    text
+}
+
 pub struct Aendern;
 
 impl Command for Aendern {
@@ -232,12 +244,16 @@ impl Command for Aendern {
         if e.eingereicht_am.is_some() {
             return Err(schon_eingereicht());
         }
+        let mut inhalt = p.inhalt;
+        if e.art == "einspruch" {
+            inhalt.text = einspruch_text(&inhalt.felder);
+        }
         schritt(
             ctx,
             p.id,
             "inhalt",
-            serde_json::to_value(&p.inhalt).map_err(internal)?,
-            &hash(&p.inhalt),
+            serde_json::to_value(&inhalt).map_err(internal)?,
+            &hash(&inhalt),
         )
         .await?;
         laden(ctx, p.id).await

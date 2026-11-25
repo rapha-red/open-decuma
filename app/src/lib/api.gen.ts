@@ -4892,7 +4892,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. */
+        /** What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step. */
         post: operations["ausschuettung.rahmen"];
         delete?: never;
         options?: never;
@@ -5300,7 +5300,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen. */
+        /** The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen. */
         post: operations["ebilanz.datei"];
         delete?: never;
         options?: never;
@@ -9281,6 +9281,8 @@ export interface components {
             jahr: number;
             naechster_schritt: string;
             steuerart: string;
+            /** @description Every line compared, also where it agrees: the figures behind "no difference". */
+            verglichen: components["schemas"]["Zeile2"][];
             /** @description Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen. */
             wege: string[];
             /** @description The payments it asks for, into the payment plan once confirmed. */
@@ -11850,6 +11852,12 @@ export interface components {
              * @default null
              */
             antrag_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The Bescheid an Einspruchsfrist belongs to.
+             * @default null
+             */
+            bescheid_id?: string | null;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
@@ -12505,6 +12513,11 @@ export interface components {
             datenschutz?: string | null;
             /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
             eingerichtet: boolean;
+            /**
+             * @description Address of an ES module that adds pages to the app (a build with more crates serves it);
+             *     null in the open build. See `Erweiterung`.
+             */
+            erweiterung?: string | null;
             /**
              * @description The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
              *     commands of a self-hosted installation.
@@ -15298,6 +15311,11 @@ export interface components {
             bilanzsumme: string | number;
             eigenkapital: string | number;
             eigenkapital_danach?: string | number | null;
+            /**
+             * @description The statutory reserve of a UG (§ 5a Abs. 3 GmbHG) posted for the year; it is not distributable. Zero
+             *     for a GmbH and for a UG year without one.
+             */
+            einstellung_gesetzliche_ruecklage: string | number;
             /** Format: date */
             festgestellt_am?: string | null;
             /** @description What the books cannot tell; each depends on your case. */
@@ -15314,7 +15332,7 @@ export interface components {
             naechster_schritt: string;
             stammkapital: string | number;
             steuern_offen: string | number;
-            /** @description Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG). */
+            /** @description Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG. */
             verfuegbar: string | number;
             verlustvortrag: string | number;
         };
@@ -17982,6 +18000,11 @@ export interface components {
              * @description An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
              */
             kandidat?: string | null;
+            /**
+             * Format: date
+             * @description The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+             */
+            kandidat_datum?: string | null;
             naechster_schritt?: string | null;
             /** @description Stable key of the row, to record it as paid. */
             schluessel: string;

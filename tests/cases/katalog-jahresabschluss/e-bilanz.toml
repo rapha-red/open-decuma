@@ -69,10 +69,11 @@ erwartet = { tupel_fuer_bankkonten = 3, tupel_fuer_personenkonten = 0, zusammenf
 
 [[fall]]
 id = "ja-ebilanz-010"
-quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Kontennachweis in der Instanz“ (letzter Punkt) und „Offene Punkte“"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Kontennachweis in der Instanz“ (Vorzeichen des Kontosaldos) und „Offene Punkte“; kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Was ein Mapping von Konten auf Taxonomiepositionen enthalten muss“ (Regel 5)"
 norm = "Technischer Leitfaden 6.9, A.13 und B.12"
-erwartet_status = "nicht_berechenbar"
-gegeben = { konten = [{ konto = "1200", saldo = "28800.00 Soll" }, { konto = "1246", saldo = "1000.00 Haben" }] }
+vorgabe = "variante_vorzeichen_der_position"
+gegeben = { position = { beschreibung = "Forderungen aus Lieferungen und Leistungen", soll_haben = "Soll" }, konten = [{ konto = "1200", saldo = "28800.00 Soll" }, { konto = "1246", saldo = "1000.00 Haben" }] }
+erwartet = { variante_vorzeichen_der_position = { wert_der_position = "27800.00", kontensalden = [{ konto = "1200", betrag = "28800.00" }, { konto = "1246", betrag = "-1000.00" }], summe_der_kontensalden = "27800.00", summe_gleich_positionswert = true }, variante_betrag_des_saldos = { wert_der_position = "27800.00", kontensalden = [{ konto = "1200", betrag = "28800.00" }, { konto = "1246", betrag = "1000.00" }], summe_der_kontensalden = "29800.00", summe_gleich_positionswert = false } }
 
 [[fall]]
 id = "ja-ebilanz-011"
@@ -83,10 +84,10 @@ erwartet = { ergebnis = [{ nr = 1, zulaessig = ["6.8", "6.9"] }, { nr = 2, zulae
 
 [[fall]]
 id = "ja-ebilanz-012"
-quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Zwei Module, zwei Einstiegsschemata“ und „Anwendung“ (Nr. 1)"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Zwei Module, zwei Einstiegsschemata“ und „Anwendung“ (Nr. 1); kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitt „Einstiegsschemata des Pakets 6.9“"
 norm = "Technischer Leitfaden 6.9, B.3, B.14.3.1.14"
 gegeben = { gesellschaften = [{ nr = 1, beschreibung = "Kleinstkapitalgesellschaft, Bilanz nach MicroBilG aufgestellt" }, { nr = 2, beschreibung = "Kleinstkapitalgesellschaft, Bilanz und GuV in der Form der kleinen Kapitalgesellschaft" }] }
-erwartet = { schemata = [{ nr = 1, gcd = "de-gcd-2025-04-01-shell.xsd", abschluss = "de-gaap-ci-2025-04-01-shell-fiscal-microbilg.xsd", guv_bestandteil = "GuVMicroBilG", guv_format = "GKV" }, { nr = 2, gcd = "de-gcd-2025-04-01-shell.xsd", abschluss = "de-gaap-ci-2025-04-01-shell-fiscal.xsd", guv_bestandteil = "GuV" }], anzahl_schema_referenzen = 2 }
+erwartet = { schemata = [{ nr = 1, gcd = "de-gcd-2025-04-01-shell.xsd", abschluss = "de-gaap-ci-2025-04-01-shell-fiscal-microbilg.xsd", guv_bestandteil = "GuVMicroBilG", guv_format = "GKV" }, { nr = 2, gcd = "de-gcd-2025-04-01-shell.xsd", abschluss = "de-gaap-ci-2025-04-01-shell-fiscal.xsd", guv_bestandteil = "GuV" }], anzahl_schema_referenzen = 2, im_paket_enthalten = ["de-gcd-2025-04-01-shell.xsd", "de-gaap-ci-2025-04-01-shell-fiscal.xsd", "de-gaap-ci-2025-04-01-shell-fiscal-microbilg.xsd"], unterschied_der_zwei_abschlussschemata = "nur Presentation und Calculation der GuV; Bilanz, Anhang mit Anlagenspiegel, Betriebsvermögensvergleich und Kontennachweis gleich", abgleich_jahresueberschuss_mit = [{ nr = 1, position = "ismi.netIncome" }, { nr = 2, position = "is.netIncome" }] }
 
 [[fall]]
 id = "ja-ebilanz-013"
@@ -121,7 +122,7 @@ id = "ja-ebilanz-017"
 quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „GCD-Modul“ (letzter Punkt) und „Kontennachweis in der Instanz“ (Regel der Version 6.9)"
 norm = "Technischer Leitfaden 6.9, B.9.2, B.12"
 gegeben = { datensaetze = [{ nr = 1, angekuendigt = ["B", "GuV", "BVV", "KS"], inhalt = "Anlagenspiegel mit NIL-Werten, nicht angekündigt" }, { nr = 2, angekuendigt = ["B", "GuV", "BVV", "KS"], inhalt = "kein Kontensaldo zur GuV" }, { nr = 3, angekuendigt = ["B", "GuV", "BVV"], inhalt = "transmissionNotYetPossible leer" }, { nr = 4, angekuendigt = ["B", "GuV", "KS"], inhalt = "GuV übermittelt, Betriebsvermögensvergleich fehlt" }] }
-erwartet = { ergebnis = [{ nr = 1, zulaessig = false }, { nr = 2, zulaessig = false }, { nr = 3, zulaessig = false }, { nr = 4, zulaessig = false }] }
+erwartet = { ergebnis = [{ nr = 1, zulaessig = false }, { nr = 2, zulaessig = false }, { nr = 3, zulaessig = false }, { nr = 4, zulaessig = false }], anmerkung_zu_nr_1 = "Unzulässig ist auch der angekündigte Anlagenspiegel nur aus NIL-Werten; die zulässige Form ohne Anlagevermögen steht in ja-ebilanz-028." }
 
 [[fall]]
 id = "ja-ebilanz-018"
@@ -144,3 +145,75 @@ quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Offene Pu
 norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, Teil B"
 erwartet_status = "nicht_berechenbar"
 gegeben = { basis = "Muster GmbH 2026, vollständiger Datensatz mit Taxonomie 6.9" }
+
+[[fall]]
+id = "ja-ebilanz-021"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Steuerlicher Betriebsvermögensvergleich“ und „Anwendung“ (Betriebsvermögensvergleich der Muster GmbH)"
+norm = "§ 5b Abs. 1, § 4 Abs. 1 Satz 1 EStG; Technischer Leitfaden 6.9, B.14.3.1.10, B.14.3.2.12; Calculation Linkbase 6.9, Rolle transfersTaxAssets"
+gegeben = { basis = "Muster GmbH 2026 nach den zehn Abschlussbuchungen (ja-bilanz-001)", bilanzierungsstandard = "Einheitsbilanz (HAOE)", eigenkapital_ende_vorjahr = "35000.00", eigenkapital_ende = "77194.01", jahresueberschuss_guv = "42194.01", ausschuettungen_im_jahr = "keine", einlagen_im_jahr = "keine", kapitalanpassung = "keine Angabe der Person" }
+erwartet = { kontext = "Zeitraum 2026-01-01 bis 2026-12-31", positionen = [{ name = "BVV.profitLoss", wert = "42194.01", herkunft = "gerechnet" }, { name = "BVV.profitLoss.assetsCurrentYear", wert = "77194.01", herkunft = "Bücher" }, { name = "BVV.profitLoss.assetsPreviousYear", wert = "35000.00", herkunft = "gerechnet" }, { name = "BVV.profitLoss.assetsPreviousYear.assets", wert = "35000.00", herkunft = "Bücher" }, { name = "BVV.profitLoss.assetsPreviousYear.capAdjustments", wert = "NIL", herkunft = "Angabe der Person" }, { name = "BVV.profitLoss.withdrawalDistrib", wert = "NIL", herkunft = "Bücher" }, { name = "BVV.profitLoss.contribution", wert = "NIL", herkunft = "Bücher" }], nicht_im_datensatz = ["BVV.profitLoss.EStG6b"], ergebnis_gleich_jahresueberschuss_der_guv = true, betriebsvermoegen_ende_gleich_eigenkapital_der_bilanz = true }
+
+[[fall]]
+id = "ja-ebilanz-022"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Steuerlicher Betriebsvermögensvergleich“ (Rechenregeln, Woher jeder Wert kommt) und „Anwendung“ (Abwandlungen)"
+norm = "§ 4 Abs. 1 Satz 1 EStG; Calculation Linkbase 6.9, Rolle transfersTaxAssets; Technischer Leitfaden 6.9, B.14.3.2.12"
+gegeben = { gesellschaften = [{ nr = 1, eigenkapital_ende_vorjahr = "60000.00", jahresueberschuss_guv = "30000.00", ausschuettung_beschlossen_im_jahr = "20000.00", eigenkapital_ende = "70000.00" }, { nr = 2, eigenkapital_ende_vorjahr = "60000.00", jahresueberschuss_guv = "30000.00", zuzahlung_in_die_kapitalruecklage = "10000.00", eigenkapital_ende = "100000.00" }, { nr = 3, eigenkapital_ende_vorjahr = "60000.00", jahresueberschuss_guv = "30000.00", kapitalanpassung_nach_angabe_der_person = "5000.00", eigenkapital_ende = "95000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, profitLoss = "30000.00", assetsCurrentYear = "70000.00", assetsPreviousYear = "60000.00", assets = "60000.00", capAdjustments = "NIL", withdrawalDistrib = "20000.00", contribution = "NIL" }, { nr = 2, profitLoss = "30000.00", assetsCurrentYear = "100000.00", assetsPreviousYear = "60000.00", assets = "60000.00", capAdjustments = "NIL", withdrawalDistrib = "NIL", contribution = "10000.00" }, { nr = 3, profitLoss = "30000.00", assetsCurrentYear = "95000.00", assetsPreviousYear = "65000.00", assets = "60000.00", capAdjustments = "5000.00", withdrawalDistrib = "NIL", contribution = "NIL" }], vorzeichen = "Ausschüttung und Einlage als positive Beträge; das Abziehen leistet die Rechenregel" }
+
+[[fall]]
+id = "ja-ebilanz-023"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitt „Steuerlicher Betriebsvermögensvergleich“ (Wann; Handelsbilanz gleich Steuerbilanz; NIL-Regeln)"
+norm = "Technischer Leitfaden 6.9, B.14.3.1.10, B.14.3.2.12, B.13"
+gegeben = { rechtsform = "GmbH", bilanzierungsstandard = "Einheitsbilanz (HAOE)", angekuendigt = ["B", "GuV", "KS", "BAL"] }
+erwartet = { bvv_ankuendigen = true, ohne_bvv_zulaessig = false, werte_aus = "Eigenkapital der Bilanz und Jahresüberschuss der GuV desselben Datensatzes", ueberleitungsrechnung = false, pflichtpositionen = ["BVV.profitLoss", "BVV.profitLoss.assetsCurrentYear", "BVV.profitLoss.assetsPreviousYear", "BVV.profitLoss.assetsPreviousYear.assets", "BVV.profitLoss.assetsPreviousYear.capAdjustments", "BVV.profitLoss.withdrawalDistrib", "BVV.profitLoss.contribution"], ohne_wert = "NIL, nicht 0.00", periodentyp = "Zeitraum, auch für die beiden Bestände des Betriebsvermögens", bei_eroeffnungsbilanz = "Betriebsvermögensvergleich darf nicht angekündigt werden" }
+
+[[fall]]
+id = "ja-ebilanz-024"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Steuerlicher Betriebsvermögensvergleich“ (Abgleiche, NIL-Regeln) und „Was der XBRL-Prozessor an den zwei Teilen prüft“"
+norm = "Technischer Leitfaden 6.9, B.4.2, B.9.2, B.14.2.2, B.14.3.2.12, B.14.11"
+erwartet_ablehnung = true
+gegeben = { basis = "Muster GmbH 2026 (ja-ebilanz-021), je Datensatz eine Abweichung", datensaetze = [{ nr = 1, abweichung = "BVV.profitLoss.assetsPreviousYear.assets fehlt" }, { nr = 2, abweichung = "alle sieben Positionen NIL" }, { nr = 3, abweichung = "zusätzlich BVV.profitLoss.EStG6b als NIL" }, { nr = 4, abweichung = "BVV.profitLoss 42000.00", vom_xbrl_prozessor_erkannt = true }, { nr = 5, abweichung = "BVV.profitLoss.assetsCurrentYear 77000.00 und BVV.profitLoss 42000.00, in sich stimmig", vom_xbrl_prozessor_erkannt = false }, { nr = 6, abweichung = "Betriebsvermögen am Ende des Vorjahrs 30000.00 statt 35000.00, Ergebnis 42194.01", vom_xbrl_prozessor_erkannt = true }] }
+
+[[fall]]
+id = "ja-ebilanz-025"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Anlagenspiegel (brutto)“ und „Anwendung“ (Anlagenspiegel der Muster GmbH); kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „AfA-Plan der Muster GmbH (synthetisch)“"
+norm = "§ 5b Abs. 1 EStG; BMF vom 24.05.2016 und vom 10.06.2025; Technischer Leitfaden 6.9, A.14, B.14.12.1; Calculation Linkbase 6.9, Rolle notes"
+gegeben = { basis = "Muster GmbH 2026: Notebook 2.400,00 (bis 31.12.2025 abgeschrieben 800,00, AfA 2026 800,00), Server Zugang 3.000,00 (AfA 2026 500,00), Bürostuhl 600,00 als geringwertiges Wirtschaftsgut mit Sofortabzug", bilanzierungsstandard = "Einheitsbilanz (HAOE)", zuordnung = [{ konto = "0690", zeile = "bs.ass.fixAss.tan.otherEquipm.office" }, { konto = "0670", zeile = "bs.ass.fixAss.tan.otherEquipm.gwg" }] }
+erwartet = { berichtsbestandteil = "BAL", ueberleitungsdimension = "dim_taxBal", zeilen = [{ zeile = "bs.ass.fixAss.tan.otherEquipm.office", "grossCost.beginning" = "2400.00", "gross.addition" = "3000.00", gross = "5400.00", "accDepr.beginning" = "800.00", "accDepr.DeprPeriod" = "1300.00", accDepr = "2100.00", all = "3300.00", all_Prev_period = "1600.00" }, { zeile = "bs.ass.fixAss.tan.otherEquipm.gwg", "grossCost.beginning" = "NIL", "gross.addition" = "600.00", "accDepr.beginning" = "NIL", "accDepr.DeprPeriod" = "600.00", all = "0.00" }, { zeile = "bs.ass.fixAss.tan.otherEquipm", "grossCost.beginning" = "2400.00", "gross.addition" = "3600.00", "accDepr.beginning" = "800.00", "accDepr.DeprPeriod" = "1900.00", all = "3300.00", all_Prev_period = "1600.00" }, { zeile = "bs.ass.fixAss.tan", "grossCost.beginning" = "2400.00", "gross.addition" = "3600.00", "accDepr.beginning" = "800.00", "accDepr.DeprPeriod" = "1900.00", all = "3300.00", all_Prev_period = "1600.00" }, { zeile = "bs.ass.fixAss", "grossCost.beginning" = "2400.00", "gross.addition" = "3600.00", "accDepr.beginning" = "800.00", "accDepr.DeprPeriod" = "1900.00", all = "3300.00", all_Prev_period = "1600.00" }], ohne_abgang_im_jahr_des_sofortabzugs = { gross_gwg = "600.00", accDepr_gwg = "600.00", gross_oberzeilen = "6000.00", accDepr_oberzeilen = "2700.00" }, pflichtfelder_je_zeile = 17, pflichtfelder_ohne_wert = "NIL", abgleich_mit_der_bilanz = [{ position = "bs.ass.fixAss", bilanzwert = "3300.00", all = "3300.00" }, { position = "bs.ass.fixAss.tan", bilanzwert = "3300.00", all = "3300.00" }, { position = "bs.ass.fixAss.tan.otherEquipm", bilanzwert = "3300.00", all = "3300.00" }, { position = "bs.ass.fixAss.tan.otherEquipm.office", bilanzwert = "3300.00", all = "3300.00" }, { position = "bs.ass.fixAss.tan.otherEquipm.gwg", bilanzwert = "ohne Wert", all = "0.00", abgleich = "entfällt" }] }
+
+[[fall]]
+id = "ja-ebilanz-026"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Anlagenspiegel (brutto)“ (Spalten, Rechenregeln innerhalb einer Zeile) und „Anwendung“ (Zugang und Abgang in einem Jahr)"
+norm = "Calculation Linkbase 6.9, Rolle notes; Technischer Leitfaden 6.9, B.14.12.1 Buchst. h; § 284 Abs. 3 Satz 2 und 3 HGB"
+gegeben = { zeile = "bs.ass.fixAss.tan.otherEquipm.office", anlagen = [{ name = "A", anschaffungskosten = "6000.00", abgeschrieben_bis_jahresanfang = "2400.00", afa_im_jahr_bis_abgang = "600.00", abgang_im_jahr = true }, { name = "B", zugang_im_jahr = "4000.00", afa_im_jahr = "500.00" }] }
+erwartet = { "grossCost.beginning" = "6000.00", "gross.addition" = "4000.00", "gross.release" = "6000.00", gross = "4000.00", "accDepr.beginning" = "2400.00", "accDepr.DeprPeriod" = "1100.00", "accDepr.DeprPeriod.regular" = "1100.00", "accDepr.release" = "3000.00", accDepr = "500.00", all = "3500.00", all_Prev_period = "3600.00", restbuchwert_des_abgangs = "3000.00", restbuchwert_als_spalte = false, verkaufserloes_im_anlagenspiegel = false, abgaenge_als = "positive Beträge; das Abziehen leistet die Rechenregel" }
+
+[[fall]]
+id = "ja-ebilanz-027"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Anlagenspiegel (brutto)“ (Geringwertige Wirtschaftsgüter und Sammelposten), „Anwendung“ (Sammelposten) und „Offene Punkte“"
+norm = "§ 6 Abs. 2 und 2a EStG; Technischer Leitfaden 6.9, B.14.12.1; Calculation Linkbase 6.9, Rolle notes"
+gegeben = { wirtschaftsgueter = [{ nr = 1, beschreibung = "Bürostuhl, 600,00 netto, Sofortabzug", zugang = "600.00" }, { nr = 2, beschreibung = "Sammelposten des Jahrs, Zuführung 900,00, Auflösung ein Fünftel", zugang = "900.00" }] }
+erwartet = { ergebnis = [{ nr = 1, zeile = "bs.ass.fixAss.tan.otherEquipm.gwg", "gross.addition" = "600.00", "accDepr.DeprPeriod" = "600.00", all = "0.00", bilanzposition = "ohne Wert" }, { nr = 2, zeile = "bs.ass.fixAss.tan.otherEquipm.gwgsammelposten", "gross.addition" = "900.00", gross = "900.00", "accDepr.DeprPeriod" = "180.00", accDepr = "180.00", all = "720.00", bilanzposition = "720.00" }], oberzeilen = ["bs.ass.fixAss.tan.otherEquipm", "bs.ass.fixAss.tan", "bs.ass.fixAss"], ausscheiden_aus_dem_sammelposten = "kein Abgang in der Zeile", unterposition_der_abschreibung = { status = "nicht_berechenbar" }, abgang_im_jahr_des_sofortabzugs = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "ja-ebilanz-028"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitt „Anlagenspiegel (brutto)“ (Gesellschaft ohne Anlagevermögen) und „Offene Punkte“"
+norm = "BMF vom 24.05.2016 und vom 10.06.2025; Technischer Leitfaden 6.9, B.9.2, B.14.12.1"
+gegeben = { rechtsform = "GmbH", bilanzierungsstandard = "Einheitsbilanz (HAOE)", anlagevermoegen = "keines, weder Bestand noch Bewegung im Wirtschaftsjahr" }
+erwartet = { berichtsbestandteil_bal_angekuendigt = true, anzahl_zeilen = 1, zeile = "bs.ass.fixAss", ueberleitungsdimension = "dim_taxBal", all = "0.00", als_nil = ["gross", "grossCost.beginning", "gross.addition", "gross.movements", "accDepr", "accDepr.beginning", "accDepr.DeprPeriod", "accDepr.DeprPeriod.regular", "accDepr.DeprPeriod.extraordinary", "accDepr.DeprPeriod.impairment", "accDepr.DeprPeriod.EStG7g_2", "accDepr.DeprPeriod.EStG6b_3", "accDepr.addition", "accDepr.release", "accDepr.movements", "revaluation"], nicht_im_datensatz = ["all_Prev_period", "gross.release", "accDepr.DeprPeriod.misc"], andere_ausgaben = [{ nr = 1, ausgabe = "BAL angekündigt, alle 17 Pflichtfelder NIL", zulaessig = false }, { nr = 2, ausgabe = "BAL nicht angekündigt, Zeile mit NIL-Werten", zulaessig = false }, { nr = 3, ausgabe = "BAL nicht angekündigt, kein Fakt des Anlagenspiegels", vom_programm_erzeugt = false, annahme_durch_die_amtliche_pruefung = { status = "nicht_berechenbar" } }] }
+
+[[fall]]
+id = "ja-ebilanz-029"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Anlagenspiegel (brutto)“ (Rechenregeln innerhalb einer Zeile; Regeln über die Zeilen und zur Bilanz) und „Was der XBRL-Prozessor an den zwei Teilen prüft“"
+norm = "Technischer Leitfaden 6.9, B.14.11, B.14.12.1 Buchst. b, f und h"
+orakel = "erkannt: XBRL-Prozessor mit dem Taxonomiepaket 6.9 (die kb nennt Arelle 2.47.5); nicht erkannt: eigene Vorabprüfung nach dem Leitfaden"
+erwartet_ablehnung = true
+gegeben = { basis = "Anlagenspiegel der Muster GmbH (ja-ebilanz-025), je Datensatz eine Abweichung", datensaetze = [{ nr = 1, abweichung = "Zeile bs.ass.fixAss.tan.otherEquipm.office: all 3400.00", vom_xbrl_prozessor_erkannt = true }, { nr = 2, abweichung = "Zeile bs.ass.fixAss.tan.otherEquipm: gross.addition 3700.00, gross 6100.00, all 3400.00 (in sich stimmig)", vom_xbrl_prozessor_erkannt = false }, { nr = 3, abweichung = "Bilanzposition bs.ass.fixAss.tan.otherEquipm.office 3000.00", vom_xbrl_prozessor_erkannt = false }, { nr = 4, abweichung = "Zeile bs.ass.fixAss.tan.otherEquipm.office: all_Prev_period 1500.00", vom_xbrl_prozessor_erkannt = false }] }
+
+[[fall]]
+id = "ja-ebilanz-030"
+quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, Abschnitte „Anlagenspiegel (brutto)“ (Aufbau als Tabelle mit Dimensionen) und „Was der XBRL-Prozessor an den zwei Teilen prüft“; kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Syntax des Rahmens“ (Dimensionen)"
+norm = "XBRL Dimensions 1.0; Definition Linkbase 6.9, Rolle notesTableStatementOfChangesInFixedAssetsGross; Technischer Leitfaden 6.9, A.14.2.2, B.14.7, B.14.12.1 Buchst. f"
+orakel = "erkannt: XBRL-Prozessor mit dem Taxonomiepaket 6.9; nicht erkannt: eigene Vorabprüfung nach dem Leitfaden"
+gegeben = { bilanzierungsstandard = "Einheitsbilanz (HAOE)", kontexte = [{ nr = 1, periode = "Zeitraum 2026-01-01 bis 2026-12-31", scenario = ["dim_changes.nt.ass.gross = bs.ass.fixAss.tan.otherEquipm.office", "dim_taxTrans = dim_taxBal"] }, { nr = 2, periode = "Zeitraum", segment = ["dim_changes.nt.ass.gross = bs.ass.fixAss.tan.otherEquipm.office", "dim_taxTrans = dim_taxBal"] }, { nr = 3, periode = "Zeitraum", scenario = ["dim_changes.nt.ass.gross = bs.ass.fixAss.tan.otherEquipm.office"] }, { nr = 4, periode = "Zeitraum", scenario = ["dim_changes.nt.ass.gross = bs.ass.currAss", "dim_taxTrans = dim_taxBal"] }, { nr = 5, periode = "Stichtag 2026-12-31", scenario = ["dim_changes.nt.ass.gross = bs.ass.fixAss.tan.otherEquipm.office", "dim_taxTrans = dim_taxBal"] }, { nr = 6, periode = "Zeitraum", scenario = ["dim_changes.nt.ass.gross = bs.ass.fixAss.tan.otherEquipm.office", "dim_taxTrans = dim_comBal"] }] }
+erwartet = { ergebnis = [{ nr = 1, zulaessig = true }, { nr = 2, zulaessig = false, vom_xbrl_prozessor_erkannt = true }, { nr = 3, zulaessig = false, vom_xbrl_prozessor_erkannt = true }, { nr = 4, zulaessig = false, vom_xbrl_prozessor_erkannt = true }, { nr = 5, zulaessig = false, vom_xbrl_prozessor_erkannt = true }, { nr = 6, zulaessig = false, vom_xbrl_prozessor_erkannt = false }], kontexte_je_zeile = 1, hypercube = "cube_.nt.ass.gross" }
