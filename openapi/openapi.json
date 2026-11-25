@@ -846,6 +846,90 @@
       "AendernPayload": {
         "additionalProperties": false,
         "properties": {
+          "ab": {
+            "default": null,
+            "description": "The first rate the change applies to; default the next rate not run yet. A rate already\ncompleted never changes.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "default": null,
+            "description": "The Nachtrag or Dauerrechnung that states the new amount, and its date; default the\ncontract. A Nachtrag becomes a further Beleg of the contract.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "belegdatum": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brutto": {
+            "default": null,
+            "description": "The new amount of a rate; absent when only the answer `zeitraum_je_rate` is given.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "netto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "zeitraum_je_rate": {
+            "default": null,
+            "description": "The answer whether the contract names the period of each rate.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fixkosten_id"
+        ],
+        "type": "object"
+      },
+      "AendernPayload2": {
+        "additionalProperties": false,
+        "properties": {
           "regel": {
             "$ref": "#/components/schemas/RegelDaten"
           },
@@ -860,7 +944,7 @@
         ],
         "type": "object"
       },
-      "AendernPayload2": {
+      "AendernPayload3": {
         "additionalProperties": false,
         "properties": {
           "beschreibung": {
@@ -1182,6 +1266,58 @@
           "art",
           "werte"
         ],
+        "type": "object"
+      },
+      "Angaben": {
+        "additionalProperties": false,
+        "description": "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung\n(§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table \"Der Vertrag als Rechnung: Prüfung je\nAngabe\"). A statement the contract does not show stays empty.",
+        "properties": {
+          "aussteller_anschrift": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aussteller_steuernummer": {
+            "default": null,
+            "description": "The Lieferant's Steuernummer or USt-IdNr..",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empfaenger": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empfaenger_anschrift": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistung": {
+            "default": null,
+            "description": "Kind and extent of the service.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rechnungsnummer": {
+            "default": null,
+            "description": "The contract's unique number (contract, object or tenant number).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "AngabenSetzen": {
@@ -2094,6 +2230,30 @@
         ],
         "type": "string"
       },
+      "AnnehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For the invitation of a Berater: the Beruf the person confirms (the Inhaber's choice is a\nprefill only; einladung.lesen shows it). Required for a Berater, refused otherwise."
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "AnpassenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -2253,6 +2413,20 @@
         ],
         "type": "object"
       },
+      "ArbeitnehmerListeAusgabe": {
+        "properties": {
+          "arbeitnehmer": {
+            "items": {
+              "$ref": "#/components/schemas/ArbeitnehmerZeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "arbeitnehmer"
+        ],
+        "type": "object"
+      },
       "ArbeitnehmerNeu": {
         "additionalProperties": false,
         "properties": {
@@ -2279,6 +2453,35 @@
           "name",
           "gueltig_ab",
           "stand"
+        ],
+        "type": "object"
+      },
+      "ArbeitnehmerZeile": {
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "personalnummer": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "staende": {
+            "description": "Every state with its valid-from day, oldest first; the last is the newest.",
+            "items": {
+              "$ref": "#/components/schemas/StandAb"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "arbeitnehmer_id",
+          "personalnummer",
+          "name",
+          "staende"
         ],
         "type": "object"
       },
@@ -2589,6 +2792,24 @@
         "type": "object"
       },
       "AusfuehrenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "termin"
+        ],
+        "type": "object"
+      },
+      "AusfuehrenPayload2": {
         "additionalProperties": false,
         "properties": {
           "datum": {
@@ -3426,6 +3647,25 @@
           }
         ]
       },
+      "BeendenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "ende": {
+            "description": "The last day of the contract.",
+            "format": "date",
+            "type": "string"
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "ende"
+        ],
+        "type": "object"
+      },
       "Beendet": {
         "properties": {
           "sitzung_id": {
@@ -3851,6 +4091,25 @@
         "type": "object"
       },
       "BelegPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beleg_id": {
+            "description": "The Beleg of the month (an invoice of the Lieferant for this rate).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lauf_id",
+          "beleg_id"
+        ],
+        "type": "object"
+      },
+      "BelegPayload2": {
         "additionalProperties": false,
         "properties": {
           "beleg_id": {
@@ -4442,6 +4701,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Beruf": {
+        "description": "The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.",
+        "enum": [
+          "steuerberater",
+          "wirtschaftspruefer",
+          "rechtsanwalt",
+          "buchhalter"
+        ],
+        "type": "string"
+      },
+      "BerufPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beruf": {
+            "$ref": "#/components/schemas/Beruf"
+          }
+        },
+        "required": [
+          "beruf"
+        ],
         "type": "object"
       },
       "Bestaetigung": {
@@ -6660,6 +6941,23 @@
       "EinladenPayload": {
         "additionalProperties": false,
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart",
+            "default": "teammitglied",
+            "description": "teammitglied (default) or berater: a Berater works with the same switches, never with the\nFreigabe, and can record a Prüfvermerk."
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The Beruf of a Berater as the person states it; required for a Berater."
+          },
           "email": {
             "type": "string"
           },
@@ -6705,6 +7003,19 @@
       },
       "EinladungInfo": {
         "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "eingeladen_von": {
             "type": "string"
           },
@@ -6733,6 +7044,7 @@
           "eingeladen_von",
           "email",
           "rechte",
+          "art",
           "laeuft_ab_am"
         ],
         "type": "object"
@@ -6849,6 +7161,22 @@
         },
         "required": [
           "jahr"
+        ],
+        "type": "object"
+      },
+      "EinstellungAb": {
+        "properties": {
+          "einstellungen": {
+            "$ref": "#/components/schemas/Einstellungen2"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gueltig_ab",
+          "einstellungen"
         ],
         "type": "object"
       },
@@ -7681,6 +8009,52 @@
         },
         "required": [
           "belegdaten"
+        ],
+        "type": "object"
+      },
+      "Erfuellt": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "neue_buchung": {
+            "description": "Whether this step posted the Buchung (false: a further Beleg of the Buchung there).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lauf_id",
+          "buchung_id",
+          "neue_buchung"
+        ],
+        "type": "object"
+      },
+      "ErgaenzenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben",
+            "description": "The statements it supplies; the others stay."
+          },
+          "beleg_id": {
+            "description": "The document that supplies the statements (a letter with the Steuernummer, a Nachtrag).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "beleg_id",
+          "angaben"
         ],
         "type": "object"
       },
@@ -9151,6 +9525,13 @@
       },
       "Faellig2": {
         "properties": {
+          "fixkosten": {
+            "description": "The due dates of recurring expenses (Fixkosten) without an expected expense yet.",
+            "items": {
+              "$ref": "#/components/schemas/FaelligerTermin"
+            },
+            "type": "array"
+          },
           "laeufe": {
             "items": {
               "$ref": "#/components/schemas/FaelligerLauf"
@@ -9170,6 +9551,7 @@
         },
         "required": [
           "laeufe",
+          "fixkosten",
           "mahnungen",
           "mahnungen_senden"
         ],
@@ -9197,6 +9579,23 @@
           "datum",
           "ausstellen",
           "senden"
+        ],
+        "type": "object"
+      },
+      "FaelligerTermin": {
+        "properties": {
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "termin"
         ],
         "type": "object"
       },
@@ -9705,6 +10104,35 @@
         ],
         "type": "object"
       },
+      "FesthaltenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "hash": {
+            "description": "The `stand_hash` of the Meldung as reviewed (meldung.lesen); refused when the values changed.",
+            "type": "string"
+          },
+          "kommentar": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meldung": {
+            "description": "The Meldung, as in its screen (`ustva-2026-03`).",
+            "type": "string"
+          },
+          "umfang": {
+            "$ref": "#/components/schemas/Umfang"
+          }
+        },
+        "required": [
+          "meldung",
+          "hash",
+          "umfang"
+        ],
+        "type": "object"
+      },
       "FeststellungPayload": {
         "additionalProperties": false,
         "properties": {
@@ -9749,6 +10177,313 @@
           "jahr",
           "hash",
           "beschluss_am"
+        ],
+        "type": "object"
+      },
+      "FixLauf": {
+        "properties": {
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "termin": {
+            "format": "date",
+            "type": "string"
+          },
+          "zustand": {
+            "description": "erwartet or erfuellt.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lauf_id",
+          "termin",
+          "brutto",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "Fixkosten": {
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben"
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "brutto": {
+            "description": "The amount of the next rate (or of the last one of an ended series).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ende": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "erster_termin": {
+            "format": "date",
+            "type": "string"
+          },
+          "fehlende_angaben": {
+            "description": "The statements an invoice needs that the contract lacks (codes of the check of an\nEingangsrechnung); while one is missing no Vorsteuer is taken from the contract.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "intervall": {
+            "$ref": "#/components/schemas/Intervall"
+          },
+          "kategorie": {
+            "type": "string"
+          },
+          "laeufe": {
+            "items": {
+              "$ref": "#/components/schemas/FixLauf"
+            },
+            "type": "array"
+          },
+          "lieferant": {
+            "type": "string"
+          },
+          "lieferant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "naechste_termine": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "naechster_termin": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "netto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "vertrag_beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "vertragsdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "weitere_belege": {
+            "description": "Documents that supplement the contract (Nachtrag, statement of the Steuernummer).",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zeitraum_je_rate": {
+            "description": "The answer whether the contract names the period of each rate; null while unanswered.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "zustand": {
+            "description": "aktiv or beendet.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id",
+          "betrieb_id",
+          "lieferant_id",
+          "lieferant",
+          "kategorie",
+          "intervall",
+          "erster_termin",
+          "vertrag_beleg_id",
+          "vertragsdatum",
+          "angaben",
+          "fehlende_angaben",
+          "weitere_belege",
+          "brutto",
+          "zustand",
+          "naechste_termine",
+          "laeufe"
+        ],
+        "type": "object"
+      },
+      "FixkostenEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "angaben": {
+            "$ref": "#/components/schemas/Angaben",
+            "default": {
+              "aussteller_anschrift": null,
+              "aussteller_steuernummer": null,
+              "empfaenger": null,
+              "empfaenger_anschrift": null,
+              "leistung": null,
+              "rechnungsnummer": null
+            },
+            "description": "What else the contract states, with the fields of an Eingangsrechnung."
+          },
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "ende": {
+            "default": null,
+            "description": "The last day of the contract; none for an open-ended one.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "erster_termin": {
+            "format": "date",
+            "type": "string"
+          },
+          "intervall": {
+            "$ref": "#/components/schemas/Intervall"
+          },
+          "kategorie": {
+            "description": "An expense Kategorie (kategorie.liste): its Konto and Steuerschlüssel.",
+            "type": "string"
+          },
+          "lieferant_id": {
+            "description": "The Geschäftspartner with the role lieferant.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "netto": {
+            "default": null,
+            "description": "Entgelt and tax amount, only as the contract shows them separately (§ 14 Abs. 4 Satz 1\nNr. 7 und 8 UStG). Without them no Vorsteuer is taken.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "description": "The tax rate the contract shows, in percent (§ 14 Abs. 4 Satz 1 Nr. 8 UStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "vertrag_beleg_id": {
+            "description": "The contract, the Beleg of the whole series.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "vertragsdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum_je_rate": {
+            "default": null,
+            "description": "\"Nennt der Vertrag für jede Rate den Monat oder Zeitraum, für den sie gilt?\" Yes for a\nschedule of the rates or \"für den jeweiligen Kalendermonat\"; no when it names only amount and\ndue day. Unanswered, the Vorsteuer of an unpaid rate waits.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "lieferant_id",
+          "kategorie",
+          "brutto",
+          "intervall",
+          "erster_termin",
+          "vertrag_beleg_id",
+          "vertragsdatum"
+        ],
+        "type": "object"
+      },
+      "FixkostenId": {
+        "additionalProperties": false,
+        "properties": {
+          "fixkosten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fixkosten_id"
         ],
         "type": "object"
       },
@@ -10413,6 +11148,30 @@
         "required": [
           "umsatz_id",
           "rueckfrage_id"
+        ],
+        "type": "object"
+      },
+      "Geklaert2": {
+        "properties": {
+          "antwort": {
+            "type": "string"
+          },
+          "buchung_id": {
+            "description": "The Buchung of the rate the payment completed; none for gehoert_nicht_dazu.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
+          "antwort"
         ],
         "type": "object"
       },
@@ -12340,7 +13099,7 @@
       "Kandidat": {
         "properties": {
           "art": {
-            "description": "posten, zahlung, umbuchung, rueckbuchung.",
+            "description": "posten, zahlung, umbuchung, rueckbuchung, fixkosten.",
             "type": "string"
           },
           "betrag": {
@@ -12366,6 +13125,14 @@
               "$ref": "#/components/schemas/Grund"
             },
             "type": "array"
+          },
+          "lauf_id": {
+            "description": "An expected expense of a recurring expense (art fixkosten).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "passt": {
             "type": "boolean"
@@ -12395,6 +13162,63 @@
           "betrag",
           "gruende",
           "passt"
+        ],
+        "type": "object"
+      },
+      "KanzleiZeile": {
+        "properties": {
+          "anzeigename": {
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mandant_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "meldungen_ohne_pruefvermerk": {
+            "description": "Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "naechste_frist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NaechsteFrist"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earliest Frist of a Meldung not transmitted yet (also a passed one)."
+          },
+          "rueckfragen_offen": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "zugriff_seit": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mandant_id",
+          "anzeigename",
+          "art",
+          "zugriff_seit",
+          "rueckfragen_offen",
+          "meldungen_ohne_pruefvermerk"
         ],
         "type": "object"
       },
@@ -12695,6 +13519,9 @@
             },
             "type": "array"
           },
+          "bezeichnung": {
+            "type": "string"
+          },
           "kz": {
             "type": "string"
           },
@@ -12704,10 +13531,20 @@
               "string",
               "number"
             ]
+          },
+          "zeile": {
+            "description": "The line and the official wording of the form.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "kz",
+          "bezeichnung",
           "wert",
           "abrechnungen"
         ],
@@ -12871,6 +13708,34 @@
         },
         "required": [
           "umsatz_id",
+          "antwort"
+        ],
+        "type": "object"
+      },
+      "KlaerenPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "antwort": {
+            "description": "nachtrag (with `nachtrag`), einmalig, gehoert_nicht_dazu.",
+            "type": "string"
+          },
+          "nachtrag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NachtragEingabe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rueckfrage_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rueckfrage_id",
           "antwort"
         ],
         "type": "object"
@@ -13748,6 +14613,73 @@
         ],
         "type": "object"
       },
+      "KrankenkasseZeile": {
+        "properties": {
+          "betriebsnummer": {
+            "type": "string"
+          },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "krankenkasse_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sitz_land": {
+            "type": "string"
+          },
+          "umlagesatz_u1": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "umlagesatz_u2": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zusatzbeitragssatz": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "krankenkasse_id",
+          "gueltig_ab",
+          "name",
+          "betriebsnummer",
+          "sitz_land",
+          "zusatzbeitragssatz",
+          "umlagesatz_u1",
+          "umlagesatz_u2"
+        ],
+        "type": "object"
+      },
+      "KrankenkassenAusgabe": {
+        "properties": {
+          "krankenkassen": {
+            "items": {
+              "$ref": "#/components/schemas/KrankenkasseZeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "krankenkassen"
+        ],
+        "type": "object"
+      },
       "Krankenversicherung": {
         "oneOf": [
           {
@@ -14017,6 +14949,19 @@
         ],
         "type": "object"
       },
+      "LaufId": {
+        "additionalProperties": false,
+        "properties": {
+          "lauf_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lauf_id"
+        ],
+        "type": "object"
+      },
       "Leer": {
         "additionalProperties": false,
         "type": "object"
@@ -14054,6 +14999,10 @@
         "type": "object"
       },
       "Leer18": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer19": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -14378,9 +15327,7 @@
             "type": "integer"
           },
           "zeilen": {
-            "items": {
-              "$ref": "#/components/schemas/Zeile2"
-            },
+            "items": true,
             "type": "array"
           }
         },
@@ -14438,7 +15385,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/MandantKurz"
+              "$ref": "#/components/schemas/Zeile2"
             },
             "type": "array"
           }
@@ -14497,7 +15444,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Automatisierungsregel"
+              "$ref": "#/components/schemas/MandantKurz"
             },
             "type": "array"
           }
@@ -14556,7 +15503,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Serie"
+              "$ref": "#/components/schemas/Automatisierungsregel"
             },
             "type": "array"
           }
@@ -14615,7 +15562,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/SitzungInfo"
+              "$ref": "#/components/schemas/Serie"
             },
             "type": "array"
           }
@@ -14674,7 +15621,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Teamzeile"
+              "$ref": "#/components/schemas/SitzungInfo"
             },
             "type": "array"
           }
@@ -14733,7 +15680,7 @@
           },
           "zeilen": {
             "items": {
-              "$ref": "#/components/schemas/Verlaufseintrag2"
+              "$ref": "#/components/schemas/Teamzeile"
             },
             "type": "array"
           }
@@ -14748,6 +15695,65 @@
         "type": "object"
       },
       "Liste17": {
+        "description": "One page of a list.",
+        "properties": {
+          "alle": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datei": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
+          "gesamt": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pro_seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seite": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/Verlaufseintrag2"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zeilen",
+          "gesamt",
+          "alle",
+          "seite",
+          "pro_seite"
+        ],
+        "type": "object"
+      },
+      "Liste18": {
         "description": "One page of a list.",
         "properties": {
           "alle": {
@@ -15263,7 +16269,9 @@
             "type": "integer"
           },
           "zeilen": {
-            "items": true,
+            "items": {
+              "$ref": "#/components/schemas/Fixkosten"
+            },
             "type": "array"
           }
         },
@@ -15365,6 +16373,204 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "LohnBetriebPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "LohnEinstellungen": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mandant_finanzamt": {
+            "description": "The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mandant_steuernummer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staende": {
+            "description": "Every state with its valid-from day, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/EinstellungAb"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "staende"
+        ],
+        "type": "object"
+      },
+      "LohnLeer": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Lohnkonto": {
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "personalnummer": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "summe": {
+            "$ref": "#/components/schemas/LohnkontoZeile",
+            "description": "The sums of the year (`monat` is the year, no Lohnzahlung)."
+          },
+          "zeilen": {
+            "items": {
+              "$ref": "#/components/schemas/LohnkontoZeile"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "arbeitnehmer_id",
+          "personalnummer",
+          "name",
+          "jahr",
+          "zeilen",
+          "summe"
+        ],
+        "type": "object"
+      },
+      "LohnkontoPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "arbeitnehmer_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jahr": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arbeitnehmer_id",
+          "jahr"
+        ],
+        "type": "object"
+      },
+      "LohnkontoZeile": {
+        "description": "One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the\nArbeitnehmer's shares per branch.",
+        "properties": {
+          "arbeitslosenversicherung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "brutto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "krankenversicherung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "lohnsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "lohnzahlung": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monat": {
+            "type": "string"
+          },
+          "nettolohn": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "pflegeversicherung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "rentenversicherung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "monat",
+          "brutto",
+          "lohnsteuer",
+          "solidaritaetszuschlag",
+          "kirchensteuer",
+          "krankenversicherung",
+          "rentenversicherung",
+          "arbeitslosenversicherung",
+          "pflegeversicherung",
+          "nettolohn"
+        ],
         "type": "object"
       },
       "LstaAbweichung": {
@@ -15671,6 +16877,17 @@
       "LstaRueckfrageKz86": {
         "description": "The Rückfrage on Kennzahl 86 of a period whose staff changed.",
         "properties": {
+          "am_ende": {
+            "description": "The three possible counts the person chooses from (the form names no reference day): the\nArbeitnehmer at the end of the period, everyone employed in it, everyone paid in it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "beschaeftigt": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "bestaetigt": {
             "description": "The number the person confirmed, while it answers this proposal.",
             "format": "uint32",
@@ -15680,6 +16897,11 @@
               "null"
             ]
           },
+          "mit_lohn": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "vorschlag": {
             "description": "The number of distinct persons with wages settled in the period.",
             "format": "uint32",
@@ -15688,7 +16910,10 @@
           }
         },
         "required": [
-          "vorschlag"
+          "vorschlag",
+          "am_ende",
+          "beschaeftigt",
+          "mit_lohn"
         ],
         "type": "object"
       },
@@ -16774,8 +17999,18 @@
       "Meiner": {
         "properties": {
           "art": {
-            "description": "inhaber or teammitglied.",
+            "description": "inhaber, teammitglied or berater.",
             "type": "string"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "freigabe_erlaubt": {
             "type": "boolean"
@@ -17013,6 +18248,18 @@
         "properties": {
           "meldung": {
             "description": "ustva-2026-12 or ustva-2026-Q4.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung"
+        ],
+        "type": "object"
+      },
+      "MeldungPayload2": {
+        "additionalProperties": false,
+        "properties": {
+          "meldung": {
             "type": "string"
           }
         },
@@ -17697,6 +18944,91 @@
         },
         "required": [
           "monat"
+        ],
+        "type": "object"
+      },
+      "NachtragEingabe": {
+        "additionalProperties": false,
+        "properties": {
+          "ab": {
+            "default": null,
+            "description": "The first rate it names; default the rate of the payment.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beleg_id": {
+            "description": "The Nachtrag; it becomes a further Beleg of the contract.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "belegdatum": {
+            "format": "date",
+            "type": "string"
+          },
+          "brutto": {
+            "default": null,
+            "description": "The new gross amount; default the amount paid.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "netto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "beleg_id",
+          "belegdatum"
+        ],
+        "type": "object"
+      },
+      "NaechsteFrist": {
+        "properties": {
+          "abgabe_bis": {
+            "format": "date",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung",
+          "bezeichnung",
+          "abgabe_bis"
         ],
         "type": "object"
       },
@@ -19597,6 +20929,76 @@
         ],
         "type": "object"
       },
+      "Pruefvermerk": {
+        "properties": {
+          "actor": {
+            "description": "The Actor that recorded it (the person or their API-Schlüssel)."
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beruf as the Berater stated it; always self-declared."
+          },
+          "beruf_selbst_angegeben": {
+            "type": "boolean"
+          },
+          "erstellt_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "gilt_fuer_stand": {
+            "description": "The Meldung still has exactly the reviewed values.",
+            "type": "boolean"
+          },
+          "hash": {
+            "description": "SHA-256 of the reviewed Meldungsstand, hex.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kommentar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "umfang": {
+            "$ref": "#/components/schemas/Umfang"
+          },
+          "version": {
+            "description": "The version of the Meldung that was reviewed.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "meldung",
+          "version",
+          "hash",
+          "umfang",
+          "name",
+          "beruf_selbst_angegeben",
+          "actor",
+          "erstellt_am",
+          "gilt_fuer_stand"
+        ],
+        "type": "object"
+      },
       "PushId": {
         "additionalProperties": false,
         "properties": {
@@ -20627,6 +22029,18 @@
               "string",
               "null"
             ]
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For the invitation of a Berater: the Beruf the person confirms, as in einladung.annehmen."
           },
           "passwort": {
             "type": "string"
@@ -22094,6 +23508,22 @@
         ],
         "type": "object"
       },
+      "StandAb": {
+        "properties": {
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
+          "stand": {
+            "$ref": "#/components/schemas/Stand"
+          }
+        },
+        "required": [
+          "gueltig_ab",
+          "stand"
+        ],
+        "type": "object"
+      },
       "StatusPayload": {
         "additionalProperties": false,
         "properties": {
@@ -22979,8 +24409,19 @@
       "Teamzeile": {
         "properties": {
           "art": {
-            "description": "inhaber, teammitglied or einladung.",
+            "description": "inhaber, teammitglied, berater or einladung.",
             "type": "string"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The self-declared Beruf of a Berater, also on an invitation of one."
           },
           "email": {
             "type": "string"
@@ -23480,6 +24921,25 @@
           "zugriff_id"
         ],
         "type": "object"
+      },
+      "Umfang": {
+        "oneOf": [
+          {
+            "const": "ganz",
+            "description": "The whole Meldung.",
+            "type": "string"
+          },
+          {
+            "const": "umsatz",
+            "description": "Sales only.",
+            "type": "string"
+          },
+          {
+            "const": "vorsteuer",
+            "description": "Input VAT only.",
+            "type": "string"
+          }
+        ]
       },
       "Umsatz": {
         "properties": {
@@ -26884,6 +28344,20 @@
             "format": "uuid",
             "type": "string"
           },
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The self-declared Beruf of a Berater."
+          },
           "email": {
             "type": "string"
           },
@@ -26930,6 +28404,7 @@
           "email",
           "rechte",
           "nur_lesen",
+          "art",
           "zustand",
           "erteilt_am"
         ],
@@ -26940,6 +28415,20 @@
           "account_id": {
             "format": "uuid",
             "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Zugriffsart"
+          },
+          "beruf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beruf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The self-declared Beruf of a Berater."
           },
           "email": {
             "type": "string"
@@ -26994,6 +28483,7 @@
           "email",
           "rechte",
           "nur_lesen",
+          "art",
           "zustand",
           "erteilt_am",
           "verlauf"
@@ -27012,6 +28502,14 @@
           "zugriff_id"
         ],
         "type": "object"
+      },
+      "Zugriffsart": {
+        "description": "The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same\nswitches, never with the Freigabe, and can record a Prüfvermerk.",
+        "enum": [
+          "teammitglied",
+          "berater"
+        ],
+        "type": "string"
       },
       "ZuordnenPayload": {
         "additionalProperties": false,
@@ -27037,6 +28535,15 @@
               }
             ],
             "default": null
+          },
+          "fixkosten_lauf_id": {
+            "default": null,
+            "description": "An expected expense of a recurring expense (Fixkosten): books its rate, once.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "posten": {
             "default": null,
@@ -33132,7 +34639,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/TokenPayload2"
+                    "$ref": "#/components/schemas/AnnehmenPayload"
                   }
                 },
                 "type": "object"
@@ -34217,6 +35724,646 @@
         "x-decuma": {
           "flag": null,
           "freigabeklasse": "filing",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.abweichung_klaeren": {
+      "post": {
+        "operationId": "fixkosten.abweichung_klaeren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/KlaerenPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geklaert2"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.aendern": {
+      "post": {
+        "operationId": "fixkosten.aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AendernPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.angaben_ergaenzen": {
+      "post": {
+        "operationId": "fixkosten.angaben_ergaenzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErgaenzenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.anlegen": {
+      "post": {
+        "operationId": "fixkosten.anlegen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FixkostenEingabe"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.ausfuehren": {
+      "post": {
+        "operationId": "fixkosten.ausfuehren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AusfuehrenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixLauf"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.beenden": {
+      "post": {
+        "operationId": "fixkosten.beenden",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BeendenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "End a recurring expense on the last day of the contract: no rate after it is expected; a later payment to the Lieferant is no rate and is presented.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.beleg_zuordnen": {
+      "post": {
+        "operationId": "fixkosten.beleg_zuordnen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BelegPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfuellt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/fixkosten.bezug_bestaetigen": {
+      "post": {
+        "operationId": "fixkosten.bezug_bestaetigen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LaufId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erfuellt"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": false,
           "kind": "command",
@@ -39236,6 +41383,86 @@
         }
       }
     },
+    "/v1/commands/pruefvermerk.festhalten": {
+      "post": {
+        "operationId": "pruefvermerk.festhalten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FesthaltenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pruefvermerk"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.",
+        "tags": [
+          "pruefvermerk"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/push.abbestellen": {
       "post": {
         "operationId": "push.abbestellen",
@@ -40298,7 +42525,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AendernPayload"
+                    "$ref": "#/components/schemas/AendernPayload2"
                   }
                 },
                 "type": "object"
@@ -41187,7 +43414,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AusfuehrenPayload"
+                    "$ref": "#/components/schemas/AusfuehrenPayload2"
                   }
                 },
                 "type": "object"
@@ -42113,7 +44340,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -42273,7 +44500,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AendernPayload2"
+                    "$ref": "#/components/schemas/AendernPayload3"
                   }
                 },
                 "type": "object"
@@ -42890,6 +45117,86 @@
           "freigabeklasse": "ledger_write",
           "humanInhaberOnly": false,
           "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/zugriff.beruf_aendern": {
+      "post": {
+        "operationId": "zugriff.beruf_aendern",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BerufPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zugriff"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.",
+        "tags": [
+          "zugriff"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false
@@ -43961,6 +46268,86 @@
         "summary": "List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.",
         "tags": [
           "api_schluessel"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/arbeitnehmer.liste": {
+      "post": {
+        "operationId": "arbeitnehmer.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LohnBetriebPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArbeitnehmerListeAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.",
+        "tags": [
+          "arbeitnehmer"
         ],
         "x-decuma": {
           "flag": null,
@@ -46107,7 +48494,7 @@
             "cookie": []
           }
         ],
-        "summary": "What the instance clock does for this Mandant today: the due runs of series, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.",
+        "summary": "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.",
         "tags": [
           "einnahmen"
         ],
@@ -46758,6 +49145,166 @@
         }
       }
     },
+    "/v1/queries/fixkosten.lesen": {
+      "post": {
+        "operationId": "fixkosten.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FixkostenId"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fixkosten"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One recurring expense with its state, the amount of the next rate, the next three dates and the expected expenses so far.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/fixkosten.liste": {
+      "post": {
+        "operationId": "fixkosten.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liste9"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The recurring expenses (Fixkosten) with their next date and amount.",
+        "tags": [
+          "fixkosten"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/formulardefinition.est": {
       "post": {
         "operationId": "formulardefinition.est",
@@ -47261,7 +49808,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste9"
+                  "$ref": "#/components/schemas/Liste10"
                 }
               }
             },
@@ -47837,6 +50384,78 @@
         }
       }
     },
+    "/v1/queries/kanzlei.liste": {
+      "post": {
+        "operationId": "kanzlei.liste",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer12"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KanzleiZeile"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.",
+        "tags": [
+          "kanzlei"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/kasse.liste": {
       "post": {
         "operationId": "kasse.liste",
@@ -47863,7 +50482,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -48350,7 +50969,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste10"
+                  "$ref": "#/components/schemas/Liste11"
                 }
               }
             },
@@ -48378,6 +50997,86 @@
         "summary": "The Kostenstellen of the Mandant.",
         "tags": [
           "kostenstelle"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/krankenkasse.liste": {
+      "post": {
+        "operationId": "krankenkasse.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LohnLeer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KrankenkassenAusgabe"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.",
+        "tags": [
+          "krankenkasse"
         ],
         "x-decuma": {
           "flag": null,
@@ -48461,6 +51160,166 @@
         "summary": "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.",
         "tags": [
           "kurs"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/lohn.einstellungen": {
+      "post": {
+        "operationId": "lohn.einstellungen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LohnBetriebPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LohnEinstellungen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.",
+        "tags": [
+          "lohn"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/lohnkonto.lesen": {
+      "post": {
+        "operationId": "lohnkonto.lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/LohnkontoPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lohnkonto"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.",
+        "tags": [
+          "lohnkonto"
         ],
         "x-decuma": {
           "flag": null,
@@ -49302,7 +52161,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -49385,7 +52244,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -49468,7 +52327,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste11"
+                  "$ref": "#/components/schemas/Liste12"
                 }
               }
             },
@@ -49948,7 +52807,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste9"
+                  "$ref": "#/components/schemas/Liste10"
                 }
               }
             },
@@ -49976,6 +52835,89 @@
         "summary": "Produkte and Leistungen with search, filters, sorting and CSV.",
         "tags": [
           "produkt"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/pruefvermerk.liste": {
+      "post": {
+        "operationId": "pruefvermerk.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MeldungPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Pruefvermerk"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.",
+        "tags": [
+          "pruefvermerk"
         ],
         "x-decuma": {
           "flag": null,
@@ -50484,7 +53426,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/BelegPayload"
+                    "$ref": "#/components/schemas/BelegPayload2"
                   }
                 },
                 "type": "object"
@@ -50738,7 +53680,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste12"
+                  "$ref": "#/components/schemas/Liste13"
                 }
               }
             },
@@ -51130,7 +54072,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -51450,7 +54392,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste13"
+                  "$ref": "#/components/schemas/Liste14"
                 }
               }
             },
@@ -51519,7 +54461,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste14"
+                  "$ref": "#/components/schemas/Liste15"
                 }
               }
             },
@@ -51665,7 +54607,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -51748,7 +54690,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -51992,7 +54934,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste15"
+                  "$ref": "#/components/schemas/Liste16"
                 }
               }
             },
@@ -52152,7 +55094,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste16"
+                  "$ref": "#/components/schemas/Liste17"
                 }
               }
             },
@@ -52458,7 +55400,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"
@@ -52555,7 +55497,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Liste17"
+                  "$ref": "#/components/schemas/Liste18"
                 }
               }
             },
@@ -52784,7 +55726,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"

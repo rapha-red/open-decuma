@@ -51,6 +51,34 @@ pub struct AbPayload {
     pub wirtschaftsjahr_beginn_monat: Option<u8>,
 }
 
+/// The Abgang of an Anlage: the Abschreibung of its year up to the day and the book value left,
+/// which are expense, and the proceeds without Umsatzsteuer, which are income. When a share of a
+/// year is due, its unit is a parameter: the amount is offered to the person to confirm.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AbgangErgebnis {
+    /// None while the way of counting is not answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub afa: Option<rust_decimal::Decimal>,
+    pub erfasst: bool,
+    pub ertrag: rust_decimal::Decimal,
+    /// A Rückfrage without a preselected answer: how the share of the year is counted.
+    pub frage: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restbuchwert: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AbgangPayload {
+    pub anlage_id: uuid::Uuid,
+    pub datum: chrono::NaiveDate,
+    /// Proceeds without Umsatzsteuer.
+    pub erloes: rust_decimal::Decimal,
+    /// How the share of the year is counted: the person's own setting (monate_mit_abgangsmonat,
+    /// monate_ohne_abgangsmonat, tage); asked without a preselected answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeitanteil: Option<Zeitanteil>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Abgelegt {
     pub groesse: u64,
@@ -374,6 +402,15 @@ pub struct AngabeOut {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AngabePayload {
+    pub jahr: i32,
+    /// hebesatz, arbeitnehmer, vorjahr, holding, gwg_als_abgang, rueckstellung_<art>,
+    /// rechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer.
+    pub schluessel: String,
+    pub wert: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AngabePayload2 {
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.
     pub art: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -513,6 +550,45 @@ pub struct Angenommen {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnlageAngelegt {
+    pub anlage_id: uuid::Uuid,
+    pub anschaffungskosten: rust_decimal::Decimal,
+    pub behandlung: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herkunft: Option<Herkunft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jahre: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnlageNeu {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begruendung: Option<String>,
+    pub bezeichnung: String,
+    /// The Buchung of the purchase: cost, Konto and Beleg come from it.
+    pub buchung_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herkunft: Option<Herkunft>,
+    /// The useful life when it deviates from the proposal or none exists (with herkunft and reason).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jahre: Option<u32>,
+    /// computerhardware, software, pkw, ... (the proposals of the rule data), or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kategorie: Option<String>,
+    /// The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.
+    pub lieferung: chrono::NaiveDate,
+    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG): the person's answer, asked up to the pool limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selbstaendig_nutzbar: Option<bool>,
+    /// Computerhardware and Software with one year: the whole amount in the first year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voll_im_ersten_jahr: Option<bool>,
+    /// Sofortabzug or Sammelposten for the year: given once, it holds for every asset of the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wahl_des_jahres: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnlageV {
     pub abschreibung_basis: rust_decimal::Decimal,
     pub anschaffungsnah: Anschaffungsnah,
@@ -526,6 +602,37 @@ pub struct AnlageV {
     pub verbilligt: Option<Verbilligt>,
     pub zeilen: std::collections::BTreeMap<String, rust_decimal::Decimal>,
     pub zurechnung: Vec<rust_decimal::Decimal>,
+}
+
+/// An Anlage with its record id and current state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnlageZeile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abgang: Option<chrono::NaiveDate>,
+    pub anlage_id: uuid::Uuid,
+    pub anschaffungskosten: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begruendung: Option<String>,
+    pub behandlung: String,
+    pub bezeichnung: String,
+    pub buchung_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erloes: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herkunft: Option<Herkunft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jahre: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kategorie: Option<String>,
+    pub konto: String,
+    pub lieferung: chrono::NaiveDate,
+    /// The AfA-Plan: year, amount, book value, state (gebucht, vorgeschlagen, geplant).
+    pub plan: Vec<PlanZeile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voll_im_ersten_jahr: Option<bool>,
+    /// How the share of the year of the Abgang is counted: the person's answer, no default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeitanteil: Option<Zeitanteil>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -624,6 +731,21 @@ pub enum Anmeldungszeitraum {
     Jahr,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnnehmenPayload {
+    /// For the invitation of a Berater: the Beruf the person confirms (the Inhaber's choice is a
+    /// prefill only; einladung.lesen shows it). Required for a Berater, refused otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
+    pub token: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnpassenPayload {
+    pub jahr: i32,
+    pub schluessel: String,
+}
+
 /// One payment allocated by § 367 Abs. 1 BGB: costs, then interest, then the main claim.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Anrechnung {
@@ -673,6 +795,11 @@ pub struct ArbeitnehmerId {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArbeitnehmerListeAusgabe {
+    pub arbeitnehmer: Vec<ArbeitnehmerZeile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ArbeitnehmerNeu {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
@@ -681,8 +808,53 @@ pub struct ArbeitnehmerNeu {
     pub stand: Stand,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArbeitnehmerZeile {
+    pub arbeitnehmer_id: uuid::Uuid,
+    pub name: String,
+    pub personalnummer: i32,
+    /// Every state with its valid-from day, oldest first; the last is the newest.
+    pub staende: Vec<StandAb>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Arbeitsmappe {
+    pub aufbewahrung: Vec<Aufbewahrung>,
+    pub beginn: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feststellung: Option<chrono::NaiveDate>,
+    pub groessenklasse: Groessenklasse,
+    pub jahr: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jahresabschluss: Option<Gespeichert>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechster_schritt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offenlegung: Option<chrono::NaiveDate>,
+    pub pruefungen: Vec<Pruefung>,
+    pub schritte: Vec<Schritt>,
+    /// offen, gesperrt or berichtigung.
+    pub sperre: String,
+    pub stichtag: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub termine: Option<Termine>,
+    /// The dates of HGB and GmbHG are the unshifted calendar days.
+    pub termine_ohne_verschiebung: bool,
+    pub vorschlaege: Vec<Vorschlag>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Art {
+    #[serde(rename = "berechnet")]
+    Berechnet,
+    #[serde(rename = "gefragt")]
+    Gefragt,
+    #[serde(rename = "markiert")]
+    Markiert,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Art2 {
     #[serde(rename = "angestellte")]
     Angestellte,
     #[serde(rename = "geschaeftsfuehrer")]
@@ -692,7 +864,7 @@ pub enum Art {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Art2 {
+pub enum Art3 {
     #[serde(rename = "forderung")]
     Forderung,
     #[serde(rename = "verbindlichkeit")]
@@ -701,7 +873,7 @@ pub enum Art2 {
 
 /// The fixed kinds of an entry (kb, "Feste Vorgangsarten").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Art3 {
+pub enum Art4 {
     #[serde(rename = "betriebseinnahme")]
     Betriebseinnahme,
     #[serde(rename = "betriebsausgabe")]
@@ -721,7 +893,7 @@ pub enum Art3 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Art4 {
+pub enum Art5 {
     #[serde(rename = "kontierungsregel")]
     Kontierungsregel,
     #[serde(rename = "automatisierung")]
@@ -731,7 +903,7 @@ pub enum Art4 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Art5 {
+pub enum Art6 {
     #[serde(rename = "kontenrahmen")]
     Kontenrahmen,
     #[serde(rename = "steuerschluessel")]
@@ -762,6 +934,22 @@ pub enum Art5 {
     Kurs,
     #[serde(rename = "storno")]
     Storno,
+    #[serde(rename = "abschluss")]
+    Abschluss,
+}
+
+/// The retention of one kind of record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Aufbewahrung {
+    pub art: String,
+    /// Kept at least until this day; the tax period runs on while the records matter for a tax
+    /// whose Festsetzungsfrist is open (§ 147 Abs. 3 Satz 5 AO).
+    pub bis: chrono::NaiveDate,
+    /// End of the calendar year of the starting event.
+    pub fristbeginn: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jahre: Option<i32>,
+    pub norm: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -878,7 +1066,7 @@ pub struct Auswahl {
 pub struct Automatisierungsregel {
     pub aktion: Aktion,
     pub aktiv: bool,
-    pub art: Art4,
+    pub art: Art5,
     /// An event type of `ereignis.typen`.
     pub ausloeser: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1100,7 +1288,7 @@ pub struct Beispiele {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Beitraege {
     pub beitragsgruppe: String,
-    pub zeilen: Vec<Zeile2>,
+    pub zeilen: Vec<Zeile3>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zuschuss: Option<Zuschuss>,
     /// Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
@@ -1346,10 +1534,10 @@ pub struct BerechnenPayload {
     /// Land of the Betriebsstätte (two letters) for the Kirchensteuer rate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land: Option<String>,
-    pub lohnsteuer: Merkmale,
+    pub lohnsteuer: Merkmale2,
     /// The month of the Lohnzahlungszeitraum (YYYY-MM): it chooses the Programmablaufplan.
     pub monat: String,
-    pub sv: Merkmale2,
+    pub sv: Merkmale3,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1379,6 +1567,12 @@ pub struct Bereitschaft {
     pub naechster_schritt: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BerichtigungPayload {
+    pub grund: String,
+    pub jahr: i32,
+}
+
 /// One query shape for every report.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Berichtsabfrage {
@@ -1403,6 +1597,24 @@ pub struct Berichtsabfrage {
     /// Default: the Voranmeldungszeitraum that contains today (else the running Wirtschaftsjahr).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von: Option<chrono::NaiveDate>,
+}
+
+/// The Beruf a Berater states (D-132): shown on the Prüfvermerk as self-declared, limits nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Beruf {
+    #[serde(rename = "steuerberater")]
+    Steuerberater,
+    #[serde(rename = "wirtschaftspruefer")]
+    Wirtschaftspruefer,
+    #[serde(rename = "rechtsanwalt")]
+    Rechtsanwalt,
+    #[serde(rename = "buchhalter")]
+    Buchhalter,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BerufPayload {
+    pub beruf: Beruf,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1755,6 +1967,18 @@ pub struct CodeStand {
 pub struct Codes {
     /// Shown once; each works once in place of the code of the second factor.
     pub codes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DarlehenNeu {
+    pub beginn: chrono::NaiveDate,
+    pub betrag: rust_decimal::Decimal,
+    pub bezeichnung: String,
+    pub ende: chrono::NaiveDate,
+    /// The lender is a Gesellschafter (§ 42 Abs. 3 GmbHG).
+    pub gesellschafter: bool,
+    pub konto: String,
+    pub zins_prozent: rust_decimal::Decimal,
 }
 
 /// An exported file in a query result: name, media type and the bytes in base64.
@@ -2135,6 +2359,13 @@ pub enum Einkunftsart {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EinladenPayload {
+    /// teammitglied (default) or berater: a Berater works with the same switches, never with the
+    /// Freigabe, and can record a Prüfvermerk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<Zugriffsart>,
+    /// The Beruf of a Berater as the person states it; required for a Berater.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub email: String,
     /// How long the link works, 1 to 30 days (default 7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2151,6 +2382,9 @@ pub struct EinladungId {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EinladungInfo {
+    pub art: Zugriffsart,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub eingeladen_von: String,
     /// The invited address, prefilled and fixed in sign-in and registration.
     pub email: String,
@@ -2200,6 +2434,12 @@ pub struct EinstellenPayload {
     /// einzelveranlagung, zusammenveranlagung or einzelveranlagung_ehegatten; null: the statute's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub veranlagungsart: Option<Veranlagungsart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EinstellungAb {
+    pub einstellungen: Einstellungen2,
+    pub gueltig_ab: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2292,7 +2532,7 @@ pub struct EintragId {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EintragNeu {
-    pub art: Art3,
+    pub art: Art4,
     /// The Beleg (Geldtransit: the deposit slip), or the Eigenbeleg (Privateinlage, Privatentnahme).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_id: Option<uuid::Uuid>,
@@ -2429,6 +2669,11 @@ pub struct Ereigniszeile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Erfasst {
+    pub id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Erfasst2 {
     pub beleg_id: uuid::Uuid,
     pub belegdaten_id: uuid::Uuid,
     /// None when the capture became a Rückfrage (a duplicate by content).
@@ -2525,7 +2770,7 @@ pub struct Ergebnis2 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ergebnis3 {
     pub kleinbetrag: bool,
-    pub pruefungen: Vec<Pruefung2>,
+    pub pruefungen: Vec<Pruefung3>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3113,6 +3358,44 @@ pub enum Feldtyp {
     Id,
 }
 
+/// The resolution on the result (§ 29 GmbHG): what may be used is the Jahresüberschuss plus the
+/// Gewinnvortrag minus a Verlustvortrag; distribution and reserves come out of it, the rest is
+/// carried forward. Err when the uses exceed it or are negative.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Festgestellt {
+    pub ausschuettung: rust_decimal::Decimal,
+    pub einstellung_gewinnruecklagen: rust_decimal::Decimal,
+    pub id: uuid::Uuid,
+    pub verwendbar: rust_decimal::Decimal,
+    /// Gewinnvortrag (negative: Verlustvortrag) after the resolution.
+    pub vortrag: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FesthaltenPayload {
+    /// The `stand_hash` of the Meldung as reviewed (meldung.lesen); refused when the values changed.
+    pub hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kommentar: Option<String>,
+    /// The Meldung, as in its screen (`ustva-2026-03`).
+    pub meldung: String,
+    pub umfang: Umfang,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FeststellungPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ausschuettung: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    pub beschluss_am: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub einstellung_gewinnruecklagen: Option<rust_decimal::Decimal>,
+    /// The hash of the stored Jahresabschluss the resolution refers to.
+    pub hash: String,
+    pub jahr: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FixLauf {
     pub brutto: rust_decimal::Decimal,
@@ -3607,6 +3890,29 @@ pub struct Gesetzt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gespeichert {
+    pub aufgestellt_am: chrono::DateTime<chrono::Utc>,
+    pub hash: String,
+    pub jahresabschluss_id: uuid::Uuid,
+    pub letzte_nummer: i64,
+    /// A later Buchung dated in the year made it out of date.
+    pub ueberholt: bool,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gesperrt {
+    /// After a Berichtigung: the Meldungen that rest on the year, each needing a Berichtigung.
+    pub berichtigung_noetig: Vec<String>,
+    pub jahr: i32,
+    pub jahresabschluss_hash: String,
+    pub letzte_nummer: i64,
+    pub meldungen: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saldenvortrag_buchung: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Gewerbesteuer {
     pub freibetrag: rust_decimal::Decimal,
     pub gewerbeertrag: rust_decimal::Decimal,
@@ -3628,6 +3934,19 @@ pub struct GrenzenQuelle {
     pub abgerufen_am: chrono::NaiveDate,
     pub gueltig_ab: chrono::NaiveDate,
     pub quelle_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Groessenklasse {
+    /// Rückfragen that decide the class (employees, the previous year, a holding).
+    pub fragen: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub klasse: Option<Klasse>,
+    pub merkmale: Merkmale,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ueberschritten: Option<Klasse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorjahr: Option<Merkmale>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3726,7 +4045,7 @@ pub struct Gueltig2 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GueltigPayload {
-    pub art: Art5,
+    pub art: Art6,
     pub datum: chrono::NaiveDate,
     pub kennung: String,
 }
@@ -3735,7 +4054,7 @@ pub struct GueltigPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GueltigeVersion {
     pub abgerufen_am: chrono::NaiveDate,
-    pub art: Art5,
+    pub art: Art6,
     pub geladen_am: chrono::DateTime<chrono::Utc>,
     pub gueltig_ab: chrono::NaiveDate,
     /// Inclusive; none means open-ended.
@@ -3800,9 +4119,20 @@ pub struct HashPayload {
     pub hash: String,
 }
 
+/// Where a useful life comes from (kept with its reason).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Herkunft {
+    #[serde(rename = "tabelle")]
+    Tabelle,
+    #[serde(rename = "bmf_computer")]
+    BmfComputer,
+    #[serde(rename = "eigene_schaetzung")]
+    EigeneSchaetzung,
+}
+
 /// One Abrechnung behind a Kennzahl.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Herkunft {
+pub struct Herkunft2 {
     pub betrag: rust_decimal::Decimal,
     pub monat: String,
     pub personalnummer: u32,
@@ -3968,10 +4298,26 @@ pub struct JahrOut {
     pub jahr: i32,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrPayload {
+    pub jahr: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct JahrPayload2 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jahr: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JahresabschlussAusgabe {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csv: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datei: Option<Datei>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gespeichert: Option<Gespeichert>,
+    pub werte: Werte,
 }
 
 /// One page of a list.
@@ -4066,6 +4412,22 @@ pub struct Kandidat {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KanzleiZeile {
+    pub anzeigename: String,
+    pub art: Zugriffsart,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
+    pub mandant_id: uuid::Uuid,
+    /// Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.
+    pub meldungen_ohne_pruefvermerk: i64,
+    /// The earliest Frist of a Meldung not transmitted yet (also a passed one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub naechste_frist: Option<NaechsteFrist>,
+    pub rueckfragen_offen: i64,
+    pub zugriff_seit: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kasse {
     pub anfangsbestand: rust_decimal::Decimal,
     pub bestand: rust_decimal::Decimal,
@@ -4151,9 +4513,13 @@ pub struct Kennzahl {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kennzahl2 {
     /// The Abrechnungen behind it (the persons for Kennzahl 86).
-    pub abrechnungen: Vec<Herkunft>,
+    pub abrechnungen: Vec<Herkunft2>,
+    pub bezeichnung: String,
     pub kz: String,
     pub wert: rust_decimal::Decimal,
+    /// The line and the official wording of the form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zeile: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4208,8 +4574,20 @@ pub struct KlaerenPayload2 {
     pub rueckfrage_id: uuid::Uuid,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Klasse {
+    #[serde(rename = "kleinst")]
+    Kleinst,
+    #[serde(rename = "klein")]
+    Klein,
+    #[serde(rename = "mittelgross")]
+    Mittelgross,
+    #[serde(rename = "gross")]
+    Gross,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Klasse {
+pub struct Klasse2 {
     pub bezeichnung: String,
     pub klasse: u8,
     pub konten: Vec<Konto>,
@@ -4269,7 +4647,7 @@ pub enum Konfession {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kontenplan {
-    pub klassen: Vec<Klasse>,
+    pub klassen: Vec<Klasse2>,
     pub kontenrahmen: Version,
 }
 
@@ -4497,6 +4875,23 @@ pub struct KrankenkasseNeu {
     pub zusatzbeitragssatz: rust_decimal::Decimal,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KrankenkasseZeile {
+    pub betriebsnummer: String,
+    pub gueltig_ab: chrono::NaiveDate,
+    pub krankenkasse_id: uuid::Uuid,
+    pub name: String,
+    pub sitz_land: String,
+    pub umlagesatz_u1: rust_decimal::Decimal,
+    pub umlagesatz_u2: rust_decimal::Decimal,
+    pub zusatzbeitragssatz: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KrankenkassenAusgabe {
+    pub krankenkassen: Vec<KrankenkasseZeile>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Krankenversicherung {
     #[serde(rename = "privat")]
@@ -4669,6 +5064,9 @@ pub struct Leer17 {}
 pub struct Leer18 {}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Leer19 {}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Leer2 {}
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -4696,6 +5094,19 @@ pub struct Leer9 {}
 pub struct Leistungszeitraum {
     pub bis: chrono::NaiveDate,
     pub von: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LesenPayload {
+    /// The fuller form (klein) for a Kleinstkapitalgesellschaft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<Format>,
+    pub jahr: i32,
+    /// With the closing entries not yet posted (labelled as such; never aufgestellt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorschau: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4787,7 +5198,7 @@ pub struct Liste11 {
     pub gesamt: u64,
     pub pro_seite: u32,
     pub seite: u32,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Zeile2>,
 }
 
 /// One page of a list.
@@ -5097,6 +5508,62 @@ pub struct Listenabfrage {
     pub von: Option<chrono::NaiveDate>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct LohnBetriebPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrieb_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnEinstellungen {
+    pub betrieb_id: uuid::Uuid,
+    /// The preset of the lohnsteuerliche Betriebsstätte: Finanzamt and Steuernummer of the Mandant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mandant_finanzamt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mandant_steuernummer: Option<String>,
+    /// Every state with its valid-from day, oldest first.
+    pub staende: Vec<EinstellungAb>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct LohnLeer {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lohnkonto {
+    pub arbeitnehmer_id: uuid::Uuid,
+    pub jahr: i32,
+    pub name: String,
+    pub personalnummer: i32,
+    /// The sums of the year (`monat` is the year, no Lohnzahlung).
+    pub summe: LohnkontoZeile,
+    pub zeilen: Vec<LohnkontoZeile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnkontoPayload {
+    pub arbeitnehmer_id: uuid::Uuid,
+    pub jahr: i32,
+}
+
+/// One Lohnzahlung on the Lohnkonto: the settled Abrechnung of a month, contributions as the
+/// Arbeitnehmer's shares per branch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LohnkontoZeile {
+    pub arbeitslosenversicherung: rust_decimal::Decimal,
+    pub brutto: rust_decimal::Decimal,
+    pub kirchensteuer: rust_decimal::Decimal,
+    pub krankenversicherung: rust_decimal::Decimal,
+    pub lohnsteuer: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lohnzahlung: Option<chrono::NaiveDate>,
+    pub monat: String,
+    pub nettolohn: rust_decimal::Decimal,
+    pub pflegeversicherung: rust_decimal::Decimal,
+    pub rentenversicherung: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LstaAbweichung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5203,9 +5670,14 @@ pub struct LstaNichtUnterstuetzt {
 /// The Rückfrage on Kennzahl 86 of a period whose staff changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LstaRueckfrageKz86 {
+    /// The three possible counts the person chooses from (the form names no reference day): the
+    /// Arbeitnehmer at the end of the period, everyone employed in it, everyone paid in it.
+    pub am_ende: u32,
+    pub beschaeftigt: u32,
     /// The number the person confirmed, while it answers this proposal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bestaetigt: Option<u32>,
+    pub mit_lohn: u32,
     /// The number of distinct persons with wages settled in the period.
     pub vorschlag: u32,
 }
@@ -5536,10 +6008,31 @@ pub struct ManuelleBuchung {
     pub zeilen: Vec<ZeileEingabe>,
 }
 
+/// A question of judgement the product flags and never decides (the text is the Command's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Markierung {
+    #[serde(rename = "fremdueblichkeit")]
+    Fremdueblichkeit,
+    #[serde(rename = "vertrag_fehlt")]
+    VertragFehlt,
+    #[serde(rename = "soll_saldo_gesellschafter")]
+    SollSaldoGesellschafter,
+    #[serde(rename = "verzicht_kleinbetrag")]
+    VerzichtKleinbetrag,
+    #[serde(rename = "bestaende")]
+    Bestaende,
+    #[serde(rename = "rechteueberlassung")]
+    Rechteueberlassung,
+    #[serde(rename = "forderungsbewertung")]
+    Forderungsbewertung,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meiner {
-    /// inhaber or teammitglied.
+    /// inhaber, teammitglied or berater.
     pub art: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub freigabe_erlaubt: bool,
     pub mandant_anzeigename: String,
     /// The capabilities in effect (all for the Inhaber).
@@ -5557,7 +6050,7 @@ pub struct Meldung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freigabe: Option<Freigabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub freigabe_fehlt: Option<Schritt2>,
+    pub freigabe_fehlt: Option<Schritt3>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frist: Option<Frist>,
     pub hinweise: Vec<Hinweis2>,
@@ -5565,14 +6058,14 @@ pub struct Meldung {
     pub kleinunternehmer: bool,
     pub meldung: String,
     pub meldungsart: String,
-    pub naechster_schritt: Schritt2,
+    pub naechster_schritt: Schritt3,
     /// Bankumsätze of the period whose effect is unknown (#141); under Ist the incoming ones need
     /// a confirmation at the Freigabe (`bestaetigen`).
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     pub offene_vorgaenge: Vec<OffenerVorgang>,
     pub ohne_buchungen: bool,
     pub organkreis: String,
-    pub pruefungen: Vec<Pruefung>,
+    pub pruefungen: Vec<Pruefung2>,
     pub regeln: Vec<RegelVersion>,
     pub stand: serde_json::Value,
     pub stand_hash: String,
@@ -5603,6 +6096,11 @@ pub struct MeldungPayload {
     pub meldung: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeldungPayload2 {
+    pub meldung: String,
+}
+
 /// One Meldung the household files: the Person (Einzelveranlagung of spouses) or none, the codes
 /// of the open points that block its Freigabe, and its duty with the Frist.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5626,7 +6124,7 @@ pub struct MeldungsListe {
     pub datei: Option<Datei>,
     /// Rows after the filters.
     pub gesamt: u64,
-    pub naechster_schritt: Schritt2,
+    pub naechster_schritt: Schritt3,
     pub pro_seite: u32,
     pub seite: u32,
     pub zeilen: Vec<Meldungszeile>,
@@ -5634,7 +6132,7 @@ pub struct MeldungsListe {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meldungszeile {
-    pub aktion: Schritt2,
+    pub aktion: Schritt3,
     pub betrag: rust_decimal::Decimal,
     pub bezeichnung: String,
     pub bis: chrono::NaiveDate,
@@ -5651,9 +6149,20 @@ pub struct Meldungszeile {
     pub zustand: String,
 }
 
-/// Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG).
+/// The marks at one Stichtag.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Merkmale {
+    /// Yearly average (§ 267 Abs. 5 HGB).
+    pub arbeitnehmer: rust_decimal::Decimal,
+    /// Aktiva A to E, without a Fehlbetrag under § 268 Abs. 3 HGB (§ 267 Abs. 4a HGB).
+    pub bilanzsumme: rust_decimal::Decimal,
+    /// Of the twelve months before the Stichtag.
+    pub umsatzerloese: rust_decimal::Decimal,
+}
+
+/// Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Merkmale2 {
     /// Another denomination than the two offered (refused).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub andere_konfession: Option<bool>,
@@ -5679,7 +6188,7 @@ pub struct Merkmale {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Merkmale2 {
+pub struct Merkmale3 {
     pub arbeitslosenversicherung: bool,
     /// Monthly premiums of a private insurance (Zuschuss: half, at most the Höchstbetrag).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5761,7 +6270,7 @@ pub struct Monat2 {
     pub abrechnungen: Vec<Abrechnung>,
     /// Beitragsnachweis per Einzugsstelle: field and amount in the order of the kb.
     pub beitragsnachweise: std::collections::BTreeMap<String, Vec<(String, rust_decimal::Decimal)>>,
-    pub buchungen: Vec<Zeile3>,
+    pub buchungen: Vec<Zeile5>,
     /// Lohnsteuer-Anmeldung: Kennzahl and value.
     pub lohnsteuer_anmeldung: Vec<(String, rust_decimal::Decimal)>,
     /// Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
@@ -5794,6 +6303,13 @@ pub struct NachtragEingabe {
     pub steuer: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NaechsteFrist {
+    pub abgabe_bis: chrono::NaiveDate,
+    pub bezeichnung: String,
+    pub meldung: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5846,6 +6362,14 @@ pub struct NurLesenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NurPasswort {
     pub passwort: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NutzungsdauerAendern {
+    pub anlage_id: uuid::Uuid,
+    pub begruendung: String,
+    pub herkunft: Herkunft,
+    pub jahre: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -5924,11 +6448,21 @@ pub struct OffenerBankumsatz {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OffenerKauf {
+    pub betrag: rust_decimal::Decimal,
+    pub buchung_id: uuid::Uuid,
+    pub datum: chrono::NaiveDate,
+    pub konto: String,
+    pub nummer: i64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OffenerPosten {
     pub alter_tage: i64,
     /// bis_30, 31_60, 61_90, ueber_90 (a classification of the product).
     pub altersklasse: String,
-    pub art: Art2,
+    pub art: Art3,
     /// The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ausfall: Option<serde_json::Value>,
@@ -5969,6 +6503,17 @@ pub struct OffenerVorgang {
     pub wirkung: Option<Wirkung>,
     pub zeile: String,
     pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OffenlegungPayload {
+    pub am: chrono::NaiveDate,
+    /// The register's confirmation as a stored Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    pub jahr: i32,
+    /// hinterlegung (Kleinstkapitalgesellschaft only) or veroeffentlichung.
+    pub weg: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6195,6 +6740,14 @@ pub enum PflichtArt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanZeile {
+    pub afa: rust_decimal::Decimal,
+    pub buchwert: rust_decimal::Decimal,
+    pub jahr: i32,
+    pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Position {
     pub behandlung: String,
     pub bezeichnung: String,
@@ -6367,6 +6920,20 @@ pub struct PruefenPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Pruefung {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub markierung: Option<Markierung>,
+    /// Where it is fixed (a route of the app).
+    pub ort: String,
+    pub schluessel: String,
+    /// geprueft, hinweis or offen.
+    pub stand: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pruefung2 {
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennzahl: Option<String>,
@@ -6376,12 +6943,35 @@ pub struct Pruefung {
 
 /// One requirement and whether the Belegdaten state it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Pruefung2 {
+pub struct Pruefung3 {
     /// The datum in words, for the warning.
     pub angabe: String,
     pub code: String,
     pub norm: String,
     pub ok: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pruefvermerk {
+    /// The Actor that recorded it (the person or their API-Schlüssel).
+    pub actor: serde_json::Value,
+    /// The Beruf as the Berater stated it; always self-declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
+    pub beruf_selbst_angegeben: bool,
+    pub erstellt_am: chrono::DateTime<chrono::Utc>,
+    /// The Meldung still has exactly the reviewed values.
+    pub gilt_fuer_stand: bool,
+    /// SHA-256 of the reviewed Meldungsstand, hex.
+    pub hash: String,
+    pub id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kommentar: Option<String>,
+    pub meldung: String,
+    pub name: String,
+    pub umfang: Umfang,
+    /// The version of the Meldung that was reviewed.
+    pub version: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6672,7 +7262,7 @@ pub struct Regel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RegelDaten {
     pub aktion: Aktion,
-    pub art: Art4,
+    pub art: Art5,
     /// An event type of `ereignis.typen`.
     pub ausloeser: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6711,6 +7301,9 @@ pub struct RegistrierenPayload {
 pub struct RegistrierenPayload2 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anzeigename: Option<String>,
+    /// For the invitation of a Berater: the Beruf the person confirms, as in einladung.annehmen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub passwort: String,
     pub token: String,
 }
@@ -6772,7 +7365,7 @@ pub struct Rueckfrage {
     pub andere_beleg_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antwort: Option<String>,
-    pub antworten: Vec<Schritt>,
+    pub antworten: Vec<Schritt2>,
     pub art: String,
     pub frage: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6863,13 +7456,22 @@ pub struct Schliessung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Schritt {
+    /// vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel.
+    pub schritt: String,
+    pub text: String,
+    /// erledigt, offen, blockiert.
+    pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Schritt2 {
     /// erfassen, pruefen, buchen, beantworten, korrigieren or keiner.
     pub code: String,
     pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Schritt2 {
+pub struct Schritt3 {
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,
@@ -7062,6 +7664,24 @@ pub struct Spalten {
     pub verwendungszweck: Option<u64>,
 }
 
+/// One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Spiegelzeile {
+    pub abgaenge: rust_decimal::Decimal,
+    pub abschreibungen_abgaenge: rust_decimal::Decimal,
+    pub abschreibungen_beginn: rust_decimal::Decimal,
+    pub abschreibungen_ende: rust_decimal::Decimal,
+    pub abschreibungen_jahr: rust_decimal::Decimal,
+    pub anschaffungskosten_beginn: rust_decimal::Decimal,
+    pub anschaffungskosten_ende: rust_decimal::Decimal,
+    pub buchwert_ende: rust_decimal::Decimal,
+    pub buchwert_vorjahr: rust_decimal::Decimal,
+    /// A GWG of the year: whether it also shows as an Abgang is the person's answer (Rückfrage).
+    pub frage_gwg_als_abgang: bool,
+    pub position: String,
+    pub zugaenge: rust_decimal::Decimal,
+}
+
 /// The language of a caller: of `detail`, `next_step`, warnings and outgoing mail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Sprache {
@@ -7142,7 +7762,7 @@ pub struct StammdatenPayload {
 pub struct Stand {
     /// Fixed monthly Arbeitsentgelt.
     pub arbeitslohn: rust_decimal::Decimal,
-    pub art: Art,
+    pub art: Art2,
     pub beginn: chrono::NaiveDate,
     /// The day the Merkmale were read in the official portal.
     pub elstam_abgerufen_am: chrono::NaiveDate,
@@ -7152,16 +7772,22 @@ pub struct Stand {
     pub geburtsdatum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub krankenkasse_id: Option<uuid::Uuid>,
-    pub lohnsteuer: Merkmale,
+    pub lohnsteuer: Merkmale2,
     /// For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_herkunft: Option<String>,
-    pub sv: Merkmale2,
+    pub sv: Merkmale3,
     /// Minijob: exempt from the pension insurance on application.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von_rv_befreit: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wohnsitz_land: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StandAb {
+    pub gueltig_ab: chrono::NaiveDate,
+    pub stand: Stand,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7453,8 +8079,11 @@ pub struct Tat {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Teamzeile {
-    /// inhaber, teammitglied or einladung.
+    /// inhaber, teammitglied, berater or einladung.
     pub art: String,
+    /// The self-declared Beruf of a Berater, also on an invitation of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub email: String,
     pub id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7468,6 +8097,19 @@ pub struct Teamzeile {
     pub zuletzt_aktiv: Option<chrono::DateTime<chrono::Utc>>,
     /// erteilt, widerrufen; for an invitation offen or abgelaufen.
     pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Termine {
+    /// The regular date (three months).
+    pub aufstellung: chrono::NaiveDate,
+    /// The latest date of a small or Kleinst company (six months); None above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aufstellung_spaetestens: Option<chrono::NaiveDate>,
+    pub feststellung: chrono::NaiveDate,
+    pub offenlegung: chrono::NaiveDate,
+    /// The dates of HGB and GmbHG are not moved past a weekend or holiday (a neutral flag, no text).
+    pub verschiebung_nicht_angewandt: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7551,7 +8193,20 @@ pub struct Uebermittlung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UebernehmenPayload {
+    pub jahr: i32,
+    /// One entry, or none for every computed one in order ("Alle übernehmen").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schluessel: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Uebernommen {
+    pub gebucht: Vec<(String, uuid::Uuid)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Uebernommen2 {
     pub angabe_id: uuid::Uuid,
 }
 
@@ -7585,6 +8240,16 @@ pub struct Uebertragen {
     pub account_id: uuid::Uuid,
     /// The Zugriff of the former Inhaber: Verwalten, Sieht Lohn, no Freigabe.
     pub zugriff_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Umfang {
+    #[serde(rename = "ganz")]
+    Ganz,
+    #[serde(rename = "umsatz")]
+    Umsatz,
+    #[serde(rename = "vorsteuer")]
+    Vorsteuer,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7880,7 +8545,7 @@ pub struct Version3 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VersionInfo {
     pub abgerufen_am: chrono::NaiveDate,
-    pub art: Art5,
+    pub art: Art6,
     pub geladen_am: chrono::DateTime<chrono::Utc>,
     pub gueltig_ab: chrono::NaiveDate,
     /// Inclusive; none means open-ended.
@@ -7893,9 +8558,23 @@ pub struct VersionInfo {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct VersionenPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub art: Option<Art5>,
+    pub art: Option<Art6>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennung: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Verzeichnis {
+    pub anlagen: Vec<AnlageZeile>,
+    pub anlagenspiegel: Vec<Spiegelzeile>,
+    /// Rückfragen of the year (the choice Sofortabzug or Sammelposten, a GWG shown as Abgang).
+    pub fragen: Vec<String>,
+    pub grenzen: serde_json::Value,
+    pub jahr: i32,
+    /// Purchases on Konten of the Anlagevermögen without an entry (Books 4 marks them on capture).
+    pub offene_kaeufe: Vec<OffenerKauf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wahl_des_jahres: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7938,7 +8617,7 @@ pub struct Vorgang {
     pub gebucht_am: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gebucht_von: Option<serde_json::Value>,
-    pub naechster_schritt: Schritt,
+    pub naechster_schritt: Schritt2,
     pub rueckfragen: Vec<Rueckfrage>,
     /// The conversion of its current Buchung from a foreign currency (Books 4), else null.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7948,7 +8627,7 @@ pub struct Vorgang {
     pub umsatz_id: Option<uuid::Uuid>,
     pub vorgang_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub vorschlag: Option<Vorschlag3>,
+    pub vorschlag: Option<Vorschlag4>,
     pub zustand: String,
 }
 
@@ -7975,7 +8654,7 @@ pub struct Vorgangszeile {
     pub betrag: Option<rust_decimal::Decimal>,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub erstellt_von: serde_json::Value,
-    pub naechster_schritt: Schritt,
+    pub naechster_schritt: Schritt2,
     pub rueckfrage_offen: bool,
     pub vorgang_id: uuid::Uuid,
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
@@ -8110,13 +8789,42 @@ pub struct VorschauPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Vorschlaege {
+    pub jahr: i32,
+    pub pruefungen: Vec<Pruefung>,
+    pub vorschlaege: Vec<Vorschlag>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorschlag {
+    pub art: Art,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub differenz: Option<rust_decimal::Decimal>,
+    /// What the person still has to give (none when the entry can be posted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingabe: Option<String>,
+    pub markierungen: Vec<Markierung>,
+    pub norm: String,
+    pub nr: u32,
+    pub rechnung: Vec<String>,
+    pub schluessel: String,
+    pub titel: String,
+    pub vorlaeufig: bool,
+    pub zeilen: Vec<Zeile>,
+    /// vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage.
+    pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Vorschlag2 {
     pub massgebende_lohnsteuer: rust_decimal::Decimal,
     pub vorschlag: Anmeldungszeitraum,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Vorschlag2 {
+pub struct Vorschlag3 {
     /// Why, in the caller's language; with the hint on the exemption where it applies.
     pub grund: String,
     pub jahr: i32,
@@ -8125,7 +8833,7 @@ pub struct Vorschlag2 {
 
 /// A Vorschlag: the sentence, and the capture that "Passt" books.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Vorschlag3 {
+pub struct Vorschlag4 {
     pub erfassung: Erfassung,
     pub satz: String,
 }
@@ -8148,6 +8856,31 @@ pub struct VorschlagPayload2 {
     /// The day the activity began, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taetigkeit_beginn: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VortragAusgabe {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    /// The result of the year (positive: Jahresüberschuss).
+    pub ergebnis: rust_decimal::Decimal,
+    /// The opening day of the next Wirtschaftsjahr.
+    pub eroeffnung: chrono::NaiveDate,
+    pub jahr: i32,
+    pub summe_haben: rust_decimal::Decimal,
+    pub summe_soll: rust_decimal::Decimal,
+    /// Computed on every read while the year is not locked; posted with the lock.
+    pub vorlaeufig: bool,
+    pub zeilen: Vec<Vortragszeile>,
+}
+
+/// One line of the opening values: the balance (Soll positive) a Konto opens with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Vortragszeile {
+    /// The result of the closed year, carried until the resolution.
+    pub ergebnisvortrag: bool,
+    pub konto: String,
+    pub saldo: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8246,6 +8979,25 @@ pub enum Weg3 {
     Bar,
     #[serde(rename = "privat_ausgelegt")]
     PrivatAusgelegt,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Werte {
+    pub aktiva: serde_json::Value,
+    pub anlagenspiegel: Vec<Spiegelzeile>,
+    pub bilanzsumme: rust_decimal::Decimal,
+    pub bilanzsumme_vorjahr: rust_decimal::Decimal,
+    pub firma: String,
+    pub form: String,
+    pub groessenklasse: Groessenklasse,
+    pub guv: serde_json::Value,
+    pub jahr: i32,
+    pub jahresergebnis: rust_decimal::Decimal,
+    pub passiva: serde_json::Value,
+    pub stichtag: chrono::NaiveDate,
+    pub summenproben: serde_json::Value,
+    pub vermerke: serde_json::Value,
+    pub vorschau: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8352,8 +9104,17 @@ pub struct Zahlungsposten {
     pub text: String,
 }
 
+/// One line of a Buchungssatz.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zeile {
+    pub betrag: rust_decimal::Decimal,
+    pub konto: String,
+    /// "soll" or "haben".
+    pub seite: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zeile2 {
     pub angelegt_am: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archiviert_am: Option<chrono::DateTime<chrono::Utc>>,
@@ -8365,7 +9126,7 @@ pub struct Zeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Zeile2 {
+pub struct Zeile3 {
     pub arbeitgeber: rust_decimal::Decimal,
     pub arbeitnehmer: rust_decimal::Decimal,
     pub bemessungsgrundlage: rust_decimal::Decimal,
@@ -8374,21 +9135,21 @@ pub struct Zeile2 {
     pub zweig: Zweig,
 }
 
-/// One line of a Buchungssatz: Soll or Haben of one Funktion.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Zeile3 {
-    pub betrag: rust_decimal::Decimal,
-    pub funktion: Funktion,
-    pub nr: u32,
-    pub soll: bool,
-    pub text: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zeile4 {
     pub betrag: rust_decimal::Decimal,
     pub label: String,
     pub teile: Vec<EstTeil>,
+}
+
+/// One line of a Buchungssatz: Soll or Haben of one Funktion.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zeile5 {
+    pub betrag: rust_decimal::Decimal,
+    pub funktion: Funktion,
+    pub nr: u32,
+    pub soll: bool,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8458,6 +9219,18 @@ pub struct ZeileFelder {
     pub steuer: Option<Feld4>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<Feld4>,
+}
+
+/// How the share of the year of an Abgang is counted (rule data `abgang_zeitanteil`, a parameter;
+/// the person confirms the amount).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Zeitanteil {
+    #[serde(rename = "monate_mit_abgangsmonat")]
+    MonateMitAbgangsmonat,
+    #[serde(rename = "monate_ohne_abgangsmonat")]
+    MonateOhneAbgangsmonat,
+    #[serde(rename = "tage")]
+    Tage,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8564,6 +9337,10 @@ pub struct Zugeordnet2 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zugriff {
     pub account_id: uuid::Uuid,
+    pub art: Zugriffsart,
+    /// The self-declared Beruf of a Berater.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub email: String,
     pub erteilt_am: chrono::DateTime<chrono::Utc>,
     pub name: String,
@@ -8581,6 +9358,10 @@ pub struct Zugriff {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZugriffDetail {
     pub account_id: uuid::Uuid,
+    pub art: Zugriffsart,
+    /// The self-declared Beruf of a Berater.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beruf: Option<Beruf>,
     pub email: String,
     pub erteilt_am: chrono::DateTime<chrono::Utc>,
     pub name: String,
@@ -8600,6 +9381,16 @@ pub struct ZugriffDetail {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZugriffId {
     pub zugriff_id: uuid::Uuid,
+}
+
+/// The kind of a Zugriff: a team member, or a Berater from outside (D-282) who works with the same
+/// switches, never with the Freigabe, and can record a Prüfvermerk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Zugriffsart {
+    #[serde(rename = "teammitglied")]
+    Teammitglied,
+    #[serde(rename = "berater")]
+    Berater,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8816,6 +9607,30 @@ pub struct GrundlageVorjahr {
 }
 
 impl crate::Client {
+    /// Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.
+    pub async fn abschluss_angabe(
+        &self,
+        payload: &AngabePayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
+        self.command("abschluss.angabe", payload, opts).await
+    }
+    /// A posted Abschlussbuchung whose recomputed value differs: Storno and replacement in one transaction. Nothing is adjusted silently.
+    pub async fn abschlussbuchung_anpassen(
+        &self,
+        payload: &AnpassenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Uebernommen>, crate::Error> {
+        self.command("abschlussbuchung.anpassen", payload, opts).await
+    }
+    /// Post one Abschlussbuchung (or every computed one in order) as a Buchung with its calculation sheet as Eigenbeleg. Refused while a check is open; the Steuerrückstellungen only after every other entry is posted or declined.
+    pub async fn abschlussbuchung_uebernehmen(
+        &self,
+        payload: &UebernehmenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Uebernommen>, crate::Error> {
+        self.command("abschlussbuchung.uebernehmen", payload, opts).await
+    }
     /// Set your name or your language; fields left out stay.
     pub async fn account_daten_setzen(
         &self,
@@ -8950,7 +9765,7 @@ impl crate::Client {
     /// Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case.
     pub async fn angabe_setzen(
         &self,
-        payload: &AngabePayload,
+        payload: &AngabePayload2,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<AngabeOut>, crate::Error> {
         self.command("angabe.setzen", payload, opts).await
@@ -8986,6 +9801,30 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Angebot>, crate::Error> {
         self.command("angebot.status_setzen", payload, opts).await
+    }
+    /// Record the Abgang of an Anlage with day and proceeds: the Abschreibung up to it is offered for confirmation, the remaining book value computed. The Buchung of the Abgang is made by hand.
+    pub async fn anlage_abgang_erfassen(
+        &self,
+        payload: &AbgangPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<AbgangErgebnis>, crate::Error> {
+        self.command("anlage.abgang_erfassen", payload, opts).await
+    }
+    /// Create the entry of an Anlage from the Buchung of its purchase (cost, Konto and Beleg from the Buchung): treatment by the limits and the choice of the year, useful life with its origin.
+    pub async fn anlage_anlegen(
+        &self,
+        payload: &AnlageNeu,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<AnlageAngelegt>, crate::Error> {
+        self.command("anlage.anlegen", payload, opts).await
+    }
+    /// Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
+    pub async fn anlage_nutzungsdauer_aendern(
+        &self,
+        payload: &NutzungsdauerAendern,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<AnlageZeile>, crate::Error> {
+        self.command("anlage.nutzungsdauer_aendern", payload, opts).await
     }
     /// Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
     pub async fn api_schluessel_anlegen(
@@ -9265,7 +10104,7 @@ impl crate::Client {
         &self,
         payload: &Erfassung,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
+    ) -> Result<crate::Ergebnis<Erfasst2>, crate::Error> {
         self.command("buchung.erfassen", payload, opts).await
     }
     /// Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.
@@ -9283,6 +10122,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Storniert>, crate::Error> {
         self.command("buchung.stornieren", payload, opts).await
+    }
+    /// Record a loan with amount, rate and term on its Konto; the interest of the year follows as an Abschlussbuchung, the remaining term feeds the Vermerke.
+    pub async fn darlehen_anlegen(
+        &self,
+        payload: &DarlehenNeu,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
+        self.command("darlehen.anlegen", payload, opts).await
     }
     /// Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.einliefern. Content base64.
     pub async fn datei_ablegen(
@@ -9319,7 +10166,7 @@ impl crate::Client {
     /// Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
     pub async fn einladung_annehmen(
         &self,
-        payload: &TokenPayload2,
+        payload: &AnnehmenPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Angenommen>, crate::Error> {
         self.command("einladung.annehmen", payload, opts).await
@@ -9585,7 +10432,7 @@ impl crate::Client {
         &self,
         payload: &EstIdPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<Uebernommen>, crate::Error> {
+    ) -> Result<crate::Ergebnis<Uebernommen2>, crate::Error> {
         self.command("hinweis.uebernehmen", payload, opts).await
     }
     /// Transfer the ownership of the Mandant to a team member with an accepted Zugriff, at once. You stay as a team member with Verwalten, without the Freigabe. Needs the second factor; only the Inhaber.
@@ -9603,6 +10450,56 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Einmallink>, crate::Error> {
         self.command("installation.einrichtungscode_erzeugen", payload, opts)
+            .await
+    }
+    /// Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
+    pub async fn jahr_berichtigung_abschliessen(
+        &self,
+        payload: &JahrPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Gesperrt>, crate::Error> {
+        self.command("jahr.berichtigung_abschliessen", payload, opts).await
+    }
+    /// Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.
+    pub async fn jahr_berichtigung_beginnen(
+        &self,
+        payload: &BerichtigungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
+        self.command("jahr.berichtigung_beginnen", payload, opts).await
+    }
+    /// Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused.
+    pub async fn jahr_festschreiben(
+        &self,
+        payload: &JahrPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Gesperrt>, crate::Error> {
+        self.command("jahr.festschreiben", payload, opts).await
+    }
+    /// Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a check is open or a closing entry is neither posted nor declined, and above the small size class.
+    pub async fn jahresabschluss_aufstellen(
+        &self,
+        payload: &JahrPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Gespeichert>, crate::Error> {
+        self.command("jahresabschluss.aufstellen", payload, opts).await
+    }
+    /// Record the Gesellschafter's Feststellung of the stored Jahresabschluss (by hash) and the Ergebnisverwendung: distribution and transfer to reserves out of what may be used, the rest carried forward.
+    pub async fn jahresabschluss_feststellung_vermerken(
+        &self,
+        payload: &FeststellungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Festgestellt>, crate::Error> {
+        self.command("jahresabschluss.feststellung_vermerken", payload, opts)
+            .await
+    }
+    /// Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.
+    pub async fn jahresabschluss_offenlegung_vermerken(
+        &self,
+        payload: &OffenlegungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Erfasst>, crate::Error> {
+        self.command("jahresabschluss.offenlegung_vermerken", payload, opts)
             .await
     }
     /// Add a Kasse with its fixed opening balance; from then on cash is recorded in its Kassenbuch.
@@ -9944,6 +10841,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Produkt>, crate::Error> {
         self.command("produkt.archivieren", payload, opts).await
     }
+    /// Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand. Voluntary; the Freigabe never waits for it. Works with the Berater's own API-Schlüssel.
+    pub async fn pruefvermerk_festhalten(
+        &self,
+        payload: &FesthaltenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Pruefvermerk>, crate::Error> {
+        self.command("pruefvermerk.festhalten", payload, opts).await
+    }
     /// Remove a push subscription.
     pub async fn push_abbestellen(
         &self,
@@ -10235,7 +11140,7 @@ impl crate::Client {
     /// Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.
     pub async fn voranmeldungszeitraum_pruefen(
         &self,
-        payload: &Leer16,
+        payload: &Leer17,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
@@ -10312,6 +11217,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<ZahlungErfasst>, crate::Error> {
         self.command("zahlung.erfassen", payload, opts).await
     }
+    /// As Berater, change the Beruf you state for this Mandant (self-declared, limits nothing). Earlier Prüfvermerke keep theirs.
+    pub async fn zugriff_beruf_aendern(
+        &self,
+        payload: &BerufPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Zugriff>, crate::Error> {
+        self.command("zugriff.beruf_aendern", payload, opts).await
+    }
     /// Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
     pub async fn zugriff_einladen(
         &self,
@@ -10344,6 +11257,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Zugriff>, crate::Error> {
         self.command("zugriff.rechte_setzen", payload, opts).await
     }
+    /// The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
+    pub async fn abschluss_arbeitsmappe(&self, payload: &JahrPayload) -> Result<Arbeitsmappe, crate::Error> {
+        self.query("abschluss.arbeitsmappe", payload).await
+    }
+    /// The Abschlussbuchungen of a Wirtschaftsjahr in the order of the kb, each with its kind (berechnet, gefragt, markiert), calculation, input needed, Buchungssatz and norm; computed on every read, never counted in a report or a Meldung until posted.
+    pub async fn abschluss_vorschlaege(&self, payload: &JahrPayload) -> Result<Vorschlaege, crate::Error> {
+        self.query("abschluss.vorschlaege", payload).await
+    }
     /// Read your Account: e-mail, name, language, whether the address is confirmed and the second factor on.
     pub async fn account_lesen(&self, payload: &Leer2) -> Result<AccountInfo, crate::Error> {
         self.query("account.lesen", payload).await
@@ -10360,9 +11281,20 @@ impl crate::Client {
     pub async fn angebot_liste(&self, payload: &Listenabfrage) -> Result<Liste, crate::Error> {
         self.query("angebot.liste", payload).await
     }
+    /// The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).
+    pub async fn anlage_liste(&self, payload: &JahrPayload) -> Result<Verzeichnis, crate::Error> {
+        self.query("anlage.liste", payload).await
+    }
     /// List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.
     pub async fn api_schluessel_liste(&self, payload: &Listenabfrage) -> Result<Liste2, crate::Error> {
         self.query("api_schluessel.liste", payload).await
+    }
+    /// The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.
+    pub async fn arbeitnehmer_liste(
+        &self,
+        payload: &LohnBetriebPayload,
+    ) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
+        self.query("arbeitnehmer.liste", payload).await
     }
     /// The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
     pub async fn bankkonto_liste(&self, payload: &Leer4) -> Result<Bankkonten, crate::Error> {
@@ -10556,12 +11488,24 @@ impl crate::Client {
     pub async fn installation_links(&self, payload: &Leer11) -> Result<Installation, crate::Error> {
         self.query("installation.links", payload).await
     }
+    /// The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked.
+    pub async fn jahr_saldenvortrag(&self, payload: &JahrPayload) -> Result<VortragAusgabe, crate::Error> {
+        self.query("jahr.saldenvortrag", payload).await
+    }
+    /// Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
+    pub async fn jahresabschluss_lesen(&self, payload: &LesenPayload) -> Result<JahresabschlussAusgabe, crate::Error> {
+        self.query("jahresabschluss.lesen", payload).await
+    }
     /// The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
     pub async fn journal_liste(&self, payload: &Listenabfrage) -> Result<Journal, crate::Error> {
         self.query("journal.liste", payload).await
     }
+    /// The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
+    pub async fn kanzlei_liste(&self, payload: &Leer12) -> Result<Vec<KanzleiZeile>, crate::Error> {
+        self.query("kanzlei.liste", payload).await
+    }
     /// The Kassen of the Mandant with opening balance and current balance.
-    pub async fn kasse_liste(&self, payload: &Leer12) -> Result<Vec<Kasse>, crate::Error> {
+    pub async fn kasse_liste(&self, payload: &Leer13) -> Result<Vec<Kasse>, crate::Error> {
         self.query("kasse.liste", payload).await
     }
     /// The Kassenbuch of a Kasse: every entry in the order of days and numbers with the running balance, the day of the event and the time of recording.
@@ -10573,7 +11517,10 @@ impl crate::Client {
         self.query("kategorie.liste", payload).await
     }
     /// The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences.
-    pub async fn kleinunternehmer_status(&self, payload: &JahrPayload) -> Result<KleinunternehmerStatus, crate::Error> {
+    pub async fn kleinunternehmer_status(
+        &self,
+        payload: &JahrPayload2,
+    ) -> Result<KleinunternehmerStatus, crate::Error> {
         self.query("kleinunternehmer.status", payload).await
     }
     /// The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.
@@ -10588,9 +11535,21 @@ impl crate::Client {
     pub async fn kostenstelle_liste(&self, payload: &Listenabfrage) -> Result<Liste11, crate::Error> {
         self.query("kostenstelle.liste", payload).await
     }
+    /// The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.
+    pub async fn krankenkasse_liste(&self, payload: &LohnLeer) -> Result<KrankenkassenAusgabe, crate::Error> {
+        self.query("krankenkasse.liste", payload).await
+    }
     /// The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
     pub async fn kurs_liste(&self, payload: &KursListePayload) -> Result<Vec<Kurs>, crate::Error> {
         self.query("kurs.liste", payload).await
+    }
+    /// The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.
+    pub async fn lohn_einstellungen(&self, payload: &LohnBetriebPayload) -> Result<LohnEinstellungen, crate::Error> {
+        self.query("lohn.einstellungen", payload).await
+    }
+    /// The Lohnkonto of an Arbeitnehmer for a calendar year: every settled Abrechnung of a run not replaced, by month, with the sums of the year.
+    pub async fn lohnkonto_lesen(&self, payload: &LohnkontoPayload) -> Result<Lohnkonto, crate::Error> {
+        self.query("lohnkonto.lesen", payload).await
     }
     /// The runs of a month as stored, the replaced ones included.
     pub async fn lohnlauf_lesen(&self, payload: &MonatPayload) -> Result<Vec<Lauf>, crate::Error> {
@@ -10623,7 +11582,7 @@ impl crate::Client {
     pub async fn lohnsteuer_anmeldung_zeitraum_vorschlag(
         &self,
         payload: &VorschlagPayload,
-    ) -> Result<Vorschlag, crate::Error> {
+    ) -> Result<Vorschlag2, crate::Error> {
         self.query("lohnsteuer_anmeldung.zeitraum_vorschlag", payload).await
     }
     /// The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage.
@@ -10639,11 +11598,11 @@ impl crate::Client {
         self.query("mahnwesen.einstellungen", payload).await
     }
     /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).
-    pub async fn mandant_bereitschaft(&self, payload: &Leer13) -> Result<Vec<Bereitschaft>, crate::Error> {
+    pub async fn mandant_bereitschaft(&self, payload: &Leer14) -> Result<Vec<Bereitschaft>, crate::Error> {
         self.query("mandant.bereitschaft", payload).await
     }
     /// Read the Mandant: master data, Personen and Betriebe.
-    pub async fn mandant_lesen(&self, payload: &Leer13) -> Result<MandantInfo, crate::Error> {
+    pub async fn mandant_lesen(&self, payload: &Leer14) -> Result<MandantInfo, crate::Error> {
         self.query("mandant.lesen", payload).await
     }
     /// List the Mandanten of your Account: filter, sort, page, or export as CSV.
@@ -10673,6 +11632,10 @@ impl crate::Client {
     /// Produkte and Leistungen with search, filters, sorting and CSV.
     pub async fn produkt_liste(&self, payload: &Listenabfrage) -> Result<Liste10, crate::Error> {
         self.query("produkt.liste", payload).await
+    }
+    /// The Prüfvermerke of a Meldung, newest first: who, Beruf (self-declared), scope, comment, and whether it covers the current values.
+    pub async fn pruefvermerk_liste(&self, payload: &MeldungPayload2) -> Result<Vec<Pruefvermerk>, crate::Error> {
+        self.query("pruefvermerk.liste", payload).await
     }
     /// The VAPID public key the browser subscribes with.
     pub async fn push_schluessel(&self, payload: &Leer6) -> Result<PushSchluessel, crate::Error> {
@@ -10731,7 +11694,7 @@ impl crate::Client {
         self.query("regel.verlauf", payload).await
     }
     /// The shipped Regeln, to create with regel.anlegen; each off until switched on.
-    pub async fn regel_vorlagen(&self, payload: &Leer14) -> Result<Vec<Vorlage>, crate::Error> {
+    pub async fn regel_vorlagen(&self, payload: &Leer15) -> Result<Vec<Vorlage>, crate::Error> {
         self.query("regel.vorlagen", payload).await
     }
     /// The version of a rule set valid on a date, with its content and source.
@@ -10759,11 +11722,11 @@ impl crate::Client {
         self.query("stammdaten.gueltig", payload).await
     }
     /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
-    pub async fn stammdaten_verlauf(&self, payload: &Leer13) -> Result<Vec<Verlaufseintrag>, crate::Error> {
+    pub async fn stammdaten_verlauf(&self, payload: &Leer14) -> Result<Vec<Verlaufseintrag>, crate::Error> {
         self.query("stammdaten.verlauf", payload).await
     }
     /// The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
-    pub async fn steuern_einstellungen(&self, payload: &Leer15) -> Result<EinstellungenAusgabe, crate::Error> {
+    pub async fn steuern_einstellungen(&self, payload: &Leer16) -> Result<EinstellungenAusgabe, crate::Error> {
         self.query("steuern.einstellungen", payload).await
     }
     /// The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source.
@@ -10794,7 +11757,7 @@ impl crate::Client {
     pub async fn voranmeldungszeitraum_vorschlag(
         &self,
         payload: &VorschlagPayload2,
-    ) -> Result<Vorschlag2, crate::Error> {
+    ) -> Result<Vorschlag3, crate::Error> {
         self.query("voranmeldungszeitraum.vorschlag", payload).await
     }
     /// Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
@@ -10802,7 +11765,7 @@ impl crate::Client {
         self.query("vorgang.lesen", payload).await
     }
     /// The webhooks of the Mandant (without secrets).
-    pub async fn webhook_liste(&self, payload: &Leer17) -> Result<Vec<Webhook>, crate::Error> {
+    pub async fn webhook_liste(&self, payload: &Leer18) -> Result<Vec<Webhook>, crate::Error> {
         self.query("webhook.liste", payload).await
     }
     /// The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.
@@ -10818,7 +11781,7 @@ impl crate::Client {
         self.query("zugriff.lesen", payload).await
     }
     /// Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
-    pub async fn zugriff_meiner(&self, payload: &Leer18) -> Result<Meiner, crate::Error> {
+    pub async fn zugriff_meiner(&self, payload: &Leer19) -> Result<Meiner, crate::Error> {
         self.query("zugriff.meiner", payload).await
     }
 }
