@@ -20,7 +20,7 @@ pub mod team;
 pub mod voranmeldungszeitraum;
 
 pub use auth::Zugang;
-pub use einrichtung::Registrierung;
+pub use einrichtung::{Erweiterung, Registrierung};
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 

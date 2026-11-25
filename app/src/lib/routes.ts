@@ -1,3 +1,4 @@
+import { seiteVon } from './app.svelte'
 // The route table of the app. A route that is not here says so and links to the Startseite.
 // `:x` matches one segment; the screen decides which values it knows.
 export const ROUTES = [
@@ -141,6 +142,7 @@ export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freiga
 export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 
 export function known(path: string) {
+  if (seiteVon(path)) return true
   const s = path.split('/')
   return ROUTES.some((r) => {
     const p = r.split('/')

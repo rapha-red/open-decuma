@@ -972,7 +972,10 @@ th.num {
   padding: var(--s7) var(--s4);
 }
 .bare-foot {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s4);
   padding: var(--s4);
 }
 .interview {

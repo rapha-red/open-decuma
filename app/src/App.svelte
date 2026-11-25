@@ -5,6 +5,8 @@
   import { t } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
+  import ErweiterungSeite from './lib/ErweiterungSeite.svelte'
+  import { seiteVon } from './lib/app.svelte'
   import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
@@ -42,8 +44,10 @@
   import Kanzlei from './screens/Kanzlei.svelte'
 
   const s = $derived(seg())
-  const bare = $derived(BARE.includes(s[0]) || vollbild(s))
-  const offen = $derived(PUBLIC.includes(s[0]))
+  // A public page of an extension is shown bare and needs no session.
+  const oeffentlich = $derived(seiteVon(route.path)?.ort === 'oeffentlich')
+  const bare = $derived(BARE.includes(s[0]) || vollbild(s) || oeffentlich)
+  const offen = $derived(PUBLIC.includes(s[0]) || oeffentlich)
   let bereit = $state(false)
 
   /** Leads to the sign-in and back to this route afterwards. */
@@ -51,7 +55,7 @@
     // The sign-in screens handle their own refusals. The hash, not `route`: a second refusal in
     // flight arrives before the hashchange and must not nest the sign-in into its own `zurueck`.
     const ziel = location.hash.slice(1)
-    if (PUBLIC.includes(ziel.split(/[/?]/).filter(Boolean)[0])) return
+    if (PUBLIC.includes(ziel.split(/[/?]/).filter(Boolean)[0]) || seiteVon(ziel.split('?')[0])?.ort === 'oeffentlich') return
     const zurueck = ziel
     abgemeldet()
     bereit = false
@@ -79,7 +83,8 @@
   })
   // A route that needs a session loads the Account once; the public routes do not.
   $effect(() => {
-    if (!offen && !bereit && (!REDIRECTS[route.path] || route.path === '/belege')) start()
+    // after `installation`, which says which routes an extension makes public
+    if (app.installiert && !offen && !bereit && (!REDIRECTS[route.path] || route.path === '/belege')) start()
   })
 
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
@@ -154,6 +159,8 @@
       {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[1].startsWith('lsta-')}<LstaFreigabe zeitraum={s[1].slice(5)} druck={s[3] === 'druck'} />{:else if s[1].startsWith('zm-')}<ZmFreigabe meldung={s[1]} druck={s[3] === 'druck'} />{:else if jahrMeldung(s[1])}<JahrFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
     {:else if s[0] === 'start'}
       {#if bereit}<Onboarding />{/if}
+    {:else if oeffentlich}
+      <ErweiterungSeite angemeldet={bereit} />
     {:else if s[0] === 'einladung'}
       {#key route.path + (route.query.token ?? '')}<Einladung />{/key}
     {:else}
