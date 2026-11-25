@@ -374,7 +374,7 @@ pub(crate) async fn erfassen(
         let status = if k.richtung == "ausgabe" {
             status
         } else {
-            status_einnahme.clone()
+            status_einnahme
         };
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?
             && empfaenger_antwort != Some(crate::rechnungspruefung::EmpfaengerAntwort::FuerUnsAndererEmpfaenger);

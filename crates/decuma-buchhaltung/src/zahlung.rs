@@ -545,9 +545,7 @@ pub fn zaehlt(
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
     let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
-    if regel.anzahlung_bei_zahlung
-        && vorher
-        && (empfaenger || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
+    if regel.anzahlung_bei_zahlung && vorher && (empfaenger || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
     {
         return Zaehlt::Anzahlung;
     }

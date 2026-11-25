@@ -188,7 +188,7 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             let regel = plan.regel(&b.schluessel)?;
             einnahme |= regel.richtung == "ausgang";
             let status = if regel.richtung == "ausgang" {
-                status_einnahme.clone()
+                status_einnahme
             } else {
                 status
             };

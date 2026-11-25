@@ -281,8 +281,17 @@ fn zm_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
             .ok_or("no rule data frist.zusammenfassende_meldung")?,
     };
     let frist = |ende: NaiveDate| fristen::zm_frist(ende, &regel, &r.kalender).map_err(|x| x.message);
-    let bekannt = ["datum", "ohne_monatsverlaengerung", "monat_der_ueberschreitung", "meldungen", "ergebnisse"];
-    if let Some(k) = e.as_table().and_then(|t| t.keys().find(|k| !bekannt.contains(&k.as_str()))) {
+    let bekannt = [
+        "datum",
+        "ohne_monatsverlaengerung",
+        "monat_der_ueberschreitung",
+        "meldungen",
+        "ergebnisse",
+    ];
+    if let Some(k) = e
+        .as_table()
+        .and_then(|t| t.keys().find(|k| !bekannt.contains(&k.as_str())))
+    {
         return Err(format!("not expressible: the product gives no \"{k}\""));
     }
     let monat = |x: &str| format!("{x}-01").parse::<NaiveDate>().map_err(|_| format!("month {x}"));
@@ -302,7 +311,9 @@ fn zm_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
             .map(|x| {
                 Ok((
                     monat(s(x, "monat").unwrap_or_default())?,
-                    s(x, "bemessungsgrundlage").and_then(|b| b.parse().ok()).ok_or("bemessungsgrundlage")?,
+                    s(x, "bemessungsgrundlage")
+                        .and_then(|b| b.parse().ok())
+                        .ok_or("bemessungsgrundlage")?,
                 ))
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -332,7 +343,11 @@ fn zm_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
             })
             .collect();
         let ist: Vec<(Vec<String>, Option<NaiveDate>)> = ist.into_iter().map(|(a, b)| (a, Some(b))).collect();
-        return if ist == soll { Ok(()) } else { Err(format!("engine {ist:?}, expected {soll:?}")) };
+        return if ist == soll {
+            Ok(())
+        } else {
+            Err(format!("engine {ist:?}, expected {soll:?}"))
+        };
     }
     if let Some(l) = g.get("lieferungen").and_then(Value::as_array) {
         let igl = r

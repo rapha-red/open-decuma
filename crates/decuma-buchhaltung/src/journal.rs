@@ -1229,7 +1229,7 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             Some(k) => {
                 let regel = plan.regel(k)?;
                 let status = if regel.richtung == "ausgang" {
-                    status_einnahme.clone()
+                    status_einnahme
                 } else {
                     status
                 };

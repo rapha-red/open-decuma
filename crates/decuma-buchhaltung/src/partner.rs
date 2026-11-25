@@ -410,32 +410,32 @@ pub fn auswerten(antwort: &Value) -> (&'static str, Option<String>, std::collect
 /// ust-idnr-pruefung.md, "Bestätigungsverfahren des BZSt"), for the warning: the number is not
 /// valid, and since when or until when.
 pub fn statustext(antwort: &Value, sp: decuma_commands::Sprache) -> Option<String> {
+    use decuma_commands::Sprache::{De, En};
     let tag = |k: &str| {
         antwort[k]
             .as_str()
             .and_then(|s| s.get(..10)?.parse::<chrono::NaiveDate>().ok())
             .map(|d| sp.tag(d))
-            .unwrap_or_else(|| "?".into())
     };
-    Some(match antwort["status"].as_str()? {
-        "evatr-2001" => sp
+    Some(match (antwort["status"].as_str()?, sp) {
+        ("evatr-2001", _) => sp
             .pick("The number is not issued.", "Die Nummer ist nicht vergeben.")
-            .to_string(),
-        "evatr-2002" => match sp {
-            decuma_commands::Sprache::De => format!("Die Nummer ist erst ab dem {} gültig.", tag("gueltigAb")),
-            decuma_commands::Sprache::En => format!("The number is valid only from {}.", tag("gueltigAb")),
+            .into(),
+        ("evatr-2002", De) => match tag("gueltigAb") {
+            Some(a) => format!("Die Nummer ist erst ab dem {a} gültig."),
+            None => "Die Nummer ist noch nicht gültig.".into(),
         },
-        "evatr-2006" => match sp {
-            decuma_commands::Sprache::De => format!(
-                "Die Nummer war vom {} bis zum {} gültig.",
-                tag("gueltigAb"),
-                tag("gueltigBis")
-            ),
-            decuma_commands::Sprache::En => format!(
-                "The number was valid from {} to {}.",
-                tag("gueltigAb"),
-                tag("gueltigBis")
-            ),
+        ("evatr-2002", En) => match tag("gueltigAb") {
+            Some(a) => format!("The number is valid only from {a}."),
+            None => "The number is not valid yet.".into(),
+        },
+        ("evatr-2006", De) => match (tag("gueltigAb"), tag("gueltigBis")) {
+            (Some(a), Some(b)) => format!("Die Nummer war vom {a} bis zum {b} gültig."),
+            _ => "Die Nummer ist nicht mehr gültig.".into(),
+        },
+        ("evatr-2006", En) => match (tag("gueltigAb"), tag("gueltigBis")) {
+            (Some(a), Some(b)) => format!("The number was valid from {a} to {b}."),
+            _ => "The number is no longer valid.".into(),
         },
         _ => return None,
     })

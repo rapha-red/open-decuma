@@ -240,9 +240,14 @@ fn verschieben_in(mut d: NaiveDate, kalender: Option<(&Kalender, String)>) -> (N
 /// The Frist of the Zusammenfassende Meldung for a Meldezeitraum ending on `ende` (rule data
 /// `frist.zusammenfassende_meldung`): no Dauerfristverlängerung, moved over nationwide holidays only.
 pub fn zm_frist(ende: NaiveDate, regel: &Regel, kalender: &Kalender) -> Result<NaiveDate, Error> {
-    let tage = eintrag(&regel.eintraege, "abgabe")?.tage_nach_ablauf.unwrap_or_default();
+    let tage = eintrag(&regel.eintraege, "abgabe")?
+        .tage_nach_ablauf
+        .unwrap_or_default();
     Ok(verschieben_in(ende + Days::new(tage), Some((kalender, "bund".into()))).0)
 }
+
+/// One Meldung of the Zusammenfassende Meldung: its months (first days) and the last day of its period.
+pub type ZmMeldung = (Vec<NaiveDate>, NaiveDate);
 
 /// The Meldezeiträume of one quarter of a quarterly filer of the Zusammenfassende Meldung, from its
 /// Warenlieferungen and Dreiecksgeschäfte per month (`monate`: first day of the month, sum of the
@@ -253,14 +258,14 @@ pub fn zm_frist(ende: NaiveDate, regel: &Regel, kalender: &Kalender) -> Result<N
 pub fn zm_quartal(
     monate: &[(NaiveDate, decuma_core::Betrag)],
     regel: &Regel,
-) -> Result<(Option<NaiveDate>, Vec<(Vec<NaiveDate>, NaiveDate)>), Error> {
+) -> Result<(Option<NaiveDate>, Vec<ZmMeldung>), Error> {
     let grenze = eintrag(&regel.eintraege, "grenze_warenlieferungen")?
         .betrag
         .ok_or_else(|| internal("grenze_warenlieferungen"))?;
     let ende = |m: NaiveDate| m + Months::new(1) - Days::new(1);
     let mut summe = decuma_core::Betrag::ZERO;
     let mut ueber = None;
-    let mut meldungen: Vec<(Vec<NaiveDate>, NaiveDate)> = vec![(vec![], NaiveDate::MIN)];
+    let mut meldungen: Vec<ZmMeldung> = vec![(vec![], NaiveDate::MIN)];
     for (m, b) in monate {
         summe += *b;
         meldungen.last_mut().expect("one Meldung").0.push(*m);
@@ -284,7 +289,11 @@ pub fn zm_quartal(
 /// days, counted by § 108 Abs. 1 AO with § 188 Abs. 1 BGB, the end moved by § 108 Abs. 3 AO
 /// (Bundesfinanzhof, V B 16/09, 17/09; kb fristen/feiertage-und-fristverschiebung.md,
 /// "Zahlungsschonfrist"). None for cash and cheque (§ 240 Abs. 3 Satz 2, § 224 Abs. 2 Nr. 1 AO).
-pub fn schonfrist(faelligkeit: NaiveDate, bar_oder_scheck: bool, kalender: Option<(&Kalender, Land)>) -> Option<NaiveDate> {
+pub fn schonfrist(
+    faelligkeit: NaiveDate,
+    bar_oder_scheck: bool,
+    kalender: Option<(&Kalender, Land)>,
+) -> Option<NaiveDate> {
     (!bar_oder_scheck).then(|| verschieben(faelligkeit + Days::new(3), kalender).0)
 }
 

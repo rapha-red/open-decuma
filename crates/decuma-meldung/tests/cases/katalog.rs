@@ -686,11 +686,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             leistung: v.leistungsdatum.or(v.eust_entstanden_am),
             rechnung: v.rechnungsdatum,
             erhalten: v.erhalten(),
-            eingang: v
-                .erhalten()
-                .or(v.gebucht_am)
-                .or(v.rechnungsdatum)
-                .or(v.leistungsdatum),
+            eingang: v.erhalten().or(v.gebucht_am).or(v.rechnungsdatum).or(v.leistungsdatum),
             vorsteuer_abziehbar: (v.vorsteuerabzug.as_deref() == Some("keiner")).then_some(false),
             zahlung: v
                 .zahlungen
@@ -1054,7 +1050,10 @@ fn folgejahr_pruefen(r: &Regeln, e: &toml::Value, summe: Betrag) -> Result<(), S
     {
         return Err(format!("{summe}: over the limit {ueber}, expected {x}"));
     }
-    if let Some(b) = e.get("status_folgejahr").and_then(|x| x.get("besteuerung")).and_then(|x| x.as_str())
+    if let Some(b) = e
+        .get("status_folgejahr")
+        .and_then(|x| x.get("besteuerung"))
+        .and_then(|x| x.as_str())
         && (b == "Regelbesteuerung") != ueber
     {
         return Err(format!("{summe}: next year expected {b}"));
@@ -1070,16 +1069,28 @@ fn folgejahr_pruefen(r: &Regeln, e: &toml::Value, summe: Betrag) -> Result<(), S
 fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     let laufend = |e: &toml::Value| -> Result<(), String> {
         let netto: Betrag = e.get("entgelt").and_then(|x| x.as_str()).map(betrag).ok_or("entgelt")?;
-        let vorher = k.gegeben.mandant.gesamtumsatz_laufendes_jahr_vor_dem_vorgang.as_deref().map_or(Betrag::ZERO, betrag);
+        let vorher = k
+            .gegeben
+            .mandant
+            .gesamtumsatz_laufendes_jahr_vor_dem_vorgang
+            .as_deref()
+            .map_or(Betrag::ZERO, betrag);
         let summe = vorher + netto;
         let ueber = lage(summe, r.grenzen.laufendes_jahr, None) == Some(Lage::Ueberschritten);
         let soll = |n: &str| e.get(n).and_then(|x| x.as_bool());
-        for n in ["grenze_laufendes_jahr_ueberschritten", "umsatz_steuerpflichtig", "voranmeldung"] {
+        for n in [
+            "grenze_laufendes_jahr_ueberschritten",
+            "umsatz_steuerpflichtig",
+            "voranmeldung",
+        ] {
             if soll(n).is_some_and(|x| x != ueber) {
                 return Err(format!("{summe}: {n} {ueber}"));
             }
         }
-        if e.get("gesamtumsatz").and_then(|x| x.as_str()).is_some_and(|x| betrag(x) != summe) {
+        if e.get("gesamtumsatz")
+            .and_then(|x| x.as_str())
+            .is_some_and(|x| betrag(x) != summe)
+        {
             return Err(format!("Gesamtumsatz {summe}"));
         }
         // The day of the change is the day of the crossing payment, which the given facts of the
@@ -1092,13 +1103,22 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         Ok(())
     };
     if !k.gegeben.eingaben.is_empty() {
-        let ergebnisse = k.erwartet.get("ergebnisse").and_then(|v| v.as_array()).ok_or("ergebnisse")?;
+        let ergebnisse = k
+            .erwartet
+            .get("ergebnisse")
+            .and_then(|v| v.as_array())
+            .ok_or("ergebnisse")?;
         for (ein, e) in k.gegeben.eingaben.iter().zip(ergebnisse) {
             if let Some(s) = ein.get("gesamtumsatz_2026").and_then(|x| x.as_str()) {
                 folgejahr_pruefen(r, e, betrag(s))?;
             } else {
                 laufend(&toml::Value::Table(
-                    ein.as_table().into_iter().chain(e.as_table()).flatten().map(|(a, b)| (a.clone(), b.clone())).collect(),
+                    ein.as_table()
+                        .into_iter()
+                        .chain(e.as_table())
+                        .flatten()
+                        .map(|(a, b)| (a.clone(), b.clone()))
+                        .collect(),
                 ))?;
             }
         }
@@ -1118,7 +1138,10 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         };
         let soll_offen = v.get("status").and_then(|x| x.as_str()) == Some("nicht_berechenbar");
         if soll_offen != offen.contains(&jahr) {
-            return Err(format!("{jahr}: open {}, expected open {soll_offen}", offen.contains(&jahr)));
+            return Err(format!(
+                "{jahr}: open {}, expected open {soll_offen}",
+                offen.contains(&jahr)
+            ));
         }
     }
     let erwartet = k
@@ -1239,9 +1262,17 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             (Some(_), Some(false)) => diff.push(format!("{}: a Meldung is due, expected none", p.zeitraum)),
             (Some(l), _) if p.berichtigung == Some(false) => {
                 let jetzt = decuma_meldung::kennzahlwerte(&r.def, &l.werte);
-                let u = k.gegeben.uebermittelt.iter().flat_map(|u| u.alle()).find(|u| u.zeitraum == p.zeitraum);
+                let u = k
+                    .gegeben
+                    .uebermittelt
+                    .iter()
+                    .flat_map(|u| u.alle())
+                    .find(|u| u.zeitraum == p.zeitraum);
                 if u.is_none_or(|u| u.kennzahlen != jetzt) {
-                    diff.push(format!("{}: expected no corrected Voranmeldung, the engine computes {jetzt:?}", p.zeitraum));
+                    diff.push(format!(
+                        "{}: expected no corrected Voranmeldung, the engine computes {jetzt:?}",
+                        p.zeitraum
+                    ));
                 }
             }
             (Some(l), _) => {

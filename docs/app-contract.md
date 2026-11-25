@@ -161,7 +161,7 @@ Shapes:
 
 | Name | Payload | Result and refusals |
 |---|---|---|
-| `buchung.erfassen` (idempotent) | `Erfassung` | `{buchung_id, nummer, vorgang_id, beleg_id, belegdaten_id, rueckfrage_id}`: the Vorgang (created if absent), the Belegdaten record and the Buchung. A duplicate by content is not booked: `buchung_id` and `nummer` are null and `rueckfrage_id` names the Rückfrage "Ist das derselbe Beleg?" (the capture waits as the Vorschlag). Warnings `betrag_weicht_vom_beleg_ab`, `betraege_unstimmig`, `gegenkonto_fehlt`, `zeitraum_bereits_gemeldet`, `meldezeitraum_offen`. Refusals below |
+| `buchung.erfassen` (idempotent) | `Erfassung` | `{buchung_id, nummer, vorgang_id, beleg_id, belegdaten_id, rueckfrage_id}`: the Vorgang (created if absent), the Belegdaten record and the Buchung. A duplicate by content is not booked: `buchung_id` and `nummer` are null and `rueckfrage_id` names the Rückfrage "Ist das derselbe Beleg?" (the capture waits as the Vorschlag). Warnings `betrag_weicht_vom_beleg_ab`, `betraege_unstimmig`, `gegenkonto_fehlt`, `zeitraum_bereits_gemeldet`, `meldezeitraum_offen`, `ohne_rechnung`. Refusals below |
 | `buchung.buchen` (idempotent) | `ManuelleBuchung` | `{buchung_id, nummer}`: the manual Buchung of the Profi-Ansicht (the form is the Entwurf; it becomes a Buchung by this Command) |
 | `buchung.stornieren` (idempotent) | `{buchung_id}` (Begründung in the envelope) | `{storno_id, nummer, vorgang_id, vorgang_zustand}`: the full reversal as a Buchung of its own; its Vorgang returns to the state before the Buchung ("Rückgängig"). `conflict` for a second Storno (`detail` names the Storno's number) and for reversing a Storno |
 | `buchung.korrigieren` (idempotent) | `{buchung_id, neu: {buchung: ManuelleBuchung} \| {erfassung: Erfassung}}` | `{storno_id, buchung_id}`: Storno and replacement in one transaction; when the replacement is refused nothing is written |
@@ -202,7 +202,7 @@ Refusals (`detail` and `next_step` in German and English):
 | A key the Umsatzsteuer status of the day excludes: a Kleinunternehmer uses only keys without Vorsteuer and the § 13b and Erwerb keys (booked without deduction); Istversteuerung refuses own turnover with tax | `validation` | |
 | `erstattung` with a key that has a Meldezeitraum; paid (`bank`, `bar`, `privat_ausgelegt`) before a Leistungsdatum after today (Anzahlung) | `validation` | |
 
-Warnings (`warnungen`, never blocking; the app shows each beside its field): `betrag_weicht_vom_beleg_ab` (an amount differs from the Belegdaten read by the port; `text` names the field and both values), `betraege_unstimmig` (net, tax and gross do not fit each other or the rate), `gegenkonto_fehlt`, `zeitraum_bereits_gemeldet` (a hook Filing 1 fills; not raised yet), `meldezeitraum_offen` (a key whose reporting period no source settles; the line carries no `meldedatum`), `dublette`.
+Warnings (`warnungen`, never blocking; the app shows each beside its field): `betrag_weicht_vom_beleg_ab` (an amount differs from the Belegdaten read by the port; `text` names the field and both values), `betraege_unstimmig` (net, tax and gross do not fit each other or the rate), `gegenkonto_fehlt`, `zeitraum_bereits_gemeldet` (a hook Filing 1 fills; not raised yet), `meldezeitraum_offen` (a key whose reporting period no source settles; the line carries no `meldedatum`), `ohne_rechnung` (an Eigenbeleg on a key whose tax the recipient owes: no Rechnung, the amount from the contract or an estimate; also on `buchung.buchen`), `dublette`.
 
 ### Readiness
 
