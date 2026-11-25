@@ -391,7 +391,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 let ist = regeln::status(ctx, md).await?.ist;
                 let ku = regeln::status(ctx, datum).await?.kleinunternehmer;
-                zaehlt = self::zaehlt(r, Some(md), datum, ist, ku, betrag);
+                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, datum, ist, ku, betrag);
             }
         }
         let zeile = Zeile {
@@ -528,20 +528,23 @@ pub enum Zaehlt {
 
 /// How a keyed line of a Rechnung counts for a payment on `datum`: [`Zaehlt::Anzahlung`] when the
 /// key moves the tax to an earlier payment (`anzahlung_bei_zahlung`, own tax under Soll or tax the
-/// recipient owes) and the payment comes before the line's deciding day; else the Ist/Soll rule.
+/// recipient owes) and the payment comes before the performance (`leistung`, else the line's
+/// deciding day): a payment after the performance never moves the period forward (§ 13 Abs. 1
+/// Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2 UStG); else the Ist/Soll rule.
 /// A payment received while a Kleinunternehmer (`ku_am_zahltag`) is no Anzahlung of own tax: when
 /// the turnover is taxed after the change by the limit, it is taxed whole on its own day
 /// (Abschnitt 19.7 Abs. 1 Satz 4 UStAE).
 pub fn zaehlt(
     regel: &regeln::SchluesselRegel,
     meldedatum: Option<NaiveDate>,
+    leistung: Option<NaiveDate>,
     datum: NaiveDate,
     ist_am_tag: bool,
     ku_am_zahltag: bool,
     betrag: Betrag,
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
-    let vorher = meldedatum.is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
+    let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
     if regel.anzahlung_bei_zahlung
         && vorher
         && (empfaenger || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))

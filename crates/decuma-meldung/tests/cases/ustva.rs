@@ -292,7 +292,15 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                 .filter(|l| l.steuerschluessel.is_some())
                 .map(|l| {
                     let zaehlt = match (l.steuerschluessel.as_deref().and_then(|k| r.regel(k)), l.meldedatum) {
-                        (Some(x), Some(d)) => zahlung::zaehlt(x, Some(d), z.datum, st.ist(d), st.kleinunternehmer(z.datum), betrag),
+                        (Some(x), Some(d)) => zahlung::zaehlt(
+                            x,
+                            Some(d),
+                            tage(erste).leistung,
+                            z.datum,
+                            st.ist(d),
+                            st.kleinunternehmer(z.datum),
+                            betrag,
+                        ),
                         _ => zahlung::Zaehlt::Nein,
                     };
                     (l.clone(), zaehlt)

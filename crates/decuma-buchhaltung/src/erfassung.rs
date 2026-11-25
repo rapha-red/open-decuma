@@ -281,6 +281,7 @@ pub(crate) async fn erfassen(
     let mut satz_erster = None;
     let mut teile: Vec<Teil> = vec![];
     let mut zusatz = vec![];
+    let mut ohne_rechnung = false;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let kname = z.kategorie.as_deref().unwrap_or_default();
@@ -368,6 +369,7 @@ pub(crate) async fn erfassen(
         }
         if e.eigenbeleg.is_some() {
             journal::eigenbeleg_pruefen(&plan, &key)?;
+            ohne_rechnung |= journal::ohne_rechnung_warnen(&regel);
         }
         let status = if k.richtung == "ausgabe" {
             status
@@ -436,6 +438,9 @@ pub(crate) async fn erfassen(
             a,
         });
         zusatz.push((n, z.clone(), regel.clone(), empfaenger));
+    }
+    if ohne_rechnung {
+        journal::warnen_ohne_rechnung(ctx);
     }
     journal::je_rechnung(&plan, &mut teile)?;
     for (a, (n, z, regel, empfaenger)) in teile.into_iter().map(|t| t.a).zip(zusatz) {

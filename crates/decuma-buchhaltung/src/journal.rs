@@ -997,6 +997,21 @@ pub(crate) fn eigenbeleg_pruefen(plan: &Plan, key: &str) -> Result<(), Error> {
     )))
 }
 
+/// A key whose tax the recipient owes, booked on an Eigenbeleg: the Rechnung is no condition of the
+/// deduction (Kennzahl 67), the base comes from the contract or an estimate (Abschnitt 13b.15
+/// Abs. 2 und 3 UStAE, kb reverse-charge-eingangsleistungen.md); warned, never refused.
+pub fn ohne_rechnung_warnen(regel: &SchluesselRegel) -> bool {
+    regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang"
+}
+
+pub(crate) fn warnen_ohne_rechnung(ctx: &mut Ctx) {
+    ctx.warn(
+        "ohne_rechnung",
+        "There is no Rechnung for this Vorgang; the amount comes from the contract or an estimate. Add the Rechnung when it arrives.",
+        "Zu diesem Vorgang liegt keine Rechnung vor; der Betrag stammt aus dem Vertrag oder ist geschätzt. Ergänze die Rechnung, sobald sie eingeht.",
+    );
+}
+
 /// Writes an Eigenbeleg as a Beleg without pages, with the fields the GoBD name: a number assigned
 /// here, date, amount, recipient, purpose, author and why no document from outside exists.
 pub async fn eigenbeleg_anlegen(
@@ -1269,6 +1284,13 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             if let Some(k) = &z.steuerschluessel {
                 eigenbeleg_pruefen(&plan, k)?;
             }
+        }
+        if zeilen
+            .iter()
+            .filter_map(|z| z.steuerschluessel.as_deref())
+            .any(|k| plan.regel(k).is_ok_and(ohne_rechnung_warnen))
+        {
+            warnen_ohne_rechnung(ctx);
         }
         let betrag: Betrag = zeilen.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
         belege.push(eigenbeleg_anlegen(ctx, e, p.datum, betrag, p.vorgang_id).await?);

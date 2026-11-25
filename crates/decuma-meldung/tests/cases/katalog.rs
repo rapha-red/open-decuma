@@ -1010,7 +1010,7 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
             }
         }
     }
-    if p.warnung.is_some() && !formular::kz61_ohne_erwerb(&lauf.ergebnis) {
+    if p.warnung.as_deref().is_some_and(|w| w.contains("Kennzahl 61")) && !formular::kz61_ohne_erwerb(&lauf.ergebnis) {
         diff.push("expected the warning about Kz 61 without an acquisition".into());
     }
     if offen_ist.is_empty()
@@ -1245,7 +1245,20 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                 }
             }
             (Some(l), _) => {
-                let d = vergleichen(r, p, &l);
+                let mut d = vergleichen(r, p, &l);
+                // A Vorgang without a Rechnung on a key whose tax the recipient owes: the capture warns.
+                if p.warnung.as_deref().is_some_and(|w| w.contains("keine Rechnung"))
+                    && !k.gegeben.vorgaenge.iter().any(|v| {
+                        matches!(v.rechnung_erhalten, Some(Erhalten::Nie(false)))
+                            && schluessel(v)
+                                .ok()
+                                .flatten()
+                                .and_then(|key| r.schluessel.iter().find(|x| x.schluessel == key))
+                                .is_some_and(decuma_buchhaltung::journal::ohne_rechnung_warnen)
+                    })
+                {
+                    d.push("expected the warning about the missing Rechnung".into());
+                }
                 if d.is_empty() {
                     gedeckt.extend(ustva::gemeldet(r, &l.ergebnis, &l.werte));
                 }
