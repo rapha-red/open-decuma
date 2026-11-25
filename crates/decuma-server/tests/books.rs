@@ -407,7 +407,7 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     let (_, r) = i.cmd(&t, &m, "buchung.buchen", schief).await;
     refused(&r, "validation");
     assert!(
-        r["detail"].as_str().unwrap().contains("1.00") && r["detail"].as_str().unwrap().contains("Haben"),
+        r["detail"].as_str().unwrap().contains("1,00 €") && r["detail"].as_str().unwrap().contains("Haben"),
         "{r}"
     );
 
@@ -1224,7 +1224,8 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "ohne_leistungsdatum",
             json!({ "eigenbeleg": { "begruendung": "Rechnung fehlt", "empfaenger": "Cloud SARL", "zweck": "Hosting" },
             "belegdaten": { "zeilen": [zeile("software_eu", json!({}))] } }),
-            "leistungsdatum",
+            // The field in words, never its key (UI check train 8).
+            "Leistungsdatum fehlt",
         ),
     ];
     for (name, mut e, norm) in faelle.drain(..) {

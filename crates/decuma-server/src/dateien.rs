@@ -96,7 +96,7 @@ pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
         Err(e) => {
             let e = if e.code == Code::NotFound {
                 e.de("Diese Datei gibt es nicht.")
-                    .next_de("Prüfe den Hash; er steht in den Seiten des Belegs (beleg.lesen).")
+                    .next_de("Prüfe den Hash; er steht in den Seiten des Belegs.")
             } else {
                 e
             };

@@ -100,19 +100,19 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   expect((await buchen()).body.code).not.toBe('not_allowed')
   await page.reload()
   const mitglied = page.getByRole('row', { name: /Toni Muster/ })
-  await expect(mitglied).toContainText('arbeitet mit')
+  await expect(mitglied).toContainText('Arbeitet mit')
   await mitglied.getByRole('button', { name: /^Nur lesen/ }).click()
   await expect(page.locator('.toast')).toContainText('Toni Muster darf nur noch lesen.')
   expect((await buchen()).body.code).toBe('not_allowed')
   await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click()
-  await expect(mitglied).toContainText('arbeitet mit')
+  await expect(mitglied).toContainText('Arbeitet mit')
   expect((await buchen()).body.code).not.toBe('not_allowed')
 
   // The detail sheet: the switches and what the person did.
   await mitglied.getByRole('link', { name: 'Toni Muster' }).click()
   const detail = page.getByRole('dialog', { name: 'Toni Muster' })
   await expect(detail.getByRole('switch', { name: 'Sieht und bearbeitet die Bücher' })).toBeDisabled()
-  await expect(detail).toContainText('geschaeftspartner.anlegen')
+  await expect(detail).toContainText('Geschäftspartner angelegt')
   await a11y(page)
   await detail.getByRole('button', { name: 'Zugriff entziehen' }).click()
   await page.getByRole('dialog', { name: 'Zugriff von Toni Muster entziehen?' }).getByRole('button', { name: 'Zugriff entziehen' }).click()
@@ -201,7 +201,8 @@ test('Regel im Editor: derselbe Datensatz wie über die API, als Satz; einschalt
   const detail = page.getByRole('dialog', { name: 'Energie buchen' })
   await expect(detail.getByTestId('satz')).toHaveText(regel.satz)
   expect(regel.satz).toContain('Muster Energie')
-  await detail.getByText('Als JSON').click()
+  // Command and payload only behind "Experte" (D-262).
+  await detail.getByText('Experte: Befehl und Eingaben').click()
   const json = JSON.parse(await detail.getByTestId('regel-json').inputValue())
   expect(json).toEqual({ name: regel.name, art: regel.art, ausloeser: regel.ausloeser, bedingung: regel.bedingung, aktion: regel.aktion })
   // One created through the API reads the same in the list.

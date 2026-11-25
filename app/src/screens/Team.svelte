@@ -32,7 +32,7 @@
   const cols: Col<Z>[] = [
     { key: 'name', label: t('team.person'), sort: true, value: (z) => z.name || z.email },
     { key: 'art', label: t('team.art'), tip: t('team.art.tip'), options: ['inhaber', 'teammitglied', 'berater', 'einladung'].map((a) => [a, t(`team.art.${a}` as Key)]), value: artText },
-    { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.art === 'einladung' ? t(z.zustand === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.zustand === 'widerrufen' ? t('team.widerrufen') : z.rechte_text) },
+    { key: 'rechte', label: t('team.rechte'), tip: t('team.rechte.tip'), value: (z) => (z.art === 'einladung' ? t(z.zustand === 'abgelaufen' ? 'team.einladung.abgelaufen' : 'team.einladung.offen') : z.zustand === 'widerrufen' ? t('team.widerrufen') : z.rechte_text.charAt(0).toUpperCase() + z.rechte_text.slice(1)) },
     { key: 'zuletzt_aktiv', label: t('team.aktiv'), sort: true, value: (z) => (z.art === 'einladung' ? t('team.bis', { datum: datum(z.laeuft_ab_am) }) : z.zuletzt_aktiv ? datum(z.zuletzt_aktiv, true) : t('team.nie')) },
   ]
 
@@ -302,7 +302,7 @@
       {#if person.verlauf.length}
         <ul class="rows taten">
           {#each person.verlauf as e (e.seq)}
-            <li class="row static"><span class="row-label">{datum(e.at, true)}</span><span class="row-value"><code>{e.command}</code>{#if e.begruendung}{' · '}{e.begruendung}{/if}</span></li>
+            <li class="row static"><span class="row-label">{datum(e.at, true)}</span><span class="row-value">{e.satz}{#if e.begruendung}{' · '}{e.begruendung}{/if}</span></li>
           {/each}
         </ul>
       {:else}

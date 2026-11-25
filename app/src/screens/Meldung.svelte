@@ -167,7 +167,7 @@
             <td colspan="2">
               <strong class="h-ergebnis"><span class="term" use:tip={t('meldung.ergebnis.tip')}>{t(Number(m.ergebnis.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</span></strong>
               <span class="mono quiet">Kz 83</span>
-              {#if m.frist && m.zustand !== 'entfaellt'}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}</span>{/if}
+              {#if m.frist && m.zustand !== 'entfaellt' && Number(m.ergebnis.gemeldet) > 0}<span class="quiet"> · {t('frist.zahlbar', { datum: datum(m.frist.zahlung_bis) })}</span>{/if}
             </td>
             <td class="num"><span class="hero" data-testid="ergebnis">{geld(String(m.ergebnis.gemeldet).replace('-', ''))}</span></td>
           </tr>

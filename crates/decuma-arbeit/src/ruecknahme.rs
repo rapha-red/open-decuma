@@ -1250,7 +1250,8 @@ impl Command for Zuruecknehmen {
                         ),
                         &format!(
                             "{}: Berichtigung nötig, mit den vollständigen neuen Werten (Zahllast jetzt {}). {de}",
-                            m.bezeichnung, m.zahllast
+                            m.bezeichnung,
+                            decuma_commands::Sprache::De.eur(m.zahllast)
                         ),
                     );
                 }

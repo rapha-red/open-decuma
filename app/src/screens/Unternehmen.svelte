@@ -83,6 +83,7 @@
     if (th === 'firma') return [info.anzeigename, info.steuernummer].filter(Boolean).join(', ')
     if (th === 'register') return register ?? t('wert.offen')
     if (th === 'personen') return personen ?? t('wert.offen')
+    if (th === 'gesellschafter') return t('gs.wert')
     return info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine')
   }
   const isThema = (x: string | undefined): x is Thema => !!x && THEMEN[g].includes(x as Thema)
@@ -111,7 +112,7 @@
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
                 <li class:attn={!b.bereit}>
-                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => f.text).join('; ') })}
+                  {b.bereit ? t('bereit.ja', { meldung: t(`meldung.${b.meldung}` as Key) }) : b.fehlend.length ? t('bereit.fehlt', { meldung: t(`meldung.${b.meldung}` as Key), was: b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ') }) : b.grund || b.naechster_schritt}
                 </li>
               {/each}
             </ul>

@@ -296,7 +296,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
         )
         .de(format!(
             "Der Zeitraum beginnt am {} nach seinem Ende am {}.",
-            z.von, z.bis
+            decuma_commands::Sprache::De.tag(z.von),
+            decuma_commands::Sprache::De.tag(z.bis)
         ))
         .next("Give von on or before bis.")
         .next_de("Gib von gleich oder vor bis an."));
@@ -334,7 +335,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
             return Err(Error::new(Code::NotFound, "no such Kostenstelle")
                 .de("Diese Kostenstelle gibt es nicht.")
                 .next("List the Kostenstellen first (kostenstelle.liste).")
-                .next_de("Lies zuerst die Kostenstellen (kostenstelle.liste)."));
+                .next_de("Lies zuerst die Kostenstellen."));
         }
     }
     let bis = z.bis.max(v.map_or(z.bis, |v| v.bis));

@@ -205,6 +205,9 @@ pub fn aktion_wort(command: &str, sp: Sprache) -> &'static str {
         "belegdaten.korrigieren" => ("correct the Belegdaten", "die Belegdaten korrigieren"),
         "kassenbuch.eintragen" => ("make an entry in the Kassenbuch", "einen Eintrag ins Kassenbuch machen"),
         "geschaeftspartner.anlegen" => ("create a Geschäftspartner", "einen Geschäftspartner anlegen"),
+        "posten.rest_erlassen" => ("waive the rest for good", "den Rest endgültig erlassen"),
+        "forderung.ausbuchen" => ("write off the Forderung", "die Forderung ausbuchen"),
+        "kurs.erfassen" => ("record the exchange rate", "den Umrechnungskurs erfassen"),
         _ => ("run an action", "eine Aktion ausführen"),
     };
     sp.pick(en, de)
@@ -217,6 +220,8 @@ pub struct Regel {
     #[serde(flatten)]
     pub regel: RegelDaten,
     pub satz: String,
+    /// The action in words ("den Beleg buchen"), never the Command name.
+    pub dann: String,
     pub aktiv: bool,
     /// null, von_hand or schleife.
     pub pausiert_grund: Option<String>,
@@ -254,6 +259,7 @@ fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
     Ok(Regel {
         regel_id,
         satz: regel.satz(sp),
+        dann: aktion_wort(&regel.aktion.command, sp).into(),
         pruefsumme: regel.pruefsumme(),
         regel,
         aktiv,
@@ -1321,7 +1327,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             r.satz(Sprache::De),
-            "Wenn ein Beleg gelesen wurde und Aussteller enthält \"Muster\" und Bruttobetrag höchstens \"119.00\", dann den Beleg buchen."
+            "Wenn ein Beleg gelesen wurde und Aussteller enthält \"Muster\" und Bruttobetrag höchstens \"119,00\", dann den Beleg buchen."
         );
         assert_eq!(
             r.satz(Sprache::En),

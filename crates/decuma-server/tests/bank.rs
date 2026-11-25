@@ -191,6 +191,57 @@ fn codes(r: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The German texts of a response a person reads: refusals, warnings, Rückfragen, Eingang lines.
+fn de_texte(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                match (k.as_str(), x) {
+                    (
+                        "detail" | "next_step" | "text" | "frage" | "frage_de" | "zeile" | "titel" | "satz",
+                        Value::String(s),
+                    ) => out.push(s.clone()),
+                    _ => de_texte(x, out),
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| de_texte(x, out)),
+        _ => {}
+    }
+}
+
+/// A German text never shows an ISO day (2026-01-20) or a decimal point (92.00): every amount
+/// and day goes through the one German formatter (Sprache::eur, tag, monat).
+fn deutsch_formatiert(texte: &[String]) {
+    let iso = |w: &[u8]| {
+        w.len() == 10
+            && w.iter().enumerate().all(|(i, c)| {
+                if i == 4 || i == 7 {
+                    *c == b'-'
+                } else {
+                    c.is_ascii_digit()
+                }
+            })
+    };
+    for t in texte {
+        let b = t.as_bytes();
+        let punkt = (1..b.len().saturating_sub(2)).any(|i| {
+            b[i] == b'.'
+                && b[i - 1].is_ascii_digit()
+                && b[i + 1].is_ascii_digit()
+                && b[i + 2].is_ascii_digit()
+                // Not a German day (20.01.2026): no point right after the two digits.
+                && b.get(i + 3).is_none_or(|c| !c.is_ascii_alphanumeric() && *c != b'.')
+                // A reference such as "Abschnitt 14.11 UStAE" is no amount.
+                && !t[..i].trim_end_matches(|c: char| c.is_ascii_digit()).ends_with("Abschnitt ")
+        });
+        assert!(
+            !b.windows(10).any(iso) && !punkt,
+            "German text with ISO day or decimal point: {t}"
+        );
+    }
+}
+
 /// Replaces ids so a golden file is stable.
 fn normal(v: &Value) -> Value {
     match v {
@@ -354,10 +405,10 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     refused(&r, "conflict");
     let d = r["detail"].as_str().unwrap();
     for x in [
-        "10300.00",
-        "2026-01-16",
-        "10800.00",
-        "2026-01-15",
+        "10.300,00 €",
+        "16.01.2026",
+        "10.800,00 €",
+        "15.01.2026",
         "Regel dieses Produkts",
     ] {
         assert!(d.contains(x), "{x} in {d}");
@@ -424,7 +475,7 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     let (s, r) = i.cmd(&t, &m, "bankumsaetze.einliefern", luecke.clone()).await;
     assert_eq!(s, 409);
     refused(&r, "conflict");
-    assert!(r["detail"].as_str().unwrap().contains("10800.00"), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("10.800,00 €"), "{r}");
 
     let (_, key) = i
         .cmd(
@@ -794,7 +845,10 @@ async fn csv_without_balance_column() {
         s, 409,
         "a stated closing balance the file does not lead to refuses it: {r}"
     );
-    let r = i.ok(&t, &m, "bankdatei.importieren", datei1).await;
+    let mut texte = vec![];
+    de_texte(&r, &mut texte);
+    let r = i.ok(&t, &m, "bankdatei.importieren", datei1.clone()).await;
+    de_texte(&r, &mut texte);
     assert_eq!(r["zeilen_neu"], 2, "two equal lines in one file are two: {r}");
     assert_eq!(codes(&r), ["ueberschriften_uebernommen", "saldo_nicht_geprueft"]);
     assert_eq!(
@@ -809,6 +863,7 @@ async fn csv_without_balance_column() {
         |e: &str| json!({ "bankkonto_id": k, "einlieferung_id": offen[0]["einlieferung_id"], "endsaldo": e });
     let (s, r) = i.cmd(&t, &m, "bankimport.saldo_pruefen", pruefung("9990.00")).await;
     assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
+    de_texte(&r, &mut texte);
     let r = i.ok(&t, &m, "bankimport.saldo_pruefen", pruefung("9992.00")).await;
     assert_eq!(r["saldo_nicht_geprueft"], json!([]), "the warning is gone");
 
@@ -824,6 +879,7 @@ async fn csv_without_balance_column() {
         1,
         "one Rückfrage per import"
     );
+    de_texte(&r, &mut texte);
     let vorgelegt = r["rueckfrage_ids"][0].clone();
     let (s, _) = i
         .cmd(
@@ -857,6 +913,27 @@ async fn csv_without_balance_column() {
         konto(i.q(&t, &m, "bankkonto.liste", json!({})).await)["saldo"]["betrag"],
         "10583.00"
     );
+    // A file with a line before the opening balance of the Bankkonto.
+    let spaet = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Zweitkonto", "iban": iban(2), "anfangssaldo": "100.00", "eroeffnet_am": "2026-01-30" }),
+        )
+        .await["bankkonto_id"]
+        .clone();
+    let mut frueh = datei1.clone();
+    frueh["bankkonto_id"] = spaet;
+    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", frueh).await;
+    assert_eq!(s, 422, "{r}");
+    de_texte(&r, &mut texte);
+    de_texte(&i.q(&t, &m, "eingang.liste", json!({})).await, &mut texte);
+    assert!(
+        texte.len() >= 6,
+        "refusals, warnings and Eingang lines were read: {texte:?}"
+    );
+    deutsch_formatiert(&texte);
     i.ende().await;
 }
 

@@ -207,6 +207,10 @@ pub(crate) fn not_found(was: &str, de: &str) -> Error {
         .next_de("Prüfe die Id; lies zuerst die Liste.")
 }
 
+/// The one German formatter of amounts, days and months in every German text (`DE.eur`, `DE.tag`,
+/// `DE.monat`); a Betrag or NaiveDate never goes into a German text by `{}`.
+pub(crate) const DE: decuma_commands::Sprache = decuma_commands::Sprache::De;
+
 pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
     Error::new(Code::Validation, en).de(de)
 }

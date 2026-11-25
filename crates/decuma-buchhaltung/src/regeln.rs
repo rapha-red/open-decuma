@@ -62,9 +62,12 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
     .await?;
     let (gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt) = row.ok_or_else(|| {
         Error::new(Code::Validation, format!("no {art} {kennung} is valid on {datum}"))
-            .de(format!("Für den {datum} gilt kein Regelwerk {art} {kennung}."))
+            .de(format!(
+                "Für den {} gilt kein Regelwerk {art} {kennung}.",
+                crate::DE.tag(datum)
+            ))
             .next("Choose a date inside the range of the loaded rule data (regelwerk.versionen).")
-            .next_de("Wähle ein Datum, für das Regeln geladen sind (regelwerk.versionen).")
+            .next_de("Wähle ein Datum, für das Regeln geladen sind.")
     })?;
     Ok(Version {
         kennung: kennung.into(),

@@ -13,11 +13,11 @@ export type Gruppe = 'firma' | 'gesellschaft' | 'selbst' | 'privat'
 export const gruppe = (m: Pick<MandantInfo, 'mandantenart' | 'betriebe'>): Gruppe =>
   m.mandantenart === 'juristische_person' ? 'firma' : m.mandantenart === 'personengesellschaft' ? 'gesellschaft' : m.betriebe.length ? 'selbst' : 'privat'
 
-export type Thema = 'ust' | 'wirtschaftsjahr' | 'firma' | 'register' | 'personen' | 'betriebe'
+export type Thema = 'ust' | 'wirtschaftsjahr' | 'firma' | 'register' | 'personen' | 'betriebe' | 'gesellschafter'
 
 export const THEMEN: Record<Gruppe, Thema[]> = {
   firma: ['ust', 'wirtschaftsjahr', 'firma', 'register'],
-  gesellschaft: ['ust', 'wirtschaftsjahr', 'firma', 'register'],
+  gesellschaft: ['ust', 'wirtschaftsjahr', 'firma', 'register', 'gesellschafter'],
   selbst: ['ust', 'personen', 'betriebe'],
   privat: ['personen', 'betriebe'],
 }

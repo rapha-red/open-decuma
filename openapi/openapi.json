@@ -3145,6 +3145,10 @@
             ],
             "default": null
           },
+          "dann": {
+            "description": "The action in words (\"den Beleg buchen\"), never the Command name.",
+            "type": "string"
+          },
           "erstellt_am": {
             "format": "date-time",
             "type": "string"
@@ -3181,6 +3185,7 @@
           "ausloeser",
           "aktion",
           "satz",
+          "dann",
           "aktiv",
           "pruefsumme",
           "erstellt_am",
@@ -25585,6 +25590,10 @@
           "command": {
             "type": "string"
           },
+          "satz": {
+            "description": "What the Command did, in words (a person never reads the Command name).",
+            "type": "string"
+          },
           "seq": {
             "format": "int64",
             "type": "integer"
@@ -25593,7 +25602,8 @@
         "required": [
           "seq",
           "at",
-          "command"
+          "command",
+          "satz"
         ],
         "type": "object"
       },
@@ -26303,6 +26313,14 @@
             "description": "Its place in the file.",
             "format": "int32",
             "type": "integer"
+          },
+          "uebernommen": {
+            "default": null,
+            "description": "After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as\nread already; None while open.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "valuta": {
             "format": "date",

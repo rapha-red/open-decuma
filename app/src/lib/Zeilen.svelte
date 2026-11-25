@@ -24,7 +24,10 @@
   import Icon from './Icon.svelte'
   import { query } from './api'
 
-  let { zeilen = $bindable(), liste, id }: { zeilen: Zeile[]; liste: Kategorie[]; id: string } = $props()
+  let { zeilen = $bindable(), liste, id, waehrung }: { zeilen: Zeile[]; liste: Kategorie[]; id: string; waehrung?: string } = $props()
+  /** A Beleg in a foreign currency shows its amounts in that currency, not in euros. */
+  const fremd = $derived(!!waehrung && waehrung !== 'EUR')
+  const betrag = (c: number | null) => (fremd ? geld(c).replace('€', waehrung!) : geld(c))
 
   const saetze = (k: string) => Object.keys(liste.find((x) => x.schluessel === k)?.steuerschluessel ?? {})
   function kategorie(z: Zeile) {
@@ -139,9 +142,10 @@
       }}>{t('erfassen.zeile.hinzu')}</button></p>
 <dl class="summen">
   {#if !zeilen.some(offen)}
-    <div><dt>{t('beleg.feld.netto')}</dt><dd>{geld(summe('netto'))}</dd></div>
-    <div><dt>{t('beleg.feld.steuer')}</dt><dd>{geld(summe('steuer'))}</dd></div>
+    <div><dt>{t('beleg.feld.netto')}</dt><dd>{betrag(summe('netto'))}</dd></div>
+    <div><dt>{t('beleg.feld.steuer')}</dt><dd>{betrag(summe('steuer'))}</dd></div>
   {/if}
-  <div><dt>{t('beleg.feld.brutto')}</dt><dd><strong>{geld(summe('brutto'))}</strong></dd></div>
+  <div><dt>{t('beleg.feld.brutto')}</dt><dd><strong>{betrag(summe('brutto'))}</strong></dd></div>
 </dl>
+{#if fremd}<p class="small" data-testid="fremdwaehrung">{t('erfassen.fremdwaehrung', { w: waehrung! })}</p>{/if}
 {#if zeilen.some(rc)}<p class="small" data-testid="rc">{t('rc.line', { tax: geld(zeilen.filter(rc).reduce((a, z) => a + (cent(z.steuer) ?? 0), 0)) })}</p>{/if}

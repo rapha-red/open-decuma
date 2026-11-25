@@ -2,7 +2,7 @@
 //! and its Kategorie, "Wie bezahlt?", become the Vorgang, a Belegdaten record and the Buchung.
 
 use chrono::NaiveDate;
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Sprache};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,7 +11,7 @@ use crate::eingang::{self, Belegart, Feld, Felder, Vorschlag, ZeileFelder, Zusta
 use crate::journal::{self, Basis, EigenbelegEingabe, Neu, Seite, Teil, Zeile};
 use crate::regeln::{self, Tage, satz_text};
 use crate::zahlung::{self, Art, Weg};
-use crate::{betrieb, internal, json, not_found, validation};
+use crate::{DE, betrieb, internal, json, not_found, validation};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -287,10 +287,13 @@ pub(crate) async fn erfassen(
         let k = kategorien.iter().find(|k| k.schluessel == kname).ok_or_else(|| {
             validation(
                 format!("line {n}: no Kategorie {kname:?} is valid on {belegdatum}"),
-                format!("Zeile {n}: Die Kategorie {kname:?} gibt es am {belegdatum} nicht."),
+                format!(
+                    "Zeile {n}: Die Kategorie {kname:?} gibt es am {} nicht.",
+                    DE.tag(belegdatum)
+                ),
             )
             .next("Choose a Kategorie from kategorie.liste.")
-            .next_de("Wähle eine Kategorie aus kategorie.liste.")
+            .next_de("Wähle eine Kategorie aus der Liste.")
         })?;
         if richtung.get_or_insert(k.richtung.clone()) != &k.richtung {
             return Err(validation(
@@ -449,10 +452,11 @@ pub(crate) async fn erfassen(
                         a.netto
                     ),
                     format!(
-                        "Zeile {n}: Die Steuer {} passt nicht zu {}% von {} ({soll_steuer}).",
-                        a.steuer,
+                        "Zeile {n}: Die Steuer {} passt nicht zu {} % von {} ({}).",
+                        DE.eur(a.steuer),
                         satz_text(Some(satz)),
-                        a.netto
+                        DE.eur(a.netto),
+                        DE.eur(soll_steuer)
                     ),
                 );
             }
@@ -468,8 +472,11 @@ pub(crate) async fn erfassen(
                     a.netto, a.steuer
                 ),
                 format!(
-                    "Zeile {n}: Netto {} und Steuer {} ergeben {zeile_brutto}, nicht brutto {b}.",
-                    a.netto, a.steuer
+                    "Zeile {n}: Netto {} und Steuer {} ergeben {}, nicht brutto {}.",
+                    DE.eur(a.netto),
+                    DE.eur(a.steuer),
+                    DE.eur(zeile_brutto),
+                    DE.eur(b)
                 ),
             );
         }
@@ -486,7 +493,11 @@ pub(crate) async fn erfassen(
         unstimmig(
             ctx,
             format!("the lines make {brutto_summe} gross, the Beleg says {b}"),
-            format!("Die Zeilen ergeben {brutto_summe} brutto, der Beleg nennt {b}."),
+            format!(
+                "Die Zeilen ergeben {} brutto, der Beleg nennt {}.",
+                DE.eur(brutto_summe),
+                DE.eur(b)
+            ),
         );
     }
     // Cash goes through the Kassenbuch of a Kasse (D-279): "bar" needs one.
@@ -603,9 +614,7 @@ pub(crate) async fn erfassen(
             return Err(Error::new(Code::Conflict, "this Vorgang is booked or closed already")
                 .de("Dieser Vorgang ist schon gebucht oder erledigt.")
                 .next("Correct the Buchung with buchung.korrigieren, or the Belegdaten with belegdaten.korrigieren.")
-                .next_de(
-                    "Korrigiere die Buchung (buchung.korrigieren) oder die Belegdaten (belegdaten.korrigieren).",
-                ));
+                .next_de("Korrigiere die Buchung oder die Belegdaten."));
         }
         _ => {}
     }
@@ -794,8 +803,13 @@ pub(crate) async fn erfassen(
                     k.kurs, k.waehrung, k.monat, k.fundstelle
                 ),
                 &format!(
-                    "Umgerechnet mit dem von Hand erfassten Kurs {} für {} {} ({}).",
-                    k.kurs, k.waehrung, k.monat, k.fundstelle
+                    "Umgerechnet mit dem von Hand erfassten Kurs {} für {} im {} ({}).",
+                    k.kurs.to_string().replace('.', ","),
+                    k.waehrung,
+                    format!("{}-01", k.monat)
+                        .parse()
+                        .map_or(k.monat.clone(), |m| DE.monat(m)),
+                    k.fundstelle
                 ),
             );
         }
@@ -1050,7 +1064,7 @@ impl Command for BelegdatenKorrigieren {
         let mut e: Erfassung = erfassung.and_then(|v| serde_json::from_value(v).ok()).ok_or_else(|| {
             validation(
                 "this Buchung was posted by hand, not captured; correct it with buchung.korrigieren",
-                "Diese Buchung wurde von Hand gebucht, nicht erfasst; korrigiere sie mit buchung.korrigieren.",
+                "Diese Buchung wurde von Hand gebucht, nicht erfasst; korrigiere die Buchung selbst.",
             )
         })?;
         e.belegdaten = p.belegdaten;
@@ -1190,11 +1204,7 @@ async fn kurs_fehlt(
         Some(x) => x,
         None => eingang::vorgang_anlegen(ctx, betrieb).await?,
     };
-    let monat_text = format!(
-        "{:02}.{}",
-        chrono::Datelike::month(&monat),
-        chrono::Datelike::year(&monat)
-    );
+    let (monat_text, monat_de) = (Sprache::En.monat(monat), DE.monat(monat));
     let offen: Option<Uuid> = sqlx::query_scalar(
         "select id from rueckfrage where vorgang_id = $1 and art = 'kurs_fehlt' and zustand = 'offen'",
     )
@@ -1207,14 +1217,12 @@ async fn kurs_fehlt(
             format!("no rate for {w} {monat_text}; the Vorgang waits for it"),
         )
         .de(format!(
-            "Für {w} {monat_text} fehlt der Kurs; der Vorgang wartet darauf."
+            "Für {w} im {monat_de} fehlt der Kurs; der Vorgang wartet darauf."
         ))
         .next(format!(
             "Enter the rate of the official publication with kurs.erfassen (rueckfrage_id {r})."
         ))
-        .next_de(format!(
-            "Erfasse den Kurs der amtlichen Veröffentlichung mit kurs.erfassen (rueckfrage_id {r})."
-        )));
+        .next_de("Trag den Kurs der amtlichen Veröffentlichung in der offenen Rückfrage dieses Vorgangs ein."));
     }
     let begruendung = ctx.begruendung().map(str::to_owned);
     let belegdaten_id =
@@ -1235,7 +1243,7 @@ async fn kurs_fehlt(
         "kurs_fehlt",
         &[],
         serde_json::json!({
-            "frage_de": format!("Für {w} im Monat {monat_text} ist kein Umrechnungskurs vorhanden. Trag den Monatsdurchschnittskurs des BMF ein."),
+            "frage_de": format!("Für {w} im {monat_de} ist kein Umrechnungskurs vorhanden. Trag den Monatsdurchschnittskurs des BMF ein."),
             "frage_en": format!("There is no exchange rate for {w} in {monat_text}. Enter the BMF monthly average rate."),
             "waehrung": w,
             "monat": format!("{:04}-{:02}", chrono::Datelike::year(&monat), chrono::Datelike::month(&monat)),

@@ -384,7 +384,14 @@ async fn foreign_currency_at_the_monthly_rate() {
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
-    assert!(e["next_step"].as_str().unwrap().contains("kurs.erfassen"), "{e}");
+    // German text in plain words, no Command name (UI check train 8).
+    assert!(
+        e["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("Kurs der amtlichen Veröffentlichung"),
+        "{e}"
+    );
     let k = i
         .ok(&t, &m, "kurs.erfassen", json!({ "waehrung": "USD", "monat": "2026-11", "kurs": "1.1000",
             "veroeffentlicht_am": "2026-12-01", "fundstelle": "BMF-Schreiben vom 1. Dezember 2026 (Muster)", "rueckfrage_id": rf }))
@@ -809,7 +816,7 @@ async fn kassenbuch() {
     e["bezahlt"] = json!("bar");
     let (s, r) = i.cmd(&t, &m, "buchung.erfassen", e).await;
     assert!(
-        s == 422 && r["next_step"].as_str().unwrap().contains("kasse.anlegen"),
+        s == 422 && r["next_step"].as_str().unwrap().contains("Lege eine Kasse"),
         "{r}"
     );
     let k = i
@@ -1040,7 +1047,7 @@ async fn rest_erlassen() {
         )
         .await;
     assert_eq!(r["posten"][0]["rest"], "1.19", "never cleared by itself: {r}");
-    assert!(r.to_string().contains("posten.rest_erlassen"), "offered: {r}");
+    assert!(r.to_string().contains("Rest erlassen"), "offered: {r}");
     let r = i
         .ok(
             &t,
