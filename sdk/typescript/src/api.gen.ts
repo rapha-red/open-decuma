@@ -549,6 +549,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/ausschuettung.beschliessen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded. */
+        post: operations["ausschuettung.beschliessen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/ausschuettung.buchen": {
         parameters: {
             query?: never;
@@ -558,8 +575,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes. */
+        /** Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes. */
         post: operations["ausschuettung.buchen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/ausschuettung.unterschrieben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Beschluss gefasst und unterschrieben": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution. */
+        post: operations["ausschuettung.unterschrieben"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4079,6 +4113,40 @@ export interface paths {
         put?: never;
         /** The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day. */
         post: operations["arbeitnehmer.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/ausschuettung.beschluss_lesen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step. */
+        post: operations["ausschuettung.beschluss_lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/ausschuettung.rahmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. */
+        post: operations["ausschuettung.rahmen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8030,6 +8098,52 @@ export interface components {
             /** @description The payments it asks for, into the payment plan once confirmed. */
             zahlungen: components["schemas"]["Zahlung"][];
         };
+        BeschliessenPayload: {
+            /**
+             * Format: date
+             * @description The day of payment; it fixes the day the income counts as received. Without it the day
+             *     after the resolution (§ 44 Abs. 2 EStG).
+             * @default null
+             */
+            auszahlungstag?: string | null;
+            /** Format: date */
+            beschluss_am: string;
+            betrag: string | number;
+            /** Format: int32 */
+            geschaeftsjahr: number;
+            gesellschafter: components["schemas"]["AusschuettungGesellschafter"][];
+            /** @default null */
+            steuerliches_einlagekonto?: string | number | null;
+        };
+        Beschluss: {
+            /**
+             * Format: uuid
+             * @description The signed document: the Beleg of the Buchungen.
+             */
+            beleg_id?: string | null;
+            /** Format: date */
+            beschluss_am: string;
+            betrag: string | number;
+            gebucht: boolean;
+            /** Format: int32 */
+            geschaeftsjahr: number;
+            /** Format: uuid */
+            id: string;
+            je_gesellschafter: [
+                string,
+                string | number
+            ][];
+            naechster_schritt: string;
+            /** @description The Gesellschafterbeschluss as text (print view and "Text kopieren"). */
+            text: string;
+            /** Format: date */
+            unterschrieben_am?: string | null;
+            /**
+             * Format: date
+             * @description The day of payment, or the day after the resolution.
+             */
+            zufluss: string;
+        };
         Bestaetigung: {
             /** Format: uuid */
             bestaetigung_id: string;
@@ -8232,25 +8346,16 @@ export interface components {
         };
         BuchenPayload: {
             /**
-             * Format: date
-             * @description The day of payment the resolution names; without it the day after (§ 44 Abs. 2 EStG).
-             * @default null
-             */
-            auszahlungstag?: string | null;
-            /**
              * Format: uuid
              * @description The Bankkonto that pays out and pays the Finanzamt.
              */
             bankkonto_id: string;
             /**
              * Format: uuid
-             * @description The signed Gesellschafterbeschluss in the Belegablage: the Beleg of the Buchungen.
+             * @description The signed Gesellschafterbeschluss (ausschuettung.beschliessen): amount, payees, days and
+             *     the Beleg every Buchung cites.
              */
-            beleg_id: string;
-            /** Format: date */
-            beschluss_am: string;
-            betrag: string | number;
-            gesellschafter: components["schemas"]["AusschuettungGesellschafter"][];
+            beschluss_id: string;
         };
         Buchung: {
             actor: unknown;
@@ -10629,6 +10734,10 @@ export interface components {
             id: string;
         };
         IdPayload3: {
+            /** Format: uuid */
+            id: string;
+        };
+        IdPayload4: {
             /** Format: uuid */
             id: string;
         };
@@ -13408,6 +13517,50 @@ export interface components {
             abgerufen_am: string;
             url: string;
         };
+        Rahmen: {
+            /** Format: date */
+            abschlussstichtag: string;
+            /** @description The bank balance today, beside the taxes of the payment plan still open: the person's check. */
+            bankguthaben: string | number;
+            /** @description The planned amount, if given, with its checks. */
+            betrag?: string | number | null;
+            bilanzsumme: string | number;
+            eigenkapital: string | number;
+            eigenkapital_danach?: string | number | null;
+            /** Format: date */
+            festgestellt_am?: string | null;
+            /** @description What the books cannot tell; each depends on your case. */
+            fragen: string[];
+            /**
+             * Format: date
+             * @description The last day of the resolution (§ 42a Abs. 2 GmbHG).
+             */
+            frist_des_beschlusses: string;
+            /** Format: int32 */
+            geschaeftsjahr: number;
+            gewinnvortrag: string | number;
+            jahresueberschuss: string | number;
+            naechster_schritt: string;
+            stammkapital: string | number;
+            steuern_offen: string | number;
+            /** @description Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG). */
+            verfuegbar: string | number;
+            verlustvortrag: string | number;
+        };
+        RahmenPayload: {
+            /** @default null */
+            betrag?: string | number | null;
+            /**
+             * Format: int32
+             * @description The business year whose result is distributed.
+             */
+            geschaeftsjahr: number;
+            /**
+             * @description The steuerliches Einlagekonto (§ 27 KStG) as the person knows it; 0 when none.
+             * @default null
+             */
+            steuerliches_einlagekonto?: string | number | null;
+        };
         Rechnung: {
             absender: components["schemas"]["Absender"];
             /** Format: uuid */
@@ -14855,6 +15008,20 @@ export interface components {
             zugeordnet: string | number;
             /** @description offen, zugeordnet, rueckfrage. */
             zustand: string;
+        };
+        UnterschriebenPayload: {
+            /**
+             * Format: date
+             * @description The day the resolution was taken and signed.
+             */
+            am: string;
+            /**
+             * Format: uuid
+             * @description The signed document in the Belegablage.
+             */
+            beleg_id: string;
+            /** Format: uuid */
+            id: string;
         };
         UstIdErgebnis: {
             /**
@@ -17477,6 +17644,46 @@ export interface operations {
             };
         };
     };
+    "ausschuettung.beschliessen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["BeschliessenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beschluss"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "ausschuettung.buchen": {
         parameters: {
             query?: never;
@@ -17504,6 +17711,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gebucht"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ausschuettung.unterschrieben": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["UnterschriebenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beschluss"];
                 };
             };
             /** @description Problem */
@@ -18465,7 +18712,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["IdPayload2"];
+                    payload?: components["schemas"]["IdPayload3"];
                 };
             };
         };
@@ -25808,6 +26055,86 @@ export interface operations {
             };
         };
     };
+    "ausschuettung.beschluss_lesen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["IdPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beschluss"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ausschuettung.rahmen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RahmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rahmen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankkonto.liste": {
         parameters: {
             query?: never;
@@ -26500,7 +26827,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["IdPayload2"];
+                    payload?: components["schemas"]["IdPayload3"];
                 };
             };
         };
@@ -27017,7 +27344,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["IdPayload3"];
+                    payload?: components["schemas"]["IdPayload4"];
                 };
             };
         };

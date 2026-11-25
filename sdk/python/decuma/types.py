@@ -1041,6 +1041,29 @@ class Bescheid(TypedDict):
     zahlungen: list[Zahlung]
 
 
+class BeschliessenPayload(TypedDict):
+    auszahlungstag: NotRequired[str | None]
+    beschluss_am: str
+    betrag: Decimal | str
+    geschaeftsjahr: int
+    gesellschafter: list[AusschuettungGesellschafter]
+    steuerliches_einlagekonto: NotRequired[Decimal | str | None]
+
+
+class Beschluss(TypedDict):
+    beleg_id: NotRequired[str | None]
+    beschluss_am: str
+    betrag: Decimal | str
+    gebucht: bool
+    geschaeftsjahr: int
+    id: str
+    je_gesellschafter: list[tuple[str, Decimal | str]]
+    naechster_schritt: str
+    text: str
+    unterschrieben_am: NotRequired[str | None]
+    zufluss: str
+
+
 class Bestaetigung(TypedDict):
     bestaetigung_id: str
     command: str
@@ -1181,12 +1204,8 @@ class BuchPayload(TypedDict):
 
 
 class BuchenPayload(TypedDict):
-    auszahlungstag: NotRequired[str | None]
     bankkonto_id: str
-    beleg_id: str
-    beschluss_am: str
-    betrag: Decimal | str
-    gesellschafter: list[AusschuettungGesellschafter]
+    beschluss_id: str
 
 
 class Buchung(TypedDict):
@@ -2790,6 +2809,10 @@ class IdPayload2(TypedDict):
 
 
 class IdPayload3(TypedDict):
+    id: str
+
+
+class IdPayload4(TypedDict):
     id: str
 
 
@@ -4664,6 +4687,32 @@ class Quelle(TypedDict):
     url: str
 
 
+class Rahmen(TypedDict):
+    abschlussstichtag: str
+    bankguthaben: Decimal | str
+    betrag: NotRequired[Decimal | str | None]
+    bilanzsumme: Decimal | str
+    eigenkapital: Decimal | str
+    eigenkapital_danach: NotRequired[Decimal | str | None]
+    festgestellt_am: NotRequired[str | None]
+    fragen: list[str]
+    frist_des_beschlusses: str
+    geschaeftsjahr: int
+    gewinnvortrag: Decimal | str
+    jahresueberschuss: Decimal | str
+    naechster_schritt: str
+    stammkapital: Decimal | str
+    steuern_offen: Decimal | str
+    verfuegbar: Decimal | str
+    verlustvortrag: Decimal | str
+
+
+class RahmenPayload(TypedDict):
+    betrag: NotRequired[Decimal | str | None]
+    geschaeftsjahr: int
+    steuerliches_einlagekonto: NotRequired[Decimal | str | None]
+
+
 class Rechnung(TypedDict):
     absender: Absender
     angebot_id: NotRequired[str | None]
@@ -5574,6 +5623,12 @@ class Umsatzzeile(TypedDict):
     vorgang_id: NotRequired[str | None]
     zugeordnet: Decimal | str
     zustand: str
+
+
+class UnterschriebenPayload(TypedDict):
+    am: str
+    beleg_id: str
+    id: str
 
 
 class UstIdErgebnis(TypedDict):
@@ -6678,9 +6733,17 @@ class Methods:
         "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
         return self.command("arbeitnehmer.austritt_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def ausschuettung_beschliessen(self, payload: BeschliessenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beschluss:
+        "Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded."
+        return self.command("ausschuettung.beschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def ausschuettung_buchen(self, payload: BuchenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Gebucht:
-        "Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
+        "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
         return self.command("ausschuettung.buchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def ausschuettung_unterschrieben(self, payload: UnterschriebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Beschluss:
+        "\"Beschluss gefasst und unterschrieben\": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution."
+        return self.command("ausschuettung.unterschrieben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
@@ -6774,7 +6837,7 @@ class Methods:
         "Mark your notifications read (the given ones, or all)."
         return self.command("benachrichtigung.gelesen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def bescheid_bestaetigen(self, payload: IdPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bescheid:
+    def bescheid_bestaetigen(self, payload: IdPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bescheid:
         "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names."
         return self.command("bescheid.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -7502,6 +7565,14 @@ class Methods:
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day."
         return self.query("arbeitnehmer.liste", payload)
 
+    def ausschuettung_beschluss_lesen(self, payload: IdPayload2) -> Beschluss:
+        "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step."
+        return self.query("ausschuettung.beschluss_lesen", payload)
+
+    def ausschuettung_rahmen(self, payload: RahmenPayload) -> Rahmen:
+        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital."
+        return self.query("ausschuettung.rahmen", payload)
+
     def bankkonto_liste(self, payload: Leer4 | None = None) -> Bankkonten:
         "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API)."
         return self.query("bankkonto.liste", payload)
@@ -7570,7 +7641,7 @@ class Methods:
         "Übersicht of a period: revenue, result, liquidity and open receivables with the change against the comparison, revenue and cost per month, the largest Konten, Offene Posten by age and the Umsatzsteuer per Voranmeldungszeitraum."
         return self.query("bericht.uebersicht", payload)
 
-    def bescheid_lesen(self, payload: IdPayload2) -> Bescheid:
+    def bescheid_lesen(self, payload: IdPayload3) -> Bescheid:
         "One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen)."
         return self.query("bescheid.lesen", payload)
 
@@ -7622,7 +7693,7 @@ class Methods:
         "What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on."
         return self.query("einnahmen.faellig", payload)
 
-    def einreichung_lesen(self, payload: IdPayload3) -> Einreichung:
+    def einreichung_lesen(self, payload: IdPayload4) -> Einreichung:
         "One Einreichung with its content, hash, state and next step."
         return self.query("einreichung.lesen", payload)
 

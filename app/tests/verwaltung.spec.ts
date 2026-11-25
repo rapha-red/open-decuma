@@ -98,3 +98,29 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   await keinQuerscrollen(page)
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
 })
+
+test('Verwaltung: Ausschüttung prüfen, beschließen, unterschreiben, buchen', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Ausschüttung Muster GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
+  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  ok(await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Geschäftskonto', iban: 'DE00' + '43'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h))
+  for (const [k, b, text] of [['2900', '25000.00', 'Stammkapital'], ['2970', '10000.00', 'Gewinnvortrag'], ['7100', '42194.01', 'Zinserträge']]) {
+    ok(await api(page.request, 'commands', 'buchung.buchen', { datum: '2026-06-30', text, zeilen: [{ konto: '1800', seite: 'soll', betrag: b }, { konto: k, seite: 'haben', betrag: b }], eigenbeleg: { begruendung: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
+  }
+  await page.goto('/#/steuern/verwaltung/ausschuettung')
+  await expect(page.getByTestId('aus-rahmen')).toContainText('52.194,01')
+  await a11y(page)
+  await keinQuerscrollen(page)
+  await page.getByLabel('Betrag').fill('40000.00')
+  await page.getByLabel(/^Gesellschafter/).fill('Martin Muster')
+  await page.getByRole('button', { name: 'Beschluss vorbereiten' }).click()
+  await expect(page.getByTestId('beschluss-text')).toContainText('werden 40.000,00 Euro an den Gesellschafter ausgeschüttet')
+  await page.getByLabel('Unterschriebener Beschluss').setInputFiles({ name: 'beschluss.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% unterschrieben\n%%EOF\n') })
+  await page.getByRole('button', { name: 'Beschluss gefasst und unterschrieben' }).click()
+  await page.getByRole('button', { name: 'Ausschüttung buchen' }).click()
+  await expect(page.getByText('Kapitalertragsteuer-Anmeldung zum Tag des Zuflusses abgeben')).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
+  expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
+})

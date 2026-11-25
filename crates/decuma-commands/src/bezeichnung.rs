@@ -637,6 +637,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Profit distribution booked",
         "Gewinnausschüttung gebucht",
     ),
+    (
+        "ausschuettung.beschliessen",
+        "Resolution on a distribution prepared",
+        "Gesellschafterbeschluss zur Ausschüttung vorbereitet",
+    ),
+    (
+        "ausschuettung.unterschrieben",
+        "Signed resolution recorded",
+        "Unterschriebenen Gesellschafterbeschluss festgehalten",
+    ),
     ("bescheid.bestaetigen", "Bescheid confirmed", "Bescheid bestätigt"),
     ("bescheid.erfassen", "Bescheid recorded", "Bescheid erfasst"),
     (

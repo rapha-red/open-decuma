@@ -21,3 +21,36 @@ create table pflicht_angabe (
 );
 select decuma_mandant_table('pflicht_angabe');
 select decuma_insert_only('pflicht_angabe');
+
+-- The Gesellschafterbeschluss of a distribution, prepared from the template after the checks,
+-- and its signature with the uploaded document: the Beleg of the Buchungen (Verwaltung 1b).
+create table ausschuettung_beschluss (
+  mandant_id uuid not null references mandant,
+  id uuid not null,
+  geschaeftsjahr int not null,
+  beschluss_am date not null,
+  angaben jsonb not null,
+  text text not null,
+  actor jsonb not null,
+  erfasst_am timestamptz not null,
+  primary key (mandant_id, id)
+);
+select decuma_mandant_table('ausschuettung_beschluss');
+select decuma_insert_only('ausschuettung_beschluss');
+
+create table ausschuettung_unterschrift (
+  mandant_id uuid not null references mandant,
+  id uuid not null,
+  beschluss_id uuid not null,
+  beleg_id uuid not null,
+  am date not null,
+  actor jsonb not null,
+  erfasst_am timestamptz not null,
+  primary key (mandant_id, id),
+  foreign key (mandant_id, beschluss_id) references ausschuettung_beschluss (mandant_id, id)
+);
+select decuma_mandant_table('ausschuettung_unterschrift');
+select decuma_insert_only('ausschuettung_unterschrift');
+
+-- A posted distribution cites its resolution.
+alter table ausschuettung add column beschluss_id uuid;

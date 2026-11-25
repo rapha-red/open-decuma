@@ -353,6 +353,17 @@ fn norm(s: &str) -> String {
         .collect()
 }
 
+/// The open amounts of the payment plan of a year.
+pub async fn offen_summe(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
+    Ok(plan(ctx, jahr)
+        .await?
+        .zeilen
+        .iter()
+        .filter(|z| z.zustand == "offen")
+        .filter_map(|z| z.betrag)
+        .sum())
+}
+
 pub struct PlanLesen;
 
 impl Command for PlanLesen {

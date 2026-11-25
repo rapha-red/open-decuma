@@ -5330,6 +5330,142 @@
         ],
         "type": "object"
       },
+      "BeschliessenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "auszahlungstag": {
+            "default": null,
+            "description": "The day of payment; it fixes the day the income counts as received. Without it the day\nafter the resolution (§ 44 Abs. 2 EStG).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beschluss_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "geschaeftsjahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "gesellschafter": {
+            "items": {
+              "$ref": "#/components/schemas/AusschuettungGesellschafter"
+            },
+            "type": "array"
+          },
+          "steuerliches_einlagekonto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "geschaeftsjahr",
+          "beschluss_am",
+          "betrag",
+          "gesellschafter"
+        ],
+        "type": "object"
+      },
+      "Beschluss": {
+        "properties": {
+          "beleg_id": {
+            "description": "The signed document: the Beleg of the Buchungen.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beschluss_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "gebucht": {
+            "type": "boolean"
+          },
+          "geschaeftsjahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "je_gesellschafter": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "text": {
+            "description": "The Gesellschafterbeschluss as text (print view and \"Text kopieren\").",
+            "type": "string"
+          },
+          "unterschrieben_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zufluss": {
+            "description": "The day of payment, or the day after the resolution.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "geschaeftsjahr",
+          "beschluss_am",
+          "betrag",
+          "zufluss",
+          "je_gesellschafter",
+          "text",
+          "gebucht",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
       "Bestaetigung": {
         "properties": {
           "bestaetigung_id": {
@@ -6031,49 +6167,20 @@
       "BuchenPayload": {
         "additionalProperties": false,
         "properties": {
-          "auszahlungstag": {
-            "default": null,
-            "description": "The day of payment the resolution names; without it the day after (§ 44 Abs. 2 EStG).",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "bankkonto_id": {
             "description": "The Bankkonto that pays out and pays the Finanzamt.",
             "format": "uuid",
             "type": "string"
           },
-          "beleg_id": {
-            "description": "The signed Gesellschafterbeschluss in the Belegablage: the Beleg of the Buchungen.",
+          "beschluss_id": {
+            "description": "The signed Gesellschafterbeschluss (ausschuettung.beschliessen): amount, payees, days and\nthe Beleg every Buchung cites.",
             "format": "uuid",
             "type": "string"
-          },
-          "beschluss_am": {
-            "format": "date",
-            "type": "string"
-          },
-          "betrag": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "gesellschafter": {
-            "items": {
-              "$ref": "#/components/schemas/AusschuettungGesellschafter"
-            },
-            "type": "array"
           }
         },
         "required": [
-          "beschluss_am",
-          "betrag",
-          "gesellschafter",
-          "bankkonto_id",
-          "beleg_id"
+          "beschluss_id",
+          "bankkonto_id"
         ],
         "type": "object"
       },
@@ -13802,6 +13909,19 @@
         "type": "object"
       },
       "IdPayload3": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "IdPayload4": {
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -22661,6 +22781,172 @@
         ],
         "type": "object"
       },
+      "Rahmen": {
+        "properties": {
+          "abschlussstichtag": {
+            "format": "date",
+            "type": "string"
+          },
+          "bankguthaben": {
+            "description": "The bank balance today, beside the taxes of the payment plan still open: the person's check.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "betrag": {
+            "description": "The planned amount, if given, with its checks.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "bilanzsumme": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "eigenkapital": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "eigenkapital_danach": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "festgestellt_am": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fragen": {
+            "description": "What the books cannot tell; each depends on your case.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "frist_des_beschlusses": {
+            "description": "The last day of the resolution (§ 42a Abs. 2 GmbHG).",
+            "format": "date",
+            "type": "string"
+          },
+          "geschaeftsjahr": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "gewinnvortrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "jahresueberschuss": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "stammkapital": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "steuern_offen": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "verfuegbar": {
+            "description": "Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "verlustvortrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "geschaeftsjahr",
+          "abschlussstichtag",
+          "bilanzsumme",
+          "jahresueberschuss",
+          "gewinnvortrag",
+          "verlustvortrag",
+          "eigenkapital",
+          "stammkapital",
+          "verfuegbar",
+          "frist_des_beschlusses",
+          "bankguthaben",
+          "steuern_offen",
+          "fragen",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "RahmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrag": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "geschaeftsjahr": {
+            "description": "The business year whose result is distributed.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "steuerliches_einlagekonto": {
+            "default": null,
+            "description": "The steuerliches Einlagekonto (§ 27 KStG) as the person knows it; 0 when none.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "geschaeftsjahr"
+        ],
+        "type": "object"
+      },
       "Rechnung": {
         "properties": {
           "absender": {
@@ -27178,6 +27464,31 @@
           "zustand",
           "zugeordnet",
           "passt"
+        ],
+        "type": "object"
+      },
+      "UnterschriebenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "am": {
+            "description": "The day the resolution was taken and signed.",
+            "format": "date",
+            "type": "string"
+          },
+          "beleg_id": {
+            "description": "The signed document in the Belegablage.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "am",
+          "beleg_id"
         ],
         "type": "object"
       },
@@ -33841,6 +34152,86 @@
         }
       }
     },
+    "/v1/commands/ausschuettung.beschliessen": {
+      "post": {
+        "operationId": "ausschuettung.beschliessen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BeschliessenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beschluss"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded.",
+        "tags": [
+          "ausschuettung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/ausschuettung.buchen": {
       "post": {
         "operationId": "ausschuettung.buchen",
@@ -33906,7 +34297,87 @@
             "cookie": []
           }
         ],
-        "summary": "Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.",
+        "summary": "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.",
+        "tags": [
+          "ausschuettung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/ausschuettung.unterschrieben": {
+      "post": {
+        "operationId": "ausschuettung.unterschrieben",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UnterschriebenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beschluss"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "\"Beschluss gefasst und unterschrieben\": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution.",
         "tags": [
           "ausschuettung"
         ],
@@ -35848,7 +36319,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/IdPayload2"
+                    "$ref": "#/components/schemas/IdPayload3"
                   }
                 },
                 "type": "object"
@@ -50563,6 +51034,166 @@
         }
       }
     },
+    "/v1/queries/ausschuettung.beschluss_lesen": {
+      "post": {
+        "operationId": "ausschuettung.beschluss_lesen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IdPayload2"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Beschluss"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.",
+        "tags": [
+          "ausschuettung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/ausschuettung.rahmen": {
+      "post": {
+        "operationId": "ausschuettung.rahmen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RahmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rahmen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital.",
+        "tags": [
+          "ausschuettung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/bankkonto.liste": {
       "post": {
         "operationId": "bankkonto.liste",
@@ -51941,7 +52572,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/IdPayload2"
+                    "$ref": "#/components/schemas/IdPayload3"
                   }
                 },
                 "type": "object"
@@ -52981,7 +53612,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/IdPayload3"
+                    "$ref": "#/components/schemas/IdPayload4"
                   }
                 },
                 "type": "object"

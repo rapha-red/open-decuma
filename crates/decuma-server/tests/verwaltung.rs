@@ -1109,6 +1109,150 @@ async fn offenlegung_und_kalender() {
     i.ende().await;
 }
 
+/// Synthetic books of 2026 for a distribution: Stammkapital 25.000 (2900), a Gewinnvortrag (2970) and revenue
+/// without tax (4200) on the bank (1800), each with an Eigenbeleg; nothing else, so the Jahresüberschuss is the revenue.
+async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {
+    for (konto, betrag, text) in [
+        ("2900", "25000.00", "Stammkapital"),
+        ("2970", gewinnvortrag, "Gewinnvortrag"),
+        ("7100", erloese, "Zinserträge"),
+    ] {
+        i.ok(
+            t,
+            m,
+            "buchung.buchen",
+            json!({ "datum": "2026-06-30", "text": text, "zeilen": [
+                { "konto": "1800", "seite": "soll", "betrag": betrag }, { "konto": konto, "seite": "haben", "betrag": betrag } ],
+                "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster GmbH", "zweck": text } }),
+        )
+        .await;
+    }
+}
+
+/// What may be distributed, checked before the resolution, and the Gesellschafterbeschluss as the Beleg (kb
+/// verwaltung/gewinnausschuettung-gmbh.md, "Anwendung": Stammkapital 25.000,00, Gewinnvortrag 10.000,00,
+/// Jahresüberschuss 42.194,01, verfügbar 52.194,01; vw-aus-001, -003): one cent above is refused and nothing is
+/// written; the deadline 30.11.2027 of a small company; without a day of payment the day after counts; the text of
+/// the kb template; ausschuettung.buchen is refused before the signed document and cites it in every Buchung.
+#[tokio::test]
+async fn ausschuettung_rahmen_und_beschluss() {
+    let i = start("2027-06-14T09:00:00Z").await;
+    let (t, m) = i.gmbh("beschluss@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 5), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+        )
+        .await;
+    buecher(&i, &t, &m, "10000.00", "42194.01").await;
+    // Before the size class is known, the earlier day of a larger company (§ 42a Abs. 2: eight months).
+    let r = i
+        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .await;
+    assert_eq!(r["frist_des_beschlusses"], "2027-08-31", "{r}");
+    for (k, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": k, "wert": w }),
+        )
+        .await;
+    }
+    let r = i
+        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .await;
+    assert_eq!(
+        (
+            r["jahresueberschuss"].as_str(),
+            r["gewinnvortrag"].as_str(),
+            r["verfuegbar"].as_str(),
+            r["eigenkapital"].as_str(),
+            r["stammkapital"].as_str(),
+            r["frist_des_beschlusses"].as_str()
+        ),
+        (
+            Some("42194.01"),
+            Some("10000.00"),
+            Some("52194.01"),
+            Some("77194.01"),
+            Some("25000.00"),
+            Some("2027-11-30")
+        ),
+        "{r}"
+    );
+    assert!(r["festgestellt_am"].is_null(), "figures of the books as they stand");
+    let beschluss = |betrag: &str| {
+        json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "betrag": betrag,
+                "gesellschafter": [{ "name": "Martin Muster", "anteil_prozent": "100" }] })
+    };
+    let (s, e) = i.cmd(&t, &m, "ausschuettung.beschliessen", beschluss("52194.02")).await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    let b = i.ok(&t, &m, "ausschuettung.beschliessen", beschluss("40000.00")).await;
+    assert_eq!(b["zufluss"], "2027-06-15", "the day after the resolution");
+    assert!(warn_codes(&b).contains(&"zufluss_tag_nach_beschluss".into()));
+    let text = b["text"].as_str().unwrap();
+    for teil in [
+        "Der alleinige Gesellschafter Martin Muster beschließt unter Verzicht auf alle Formen und Fristen der Einberufung",
+        "zusammen 52.194,01 Euro, werden 40.000,00 Euro an den Gesellschafter ausgeschüttet; 12.194,01 Euro werden auf neue Rechnung vorgetragen.",
+        "Die Ausschüttung ist am 15.06.2027 zur Auszahlung fällig.",
+    ] {
+        assert!(text.contains(teil), "{teil} in {text}");
+    }
+    let buchen = json!({ "beschluss_id": b["id"], "bankkonto_id": bk["bankkonto_id"] });
+    let (s, e) = i.cmd(&t, &m, "ausschuettung.buchen", buchen.clone()).await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Gesellschafterbeschluss unterschrieben\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg_id = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await["beleg_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    i.ok(
+        &t,
+        &m,
+        "ausschuettung.unterschrieben",
+        json!({ "id": b["id"], "am": "2027-06-14", "beleg_id": beleg_id }),
+    )
+    .await;
+    let g = i.ok(&t, &m, "ausschuettung.buchen", buchen.clone()).await;
+    assert_eq!(
+        (
+            g["abfluss_bank"].as_str(),
+            g["verbindlichkeit_gesellschafter_danach"].as_str()
+        ),
+        (Some("40000.00"), Some("0.00")),
+        "{g}"
+    );
+    for id in g["buchungen"].as_array().unwrap() {
+        let j = i.q(&t, &m, "buchung.lesen", json!({ "buchung_id": id })).await;
+        assert!(
+            j.to_string().contains(&beleg_id),
+            "every Buchung cites the resolution: {j}"
+        );
+    }
+    let (s, _) = i.cmd(&t, &m, "ausschuettung.buchen", buchen).await;
+    assert_eq!(s, 409, "booked once");
+    i.ende().await;
+}
+
 /// The Gewinnausschüttung in the Journal and its Anmeldung (kb verwaltung/gewinnausschuettung-gmbh.md;
 /// vw-aus-002, the day path): two Gesellschafter with Kirchensteuer 9 and 8 percent, 80.000 gross.
 /// The resolution on its day, withholding, payout and payment on the day of receipt; the
@@ -1141,15 +1285,30 @@ async fn ausschuettung_buchen_und_anmelden() {
         .await
         .unwrap();
     let beleg = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    buecher(&i, &t, &m, "10000.00", "100000.00").await;
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "ausschuettung.beschliessen",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "betrag": "80000.00", "gesellschafter": [
+                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "jahr": 2027 } },
+                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "jahr": 2027 } } ] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "ausschuettung.unterschrieben",
+        json!({ "id": b["id"], "am": "2027-06-14", "beleg_id": beleg["beleg_id"] }),
+    )
+    .await;
     let r = i
         .ok(
             &t,
             &m,
             "ausschuettung.buchen",
-            json!({ "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "betrag": "80000.00",
-                    "bankkonto_id": bk["bankkonto_id"], "beleg_id": beleg["beleg_id"], "gesellschafter": [
-                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "jahr": 2027 } },
-                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "jahr": 2027 } } ] }),
+            json!({ "beschluss_id": b["id"], "bankkonto_id": bk["bankkonto_id"] }),
         )
         .await;
     assert_eq!(

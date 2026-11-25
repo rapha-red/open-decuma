@@ -1815,6 +1815,40 @@ pub struct Bescheid {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeschliessenPayload {
+    /// The day of payment; it fixes the day the income counts as received. Without it the day
+    /// after the resolution (§ 44 Abs. 2 EStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auszahlungstag: Option<chrono::NaiveDate>,
+    pub beschluss_am: chrono::NaiveDate,
+    pub betrag: rust_decimal::Decimal,
+    pub geschaeftsjahr: i32,
+    pub gesellschafter: Vec<AusschuettungGesellschafter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuerliches_einlagekonto: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Beschluss {
+    /// The signed document: the Beleg of the Buchungen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
+    pub beschluss_am: chrono::NaiveDate,
+    pub betrag: rust_decimal::Decimal,
+    pub gebucht: bool,
+    pub geschaeftsjahr: i32,
+    pub id: uuid::Uuid,
+    pub je_gesellschafter: Vec<(String, rust_decimal::Decimal)>,
+    pub naechster_schritt: String,
+    /// The Gesellschafterbeschluss as text (print view and "Text kopieren").
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unterschrieben_am: Option<chrono::NaiveDate>,
+    /// The day of payment, or the day after the resolution.
+    pub zufluss: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bestaetigung {
     pub bestaetigung_id: uuid::Uuid,
     pub command: String,
@@ -2037,16 +2071,11 @@ pub struct BuchPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BuchenPayload {
-    /// The day of payment the resolution names; without it the day after (§ 44 Abs. 2 EStG).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auszahlungstag: Option<chrono::NaiveDate>,
     /// The Bankkonto that pays out and pays the Finanzamt.
     pub bankkonto_id: uuid::Uuid,
-    /// The signed Gesellschafterbeschluss in the Belegablage: the Beleg of the Buchungen.
-    pub beleg_id: uuid::Uuid,
-    pub beschluss_am: chrono::NaiveDate,
-    pub betrag: rust_decimal::Decimal,
-    pub gesellschafter: Vec<AusschuettungGesellschafter>,
+    /// The signed Gesellschafterbeschluss (ausschuettung.beschliessen): amount, payees, days and
+    /// the Beleg every Buchung cites.
+    pub beschluss_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4630,6 +4659,11 @@ pub struct IdPayload2 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IdPayload3 {
+    pub id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdPayload4 {
     pub id: uuid::Uuid,
 }
 
@@ -7540,6 +7574,46 @@ pub struct Quelle {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Rahmen {
+    pub abschlussstichtag: chrono::NaiveDate,
+    /// The bank balance today, beside the taxes of the payment plan still open: the person's check.
+    pub bankguthaben: rust_decimal::Decimal,
+    /// The planned amount, if given, with its checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<rust_decimal::Decimal>,
+    pub bilanzsumme: rust_decimal::Decimal,
+    pub eigenkapital: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eigenkapital_danach: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub festgestellt_am: Option<chrono::NaiveDate>,
+    /// What the books cannot tell; each depends on your case.
+    pub fragen: Vec<String>,
+    /// The last day of the resolution (§ 42a Abs. 2 GmbHG).
+    pub frist_des_beschlusses: chrono::NaiveDate,
+    pub geschaeftsjahr: i32,
+    pub gewinnvortrag: rust_decimal::Decimal,
+    pub jahresueberschuss: rust_decimal::Decimal,
+    pub naechster_schritt: String,
+    pub stammkapital: rust_decimal::Decimal,
+    pub steuern_offen: rust_decimal::Decimal,
+    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).
+    pub verfuegbar: rust_decimal::Decimal,
+    pub verlustvortrag: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RahmenPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<rust_decimal::Decimal>,
+    /// The business year whose result is distributed.
+    pub geschaeftsjahr: i32,
+    /// The steuerliches Einlagekonto (§ 27 KStG) as the person knows it; 0 when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuerliches_einlagekonto: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Rechnung {
     pub absender: Absender,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9022,6 +9096,15 @@ pub struct Umsatzzeile {
     pub zugeordnet: rust_decimal::Decimal,
     /// offen, zugeordnet, rueckfrage.
     pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnterschriebenPayload {
+    /// The day the resolution was taken and signed.
+    pub am: chrono::NaiveDate,
+    /// The signed document in the Belegablage.
+    pub beleg_id: uuid::Uuid,
+    pub id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10679,13 +10762,29 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<ArbeitnehmerId>, crate::Error> {
         self.command("arbeitnehmer.austritt_erfassen", payload, opts).await
     }
-    /// Posts a Gewinnausschüttung: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.
+    /// Prepares the Gesellschafterbeschluss of a distribution: the amount is checked against what may be distributed and the Stammkapital before anything is written; the payee per Gesellschafter by share; the day of payment (else the day after the resolution). Returns the text of the resolution from the template, to be signed and uploaded.
+    pub async fn ausschuettung_beschliessen(
+        &self,
+        payload: &BeschliessenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Beschluss>, crate::Error> {
+        self.command("ausschuettung.beschliessen", payload, opts).await
+    }
+    /// Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.
     pub async fn ausschuettung_buchen(
         &self,
         payload: &BuchenPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Gebucht>, crate::Error> {
         self.command("ausschuettung.buchen", payload, opts).await
+    }
+    /// "Beschluss gefasst und unterschrieben": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution.
+    pub async fn ausschuettung_unterschrieben(
+        &self,
+        payload: &UnterschriebenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Beschluss>, crate::Error> {
+        self.command("ausschuettung.unterschrieben", payload, opts).await
     }
     /// Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
     pub async fn bankdatei_importieren(
@@ -10875,7 +10974,7 @@ impl crate::Client {
     /// Confirms a Bescheid ("Passt"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.
     pub async fn bescheid_bestaetigen(
         &self,
-        payload: &IdPayload2,
+        payload: &IdPayload3,
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Bescheid>, crate::Error> {
         self.command("bescheid.bestaetigen", payload, opts).await
@@ -12313,6 +12412,14 @@ impl crate::Client {
     ) -> Result<ArbeitnehmerListeAusgabe, crate::Error> {
         self.query("arbeitnehmer.liste", payload).await
     }
+    /// A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
+    pub async fn ausschuettung_beschluss_lesen(&self, payload: &IdPayload2) -> Result<Beschluss, crate::Error> {
+        self.query("ausschuettung.beschluss_lesen", payload).await
+    }
+    /// What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital.
+    pub async fn ausschuettung_rahmen(&self, payload: &RahmenPayload) -> Result<Rahmen, crate::Error> {
+        self.query("ausschuettung.rahmen", payload).await
+    }
     /// The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
     pub async fn bankkonto_liste(&self, payload: &Leer4) -> Result<Bankkonten, crate::Error> {
         self.query("bankkonto.liste", payload).await
@@ -12382,7 +12489,7 @@ impl crate::Client {
         self.query("bericht.uebersicht", payload).await
     }
     /// One Bescheid with its Einspruchsfrist, the comparison with the declared values, the payments and the three ways (named, none chosen).
-    pub async fn bescheid_lesen(&self, payload: &IdPayload2) -> Result<Bescheid, crate::Error> {
+    pub async fn bescheid_lesen(&self, payload: &IdPayload3) -> Result<Bescheid, crate::Error> {
         self.query("bescheid.lesen", payload).await
     }
     /// Every recorded Bescheid, newest first.
@@ -12434,7 +12541,7 @@ impl crate::Client {
         self.query("einnahmen.faellig", payload).await
     }
     /// One Einreichung with its content, hash, state and next step.
-    pub async fn einreichung_lesen(&self, payload: &IdPayload3) -> Result<Einreichung, crate::Error> {
+    pub async fn einreichung_lesen(&self, payload: &IdPayload4) -> Result<Einreichung, crate::Error> {
         self.query("einreichung.lesen", payload).await
     }
     /// Every Einreichung of the Mandant, newest first, with its state.

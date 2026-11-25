@@ -9,6 +9,7 @@ pub mod ausschuettung;
 pub mod ausschuettungen;
 pub mod bescheid;
 pub mod bescheide;
+pub mod beschluss;
 pub mod einreichung;
 pub mod kalender;
 pub mod offenlegung;
@@ -37,6 +38,10 @@ pub fn commands() -> Vec<Entry> {
         entry::<kalender::AngabenSetzen>(),
         entry::<kalender::Zuruecklegen>(),
         entry::<kalender::Aufnehmen>(),
+        entry::<beschluss::RahmenLesen>(),
+        entry::<beschluss::Beschliessen>(),
+        entry::<beschluss::Unterschrieben>(),
+        entry::<beschluss::BeschlussLesen>(),
         entry::<ausschuettungen::Buchen>(),
         entry::<ausschuettungen::AnmeldungLesen>(),
         entry::<ausschuettungen::AnmeldungFreigeben>(),
