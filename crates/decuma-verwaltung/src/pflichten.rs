@@ -1,0 +1,266 @@
+//! Further duties as calendar entries and the founding checklist, pure, over `verwaltung pflichten`
+//! (kb verwaltung/weitere-pflichten-kalender.md, kb verwaltung/gruendung-steuerliche-erfassung.md).
+//! A derived trigger says what was found; whether a service is artistic or the OSS applies is the
+//! person's matter.
+
+use chrono::{Datelike, Days, Months, NaiveDate};
+use decuma_commands::{Code, Error};
+use decuma_core::Betrag;
+use serde::Serialize;
+
+use crate::zahlung::Werte;
+
+fn tag(jahr: i32, mmdd: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(&format!("{jahr}-{mmdd}"), "%Y-%m-%d").ok()
+}
+
+/// The facts the calendar of a year asks or reads from the books.
+#[derive(Default)]
+pub struct Fakten {
+    pub versicherte_beschaeftigte_vorjahr: bool,
+    pub kuenstler_entgelte_vorjahr: Betrag,
+    pub erloese_nichtunternehmer_eu: Betrag,
+    pub versendungen_eu: Betrag,
+    pub eingaenge_eu: Betrag,
+    pub kapitalgesellschaft: bool,
+    pub klein: bool,
+    pub betriebsstaette: bool,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Eintrag {
+    pub pflicht: String,
+    pub von: Option<NaiveDate>,
+    pub datum: Option<NaiveDate>,
+    /// "laut Bescheid" and the like where no day can be computed.
+    pub hinweis: Option<String>,
+    pub eintrag: bool,
+}
+
+fn e(pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>, eintrag: bool) -> Eintrag {
+    Eintrag {
+        pflicht,
+        von,
+        datum,
+        hinweis: None,
+        eintrag,
+    }
+}
+
+/// Which trigger from the books speaks: above its threshold.
+pub fn oss(w: &Werte, erloese: Betrag) -> bool {
+    erloese > w.betrag("oss_schwelle")
+}
+pub fn kuenstlersozialabgabe(w: &Werte, entgelte: Betrag) -> bool {
+    entgelte > w.betrag("kuenstlersozialabgabe_grenze")
+}
+pub fn intrastat(w: &Werte, versendungen: Betrag, eingaenge: Betrag) -> bool {
+    versendungen > w.betrag("intrastat_versendung") || eingaenge > w.betrag("intrastat_eingang")
+}
+
+/// The calendar of `jahr` (duties of the year before fall into it).
+pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
+    let vor = jahr - 1;
+    let fenster = w.tage("rundfunkbeitrag_meldefenster");
+    let mut v = vec![
+        e(
+            "Rundfunkbeitrag, Beschäftigtenzahl prüfen".into(),
+            fenster.first().and_then(|t| tag(jahr, t)),
+            fenster.get(1).and_then(|t| tag(jahr, t)),
+            f.betriebsstaette,
+        ),
+        e(
+            format!("Lohnnachweis {vor}"),
+            None,
+            w.tage("lohnnachweis").first().and_then(|t| tag(jahr, t)),
+            f.versicherte_beschaeftigte_vorjahr,
+        ),
+        e(
+            format!("Künstlersozialabgabe, Meldung {vor}"),
+            None,
+            w.tage("kuenstlersozialabgabe_meldung")
+                .first()
+                .and_then(|t| tag(jahr, t)),
+            kuenstlersozialabgabe(w, f.kuenstler_entgelte_vorjahr),
+        ),
+        e(
+            "One-Stop-Shop".into(),
+            None,
+            None,
+            oss(w, f.erloese_nichtunternehmer_eu),
+        ),
+        e(
+            "Intrastat".into(),
+            None,
+            None,
+            intrastat(w, f.versendungen_eu, f.eingaenge_eu),
+        ),
+        Eintrag {
+            hinweis: Some("laut Bescheid, bei Zugang".into()),
+            ..e("IHK-Beitrag".into(), None, None, f.kapitalgesellschaft)
+        },
+    ];
+    if f.kapitalgesellschaft {
+        let jan = NaiveDate::from_ymd_opt(jahr, 1, 1);
+        let ende = |k: &str| jan.map(|d| d + Months::new(w.ganz(k)) - Days::new(1));
+        if f.klein {
+            v.push(e(
+                format!("Feststellung Jahresabschluss {vor}"),
+                None,
+                ende("feststellung_monate_klein"),
+                true,
+            ));
+        }
+        v.push(e(
+            format!("Hinterlegung oder Offenlegung {vor}"),
+            None,
+            ende("offenlegung_monate"),
+            true,
+        ));
+    }
+    v
+}
+
+/// The four OSS days of a year: the calendar days, never moved (whether a weekend moves them is not
+/// settled; the earlier day is safe).
+pub fn oss_termine(w: &Werte, jahr: i32) -> Vec<NaiveDate> {
+    w.tage("oss_termine")
+        .iter()
+        .filter_map(|t| tag(if t.starts_with("01-") { jahr + 1 } else { jahr }, t))
+        .collect()
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Ksa {
+    pub abgabe: Betrag,
+    pub meldung_bis: Option<NaiveDate>,
+    pub vorauszahlung_je_monat: Betrag,
+}
+
+/// The Künstlersozialabgabe of `jahr` and the monthly prepayment of the year after (§§ 25, 27
+/// KSVG). A year whose rate is not in the rule data is refused.
+pub fn ksa(w: &Werte, jahr: i32, entgelte: Betrag) -> Result<Ksa, Error> {
+    let satz = |j: i32| -> Result<Betrag, Error> {
+        w.text_opt(&format!("kuenstlersozialabgabe_satz_{j}"))
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| {
+                Error::new(
+                    Code::Validation,
+                    format!("the rate of the Künstlersozialabgabe for {j} is not available yet"),
+                )
+                .de(format!(
+                    "Der Abgabesatz der Künstlersozialabgabe für {j} liegt noch nicht vor."
+                ))
+                .next("It is set by 30 September of the year before; repeat then.")
+                .next_de("Er wird bis zum 30. September des Vorjahres bestimmt; dann erneut berechnen")
+            })
+    };
+    let pct = Betrag::from(100);
+    let abgabe = (entgelte * satz(jahr)? / pct).round_dp(2);
+    let vz = (entgelte / Betrag::from(12) * satz(jahr + 1)? / pct).round_dp(2);
+    Ok(Ksa {
+        abgabe,
+        meldung_bis: w
+            .tage("kuenstlersozialabgabe_meldung")
+            .first()
+            .and_then(|t| tag(jahr + 1, t)),
+        vorauszahlung_je_monat: if vz <= w.betrag("kuenstlersozialabgabe_vorauszahlung_bis") {
+            Betrag::ZERO
+        } else {
+            vz
+        },
+    })
+}
+
+/// The three days of a founding; each may be missing.
+pub struct Gruendung {
+    pub beurkundung: Option<NaiveDate>,
+    pub eintragung: Option<NaiveDate>,
+    pub beginn: Option<NaiveDate>,
+    pub personal: bool,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Schritt {
+    pub aufgabe: String,
+    pub datum: Option<NaiveDate>,
+    pub spaetestens: Option<NaiveDate>,
+    pub art: Option<String>,
+}
+
+/// The checklist of a founding with its dates. The month for the notification and the Fragebogen
+/// runs from the earliest event (named as the method); the first Voranmeldung is the one of the
+/// month the activity began in, due on the tenth after it, moved by `verschieben`.
+pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> NaiveDate) -> Vec<Schritt> {
+    let s = |aufgabe: &str, datum, spaetestens, art: Option<&str>| Schritt {
+        aufgabe: aufgabe.into(),
+        datum,
+        spaetestens,
+        art: art.map(String::from),
+    };
+    let fruehestes = [g.beurkundung, g.eintragung, g.beginn].into_iter().flatten().min();
+    let mut v = vec![
+        s(
+            "ELSTER-Organisationskonto beantragen",
+            g.beurkundung,
+            None,
+            Some("sofort"),
+        ),
+        s(
+            "Anzeige der Gründung und Fragebogen zur steuerlichen Erfassung, darin USt-IdNr. beantragen",
+            None,
+            fruehestes.map(|d| d + Months::new(w.ganz("gruendung_anzeige_monate"))),
+            None,
+        ),
+        s(
+            "Mitteilung an das Transparenzregister",
+            g.eintragung,
+            None,
+            Some("unverzüglich nach der Eintragung"),
+        ),
+        s("Gewerbeanzeige", g.beginn, None, Some("gleichzeitig mit dem Beginn")),
+        s(
+            "Anzeige an die Berufsgenossenschaft, falls die Gewerbeanzeige nicht bis dahin erstattet ist",
+            None,
+            g.beginn
+                .map(|d| d + Days::new(w.ganz("unfallversicherung_tage").into())),
+            None,
+        ),
+    ];
+    if let Some(b) = g.beginn {
+        let monat = NaiveDate::from_ymd_opt(b.year(), b.month(), 10).map(|d| d + Months::new(1));
+        v.push(s(
+            &format!("erste Voranmeldung für {} {}", MONATE[b.month0() as usize], b.year()),
+            None,
+            monat.map(verschieben),
+            None,
+        ));
+    }
+    v
+}
+
+/// Tasks that are due only on an event: the Betriebsnummer before the first notice to social
+/// security (§ 18i SGB IV).
+pub fn betriebsnummer(erste_einstellung: Option<NaiveDate>) -> Option<Schritt> {
+    erste_einstellung.map(|d| Schritt {
+        aufgabe: "Betriebsnummer bei der Bundesagentur für Arbeit beantragen".into(),
+        datum: Some(d),
+        spaetestens: None,
+        art: Some("vor der ersten Meldung zur Sozialversicherung".into()),
+    })
+}
+
+const MONATE: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];

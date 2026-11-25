@@ -1179,6 +1179,156 @@ fn bescheid(f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Further duties and the founding checklist (vw-kal-*, vw-gruend-001, -003, -004).
+fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_mandant::fristen::{self, Land};
+    use decuma_verwaltung::pflichten as p;
+    let w = werte(r, "pflichten");
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let mut diff = vec![];
+    match s(f, &["id"]).unwrap_or_default() {
+        "vw-kal-001" => {
+            let m = &g["mandant"];
+            let fakten = p::Fakten {
+                versicherte_beschaeftigte_vorjahr: s(m, &["beschaeftigte_2026"])
+                    .is_some_and(|x| x.contains("versichert")),
+                kuenstler_entgelte_vorjahr: b(m, &["entgelte_an_kuenstler_oder_publizisten_2026"])?,
+                kapitalgesellschaft: s(m, &["art"]).is_some_and(|x| x.starts_with("GmbH")),
+                klein: true,
+                betriebsstaette: m.get("betriebsstaetten").and_then(Value::as_integer).unwrap_or(0) > 0,
+                ..Default::default()
+            };
+            let k = p::kalender(&w, 2027, &fakten);
+            for soll_ in e["eintraege"].as_array().ok_or("eintraege")? {
+                let name = s(soll_, &["pflicht"]).unwrap_or_default();
+                let Some(x) = k.iter().find(|x| x.pflicht == name) else {
+                    diff.push(format!("no entry {name}"));
+                    continue;
+                };
+                let datum_ok = match s(soll_, &["datum"]) {
+                    Some(t) if t.starts_with("laut") => x.hinweis.as_deref() == Some(t),
+                    Some(_) => d(soll_, "datum") == x.datum,
+                    None => d(soll_, "bis").is_none_or(|b| Some(b) == x.datum),
+                };
+                if soll_["eintrag"].as_bool() != Some(x.eintrag)
+                    || !datum_ok
+                    || d(soll_, "von").is_some_and(|v| Some(v) != x.von)
+                {
+                    diff.push(format!("{x:?}"));
+                }
+            }
+        }
+        "vw-kal-002" => {
+            for (x, soll_) in g["werte"]
+                .as_array()
+                .ok_or("werte")?
+                .iter()
+                .zip(e["ausloeser"].as_array().ok_or("ausloeser")?)
+            {
+                let betrag = b(x, &["betrag"])?;
+                let gr = s(x, &["groesse"]).unwrap_or_default();
+                let ist = if gr.starts_with("Erlöse") {
+                    p::oss(&w, betrag)
+                } else if gr.starts_with("Entgelte") {
+                    p::kuenstlersozialabgabe(&w, betrag)
+                } else if gr.starts_with("Versendungen") {
+                    p::intrastat(&w, betrag, Betrag::ZERO)
+                } else {
+                    p::intrastat(&w, Betrag::ZERO, betrag)
+                };
+                if soll_["spricht_an"].as_bool() != Some(ist) {
+                    diff.push(format!("nr {}: {ist}", x["nr"]));
+                }
+            }
+        }
+        "vw-kal-003" => {
+            let fakten = p::Fakten {
+                versicherte_beschaeftigte_vorjahr: true,
+                kuenstler_entgelte_vorjahr: Betrag::from(2000),
+                ..Default::default()
+            };
+            let k = p::kalender(&w, 2027, &fakten);
+            for (pf, key) in [
+                ("Lohnnachweis 2026", "lohnnachweis_2026"),
+                (
+                    "Künstlersozialabgabe, Meldung 2026",
+                    "kuenstlersozialabgabe_meldung_2026",
+                ),
+            ] {
+                if k.iter().find(|x| x.pflicht == pf).and_then(|x| x.datum) != d(e, key) {
+                    diff.push(pf.into());
+                }
+            }
+            let oss: Vec<Option<chrono::NaiveDate>> = e["one_stop_shop"]
+                .as_array()
+                .ok_or("oss")?
+                .iter()
+                .map(|x| x.as_str().and_then(|t| t.parse().ok()))
+                .collect();
+            if p::oss_termine(&w, 2027).into_iter().map(Some).collect::<Vec<_>>() != oss {
+                diff.push(format!("oss {:?}", p::oss_termine(&w, 2027)));
+            }
+        }
+        "vw-kal-004" => {
+            for (x, soll_) in g["entgelte_2026"]
+                .as_array()
+                .ok_or("entgelte")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                let k = p::ksa(&w, 2026, b(x, &["betrag"])?).map_err(|e| e.message)?;
+                soll(soll_, "abgabe_2026", k.abgabe, &mut diff);
+                soll(
+                    soll_,
+                    "vorauszahlung_je_monat_2027",
+                    k.vorauszahlung_je_monat,
+                    &mut diff,
+                );
+                if d(soll_, "meldung_bis") != k.meldung_bis {
+                    diff.push("meldung_bis".into());
+                }
+            }
+        }
+        "vw-kal-005" => {
+            if p::ksa(&w, 2028, b(g, &["entgelte_vorjahr"])?).is_ok() {
+                diff.push("computed without the rate of 2028".into());
+            }
+        }
+        "vw-gruend-001" | "vw-gruend-003" => {
+            let gr = p::Gruendung {
+                beurkundung: d(g, "notarielle_gruendung"),
+                eintragung: d(g, "eintragung_im_handelsregister"),
+                beginn: d(g, "beginn_der_taetigkeit"),
+                personal: g.get("personal").and_then(Value::as_bool).unwrap_or(false),
+            };
+            let k = p::checkliste(&w, &gr, |x| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0);
+            for soll_ in e.get("termine").and_then(Value::as_array).into_iter().flatten() {
+                let name = s(soll_, &["aufgabe"]).unwrap_or_default();
+                match k.iter().find(|x| x.aufgabe == name) {
+                    Some(x)
+                        if d(soll_, "datum") == x.datum
+                            && d(soll_, "spaetestens") == x.spaetestens
+                            && s(soll_, &["art"]) == x.art.as_deref() => {}
+                    x => diff.push(format!("{name}: {x:?}")),
+                }
+            }
+            if !gr.personal && e.get("nicht_faellig").is_some() && p::betriebsnummer(None).is_some() {
+                diff.push("Betriebsnummer".into());
+            }
+        }
+        "vw-gruend-004" => match p::betriebsnummer(d(g, "erste_einstellung")) {
+            Some(x)
+                if s(e, &["aufgabe"]) == Some(x.aufgabe.as_str())
+                    && s(e, &["vor"]).map(|v| format!("vor {v}")) == x.art => {}
+            x => diff.push(format!("{x:?}")),
+        },
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn gruendung(f: &Value) -> Result<(), String> {
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
@@ -1215,6 +1365,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     }
     if id.starts_with("vw-bescheid-") && !matches!(id, "vw-bescheid-004" | "vw-bescheid-005" | "vw-bescheid-006") {
         return bescheid(f);
+    }
+    if id.starts_with("vw-kal-") || matches!(id, "vw-gruend-001" | "vw-gruend-003" | "vw-gruend-004") {
+        return pflichten(r, f);
     }
     if id.starts_with("vw-offen-") {
         return offenlegung(r, f);

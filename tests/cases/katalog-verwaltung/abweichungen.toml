@@ -2,56 +2,16 @@
 # The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
 
 [[abweichung]]
-id = "vw-gruend-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the founding duties as calendar entries (Verwaltung)."
-
-[[abweichung]]
-id = "vw-gruend-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Eröffnungsbilanz as a duty of the founding."
-
-[[abweichung]]
-id = "vw-gruend-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Betriebsnummer as a duty before the first social security notice."
-
-[[abweichung]]
-id = "vw-kal-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the calendar of further duties (Verwaltung)."
-
-[[abweichung]]
-id = "vw-kal-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: triggers of further duties from the books."
-
-[[abweichung]]
-id = "vw-kal-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the dates of further duties as rules."
-
-[[abweichung]]
-id = "vw-kal-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Künstlersozialabgabe."
-
-[[abweichung]]
-id = "vw-kal-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Künstlersozialabgabe."
-
-[[abweichung]]
 id = "vw-bescheid-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the product has no retrieval of Bescheiddaten (flag eric); every Bescheid is recorded by hand or from its document (bescheid.erfassen), which is the complete way the case names."
 
 [[abweichung]]
 id = "vw-bescheid-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the joined determinations and the new Vorauszahlungen are returned by bescheid.lesen and put into steuerzahlungen.plan; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
 
 [[abweichung]]
 id = "vw-bescheid-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: einspruch.vorbereiten creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."

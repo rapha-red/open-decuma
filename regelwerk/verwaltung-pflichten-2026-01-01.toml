@@ -1,0 +1,133 @@
+# Further duties as calendar entries and the founding checklist (Verwaltung 1, #134; kb
+# verwaltung/weitere-pflichten-kalender.md, kb verwaltung/gruendung-steuerliche-erfassung.md). Read
+# by decuma-verwaltung::pflichten, checked by the cases vw-kal-* and vw-gruend-*. `tage` are MM-DD
+# days of the year after the one they concern unless the key says otherwise.
+art = "verwaltung"
+kennung = "pflichten"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ksvg/__24.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kuenstlersozialabgabe_satz_2026"
+wert = "4.9"
+norm = "Künstlersozialabgabe-Verordnung 2026; Tabelle der Künstlersozialkasse"
+[eintrag.quelle]
+url = "https://www.kuenstlersozialkasse.de/unternehmen-und-verwerter/kuenstlersozialabgabe"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kuenstlersozialabgabe_satz_2027"
+wert = "5.0"
+norm = "Künstlersozialabgabe-Verordnung 2027 vom 10.09.2026"
+[eintrag.quelle]
+url = "https://www.recht.bund.de/bgbl/1/2026/262/regelungstext.pdf?__blob=publicationFile&v=1"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kuenstlersozialabgabe_grenze"
+wert = "1000"
+norm = "§ 24 Abs. 2 Satz 2 KSVG: Entgelte eines Kalenderjahres über 1.000 Euro (Eigenwerbung, Nutzung)"
+
+[[eintrag]]
+schluessel = "kuenstlersozialabgabe_vorauszahlung_bis"
+wert = "40"
+norm = "§ 27 Abs. 2 und 3 KSVG: ein Zwölftel der Vorjahresentgelte mal Satz des laufenden Jahres, entfällt bis 40 Euro"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ksvg/__27.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kuenstlersozialabgabe_meldung"
+tage = ["03-31"]
+norm = "§ 27 Abs. 1 KSVG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ksvg/__27.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "lohnnachweis"
+tage = ["02-16"]
+norm = "§ 165 Abs. 1 SGB VII, § 99 Abs. 1 SGB IV"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_4/__99.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "rundfunkbeitrag_meldefenster"
+tage = ["01-01", "03-31"]
+norm = "Beitragsservice: Änderung der Beschäftigtenzahl vom 1. Januar bis 31. März"
+[eintrag.quelle]
+url = "https://www.rundfunkbeitrag.de/unternehmen_und_institutionen/index_ger.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "oss_schwelle"
+wert = "10000"
+norm = "§ 3c Abs. 4 UStG nach dem BZSt: Schwellenwert 10.000 Euro im Kalenderjahr"
+[eintrag.quelle]
+url = "https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/One-Stop-Shop_EU/one_stop_shop_eu_node.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "oss_termine"
+tage = ["04-30", "07-31", "10-31", "01-31"]
+norm = "§ 18j Abs. 4 UStG: Ende des Monats nach dem Kalendervierteljahr; Kalendertage, ohne Wochenendverschiebung"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18j.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "intrastat_versendung"
+wert = "1000000"
+norm = "§ 14 Abs. 5 AHStatG mit den Anmeldeschwellen ab Januar 2025 (Destatis)"
+[eintrag.quelle]
+url = "https://www.destatis.de/DE/Themen/Wirtschaft/Aussenhandel/anmeldeschwellen-2025.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "intrastat_eingang"
+wert = "3000000"
+norm = "§ 14 Abs. 5 AHStatG mit den Anmeldeschwellen ab Januar 2025 (Destatis)"
+[eintrag.quelle]
+url = "https://www.destatis.de/DE/Themen/Wirtschaft/Aussenhandel/anmeldeschwellen-2025.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "feststellung_monate_klein"
+wert = "11"
+norm = "§ 42a Abs. 2 Satz 1 GmbHG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "offenlegung_monate"
+wert = "12"
+norm = "§ 325 Abs. 1a Satz 1 HGB; ohne Wochenendverschiebung"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__325.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "gruendung_anzeige_monate"
+wert = "1"
+norm = "§ 137 Abs. 2, § 138 Abs. 4 AO: ein Monat ab dem frühesten meldepflichtigen Ereignis"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__138.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "unfallversicherung_tage"
+wert = "7"
+norm = "§ 192 Abs. 1 SGB VII: binnen einer Woche nach Beginn; erfüllt durch die Gewerbeanzeige in dieser Woche"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_7/__192.html"
+abgerufen_am = 2026-11-23

@@ -26,6 +26,9 @@ impl Werte {
             .and_then(|w| w.parse().ok())
             .unwrap_or_else(|| panic!("rule data verwaltung lack {k}"))
     }
+    pub fn text_opt(&self, k: &str) -> Option<String> {
+        self.eintrag(k).and_then(|e| e["wert"].as_str()).map(String::from)
+    }
     pub fn text(&self, k: &str) -> String {
         self.eintrag(k)
             .and_then(|e| e["wert"].as_str())

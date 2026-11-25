@@ -9,6 +9,7 @@ pub mod ausschuettung;
 pub mod bescheid;
 pub mod einreichung;
 pub mod offenlegung;
+pub mod pflichten;
 pub mod zahlung;
 
 pub fn commands() -> Vec<Entry> {
