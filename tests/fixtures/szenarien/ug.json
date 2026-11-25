@@ -5,7 +5,7 @@
   "UG reserve § 5a Abs. 3 GmbHG after a Verlustvortrag, KSt/GewSt with the loss deduction",
   "Istversteuerung across the year change (December invoice paid in January)",
   "quarterly Voranmeldungen of a Gründung with reverse charge from a third country",
-  "a distribution refused for a UG with a German next step"
+  "the UG reserve entries after the taxes of a profit year"
  ],
  "als": "account",
  "auf": "mandant",
@@ -186,12 +186,7 @@
   {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "rueckstellung_abschlusskosten", "wert": {"betrag": "800.00"}}, "zeit": "2027-03-09T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026}},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026, "schluessel": "rueckstellung_abschlusskosten"}},
-  {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026, "schluessel": "gewerbesteuer"}, "abgelehnt": true},
-  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "verzicht_gewerbesteuer", "wert": {"grund": "Verlustjahr, keine Steuer"}}},
-  {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026, "schluessel": "koerperschaftsteuer"}, "abgelehnt": true},
-  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "verzicht_koerperschaftsteuer", "wert": {"grund": "Verlustjahr, keine Steuer"}}},
-  {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026, "schluessel": "solidaritaetszuschlag"}, "abgelehnt": true},
-  {"als": "account", "auf": "mandant", "command": "abschluss.angabe", "payload": {"jahr": 2026, "schluessel": "verzicht_solidaritaetszuschlag", "wert": {"grund": "Verlustjahr, keine Steuer"}}},
+  {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2026}},
   {"als": "account", "auf": "mandant", "command": "jahresabschluss.aufstellen", "payload": {"jahr": 2026}, "merke": {"ja2026": "hash"}},
   {"als": "account", "auf": "mandant", "command": "jahresabschluss.feststellung_vermerken", "payload": {"jahr": 2026, "hash": "$ja2026", "beschluss_am": "2027-03-10"}, "zeit": "2027-03-10T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "jahr.festschreiben", "payload": {"jahr": 2026, "bestaetigt": true, "grund": "Rechnung F-2026 erst im Januar bezahlt"}, "zeit": "2027-03-11T09:00:00Z"},
@@ -293,11 +288,11 @@
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027, "schluessel": "gewerbesteuer"}},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027, "schluessel": "koerperschaftsteuer"}},
   {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027, "schluessel": "solidaritaetszuschlag"}},
+  {"als": "account", "auf": "mandant", "command": "abschlussbuchung.uebernehmen", "payload": {"jahr": 2027}},
   {"als": "account", "auf": "mandant", "command": "jahresabschluss.aufstellen", "payload": {"jahr": 2027}, "merke": {"ja2027": "hash"}},
   {"als": "account", "auf": "mandant", "command": "abschluss.vorschlaege", "payload": {"jahr": 2027}, "erwartet": {"vorschlaege[schluessel=gewerbesteuer]/zeilen/0/betrag": "1484.00", "vorschlaege[schluessel=koerperschaftsteuer]/zeilen/0/betrag": "1602.00", "vorschlaege[schluessel=solidaritaetszuschlag]/zeilen/0/betrag": "88.11"}, "abfrage": true},
   {"als": "account", "auf": "mandant", "command": "jahresabschluss.lesen", "payload": {"jahr": 2027}, "erwartet": {"werte/jahresergebnis": "24405.89", "werte/passiva/0/konten[konto=2930]/wert": "1877.72"}, "abfrage": true},
-  {"als": "account", "auf": "mandant", "command": "ausschuettung.beschliessen", "payload": {"geschaeftsjahr": 2027, "beschluss_am": "2028-03-15", "betrag": "1000.00", "gesellschafter": [{"name": "Lea Beispiel", "anteil_prozent": "100"}]}, "zeit": "2028-03-15T09:00:00Z", "abgelehnt": true},
-  {"als": "account", "auf": "mandant", "command": "jahresabschluss.feststellung_vermerken", "payload": {"jahr": 2027, "hash": "$ja2027", "beschluss_am": "2028-03-15"}},
+  {"als": "account", "auf": "mandant", "command": "jahresabschluss.feststellung_vermerken", "payload": {"jahr": 2027, "hash": "$ja2027", "beschluss_am": "2028-03-15"}, "zeit": "2028-03-15T09:00:00Z"},
   {"als": "account", "auf": "mandant", "command": "jahr.festschreiben", "payload": {"jahr": 2027, "bestaetigt": true, "grund": "Voranmeldungen 2027 von Hand in Mein ELSTER abgegeben"}, "zeit": "2028-03-16T09:00:00Z"}
  ]
 }

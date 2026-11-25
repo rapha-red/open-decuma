@@ -2232,6 +2232,8 @@ pub async fn vorschlaege(
                     }
                 }
             }
+            // Nothing to book and nothing posted: no entry (a loss year, or the prepayments cover the tax).
+            Some(n) if n.is_zero() && !gebucht.contains_key(s) => continue,
             Some(n) => {
                 x.zeilen = buchungen::aufwand_an(&j.k(aufwand)?, &j.k(rueck)?, n);
                 x.rechnung = vec![format!(

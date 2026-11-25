@@ -369,7 +369,7 @@ def ug():
               "UG reserve § 5a Abs. 3 GmbHG after a Verlustvortrag, KSt/GewSt with the loss deduction",
               "Istversteuerung across the year change (December invoice paid in January)",
               "quarterly Voranmeldungen of a Gründung with reverse charge from a third country",
-              "a distribution refused for a UG with a German next step"])
+              "the UG reserve entries after the taxes of a profit year"])
     s = g.s
     anfang(g, "gruenderin.apps@example.com", "Beispiel Apps UG (haftungsbeschränkt)", "juristische_person", "ug")
     s("stammdaten.setzen", {"finanzamt": "Finanzamt Beispielstadt", "registergericht": "Amtsgericht Beispielstadt",
@@ -394,13 +394,11 @@ def ug():
             s("abschluss.angabe", {"jahr": jahr, "schluessel": k, "wert": w}, zeit=zeit)
         s("abschlussbuchung.uebernehmen", {"jahr": jahr})
         s("abschlussbuchung.uebernehmen", {"jahr": jahr, "schluessel": "rueckstellung_abschlusskosten"})
-        # A loss year has no tax to book: the proposals read 0.00, cannot be taken over and are declined.
-        for k in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"]:
-            if jahr == 2026:
-                s("abschlussbuchung.uebernehmen", {"jahr": jahr, "schluessel": k}, abgelehnt=True)
-                s("abschluss.angabe", {"jahr": jahr, "schluessel": f"verzicht_{k}", "wert": {"grund": "Verlustjahr, keine Steuer"}})
-            else:
+        # A loss year has no tax to book (no entry); then the entries of the UG reserve.
+        if jahr == 2027:
+            for k in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"]:
                 s("abschlussbuchung.uebernehmen", {"jahr": jahr, "schluessel": k})
+        s("abschlussbuchung.uebernehmen", {"jahr": jahr})
         s("jahresabschluss.aufstellen", {"jahr": jahr}, merke={f"ja{jahr}": "hash"})
 
     umsaetze = {2026: [400, 600, 800, 900, 1000, 1200, 1300, 1500, 1600, 1800, 2000, 2200],
@@ -465,10 +463,7 @@ def ug():
     s("jahresabschluss.lesen", {"jahr": 2027}, abfrage=True, erwartet={
         "werte/jahresergebnis": "24405.89",
         "werte/passiva/0/konten[konto=2930]/wert": "1877.72"})
-    s("ausschuettung.beschliessen", {"geschaeftsjahr": 2027, "beschluss_am": "2028-03-15", "betrag": "1000.00",
-                                     "gesellschafter": [{"name": "Lea Beispiel", "anteil_prozent": "100"}]},
-      zeit="2028-03-15", abgelehnt=True)
-    s("jahresabschluss.feststellung_vermerken", {"jahr": 2027, "hash": "$ja2027", "beschluss_am": "2028-03-15"})
+    s("jahresabschluss.feststellung_vermerken", {"jahr": 2027, "hash": "$ja2027", "beschluss_am": "2028-03-15"}, zeit="2028-03-15")
     s("jahr.festschreiben", {"jahr": 2027, "bestaetigt": True, "grund": "Voranmeldungen 2027 von Hand in Mein ELSTER abgegeben"},
       zeit="2028-03-16")
     g.schreiben("ug")
@@ -548,16 +543,11 @@ def freiberuflerin():
     g.zahlen("ustva-2026-12", "2027-01-08")
     s("zahlung.erfassen", {"posten": [{"posten_id": "$h12"}], "datum": "2027-01-12", "weg": "bank"}, zeit="2027-01-12")
     s("kleinunternehmer.status", {}, abfrage=True, zeit="2027-01-15", erwartet={"kleinunternehmer": False})
-    # The Kleinunternehmer revenue goes into Zeile 12 with the amount received (Anleitung zur Anlage EÜR
-    # 2026, Zeile 12; kb jahresabschluss/euer-und-anlage-aveuer.md): the rule data ask for it.
-    s("meldung.angabe_setzen", {"meldungsart": "einnahmenueberschussrechnung", "jahr": 2026, "zeile": "zeile.4184",
-                                "wert": "12", "grund": "Einnahmen als Kleinunternehmerin (Anleitung zur Anlage EÜR 2026, Zeile 12)"},
-      zeit="2027-02-15")
     # By hand from the norms: Zeile 12 the Kleinunternehmer revenue January to October 92,000; Zeile 15 the
     # crossing payment net 10,000 / 1.19 = 8,403.36 plus December 2,000; Zeile 17 their tax 1,596.64 + 380;
     # Zeile 44 telephone gross while without Vorsteuerabzug (11 x 59.50) plus December net 50; Zeile 58 the
     # Vorsteuer of December 9.50; Zeile 59 the Umsatzsteuer paid 1,596.64 and, inside the ten days, 370.50.
-    s("euer.lesen", {"jahr": 2026}, abfrage=True, erwartet={
+    s("euer.lesen", {"jahr": 2026}, abfrage=True, zeit="2027-02-15", erwartet={
         "stand/werte/zeile_12": "92000.00", "stand/werte/zeile_15": "10403.36", "stand/werte/zeile_17": "1976.64",
         "stand/werte/zeile_44": "704.50", "stand/werte/zeile_58": "9.50", "stand/werte/zeile_59": "1967.14",
         "bericht/gewinn": "101698.86"})

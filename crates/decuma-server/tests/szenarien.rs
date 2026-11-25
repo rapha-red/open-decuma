@@ -31,9 +31,10 @@ fn pfad<'a>(v: &'a Value, p: &str) -> Option<&'a Value> {
         if let Some((name, rest)) = seg.split_once('[') {
             let (k, w) = rest.trim_end_matches(']').split_once('=')?;
             let arr = if name.is_empty() { v } else { v.get(name)? };
-            arr.as_array()?
-                .iter()
-                .find(|x| x.get(k).is_some_and(|f| f.as_str() == Some(w) || f == w))
+            arr.as_array()?.iter().find(|x| {
+                x.get(k)
+                    .is_some_and(|f| f.as_str() == Some(w) || f.as_i64().map(|n| n.to_string()).as_deref() == Some(w))
+            })
         } else if let Ok(i) = seg.parse::<usize>() {
             v.get(i)
         } else {
@@ -254,6 +255,21 @@ impl Lauf {
                 })
                 .collect();
             let erfolg = |art: &str| art == "ertrag" || art == "aufwand";
+            let eb = |bu: &Value| {
+                bu["zeilen"].as_array().unwrap().iter().any(|z| {
+                    plan_saldo
+                        .get(z["konto"].as_str().unwrap())
+                        .is_some_and(|x| x.1 == "vortrag")
+                })
+            };
+            // A balance-sheet Konto counts from the last opening Buchung on or before the day (the
+            // opening values of the books or the Saldenvortrag of a closed year).
+            let eroeffnung = buchungen
+                .iter()
+                .filter(|bu| eb(bu))
+                .map(|bu| tag(bu["datum"].as_str().unwrap()))
+                .filter(|t| *t <= d)
+                .max();
             for z in susa["zeilen"].as_array().cloned().unwrap_or_default() {
                 let k = z["konto"].as_str().unwrap().to_string();
                 let saldo = b(&z["saldo"]);
@@ -267,15 +283,13 @@ impl Lauf {
                     if dat > d {
                         continue;
                     }
-                    let eb = bu["zeilen"].as_array().unwrap().iter().any(|z| {
-                        plan_saldo
-                            .get(z["konto"].as_str().unwrap())
-                            .is_some_and(|x| x.1 == "vortrag")
-                    });
+                    let eb = eb(bu);
                     for zz in bu["zeilen"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
                         let w = b(&zz["betrag"]);
                         let soll_seite = zz["seite"] == "soll";
-                        alle += if soll_seite { w } else { -w };
+                        if eroeffnung.is_none_or(|e| dat >= e) {
+                            alle += if soll_seite { w } else { -w };
+                        }
                         if dat >= wj && !eb {
                             if soll_seite { soll += w } else { haben += w }
                         }
@@ -294,7 +308,7 @@ impl Lauf {
                     }
                     if alle != saldo {
                         self.fund(format!(
-                            "{d} Konto {k}: SuSa balance {saldo} != every Journal line up to the day {alle}"
+                            "{d} Konto {k}: SuSa balance {saldo} != the Journal lines since the opening {alle}"
                         ));
                     }
                 }
@@ -324,7 +338,7 @@ impl Lauf {
                     for k in alt.keys().chain(neu.keys()).collect::<BTreeSet<_>>() {
                         let art = plan_saldo.get(k).map(|x| x.1.clone()).unwrap_or_default();
                         // The result of the year goes into the equity: checked by the sums above.
-                        if erfolg(&art) || art == "vortrag" || art == "eigenkapital" {
+                        if erfolg(&art) || art == "vortrag" || art == "eigenkapital" || art == "ergebnisverwendung" {
                             continue;
                         }
                         let (a, c) = (neu.get(k).copied().unwrap_or_default(), alt.get(k).copied().unwrap_or_default());
@@ -347,6 +361,41 @@ impl Lauf {
             match (a, p) {
                 (Some(a), Some(p)) if b(a) == b(p) => {}
                 (a, p) => self.fund(format!("Bilanz {d}: Aktiva {a:?} != Passiva {p:?}")),
+            }
+            // A Konto whose balance is zero shows no amount on either side.
+            let salden: BTreeMap<String, Betrag> = snap
+                .get("susa")
+                .and_then(|z| z.as_array())
+                .into_iter()
+                .flatten()
+                .map(|z| (z["konto"].as_str().unwrap_or("").to_string(), b(&z["saldo"])))
+                .collect();
+            fn konten(n: &Value, out: &mut Vec<(String, Betrag)>) {
+                for k in n["konten"].as_array().into_iter().flatten() {
+                    if let Some(nr) = k["konto"].as_str() {
+                        out.push((nr.to_string(), b(&k["wert"])));
+                    }
+                }
+                n["kinder"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .for_each(|x| konten(x, out));
+            }
+            for seite in ["aktiva", "passiva"] {
+                let mut out = vec![];
+                bil[seite]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .for_each(|n| konten(n, &mut out));
+                for (k, w) in out {
+                    if !w.is_zero() && salden.get(&k).is_none_or(|s| s.is_zero()) {
+                        self.fund(format!(
+                            "Bilanz: Konto {k} shows {w} on the {seite} side though its balance is 0"
+                        ));
+                    }
+                }
             }
             snap.insert("bilanz", normal(&bil));
         }

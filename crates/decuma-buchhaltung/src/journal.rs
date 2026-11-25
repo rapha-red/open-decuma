@@ -1367,6 +1367,21 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         let betrag: Betrag = zeilen.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
         belege.push(eigenbeleg_anlegen(ctx, e, p.datum, betrag, p.vorgang_id).await?);
     }
+    // A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario runs).
+    let vorgang = match p.vorgang_id {
+        Some(v) => Some(v),
+        None if !p.belege.is_empty() => {
+            let offen: Vec<Uuid> = sqlx::query_scalar(
+                "select distinct v.id from beleg b join vorgang v on v.id = b.vorgang_id
+                  where b.id = any($1) and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+            )
+            .bind(&p.belege)
+            .fetch_all(ctx.db())
+            .await?;
+            (offen.len() == 1).then(|| offen[0])
+        }
+        None => None,
+    };
     let (buchung_id, nummer) = buchen(
         ctx,
         &plan,
@@ -1376,14 +1391,14 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             text: p.text.clone(),
             zeilen,
             belege,
-            vorgang: p.vorgang_id,
+            vorgang,
             storno_von: None,
             korrektur_von,
             erfassung: None,
         },
     )
     .await?;
-    if let Some(v) = p.vorgang_id {
+    if let Some(v) = vorgang {
         crate::eingang::als_gebucht(ctx, v).await?;
     }
     Ok(Gebucht { buchung_id, nummer })

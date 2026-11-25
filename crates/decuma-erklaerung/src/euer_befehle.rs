@@ -347,3 +347,15 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     b.zusatz = json!({ "aveuer": x.aveuer });
     Ok(b)
 }
+
+/// A Kleinunternehmer's revenue feeds Zeile 12 with the amount received, without asking (Anleitung
+/// zur Anlage EÜR 2026, Zeile 12; kb jahresabschluss/euer-und-anlage-aveuer.md); found by the scenario runs.
+#[test]
+fn kleinunternehmer_revenue_feeds_zeile_12() {
+    let (.., inhalt) = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+        .into_iter()
+        .find(|v| v.1 == "euer")
+        .unwrap();
+    let r = regeln_aus(inhalt.as_array().unwrap(), "skr04").unwrap();
+    assert_eq!(r.konten.get(&("4184".to_string(), None)), Some(&12));
+}
