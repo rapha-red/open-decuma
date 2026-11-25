@@ -291,7 +291,8 @@ pub fn ustid(s: Option<&str>) -> Option<String> {
 }
 
 /// Sums the Posten of one Meldung per USt-IdNr. and kind (credit notes netted, negative and zero
-/// sums kept); Posten without a USt-IdNr. come back apart, they make no line.
+/// sums kept); Posten without a USt-IdNr. come back apart (where they do not cancel to zero per
+/// kind), they make no line.
 pub fn zeilen(def: &Definition, posten: &[Posten]) -> (Vec<Zeile>, Vec<Posten>) {
     let mut by: BTreeMap<(String, String), Vec<Posten>> = BTreeMap::new();
     let mut ohne = Vec::new();
@@ -301,6 +302,16 @@ pub fn zeilen(def: &Definition, posten: &[Posten]) -> (Vec<Zeile>, Vec<Posten>) 
             None => ohne.push(p.clone()),
         }
     }
+    // A turnover and its Storno without a USt-IdNr. cancel: only a sum left per kind asks.
+    ohne.retain(|p: &Posten| {
+        let a = &p.art;
+        !posten
+            .iter()
+            .filter(|x| x.ust_idnr.is_none() && &x.art == a)
+            .map(|x| x.betrag)
+            .sum::<Betrag>()
+            .is_zero()
+    });
     let zeilen = by
         .into_iter()
         .map(|((ust_idnr, art), posten)| {
@@ -584,12 +595,13 @@ async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     };
     let erkannt_am = match f.gesendet.last() {
         Some(g) if !f.bereits_uebermittelt() => {
-            let seit = g.uebermittelt_am.unwrap_or(NaiveDate::MIN);
+            let seit = g.erfasst_am.unwrap_or(DateTime::<Utc>::MIN_UTC);
             posten
                 .iter()
-                .filter_map(|x| x.erstellt_am.map(|t| t.date_naive()))
-                .filter(|d| *d >= seit)
+                .filter_map(|x| x.erstellt_am)
+                .filter(|t| *t > seit)
                 .min()
+                .map(|t| t.date_naive())
                 .or(Some(ctx.heute()))
         }
         _ => None,

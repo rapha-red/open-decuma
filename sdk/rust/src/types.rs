@@ -3266,6 +3266,8 @@ pub enum Feiertagspruefung {
     Landesfeiertage,
     #[serde(rename = "ohne_feiertagspruefung")]
     OhneFeiertagspruefung,
+    #[serde(rename = "bundesfeiertage")]
+    Bundesfeiertage,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3671,6 +3673,11 @@ pub struct Frist {
     pub meldungsart: String,
     pub norm: String,
     pub quelle_url: String,
+    /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
+    /// Säumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,
+    /// "Folgen für die Software"); none without a payment or for cash and cheque.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schonfrist_bis: Option<chrono::NaiveDate>,
     /// Days from today to `abgabe_bis`, negative when passed.
     pub tage: i64,
     /// The days the end of the filing Frist moved past.
@@ -8361,6 +8368,18 @@ pub struct Umsatzzeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Upload {
+    /// More than one when the Meldung has more lines than one file takes (warning `datei_aufgeteilt`).
+    pub dateien: Vec<UploadDatei>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UploadDatei {
+    pub inhalt: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UstIdErgebnis {
     /// Qualified query: per field (firmenname, strasse, plz, ort) A matches, B differs, C not
     /// asked, D not given by the member state.
@@ -9321,6 +9340,187 @@ pub struct Zinsaufstellung {
     pub zinsen_offen: Option<rust_decimal::Decimal>,
 }
 
+/// A difference between this Meldung's lines and a transmitted Voranmeldung of the same quarter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmAbgleich {
+    /// L, S or D.
+    pub art: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berechnet: Option<String>,
+    /// The Buchungen recorded after that Voranmeldung was transmitted.
+    pub buchungen: Vec<i64>,
+    pub kennzahl: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uebermittelt: Option<String>,
+    /// The Voranmeldung (`ustva-2026-10`).
+    pub voranmeldung: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmAbweichung {
+    pub art: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berechnet: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uebermittelt: Option<String>,
+    pub ust_idnr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmBegonnen {
+    pub eingabeblatt: ZmEingabeblatt,
+    pub uebermittlung_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmEingabeblatt {
+    pub berichtigung: bool,
+    pub freigabe_id: uuid::Uuid,
+    pub hash: String,
+    pub meldung: String,
+    /// Head of the form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr: Option<String>,
+    /// A line changed since the Freigabe: the sheet is outdated.
+    pub veraltet: bool,
+    pub version: i32,
+    /// One row per USt-IdNr. and kind as released, to type or copy into the portal.
+    pub zeilen: Vec<ZmMeldezeile>,
+    pub zeitraum: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmExtern {
+    /// The lines whose transmitted amount differs from the computed one.
+    pub abweichungen: Vec<ZmAbweichung>,
+    pub meldung: String,
+    pub uebermittlung_id: uuid::Uuid,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmExternPayload {
+    pub meldung: String,
+    pub transferticket: String,
+    pub uebermittelt_am: chrono::NaiveDate,
+    /// Every line as transmitted.
+    pub zeilen: Vec<ZmExternZeile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmExternZeile {
+    /// L, S or D.
+    pub art: String,
+    /// Full euros, as transmitted.
+    pub betrag: i64,
+    pub ust_idnr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmFreigabe {
+    pub am: chrono::DateTime<chrono::Utc>,
+    pub freigabe_id: uuid::Uuid,
+    pub hash: String,
+    pub version: i32,
+    /// gueltig, verbraucht, verfallen.
+    pub zustand: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmFreigebenPayload {
+    /// "Ich habe die Zeilen geprüft".
+    pub geprueft: bool,
+    /// `stand_hash` of the Meldung the person saw.
+    pub hash: String,
+    pub meldung: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmFreigegeben {
+    pub freigabe_id: uuid::Uuid,
+    pub hash: String,
+    pub meldung: String,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmMeldezeile {
+    pub art: String,
+    pub betrag: String,
+    pub ust_idnr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmPayload {
+    /// `zm-2026-Q4`, `zm-2026-05`.
+    pub meldung: String,
+}
+
+/// One Buchungszeile behind a line: its signed Bemessungsgrundlage and the USt-IdNr. of the Kunde.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmPosten {
+    /// L, S or D.
+    pub art: String,
+    pub betrag: rust_decimal::Decimal,
+    pub buchung_id: uuid::Uuid,
+    pub datum: chrono::NaiveDate,
+    /// The deciding day of the Meldezeitraum.
+    pub meldedatum: chrono::NaiveDate,
+    pub nummer: i64,
+    pub text: String,
+    /// As on the Rechnung, else the Geschäftspartner of the Buchung; none: a Rückfrage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmSchritt {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmVermerkenPayload {
+    pub meldung: String,
+    pub transferticket: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmVermerkt {
+    pub transferticket: String,
+    pub uebermittelt_am: chrono::NaiveDate,
+    pub uebermittlung_id: uuid::Uuid,
+    pub version: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmVersion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uebermittelt_am: Option<chrono::NaiveDate>,
+    pub version: i32,
+    /// von_hand or extern.
+    pub weg: String,
+}
+
+/// One line of the Meldung: a USt-IdNr. and a kind with the sum of its Buchungszeilen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmZeile {
+    /// L, S or D.
+    pub art: String,
+    /// Every USt-IdNr. of the line holds a valid confirmation (§ 18e UStG).
+    pub bestaetigt: bool,
+    /// In full euros, as reported; may be negative or zero (Abschnitt 18a.4 UStAE).
+    pub betrag: rust_decimal::Decimal,
+    pub bezeichnung: String,
+    pub exakt: rust_decimal::Decimal,
+    pub posten: Vec<ZmPosten>,
+    pub ust_idnr: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zugeordnet {
     pub buchung_id: uuid::Uuid,
@@ -9490,6 +9690,45 @@ pub struct ZuruecksetzenPayload {
 pub struct ZusammenPayload {
     /// Two or more Belege, in page order.
     pub beleg_ids: Vec<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Zusammenfassende {
+    pub abgleich: Vec<ZmAbgleich>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berichtigung_bis: Option<chrono::NaiveDate>,
+    pub bezeichnung: String,
+    pub bis: chrono::NaiveDate,
+    /// A Berichtigung: the day the change showed and the last day to correct.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erkannt_am: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freigabe: Option<ZmFreigabe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freigabe_fehlt: Option<ZmSchritt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frist: Option<Frist>,
+    /// What this version transmits (a Berichtigung: only the changed lines, a removed one as 0).
+    pub meldezeilen: Vec<ZmMeldezeile>,
+    pub meldung: String,
+    pub naechster_schritt: ZmSchritt,
+    /// Turnovers without a USt-IdNr. of the Kunde: a Rückfrage that blocks the Freigabe.
+    pub ohne_ustid: Vec<ZmPosten>,
+    /// The Meldungsstand the Freigabe binds, and its hash.
+    pub stand: serde_json::Value,
+    pub stand_hash: String,
+    /// The sum of the reported amounts; no payment follows.
+    pub summe: rust_decimal::Decimal,
+    pub uebermittelt: Vec<ZmVersion>,
+    /// 1, then one more per Berichtigung.
+    pub version: i32,
+    pub von: chrono::NaiveDate,
+    /// One line per USt-IdNr. and kind, each with its Buchungen.
+    pub zeilen: Vec<ZmZeile>,
+    /// `2026-Q4`, `2026-05`.
+    pub zeitraum: String,
+    /// entwurf, freigegeben, uebermittelt, berichtigung_noetig.
+    pub zustand: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11257,6 +11496,41 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Zugriff>, crate::Error> {
         self.command("zugriff.rechte_setzen", payload, opts).await
     }
+    /// Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked. Refused when a line changed since the Freigabe.
+    pub async fn zusammenfassende_meldung_als_uebermittelt_vermerken(
+        &self,
+        payload: &ZmVermerkenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ZmVermerkt>, crate::Error> {
+        self.command("zusammenfassende_meldung.als_uebermittelt_vermerken", payload, opts)
+            .await
+    }
+    /// Records a Zusammenfassende Meldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted lines. The lines are a record and never used as computed values; a difference returns the warning extern_weicht_ab.
+    pub async fn zusammenfassende_meldung_extern_erfassen(
+        &self,
+        payload: &ZmExternPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ZmExtern>, crate::Error> {
+        self.command("zusammenfassende_meldung.extern_erfassen", payload, opts)
+            .await
+    }
+    /// Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. Refused while a turnover has no USt-IdNr. of the Kunde or the lines differ from a transmitted Voranmeldung of the quarter.
+    pub async fn zusammenfassende_meldung_freigeben(
+        &self,
+        payload: &ZmFreigebenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ZmFreigegeben>, crate::Error> {
+        self.command("zusammenfassende_meldung.freigeben", payload, opts).await
+    }
+    /// Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
+    pub async fn zusammenfassende_meldung_uebermitteln(
+        &self,
+        payload: &ZmPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ZmBegonnen>, crate::Error> {
+        self.command("zusammenfassende_meldung.uebermitteln", payload, opts)
+            .await
+    }
     /// The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention.
     pub async fn abschluss_arbeitsmappe(&self, payload: &JahrPayload) -> Result<Arbeitsmappe, crate::Error> {
         self.query("abschluss.arbeitsmappe", payload).await
@@ -11460,7 +11734,7 @@ impl crate::Client {
     pub async fn freigaberichtlinie_tabelle(&self, payload: &Leer9) -> Result<Tabelle, crate::Error> {
         self.query("freigaberichtlinie.tabelle", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
     pub async fn fristen_liste(&self, payload: &ListePayload) -> Result<FristenListe, crate::Error> {
         self.query("fristen.liste", payload).await
     }
@@ -11609,6 +11883,10 @@ impl crate::Client {
     pub async fn mandant_liste(&self, payload: &Listenabfrage) -> Result<Liste12, crate::Error> {
         self.query("mandant.liste", payload).await
     }
+    /// The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.
+    pub async fn meldung_datei(&self, payload: &MeldungPayload) -> Result<Upload, crate::Error> {
+        self.query("meldung.datei", payload).await
+    }
     /// The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since.
     pub async fn meldung_eingabeblatt(&self, payload: &MeldungPayload) -> Result<EingabeblattAusgabe, crate::Error> {
         self.query("meldung.eingabeblatt", payload).await
@@ -11617,7 +11895,7 @@ impl crate::Client {
     pub async fn meldung_lesen(&self, payload: &MeldungPayload) -> Result<Meldung, crate::Error> {
         self.query("meldung.lesen", payload).await
     }
-    /// Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step.
+    /// Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.
     pub async fn meldung_liste(&self, payload: &Listenabfrage) -> Result<MeldungsListe, crate::Error> {
         self.query("meldung.liste", payload).await
     }
@@ -11783,5 +12061,20 @@ impl crate::Client {
     /// Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
     pub async fn zugriff_meiner(&self, payload: &Leer19) -> Result<Meiner, crate::Error> {
         self.query("zugriff.meiner", payload).await
+    }
+    /// The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines. Refused for a Meldung that is not released and for a form year without a confirmed layout.
+    pub async fn zusammenfassende_meldung_datei(&self, payload: &ZmPayload) -> Result<Upload, crate::Error> {
+        self.query("zusammenfassende_meldung.datei", payload).await
+    }
+    /// The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER.
+    pub async fn zusammenfassende_meldung_eingabeblatt(
+        &self,
+        payload: &ZmPayload,
+    ) -> Result<ZmEingabeblatt, crate::Error> {
+        self.query("zusammenfassende_meldung.eingabeblatt", payload).await
+    }
+    /// The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr. of the Kunde and kind (Lieferung, sonstige Leistung, Dreiecksgeschäft) with the Buchungen behind it, computed from the Buchungen that feed Kennzahl 41, 21 and 42 of the Voranmeldung; the check against the transmitted Voranmeldungen of the quarter, the Frist, the Meldungsstand and its hash, the Freigabe, and after an Übermittlung the lines of a Berichtigung.
+    pub async fn zusammenfassende_meldung_lesen(&self, payload: &ZmPayload) -> Result<Zusammenfassende, crate::Error> {
+        self.query("zusammenfassende_meldung.lesen", payload).await
     }
 }

@@ -2219,6 +2219,7 @@ class Frist(TypedDict):
     meldungsart: str
     norm: str
     quelle_url: str
+    schonfrist_bis: NotRequired[str | None]
     tage: int
     verschoben: list[Verschiebung]
     zahlung_bis: NotRequired[str | None]
@@ -5196,6 +5197,15 @@ class Umsatzzeile(TypedDict):
     zustand: str
 
 
+class Upload(TypedDict):
+    dateien: list[UploadDatei]
+
+
+class UploadDatei(TypedDict):
+    inhalt: str
+    name: str
+
+
 class UstIdErgebnis(TypedDict):
     abgleich: NotRequired[dict[str, str]]
     art: NotRequired[str | None]
@@ -5841,6 +5851,139 @@ class Zinsaufstellung(TypedDict):
     zinsen_offen: NotRequired[Decimal | str | None]
 
 
+class ZmAbgleich(TypedDict):
+    "A difference between this Meldung's lines and a transmitted Voranmeldung of the same quarter."
+    art: str
+    berechnet: NotRequired[str | None]
+    buchungen: list[int]
+    kennzahl: str
+    uebermittelt: NotRequired[str | None]
+    voranmeldung: str
+
+
+class ZmAbweichung(TypedDict):
+    art: str
+    berechnet: NotRequired[str | None]
+    uebermittelt: NotRequired[str | None]
+    ust_idnr: str
+
+
+class ZmBegonnen(TypedDict):
+    eingabeblatt: ZmEingabeblatt
+    uebermittlung_id: str
+
+
+class ZmEingabeblatt(TypedDict):
+    berichtigung: bool
+    freigabe_id: str
+    hash: str
+    meldung: str
+    ust_idnr: NotRequired[str | None]
+    veraltet: bool
+    version: int
+    zeilen: list[ZmMeldezeile]
+    zeitraum: str
+
+
+class ZmExtern(TypedDict):
+    abweichungen: list[ZmAbweichung]
+    meldung: str
+    uebermittlung_id: str
+    version: int
+
+
+class ZmExternPayload(TypedDict):
+    meldung: str
+    transferticket: str
+    uebermittelt_am: str
+    zeilen: list[ZmExternZeile]
+
+
+class ZmExternZeile(TypedDict):
+    art: str
+    betrag: int
+    ust_idnr: str
+
+
+class ZmFreigabe(TypedDict):
+    am: str
+    freigabe_id: str
+    hash: str
+    version: int
+    zustand: str
+
+
+class ZmFreigebenPayload(TypedDict):
+    geprueft: bool
+    hash: str
+    meldung: str
+
+
+class ZmFreigegeben(TypedDict):
+    freigabe_id: str
+    hash: str
+    meldung: str
+    version: int
+
+
+class ZmMeldezeile(TypedDict):
+    art: str
+    betrag: str
+    ust_idnr: str
+
+
+class ZmPayload(TypedDict):
+    meldung: str
+
+
+class ZmPosten(TypedDict):
+    "One Buchungszeile behind a line: its signed Bemessungsgrundlage and the USt-IdNr. of the Kunde."
+    art: str
+    betrag: Decimal | str
+    buchung_id: str
+    datum: str
+    meldedatum: str
+    nummer: int
+    text: str
+    ust_idnr: NotRequired[str | None]
+
+
+class ZmSchritt(TypedDict):
+    code: str
+    href: NotRequired[str | None]
+    text: str
+
+
+class ZmVermerkenPayload(TypedDict):
+    meldung: str
+    transferticket: str
+
+
+class ZmVermerkt(TypedDict):
+    transferticket: str
+    uebermittelt_am: str
+    uebermittlung_id: str
+    version: int
+
+
+class ZmVersion(TypedDict):
+    transferticket: NotRequired[str | None]
+    uebermittelt_am: NotRequired[str | None]
+    version: int
+    weg: str
+
+
+class ZmZeile(TypedDict):
+    "One line of the Meldung: a USt-IdNr. and a kind with the sum of its Buchungszeilen."
+    art: str
+    bestaetigt: bool
+    betrag: Decimal | str
+    bezeichnung: str
+    exakt: Decimal | str
+    posten: list[ZmPosten]
+    ust_idnr: str
+
+
 class Zugeordnet(TypedDict):
     buchung_id: str
     posten: list[PostenStand]
@@ -5959,6 +6102,30 @@ class ZusammenPayload(TypedDict):
     beleg_ids: list[str]
 
 
+class Zusammenfassende(TypedDict):
+    abgleich: list[ZmAbgleich]
+    berichtigung_bis: NotRequired[str | None]
+    bezeichnung: str
+    bis: str
+    erkannt_am: NotRequired[str | None]
+    freigabe: NotRequired[ZmFreigabe | None]
+    freigabe_fehlt: NotRequired[ZmSchritt | None]
+    frist: NotRequired[Frist | None]
+    meldezeilen: list[ZmMeldezeile]
+    meldung: str
+    naechster_schritt: ZmSchritt
+    ohne_ustid: list[ZmPosten]
+    stand: Any
+    stand_hash: str
+    summe: Decimal | str
+    uebermittelt: list[ZmVersion]
+    version: int
+    von: str
+    zeilen: list[ZmZeile]
+    zeitraum: str
+    zustand: str
+
+
 class Zusammengefuehrt(TypedDict):
     beleg_id: str
     vorgang_id: NotRequired[str | None]
@@ -6028,7 +6195,7 @@ Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaen
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 FaultKind = Literal["content", "previous", "gap"]
-Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung"]
+Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage"]
 Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
@@ -6901,6 +7068,22 @@ class Methods:
         "Change the capabilities of a Zugriff; they apply from the next request."
         return self.command("zugriff.rechte_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def zusammenfassende_meldung_als_uebermittelt_vermerken(self, payload: ZmVermerkenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmVermerkt:
+        "Records the Transferticket of the Zusammenfassende Meldung typed into Mein ELSTER: the version is transmitted, its Freigabe used up and the period locked. Refused when a line changed since the Freigabe."
+        return self.command("zusammenfassende_meldung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def zusammenfassende_meldung_extern_erfassen(self, payload: ZmExternPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmExtern:
+        "Records a Zusammenfassende Meldung filed outside the product (extern abgegeben): date, Transferticket and the transmitted lines. The lines are a record and never used as computed values; a difference returns the warning extern_weicht_ab."
+        return self.command("zusammenfassende_meldung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def zusammenfassende_meldung_freigeben(self, payload: ZmFreigebenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmFreigegeben:
+        "Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. Refused while a turnover has no USt-IdNr. of the Kunde or the lines differ from a transmitted Voranmeldung of the quarter."
+        return self.command("zusammenfassende_meldung.freigeben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def zusammenfassende_meldung_uebermitteln(self, payload: ZmPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ZmBegonnen:
+        "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
+        return self.command("zusammenfassende_meldung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def abschluss_arbeitsmappe(self, payload: JahrPayload) -> Arbeitsmappe:
         "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention."
         return self.query("abschluss.arbeitsmappe", payload)
@@ -7102,7 +7285,7 @@ class Methods:
         return self.query("freigaberichtlinie.tabelle", payload)
 
     def fristen_liste(self, payload: ListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today."
         return self.query("fristen.liste", payload)
 
     def geschaeftspartner_lesen(self, payload: PartnerId) -> PartnerAkte:
@@ -7241,6 +7424,10 @@ class Methods:
         "List the Mandanten of your Account: filter, sort, page, or export as CSV."
         return self.query("mandant.liste", payload)
 
+    def meldung_datei(self, payload: MeldungPayload) -> Upload:
+        "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format."
+        return self.query("meldung.datei", payload)
+
     def meldung_eingabeblatt(self, payload: MeldungPayload) -> EingabeblattAusgabe:
         "The input sheet of the newest Freigabe of a Meldung, in the line order of the official form, with the hash it was released with; outdated when a value changed since."
         return self.query("meldung.eingabeblatt", payload)
@@ -7250,7 +7437,7 @@ class Methods:
         return self.query("meldung.lesen", payload)
 
     def meldung_liste(self, payload: Listenabfrage | None = None) -> MeldungsListe:
-        "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, with state, amount, Frist and one action; plus the most important next step."
+        "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step."
         return self.query("meldung.liste", payload)
 
     def offene_posten_liste(self, payload: Listenabfrage | None = None) -> PostenListe:
@@ -7412,3 +7599,15 @@ class Methods:
     def zugriff_meiner(self, payload: Leer19 | None = None) -> Meiner:
         "Your own access to this Mandant: Inhaber or team member, with the capabilities in effect."
         return self.query("zugriff.meiner", payload)
+
+    def zusammenfassende_meldung_datei(self, payload: ZmPayload) -> Upload:
+        "The upload file of the released Zusammenfassende Meldung for the import into the online form of Mein ELSTER, split where one file takes fewer lines. Refused for a Meldung that is not released and for a form year without a confirmed layout."
+        return self.query("zusammenfassende_meldung.datei", payload)
+
+    def zusammenfassende_meldung_eingabeblatt(self, payload: ZmPayload) -> ZmEingabeblatt:
+        "The input sheet of the newest Freigabe of the Zusammenfassende Meldung: one row per USt-IdNr. and kind as released, to enter by hand in Mein ELSTER."
+        return self.query("zusammenfassende_meldung.eingabeblatt", payload)
+
+    def zusammenfassende_meldung_lesen(self, payload: ZmPayload) -> Zusammenfassende:
+        "The Zusammenfassende Meldung of a Meldezeitraum: one line per USt-IdNr. of the Kunde and kind (Lieferung, sonstige Leistung, Dreiecksgeschäft) with the Buchungen behind it, computed from the Buchungen that feed Kennzahl 41, 21 and 42 of the Voranmeldung; the check against the transmitted Voranmeldungen of the quarter, the Frist, the Meldungsstand and its hash, the Freigabe, and after an Übermittlung the lines of a Berichtigung."
+        return self.query("zusammenfassende_meldung.lesen", payload)
