@@ -455,6 +455,49 @@ pub fn eroeffnung_pruefen(m: &BTreeMap<String, Betrag>, sp: Sprache) -> Result<(
     Ok(())
 }
 
+/// The Buchung of opening values taken over (kb Weg C): every balance against the Vortragskonto, so
+/// the Vortragskonto shows both sides and ends at zero. Refused when Soll and Haben differ
+/// (ja-wechsel-017 nr 4) or when only Bankkonten would be carried forward (nr 3).
+pub fn saldenuebernahme(
+    m: &BTreeMap<String, Betrag>,
+    vortrag: &str,
+    bank: &[String],
+    sp: Sprache,
+) -> Result<Vec<Zeile>, Error> {
+    eroeffnung_pruefen(m, sp)?;
+    let werte: Vec<(&String, &Betrag)> = m.iter().filter(|(_, b)| !b.is_zero()).collect();
+    if werte.iter().all(|(k, _)| bank.contains(k)) {
+        return Err(validation(
+            "a Saldenvortrag of the Bankkonto alone leaves a balance on the Vortragskonto that no position shows",
+            "Ein Vortrag nur des Bankkontos ließe auf dem Vortragskonto einen Saldo stehen, der in keinem Posten erscheint.",
+        )
+        .next("Take over all balances at the cut-off date against the Vortragskonto in one Buchung, or record the year from its start.")
+        .next_de("Alle Salden zum Stichtag in einer Buchung gegen das Vortragskonto übernehmen oder das Jahr ab Beginn erfassen"));
+    }
+    let soll: Betrag = werte
+        .iter()
+        .filter(|(_, b)| b.is_sign_positive())
+        .map(|(_, b)| **b)
+        .sum();
+    let mut zeilen: Vec<Zeile> = werte
+        .iter()
+        .map(|(k, b)| {
+            zeile(
+                k,
+                if b.is_sign_positive() {
+                    Seite::Soll
+                } else {
+                    Seite::Haben
+                },
+                b.abs(),
+            )
+        })
+        .collect();
+    zeilen.push(zeile(vortrag, Seite::Haben, soll));
+    zeilen.push(zeile(vortrag, Seite::Soll, soll));
+    Ok(zeilen)
+}
+
 // ---------- Antworten ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1243,46 +1286,32 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     let eroeffnung_liste: Option<BTreeMap<String, Betrag>> = r.eroeffnung.as_ref().map(von);
     if let Some(m) = &eroeffnung_liste {
         let vk = vortrag.iter().next().cloned().unwrap_or_else(|| "9000".into());
-        let mut zeilen = vec![];
-        let mut summe = Betrag::ZERO;
-        for (k, b) in m.iter().filter(|(_, b)| !b.is_zero()) {
-            if !plan.konten.contains_key(k) && !konten_neu.contains_key(k) {
-                if k.len() == 5 {
-                    let art = if k.as_str() < "70000" { "aktiv" } else { "passiv" };
-                    konten_neu.insert(k.clone(), (art.into(), format!("Personenkonto {k}")));
-                } else if let Some(a) = konten_antwort.get(k) {
-                    konten_neu.insert(k.clone(), (a.art.clone(), a.bezeichnung.clone()));
-                } else {
-                    frage(
-                        "konto",
-                        k,
-                        None,
-                        None,
-                        sp.pick(
-                            &format!("Konto {k} is not in the Kontenrahmen: give its kind and label"),
-                            &format!("Das Konto {k} steht nicht im Kontenrahmen: gib Art und Bezeichnung an."),
-                        )
-                        .into(),
-                    );
-                }
+        for k in m.keys() {
+            if plan.konten.contains_key(k) || konten_neu.contains_key(k) {
+                continue;
             }
-            zeilen.push(zeile(
-                k,
-                if b.is_sign_positive() {
-                    Seite::Soll
-                } else {
-                    Seite::Haben
-                },
-                b.abs(),
-            ));
-            summe += *b;
+            if k.len() == 5 {
+                let art = if k.as_str() < "70000" { "aktiv" } else { "passiv" };
+                konten_neu.insert(k.clone(), (art.into(), format!("Personenkonto {k}")));
+            } else if let Some(a) = konten_antwort.get(k) {
+                konten_neu.insert(k.clone(), (a.art.clone(), a.bezeichnung.clone()));
+            } else {
+                frage(
+                    "konto",
+                    k,
+                    None,
+                    None,
+                    sp.pick(
+                        &format!("Konto {k} is not in the Kontenrahmen: give its kind and label"),
+                        &format!("Das Konto {k} steht nicht im Kontenrahmen: gib Art und Bezeichnung an."),
+                    )
+                    .into(),
+                );
+            }
         }
-        // Each side against the Vortragskonto, so the Vortragskonto shows both and ends at zero.
-        let soll: Betrag = m.values().filter(|b| b.is_sign_positive()).copied().sum();
-        if soll > Betrag::ZERO && summe.is_zero() {
-            zeilen.push(zeile(&vk, Seite::Haben, soll));
-            zeilen.push(zeile(&vk, Seite::Soll, soll));
-            entwuerfe.insert(
+        let bank: Vec<String> = plan.konto_der_rolle("bank").into_iter().collect();
+        match saldenuebernahme(m, &vk, &bank, sp) {
+            Ok(zeilen) => entwuerfe.insert(
                 0,
                 Entwurf {
                     datum: jahr_beginn,
@@ -1290,7 +1319,13 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                     zeilen,
                     herkunft: json!({ "umstieg_id": r.id, "eroeffnung": true }),
                 },
-            );
+            ),
+            Err(e) => probleme.push(Problem {
+                datei: String::new(),
+                zeile: None,
+                text: e.detail(sp).into(),
+                naechster_schritt: e.next_step(sp).into(),
+            }),
         }
     }
     let eroeffnung = (!stapel.is_empty()).then(|| datev::eroeffnung(&alle_zeilen, &vortrag));

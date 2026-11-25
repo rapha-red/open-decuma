@@ -1944,7 +1944,7 @@ impl Command for RueckfrageBeantworten {
                     .bind(p.rueckfrage_id)
                     .fetch_one(ctx.db())
                     .await?;
-            if differenz.is_some_and(|d| !d.is_zero()) {
+            if differenz.is_some_and(|d| !crate::bank::konto_neu_zulaessig(d)) {
                 return Err(validation(
                     "a new account starts at 0.00; the difference to the statement stays open",
                     "Ein neues Konto beginnt mit 0,00; die Differenz zum Auszug bleibt offen.",

@@ -272,6 +272,21 @@ impl Command for BankkontoAnlegen {
     }
 }
 
+/// The answers of the Rückfrage how the books of a Bankkonto start (ja-wechsel-015): asked when its
+/// opening balance is not booked, for a Bilanz, unless the Konto opens on 1 January.
+pub fn anfangssaldo_frage(differenz: Betrag, eroeffnet_am: NaiveDate, bilanz: bool) -> Option<[&'static str; 3]> {
+    (!differenz.is_zero() && bilanz && eroeffnet_am.ordinal() != 1).then_some([
+        "konto_neu",
+        "jahr_ab_beginn",
+        "salden_uebernehmen",
+    ])
+}
+
+/// "Das Konto ist neu" holds only for an opening balance of 0,00 (ja-wechsel-017 nr 1, 2).
+pub fn konto_neu_zulaessig(differenz: Betrag) -> bool {
+    differenz.is_zero()
+}
+
 /// Warnings of a new Bankkonto. The opening balance stays a figure of the Bankkonto: the rule data
 /// has no booking of an opening value for one Konto mid-year (opening values come with the
 /// Eröffnungsbuchungen of the books as a whole, the migration ticket), so the difference between
@@ -312,7 +327,7 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
         // Einnahmenüberschussrechnung keeps the warning only, and so does a Bankkonto opened on
         // 1 January (its opening value comes with the Eröffnungsbuchungen of the year).
         // ponytail: calendar year; use the Wirtschaftsjahr once a Bankkonto knows it.
-        if eroeffnet_am.ordinal() != 1 && bilanz(ctx, eroeffnet_am).await? {
+        if anfangssaldo_frage(differenz, eroeffnet_am, bilanz(ctx, eroeffnet_am).await?).is_some() {
             let v = crate::eingang::vorgang_anlegen(ctx, betrieb).await?;
             crate::eingang::rueckfrage_anlegen(
                 ctx,
