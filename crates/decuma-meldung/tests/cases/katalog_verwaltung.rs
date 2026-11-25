@@ -719,6 +719,7 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
                 jahresueberschuss: b(g, &["jahresueberschuss"]).unwrap_or_default(),
                 gewinnvortrag: b(g, &["gewinnvortrag"]).unwrap_or_default(),
                 verlustvortrag: Betrag::ZERO,
+                einstellung_ug: Betrag::ZERO,
                 eigenkapital: b(g, &["eigenkapital"])?,
                 stammkapital: b(g, &["stammkapital"])?,
                 steuerliches_einlagekonto: b(g, &["steuerliches_einlagekonto"]).unwrap_or_default(),

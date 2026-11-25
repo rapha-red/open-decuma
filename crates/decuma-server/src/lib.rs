@@ -852,8 +852,8 @@ fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String
 
 /// Replays a named seed as Commands at its fixed clock (moved by steps that name a `zeit`), so
 /// that the Command-Log of the seeded Mandant is complete. Returns the variables it kept.
-pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
-    let text = match name {
+fn seed_text(name: &str) -> Result<&'static str> {
+    Ok(match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
@@ -861,7 +861,28 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
         other => bail!(
             "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
         ),
+    })
+}
+
+/// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
+pub fn seed_zugang(name: &str) -> Result<(String, String)> {
+    let seed: Seed = serde_json::from_str(seed_text(name)?)?;
+    let p = seed
+        .schritte
+        .iter()
+        .find(|s| s.command == "account.registrieren")
+        .map(|s| &s.payload)
+        .with_context(|| format!("seed {name} registers no person"))?;
+    let feld = |k: &str| {
+        p[k].as_str()
+            .map(String::from)
+            .with_context(|| format!("seed {name}: no {k}"))
     };
+    Ok((feld("email")?, feld("passwort")?))
+}
+
+pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    let text = seed_text(name)?;
     let mut a = Abspielen::neu(app, name, text, Default::default()).await?;
     while a.schritt().await?.is_some() {}
     Ok(a.variablen())
@@ -1165,4 +1186,10 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         Ok(v)
     })
+}
+
+#[test]
+fn dev_prints_the_account_of_its_own_seed() {
+    assert_eq!(seed_zugang("muster-gmbh").unwrap().0, "erika.muster@example.com");
+    assert_eq!(seed_zugang("muster-haushalt").unwrap().0, "max.mustermann@example.com");
 }

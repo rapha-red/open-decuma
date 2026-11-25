@@ -31,7 +31,7 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
   await page.getByLabel('Lohnsteuer-Anmeldungszeitraum').selectOption('monat')
   await page.getByLabel('Gültig ab').fill('2026-01-01')
   await page.getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.getByText('Gilt ab 1. Jan. 2026')).toBeVisible()
+  await expect(page.getByText('Gilt ab 01.01.2026')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
 

@@ -11,6 +11,8 @@
   import Team from './Team.svelte'
   import Automatisierung from './Automatisierung.svelte'
   import Du from './Du.svelte'
+  import ErweiterungSeite from '../lib/ErweiterungSeite.svelte'
+  import { lang } from '../lib/i18n.svelte'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -18,6 +20,7 @@
   const neu = () => app.mandant && query('mandant.lesen', {}).then((i) => (info = i), (e) => (error = e))
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
+  const extra = $derived(app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')))
   const tabs = $derived([
     ...(verwaltet()
       ? [
@@ -25,11 +28,14 @@
           // The team stays with the Inhaber (R11, D-267, D-282).
           ...(inhaber() ? [['team', t('konto.tab.team'), t('konto.tab.team.tip')]] : []),
           ['automatisierung', t('konto.tab.automatisierung'), t('konto.tab.automatisierung.tip')],
+          // Tabs of an extension (a hosted build's Tarif): the Inhaber's, like Team.
+          ...(inhaber() ? extra.map((p) => [p.pfad.split('/')[1], p.titel[lang()], p.tip?.[lang()] ?? '']) : []),
         ]
       : []),
     ['du', t('konto.tab.du'), t('konto.tab.du.tip')],
   ])
-  const gesperrt = $derived((!verwaltet() && s[1] !== 'du') || (!inhaber() && s[1] === 'team'))
+  const istExtra = $derived(extra.some((p) => p.pfad === 'konto/' + s[1]))
+  const gesperrt = $derived((!verwaltet() && s[1] !== 'du') || (!inhaber() && (s[1] === 'team' || istExtra)))
 </script>
 
 <section class="page">
@@ -52,5 +58,7 @@
     <Automatisierung />
   {:else if s[1] === 'du'}
     <Du />
+  {:else if istExtra}
+    <ErweiterungSeite />
   {/if}
 </section>

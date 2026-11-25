@@ -61,7 +61,7 @@
     <dl class="facts">
       <div class="fact"><dt>{t('log.begruendung')}</dt><dd data-testid="begruendung">{detail.begruendung || '–'}</dd></div>
       {#if objektHref(detail.objekt)}<div class="fact"><dt>{t('log.objekt')}</dt><dd><a href={objektHref(detail.objekt)}>{t(`log.objekt.${detail.objekt!.art}` as Key)}</a></dd></div>{/if}
-      {#each detail.warnungen as w (w.code)}<div class="fact"><dt>{t('log.warnung')}</dt><dd>{ohneBefehle(w.text)}</dd></div>{/each}
+      {#each detail.warnungen as w}<div class="fact"><dt>{t('log.warnung')}</dt><dd>{ohneBefehle(w.text)}</dd></div>{/each}
     </dl>
     {#if detail.aenderung?.length}
       <table class="zeilen" aria-label={t('log.aenderung')}>

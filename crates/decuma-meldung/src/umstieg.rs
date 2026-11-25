@@ -1885,31 +1885,12 @@ impl Command for Anwenden {
             .map(|m| m.meldung.as_str())
             .collect();
         for (meldung, m) in antworten.iter().filter(|(k, _)| erfassen.contains(k.as_str())) {
-            let out = ctx
-                .ausfuehren(
+            ctx.ausfuehren(
                     "meldung.extern_erfassen",
                     json!({ "meldung": meldung, "uebermittelt_am": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
                     None,
                 )
                 .await?;
-            let abw: Vec<String> = out["abweichungen"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|x| {
-                    format!(
-                        "Kennzahl {}",
-                        x["kennzahl"].as_str().or(x["schluessel"].as_str()).unwrap_or("?")
-                    )
-                })
-                .collect();
-            if !abw.is_empty() {
-                ctx.warn(
-                    "meldung_weicht_ab",
-                    &format!("{meldung}: the recorded values differ from the imported Buchungen in {}; Decuma corrects nothing.", abw.join(", ")),
-                    &format!("{meldung}: Die erfassten Werte weichen von den übernommenen Buchungen ab: {}. Decuma korrigiert nichts.", abw.join(", ")),
-                );
-            }
             erfasst.push(meldung.clone());
         }
         sqlx::query("update umstieg set zustand = 'angewendet', buchungen = $2, analyse_hash = $3, angewendet_am = $4 where id = $1")
@@ -1987,7 +1968,10 @@ impl Command for Zuruecknehmen {
         if let Some(m) = bauend {
             return Err(conflict(
                 format!("the Meldung {m} of Decuma builds on Buchungen of this Umstieg"),
-                format!("Die Meldung {m} baut auf Buchungen dieses Umstiegs auf."),
+                format!(
+                    "Die {} baut auf Buchungen dieses Umstiegs auf.",
+                    crate::meldung_name(&m)
+                ),
                 "Correct single Buchungen by Storno instead; the Umstieg as a whole stays.",
                 "Berichtige stattdessen einzelne Buchungen mit Storno; der Umstieg als Ganzes bleibt.",
             ));

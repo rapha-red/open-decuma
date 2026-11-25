@@ -134,13 +134,16 @@ pub const KST_ZEILEN: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// The lines that differ; a line present on one side only is not compared.
-pub fn vergleich(erklaert: &dyn Fn(&str) -> Option<Betrag>, bescheid: &dyn Fn(&str) -> Option<Betrag>) -> Vec<Zeile> {
+/// Every line present on both sides, with its difference (zero where it agrees); a line present on one side only is not compared.
+pub fn vergleich_alle(
+    erklaert: &dyn Fn(&str) -> Option<Betrag>,
+    bescheid: &dyn Fn(&str) -> Option<Betrag>,
+) -> Vec<Zeile> {
     KST_ZEILEN
         .iter()
         .filter_map(|(label, b, e)| {
             let (x, y) = (erklaert(e)?, bescheid(b)?);
-            (x != y).then(|| Zeile {
+            Some(Zeile {
                 bezeichnung: (*label).into(),
                 erklaert: x,
                 bescheid: y,
@@ -148,6 +151,13 @@ pub fn vergleich(erklaert: &dyn Fn(&str) -> Option<Betrag>, bescheid: &dyn Fn(&s
             })
         })
         .collect()
+}
+
+/// The lines that differ.
+pub fn vergleich(erklaert: &dyn Fn(&str) -> Option<Betrag>, bescheid: &dyn Fn(&str) -> Option<Betrag>) -> Vec<Zeile> {
+    let mut z = vergleich_alle(erklaert, bescheid);
+    z.retain(|z| !z.abweichung.is_zero());
+    z
 }
 
 /// The ways against a Bescheid with their consequences; the product names them and chooses none.

@@ -1953,7 +1953,7 @@ impl Command for ExternErfassen {
                         ),
                     )
                     .next("Use the Kennzahlen of formulardefinition.lesen.")
-                    .next_de("Nimm die Kennzahlen aus formulardefinition.lesen.")
+                    .next_de("Nimm die Kennzahlen aus der Formulardefinition (formulardefinition.lesen).")
                 })?;
             let b: Betrag = wert
                 .trim()
@@ -2026,10 +2026,12 @@ impl Command for ExternErfassen {
             ctx.warn(
                 "extern_weicht_ab",
                 &format!(
-                    "The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due."
+                    "{}: The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due.",
+                    crate::meldung_name(&s.meldung)
                 ),
                 &format!(
-                    "Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist."
+                    "{}: Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist.",
+                    crate::meldung_name(&s.meldung)
                 ),
             );
         }

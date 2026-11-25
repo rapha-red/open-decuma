@@ -17,9 +17,16 @@ export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 
 export type Warnung = { code: string; text: string }
 
-/** The instance names the Command of a next step in brackets for agents ("(bankkonto.aendern)");
- * a person never reads Command names (D-262), so the app drops those brackets. */
-export const ohneBefehle = (s: string) => s.replace(/\s*\([a-z_]{3,}\.[a-z_]{3,}[^()]*\)/g, '')
+declare const __BEFEHLE__: string[]
+const bare = [...__BEFEHLE__].sort((x, y) => y.length - x.length).map((n) => n.replace(/\./g, '\\.')).join('|')
+const BEFEHL = new RegExp(`\\s*\\([a-z_]{3,}\\.[a-z_]{3,}[^()]*\\)|\\s*\\b(?:${bare})\\b`, 'g')
+
+/** The instance names a Command for agents, in brackets ("(bankkonto.aendern)") or bare; a person
+ * never reads Command names (D-262), so the app drops them wherever a text of the instance is shown. */
+export const ohneBefehle = (s: string) => {
+  const t = s.replace(BEFEHL, '')
+  return t === s ? s : t.replace(/\s+([.,;:])/g, '$1')
+}
 
 /** A refusal of the instance as it arrived: its stable code, what is wrong and what to do next. */
 export class Problem extends Error {
@@ -116,4 +123,9 @@ export function command<N extends CommandName>(
 
 export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {
   return call('queries', name, payload)
+}
+
+/** An untyped call for the pages of an extension (they name Commands this app does not know). */
+export function aufruf(kind: 'commands' | 'queries', name: string, payload: unknown) {
+  return kind === 'commands' ? command(name as CommandName, payload as never) : call('queries', name, payload)
 }

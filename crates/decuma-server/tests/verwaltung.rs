@@ -113,13 +113,16 @@ impl I {
         self.gmbh_mit(email, vaz, "skr04").await
     }
     async fn gmbh_mit(&self, email: &str, vaz: &str, kontenrahmen: &str) -> (String, String) {
+        self.gesellschaft(email, vaz, kontenrahmen, "gmbh").await
+    }
+    async fn gesellschaft(&self, email: &str, vaz: &str, kontenrahmen: &str, rechtsform: &str) -> (String, String) {
         let t = self.account(email).await;
         let (_, r) = self
             .post(
                 "/v1/commands/mandant.anlegen",
                 Some(&t),
                 None,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh", "kontenrahmen": kontenrahmen }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": rechtsform, "kontenrahmen": kontenrahmen }),
             )
             .await;
         let m = r["mandant_id"].as_str().unwrap().to_string();
@@ -540,6 +543,16 @@ async fn bescheid_vergleich_und_einspruch() {
             ("Solidaritätszuschlag", "16.50")
         ]
     );
+    // the lines that agree stay in "verglichen", so "no difference" has its figures
+    assert!(
+        b["verglichen"].as_array().unwrap().len() > abw.len()
+            && b["verglichen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|z| z["abweichung"].as_str().is_some_and(|a| a.parse::<f64>() == Ok(0.0))),
+        "{b}"
+    );
     let zahl: Vec<(&str, &str, &str)> = b["zahlungen"]
         .as_array()
         .unwrap()
@@ -572,6 +585,15 @@ async fn bescheid_vergleich_und_einspruch() {
         frist(&i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await),
         ["2027-04-05"]
     );
+    // the Einspruchsfrist names its Bescheid, so the app links the single Bescheid
+    let liste = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let ef = liste["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["meldungsart"] == "einspruchsfrist")
+        .unwrap();
+    assert_eq!(ef["bescheid_id"], b["id"], "{liste}");
 
     let e = i
         .ok(&t, &m, "einspruch.vorbereiten", json!({ "bescheid_id": b["id"] }))
@@ -604,6 +626,14 @@ async fn bescheid_vergleich_und_einspruch() {
             json!({ "id": ein["id"], "inhalt": { "felder": felder, "text": ein["inhalt"]["text"] } }),
         )
         .await;
+    // the text to copy carries what the person filled in, whatever text came with the change
+    assert!(
+        e2["inhalt"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Begründung: Die Aufwendungen sind Betriebsausgaben."),
+        "{e2}"
+    );
     i.ok(
         &t,
         &m,
@@ -804,6 +834,10 @@ async fn steuerzahlung_bucht_einmal() {
     };
     let u1 = zeile(&p, "ustva-2026-12")["kandidat"].clone();
     assert!(u1.is_string(), "the Bankumsatz is offered: {p}");
+    assert!(
+        zeile(&p, "ustva-2026-12")["kandidat_datum"].is_string(),
+        "with its day: {p}"
+    );
     let a = i
         .ok(
             &t,
@@ -1397,6 +1431,9 @@ async fn gruendung_checkliste() {
     ] {
         assert!(bis.contains(&(a, Some(d))), "{a} {d} in {bis:?}");
     }
+    // the calendar and the Fristen read the same table and must not trip over the Gründung entry
+    i.q(&t, &m, "pflichten.kalender", json!({ "jahr": 2027 })).await;
+    i.q(&t, &m, "fristen.liste", json!({ "jahr": 2027 })).await;
     let c = i.ok(&t, &m, "gruendung.abschliessen", json!({})).await;
     assert_eq!(c["in_gruendung"], false);
     i.ende().await;
@@ -1551,6 +1588,402 @@ async fn ausschuettung_rahmen_und_beschluss() {
     }
     let (s, _) = i.cmd(&t, &m, "ausschuettung.buchen", buchen).await;
     assert_eq!(s, 409, "booked once");
+    i.ende().await;
+}
+
+fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
+    v["vorschlaege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["schluessel"] == s)
+        .unwrap_or(&Value::Null)
+}
+
+/// The statutory reserve of a UG (ja-abschluss-024 to -026; § 5a Abs. 3 GmbHG), end to end in both charts: the
+/// reserve follows the taxes and is posted with the closing entries (Vortrag rebooked, a quarter of the
+/// Jahresüberschuss into the reserve), the Rahmen of the distribution is refused until then and excludes it
+/// afterwards (the quarter cannot be distributed), the equity is unchanged, the Bilanz shows Bilanzgewinn
+/// instead of A.IV and A.V. A year without a positive base posts nothing and leaves the Rahmen as a GmbH's.
+#[tokio::test]
+async fn ug_ruecklage_und_ausschuettung() {
+    let i = start("2027-06-14T09:00:00Z").await;
+    for (kr, email) in [("skr04", "ug4@example.com"), ("skr03", "ug3@example.com")] {
+        let k = |a: &'static str, b: &'static str| if kr == "skr04" { a } else { b };
+        let (t, m) = i.gesellschaft(email, "monat", kr, "ug").await;
+        for (konto, betrag, text) in [
+            (k("2900", "0800"), "25000.00", "Stammkapital"),
+            (k("2970", "0860"), "10000.00", "Gewinnvortrag"),
+            (k("7100", "2660"), "42194.01", "Erträge"),
+        ] {
+            i.ok(
+                &t,
+                &m,
+                "buchung.buchen",
+                json!({ "datum": "2026-06-30", "text": text, "zeilen": [
+                    { "konto": k("1800", "1200"), "seite": "soll", "betrag": betrag }, { "konto": konto, "seite": "haben", "betrag": betrag } ],
+                    "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster UG", "zweck": text } }),
+            )
+            .await;
+        }
+        for (s, w) in [
+            ("arbeitnehmer", json!({ "anzahl": "0" })),
+            ("vorjahr", json!({ "neugruendung": true })),
+            ("holding", json!({ "nur_beteiligungen": false })),
+            ("hebesatz", json!({ "prozent": "400" })),
+        ] {
+            i.ok(
+                &t,
+                &m,
+                "abschluss.angabe",
+                json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+            )
+            .await;
+        }
+        let (s, e) = i
+            .post(
+                "/v1/queries/ausschuettung.rahmen",
+                Some(&t),
+                Some(&m),
+                json!({ "geschaeftsjahr": 2026 }),
+            )
+            .await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (409, Some("conflict")),
+            "the reserve is not posted yet: {e}"
+        );
+        assert!(e["next_step"].as_str().unwrap().contains("Abschlussbuchungen"), "{e}");
+        // Everything the year asks except the reserve: declined or posted; the taxes last.
+        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        for x in w["vorschlaege"].as_array().unwrap() {
+            if x["zustand"] == "frage"
+                && x["art"] == "gefragt"
+                && x["eingabe"].is_string()
+                && !x["schluessel"].as_str().unwrap().ends_with("steuer")
+                && x["schluessel"] != "solidaritaetszuschlag"
+            {
+                i.ok(&t, &m, "abschluss.angabe", json!({ "jahr": 2026, "schluessel": format!("verzicht_{}", x["schluessel"].as_str().unwrap()), "wert": { "verzicht": true } })).await;
+            }
+        }
+        i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+            .await;
+        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        assert_eq!(
+            vorschlag(&w, "ug_ruecklage")["zeilen"],
+            json!([]),
+            "announced, not computed, before the taxes: {w}"
+        );
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "abschlussbuchung.uebernehmen",
+                json!({ "jahr": 2026, "schluessel": "ug_ruecklage" }),
+            )
+            .await;
+        assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+        for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
+            i.ok(
+                &t,
+                &m,
+                "abschlussbuchung.uebernehmen",
+                json!({ "jahr": 2026, "schluessel": st }),
+            )
+            .await;
+        }
+        // The reserve: a quarter of the Jahresüberschuss after the taxes, the Vortrag rebooked in full.
+        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        let (einst, rueck, vor, nach) = (
+            k("7765", "2496"),
+            k("2930", "0846"),
+            k("2970", "0860"),
+            k("7700", "2860"),
+        );
+        let rl = &vorschlag(&w, "ug_ruecklage")["zeilen"];
+        assert_eq!(
+            (
+                rl[0]["konto"].as_str(),
+                rl[0]["seite"].as_str(),
+                rl[1]["konto"].as_str(),
+                rl[1]["seite"].as_str()
+            ),
+            (Some(einst), Some("soll"), Some(rueck), Some("haben")),
+            "{w}"
+        );
+        let gv = &vorschlag(&w, "ug_gewinnvortrag")["zeilen"];
+        assert_eq!(
+            (
+                gv[0]["konto"].as_str(),
+                gv[0]["betrag"].as_str(),
+                gv[1]["konto"].as_str()
+            ),
+            (Some(vor), Some("10000.00"), Some(nach)),
+            "{w}"
+        );
+        let (s, e) = i
+            .post(
+                "/v1/queries/ausschuettung.rahmen",
+                Some(&t),
+                Some(&m),
+                json!({ "geschaeftsjahr": 2026 }),
+            )
+            .await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (409, Some("conflict")),
+            "refused until the reserve is posted: {e}"
+        );
+        i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+            .await;
+        let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+        assert_eq!(
+            (
+                vorschlag(&w, "ug_ruecklage")["zustand"].as_str(),
+                vorschlag(&w, "ug_gewinnvortrag")["zustand"].as_str()
+            ),
+            (Some("gebucht"), Some("gebucht")),
+            "{w}"
+        );
+        let r = i
+            .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+            .await;
+        let b = |k: &str| r[k].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+        let (jue, ruecklage) = (b("jahresueberschuss"), b("einstellung_gesetzliche_ruecklage"));
+        let viertel = jue / decuma_core::Betrag::from(4);
+        assert!(
+            (ruecklage - viertel).abs() <= "0.005".parse().unwrap(),
+            "a quarter of {jue}: {ruecklage}"
+        );
+        assert_eq!(
+            (b("gewinnvortrag"), b("verlustvortrag")),
+            (decuma_core::Betrag::from(10000), decuma_core::Betrag::ZERO),
+            "{r}"
+        );
+        assert_eq!(b("verfuegbar"), jue + b("gewinnvortrag") - ruecklage, "{r}");
+        assert_eq!(
+            b("eigenkapital"),
+            b("stammkapital") + b("gewinnvortrag") + jue,
+            "the equity is unchanged by the reserve: {r}"
+        );
+        // What a GmbH could distribute, a UG cannot: the quarter stays.
+        let beschluss = |betrag: String| {
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "betrag": betrag,
+            "gesellschafter": [{ "name": "Martin Muster", "anteil_prozent": "100" }] })
+        };
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "ausschuettung.beschliessen",
+                beschluss((jue + b("gewinnvortrag")).to_string()),
+            )
+            .await;
+        assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+        let ok = i
+            .ok(
+                &t,
+                &m,
+                "ausschuettung.beschliessen",
+                beschluss(b("verfuegbar").to_string()),
+            )
+            .await;
+        assert_eq!(
+            ok["betrag"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap(),
+            b("verfuegbar")
+        );
+        // The Bilanz: Bilanzgewinn in place of A.IV and A.V, the reserve in A.III.1.
+        let bil = i
+            .q(
+                &t,
+                &m,
+                "bericht.bilanz",
+                json!({ "bis": "2026-12-31", "form": "gross" }),
+            )
+            .await;
+        let passiva = bil["passiva"].to_string();
+        assert!(
+            passiva.contains("passiva.A.VI") && !passiva.contains("passiva.A.IV") && !passiva.contains("passiva.A.V\""),
+            "{passiva}"
+        );
+        assert_eq!(bil["geprueft"], true, "{bil}");
+        // The Saldenvortrag: the Bilanzgewinn opens on the Gewinnvortrag Konto, the reserve on its own; the
+        // Konten of the transfer open with nothing.
+        let sv = i.q(&t, &m, "jahr.saldenvortrag", json!({ "jahr": 2026 })).await;
+        let saldo = |konto: &str| {
+            sv["zeilen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|z| z["konto"] == konto)
+                .map(|z| z["saldo"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+        };
+        assert_eq!(
+            (saldo(vor), saldo(rueck), saldo(einst), saldo(nach)),
+            (Some(-b("verfuegbar")), Some(-ruecklage), None, None),
+            "{sv}"
+        );
+        assert_eq!(sv["summe_soll"], sv["summe_haben"]);
+    }
+    // No positive base: nothing is posted, the Rahmen reads as a GmbH's.
+    let (t, m) = i.gesellschaft("ug0@example.com", "monat", "skr04", "ug").await;
+    buecher(&i, &t, &m, "10000.00", "0.01").await;
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-07-01", "text": "Aufwand", "zeilen": [
+        { "konto": "6310", "seite": "soll", "betrag": "500.00" }, { "konto": "1800", "seite": "haben", "betrag": "500.00" } ],
+        "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster", "zweck": "Miete" } })).await;
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    assert!(
+        vorschlag(&w, "ug_ruecklage").is_null() && vorschlag(&w, "ug_gewinnvortrag").is_null(),
+        "a loss: no reserve, no entry: {w}"
+    );
+    let r = i
+        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .await;
+    assert_eq!(
+        (
+            r["einstellung_gesetzliche_ruecklage"].as_str(),
+            r["gewinnvortrag"].as_str(),
+            r["verfuegbar"].as_str()
+        ),
+        (Some("0"), Some("10000.00"), Some("9500.01")),
+        "{r}"
+    );
+    i.ende().await;
+}
+
+/// The year change of a UG with a reserve (Bilanzidentität, § 252 Abs. 1 Nr. 1 HGB): after the 2026 closing entries
+/// incl. the reserve, the Jahresabschluss and the lock (Saldenvortrag posted on 2027-01-01), the opening Bilanz of
+/// 2027 equals the closing Bilanz of 2026: both sides, the equity in total, the reserve on 2930, and the Bilanzgewinn
+/// opened on 2970 once, not counted twice.
+#[tokio::test]
+async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
+    let i = start("2027-06-14T09:00:00Z").await;
+    let (t, m) = i.gesellschaft("ugsv@example.com", "monat", "skr04", "ug").await;
+    buecher(&i, &t, &m, "10000.00", "42194.01").await;
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("hebesatz", json!({ "prozent": "400" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    for x in w["vorschlaege"].as_array().unwrap() {
+        let k = x["schluessel"].as_str().unwrap();
+        if x["zustand"] == "frage"
+            && x["art"] == "gefragt"
+            && x["eingabe"].is_string()
+            && !k.ends_with("steuer")
+            && k != "solidaritaetszuschlag"
+        {
+            i.ok(
+                &t,
+                &m,
+                "abschluss.angabe",
+                json!({ "jahr": 2026, "schluessel": format!("verzicht_{k}"), "wert": { "verzicht": true } }),
+            )
+            .await;
+        }
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.uebernehmen",
+            json!({ "jahr": 2026, "schluessel": st }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(&t, &m, "jahr.festschreiben", json!({ "jahr": 2026 })).await;
+
+    let bilanz = |bis: &str| i.q(&t, &m, "bericht.bilanz", json!({ "bis": bis, "ohne_vergleich": true }));
+    let (zu, auf) = (bilanz("2026-12-31").await, bilanz("2027-01-01").await);
+    // Every Konto line of the passiva side by number, every Konto of the aktiva side: the same amounts.
+    fn konten(b: &Value, seite: &str) -> std::collections::BTreeMap<String, String> {
+        fn lauf(n: &Value, m: &mut std::collections::BTreeMap<String, String>) {
+            for k in n["konten"].as_array().into_iter().flatten() {
+                if let Some(nr) = k["konto"].as_str() {
+                    m.insert(nr.to_string(), k["wert"].as_str().unwrap().to_string());
+                }
+            }
+            for c in n["kinder"].as_array().into_iter().flatten() {
+                lauf(c, m);
+            }
+        }
+        let mut m = Default::default();
+        for n in b[seite].as_array().unwrap() {
+            lauf(n, &mut m);
+        }
+        m
+    }
+    let betrag = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+    assert_eq!(
+        (betrag(&zu["summe_aktiva"]), betrag(&zu["summe_passiva"])),
+        (betrag(&auf["summe_aktiva"]), betrag(&auf["summe_passiva"])),
+        "{auf}"
+    );
+    assert_eq!(zu["geprueft"], true);
+    assert_eq!(auf["geprueft"], true, "{auf}");
+    assert_eq!(konten(&zu, "aktiva"), konten(&auf, "aktiva"));
+    let ek = |b: &Value| {
+        betrag(
+            &b["passiva"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["position"] == "passiva.A")
+                .unwrap()["wert"],
+        )
+    };
+    assert_eq!(ek(&zu), ek(&auf), "equity: {auf}");
+    let (kz, ka) = (konten(&zu, "passiva"), konten(&auf, "passiva"));
+    assert_eq!(kz.get("2930"), ka.get("2930"), "the reserve opens once");
+    assert_eq!(kz.get("2900"), ka.get("2900"));
+    // The Bilanzgewinn of 2026 (A.VI of the closing Bilanz) is the Gewinnvortrag 2970 of the opening Bilanz.
+    fn knoten<'a>(n: &'a [Value], pos: &str) -> Option<&'a Value> {
+        n.iter().find_map(|x| {
+            if x["position"] == pos {
+                Some(x)
+            } else {
+                knoten(x["kinder"].as_array().map_or(&[], |v| v), pos)
+            }
+        })
+    }
+    let bg = betrag(
+        &knoten(zu["passiva"].as_array().unwrap(), "passiva.A.VI").expect("Bilanzgewinn in the closing Bilanz")["wert"],
+    );
+    assert_eq!(
+        ka.get("2970").map(|v| v.parse::<decuma_core::Betrag>().unwrap()),
+        Some(bg),
+        "{auf}"
+    );
+    assert!(!ka.contains_key("7765") && !ka.contains_key("7700"), "{ka:?}");
     i.ende().await;
 }
 

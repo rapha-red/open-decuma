@@ -107,7 +107,8 @@ pub struct Ergebnis {
 
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
     let sp = ctx.sprache;
-    let bis = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| Error::new(Code::Validation, "no such year"))?;
+    let bis = NaiveDate::from_ymd_opt(jahr, 12, 31)
+        .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
     if decuma_mandant::mandant::gewinnermittlung(ctx, bis).await? != Some(Gewinnermittlung::Einnahmenueberschuss) {
         return Err(Error::new(
             Code::NotAllowed,
@@ -302,7 +303,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Ergebnis, Error> {
 pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> {
     let sp = ctx.sprache;
     let x = rechnen(ctx, jahr).await?;
-    let mut b = Berechnung::leer(Error::new(Code::Conflict, ""));
+    let mut b = Berechnung::leer(Error::new(Code::Conflict, "").de("")); // placeholder, cleared below
     b.wartet = None;
     b.zeilen =
         x.e.zeilen

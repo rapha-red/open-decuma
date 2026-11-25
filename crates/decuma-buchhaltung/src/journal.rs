@@ -2064,12 +2064,30 @@ fn klassenname(k: u8) -> &'static str {
     }
 }
 
+/// The day of the latest Saldenvortrag of a closed year up to `bis` (none: no limit): the opening values of the
+/// books from that day on replace what they carry, so a balance counts the lines from it (§ 252 Abs. 1 Nr. 1
+/// HGB). The same rule as `decuma_auswertung::Basis::bis`.
+pub async fn eroeffnung(ctx: &mut Ctx, betrieb: Uuid, bis: Option<NaiveDate>) -> Result<Option<NaiveDate>, Error> {
+    Ok(sqlx::query_scalar(
+        "select max(b.datum) from buchung b where b.betrieb_id = $1 and b.storno_von is null
+           and b.erfassung -> 'saldenvortrag' is not null and ($2::date is null or b.datum <= $2)",
+    )
+    .bind(betrieb)
+    .bind(bis)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
 async fn salden(
     ctx: &mut Ctx,
     betrieb: Uuid,
     von: Option<NaiveDate>,
     bis: Option<NaiveDate>,
 ) -> Result<BTreeMap<String, Betrag>, Error> {
+    let von = match von {
+        Some(v) => Some(v),
+        None => eroeffnung(ctx, betrieb, bis).await?,
+    };
     let rows: Vec<(String, Betrag)> = sqlx::query_as(
         "select z.konto, sum(case when z.seite = 'soll' then z.betrag else -z.betrag end)
          from buchungszeile z join buchung b on b.id = z.buchung_id
@@ -2169,8 +2187,15 @@ impl Command for KontoBlatt {
             .get(&p.konto)
             .cloned()
             .ok_or_else(|| not_found("Konto", "Dieses Konto"))?;
-        let anfangssaldo = match p.von {
-            Some(v) => salden(ctx, betrieb, None, v.pred_opt())
+        // The sheet counts from the latest Saldenvortrag up to its end: the opening Buchung is its first
+        // line and what it carries is not counted twice.
+        let ab = eroeffnung(ctx, betrieb, p.bis).await?;
+        let von = match (p.von, ab) {
+            (Some(v), Some(a)) => Some(v.max(a)),
+            (v, a) => v.or(a),
+        };
+        let anfangssaldo = match von {
+            Some(v) => salden(ctx, betrieb, ab, v.pred_opt())
                 .await?
                 .get(&p.konto)
                 .copied()
@@ -2180,7 +2205,7 @@ impl Command for KontoBlatt {
         let alle: Vec<Buchung> = buchungen(ctx, None).await?;
         let mut zeilen = vec![];
         for b in alle.iter().filter(|b| {
-            b.betrieb_id == betrieb && p.von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
+            b.betrieb_id == betrieb && von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
         }) {
             for z in b.zeilen.iter().filter(|z| z.konto == p.konto) {
                 let (soll, haben) = verkehr(z.seite, z.betrag, z.generalumkehr);

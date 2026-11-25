@@ -319,7 +319,15 @@ pub struct Installation {
     /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
     /// commands of a self-hosted installation.
     pub gehostet: bool,
+    /// Address of an ES module that adds pages to the app (a build with more crates serves it);
+    /// null in the open build. See `Erweiterung`.
+    pub erweiterung: Option<String>,
 }
+
+/// A service a build with more crates adds: the address of the ES module the app loads to show the
+/// pages of that build (Konto tabs, public pages). The open build has none.
+#[derive(Clone, Debug)]
+pub struct Erweiterung(pub String);
 
 pub struct InstallationLesen;
 
@@ -341,12 +349,14 @@ impl Command for InstallationLesen {
             Zustellung::Protokoll
         };
         let gehostet = s.get::<Einstellungen>().is_ok_and(|e| e.gehostet);
+        let erweiterung = s.get::<Erweiterung>().ok().map(|e| e.0.clone());
         Ok(Installation {
             links: s.get::<Einstellungen>().map(|e| e.links.clone()).unwrap_or_default(),
             zustellung,
             registrierung: s.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r),
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
+            erweiterung,
         })
     }
 }

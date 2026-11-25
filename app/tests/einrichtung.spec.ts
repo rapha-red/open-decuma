@@ -50,10 +50,18 @@ test('Registrierung geschlossen: die Anmeldung nennt die Einladung, #/registrier
   await page.goto('/#/anmelden')
   await expect(page.getByText('Neue Personen kommen über eine Einladung des Inhabers dazu.', { exact: false })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Registrieren' })).toHaveCount(0)
+  await expect(page.getByText('Melde dich mit deiner E-Mail-Adresse und deinem Passwort an.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Passwort vergessen?' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Passwort anzeigen' })).toBeVisible()
+  // The website link is the hosted edition's only.
+  await expect(page.getByRole('link', { name: 'Zur Website' })).toHaveCount(0)
   await page.goto('/#/registrieren')
   await expect(page.getByRole('heading', { name: 'Registrierung ist geschlossen' })).toBeVisible()
+  await expect(page.getByText('Bitte den Inhaber um eine Einladung', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Zurück zur Anmeldung' })).toBeVisible()
   await a11y(page)
 })
+
 test('selbst gehostet ohne Account: die Anmeldung zeigt den Einrichtungsbefehl für den Server', async ({ page }) => {
   await page.route('**/v1/queries/installation.links', async (route) => {
     const res = await route.fetch()

@@ -19,7 +19,7 @@ fn fall(en: &str, de: &str, next: &str, next_de: &str) -> Error {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rahmen {
-    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).
+    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.
     pub verfuegbar: Betrag,
     pub gedeckt: bool,
     pub eigenkapital_danach: Betrag,
@@ -32,6 +32,8 @@ pub struct Grundlagen {
     pub jahresueberschuss: Betrag,
     pub gewinnvortrag: Betrag,
     pub verlustvortrag: Betrag,
+    /// The statutory reserve a UG posted for the year (§ 5a Abs. 3 GmbHG): not distributable; zero otherwise.
+    pub einstellung_ug: Betrag,
     pub eigenkapital: Betrag,
     pub stammkapital: Betrag,
     pub steuerliches_einlagekonto: Betrag,
@@ -44,7 +46,7 @@ pub struct Grundlagen {
 /// Stammkapital (`validation`, both figures), and an Einlagekonto in use, whose use depends on the
 /// case (`conflict`).
 pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error> {
-    let verfuegbar = g.jahresueberschuss + g.gewinnvortrag - g.verlustvortrag;
+    let verfuegbar = g.jahresueberschuss + g.gewinnvortrag - g.verlustvortrag - g.einstellung_ug;
     let danach = g.eigenkapital - betrag;
     if betrag > verfuegbar || danach < g.stammkapital {
         return Err(Error::new(
@@ -75,7 +77,7 @@ pub fn rahmen(w: &Werte, g: &Grundlagen, betrag: Betrag) -> Result<Rahmen, Error
     });
     let frist = NaiveDate::from_ymd_opt(g.geschaeftsjahr + 1, 1, 1)
         .map(|d| d + Months::new(monate) - Days::new(1))
-        .ok_or_else(|| Error::new(Code::Validation, "no such year"))?;
+        .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
     Ok(Rahmen {
         verfuegbar,
         gedeckt: true,

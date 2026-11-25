@@ -1,5 +1,5 @@
 <script lang="ts">
-  // One Frist in one line: the day, how far away, the mark about public holidays with its tooltip,
+  // One Frist in one line: the day, how far away, the Schonfrist mark,
   // and, when the day is today or passed, the consequence in one line. Nothing is blocked.
   import { t, datum } from './i18n.svelte'
   import { tip } from './tip'
@@ -19,7 +19,6 @@
     {#if verschoben}<span class="quiet">· {t('frist.verschoben', { grund: verschoben })}</span>{/if}
     {#if frist.schonfrist_bis}<button type="button" class="mark term" use:tip={t('frist.schonfrist.tip')} data-testid="schonfrist">{t('frist.schonfrist', { datum: datum(frist.schonfrist_bis) })}</button>{/if}
   {/if}
-  {#if frist.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={frist.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
 </p>
 {#if frist.folge && !kurz}<p class="note attn folge">{(!zahllast && frist.folge_ohne_zahllast) || frist.folge}</p>{/if}
 

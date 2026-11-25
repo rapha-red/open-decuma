@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gcd="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01">
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:de-gcd="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01">
   <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01/de-gcd-2025-04-01-shell.xsd"/>
   <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01/de-gaap-ci-2025-04-01-shell-fiscal.xsd"/>
   <xbrli:context id="D-AKTJAHR"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period></xbrli:context>
   <xbrli:context id="I-AKTJAHR"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:instant>2026-12-31</xbrli:instant></xbrli:period></xbrli:context>
+  <xbrli:context id="ANL-0"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:bs.ass.fixAss</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>
+  <xbrli:context id="ANL-1"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:bs.ass.fixAss.tan</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>
+  <xbrli:context id="ANL-2"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:bs.ass.fixAss.tan.otherEquipm</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>
+  <xbrli:context id="ANL-3"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:bs.ass.fixAss.tan.otherEquipm.gwg</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>
+  <xbrli:context id="ANL-4"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:bs.ass.fixAss.tan.otherEquipm.office</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>
   <xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>
   <de-gcd:genInfo.report.id.reportStatus><de-gcd:genInfo.report.id.reportStatus.reportStatus.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportStatus>
   <de-gcd:genInfo.report.id.revisionStatus><de-gcd:genInfo.report.id.revisionStatus.revisionStatus.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.revisionStatus>
-  <de-gcd:genInfo.report.id.reportElement><de-gcd:genInfo.report.id.reportElement.reportElements.B contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.GuV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.KS contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportElement>
+  <de-gcd:genInfo.report.id.reportElement><de-gcd:genInfo.report.id.reportElement.reportElements.B contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.GuV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.KS contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportElement>
   <de-gcd:genInfo.report.id.statementType><de-gcd:genInfo.report.id.statementType.statementType.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.statementType>
   <de-gcd:genInfo.report.id.statementType.tax><de-gcd:genInfo.report.id.statementType.tax.statementTypeTax.GHB contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.report.id.statementType.tax>
   <de-gcd:genInfo.report.id.incomeStatementendswithBalProfit contextRef="D-AKTJAHR">false</de-gcd:genInfo.report.id.incomeStatementendswithBalProfit>
@@ -48,6 +53,7 @@
   <de-gaap-ci:bs.ass.fixAss.tan.otherEquipm contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:bs.ass.fixAss.tan.otherEquipm>
   <de-gaap-ci:bs.ass.fixAss.tan.otherEquipm.office contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:bs.ass.fixAss.tan.otherEquipm.office>
   <de-gaap-ci:bs.ass.fixAss.tan.otherEquipm.passengerCars contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.intan contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.prepaidExp contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">1800.00</de-gaap-ci:bs.ass.prepaidExp>
   <de-gaap-ci:bs.ass.prepaidExp.other contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">1800.00</de-gaap-ci:bs.ass.prepaidExp.other>
   <de-gaap-ci:bs.eqLiab contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">116950.32</de-gaap-ci:bs.eqLiab>
@@ -187,6 +193,102 @@
   <de-gaap-ci:is.netIncome.tax.kst contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9018.00</de-gaap-ci:is.netIncome.tax.kst>
   <de-gaap-ci:is.netIncome.tax.soli contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">495.99</de-gaap-ci:is.netIncome.tax.soli>
   <de-gaap-ci:is.netIncome.tax.soli.other contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">495.99</de-gaap-ci:is.netIncome.tax.soli.other>
+  <de-gaap-ci:BVV.profitLoss contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">42194.01</de-gaap-ci:BVV.profitLoss>
+  <de-gaap-ci:BVV.profitLoss.assetsCurrentYear contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">77194.01</de-gaap-ci:BVV.profitLoss.assetsCurrentYear>
+  <de-gaap-ci:BVV.profitLoss.assetsPreviousYear contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">35000.00</de-gaap-ci:BVV.profitLoss.assetsPreviousYear>
+  <de-gaap-ci:BVV.profitLoss.assetsPreviousYear.assets contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">35000.00</de-gaap-ci:BVV.profitLoss.assetsPreviousYear.assets>
+  <de-gaap-ci:BVV.profitLoss.assetsPreviousYear.capAdjustments contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:BVV.profitLoss.withdrawalDistrib contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:BVV.profitLoss.contribution contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:all contextRef="ANL-0" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:all>
+  <de-gaap-ci:gross contextRef="ANL-0" unitRef="EUR" decimals="2">6000.00</de-gaap-ci:gross>
+  <de-gaap-ci:grossCost.beginning contextRef="ANL-0" unitRef="EUR" decimals="2">2400.00</de-gaap-ci:grossCost.beginning>
+  <de-gaap-ci:gross.addition contextRef="ANL-0" unitRef="EUR" decimals="2">3600.00</de-gaap-ci:gross.addition>
+  <de-gaap-ci:gross.movements contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr contextRef="ANL-0" unitRef="EUR" decimals="2">2700.00</de-gaap-ci:accDepr>
+  <de-gaap-ci:accDepr.beginning contextRef="ANL-0" unitRef="EUR" decimals="2">800.00</de-gaap-ci:accDepr.beginning>
+  <de-gaap-ci:accDepr.DeprPeriod contextRef="ANL-0" unitRef="EUR" decimals="2">1900.00</de-gaap-ci:accDepr.DeprPeriod>
+  <de-gaap-ci:accDepr.DeprPeriod.regular contextRef="ANL-0" unitRef="EUR" decimals="2">1900.00</de-gaap-ci:accDepr.DeprPeriod.regular>
+  <de-gaap-ci:accDepr.DeprPeriod.extraordinary contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.impairment contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG7g_2 contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG6b_3 contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.addition contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.release contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.movements contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:revaluation contextRef="ANL-0" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:all_Prev_period contextRef="ANL-0" unitRef="EUR" decimals="2">1600.00</de-gaap-ci:all_Prev_period>
+  <de-gaap-ci:all contextRef="ANL-1" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:all>
+  <de-gaap-ci:gross contextRef="ANL-1" unitRef="EUR" decimals="2">6000.00</de-gaap-ci:gross>
+  <de-gaap-ci:grossCost.beginning contextRef="ANL-1" unitRef="EUR" decimals="2">2400.00</de-gaap-ci:grossCost.beginning>
+  <de-gaap-ci:gross.addition contextRef="ANL-1" unitRef="EUR" decimals="2">3600.00</de-gaap-ci:gross.addition>
+  <de-gaap-ci:gross.movements contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr contextRef="ANL-1" unitRef="EUR" decimals="2">2700.00</de-gaap-ci:accDepr>
+  <de-gaap-ci:accDepr.beginning contextRef="ANL-1" unitRef="EUR" decimals="2">800.00</de-gaap-ci:accDepr.beginning>
+  <de-gaap-ci:accDepr.DeprPeriod contextRef="ANL-1" unitRef="EUR" decimals="2">1900.00</de-gaap-ci:accDepr.DeprPeriod>
+  <de-gaap-ci:accDepr.DeprPeriod.regular contextRef="ANL-1" unitRef="EUR" decimals="2">1900.00</de-gaap-ci:accDepr.DeprPeriod.regular>
+  <de-gaap-ci:accDepr.DeprPeriod.extraordinary contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.impairment contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG7g_2 contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG6b_3 contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.addition contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.release contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.movements contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:revaluation contextRef="ANL-1" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:all_Prev_period contextRef="ANL-1" unitRef="EUR" decimals="2">1600.00</de-gaap-ci:all_Prev_period>
+  <de-gaap-ci:all contextRef="ANL-2" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:all>
+  <de-gaap-ci:gross contextRef="ANL-2" unitRef="EUR" decimals="2">6000.00</de-gaap-ci:gross>
+  <de-gaap-ci:grossCost.beginning contextRef="ANL-2" unitRef="EUR" decimals="2">2400.00</de-gaap-ci:grossCost.beginning>
+  <de-gaap-ci:gross.addition contextRef="ANL-2" unitRef="EUR" decimals="2">3600.00</de-gaap-ci:gross.addition>
+  <de-gaap-ci:gross.movements contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr contextRef="ANL-2" unitRef="EUR" decimals="2">2700.00</de-gaap-ci:accDepr>
+  <de-gaap-ci:accDepr.beginning contextRef="ANL-2" unitRef="EUR" decimals="2">800.00</de-gaap-ci:accDepr.beginning>
+  <de-gaap-ci:accDepr.DeprPeriod contextRef="ANL-2" unitRef="EUR" decimals="2">1900.00</de-gaap-ci:accDepr.DeprPeriod>
+  <de-gaap-ci:accDepr.DeprPeriod.regular contextRef="ANL-2" unitRef="EUR" decimals="2">1900.00</de-gaap-ci:accDepr.DeprPeriod.regular>
+  <de-gaap-ci:accDepr.DeprPeriod.extraordinary contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.impairment contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG7g_2 contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG6b_3 contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.addition contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.release contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.movements contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:revaluation contextRef="ANL-2" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:all_Prev_period contextRef="ANL-2" unitRef="EUR" decimals="2">1600.00</de-gaap-ci:all_Prev_period>
+  <de-gaap-ci:all contextRef="ANL-3" unitRef="EUR" decimals="2">0.00</de-gaap-ci:all>
+  <de-gaap-ci:gross contextRef="ANL-3" unitRef="EUR" decimals="2">600.00</de-gaap-ci:gross>
+  <de-gaap-ci:grossCost.beginning contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:gross.addition contextRef="ANL-3" unitRef="EUR" decimals="2">600.00</de-gaap-ci:gross.addition>
+  <de-gaap-ci:gross.movements contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr contextRef="ANL-3" unitRef="EUR" decimals="2">600.00</de-gaap-ci:accDepr>
+  <de-gaap-ci:accDepr.beginning contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod contextRef="ANL-3" unitRef="EUR" decimals="2">600.00</de-gaap-ci:accDepr.DeprPeriod>
+  <de-gaap-ci:accDepr.DeprPeriod.regular contextRef="ANL-3" unitRef="EUR" decimals="2">600.00</de-gaap-ci:accDepr.DeprPeriod.regular>
+  <de-gaap-ci:accDepr.DeprPeriod.extraordinary contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.impairment contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG7g_2 contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG6b_3 contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.addition contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.release contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.movements contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:revaluation contextRef="ANL-3" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:all contextRef="ANL-4" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:all>
+  <de-gaap-ci:gross contextRef="ANL-4" unitRef="EUR" decimals="2">5400.00</de-gaap-ci:gross>
+  <de-gaap-ci:grossCost.beginning contextRef="ANL-4" unitRef="EUR" decimals="2">2400.00</de-gaap-ci:grossCost.beginning>
+  <de-gaap-ci:gross.addition contextRef="ANL-4" unitRef="EUR" decimals="2">3000.00</de-gaap-ci:gross.addition>
+  <de-gaap-ci:gross.movements contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr contextRef="ANL-4" unitRef="EUR" decimals="2">2100.00</de-gaap-ci:accDepr>
+  <de-gaap-ci:accDepr.beginning contextRef="ANL-4" unitRef="EUR" decimals="2">800.00</de-gaap-ci:accDepr.beginning>
+  <de-gaap-ci:accDepr.DeprPeriod contextRef="ANL-4" unitRef="EUR" decimals="2">1300.00</de-gaap-ci:accDepr.DeprPeriod>
+  <de-gaap-ci:accDepr.DeprPeriod.regular contextRef="ANL-4" unitRef="EUR" decimals="2">1300.00</de-gaap-ci:accDepr.DeprPeriod.regular>
+  <de-gaap-ci:accDepr.DeprPeriod.extraordinary contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.impairment contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG7g_2 contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.DeprPeriod.EStG6b_3 contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.addition contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.release contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:accDepr.movements contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:revaluation contextRef="ANL-4" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:all_Prev_period contextRef="ANL-4" unitRef="EUR" decimals="2">1600.00</de-gaap-ci:all_Prev_period>
   <de-gaap-ci:detailedInformation.accountBalances><de-gaap-ci:detailedInformation.accountbalances.positionName contextRef="D-AKTJAHR">de-gaap-ci:bs.ass.fixAss.tan.otherEquipm.office</de-gaap-ci:detailedInformation.accountbalances.positionName><de-gaap-ci:detailedInformation.accountbalances.accountNumber contextRef="D-AKTJAHR">0690</de-gaap-ci:detailedInformation.accountbalances.accountNumber><de-gaap-ci:detailedInformation.accountbalances.accountDescription contextRef="D-AKTJAHR">Konto 0690</de-gaap-ci:detailedInformation.accountbalances.accountDescription><de-gaap-ci:detailedInformation.accountbalances.amount contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:detailedInformation.accountbalances.amount></de-gaap-ci:detailedInformation.accountBalances>
   <de-gaap-ci:detailedInformation.accountBalances><de-gaap-ci:detailedInformation.accountbalances.positionName contextRef="D-AKTJAHR">de-gaap-ci:bs.ass.currAss.receiv.trade.other</de-gaap-ci:detailedInformation.accountbalances.positionName><de-gaap-ci:detailedInformation.accountbalances.accountNumber contextRef="D-AKTJAHR">1200</de-gaap-ci:detailedInformation.accountbalances.accountNumber><de-gaap-ci:detailedInformation.accountbalances.accountDescription contextRef="D-AKTJAHR">Konto 1200</de-gaap-ci:detailedInformation.accountbalances.accountDescription><de-gaap-ci:detailedInformation.accountbalances.amount contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">28800.00</de-gaap-ci:detailedInformation.accountbalances.amount></de-gaap-ci:detailedInformation.accountBalances>
   <de-gaap-ci:detailedInformation.accountBalances><de-gaap-ci:detailedInformation.accountbalances.positionName contextRef="D-AKTJAHR">de-gaap-ci:bs.ass.currAss.receiv.trade.other</de-gaap-ci:detailedInformation.accountbalances.positionName><de-gaap-ci:detailedInformation.accountbalances.accountNumber contextRef="D-AKTJAHR">1246</de-gaap-ci:detailedInformation.accountbalances.accountNumber><de-gaap-ci:detailedInformation.accountbalances.accountDescription contextRef="D-AKTJAHR">Konto 1246</de-gaap-ci:detailedInformation.accountbalances.accountDescription><de-gaap-ci:detailedInformation.accountbalances.amount contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">-1000.00</de-gaap-ci:detailedInformation.accountbalances.amount></de-gaap-ci:detailedInformation.accountBalances>

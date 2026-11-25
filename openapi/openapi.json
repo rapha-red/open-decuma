@@ -5930,6 +5930,13 @@
           "steuerart": {
             "type": "string"
           },
+          "verglichen": {
+            "description": "Every line compared, also where it agrees: the figures behind \"no difference\".",
+            "items": {
+              "$ref": "#/components/schemas/Zeile2"
+            },
+            "type": "array"
+          },
           "wege": {
             "description": "Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.",
             "items": {
@@ -5954,6 +5961,7 @@
           "bekanntgabeweg",
           "angaben",
           "abweichungen",
+          "verglichen",
           "erklaert_herkunft",
           "zahlungen",
           "wege",
@@ -14047,6 +14055,15 @@
               "null"
             ]
           },
+          "bescheid_id": {
+            "default": null,
+            "description": "The Bescheid an Einspruchsfrist belongs to.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dauerfristverlaengerung": {
             "type": "boolean"
           },
@@ -16316,6 +16333,13 @@
           "eingerichtet": {
             "description": "Whether any Account exists; false means the first one needs an Einrichtungslink.",
             "type": "boolean"
+          },
+          "erweiterung": {
+            "description": "Address of an ES module that adds pages to the app (a build with more crates serves it);\nnull in the open build. See `Erweiterung`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "gehostet": {
             "description": "The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the\ncommands of a self-hosted installation.",
@@ -25292,6 +25316,14 @@
               "null"
             ]
           },
+          "einstellung_gesetzliche_ruecklage": {
+            "description": "The statutory reserve of a UG (§ 5a Abs. 3 GmbHG) posted for the year; it is not distributable. Zero\nfor a GmbH and for a UG year without one.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "festgestellt_am": {
             "format": "date",
             "type": [
@@ -25347,7 +25379,7 @@
             ]
           },
           "verfuegbar": {
-            "description": "Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).",
+            "description": "Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -25371,6 +25403,7 @@
           "verlustvortrag",
           "eigenkapital",
           "stammkapital",
+          "einstellung_gesetzliche_ruecklage",
           "verfuegbar",
           "frist_des_beschlusses",
           "bankguthaben",
@@ -33576,6 +33609,14 @@
           "kandidat": {
             "description": "An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.",
             "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kandidat_datum": {
+            "description": "The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -58663,7 +58704,7 @@
             "cookie": []
           }
         ],
-        "summary": "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital.",
+        "summary": "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.",
         "tags": [
           "ausschuettung"
         ],
@@ -60578,7 +60619,7 @@
             "cookie": []
           }
         ],
-        "summary": "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.",
+        "summary": "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.",
         "tags": [
           "ebilanz"
         ],

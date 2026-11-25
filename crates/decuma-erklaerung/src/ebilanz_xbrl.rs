@@ -13,6 +13,7 @@ use chrono::NaiveDate;
 use decuma_core::Betrag;
 
 use crate::ebilanz::{Lauf, Position};
+use crate::ebilanz_teile::{Anlagenspiegel, Bvv, MUSS, WURZEL, spalten};
 
 const GCD: &str = "http://www.xbrl.de/taxonomies/de-gcd-2025-04-01";
 const GAAP: &str = "http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01";
@@ -45,6 +46,10 @@ pub struct Instanz<'a> {
     pub am: NaiveDate,
     pub lauf: &'a Lauf,
     pub positionen: &'a [Position],
+    /// The steuerlicher Betriebsvermögensvergleich (announced with every GuV).
+    pub bvv: &'a Bvv,
+    /// The Anlagenspiegel (brutto): at least the one row of a company without fixed assets.
+    pub anlagen: &'a Anlagenspiegel,
 }
 
 fn esc(s: &str) -> String {
@@ -96,7 +101,7 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     let _ = writeln!(w, r#"<?xml version="1.0" encoding="UTF-8"?>"#);
     let _ = writeln!(
         w,
-        r#"<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gcd="{GCD}" xmlns:de-gaap-ci="{GAAP}">"#
+        r#"<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:de-gcd="{GCD}" xmlns:de-gaap-ci="{GAAP}">"#
     );
     for s in [SCHEMA_GCD, SCHEMA_GAAP] {
         let _ = writeln!(w, r#"  <link:schemaRef xlink:type="simple" xlink:href="{s}"/>"#);
@@ -124,6 +129,15 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
             i.stichtag
         );
     }
+    // One context per row of the Anlagenspiegel: the Zeitraum of the Wirtschaftsjahr and both
+    // dimensions in scenario (they have no default, so both are always given).
+    for (n, z) in i.anlagen.zeilen.iter().enumerate() {
+        let _ = writeln!(
+            w,
+            r#"  <xbrli:context id="ANL-{n}">{entity}<xbrli:period><xbrli:startDate>{}</xbrli:startDate><xbrli:endDate>{}</xbrli:endDate></xbrli:period><xbrli:scenario><xbrldi:explicitMember dimension="de-gaap-ci:dim_changes.nt.ass.gross">de-gaap-ci:{}</xbrldi:explicitMember><xbrldi:explicitMember dimension="de-gaap-ci:dim_taxTrans">de-gaap-ci:dim_taxBal</xbrldi:explicitMember></xbrli:scenario></xbrli:context>"#,
+            i.beginn, i.ende, z.position
+        );
+    }
     let _ = writeln!(
         w,
         r#"  <xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>"#
@@ -144,7 +158,13 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     wahl(
         w,
         "genInfo.report.id.reportElement",
-        &["reportElements.B", "reportElements.GuV", "reportElements.KS"],
+        &[
+            "reportElements.B",
+            "reportElements.GuV",
+            "reportElements.BVV",
+            "reportElements.KS",
+            "reportElements.BAL",
+        ],
     );
     wahl(w, "genInfo.report.id.statementType", &["statementType.E"]);
     let _ = writeln!(
@@ -197,6 +217,32 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
             );
         }
     }
+    // Betriebsvermögensvergleich and Anlagenspiegel: a Mussfeld without a value is NIL.
+    let fakt = |w: &mut String, n: &str, c: &str, v: Option<Betrag>| match v {
+        Some(v) => {
+            let _ = writeln!(
+                w,
+                r#"  <de-gaap-ci:{n} contextRef="{c}" unitRef="EUR" decimals="2">{}</de-gaap-ci:{n}>"#,
+                geld(v)
+            );
+        }
+        None => {
+            let _ = writeln!(
+                w,
+                r#"  <de-gaap-ci:{n} contextRef="{c}" unitRef="EUR" xsi:nil="true"/>"#
+            );
+        }
+    };
+    for (n, v) in i.bvv.fakten() {
+        fakt(w, n, D, v);
+    }
+    for (n, z) in i.anlagen.zeilen.iter().enumerate() {
+        for k in spalten() {
+            if let Some(v) = z.spalten.get(k) {
+                fakt(w, k, &format!("ANL-{n}"), *v);
+            }
+        }
+    }
     // Kontennachweis: one tuple per Sachkonto, in the Zeitraumkontext.
     for k in &i.lauf.kontennachweis {
         let _ = writeln!(
@@ -236,11 +282,38 @@ const GCD_MUSS: &[&str] = &[
     "genInfo.report.id.reportElement",
 ];
 
+/// A context as the pre-check reads it: the kind of period and the dimension members, split by
+/// where they stand.
+#[derive(Default)]
+struct Kontext {
+    instant: bool,
+    scenario: Vec<(String, String)>,
+    segment: Vec<(String, String)>,
+}
+
+/// The seven positions of the Betriebsvermögensvergleich of a Körperschaft.
+const BVV_MUSS: [&str; 7] = [
+    "BVV.profitLoss",
+    "BVV.profitLoss.assetsCurrentYear",
+    "BVV.profitLoss.assetsPreviousYear",
+    "BVV.profitLoss.assetsPreviousYear.assets",
+    "BVV.profitLoss.assetsPreviousYear.capAdjustments",
+    "BVV.profitLoss.withdrawalDistrib",
+    "BVV.profitLoss.contribution",
+];
+
+const DIM_ZEILE: &str = "de-gaap-ci:dim_changes.nt.ass.gross";
+const DIM_UEBERLEITUNG: &str = "de-gaap-ci:dim_taxTrans";
+const STEUERBILANZ: &str = "de-gaap-ci:dim_taxBal";
+
 /// The own pre-check of an instance against the rules of the Leitfaden that a general XBRL
 /// processor does not test: duplicates, unused contexts, one entity, the GCD Mussfelder, Euro with
 /// decimals 2 and no decimals at a NIL, the announced report components (each with a fact of
-/// value, none beside them; a GuV needs the Betriebsvermögensvergleich), Aktiva = Passiva and the
-/// result of GuV and Bilanz. Returns the findings; empty: none found.
+/// value, none beside them; a GuV needs the Betriebsvermögensvergleich), Aktiva = Passiva, the
+/// result of GuV and Bilanz, the Betriebsvermögensvergleich (seven positions, none foreign to the
+/// legal form, its rule and its ties to GuV and Bilanz) and the Anlagenspiegel (dimensions, the 17
+/// columns, each row's own rule, the sum of the rows, the ties to the Bilanz, the previous-period
+/// column). Returns the findings; empty: none found.
 pub fn vorabpruefung(xml: &str) -> Vec<String> {
     use quick_xml::events::Event;
     let mut r = quick_xml::Reader::from_str(xml);
@@ -249,9 +322,13 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     let mut fakten: BTreeMap<(String, String), u32> = BTreeMap::new();
     let mut namen = BTreeSet::new();
     let mut werte: BTreeMap<String, String> = BTreeMap::new();
+    // Every fact of the GAAP module with its context: the value, None for NIL.
+    let mut je_kontext: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
+    let mut ktx: BTreeMap<String, Kontext> = BTreeMap::new();
+    let (mut aktuell, mut modus, mut dim): (Option<String>, u8, Option<String>) = (None, 0, None);
     let mut tiefe = 0usize;
     let mut im_identifier = false;
-    let mut letzter: Option<String> = None;
+    let mut letzter: Option<(String, String)> = None;
     let mut einheiten = BTreeSet::new();
     let mut im_measure = false;
     loop {
@@ -266,16 +343,31 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
                 if im_measure {
                     einheiten.insert(t.trim().to_string());
                 }
-                if let Some(n) = &letzter {
+                if let (Some(d), Some(c)) = (dim.take(), &aktuell) {
+                    let k = ktx.entry(c.clone()).or_default();
+                    let paar = (d, t.trim().to_string());
+                    if modus == 2 {
+                        k.segment.push(paar)
+                    } else {
+                        k.scenario.push(paar)
+                    }
+                }
+                if let Some((n, c)) = &letzter {
                     werte.insert(n.clone(), t.trim().to_string());
+                    je_kontext.insert((n.clone(), c.clone()), Some(t.trim().to_string()));
                 }
                 continue;
             }
-            Ok(Event::End(_)) => {
+            Ok(Event::End(e)) => {
                 tiefe = tiefe.saturating_sub(1);
                 im_identifier = false;
                 im_measure = false;
                 letzter = None;
+                match e.name().as_ref() {
+                    b"xbrli:context" => aktuell = None,
+                    b"xbrli:scenario" | b"xbrli:segment" => modus = 0,
+                    _ => {}
+                }
                 continue;
             }
             Ok(Event::Eof) => break,
@@ -297,8 +389,19 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
         }
         match name.as_str() {
             "xbrli:context" => {
-                kontexte.insert(attr("id").unwrap_or_default());
+                let id = attr("id").unwrap_or_default();
+                kontexte.insert(id.clone());
+                ktx.entry(id.clone()).or_default();
+                aktuell = Some(id);
             }
+            "xbrli:instant" => {
+                if let Some(c) = &aktuell {
+                    ktx.entry(c.clone()).or_default().instant = true;
+                }
+            }
+            "xbrli:scenario" => modus = 1,
+            "xbrli:segment" => modus = 2,
+            "xbrldi:explicitMember" => dim = attr("dimension"),
             "xbrli:identifier" => im_identifier = true,
             "xbrli:measure" => im_measure = true,
             _ => {}
@@ -310,7 +413,7 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
                 benutzt.insert(c.clone());
                 // A fact at the top level (depth 2 under the root) counts for duplicates.
                 if tiefe <= 2 {
-                    *fakten.entry((lokal.clone(), c)).or_default() += 1;
+                    *fakten.entry((lokal.clone(), c.clone())).or_default() += 1;
                 }
                 let nil = attr("xsi:nil").as_deref() == Some("true");
                 if attr("unitRef").is_some() {
@@ -324,8 +427,11 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
                         _ => {}
                     }
                 }
+                if name.starts_with("de-gaap-ci:") && tiefe <= 2 {
+                    je_kontext.entry((lokal.clone(), c.clone())).or_insert(None);
+                }
                 if !nil && !leer {
-                    letzter = Some(lokal.clone());
+                    letzter = Some((lokal.clone(), c));
                 }
             }
         }
@@ -354,6 +460,7 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     for (k, p) in [
         ("B", "bs."),
         ("GuV", "is."),
+        ("BVV", "BVV."),
         ("KS", "detailedInformation.accountbalances.amount"),
     ] {
         match (angekuendigt(k), werthaltig(p)) {
@@ -379,5 +486,223 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     if b("is.netIncome") != b("bs.eqLiab.equity.netIncome") {
         befunde.insert("Jahresergebnis der GuV ungleich Bilanzposten".into());
     }
+    bvv_pruefen(&je_kontext, &ktx, &namen, &b, angekuendigt("BVV"), &mut befunde);
+    anlagenspiegel_pruefen(&je_kontext, &ktx, &namen, &b, angekuendigt("BAL"), &mut befunde);
     befunde.into_iter().collect()
+}
+
+/// A value of a fact in any context, NIL and absent as zero.
+fn betrag(je: &BTreeMap<(String, String), Option<String>>, n: &str, c: &str) -> Betrag {
+    je.get(&(n.to_string(), c.to_string()))
+        .cloned()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_default()
+}
+
+/// The Betriebsvermögensvergleich (Leitfaden B.4.2, B.9.2, B.14.2.2, B.14.3.2.12, B.14.11).
+fn bvv_pruefen(
+    je: &BTreeMap<(String, String), Option<String>>,
+    ktx: &BTreeMap<String, Kontext>,
+    namen: &BTreeSet<String>,
+    b: &dyn Fn(&str) -> Option<Betrag>,
+    angekuendigt: bool,
+    befunde: &mut BTreeSet<String>,
+) {
+    let Some(c) = je.keys().find(|(n, _)| n == "BVV.profitLoss").map(|(_, c)| c.clone()) else {
+        if angekuendigt {
+            befunde.insert("BVV.profitLoss: Mussfeld fehlt".into());
+        }
+        return;
+    };
+    for n in BVV_MUSS {
+        if !je.contains_key(&(n.to_string(), c.clone())) {
+            befunde.insert(format!("{n}: Mussfeld fehlt"));
+        }
+    }
+    if namen.contains("BVV.profitLoss.EStG6b") {
+        befunde.insert("BVV.profitLoss.EStG6b: für eine Körperschaft rechtsformfremd, auch als NIL".into());
+    }
+    if ktx.get(&c).is_some_and(|k| k.instant) {
+        befunde.insert("Betriebsvermögensvergleich: Stichtagskontext statt Zeitraum".into());
+    }
+    let v = |n: &str| betrag(je, n, &c);
+    let (ergebnis, ende, vorjahr) = (
+        v("BVV.profitLoss"),
+        v("BVV.profitLoss.assetsCurrentYear"),
+        v("BVV.profitLoss.assetsPreviousYear"),
+    );
+    let rechnung = ende - vorjahr + v("BVV.profitLoss.withdrawalDistrib") - v("BVV.profitLoss.contribution");
+    if ergebnis != rechnung {
+        befunde.insert(format!(
+            "BVV.profitLoss {ergebnis} ungleich Betriebsvermögen am Ende {ende} abzüglich Vorjahr {vorjahr} zuzüglich Ausschüttungen abzüglich Einlagen ({rechnung})"
+        ));
+    }
+    let summe = v("BVV.profitLoss.assetsPreviousYear.assets") + v("BVV.profitLoss.assetsPreviousYear.capAdjustments");
+    if vorjahr != summe {
+        befunde.insert(format!(
+            "BVV.profitLoss.assetsPreviousYear {vorjahr} ungleich Betriebsvermögen {summe} mit Kapitalanpassung"
+        ));
+    }
+    if let Some(j) = b("is.netIncome")
+        && j != ergebnis
+    {
+        befunde.insert(format!(
+            "BVV.profitLoss {ergebnis} ungleich Jahresüberschuss der GuV {j}"
+        ));
+    }
+    if let Some(eigen) = b("bs.eqLiab.equity") {
+        let soll = eigen - b("bs.ass.deficitNotCoveredByCapital").unwrap_or_default();
+        if ende != soll {
+            befunde.insert(format!(
+                "BVV.profitLoss.assetsCurrentYear {ende} ungleich Eigenkapital der Bilanz {soll}"
+            ));
+        }
+    }
+}
+
+/// The Anlagenspiegel (Leitfaden A.14.2.2, B.9.2, B.14.7, B.14.11, B.14.12.1).
+fn anlagenspiegel_pruefen(
+    je: &BTreeMap<(String, String), Option<String>>,
+    ktx: &BTreeMap<String, Kontext>,
+    namen: &BTreeSet<String>,
+    b: &dyn Fn(&str) -> Option<Betrag>,
+    angekuendigt: bool,
+    befunde: &mut BTreeSet<String>,
+) {
+    let zeile_von = |k: &Kontext| {
+        k.scenario
+            .iter()
+            .chain(&k.segment)
+            .find(|(d, _)| d == DIM_ZEILE)
+            .map(|(_, m)| m.trim_start_matches("de-gaap-ci:").to_string())
+    };
+    // The contexts of the table: a dimension of it in scenario or in segment.
+    let tabelle: BTreeMap<&String, &Kontext> = ktx
+        .iter()
+        .filter(|(_, k)| {
+            k.scenario
+                .iter()
+                .chain(&k.segment)
+                .any(|(d, _)| d == DIM_ZEILE || d == DIM_UEBERLEITUNG)
+        })
+        .collect();
+    let einheitsbilanz = namen.contains("genInfo.report.id.accountingStandard.accountingStandard.HAOE")
+        || namen.contains("genInfo.report.id.accountingStandard.accountingStandard.AO");
+    let mut zeilen: BTreeMap<String, BTreeMap<String, Option<Betrag>>> = BTreeMap::new();
+    for (id, k) in &tabelle {
+        if !k.segment.is_empty() {
+            befunde.insert(format!(
+                "Kontext {id}: Dimensionen der Tabelle im segment statt im scenario"
+            ));
+        }
+        let Some(z) = zeile_von(k) else {
+            befunde.insert(format!("Kontext {id}: Dimension der Zeile fehlt"));
+            continue;
+        };
+        if !z.starts_with(WURZEL) {
+            befunde.insert(format!("Kontext {id}: Zeile {z} gehört nicht zum Anlagevermögen"));
+        }
+        match k.scenario.iter().find(|(d, _)| d == DIM_UEBERLEITUNG) {
+            None => {
+                befunde.insert(format!("Kontext {id}: Dimension der steuerlichen Überleitung fehlt"));
+            }
+            Some((_, m)) if einheitsbilanz && m != STEUERBILANZ => {
+                befunde.insert(format!(
+                    "Kontext {id}: bei Einheitsbilanz nur Steuerbilanzwerte, nicht {}",
+                    m.trim_start_matches("de-gaap-ci:")
+                ));
+            }
+            _ => {}
+        }
+        if k.instant {
+            befunde.insert(format!("Kontext {id}: Zeile {z} im Stichtagskontext statt Zeitraum"));
+        }
+        let m = zeilen.entry(z).or_default();
+        for ((n, _), v) in je.iter().filter(|((_, c), _)| c == *id) {
+            m.insert(n.clone(), v.as_ref().and_then(|x| x.parse().ok()));
+        }
+    }
+    let werthaltig = zeilen.values().any(|m| m.values().any(Option::is_some));
+    match (angekuendigt, werthaltig, zeilen.is_empty()) {
+        (true, false, _) => {
+            befunde.insert("Berichtsbestandteil BAL angekündigt ohne werthaltige Position".into());
+        }
+        (false, _, false) => {
+            befunde.insert("Berichtsbestandteil BAL nicht angekündigt, aber übermittelt".into());
+        }
+        _ => {}
+    }
+    let v = |m: &BTreeMap<String, Option<Betrag>>, k: &str| m.get(k).copied().flatten().unwrap_or_default();
+    for (z, m) in &zeilen {
+        if m.values().any(Option::is_some) {
+            for k in MUSS {
+                if !m.contains_key(k) {
+                    befunde.insert(format!("Zeile {z}: Mussfeld {k} fehlt"));
+                }
+            }
+        }
+        let gleich = |befunde: &mut BTreeSet<String>, spalte: &str, ist: Betrag, soll: Betrag| {
+            if ist != soll {
+                befunde.insert(format!("Zeile {z}, Spalte {spalte}: {ist} ungleich {soll}"));
+            }
+        };
+        let gross =
+            v(m, "grossCost.beginning") + v(m, "gross.addition") - v(m, "gross.release") + v(m, "gross.movements");
+        let abschr = v(m, "accDepr.beginning") + v(m, "accDepr.DeprPeriod") + v(m, "accDepr.addition")
+            - v(m, "accDepr.release")
+            + v(m, "accDepr.movements");
+        let jahr: Betrag = ["regular", "extraordinary", "impairment", "EStG7g_2", "EStG6b_3", "misc"]
+            .iter()
+            .map(|a| v(m, &format!("accDepr.DeprPeriod.{a}")))
+            .sum();
+        gleich(befunde, "gross", v(m, "gross"), gross);
+        gleich(befunde, "accDepr.DeprPeriod", v(m, "accDepr.DeprPeriod"), jahr);
+        gleich(befunde, "accDepr", v(m, "accDepr"), abschr);
+        gleich(
+            befunde,
+            "all",
+            v(m, "all"),
+            v(m, "gross") - v(m, "accDepr") + v(m, "revaluation"),
+        );
+        if let Some(Some(vor)) = m.get("all_Prev_period") {
+            gleich(
+                befunde,
+                "all_Prev_period",
+                *vor,
+                v(m, "grossCost.beginning") - v(m, "accDepr.beginning"),
+            );
+        }
+        // The book value ties to the position of the Bilanz where it has a value.
+        if let Some(bil) = b(z) {
+            gleich(befunde, "all", v(m, "all"), bil);
+        }
+        // Each row has its parent row, whose columns are the sums of its rows.
+        if z != WURZEL {
+            let eltern = z.rsplit_once('.').map_or(WURZEL, |x| x.0);
+            if !zeilen.contains_key(eltern) {
+                befunde.insert(format!("Zeile {z}: Oberzeile {eltern} fehlt"));
+            }
+        }
+    }
+    for (p, o) in &zeilen {
+        let kinder: Vec<&BTreeMap<String, Option<Betrag>>> = zeilen
+            .iter()
+            .filter(|(z, _)| z.rsplit_once('.').is_some_and(|x| x.0 == p.as_str()))
+            .map(|x| x.1)
+            .collect();
+        if kinder.is_empty() {
+            continue;
+        }
+        let spalten: BTreeSet<&String> = kinder.iter().flat_map(|m| m.keys()).chain(o.keys()).collect();
+        for k in spalten {
+            let s: Betrag = kinder.iter().map(|m| v(m, k)).sum();
+            if v(o, k) != s {
+                befunde.insert(format!(
+                    "Zeile {p}, Spalte {k}: {} ungleich Summe der Unterzeilen {s}",
+                    v(o, k)
+                ));
+            }
+        }
+    }
 }

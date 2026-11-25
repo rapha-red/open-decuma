@@ -35,6 +35,7 @@
       link = await command('mandant.exportieren', {})
       exportiert.set(info.mandant_id, heute())
       heuteExportiert = true
+      toast(t('daten.export.bereit'))
     } catch (e) {
       error = e
     } finally {
@@ -47,6 +48,7 @@
     error = null
     try {
       speichern(await datei(link!.download_url), `decuma-export-${heute()}.zip`)
+      toast(t('daten.heruntergeladen'))
     } catch (e) {
       error = e
     } finally {
@@ -69,6 +71,7 @@
       const r = (await command(name, p as never)) as { dateien: { dateiname: string; medientyp: string; inhalt: string }[]; warnungen?: Warnung[] }
       warnungen = r.warnungen ?? []
       for (const d of r.dateien) speichern(new Blob([Uint8Array.from(atob(d.inhalt), (c) => c.charCodeAt(0))], { type: d.medientyp }), d.dateiname)
+      toast(t('daten.erzeugt', { n: r.dateien.length }))
     } catch (e) {
       error = e
     } finally {

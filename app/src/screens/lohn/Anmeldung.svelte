@@ -60,7 +60,7 @@
     <p class="small quiet">
       {#if a.stand && (a.stand as { steuernummer?: string }).steuernummer}{t('lb.stnr')} <span class="mono">{(a.stand as { steuernummer?: string }).steuernummer}</span> · {/if}
       {#if a.frist}{t('lohn.lsta.frist', { datum: datum(a.frist) })}{/if}
-      {#if a.zahlung_bis} · {t('lohn.lsta.zahlung', { datum: datum(a.zahlung_bis) })}{/if}
+      {#if a.zahlung_bis}{' · '}{t('lohn.lsta.zahlung', { datum: datum(a.zahlung_bis) })}{/if}
     </p>
   </header>
 

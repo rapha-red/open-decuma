@@ -53,13 +53,14 @@
   })
 
   const zeile = (f: Frist) => zeilen.find((z) => z.meldung === meldungVon(f))
-  /** Upcoming, plus what is passed and still waits on the person; the next twelve. */
+  /** Upcoming, plus what is passed and still waits on the person; the next twelve unless all are asked for. */
   const kommende = $derived(
     fristen
       .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.zustand ?? ''))
-      .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis))
-      .slice(0, 12),
+      .sort((a, b) => a.abgabe_bis.localeCompare(b.abgabe_bis)),
   )
+  let alleFristen = $state(false)
+  const gezeigt = $derived(alleFristen ? kommende : kommende.slice(0, 12))
   /** "bereit zur Freigabe" is an Entwurf whose step is the Freigabe. */
   const stand = (z: Meldungszeile | undefined) => zustandText(z?.zustand, z?.aktion.code)
   const klasse = (z: Meldungszeile | undefined) => zustandKlasse(z?.zustand, z?.aktion.code)
@@ -111,7 +112,7 @@
 
     {#if tab === 'fristen'}
       <ol class="achse" aria-label={t('steuern.fristen')}>
-        {#each kommende as f, i (fristKey(f))}
+        {#each gezeigt as f, i (fristKey(f))}
           {@const z = zeile(f)}
           <li data-testid="frist-{fristKey(f)}">
             <div class="wann"><strong>{datum(f.abgabe_bis)}</strong><span class="quiet">{wann(f)}</span></div>
@@ -120,16 +121,10 @@
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
-                  {#if meldungVon(f)}<span class="status {klasse(z)}">{stand(z)}</span>{/if}
+                  {#if meldungVon(f)}<span class="status {klasse(z)}">{f.lage === 'erledigt' && z?.zustand === 'uebermittelt' ? t('frist.erledigt') : stand(z)}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.betrag) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.betrag : String(z.betrag).replace('-', ''))}</span>{/if}
                 </p>
-                {#if f.dauerfristverlaengerung || f.feiertagspruefung === 'ohne_feiertagspruefung'}
-                  <p class="quiet klein">
-                    {#if f.dauerfristverlaengerung}{t('frist.dfv')}{/if}
-                    {#if f.dauerfristverlaengerung && f.feiertagspruefung === 'ohne_feiertagspruefung'}{' · '}{/if}
-                    {#if f.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={f.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
-                  </p>
-                {/if}
+                {#if f.dauerfristverlaengerung}<p class="quiet klein">{t('frist.dfv')}</p>{/if}
                 {#if f.folge && !z?.transferticket && z?.zustand !== 'entfaellt'}<p class="note attn">{(z && Number(z.betrag) <= 0 && f.folge_ohne_zahllast) || f.folge}</p>{/if}
               </div>
               {#if z && aktion(z.aktion) && z.aktion.code !== 'keiner'}
@@ -137,12 +132,13 @@
               {:else if z}
                 <a class="btn" class:primary={i === 0} href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
               {:else if !meldungVon(f)}
-                <a class="btn" class:primary={i === 0} href="#/steuern/verwaltung">{t('frist.oeffnen')}</a>
+                <a class="btn" class:primary={i === 0} href={fristZiel(f) ?? '#/steuern/verwaltung'}>{t('frist.oeffnen')}</a>
               {/if}
             </div>
           </li>
         {/each}
       </ol>
+      {#if kommende.length > gezeigt.length}<p><button type="button" class="btn" onclick={() => (alleFristen = true)}>{t('frist.weitere', { n: kommende.length - gezeigt.length })}</button></p>{/if}
     {:else if tab === 'meldungen'}
       {#if zuerst && zuerst.code !== 'keiner' && !freigabeFremd(zuerst)}<Naechster text={zuerst.text} action={aktion(zuerst) || undefined} href={ziel(zuerst.href)} attn={zuerst.code !== 'freigeben'} />{/if}
       <section class="jahres" data-testid="jahreserklaerungen">

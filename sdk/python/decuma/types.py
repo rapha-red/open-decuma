@@ -3303,6 +3303,8 @@ class Installation(TypedDict):
     agb: NotRequired[str | None]
     datenschutz: NotRequired[str | None]
     eingerichtet: bool
+    erweiterung: NotRequired[str | None]
+    gehostet: bool
     impressum: NotRequired[str | None]
     registrierung: Registrierung
     zustellung: Zustellung2
@@ -5206,6 +5208,7 @@ class Rahmen(TypedDict):
     bilanzsumme: Decimal | str
     eigenkapital: Decimal | str
     eigenkapital_danach: NotRequired[Decimal | str | None]
+    einstellung_gesetzliche_ruecklage: Decimal | str
     festgestellt_am: NotRequired[str | None]
     fragen: list[str]
     frist_des_beschlusses: str
@@ -8613,7 +8616,7 @@ class Methods:
         return self.query("ausschuettung.beschluss_lesen", payload)
 
     def ausschuettung_rahmen(self, payload: RahmenPayload) -> Rahmen:
-        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital."
+        "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step."
         return self.query("ausschuettung.rahmen", payload)
 
     def bankkonto_liste(self, payload: Leer4 | None = None) -> Bankkonten:
@@ -8709,7 +8712,7 @@ class Methods:
         return self.query("dauerfristverlaengerung.lesen", payload)
 
     def ebilanz_datei(self, payload: DateiPayload2) -> Datei2:
-        "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen."
+        "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen."
         return self.query("ebilanz.datei", payload)
 
     def ebilanz_lesen(self, payload: JahrPayload3) -> Jahresmeldung:

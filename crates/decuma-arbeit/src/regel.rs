@@ -62,7 +62,7 @@ fn ungueltig(en: String, de: String) -> Error {
     Error::new(Code::Validation, en)
         .de(de)
         .next("Use the event types and fields of ereignis.typen and a Command of the registry.")
-        .next_de("Nimm Ereignistypen und Felder aus ereignis.typen und einen Befehl aus der Liste der Befehle.")
+        .next_de("Nimm Ereignistypen und Felder aus der Liste der Ereignistypen (ereignis.typen) und einen Befehl aus der Liste der Befehle.")
 }
 
 fn platzhalter(v: &Value, out: &mut Vec<String>) {
@@ -1266,10 +1266,10 @@ impl Engine {
             let payload = einsetzen(&r.regel.aktion.payload, &w);
             let actor = Actor::Regel { id: r.regel_id };
             let res = if ungeprueft {
-                Err(decuma_commands::Error::new(
-                    Code::NeedsHuman,
-                    "the sender of the mail is not authenticated",
-                ))
+                Err(
+                    decuma_commands::Error::new(Code::NeedsHuman, "the sender of the mail is not authenticated")
+                        .de("Der Absender der E-Mail konnte nicht geprüft werden."),
+                )
             } else {
                 self.exec
                     .execute(self.call(actor, event.target, &r.regel.aktion.command, payload.clone(), b.clone()))

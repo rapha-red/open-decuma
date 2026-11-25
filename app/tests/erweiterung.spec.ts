@@ -1,0 +1,39 @@
+// The generic hook for a build with more crates (`installation.links.erweiterung`): the app loads
+// the ES module it names, shows its Konto tab to the Inhaber and its public page without sign-in.
+// The open build has no extension; here a stand-in module is routed in.
+import { test, expect, a11y, konto } from './hilfe'
+import type { Page } from '@playwright/test'
+
+const MODUL = `export default {
+  seiten: [
+    { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' } },
+    { pfad: 'oeffentlich', ort: 'oeffentlich', titel: { de: 'Öffentlich', en: 'Public' } },
+  ],
+  zeigen(el, k) { el.innerHTML = '<h2>Seite ' + k.pfad + ' ' + k.lang + ' ' + (k.angemeldet ? 'mit' : 'ohne') + ' Sitzung</h2>' },
+}`
+
+async function mitErweiterung(page: Page) {
+  await page.route('**/test-erweiterung.js', (r) => r.fulfill({ contentType: 'text/javascript', body: MODUL }))
+  await page.route('**/v1/queries/installation.links', async (r) => {
+    const echt = await r.fetch()
+    await r.fulfill({ response: echt, json: { ...(await echt.json()), erweiterung: '/test-erweiterung.js' } })
+  })
+}
+
+test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung', async ({ page }) => {
+  await mitErweiterung(page)
+  await page.goto('/#/oeffentlich')
+  await expect(page.getByRole('heading', { name: 'Seite /oeffentlich de ohne Sitzung' })).toBeVisible()
+  await page.goto('/#/anmelden')
+  await expect(page.getByRole('link', { name: 'Öffentlich' })).toBeVisible()
+  await konto(page, { mandant: 'Erweiterung GmbH' })
+  await page.goto('/#/konto/beispiel')
+  await expect(page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'Beispiel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Seite /konto/beispiel de mit Sitzung' })).toBeVisible()
+  await a11y(page)
+})
+
+test('ohne Erweiterung gibt es die Seiten nicht', async ({ page }) => {
+  await page.goto('/#/oeffentlich')
+  await expect(page).toHaveURL(/#\/anmelden/)
+})
