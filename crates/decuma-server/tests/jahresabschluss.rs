@@ -400,6 +400,18 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         .await;
     assert!(b["warnungen"].to_string().contains("feststellung_aendern"), "{b}");
     assert_eq!(i.buchen(&t, &m, "2026-06-15", "6815", "1800", "1000.00").await.0, 200);
+    // The close refuses while the stored Jahresabschluss is stale against the Journal.
+    let (s, r) = i
+        .cmd(&t, &m, "jahr.berichtigung_abschliessen", json!({ "jahr": 2026 }))
+        .await;
+    assert_eq!(s, 409, "{r}");
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Jahresabschluss neu aufstellen"),
+        "{r}"
+    );
     let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
     assert_eq!(vorschlag(&w, "gewerbesteuer")["zustand"], "ueberholt", "{w}");
     for s in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {

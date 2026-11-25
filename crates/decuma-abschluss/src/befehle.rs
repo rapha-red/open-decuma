@@ -2910,8 +2910,14 @@ async fn sperren(ctx: &mut Ctx, j: &Jahr, berichtigung: Option<Uuid>) -> Result<
             "the stored Jahresabschluss is out of date: a later Buchung changed the year",
             "Der aufgestellte Jahresabschluss ist überholt: Eine spätere Buchung hat das Jahr verändert.",
         )
-        .next(format!("Prepare it again: #/steuern/jahresabschluss/{}/bilanz", j.jahr))
-        .next_de(format!("Neu aufstellen: #/steuern/jahresabschluss/{}/bilanz", j.jahr)));
+        .next(format!(
+            "Prepare the Jahresabschluss again: #/steuern/jahresabschluss/{}/bilanz",
+            j.jahr
+        ))
+        .next_de(format!(
+            "Jahresabschluss neu aufstellen: #/steuern/jahresabschluss/{}/bilanz",
+            j.jahr
+        )));
     }
     let b = basis(ctx, j).await?;
     let (v, _) = vorschlaege(ctx, j, &b).await?;
