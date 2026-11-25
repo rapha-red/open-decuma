@@ -209,21 +209,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: the Commands decide it; checked by crates/decuma-server/tests/jahresabschluss.rs (year_end_from_the_asset_to_the_berichtigung)."
 
 [[abweichung]]
-id = "ja-wechsel-015"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the opening balance of a Bankkonto when starting during the year belongs to the import of an earlier bookkeeping (Migration 1, #126); journal::buchen already refuses a Saldenvortrag of the Bankkonto alone."
-
-[[abweichung]]
-id = "ja-wechsel-016"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the opening balance of a Bankkonto when starting during the year belongs to the import of an earlier bookkeeping (Migration 1, #126); journal::buchen already refuses a Saldenvortrag of the Bankkonto alone."
-
-[[abweichung]]
-id = "ja-wechsel-017"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the opening balance of a Bankkonto when starting during the year belongs to the import of an earlier bookkeeping (Migration 1, #126); journal::buchen already refuses a Saldenvortrag of the Bankkonto alone."
-
-[[abweichung]]
 id = "ja-steuer-013"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."

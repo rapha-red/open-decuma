@@ -21,6 +21,7 @@ pub mod befehle;
 pub mod dauerfrist;
 pub mod formular;
 pub mod pruefvermerk;
+pub mod umstieg;
 pub mod zeitraum;
 pub mod zm;
 
@@ -86,6 +87,22 @@ pub fn commands() -> Vec<Entry> {
         entry::<zm::Vermerken>(),
         entry::<zm::ExternErfassen>(),
         entry::<zm::DateiLesen>(),
+        entry::<umstieg::Anlegen>(),
+        entry::<umstieg::DateiHinzufuegen>(),
+        entry::<umstieg::DateiEntfernen>(),
+        entry::<umstieg::SaldenSetzen>(),
+        entry::<umstieg::Zuordnen>(),
+        entry::<umstieg::KontoFestlegen>(),
+        entry::<umstieg::ZeileBeantworten>(),
+        entry::<umstieg::DifferenzAkzeptieren>(),
+        entry::<umstieg::MeldungBeantworten>(),
+        entry::<umstieg::ChecklisteSetzen>(),
+        entry::<umstieg::AnalyseLesen>(),
+        entry::<umstieg::Liste>(),
+        entry::<umstieg::Anwenden>(),
+        entry::<umstieg::Zuruecknehmen>(),
+        entry::<umstieg::DatevNummernSetzen>(),
+        entry::<umstieg::DatevExportieren>(),
     ]
 }
 

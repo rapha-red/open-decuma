@@ -38,6 +38,7 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0031 | [Books 4: foreign currency, differences at payment, invoice check, E-Rechnung reading, Skonto, Anzahlung, Forderungsausfall, Bewirtung, Einfuhrumsatzsteuer, Kassenbuch](0031-books-4-ausgaben.md) | accepted |
 | 0034 | [Filing 2: Zusammenfassende Meldung by hand, portal upload files](0034-filing-2-zusammenfassende-meldung.md) | accepted |
 | 0033 | [SDKs: a hand-written core per language, types and methods generated from the OpenAPI document](0033-sdks.md) | accepted |
+| 0035 | [Migration 1: Umstieg from another program, DATEV-Format, data for the tax audit](0035-migration-1-umstieg.md) | accepted |
 | 0036 | [Self-hosting setup, first access without SMTP, second factor for critical actions](0036-self-hosting-setup-and-first-access.md) | accepted |
 | 0037 | [A Meldung whose values come from records other than Buchungen](0037-meldung-from-records.md) | accepted |
 | 0038 | [Domain test kit: case files, invariants, coverage of the rule data](0038-domain-test-kit.md) | accepted |

@@ -1453,6 +1453,11 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
             .next_de(format!(
                 "Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{m}/freigabe"
             ));
+    } else if let Some(ort) = entry.freigabe_ort {
+        // Another step only a person takes (the Anwenden of an Umstieg): its screen.
+        e = e
+            .next(format!("A person of the Mandant does this step on its screen: {ort}"))
+            .next_de(format!("Diesen Schritt macht eine Person des Mandanten selbst: {ort}"));
     }
     e
 }

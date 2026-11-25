@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{Datelike, Duration, NaiveDate};
-use decuma_buchhaltung::journal::{self, Plan};
+use decuma_buchhaltung::journal::{self, Plan, Seite};
 use decuma_buchhaltung::regeln::{self, PositionRegel};
 use decuma_commands::liste::{Format, Listenabfrage, csv_text};
 use decuma_commands::{Code, Command, Ctx, Entry, Error, Kind, entry};
@@ -15,6 +15,7 @@ use decuma_mandant::mandant::Gewinnermittlung;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod pruefung;
 pub mod suche;
 pub mod verlauf;
 
@@ -30,6 +31,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<verlauf::VerlaufListe>(),
         entry::<verlauf::VerlaufLesen>(),
         entry::<suche::Suche>(),
+        entry::<pruefung::VerfahrensdokumentationExportieren>(),
+        entry::<pruefung::PruefungExportieren>(),
     ]
 }
 
@@ -376,6 +379,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
         bool,
         Option<Uuid>,
         Option<String>,
+        bool,
     );
     let rows: Vec<Row> = sqlx::query_as(
         "select b.datum, l.konto, l.seite, l.betrag, l.kostenstelle_id,
@@ -395,7 +399,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
                     join bankkonto k on k.id = u.bankkonto_id where zo.buchung_id = o.id and k.konto = l.konto limit 1),
                   (select (array_agg(k.id))[1] from bankkonto k where k.konto = l.konto and k.betrieb_id = b.betrieb_id
                     having count(*) = 1)) end,
-                case when l.konto = any($6) then extract(year from l.meldedatum)::int::text end
+                case when l.konto = any($6) then extract(year from l.meldedatum)::int::text end,
+                exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
          where b.betrieb_id = $1 and b.datum <= $2",
@@ -416,12 +421,9 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
     let zeilen = rows
         .into_iter()
         .map(
-            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr)| {
-                let (soll, haben) = if seite == "soll" {
-                    (betrag, Betrag::ZERO)
-                } else {
-                    (Betrag::ZERO, betrag)
-                };
+            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr, gu)| {
+                let seite = if seite == "soll" { Seite::Soll } else { Seite::Haben };
+                let (soll, haben) = journal::verkehr(seite, betrag, gu);
                 // A Buchung is an Offener Posten when it is no payment and has the line of a
                 // Posten on this Konto (Soll on Forderungen, Haben on Verbindlichkeiten).
                 let eigen = !zahlung

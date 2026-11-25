@@ -48,6 +48,9 @@ pub enum Art {
     /// Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,
     /// disclosure, further duties (Verwaltung 1, #134).
     Verwaltung,
+    /// The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with
+    /// the own Steuerschlüssel of each (Migration 1, ADR 0035).
+    Datev,
 }
 
 impl Art {
@@ -70,6 +73,7 @@ impl Art {
             Art::Storno => "storno",
             Art::Abschluss => "abschluss",
             Art::Verwaltung => "verwaltung",
+            Art::Datev => "datev",
         }
     }
 }

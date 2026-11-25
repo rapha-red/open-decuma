@@ -12,6 +12,7 @@ pub mod ausfall;
 pub mod ausgaben;
 pub mod bank;
 pub mod bankformat;
+pub mod datev;
 pub mod eingang;
 pub mod erechnung;
 pub mod erechnung_lesen;

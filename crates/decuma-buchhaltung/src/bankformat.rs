@@ -488,7 +488,7 @@ pub fn dekodieren(b: &[u8], k: Kodierung) -> Option<String> {
 }
 
 /// 0x80 to 0x9F of Windows-1252 (the other bytes are those of ISO 8859-1); `None` is undefined.
-const CP1252: [Option<char>; 32] = [
+pub(crate) const CP1252: [Option<char>; 32] = [
     Some('€'),
     None,
     Some('‚'),

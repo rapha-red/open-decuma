@@ -1,0 +1,4713 @@
+# DATEV-Format: BU-Schlüssel and accounts with automatic tax function of 2026, the own treatment
+# (Steuerschlüssel) of each, from the kb decision table "kb accounting/steuerschluessel-und-automatikkonten-im-datev-format.md" (decuma-plugin 06a810f),
+# generated from its tables "Steuerschlüssel 2026", "Sachverhalt in Feld 43" and "Automatikkonten 2026".
+# Fields: art bu (schluessel "bu:<key>") or konto ("<chart>:<range>") or feld43 ("feld43:<value>");
+# satz in percent; betrag brutto (net = amount / (1 + rate)), aufgeschlagen (amount is the base, tax on top)
+# or ohne (no tax); behandlung the own Steuerschlüssel; feld119 the treatment per rate of field 119;
+# feld43 true: the treatment follows field 43; ohne_vorsteuer; rueckfrage: the reason the import asks.
+# Valid for 2026 only (kb: for another Wirtschaftsjahr every key and account is asked).
+art = "datev"
+kennung = "schluessel"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://wissensplattform.apps.datev.de/help/document/0907048"
+abgerufen_am = 2026-11-25
+
+[verifikation]
+quelle = true # each row as the kb read it from the publisher's table 2026
+zweite_ableitung = false
+golden_tests = true # case catalog datev-format, schluesseltabelle.toml
+
+[[eintrag]]
+schluessel = "bu:1"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+
+[[eintrag]]
+schluessel = "bu:2"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:3"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:4"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "Kennzahl stimmt mit `UST_ANDERER_SATZ` überein (35; die Steuer 36 nennt die Tabelle nicht); der Satz galt nur vom 01.07. bis 31.12.2020 (§ 28 Abs. 2 UStG), die Tabelle nennt kein Ende"
+
+[[eintrag]]
+schluessel = "bu:5"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 4 (§ 28 Abs. 1 UStG)"
+
+[[eintrag]]
+schluessel = "bu:6"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "Kennzahl 66 wie `VST_7`, aber die kb führt keine Behandlung zu diesem Satz"
+
+[[eintrag]]
+schluessel = "bu:7"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 6"
+
+[[eintrag]]
+schluessel = "bu:8"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+
+[[eintrag]]
+schluessel = "bu:9"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+
+[[eintrag]]
+schluessel = "bu:10"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "Kennzahl 45 wie `NSTB_AUSLAND`; der Nettobetrag braucht den ausländischen Satz aus den EU-Feldern der Zeile"
+
+[[eintrag]]
+schluessel = "bu:11"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+
+[[eintrag]]
+schluessel = "bu:12"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:13"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:14"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 4"
+
+[[eintrag]]
+schluessel = "bu:15"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 4"
+
+[[eintrag]]
+schluessel = "bu:16"
+art = "bu"
+satz = "5"
+betrag = "aufgeschlagen"
+rueckfrage = "die Tabelle nennt Kennzahl 95 und 61; die kb führt für den Erwerb nur 89, 93 und 91"
+
+[[eintrag]]
+schluessel = "bu:17"
+art = "bu"
+satz = "16"
+betrag = "aufgeschlagen"
+rueckfrage = "wie Schlüssel 16"
+
+[[eintrag]]
+schluessel = "bu:18"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+
+[[eintrag]]
+schluessel = "bu:19"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+
+[[eintrag]]
+schluessel = "bu:44"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:46"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:47"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_EU_B2B"
+
+[[eintrag]]
+schluessel = "bu:49"
+art = "bu"
+rueckfrage = "in der Tabelle doppelt belegt und als alt gekennzeichnet"
+
+[[eintrag]]
+schluessel = "bu:91"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:92"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = true
+
+[[eintrag]]
+schluessel = "bu:94"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:95"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = true
+
+[[eintrag]]
+schluessel = "bu:96"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "die Tabelle nennt keine Kennzahl; der abziehbare Anteil ist in der kb offen"
+
+[[eintrag]]
+schluessel = "bu:97"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 96"
+
+[[eintrag]]
+schluessel = "bu:98"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 96"
+
+[[eintrag]]
+schluessel = "bu:99"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 96"
+
+[[eintrag]]
+schluessel = "bu:100"
+art = "bu"
+betrag = "brutto"
+feld119 = { "19" = "UST_19", "7" = "UST_7" }
+
+[[eintrag]]
+schluessel = "bu:101"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:102"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:171"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+
+[[eintrag]]
+schluessel = "bu:173"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+
+[[eintrag]]
+schluessel = "bu:181"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+
+[[eintrag]]
+schluessel = "bu:184"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+
+[[eintrag]]
+schluessel = "bu:185"
+art = "bu"
+betrag = "ohne"
+behandlung = "KLEINUNTERNEHMER"
+
+[[eintrag]]
+schluessel = "bu:191"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+
+[[eintrag]]
+schluessel = "bu:200"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:201"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:202"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:221"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:222"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:225"
+art = "bu"
+betrag = "brutto"
+feld119 = { "19" = "UST_19", "7" = "UST_7" }
+
+[[eintrag]]
+schluessel = "bu:226"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:227"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:231"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+
+[[eintrag]]
+schluessel = "bu:240"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:250"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:260"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+
+[[eintrag]]
+schluessel = "bu:270"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_EU_B2B"
+
+[[eintrag]]
+schluessel = "bu:280"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:400"
+art = "bu"
+betrag = "brutto"
+feld119 = { "19" = "VST_19", "7" = "VST_7" }
+
+[[eintrag]]
+schluessel = "bu:401"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+
+[[eintrag]]
+schluessel = "bu:402"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+
+[[eintrag]]
+schluessel = "bu:490"
+art = "bu"
+betrag = "ohne"
+behandlung = "VST_KEINE"
+
+[[eintrag]]
+schluessel = "bu:501"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:502"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:505"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_EU_19", "7" = "RC_EU_7" }
+
+[[eintrag]]
+schluessel = "bu:506"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_19"
+
+[[eintrag]]
+schluessel = "bu:507"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_7"
+
+[[eintrag]]
+schluessel = "bu:510"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_AUSLAND_19", "7" = "RC_AUSLAND_7" }
+
+[[eintrag]]
+schluessel = "bu:511"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_19"
+
+[[eintrag]]
+schluessel = "bu:512"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_7"
+
+[[eintrag]]
+schluessel = "bu:521"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_GRESTG"
+
+[[eintrag]]
+schluessel = "bu:522"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_GRESTG"
+
+[[eintrag]]
+schluessel = "bu:525"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_INLAND_SONST", "7" = "RC_INLAND_SONST" }
+
+[[eintrag]]
+schluessel = "bu:526"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:527"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:550"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_INLAND_SONST", "7" = "RC_INLAND_SONST" }
+
+[[eintrag]]
+schluessel = "bu:551"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:552"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:700"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "IGE_19", "7" = "IGE_7" }
+
+[[eintrag]]
+schluessel = "bu:701"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+
+[[eintrag]]
+schluessel = "bu:702"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+
+[[eintrag]]
+schluessel = "bu:781"
+art = "bu"
+betrag = "ohne"
+behandlung = "IGE_FREI"
+
+[[eintrag]]
+schluessel = "feld43:7"
+art = "feld43"
+behandlung_19 = "RC_EU_19"
+behandlung_7 = "RC_EU_7"
+
+[[eintrag]]
+schluessel = "feld43:1"
+art = "feld43"
+behandlung_19 = "RC_AUSLAND_19"
+behandlung_7 = "RC_AUSLAND_7"
+
+[[eintrag]]
+schluessel = "feld43:3"
+art = "feld43"
+behandlung_19 = "RC_GRESTG"
+behandlung_7 = "RC_GRESTG"
+
+[[eintrag]]
+schluessel = "feld43:2"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:4"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:5"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:8"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:9"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:10"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:11"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:12"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:13"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:16"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:18"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "skr04:3260"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4300-4309"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4310-4314"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4334"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4941"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1711"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8300-8309"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8310-8314"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8334"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8591"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8630-8634"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:3264"
+art = "konto"
+funktion = "AM"
+satz = "0"
+betrag = "ohne"
+behandlung = "UST_0"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4290"
+art = "konto"
+funktion = "AM"
+satz = "0"
+betrag = "ohne"
+behandlung = "UST_0"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1714"
+art = "konto"
+funktion = "AM"
+satz = "0"
+betrag = "ohne"
+behandlung = "UST_0"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8290"
+art = "konto"
+funktion = "AM"
+satz = "0"
+betrag = "ohne"
+behandlung = "UST_0"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:3272"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4315-4319"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4400-4409"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4410-4419"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4449"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4569"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4836"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4845"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4862"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4865"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4945"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4947"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4948"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6885"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1718"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2752"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8315-8319"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8400-8409"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8410-8419"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8449"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8519"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8595"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8611"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8613"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8640-8644"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8801-8806"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8820-8825"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4100-4104"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4105"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4110"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4160"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4165"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4564"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4841"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4861"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4866"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4867"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2751"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8100-8104"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8105"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8110"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8160"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8165"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8514"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8609"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8851"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8852"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4120"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4140"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4150"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4565"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4842"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4844"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6884"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8120"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8140"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8150"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8515"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8625-8629"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8807"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8827"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4125"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4848"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6888"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8125"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8808"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8828"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4184"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "KLEINUNTERNEHMER"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8192"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "KLEINUNTERNEHMER"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4335"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4337"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8335"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8337"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4336"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "NSTB_EU_B2B"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8336"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "NSTB_EU_B2B"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4338"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4339"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8338"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8339"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4701"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4703"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8701"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8703"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4702"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4704"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4705"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8702"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8704"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8705"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4707"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "KLEINUNTERNEHMER"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8707"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "KLEINUNTERNEHMER"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4710-4711"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4725"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4750-4751"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4780-4781"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6281"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6931"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6933"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2401"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2403"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2431"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8710-8711"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8725"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8750-8751"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8780-8781"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4719"
+art = "konto"
+funktion = "AM"
+satz = "0"
+betrag = "ohne"
+behandlung = "UST_0"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8719"
+art = "konto"
+funktion = "AM"
+satz = "0"
+betrag = "ohne"
+behandlung = "UST_0"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4720-4721"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4726"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4760-4761"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4790-4791"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6286"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6936"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6938"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2406"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2408"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2436"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8720-8721"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8726"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8760-8761"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8790-8791"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4724"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:6932"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:2402"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8724"
+art = "konto"
+funktion = "AM"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:3261"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:3270"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4340-4349"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4834"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1712"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1717"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8340-8349"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8649"
+art = "konto"
+funktion = "AM"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4130"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4706"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8130"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8706"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4133"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4134"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4136"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4139"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4708"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4709"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8191"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8194"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8198"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8199"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8708"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8709"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb; Bemessungsgrundlage ist die Marge)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4135"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 44, 94, 96))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8135"
+art = "konto"
+funktion = "AM"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 44, 94, 96))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4610-4615"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4616"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4630-4635"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4636"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4650-4655"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4656"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4670-4675"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4676"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8915-8916"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8917"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8930"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8931"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8932"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8933"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8945-8946"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8947"
+art = "konto"
+funktion = "AM"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 86 wie `UST_7`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4620-4626"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4640-4644"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4645"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4646"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4660-4666"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4680-4684"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4686-4687"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8910-8913"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8920"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8921"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8922"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8925-8927"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8935-8937"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8940-8943"
+art = "konto"
+funktion = "AM"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "Rückfrage (Kennzahl 81 wie `UST_19`; die kb führt für Wertabgaben keine eigene Behandlung)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:1181"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5110-5119"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5191"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5300-5309"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5347"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5908"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1511"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3010-3019"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3091"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3108"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3300-3309"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3347"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:1186"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5130-5139"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5192"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5400-5409"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5418"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5906"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1518"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3030-3039"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3092"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3106"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3400-3409"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3418"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4731"
+art = "konto"
+funktion = "S/AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8731"
+art = "konto"
+funktion = "S/AM"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:4736"
+art = "konto"
+funktion = "S/AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:8736"
+art = "konto"
+funktion = "S/AM"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5160"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5420-5424"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3060"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3420-3424"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5162-5163"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5425-5429"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3062-3063"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3425-3429"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5166"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5430"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3066"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3430"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5167"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5435"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3067"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3435"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5550"
+art = "konto"
+funktion = "AV"
+betrag = "ohne"
+behandlung = "IGE_FREI"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3550"
+art = "konto"
+funktion = "AV"
+betrag = "ohne"
+behandlung = "IGE_FREI"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5710-5711"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5714"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5750-5751"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5754"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5780-5781"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5784"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3710-3711"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3714"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3750-3751"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3754"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3780-3781"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3784"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5715"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5720-5721"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5755"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5760-5761"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5785"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5790-5791"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3715"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3720-3721"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3755"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3760-3761"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3785"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3790-3791"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5717"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5724"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3717"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3724"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5718"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5725"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3718"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3725"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5731"
+art = "konto"
+funktion = "S/AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3731"
+art = "konto"
+funktion = "S/AV"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5736"
+art = "konto"
+funktion = "S/AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3736"
+art = "konto"
+funktion = "S/AV"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5910"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3110"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5913"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3113"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5915"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3115"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_7"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5920-5921"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3120-3121"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5923"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3123"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5925-5926"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3125-3126"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_19"
+ohne_vorsteuer = false
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5930"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3130"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5933"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3133"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5935"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3135"
+art = "konto"
+funktion = "AV"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_7"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5940-5941"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3140-3141"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5943"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3143"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5945-5946"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3145-3146"
+art = "konto"
+funktion = "AV"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_19"
+ohne_vorsteuer = true
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:1182"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:1184"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1512"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:1517"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (wie Schlüssel 4 bis 7)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5170"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5171"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5505-5509"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5540-5549"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3070"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3071"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3505-3509"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3540-3549"
+art = "konto"
+funktion = "AV"
+betrag = "brutto"
+rueckfrage = "Rückfrage (kein Satz der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5175"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5176"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5560"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5565"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3075"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3076"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3560"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3565"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb)"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5189"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5552"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5553"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5792"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5793"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3089"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3552"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3553"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3792"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3793"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 42, 66, 69))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr04:5440"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 44, 94, 96))"
+kontenrahmen = "skr04"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "skr03:3440"
+art = "konto"
+funktion = "AV"
+rueckfrage = "Rückfrage (keine Behandlung in der kb (Kennzahl 44, 94, 96))"
+kontenrahmen = "skr03"
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-25
+

@@ -12,6 +12,7 @@ import { JA } from './strings/jahresabschluss.ts'
 import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
+import { UMSTIEG } from './strings/umstieg.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1938,6 +1939,7 @@ export const S = {
   ...LOHN,
   ...BERATER,
   ...FIXKOSTEN,
+  ...UMSTIEG,
   ...JA,
   ...RECHTSFORM,
   ...ZM,

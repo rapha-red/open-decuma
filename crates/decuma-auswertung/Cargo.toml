@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }

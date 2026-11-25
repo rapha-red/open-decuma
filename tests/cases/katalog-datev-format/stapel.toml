@@ -1,0 +1,81 @@
+# Ported by scripts/katalog-port.py from `testfaelle/datev-format/stapel.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+grundvorlauf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\""
+[[fall]]
+id = "datev-stapel-001"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Felder einer Buchungszeile, die ein Produkt braucht“ und „Feldpositionen und Wertregeln für den Import und Export eines Journals“"
+norm = "DATEV-Format: Buchungsstapel Felder 1, 2, 7, 8, 10, 11, 14"
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, journal = [{ datum = "2026-03-09", betrag = "1500.00", soll = "1200", haben = "10000", belegnummer = "AR2026-007", text = "Zahlung Kunde" }] }
+erwartet = { feldzahl_je_zeile = 125, felder_roh = [{ 1 = "1500,00", 10 = "0903", 11 = "\"AR2026-007\"", 14 = "\"Zahlung Kunde\"" }], gelesen = [{ datum = "2026-03-09", betrag = "1500.00", soll = "1200", haben = "10000", bu = "", belegfeld1 = "AR2026-007", text = "Zahlung Kunde" }] }
+
+[[fall]]
+id = "datev-stapel-002"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Felder einer Buchungszeile, die ein Produkt braucht“ (Belegdatum) und „Folgen für die Software“ (je Wirtschaftsjahr und Zeitraum ein Buchungsstapel)"
+norm = "DATEV-Format: Vorlaufzeile Felder 13, 15, 16; Buchungsstapel Feld 10"
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-12-01", bis = "2027-01-31" }, journal = [{ datum = "2026-12-15", betrag = "200.00", soll = "1200", haben = "1800", belegnummer = "B1", text = "" }, { datum = "2027-01-10", betrag = "300.00", soll = "1200", haben = "1800", belegnummer = "B2", text = "" }] }
+erwartet = { stapel = [{ vorlauf_felder = { 13 = "20260101", 15 = "20261201", 16 = "20261231" }, felder_roh = [{ 1 = "200,00", 10 = "1512" }] }, { vorlauf_felder = { 13 = "20270101", 15 = "20270101", 16 = "20270131" }, felder_roh = [{ 1 = "300,00", 10 = "1001" }] }] }
+
+[[fall]]
+id = "datev-stapel-003"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Folgen für die Software“ (Vor dem Export prüfen: Betrag nicht null)"
+norm = "DATEV-Format: Buchungsstapel Feld 1"
+erwartet_ablehnung = true
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, journal = [{ datum = "2026-03-09", betrag = "0.00", soll = "1200", haben = "1800", belegnummer = "B3", text = "Nullbuchung" }] }
+
+[[fall]]
+id = "datev-stapel-004"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Vorlaufzeile in Grundzügen“ (Festschreibung) und „Felder einer Buchungszeile, die ein Produkt braucht“ (Festschreibung der Zeile)"
+norm = "DATEV-Format: Vorlaufzeile Feld 21, Buchungsstapel Feld 114"
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, varianten = [{ nr = 1, festschreibung = true }, { nr = 2, festschreibung = false }], journal = [{ datum = "2026-03-09", betrag = "1500.00", soll = "1200", haben = "10000", belegnummer = "AR2026-007", text = "Zahlung Kunde" }] }
+erwartet = { ergebnis = [{ nr = 1, vorlauf_feld_21 = "1", zeile_feld_114 = "" }, { nr = 2, vorlauf_feld_21 = "0", zeile_feld_114 = "" }] }
+
+[[fall]]
+id = "datev-stapel-005"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Bilanzidentität und Saldenvortrag“ und Vortragskonten (9000, 9008, 9009); kb/accounting/datev-format-export-und-import.md, Abschnitt „Was das Format nicht trägt“ (keine Eröffnungsbilanzwerte als Satzart)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB; DATEV-Kontenrahmenlisten 2026 SKR03 und SKR04, Vortragskonten; DATEV-Format: Formatkategorien der Vorlaufzeile"
+gegeben = { richtung = "Import", vorlauf_felder = { 15 = "20260101", 16 = "20260131", 17 = "\"Eroeffnung 2026\"" }, konten = { 1200 = "Bank", 0420 = "Betriebsausstattung", 0800 = "Gezeichnetes Kapital", 0860 = "Gewinnvortrag", 10000 = "Debitor", 70000 = "Kreditor", 9000 = "Saldenvorträge Sachkonten", 9008 = "Saldenvorträge Debitoren", 9009 = "Saldenvorträge Kreditoren" }, zeilen = [{ 1 = "20000,00", 2 = "\"S\"", 7 = "1200", 8 = "9000", 10 = "0101", 14 = "\"EB-Wert\"" }, { 1 = "5000,00", 2 = "\"S\"", 7 = "420", 8 = "9000", 10 = "0101", 14 = "\"EB-Wert\"" }, { 1 = "25000,00", 2 = "\"H\"", 7 = "800", 8 = "9000", 10 = "0101", 14 = "\"EB-Wert\"" }, { 1 = "595,00", 2 = "\"H\"", 7 = "860", 8 = "9000", 10 = "0101", 14 = "\"EB-Wert\"" }, { 1 = "1190,00", 2 = "\"S\"", 7 = "10000", 8 = "9008", 10 = "0101", 14 = "\"EB-Wert\"" }, { 1 = "595,00", 2 = "\"H\"", 7 = "70000", 8 = "9009", 10 = "0101", 14 = "\"EB-Wert\"" }] }
+erwartet = { import = "angenommen", eroeffnungsbuchungen = 6, salden_vortragskonten = { 9000 = "595.00", 9008 = "-1190.00", 9009 = "595.00" }, summe_vortragskonten = "0.00", eroeffnung_vollstaendig = true, buchungen = [{ datum = "2026-01-01", betrag = "20000.00", soll = "1200", haben = "9000", bu = "", belegfeld1 = "", text = "EB-Wert" }, { datum = "2026-01-01", betrag = "5000.00", soll = "0420", haben = "9000", bu = "", belegfeld1 = "", text = "EB-Wert" }, { datum = "2026-01-01", betrag = "25000.00", soll = "9000", haben = "0800", bu = "", belegfeld1 = "", text = "EB-Wert" }, { datum = "2026-01-01", betrag = "595.00", soll = "9000", haben = "0860", bu = "", belegfeld1 = "", text = "EB-Wert" }, { datum = "2026-01-01", betrag = "1190.00", soll = "10000", haben = "9008", bu = "", belegfeld1 = "", text = "EB-Wert" }, { datum = "2026-01-01", betrag = "595.00", soll = "9009", haben = "70000", bu = "", belegfeld1 = "", text = "EB-Wert" }] }
+
+[[fall]]
+id = "datev-stapel-006"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt zu den Vortragskonten (Folge: einseitiger Vortrag) und „Folgen für die Software“ (Prüfungen: Summe null)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB; DATEV-Kontenrahmenlisten 2026, Vortragskonten"
+gegeben = { richtung = "Import", vorlauf_felder = { 15 = "20260101", 16 = "20260131", 17 = "\"Eroeffnung 2026\"" }, zeilen = [{ 1 = "20000,00", 2 = "\"S\"", 7 = "1200", 8 = "9000", 10 = "0101", 14 = "\"EB-Wert\"" }] }
+erwartet = { import = "angenommen", eroeffnungsbuchungen = 1, salden_vortragskonten = { 9000 = "-20000.00" }, summe_vortragskonten = "-20000.00", eroeffnung_vollstaendig = false, warnung = "Die Vortragskonten heben sich nicht auf (Saldo 20.000,00 im Haben): Die Eröffnung ist unvollständig, die Bilanz geht so nicht auf. Es wird keine Ausgleichsbuchung erzeugt.", buchungen = [{ datum = "2026-01-01", betrag = "20000.00", soll = "1200", haben = "9000", bu = "", belegfeld1 = "", text = "EB-Wert" }] }
+
+[[fall]]
+id = "datev-stapel-007"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Was das Format nicht trägt“ (Keine Eröffnungsbilanzwerte als Satzart); kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Folgen für die Software“"
+norm = "§ 252 Abs. 1 Nr. 1 HGB; DATEV-Format: Formatkategorien der Vorlaufzeile"
+erwartet_ablehnung = true
+gegeben = { richtung = "Import", unternehmen_besteht_seit = "2024-05-01", vorlauf_felder = {  }, zeilen = [{ 1 = "500,00", 2 = "\"S\"", 7 = "1200", 8 = "10000", 10 = "1003" }] }
+
+[[fall]]
+id = "datev-stapel-008"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Was das Format nicht trägt“ und „Offene Punkte“ (Saldenvortragskonten)"
+norm = "DATEV-Format: Formatkategorien der Vorlaufzeile; DATEV-Kontenrahmenlisten 2026, Vortragskonten"
+erwartet_status = "nicht_berechenbar"
+gegeben = { richtung = "Export", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-01-01", bis = "2026-01-31" }, journal = [{ datum = "2026-01-01", betrag = "20000.00", soll = "1200", haben = "9000", belegnummer = "", text = "EB-Wert", art = "Saldenvortrag" }] }
+
+[[fall]]
+id = "datev-stapel-009"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Aufbau, Zahlenformat, Zeichensatz“ und „Feldpositionen und Wertregeln für den Import und Export eines Journals“"
+norm = "DATEV-Format: Seiten „Getting started“, „Character set“, „Header“, „Booking batch“"
+gegeben = { richtung = "Export und Import", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-07-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-07-01", bis = "2027-06-30" }, journal = [{ datum = "2026-07-01", betrag = "20000.00", soll = "1200", haben = "9000", belegnummer = "", text = "EB-Wert" }, { datum = "2026-12-31", betrag = "0.01", soll = "4970", haben = "1200", belegnummer = "BANK-12", text = "Kontoführung; Rundung" }, { datum = "2027-02-15", betrag = "1234567.89", soll = "10000", haben = "0800", belegnummer = "AR2027/003", text = "Einzahlung \"Stammkapital\" Mühle" }, { datum = "2027-06-30", betrag = "500.00", soll = "70000", haben = "1200", belegnummer = "ER2027-044", text = "Zahlung Lieferant" }] }
+erwartet = { gelesen_gleich_journal = true, anzahl_buchungen = 4, summe_betraege = "1255067.90" }
+
+[[fall]]
+id = "datev-stapel-010"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitte „Bruttoprinzip, BU-Schlüssel, Generalumkehr und Pflichtfelder“ (Der Umsatz ist brutto), „Was das Format nicht trägt“ (Keinen Steuerbetrag) und „Eigene Steuerschlüssel und BU-Schlüssel“"
+norm = "DATEV-Format: Buchungsstapel Felder 1 und 9; DATEV-Hilfedokument 9211373 (Bruttoprinzip)"
+gegeben = { richtung = "Export und Import", stammdaten = { beraternummer = 1001, mandantennummer = 1, wirtschaftsjahr_beginn = "2026-01-01", sachkontenlaenge = 4 }, zeitraum = { von = "2026-03-01", bis = "2026-03-31" }, zuordnung = [{ bu = "9", eigener_schluessel = "Vorsteuer 19 Prozent", satz = "19", herkunft = "Regeldaten, im Fall gegeben" }], automatikkonten = [], journal = [{ datum = "2026-03-15", betrag = "119.00", soll = "4930", haben = "70000", steuerschluessel = "Vorsteuer 19 Prozent", belegnummer = "RE2026-001", text = "Bueromaterial" }] }
+erwartet = { felder_roh = [{ 1 = "119,00", 9 = "\"9\"" }], gelesen_gleich_journal = true, anzahl_zeilen_in_der_datei = 1, anzahl_buchungen = 1, summe_betraege = "119.00", steuer = [{ zeile = 1, eigener_schluessel = "Vorsteuer 19 Prozent", konto = "4930", brutto = "119.00", netto = "100.00", steuer = "19.00" }] }
+
+[[fall]]
+id = "datev-stapel-011"
+quelle_kb = "kb/accounting/datev-format-export-und-import.md, Abschnitt „Folgen für die Software“ (Vorschau, bucht erst nach Bestätigung)"
+norm = "GoBD Rz. 131, 132 (Ablage der Datei); DATEV-Format: Seite „Booking batch“"
+gegeben = { richtung = "Import", vorlauf_felder = {  }, zeilen = [{ 1 = "500,00", 2 = "\"S\"", 7 = "1200", 8 = "10000", 10 = "1003" }] }
+erwartet = { nach_schritt = [{ schritt = "Datei lesen", buchungen_im_journal = 0 }, { schritt = "Vorschau zeigen", buchungen_im_journal = 0, vorschau_zeilen = 1 }, { schritt = "bestätigen", buchungen_im_journal = 1 }], datei_abgelegt = "unverändert, mit Prüfsumme, verknüpft mit den erzeugten Buchungen" }

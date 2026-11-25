@@ -2064,6 +2064,21 @@ nummer_geprueft = true
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
 abgerufen_am = 2026-11-24
 
+# Vortragskonto of the Personenkonten (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Einstieg während des Geschäftsjahrs": the lists 2026, page 30, Vortragskonten without a position).
+[[eintrag]]
+schluessel = "9008"
+bezeichnung = "Saldenvorträge Debitoren"
+klasse = 9
+art = "vortrag"
+posten = "kein Posten (Saldenvortrag)"
+position = "vortrag"
+norm = "kein Abschlussposten (kb jahresabschluss/gliederung-bilanz-und-guv.md)"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
 [[eintrag]]
 schluessel = "3760"
 bezeichnung = "Verbindlichkeiten aus Einbehaltungen für offene Ausschüttungen"
@@ -2072,6 +2087,21 @@ art = "passiv"
 posten = "Passiva C. 8."
 position = "passiva.C.8"
 norm = "§ 266 Abs. 3 C. 8. HGB (davon aus Steuern); § 44 Abs. 1 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-24
+
+# Vortragskonto of the Personenkonten (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md,
+# "Einstieg während des Geschäftsjahrs": the lists 2026, page 30, Vortragskonten without a position).
+[[eintrag]]
+schluessel = "9009"
+bezeichnung = "Saldenvorträge Kreditoren"
+klasse = 9
+art = "vortrag"
+posten = "kein Posten (Saldenvortrag)"
+position = "vortrag"
+norm = "kein Abschlussposten (kb jahresabschluss/gliederung-bilanz-und-guv.md)"
 nummer_geprueft = true
 [eintrag.quelle]
 url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
