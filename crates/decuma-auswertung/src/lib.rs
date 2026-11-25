@@ -2035,14 +2035,20 @@ impl Command for Liquiditaet {
         // Payroll: every item of a settled month not recorded or matched as paid (net wages and
         // contributions as Verbindlichkeiten, the Lohnsteuer with the taxes), overdue ones today.
         if let Ok(z) = decuma_lohn::zahlung::offene_posten(ctx, b.betrieb, ende).await {
-            posten.extend(z.into_iter().map(|x| Zahlungsposten {
-                art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer { "meldung" } else { "verbindlichkeit" }
+            posten.extend(z.into_iter().map(|x| {
+                Zahlungsposten {
+                    art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer {
+                        "meldung"
+                    } else {
+                        "verbindlichkeit"
+                    }
                     .into(),
-                datum: x.faellig.unwrap_or(ende).max(start),
-                betrag: x.betrag,
-                text: x.empfaenger,
-                posten_id: None,
-                meldung: None,
+                    datum: x.faellig.unwrap_or(ende).max(start),
+                    betrag: x.betrag,
+                    text: x.empfaenger,
+                    posten_id: None,
+                    meldung: None,
+                }
             }));
         }
         posten.sort_by_key(|p| p.datum);

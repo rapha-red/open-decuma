@@ -215,7 +215,11 @@ pub fn nummern(jahr: &[Value], kirchensteuer: bool, pflichtversichert: bool) -> 
         an(&["ZuschlagKinderlose"]),
     );
     let mut zeilen = vec![
-        z("3", "Bruttoarbeitslohn einschl. Sachbezüge", summe(&|a| d(&a["brutto"]))),
+        z(
+            "3",
+            "Bruttoarbeitslohn einschl. Sachbezüge",
+            summe(&|a| d(&a["brutto"])),
+        ),
         z("4", "Einbehaltene Lohnsteuer von 3.", summe(&|a| d(&a["lohnsteuer"]))),
         z(
             "5",
@@ -236,7 +240,11 @@ pub fn nummern(jahr: &[Value], kirchensteuer: bool, pflichtversichert: bool) -> 
     }
     let rv_an = an(&["Rentenversicherung"]);
     if !rv_an.is_zero() {
-        zeilen.push(z("23a", "Arbeitnehmeranteil zur gesetzlichen Rentenversicherung", rv_an));
+        zeilen.push(z(
+            "23a",
+            "Arbeitnehmeranteil zur gesetzlichen Rentenversicherung",
+            rv_an,
+        ));
     }
     let mut teile = false;
     for (nr, bez, x, y, nx, ny) in [
@@ -371,7 +379,12 @@ pub struct Personenmeldung {
 /// The Anmeldung, Abmeldung or Jahresmeldung due for a person employed from `beginn` to `ende` in
 /// `jahr` (`dezember`: a run of December is settled). An Abmeldung within the year replaces the
 /// Jahresmeldung; a period covers at most the calendar year (§ 5 Abs. 3 DEÜV).
-pub fn personenmeldungen(jahr: i32, beginn: NaiveDate, ende: Option<NaiveDate>, dezember: bool) -> Vec<Personenmeldung> {
+pub fn personenmeldungen(
+    jahr: i32,
+    beginn: NaiveDate,
+    ende: Option<NaiveDate>,
+    dezember: bool,
+) -> Vec<Personenmeldung> {
     let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
     let dez = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap();
     let mut out = vec![];
@@ -573,7 +586,10 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
                             ("Arbeitslosenversicherung", av),
                         ] {
                             if !x.is_zero() {
-                                f.push(feld(&format!("Beitragspflichtiges Entgelt {z} im Zeitraum"), Some(euro(x))));
+                                f.push(feld(
+                                    &format!("Beitragspflichtiges Entgelt {z} im Zeitraum"),
+                                    Some(euro(x)),
+                                ));
                             }
                         }
                         fragen.push(sp.pick(

@@ -1327,11 +1327,21 @@ async fn zahlungen_januar_und_sepa() {
     let mut anders = datei("beitraege");
     anders["verwendungszwecke"] = json!({ "beitraege-00000001": "12345678 Beitrag 01/2026" });
     let (_, sv2) = i.q(&t, &m, "lohn.zahlungsdatei", anders).await;
-    assert!(sv2["inhalt"].as_str().unwrap().contains("<Ustrd>12345678 Beitrag 01/2026</Ustrd>"), "{sv2}");
+    assert!(
+        sv2["inhalt"]
+            .as_str()
+            .unwrap()
+            .contains("<Ustrd>12345678 Beitrag 01/2026</Ustrd>"),
+        "{sv2}"
+    );
     if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/orakel");
         std::fs::create_dir_all(&dir).unwrap();
-        let (a, b, c) = (dir.join("sepa-netto.xml"), dir.join("sepa-lst.xml"), dir.join("sepa-sv.xml"));
+        let (a, b, c) = (
+            dir.join("sepa-netto.xml"),
+            dir.join("sepa-lst.xml"),
+            dir.join("sepa-sv.xml"),
+        );
         std::fs::write(&a, x).unwrap();
         std::fs::write(&b, fx).unwrap();
         std::fs::write(&c, svx).unwrap();
@@ -1504,7 +1514,10 @@ async fn jahresende_und_sv_meldungen() {
         (json!("72000.00"), json!("15618.00")),
         "{g}"
     );
-    assert!(nr(&g, "23a").is_null() && nr(&g, "6").is_null() && g["rueckfrage"].is_null(), "{g}");
+    assert!(
+        nr(&g, "23a").is_null() && nr(&g, "6").is_null() && g["rueckfrage"].is_null(),
+        "{g}"
+    );
     // Catalog lohn-muster-002: Kennzahl 42 of the year = the two numbers 4.
     assert_eq!(
         nr(&a, "4")["betrag"]
@@ -1552,7 +1565,12 @@ async fn jahresende_und_sv_meldungen() {
         (&json!("2027-02-15"), json!("60000"))
     );
     // Personengruppe 101 is a proposal to confirm (no group in the master data).
-    let pg = an["felder"].as_array().unwrap().iter().find(|y| y["feld"] == "Personengruppe").unwrap();
+    let pg = an["felder"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|y| y["feld"] == "Personengruppe")
+        .unwrap();
     assert_eq!((&pg["wert"], &pg["vorschlag"]), (&json!("101"), &json!(true)), "{an}");
     assert!(an["rueckfrage"].is_string(), "{an}");
     assert_eq!(

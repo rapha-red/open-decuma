@@ -688,7 +688,11 @@ mod pain001 {
     ];
 
     fn iban(konto: &str) -> String {
-        KONTEN.iter().find(|k| k.0 == konto).map(|k| k.1.to_string()).unwrap_or_default()
+        KONTEN
+            .iter()
+            .find(|k| k.0 == konto)
+            .map(|k| k.1.to_string())
+            .unwrap_or_default()
     }
 
     /// The file of bank-pain001-001 (the `beispiel` of the other cases).
@@ -712,7 +716,9 @@ mod pain001 {
                     iban: iban(s(z, "konto").unwrap()),
                     betrag: s(z, "betrag").unwrap().parse().unwrap(),
                     // A synthetic Steuernummer for the placeholder (no tax id).
-                    zweck: s(z, "verwendungszweck").unwrap().replace("<Steuernummer>", "0000000000000"), // leakguard: allow
+                    zweck: s(z, "verwendungszweck")
+                        .unwrap()
+                        .replace("<Steuernummer>", "0000000000000"), // leakguard: allow
                     referenz: format!("LOHN-2026-01-{}", z["nr"].as_integer().unwrap()),
                 })
                 .collect(),
@@ -769,11 +775,7 @@ mod pain001 {
         sepa::pain001(&d).map_err(|e| e.message_de.unwrap_or(e.message))
     }
 
-    fn pruefe_eingaben(
-        id: &str,
-        f: &Value,
-        lauf: impl Fn(&Value) -> Result<String, String>,
-    ) -> Result<(), String> {
+    fn pruefe_eingaben(id: &str, f: &Value, lauf: impl Fn(&Value) -> Result<String, String>) -> Result<(), String> {
         let g = &f["gegeben"];
         let mut d = vec![];
         let mut dateien = vec![];
@@ -815,8 +817,16 @@ mod pain001 {
             "bank-pain001-001" => {
                 let e = e.ok_or("erwartet")?;
                 let x = sepa::pain001(&beispiel()).map_err(|e| e.message)?;
-                soll("namespace", x.contains(&format!("xmlns=\"{}\"", s(e, "namespace").unwrap())), true)?;
-                soll("no BOM, UTF-8", x.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"), true)?;
+                soll(
+                    "namespace",
+                    x.contains(&format!("xmlns=\"{}\"", s(e, "namespace").unwrap())),
+                    true,
+                )?;
+                soll(
+                    "no BOM, UTF-8",
+                    x.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),
+                    true,
+                )?;
                 let gr = &e["gruppe"];
                 soll(
                     "group",
@@ -837,7 +847,11 @@ mod pain001 {
                         s(sm, "dienstleistung").unwrap(),
                         s(sm, "ausfuehrung").unwrap()
                     );
-                    soll(&format!("batch {}", s(sm, "ausfuehrung").unwrap()), b.contains(&kopf), true)?;
+                    soll(
+                        &format!("batch {}", s(sm, "ausfuehrung").unwrap()),
+                        b.contains(&kopf),
+                        true,
+                    )?;
                     soll(
                         "ChrgBr and DbtrAgt",
                         b.contains(&format!(
@@ -847,13 +861,20 @@ mod pain001 {
                         )),
                         true,
                     )?;
-                    soll("transfers", b.matches("<CdtTrfTxInf>").count(), liste(sm, "zahlungen").len())?;
+                    soll(
+                        "transfers",
+                        b.matches("<CdtTrfTxInf>").count(),
+                        liste(sm, "zahlungen").len(),
+                    )?;
                 }
                 soll(
                     "ChrgBr on a transfer",
-                    x.split("<CdtTrfTxInf>")
-                        .skip(1)
-                        .any(|t| t.split("</CdtTrfTxInf>").next().unwrap_or_default().contains("<ChrgBr>")),
+                    x.split("<CdtTrfTxInf>").skip(1).any(|t| {
+                        t.split("</CdtTrfTxInf>")
+                            .next()
+                            .unwrap_or_default()
+                            .contains("<ChrgBr>")
+                    }),
                     e["entgeltregel_auf_einzelzahlung"].as_bool().unwrap(),
                 )?;
                 soll("remittance", x.matches("<Ustrd>").count(), 3)?;
@@ -897,7 +918,9 @@ mod pain001 {
                         &format!("<CtrlSum>{}</CtrlSum>", s(ein, "wert").unwrap()),
                         1,
                     );
-                    sepa::pruefen(&falsch).map(|_| falsch).map_err(|e| e.message_de.unwrap_or(e.message))
+                    sepa::pruefen(&falsch)
+                        .map(|_| falsch)
+                        .map_err(|e| e.message_de.unwrap_or(e.message))
                 }
             }),
             "bank-pain001-005" => {

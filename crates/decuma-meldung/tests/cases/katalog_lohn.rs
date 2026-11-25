@@ -973,15 +973,18 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
         // that names it), computed after one confirmation; another rate entered holds instead.
         "lohn-offen-022" => {
             let mut w = lohn_werte(2027).ok_or("no rule data 2027")?;
-            let x = lohnsteuer::kirchensteuersatz(&w, "NW").err().ok_or("computed without a confirmation")?;
+            let x = lohnsteuer::kirchensteuersatz(&w, "NW")
+                .err()
+                .ok_or("computed without a confirmation")?;
             let de = x.message_de.unwrap_or_default();
             if !de.contains("9 Prozent in Nordrhein-Westfalen") {
                 return Err(format!("the Rückfrage does not propose the rate of 2026: {de}"));
             }
             let bk = Decimal::new(78241, 2);
             w.bestaetigen("kirchensteuer.satz.NW", Decimal::from(9));
-            let ist = lohnsteuer::kirchensteuer(&w, bk, lohnsteuer::kirchensteuersatz(&w, "NW").map_err(|x| x.message)?)
-                .map_err(|x| x.message)?;
+            let ist =
+                lohnsteuer::kirchensteuer(&w, bk, lohnsteuer::kirchensteuersatz(&w, "NW").map_err(|x| x.message)?)
+                    .map_err(|x| x.message)?;
             // As lohn-offen-010: BK times rate, fractions of a cent dropped.
             if ist != Decimal::new(7041, 2) {
                 return Err(format!("after the confirmation: {ist}"));
@@ -1309,7 +1312,8 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
             let st = kasse(e);
             let zweck = z::zweck_beitraege(bnr, st.kreis, false, monat);
             let betrag = dz(a, "beitraege_und_umlagen").unwrap();
-            let Ok(Weg::Ueberweisung { empfaenger, iban }) = z::weg(&w, &st, betrag, Some(sv_faellig), Some(&zweck)) else {
+            let Ok(Weg::Ueberweisung { empfaenger, iban }) = z::weg(&w, &st, betrag, Some(sv_faellig), Some(&zweck))
+            else {
                 return Err("no transfer to the Kasse".into());
             };
             let ist = [
@@ -1385,8 +1389,10 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
             let e = &f["erwartet"];
             let ab = &e["erwartete_abbuchung"];
             // A mandate: no transfer; the item stays open and is expected as a debit on the due day.
-            if !matches!(z::weg(&w, &st, dz(a, "beitraege_und_umlagen").unwrap(), Some(sv_faellig), None), Ok(Weg::Lastschrift))
-                || s_of(ab, "tag") != Some(sv_faellig)
+            if !matches!(
+                z::weg(&w, &st, dz(a, "beitraege_und_umlagen").unwrap(), Some(sv_faellig), None),
+                Ok(Weg::Lastschrift)
+            ) || s_of(ab, "tag") != Some(sv_faellig)
                 || s_of(e, "tag_der_zahlung") != Some(sv_faellig)
             {
                 diff.push(format!("mandate: debit expected on {sv_faellig}"));
@@ -1395,11 +1401,20 @@ fn zahlung_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String
         "lohn-zahlung-004" => {
             let st = kasse(&g["einzugsstellen"].as_array().unwrap()[0]);
             let zweck = z::zweck_beitraege(bnr, st.kreis, false, monat);
-            return match z::weg(&w, &st, dz(a, "beitraege_und_umlagen").unwrap(), Some(sv_faellig), Some(&zweck)) {
+            return match z::weg(
+                &w,
+                &st,
+                dz(a, "beitraege_und_umlagen").unwrap(),
+                Some(sv_faellig),
+                Some(&zweck),
+            ) {
                 Err(x) => {
                     let de = x.message_de.unwrap_or_default();
                     // The refusal shows amount, due day and purpose.
-                    if ["2.277,50", "28.01.2026", "12345678 Januar 2026"].iter().all(|t| de.contains(t)) {
+                    if ["2.277,50", "28.01.2026", "12345678 Januar 2026"]
+                        .iter()
+                        .all(|t| de.contains(t))
+                    {
                         Ok(())
                     } else {
                         Err(format!("refusal without amount, due day or purpose: {de}"))
@@ -1435,7 +1450,10 @@ fn lstb_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     let (zeilen, rueckfrage) = decuma_lohn::jahresende::nummern(
         &jahr,
         p.lohnsteuer.konfession.is_some(),
-        matches!(p.sv.krankenversicherung, Krankenversicherung::Pflicht | Krankenversicherung::Keine),
+        matches!(
+            p.sv.krankenversicherung,
+            Krankenversicherung::Pflicht | Krankenversicherung::Keine
+        ),
     );
     let mut diff = vec![];
     if rueckfrage {
@@ -1445,7 +1463,11 @@ fn lstb_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     for soll in e.get("nummern").and_then(Value::as_array).ok_or("nummern")? {
         let k = s(soll, "nr").unwrap();
         if ist.get(k).copied().flatten() != dz(soll, "betrag") {
-            diff.push(format!("{k}: expected {:?}, engine {:?}", dz(soll, "betrag"), ist.get(k)));
+            diff.push(format!(
+                "{k}: expected {:?}, engine {:?}",
+                dz(soll, "betrag"),
+                ist.get(k)
+            ));
         }
     }
     for k in e.get("leer").and_then(Value::as_array).ok_or("leer")? {
@@ -1508,7 +1530,10 @@ fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     }
     let e = f.get("erwartet").ok_or("erwartet")?;
     let grund = s(e, "abgabegrund").unwrap();
-    let m = meldungen.iter().find(|m| m.grund == grund).ok_or(format!("no report {grund}: {meldungen:?}"))?;
+    let m = meldungen
+        .iter()
+        .find(|m| m.grund == grund)
+        .ok_or(format!("no report {grund}: {meldungen:?}"))?;
     let mut diff = vec![];
     if s_of(e, "zeitraum_beginn") != Some(m.von)
         || s(e, "zeitraum_ende").map(|x| (!x.is_empty()).then(|| tag(x))) != Some(m.bis)
@@ -1527,7 +1552,12 @@ fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     }
     if id == "lohn-meld-002" {
         // Twelve months of 5,000.00 (capped at the Bemessungsgrenze by the engine).
-        vergleich(&mut diff, e, "entgelt", decuma_lohn::jahresende::meldung_entgelt(rv).unwrap_or_default());
+        vergleich(
+            &mut diff,
+            e,
+            "entgelt",
+            decuma_lohn::jahresende::meldung_entgelt(rv).unwrap_or_default(),
+        );
         if s(e, "beitragsgruppe") != Some(x.beitragsgruppe.replace('-', "").as_str()) {
             diff.push(format!("beitragsgruppe {}", x.beitragsgruppe));
         }
@@ -1539,7 +1569,12 @@ fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
             .iter()
             .zip(e["ergebnis"].as_array().unwrap())
         {
-            vergleich(&mut diff, soll, "entgelt", entgelt_melden(dz(v, "rv_entgelt_im_zeitraum").unwrap()));
+            vergleich(
+                &mut diff,
+                soll,
+                "entgelt",
+                entgelt_melden(dz(v, "rv_entgelt_im_zeitraum").unwrap()),
+            );
         }
     }
     ergebnis(diff)

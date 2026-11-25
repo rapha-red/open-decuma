@@ -84,7 +84,11 @@ fn zeichen_erlaubt(c: char) -> bool {
 /// A name or remittance text: not blank, at most `max` characters, only allowed characters.
 pub fn text(feld: &str, s: &str, max: usize) -> Result<String, Error> {
     if s.trim().is_empty() {
-        return Err(abgelehnt(feld, "blank text", "Das Feld ist leer oder enthält nur Leerzeichen."));
+        return Err(abgelehnt(
+            feld,
+            "blank text",
+            "Das Feld ist leer oder enthält nur Leerzeichen.",
+        ));
     }
     let n = s.chars().count();
     if n > max {
@@ -116,12 +120,15 @@ pub fn text(feld: &str, s: &str, max: usize) -> Result<String, Error> {
 /// the start or end, no double slash (Anlage 3, chapters 2.1 and 2.3.1.1).
 pub fn kennung(feld: &str, s: &str) -> Result<String, Error> {
     let muster = (1..=35).contains(&s.chars().count())
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || "+?/-:().,' ".contains(c));
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+?/-:().,' ".contains(c));
     if !muster {
         return Err(abgelehnt(
             feld,
             format!("{s:?} is no SEPA identifier (1 to 35 of A-Z a-z 0-9 + ? / - : ( ) . , ' and space)"),
-            format!("{s:?} ist keine SEPA-Kennung (1 bis 35 Zeichen aus A-Z a-z 0-9 + ? / - : ( ) . , ' und Leerzeichen)."),
+            format!(
+                "{s:?} ist keine SEPA-Kennung (1 bis 35 Zeichen aus A-Z a-z 0-9 + ? / - : ( ) . , ' und Leerzeichen)."
+            ),
         ));
     }
     if s.starts_with('/') || s.ends_with('/') {
@@ -212,10 +219,19 @@ fn werte<'a>(s: &'a str, tag: &str) -> Vec<&'a str> {
 /// (the DK requires the check before the file goes to the bank; the schema does not do it).
 pub fn pruefen(x: &str) -> Result<(), Error> {
     let falsch = |wo: &str| {
-        Error::new(Code::Internal, format!("{wo}: count or control sum differs from the transfers"))
-            .de(format!("{wo}: Anzahl oder Kontrollsumme weicht von den Überweisungen ab."))
+        Error::new(
+            Code::Internal,
+            format!("{wo}: count or control sum differs from the transfers"),
+        )
+        .de(format!(
+            "{wo}: Anzahl oder Kontrollsumme weicht von den Überweisungen ab."
+        ))
     };
-    let zahl = |v: &[&str]| v.iter().map(|b| b.parse::<Decimal>().unwrap_or(Decimal::MIN)).sum::<Decimal>();
+    let zahl = |v: &[&str]| {
+        v.iter()
+            .map(|b| b.parse::<Decimal>().unwrap_or(Decimal::MIN))
+            .sum::<Decimal>()
+    };
     let (kopf, rest) = x.split_once("</GrpHdr>").ok_or_else(|| falsch("GrpHdr"))?;
     let alle = werte(rest, "InstdAmt");
     if werte(kopf, "NbOfTxs") != [alle.len().to_string().as_str()]

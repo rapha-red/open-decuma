@@ -81,7 +81,10 @@ pub fn zweck_beitraege(betriebsnummer: &str, kreis: Kreis, beide: bool, m: Naive
 }
 
 pub enum Weg {
-    Ueberweisung { empfaenger: String, iban: String },
+    Ueberweisung {
+        empfaenger: String,
+        iban: String,
+    },
     /// Collected by mandate on the due day: nothing is transferred.
     Lastschrift,
 }
@@ -403,7 +406,11 @@ pub(crate) async fn posten(
             .map(|f| d(&f[1]))
             .unwrap_or_default();
         if summe > Decimal::ZERO {
-            stellen.push((key.clone(), summe, einzugsstelle(ctx, key, &w, ende, minijob_lastschrift).await?));
+            stellen.push((
+                key.clone(),
+                summe,
+                einzugsstelle(ctx, key, &w, ende, minijob_lastschrift).await?,
+            ));
         }
     }
     // Minijob and Knappschaft contributions paid to the same account are told apart (FKMJ, FKAG).
@@ -412,7 +419,9 @@ pub(crate) async fn posten(
         .all(|k| stellen.iter().any(|s| s.2.kreis == *k));
     let bnr = es.as_ref().and_then(|e| e.betriebsnummer.clone());
     for (key, summe, st) in stellen {
-        let faellig = st.sitz.and_then(|l| fristen::sv_termine(m, &kalender, l).ok().map(|t| t.faellig));
+        let faellig = st
+            .sitz
+            .and_then(|l| fristen::sv_termine(m, &kalender, l).ok().map(|t| t.faellig));
         let zweck = bnr.as_deref().map(|n| zweck_beitraege(n, st.kreis, beide, m));
         let mut x = neu(
             format!("beitraege-{key}"),
@@ -478,7 +487,12 @@ pub(crate) async fn posten(
         // The one outgoing Bankumsatz of this amount (a transfer or the debit of a mandate); with
         // several, the one whose purpose names the item's purpose.
         let gleich: Vec<_> = offen.iter().filter(|u| -u.betrag == p.betrag).collect();
-        let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+        let norm = |s: &str| {
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+                .to_lowercase()
+        };
         let passend: Vec<_> = match gleich.as_slice() {
             [_] => gleich,
             _ => gleich
@@ -628,7 +642,10 @@ impl Command for ZahlungVermerken {
         {
             return Err(Error::new(
                 Code::Validation,
-                format!("the Bankumsatz {} is not the payment {} of {}", u.betrag, x.betrag, x.empfaenger),
+                format!(
+                    "the Bankumsatz {} is not the payment {} of {}",
+                    u.betrag, x.betrag, x.empfaenger
+                ),
             )
             .de(format!(
                 "Der Bankumsatz über {} ist nicht die Zahlung über {} an {}.",
@@ -641,8 +658,11 @@ impl Command for ZahlungVermerken {
             (Some(u), _) => u.buchungstag,
             (None, Some(d)) => d,
             (None, None) => {
-                return Err(Error::new(Code::Validation, "give the day of the payment (datum) or the Bankumsatz")
-                    .de("Gib den Tag der Zahlung oder den Bankumsatz an."));
+                return Err(Error::new(
+                    Code::Validation,
+                    "give the day of the payment (datum) or the Bankumsatz",
+                )
+                .de("Gib den Tag der Zahlung oder den Bankumsatz an."));
             }
         };
         let w = crate::befehle::werte(ctx, monatsende(m)).await?;
@@ -671,7 +691,9 @@ impl Command for ZahlungVermerken {
                 datum,
                 text: format!("Zahlung {} {}", x.empfaenger, p.monat),
                 zeilen: vec![zeile(schuld, Seite::Soll), zeile(bank, Seite::Haben)],
-                belege: std::iter::once(beleg).chain(umsatz.as_ref().map(|u| u.beleg_id)).collect(),
+                belege: std::iter::once(beleg)
+                    .chain(umsatz.as_ref().map(|u| u.beleg_id))
+                    .collect(),
                 vorgang: None,
                 storno_von: None,
                 korrektur_von: None,

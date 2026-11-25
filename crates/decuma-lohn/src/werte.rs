@@ -152,7 +152,11 @@ impl Werte {
 
     /// The value a person confirmed for a proposed entry: from now on it is used like a final one.
     pub fn bestaetigen(&mut self, schluessel: &str, wert: Decimal) {
-        if let Some(e) = self.eintraege.get_mut(schluessel).filter(|e| e.status == Status::Vorschlag) {
+        if let Some(e) = self
+            .eintraege
+            .get_mut(schluessel)
+            .filter(|e| e.status == Status::Vorschlag)
+        {
             e.wert = Some(wert.to_string());
             e.status = Status::Endgueltig;
         }

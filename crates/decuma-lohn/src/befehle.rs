@@ -658,22 +658,27 @@ impl Command for KirchensteuersatzBestaetigen {
     type Output = Ok_;
     async fn handle(p: KirchensteuersatzPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
-        let tag = NaiveDate::from_ymd_opt(p.jahr, 12, 31).ok_or_else(|| {
-            Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht.")
-        })?;
+        let tag = NaiveDate::from_ymd_opt(p.jahr, 12, 31)
+            .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
         let land = crate::zahlung::einstellungen(ctx, b, tag)
             .await?
             .map(|e| e.land)
             .ok_or_else(|| {
-                Error::new(Code::Validation, "the payroll settings of the Betrieb are missing for this year")
-                    .de("Für dieses Jahr fehlen die Lohneinstellungen des Betriebs.")
-                    .next_de("Lohneinstellungen setzen (Land, Umlage U1)")
+                Error::new(
+                    Code::Validation,
+                    "the payroll settings of the Betrieb are missing for this year",
+                )
+                .de("Für dieses Jahr fehlen die Lohneinstellungen des Betriebs.")
+                .next_de("Lohneinstellungen setzen (Land, Umlage U1)")
             })?;
         let w = werte(ctx, tag).await?;
         let vorschlag = w.vorschlag(&format!("kirchensteuer.satz.{land}")).ok_or_else(|| {
             Error::new(
                 Code::Validation,
-                format!("the Kirchensteuer rate of {} in {land} is in the rule data; there is nothing to confirm", p.jahr),
+                format!(
+                    "the Kirchensteuer rate of {} in {land} is in the rule data; there is nothing to confirm",
+                    p.jahr
+                ),
             )
             .de(format!(
                 "Der Kirchensteuersatz {} für {land} steht im Regelwerk; es gibt nichts zu bestätigen.",
@@ -681,8 +686,11 @@ impl Command for KirchensteuersatzBestaetigen {
             ))
         })?;
         if p.satz <= Decimal::ZERO || p.satz > Decimal::ONE_HUNDRED || p.satz.round_dp(2) != p.satz {
-            return Err(Error::new(Code::Validation, format!("{} is no Kirchensteuer rate in percent", p.satz))
-                .de(format!("{} ist kein Kirchensteuersatz in Prozent.", p.satz)));
+            return Err(Error::new(
+                Code::Validation,
+                format!("{} is no Kirchensteuer rate in percent", p.satz),
+            )
+            .de(format!("{} ist kein Kirchensteuersatz in Prozent.", p.satz)));
         }
         sqlx::query(
             "insert into lohn_kirchensteuersatz (mandant_id, id, betrieb_id, jahr, land, satz, vorschlag, actor, angelegt_am)
@@ -1368,19 +1376,21 @@ impl Command for KrankenkasseListe {
         .await?;
         let krankenkassen = rows
             .into_iter()
-            .map(|(id, ab, name, bnr, land, zb, u1, u2, iban, lastschriftmandat, knappschaft)| KrankenkasseZeile {
-                krankenkasse_id: id,
-                gueltig_ab: ab,
-                name,
-                betriebsnummer: bnr,
-                sitz_land: land,
-                zusatzbeitragssatz: zb,
-                umlagesatz_u1: u1,
-                umlagesatz_u2: u2,
-                iban,
-                lastschriftmandat,
-                knappschaft,
-            })
+            .map(
+                |(id, ab, name, bnr, land, zb, u1, u2, iban, lastschriftmandat, knappschaft)| KrankenkasseZeile {
+                    krankenkasse_id: id,
+                    gueltig_ab: ab,
+                    name,
+                    betriebsnummer: bnr,
+                    sitz_land: land,
+                    zusatzbeitragssatz: zb,
+                    umlagesatz_u1: u1,
+                    umlagesatz_u2: u2,
+                    iban,
+                    lastschriftmandat,
+                    knappschaft,
+                },
+            )
             .collect();
         Ok(KrankenkassenAusgabe { krankenkassen })
     }
