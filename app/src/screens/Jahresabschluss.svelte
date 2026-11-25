@@ -16,6 +16,7 @@
   import { toast } from '../lib/toast.svelte'
   import { speichern } from '../lib/liste'
   import { known } from '../lib/routes'
+  import { seiteVon } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -120,7 +121,7 @@
 
   // ---- Vorbereiten: the checks; a place of the instance that is no route of the app maps to its screen ----
   const ORTE: Record<string, string> = { '#/bank': '#/ausgaben/zahlungen', '#/offene-posten': '#/auswertungen/offene-posten', '#/buchungen': '#/auswertungen/journal' }
-  const ort = (o: string) => ORTE[o] ?? (known(o.replace(/^#/, '').split('?')[0]) ? o : undefined)
+  const ort = (o: string) => ORTE[o] ?? (known(o.replace(/^#/, '').split('?')[0], !!seiteVon(o.replace(/^#/, '').split('?')[0])) ? o : undefined)
   const offen = $derived(am?.pruefungen.filter((p) => p.stand === 'offen') ?? [])
   const hinweise = $derived(am?.pruefungen.filter((p) => p.stand === 'hinweis') ?? [])
   const STAND: Record<string, string> = { geprueft: 'an', hinweis: '', offen: 'attn' }

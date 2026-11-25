@@ -259,7 +259,7 @@ test('Nur mit der Tastatur: registrieren bis zur Firmenkarte', async ({ page }) 
   await tabZu(konto)
   await k.press('Enter')
   if (page.url().endsWith('/mehr')) {
-    await tabZu(page.getByRole('link', { name: 'Unternehmen' }))
+    await tabZu(page.getByRole('link', { name: 'Unternehmen', exact: true }))
     await k.press('Enter')
   }
   await expect(page.locator('.fact dd.missing').first()).toBeVisible()

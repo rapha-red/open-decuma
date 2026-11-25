@@ -1,4 +1,3 @@
-import { seiteVon } from './app.svelte'
 // The route table of the app. A route that is not here says so and links to the Startseite.
 // `:x` matches one segment; the screen decides which values it knows.
 export const ROUTES = [
@@ -141,8 +140,9 @@ export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freiga
 /** Routes that need no session. */
 export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 
-export function known(path: string) {
-  if (seiteVon(path)) return true
+/** `erweiterung`: the page belongs to an extension (the caller asks `seiteVon`; this module stays free of app state, so a test can import ROUTES). */
+export function known(path: string, erweiterung = false) {
+  if (erweiterung) return true
   const s = path.split('/')
   return ROUTES.some((r) => {
     const p = r.split('/')

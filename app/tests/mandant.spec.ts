@@ -38,7 +38,7 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
 })
 
 // D-290: "Mandant" stays the term of the API; the app says what the answer to "Wofür nutzt du Decuma?" says.
-test('Nutzung: die Startseite ohne Mandant spricht je nach Antwort von Unternehmen, Haushalt oder Mandant', async ({ page }) => {
+test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unternehmen, Haushalt oder Mandant', async ({ page }) => {
   await konto(page)
   for (const [nutzung, satz, knopf] of [
     ['unternehmen', 'Leg dein Unternehmen an.', 'Unternehmen anlegen'],
@@ -46,7 +46,7 @@ test('Nutzung: die Startseite ohne Mandant spricht je nach Antwort von Unternehm
     ['mehrere', 'Leg deinen Mandanten an.', 'Mandant anlegen'],
   ] as const) {
     await api(page.request, 'commands', 'account.nutzung_setzen', { nutzung })
-    await page.goto('/#/startseite')
+    await page.goto('/#/konto/unternehmen')
     await page.reload()
     await expect(page.locator('.naechster')).toContainText(satz)
     await expect(page.locator('.naechster').getByRole('link', { name: knopf })).toBeVisible()
