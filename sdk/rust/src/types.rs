@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 /// `gueltig_ab`; an earlier value stays for the dates before.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AbPayload {
+    /// Someone who advises the Mandant (§ 149 Abs. 3 AO) prepares the yearly returns from this
+    /// year on: the later Abgabefrist applies (Steuern > Einstellungen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berater_fuer_erklaerungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub besteuerungsart: Option<Besteuerungsart>,
     /// Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
@@ -1956,6 +1960,19 @@ pub enum Bezahlt {
     PrivatAusgelegt,
 }
 
+/// How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
+/// (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
+/// a Buchung with such a partner is a trigger the person looks at, never an amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Beziehung {
+    #[serde(rename = "gesellschafter")]
+    Gesellschafter,
+    #[serde(rename = "geschaeftsfuehrer")]
+    Geschaeftsfuehrer,
+    #[serde(rename = "nahestehende_person")]
+    NahestehendePerson,
+}
+
 /// The fields every report result carries.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BilanzAusgabe {
@@ -3664,7 +3681,7 @@ pub struct ExternPayload2 {
     pub jahr: i32,
     pub transferticket: String,
     pub uebermittelt_am: chrono::NaiveDate,
-    /// The values as filed, by line of the scheme (a year before Decuma keeps the books); default
+    /// The values as filed, by line of the scheme (a year without rule data); default
     /// the values computed now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub werte: Option<std::collections::BTreeMap<String, String>>,
@@ -3694,7 +3711,7 @@ pub struct ExternPayload5 {
     pub jahr: i32,
     pub transferticket: String,
     pub uebermittelt_am: chrono::NaiveDate,
-    /// The values as filed, by field of the form (a year before Decuma keeps the books); default
+    /// The values as filed, by field of the form (a year without rule data); default
     /// the values computed now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub werte: Option<std::collections::BTreeMap<String, String>>,
@@ -4437,6 +4454,9 @@ pub struct Geprueft {
 pub struct Geschaeftspartner {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archiviert_am: Option<chrono::DateTime<chrono::Utc>>,
+    /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beziehung: Option<Beziehung>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_rechnung: Option<EFormat>,
@@ -4473,6 +4493,9 @@ pub struct Geschaeftspartner {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GeschaeftspartnerEingabe {
+    /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beziehung: Option<Beziehung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_rechnung: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7401,6 +7424,9 @@ pub struct OrgankreisPayload {
 pub struct PartnerAkte {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archiviert_am: Option<chrono::DateTime<chrono::Utc>>,
+    /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beziehung: Option<Beziehung>,
     pub buchungen: Vec<PartnerBuchung>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8586,6 +8612,8 @@ pub struct StammPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StammdatenAmTag {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub berater_fuer_erklaerungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub besteuerungsart: Option<Besteuerungsart>,
     pub datum: chrono::NaiveDate,
@@ -11575,7 +11603,7 @@ impl crate::Client {
         self.command("dauerfristverlaengerung.uebermitteln", payload, opts)
             .await
     }
-    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
     pub async fn ebilanz_extern_erfassen(
         &self,
         payload: &ExternPayload2,
@@ -11784,7 +11812,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Vermerkt>, crate::Error> {
         self.command("euer.als_uebermittelt_vermerken", payload, opts).await
     }
-    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
     pub async fn euer_extern_erfassen(
         &self,
         payload: &ExternPayload2,
@@ -11953,7 +11981,7 @@ impl crate::Client {
         self.command("gewerbesteuererklaerung.als_uebermittelt_vermerken", payload, opts)
             .await
     }
-    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
     pub async fn gewerbesteuererklaerung_extern_erfassen(
         &self,
         payload: &ExternPayload2,
@@ -12155,7 +12183,7 @@ impl crate::Client {
         )
         .await
     }
-    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
     pub async fn koerperschaftsteuererklaerung_extern_erfassen(
         &self,
         payload: &ExternPayload2,
@@ -12802,7 +12830,7 @@ impl crate::Client {
         self.command("umsatzsteuererklaerung.als_uebermittelt_vermerken", payload, opts)
             .await
     }
-    /// Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.
+    /// Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.
     pub async fn umsatzsteuererklaerung_extern_erfassen(
         &self,
         payload: &ExternPayload5,

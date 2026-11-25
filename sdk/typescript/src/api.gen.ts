@@ -1272,7 +1272,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
         post: operations["ebilanz.extern_erfassen"];
         delete?: never;
         options?: never;
@@ -1714,7 +1714,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
         post: operations["euer.extern_erfassen"];
         delete?: never;
         options?: never;
@@ -2071,7 +2071,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
         post: operations["gewerbesteuererklaerung.extern_erfassen"];
         delete?: never;
         options?: never;
@@ -2462,7 +2462,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
+        /** Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year. */
         post: operations["koerperschaftsteuererklaerung.extern_erfassen"];
         delete?: never;
         options?: never;
@@ -3822,7 +3822,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year. */
+        /** Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year. */
         post: operations["umsatzsteuererklaerung.extern_erfassen"];
         delete?: never;
         options?: never;
@@ -6746,6 +6746,12 @@ export interface components {
          *     `gueltig_ab`; an earlier value stays for the dates before.
          */
         AbPayload: {
+            /**
+             * @description Someone who advises the Mandant (§ 149 Abs. 3 AO) prepares the yearly returns from this
+             *     year on: the later Abgabefrist applies (Steuern > Einstellungen).
+             * @default null
+             */
+            berater_fuer_erklaerungen?: boolean | null;
             /** @default null */
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /**
@@ -8646,6 +8652,13 @@ export interface components {
         };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
         Bezahlt: ("bank" | "bar") | "noch_offen" | "privat_ausgelegt";
+        /**
+         * @description How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
+         *     (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
+         *     a Buchung with such a partner is a trigger the person looks at, never an amount.
+         * @enum {string}
+         */
+        Beziehung: "gesellschafter" | "geschaeftsfuehrer" | "nahestehende_person";
         /** @description The fields every report result carries. */
         BilanzAusgabe: {
             aktiva: components["schemas"]["Knoten"][];
@@ -10327,7 +10340,7 @@ export interface components {
             /** Format: date */
             uebermittelt_am: string;
             /**
-             * @description The values as filed, by line of the scheme (a year before Decuma keeps the books); default
+             * @description The values as filed, by line of the scheme (a year without rule data); default
              *     the values computed now.
              * @default null
              */
@@ -10364,7 +10377,7 @@ export interface components {
             /** Format: date */
             uebermittelt_am: string;
             /**
-             * @description The values as filed, by field of the form (a year before Decuma keeps the books); default
+             * @description The values as filed, by field of the form (a year without rule data); default
              *     the values computed now.
              * @default null
              */
@@ -11032,6 +11045,11 @@ export interface components {
             /** Format: date-time */
             archiviert_am?: string | null;
             /**
+             * @description Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+             * @default null
+             */
+            beziehung?: components["schemas"]["Beziehung"] | null;
+            /**
              * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
              * @default null
              */
@@ -11062,6 +11080,11 @@ export interface components {
             zahlungsziel_tage?: number | null;
         };
         GeschaeftspartnerEingabe: {
+            /**
+             * @description Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+             * @default null
+             */
+            beziehung?: components["schemas"]["Beziehung"] | null;
             /** @default null */
             e_rechnung?: components["schemas"]["EFormat"] | null;
             /** @default null */
@@ -13784,6 +13807,11 @@ export interface components {
         PartnerAkte: {
             /** Format: date-time */
             archiviert_am?: string | null;
+            /**
+             * @description Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
+             * @default null
+             */
+            beziehung?: components["schemas"]["Beziehung"] | null;
             buchungen: components["schemas"]["PartnerBuchung"][];
             /**
              * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
@@ -14905,6 +14933,7 @@ export interface components {
             werte: unknown;
         };
         StammdatenAmTag: {
+            berater_fuer_erklaerungen?: boolean | null;
             besteuerungsart?: components["schemas"]["Besteuerungsart"] | null;
             /** Format: date */
             datum: string;

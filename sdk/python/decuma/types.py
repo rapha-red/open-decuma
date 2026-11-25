@@ -12,6 +12,7 @@ VERSION = "0.1.0"
 
 class AbPayload(TypedDict):
     "The master data that change from one year to the next. Each given field is appended with\n`gueltig_ab`; an earlier value stays for the dates before."
+    berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
     dauerfristverlaengerung: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
@@ -2690,6 +2691,7 @@ class Geprueft(TypedDict):
 
 class Geschaeftspartner(TypedDict):
     archiviert_am: NotRequired[str | None]
+    beziehung: NotRequired[Beziehung | None]
     e_rechnung: NotRequired[EFormat | None]
     email_rechnung: NotRequired[str | None]
     erstellt_am: str
@@ -2711,6 +2713,7 @@ class Geschaeftspartner(TypedDict):
 
 
 class GeschaeftspartnerEingabe(TypedDict):
+    beziehung: NotRequired[Beziehung | None]
     e_rechnung: NotRequired[EFormat | None]
     email_rechnung: NotRequired[str | None]
     geschaeftspartner_id: NotRequired[str | None]
@@ -4583,6 +4586,7 @@ class OrgankreisPayload(TypedDict):
 
 class PartnerAkte(TypedDict):
     archiviert_am: NotRequired[str | None]
+    beziehung: NotRequired[Beziehung | None]
     buchungen: list[PartnerBuchung]
     e_rechnung: NotRequired[EFormat | None]
     email_rechnung: NotRequired[str | None]
@@ -5319,6 +5323,7 @@ class StammPayload(TypedDict):
 
 
 class StammdatenAmTag(TypedDict):
+    berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
     datum: str
     dauerfristverlaengerung: NotRequired[bool | None]
@@ -6887,6 +6892,7 @@ Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalt
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
 Bezahlt = Literal["bank", "bar", "noch_offen", "privat_ausgelegt"]
+Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Differenz = Literal["rest_offen", "bankgebuehr", "kursdifferenz", "skonto"]
 Dubletten = Literal["ablehnen", "zulassen"]
@@ -7248,7 +7254,7 @@ class Methods:
         return self.command("dauerfristverlaengerung.uebermitteln", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def ebilanz_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
         return self.command("ebilanz.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def ebilanz_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
@@ -7352,7 +7358,7 @@ class Methods:
         return self.command("euer.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def euer_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
         return self.command("euer.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def euer_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
@@ -7436,7 +7442,7 @@ class Methods:
         return self.command("gewerbesteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def gewerbesteuererklaerung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
         return self.command("gewerbesteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def gewerbesteuererklaerung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
@@ -7528,7 +7534,7 @@ class Methods:
         return self.command("koerperschaftsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def koerperschaftsteuererklaerung_extern_erfassen(self, payload: ExternPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst:
-        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
         return self.command("koerperschaftsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def koerperschaftsteuererklaerung_freigeben(self, payload: FreigebenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben:
@@ -7848,7 +7854,7 @@ class Methods:
         return self.command("umsatzsteuererklaerung.als_uebermittelt_vermerken", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def umsatzsteuererklaerung_extern_erfassen(self, payload: ExternPayload5, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ExternErfasst2:
-        "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year."
+        "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year."
         return self.command("umsatzsteuererklaerung.extern_erfassen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def umsatzsteuererklaerung_freigeben(self, payload: FreigebenPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Freigegeben3:

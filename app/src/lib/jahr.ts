@@ -1,0 +1,121 @@
+// The yearly returns as Meldungen (Year-end 2, #132): Umsatzsteuererklärung, Körperschaftsteuer-,
+// Gewerbesteuererklärung, Einnahmenüberschussrechnung and E-Bilanz share one screen and one Freigabe.
+// Each has its own Commands; this module reads them into one shape.
+import { command, query } from './api'
+
+export const ARTEN = ['ust', 'kst', 'gewst', 'euer', 'ebilanz'] as const
+export type Art = (typeof ARTEN)[number]
+const NAMEN: Record<Art, string> = {
+  ust: 'umsatzsteuererklaerung',
+  kst: 'koerperschaftsteuererklaerung',
+  gewst: 'gewerbesteuererklaerung',
+  euer: 'euer',
+  ebilanz: 'ebilanz',
+}
+/** `kst-2026` is the Körperschaftsteuererklärung of 2026. */
+export function jahrMeldung(id: string): { art: Art; jahr: number } | null {
+  const m = /^(ust|kst|gewst|euer|ebilanz)-(\d{4})$/.exec(id)
+  return m ? { art: m[1] as Art, jahr: Number(m[2]) } : null
+}
+
+export type Zeile = { schluessel: string; nr: number | null; text: string; wert: string | null; herkunft: string; kennzahl?: string | null }
+export type Frage = { schluessel: string; frage: string; norm: string }
+export type Marke = { schluessel: string; titel: string; norm: string; ausloeser: string[] }
+export type Differenz = { zeitraum: string; feld: string; gemeldet: string; buecher: string; differenz: string }
+export type Sicht = {
+  art: Art
+  jahr: number
+  meldung: string
+  zustand: string
+  berichtigung: boolean
+  zeilen: Zeile[]
+  rueckfragen: Frage[]
+  markierungen: Marke[]
+  /** Positive: to pay; negative: refund; null: the return carries no amount. */
+  abschluss: string | null
+  frist: string | null
+  fristName: string
+  naechster: string
+  hinweis: string | null
+  nichtUnterstuetzt: string | null
+  stand_hash: string
+  /** Umsatzsteuererklärung only: Voranmeldungen still open and those that differ from the books. */
+  offen: string[]
+  differenzen: Differenz[]
+  zm: Differenz[]
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Roh = any
+const lesenRoh = (art: Art, jahr: number) => query(`${NAMEN[art]}.lesen` as never, { jahr } as never) as Promise<Roh>
+
+export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
+  const r = await lesenRoh(art, jahr)
+  if (art === 'ust') {
+    return {
+      art,
+      jahr,
+      meldung: r.meldung,
+      zustand: r.zustand,
+      berichtigung: r.berichtigung,
+      zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.feld, nr: z.zeile, text: z.bezeichnung, wert: z.wert, herkunft: 'berechnet', kennzahl: z.kennzahl })),
+      rueckfragen: [],
+      markierungen: [],
+      abschluss: r.abschluss,
+      frist: r.frist,
+      fristName: '',
+      naechster: r.naechster_schritt,
+      hinweis: r.nicht_unterstuetzt.length ? r.nicht_unterstuetzt.map((n: string[]) => n[2]).filter(Boolean).join(' ') : null,
+      nichtUnterstuetzt: null,
+      stand_hash: r.stand_hash,
+      offen: r.abstimmung.offen,
+      differenzen: r.abstimmung.differenzen,
+      zm: r.zusammenfassende_meldungen.filter((d: Differenz) => Number(d.differenz) !== 0),
+    }
+  }
+  return {
+    art,
+    jahr,
+    meldung: r.meldung,
+    zustand: r.zustand,
+    berichtigung: r.berichtigung,
+    zeilen: r.zeilen.map((z: Roh) => ({ schluessel: z.schluessel, nr: z.nr, text: z.bezeichnung, wert: z.wert, herkunft: z.herkunft })),
+    rueckfragen: r.rueckfragen,
+    markierungen: r.markierungen,
+    abschluss: r.abschluss,
+    frist: r.frist,
+    fristName: r.frist_bezeichnung,
+    naechster: r.naechster_schritt,
+    hinweis: r.abgabe,
+    nichtUnterstuetzt: r.nicht_unterstuetzt,
+    stand_hash: r.stand_hash,
+    offen: [],
+    differenzen: [],
+    zm: [],
+  }
+}
+
+export type Blattzeile = { nr: number | null; bezeichnung: string; wert: string }
+export type Warnung = { code: string; text: string }
+
+const run = (name: string, p: unknown) => command(name as never, p as never) as Promise<Roh>
+
+export async function freigeben(art: Art, jahr: number, hash: string, extra: { markierungen_gesehen?: boolean; abweichungen_bestaetigt?: boolean }) {
+  const r = await run(`${NAMEN[art]}.freigeben`, { jahr, hash, geprueft: true, ...(art === 'ust' ? { abweichungen_bestaetigt: !!extra.abweichungen_bestaetigt } : art === 'ebilanz' || art === 'kst' || art === 'gewst' || art === 'euer' ? { markierungen_gesehen: !!extra.markierungen_gesehen } : {}) })
+  return (r.warnungen ?? []) as Warnung[]
+}
+/** Starts the Übermittlung by hand: the input sheet in the order of the scheme. */
+export async function uebermitteln(art: Art, jahr: number): Promise<{ blatt: Blattzeile[]; warnungen: Warnung[] }> {
+  const r = await run(`${NAMEN[art]}.uebermitteln`, { jahr })
+  const roh: Roh[] = r.eingabeblatt
+  return {
+    blatt: roh.map((z) => (Array.isArray(z) ? { nr: z[0], bezeichnung: z[1], wert: z[2] } : z)),
+    warnungen: r.warnungen ?? [],
+  }
+}
+export const vermerken = (art: Art, jahr: number, transferticket: string) => run(`${NAMEN[art]}.als_uebermittelt_vermerken`, { jahr, transferticket })
+export const extern = (art: Art, jahr: number, transferticket: string, uebermittelt_am: string) => run(`${NAMEN[art]}.extern_erfassen`, { jahr, transferticket, uebermittelt_am })
+export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknown, grund: string) =>
+  run('meldung.angabe_setzen', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung' }[art], jahr, zeile, wert, grund })
+/** What `meldung.angabe_setzen` takes as true or false instead of an amount. */
+export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'investitionsabzug', 'steuerfrei']

@@ -5,6 +5,14 @@
         "additionalProperties": false,
         "description": "The master data that change from one year to the next. Each given field is appended with\n`gueltig_ab`; an earlier value stays for the dates before.",
         "properties": {
+          "berater_fuer_erklaerungen": {
+            "default": null,
+            "description": "Someone who advises the Mandant (§ 149 Abs. 3 AO) prepares the yearly returns from this\nyear on: the later Abgabefrist applies (Steuern > Einstellungen).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "besteuerungsart": {
             "anyOf": [
               {
@@ -5723,6 +5731,15 @@
           }
         ]
       },
+      "Beziehung": {
+        "description": "How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung\n(§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):\na Buchung with such a partner is a trigger the person looks at, never an amount.",
+        "enum": [
+          "gesellschafter",
+          "geschaeftsfuehrer",
+          "nahestehende_person"
+        ],
+        "type": "string"
+      },
       "BilanzAusgabe": {
         "description": "The fields every report result carries.",
         "properties": {
@@ -11139,7 +11156,7 @@
               "type": "string"
             },
             "default": null,
-            "description": "The values as filed, by line of the scheme (a year before Decuma keeps the books); default\nthe values computed now.",
+            "description": "The values as filed, by line of the scheme (a year without rule data); default\nthe values computed now.",
             "type": [
               "object",
               "null"
@@ -11231,7 +11248,7 @@
               "type": "string"
             },
             "default": null,
-            "description": "The values as filed, by field of the form (a year before Decuma keeps the books); default\nthe values computed now.",
+            "description": "The values as filed, by field of the form (a year without rule data); default\nthe values computed now.",
             "type": [
               "object",
               "null"
@@ -13320,6 +13337,18 @@
               "null"
             ]
           },
+          "beziehung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beziehung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant."
+          },
           "e_rechnung": {
             "anyOf": [
               {
@@ -13446,6 +13475,18 @@
       "GeschaeftspartnerEingabe": {
         "additionalProperties": false,
         "properties": {
+          "beziehung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beziehung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant."
+          },
           "e_rechnung": {
             "anyOf": [
               {
@@ -22326,6 +22367,18 @@
               "null"
             ]
           },
+          "beziehung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Beziehung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant."
+          },
           "buchungen": {
             "items": {
               "$ref": "#/components/schemas/PartnerBuchung"
@@ -25943,6 +25996,12 @@
       },
       "StammdatenAmTag": {
         "properties": {
+          "berater_fuer_erklaerungen": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "besteuerungsart": {
             "anyOf": [
               {
@@ -39210,7 +39269,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
         "tags": [
           "ebilanz"
         ],
@@ -41287,7 +41346,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
         "tags": [
           "euer"
         ],
@@ -42985,7 +43044,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
         "tags": [
           "gewerbesteuererklaerung"
         ],
@@ -44841,7 +44900,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
+        "summary": "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.",
         "tags": [
           "koerperschaftsteuererklaerung"
         ],
@@ -51220,7 +51279,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year before Decuma keeps the books, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.",
+        "summary": "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.",
         "tags": [
           "umsatzsteuererklaerung"
         ],
