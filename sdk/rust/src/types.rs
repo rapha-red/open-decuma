@@ -1074,6 +1074,8 @@ pub struct Automatisierungsregel {
     pub ausloeser: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bedingung: Option<Bedingung>,
+    /// The action in words ("den Beleg buchen"), never the Command name.
+    pub dann: String,
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub geaendert_am: chrono::DateTime<chrono::Utc>,
     pub name: String,
@@ -8566,6 +8568,8 @@ pub struct VerlaufEintrag {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub begruendung: Option<String>,
     pub command: String,
+    /// What the Command did, in words (a person never reads the Command name).
+    pub satz: String,
     pub seq: i64,
 }
 
@@ -8810,6 +8814,10 @@ pub struct VorgelegteZeile {
     pub nr: u32,
     /// Its place in the file.
     pub position: i32,
+    /// After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as
+    /// read already; None while open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uebernommen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valuta: Option<chrono::NaiveDate>,
     pub verwendungszweck: String,

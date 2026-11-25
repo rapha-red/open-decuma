@@ -409,6 +409,7 @@ class AnlegenPayload2(TypedDict):
     kontenrahmen: NotRequired[str | None]
     mandantenart: Mandantenart
     personen: NotRequired[list[PersonNeu]]
+    rechtsform: NotRequired[Rechtsform | None]
 
 
 class AnlegenPayload3(TypedDict):
@@ -618,6 +619,7 @@ class Automatisierungsregel(TypedDict):
     art: Art5
     ausloeser: str
     bedingung: NotRequired[Bedingung | None]
+    dann: str
     erstellt_am: str
     geaendert_am: str
     name: str
@@ -983,12 +985,14 @@ class BetriebInfo(TypedDict):
     person_id: NotRequired[str | None]
     taetigkeit_beginn: NotRequired[str | None]
     taetigkeit_ende: NotRequired[str | None]
+    taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class BetriebNeu(TypedDict):
     bezeichnung: str
     kontenrahmen: NotRequired[str | None]
     person_id: str
+    taetigkeitsart: Taetigkeitsart
 
 
 class BetriebPayload(TypedDict):
@@ -2526,6 +2530,13 @@ class IdPayload(TypedDict):
     id: str
 
 
+class Identitaet(TypedDict):
+    "The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The\nCommand-Log keeps it with the new values."
+    anzeigename: str
+    steuernummer: NotRequired[str | None]
+    ust_idnr: NotRequired[str | None]
+
+
 class Import(TypedDict):
     anfangssaldo: NotRequired[Saldo | None]
     bankkonto_id: str
@@ -3672,12 +3683,15 @@ class MandantInfo(TypedDict):
     anzeigename: str
     betriebe: list[BetriebInfo]
     bilanz: bool
+    bilanzbericht: bool
     finanzamt: NotRequired[str | None]
+    gemeldet: bool
     mandant_id: str
     mandantenart: Mandantenart
     ort: NotRequired[str | None]
     personen: list[PersonInfo]
     plz: NotRequired[str | None]
+    rechtsform: NotRequired[Rechtsform | None]
     registergericht: NotRequired[str | None]
     registernummer: NotRequired[str | None]
     steuernummer: NotRequired[str | None]
@@ -4489,6 +4503,15 @@ class RechtePayload(TypedDict):
     zugriff_id: str
 
 
+class RechtsformGesetzt(TypedDict):
+    rechtsform: Rechtsform
+    vorher: NotRequired[Rechtsform | None]
+
+
+class RechtsformPayload(TypedDict):
+    rechtsform: Rechtsform
+
+
 class Regel(TypedDict):
     actor_id: NotRequired[str | None]
     actor_kind: str
@@ -4787,6 +4810,20 @@ class StammdatenAmTag(TypedDict):
     wirtschaftsjahr_beginn_monat: NotRequired[int | None]
 
 
+class StammdatenGesetzt(TypedDict):
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
+    anzeigename: NotRequired[str | None]
+    finanzamt: NotRequired[str | None]
+    ort: NotRequired[str | None]
+    plz: NotRequired[str | None]
+    registergericht: NotRequired[str | None]
+    registernummer: NotRequired[str | None]
+    steuernummer: NotRequired[str | None]
+    strasse: NotRequired[str | None]
+    ust_idnr: NotRequired[str | None]
+    vorher: Identitaet
+
+
 class StammdatenPayload(TypedDict):
     "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
     anzeigename: NotRequired[str | None]
@@ -4984,12 +5021,14 @@ class Taetigkeit(TypedDict):
     betrieb_id: str
     ende: NotRequired[str | None]
     hinweis: NotRequired[str | None]
+    taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class TaetigkeitPayload(TypedDict):
     beginn: NotRequired[str | None]
     betrieb_id: str
     ende: NotRequired[str | None]
+    taetigkeitsart: NotRequired[Taetigkeitsart | None]
 
 
 class Tagesabschluss(TypedDict):
@@ -5247,6 +5286,7 @@ class VerlaufEintrag(TypedDict):
     at: str
     begruendung: NotRequired[str | None]
     command: str
+    satz: str
     seq: int
 
 
@@ -5413,6 +5453,7 @@ class VorgelegteZeile(TypedDict):
     name: NotRequired[str | None]
     nr: int
     position: int
+    uebernommen: NotRequired[bool | None]
     valuta: NotRequired[str | None]
     verwendungszweck: str
 
@@ -6057,12 +6098,14 @@ Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "gro
 PartnerRolle = Literal["kunde", "lieferant"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 ProduktArt = Literal["leistung", "lieferung"]
+Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
 Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
 Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
+Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
@@ -6749,6 +6792,10 @@ class Methods:
         "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
         return self.command("rechnungsangaben.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def rechtsform_setzen(self, payload: RechtsformPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechtsformGesetzt:
+        "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
+        return self.command("rechtsform.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def regel_aendern(self, payload: AendernPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
         "Change a Regel; one paused by the loop limit may be switched on again afterwards."
         return self.command("regel.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -6829,8 +6876,8 @@ class Methods:
         "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates."
         return self.command("stammdaten.ab_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def stammdaten_setzen(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> StammdatenPayload:
-        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay."
+    def stammdaten_setzen(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> StammdatenGesetzt:
+        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
         return self.command("stammdaten.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def ustidnr_pruefen(self, payload: PruefenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> UstIdErgebnis:
