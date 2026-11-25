@@ -2396,11 +2396,14 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "account.wiederherstellungscodes_erzeugen",
         "account.zweiter_faktor.ausschalten",
         "api_schluessel.anlegen",
+        "dauerfristverlaengerung.freigeben",
         "est.freigeben",
         "inhaberschaft.uebertragen",
+        "kapitalertragsteuer_anmeldung.freigeben",
         "lohnsteuer_anmeldung.freigeben",
         "mandant.loeschen",
         "meldung.freigeben",
+        "zusammenfassende_meldung.freigeben",
     ];
     // ponytail: matched by name fragment; a planned Command named otherwise needs adding here.
     const GEPLANT: &[&str] = &["email_aendern", "email_wechseln", "uebertragen", "inhaber_wechseln"];
