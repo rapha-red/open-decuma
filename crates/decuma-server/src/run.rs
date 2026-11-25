@@ -107,8 +107,13 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                         .map_err(anyhow::Error::msg)?,
                 );
                 if let Some(name) = &seed {
-                    crate::seed(&app, name).await?;
+                    let vars = crate::seed(&app, name).await?;
                     println!("seed {name}: sign in as erika.muster@example.com with password muster-passwort-2026");
+                    // A throwaway database with synthetic data: the key of the seed (Freigabeklasse
+                    // ledger_write) is printed so that an SDK example or a script can use it.
+                    if let Some(key) = vars.get("api_schluessel") {
+                        println!("api-key {key}");
+                    }
                 }
                 let name = db.name.clone();
                 let router = dev_router(app.clone(), clock).merge(extra);
