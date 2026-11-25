@@ -69,11 +69,16 @@ pub fn items(r: &Regeln) -> Vec<(String, String)> {
             (Art::Frist, "umsatzsteuer_voranmeldung") => "frist",
             (Art::Frist, "feiertage") => "feiertage",
             (Art::Grenze, k) => &format!("grenze.{k}"),
+            (Art::Abschluss, k) => &format!("abschluss.{k}"),
             _ => continue,
         };
         for e in v.as_array().into_iter().flatten() {
             let s = e["schluessel"].as_str().unwrap_or_default();
             let text = e["norm"].as_str().or(e["name"].as_str()).unwrap_or_default();
+            // A rule set with a version per year (abschluss ertragsteuern) lists each item once.
+            if out.iter().any(|(i, _)| *i == format!("{prefix}.{s}")) {
+                continue;
+            }
             out.push((format!("{prefix}.{s}"), text.to_string()));
         }
     }

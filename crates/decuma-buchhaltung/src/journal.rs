@@ -870,6 +870,23 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
         crate::kleinunternehmer::sperre(ctx).await?;
         crate::kleinunternehmer::vorjahr_pruefen(ctx, neu.datum).await?;
     }
+    // The year lock of Year-end 1 (crate::sperre); the warnings of a closed or prepared year.
+    let berichtigung = crate::sperre::pruefen(ctx, neu.betrieb, neu.datum).await?;
+    let anlagekonto = |z: &Zeile| {
+        z.seite == Seite::Soll
+            && plan
+                .konten
+                .get(&z.konto)
+                .and_then(|k| k.position.as_deref())
+                .is_some_and(|p| p.starts_with("aktiva.A."))
+    };
+    if neu.storno_von.is_none() && neu.zeilen.iter().any(anlagekonto) && !neu.zeilen.iter().any(vortrag) {
+        ctx.warn(
+            "anlage_ohne_eintrag",
+            "This Buchung goes to a Konto of the Anlagevermögen: create its entry in the Anlagenverzeichnis (anlage.anlegen, #/auswertungen/anlagen/neu).",
+            "Diese Buchung geht auf ein Konto des Anlagevermögens: Lege den Eintrag im Anlagenverzeichnis an (#/auswertungen/anlagen/neu).",
+        );
+    }
     let nummer: i64 = sqlx::query_scalar("select coalesce(max(nummer), 0) + 1 from buchung where betrieb_id = $1")
         .bind(neu.betrieb)
         .fetch_one(ctx.db())
@@ -879,7 +896,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
     let actor = actor_json(ctx)?;
     sqlx::query(
         "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id,
-           erfassung, erstellt_am, actor) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+           erfassung, erstellt_am, actor, berichtigung_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(mandant)
     .bind(id)
@@ -893,6 +910,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
     .bind(&neu.erfassung)
     .bind(ctx.now)
     .bind(actor)
+    .bind(berichtigung)
     .execute(ctx.db())
     .await?;
     for (pos, z) in neu.zeilen.iter().enumerate() {
@@ -1365,6 +1383,21 @@ pub async fn stornieren(ctx: &mut Ctx, id: Uuid) -> Result<Storniert, Error> {
 /// A Storno whose lines decide on `am` instead of the original's days: a change of the base
 /// (§ 17 Abs. 1 Satz 8 UStG) counts in the period it happens in (kb storno-und-14c.md, Fall a).
 pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>) -> Result<Storniert, Error> {
+    stornieren_mit(ctx, id, am, None).await
+}
+
+/// A Storno dated on `datum` instead of today: the Anpassung of an Abschlussbuchung and the
+/// replaced Saldenvortrag belong to the year of what they reverse (Year-end 1).
+pub async fn stornieren_zum(ctx: &mut Ctx, id: Uuid, datum: NaiveDate) -> Result<Storniert, Error> {
+    stornieren_mit(ctx, id, None, Some(datum)).await
+}
+
+async fn stornieren_mit(
+    ctx: &mut Ctx,
+    id: Uuid,
+    am: Option<NaiveDate>,
+    datum: Option<NaiveDate>,
+) -> Result<Storniert, Error> {
     let row: Option<(Uuid, i64, Option<Uuid>, Option<Uuid>)> =
         sqlx::query_as("select betrieb_id, nummer, storno_von, vorgang_id from buchung where id = $1")
             .bind(id)
@@ -1432,7 +1465,7 @@ pub(crate) async fn stornieren_am(ctx: &mut Ctx, id: Uuid, am: Option<NaiveDate>
         &plan,
         Neu {
             betrieb,
-            datum: heute,
+            datum: datum.unwrap_or(heute),
             text: format!("Storno von Buchung {nummer}"),
             zeilen,
             belege,

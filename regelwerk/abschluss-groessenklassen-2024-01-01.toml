@@ -1,0 +1,42 @@
+# Thresholds of the size classes of a Kapitalgesellschaft (§§ 267, 267a HGB in the version of the
+# law of 11.04.2024, BGBl. 2024 I Nr. 120, for Geschäftsjahre beginning after 31.12.2023, Art. 93
+# Abs. 1 EGHGB). kb legal/groessenklassen-hgb.md, "Schwellenwerte". A class is kept by whoever does
+# not exceed at least two of the three marks; the consequence needs two consecutive Stichtage
+# (§ 267 Abs. 4 Satz 1 HGB), the first Stichtag after foundation decides alone (Satz 2). Read by
+# decuma-abschluss::groesse; the version is chosen by the first day of the Geschäftsjahr.
+art = "abschluss"
+kennung = "groessenklassen"
+gueltig_ab = 2024-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__267.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # wording checked on 24.11.2026 (kb)
+zweite_ableitung = true # catalog groessenklassen.toml at each threshold
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kleinst"
+bilanzsumme = "450000"
+umsatzerloese = "900000"
+arbeitnehmer = "10"
+norm = "§ 267a Abs. 1 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__267a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "klein"
+bilanzsumme = "7500000"
+umsatzerloese = "15000000"
+arbeitnehmer = "50"
+norm = "§ 267 Abs. 1 HGB"
+
+[[eintrag]]
+schluessel = "mittelgross"
+bilanzsumme = "25000000"
+umsatzerloese = "50000000"
+arbeitnehmer = "250"
+norm = "§ 267 Abs. 2 HGB"

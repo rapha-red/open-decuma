@@ -1207,3 +1207,30 @@ New tables `kurs_eingabe`, `umrechnung`, `forderungsausfall`, `kasse`, `kassenbu
 - Mixed use: `ausgaben::vorsteuer_bei_mitbenutzung` and `ausgaben::wertabgabe` (Einzelunternehmer: Wertabgabe as a manual Buchung `2131` an `4640` with `UST_19`, Kz 81); no capture input yet.
 - Uneinbringlichkeit: `forderung.ausbuchen` `grund` also `vorlaeufiger_verwalter` (with `befugnis`: `stark`, `zustimmungsvorbehalt`, `forderungseinzug`, `kassenfuehrung`; `keine` or missing is `validation`) and `abweisung_mangels_masse`. `verbindlichkeit.ausbuchen {posten_id, datum}` with a required `begruendung` (never by a Regel): the Vorsteuer of the remainder is reduced in the period of `datum` against the Konto of the expense; the Posten stays open with `vorsteuer_berichtigt`; a later payment deducts the Vorsteuer of its share again. The Voranmeldung shows Kennzahl 50 (Zeile 51) and 37 (Zeile 52) for these write-offs as positive amounts.
 
+
+## Year-end 1
+
+ADR 0042. Every payload carries `jahr` (the Wirtschaftsjahr, named by the year of its Stichtag). D-281: reserved for Pro and Agent in the hosted product.
+
+| Name | Payload | Result / refusals |
+|---|---|---|
+| `anlage.liste` (query) | `{jahr}` | `anlagen` [AfA-Plan per Anlage: jahr, afa, buchwert, zustand gebucht/vorgeschlagen/geplant], `offene_kaeufe`, `anlagenspiegel` (per position, `frage_gwg_als_abgang`), `fragen`, `wahl_des_jahres`, `grenzen` |
+| `anlage.anlegen` | `{buchung_id, bezeichnung, lieferung, kategorie?, selbstaendig_nutzbar?, wahl_des_jahres?, jahre?, herkunft?, begruendung?, voll_im_ersten_jahr?}` | `{anlage_id, behandlung, anschaffungskosten, jahre, herkunft}`; `validation` without a line on the Anlagevermögen, a limit or an answer; `conflict` a second entry or the other choice of the year; warning `nutzungsdauer_weicht_ab` |
+| `anlage.nutzungsdauer_aendern` | `{anlage_id, jahre, herkunft, begruendung}` | the Anlage with its plan; `conflict` once an Abschreibung is posted |
+| `anlage.abgang_erfassen` | `{anlage_id, datum, erloes, zeitanteil?}` | `{afa, restbuchwert, ertrag, frage}`; `validation` asks `zeitanteil` (no default) |
+| `darlehen.anlegen` | `{konto, bezeichnung, betrag, zins_prozent, beginn, ende, gesellschafter}` | `{id}` |
+| `abschluss.angabe` | `{jahr, schluessel, wert}` | `{id}`; `needs_human` for a Regel or the Agent; `validation` a Hebesatz below the minimum |
+| `abschluss.vorschlaege` (query) | `{jahr}` | `vorschlaege` [schluessel, nr, art berechnet/gefragt/markiert, titel, rechnung, zeilen, norm, eingabe, markierungen, vorlaeufig, zustand vorgeschlagen/gebucht/abgelehnt/ueberholt/frage, buchung_id, differenz], `pruefungen` [schluessel, stand geprueft/hinweis/offen, text, betrag, ort, markierung] |
+| `abschluss.arbeitsmappe` (query) | `{jahr}` | `schritte` (vorbereiten, buchungen, bilanz, feststellen, uebermitteln, jahreswechsel), `naechster_schritt`, `pruefungen`, `vorschlaege`, `groessenklasse` {klasse, merkmale, vorjahr, ueberschritten, fragen}, `termine` {aufstellung, aufstellung_spaetestens, feststellung, offenlegung, verschiebung_nicht_angewandt}, `jahresabschluss`, `feststellung`, `offenlegung`, `sperre` offen/gesperrt/berichtigung, `aufbewahrung` |
+| `abschlussbuchung.uebernehmen` | `{jahr, schluessel?}` | `{gebucht: [[schluessel, buchung_id]]}`; `conflict` with an open check (names each and where it is fixed) or a tax before the others |
+| `abschlussbuchung.anpassen` | `{jahr, schluessel}` | Storno and replacement; warning `rueckstellung_weicht_ab` |
+| `jahresabschluss.lesen` (query) | `{jahr, vorschau?, form?, format?}` | `werte` (aktiva, passiva, guv, vermerke, groessenklasse, anlagenspiegel, summenproben, vorschau), `gespeichert` {hash, version, letzte_nummer, ueberholt}; PDF with `format: pdf` |
+| `jahresabschluss.aufstellen` | `{jahr}` | `gespeichert`; `conflict` open checks, open entries, open size class, above small |
+| `jahresabschluss.feststellung_vermerken` | `{jahr, hash, beschluss_am, ausschuettung?, einstellung_gewinnruecklagen?, beleg_id?}` | `{id, verwendbar, ausschuettung, einstellung_gewinnruecklagen, vortrag}`; warning `frist_abgelaufen` |
+| `jahresabschluss.offenlegung_vermerken` | `{jahr, weg hinterlegung/veroeffentlichung, am, beleg_id?}` | `{id}`; `conflict` before the Feststellung; `validation` Hinterlegung above Kleinst |
+| `jahr.saldenvortrag` (query) | `{jahr}` | `zeilen`, `summe_soll`, `summe_haben`, `ergebnis`, `vorlaeufig`, `buchung_id` |
+| `jahr.festschreiben` | `{jahr}` | `{letzte_nummer, jahresabschluss_hash, saldenvortrag_buchung, meldungen}`; `needs_human` for any actor but a person |
+| `jahr.berichtigung_beginnen` | `{jahr, grund}` | `{id}`; `needs_human`; `conflict` while the next year is locked (names both ways); warning `feststellung_aendern` |
+| `jahr.berichtigung_abschliessen` | `{jahr}` | as `jahr.festschreiben` plus `berichtigung_noetig`; warning `berichtigung_noetig` |
+
+Every Buchung: `conflict` dated in a locked year (next step "Berichtigung des Jahres beginnen"); warnings `anlage_ohne_eintrag` (a line on the Anlagevermögen) and `abschluss_ueberholt` (a year with a stored Jahresabschluss).

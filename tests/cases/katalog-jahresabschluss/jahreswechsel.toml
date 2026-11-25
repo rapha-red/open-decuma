@@ -1,0 +1,129 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/jahreswechsel.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-wechsel-001"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Eröffnungswerte der Muster GmbH zum 01.01.2027 (synthetisch)“ und „Ergebnisvortrag bis zum Verwendungsbeschluss: Konten und Eröffnungsbuchung“"
+norm = "§ 252 Abs. 1 Nr. 1, § 266 Abs. 3 A.IV HGB; Kontenrahmenliste SKR04 2026, Seite 10 (Konto 2970)"
+gegeben = { basis = "Muster GmbH 2026 nach den zehn Abschlussbuchungen (ja-bilanz-001)" }
+erwartet = { vortrag = [{ konto = "0690", saldo = "3300.00" }, { konto = "1200", saldo = "28800.00" }, { konto = "1246", saldo = "-1000.00" }, { konto = "1800", saldo = "84050.32" }, { konto = "1900", saldo = "1800.00" }, { konto = "2900", saldo = "-25000.00" }, { konto = "2970", saldo = "-52194.01" }, { konto = "3020", saldo = "-275.99" }, { konto = "3035", saldo = "-4412.00" }, { konto = "3040", saldo = "-5018.00" }, { konto = "3095", saldo = "-1500.00" }, { konto = "3300", saldo = "-2380.00" }, { konto = "3640", saldo = "-20600.00" }, { konto = "3730", saldo = "-2154.32" }, { konto = "3840", saldo = "-3416.00" }], summe_soll = "117950.32", summe_haben = "117950.32", ohne_vortrag = ["0670", "1406", "1407", "3806", "3820", "3837"], erfolgskonten_beginnen_mit = "0.00", probe_bilanzsumme = "116950.32", davon_2970_vorjahresergebnis_ohne_beschluss = "42194.01", eroeffnungsbuchung_ergebnis = { soll = [{ konto = "9000", betrag = "42194.01" }], haben = [{ konto = "2970", betrag = "42194.01" }] }, posten_2970 = "Passiva A.IV" }
+
+[[fall]]
+id = "ja-wechsel-002"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Ergebnisverwendung und Gewinnvortrag der GmbH“ und „Eröffnungswerte der Muster GmbH“ (letzter Absatz)"
+norm = "§ 29 Abs. 1 und 2, § 46 Nr. 1 GmbHG"
+gegeben = { gewinnvortrag_aus_vorjahren = "10000.00", jahresueberschuss_2026 = "42194.01", beschluss = { datum = "2027-06-14", vortrag = "42194.01", ausschuettung = "0.00", ruecklage = "0.00" } }
+erwartet = { gewinnvortrag_nach_beschluss = "52194.01", verbindlichkeit_gegenueber_gesellschaftern = "0.00" }
+
+[[fall]]
+id = "ja-wechsel-003"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Eröffnungswerte der Muster GmbH“ (letzter Absatz)"
+norm = "§ 29 Abs. 1 und 2 GmbHG"
+gegeben = { gewinnvortrag_aus_vorjahren = "10000.00", jahresueberschuss_2026 = "42194.01", beschluss = { datum = "2027-06-14", ausschuettung = "40000.00" } }
+erwartet = { verbindlichkeit_gegenueber_gesellschaftern = "40000.00", gewinnvortrag_nach_beschluss = "12194.01" }
+
+[[fall]]
+id = "ja-wechsel-004"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Folgen für die Software“ (Ergebnisverwendung als eigener Schritt mit dem Beschluss als Beleg)"
+norm = "§ 46 Nr. 1 GmbHG"
+erwartet_ablehnung = true
+gegeben = { jahresueberschuss_2026 = "42194.01", beschluss = "nicht erfasst", gewuenscht = "Ausschüttung 40.000,00 buchen" }
+
+[[fall]]
+id = "ja-wechsel-005"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Ergebnisverwendung und Gewinnvortrag der GmbH“ (dritter Punkt)"
+norm = "§ 29 Abs. 1 GmbHG; § 266 Abs. 3 A.IV HGB"
+gegeben = { gewinnvortrag_aus_vorjahren = "10000.00", jahresfehlbetrag = "-15000.00" }
+erwartet = { posten_a_iv_nach_vortrag = "-5000.00", bezeichnung = "Verlustvortrag" }
+
+[[fall]]
+id = "ja-wechsel-006"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Bilanzidentität und Saldenvortrag“ (vierter Punkt); kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „AfA-Plan der Muster GmbH“"
+norm = "§ 252 Abs. 1 Nr. 1 HGB"
+gegeben = { basis = "Muster GmbH 2026" }
+erwartet = { offene_posten_forderungen_summe = "28800.00", offene_posten_verbindlichkeiten_summe = "2380.00", anlagen = [{ beschreibung = "Notebook", anschaffungskosten = "2400.00", abschreibungen_kumuliert = "1600.00", buchwert = "800.00" }, { beschreibung = "Server", anschaffungskosten = "3000.00", abschreibungen_kumuliert = "500.00", buchwert = "2500.00" }], probe = "Summe der Buchwerte 3.300,00 gleich Konto 0690" }
+
+[[fall]]
+id = "ja-wechsel-007"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Folgen für die Software“ (erster und zweiter Punkt)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB"
+gegeben = { eingaben = [{ nr = 1, jahr = 2027, vorjahr_im_system = true, gewuenscht = "Eröffnungssaldo Bank 85.000,00 von Hand" }, { nr = 2, jahr = 2026, vorjahr_im_system = false, gewuenscht = "Eröffnungswerte aus der Schlussbilanz des Vorsystems mit festgestelltem Abschluss als Beleg" }] }
+erwartet = { ergebnis = [{ nr = 1, eingabe = "abgelehnt: Der Vortrag wird aus dem Vorjahr abgeleitet" }, { nr = 2, eingabe = "angenommen, danach gesperrt; Prüfung Summe Soll gleich Summe Haben" }] }
+
+[[fall]]
+id = "ja-wechsel-008"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Bilanzidentität und Saldenvortrag“ (letzter Punkt)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB"
+gegeben = { ereignisse = [{ nr = 1, datum = "2027-01-15", beschreibung = "Buchung im Jahr 2027, das Jahr 2026 ist noch offen" }, { nr = 2, datum = "2027-03-10", beschreibung = "Abschlussbuchung 1 im Jahr 2026: 6220 an 0690 1.300,00" }], vortrag_0690_vor_ereignis_2 = "4600.00" }
+erwartet = { ereignis_1 = "angenommen, Saldenvortrag als vorläufig gekennzeichnet", vortrag_0690_nach_ereignis_2 = "3300.00", endgueltig = "erst mit dem gesperrten Abschluss 2026" }
+
+[[fall]]
+id = "ja-wechsel-009"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Was die GoBD zu Festschreibung und späteren Änderungen sagen“ (letzter Punkt) und „Folgen für die Software“"
+norm = "GoBD Rz. 58, 108, 110"
+erwartet_ablehnung = true
+gegeben = { jahressperre = { jahr = 2026, gesperrt_am = "2027-06-30" }, buchung = { datum = "2026-12-20", beschreibung = "nachträglich gefundene Eingangsrechnung", betrag = "119.00" } }
+
+[[fall]]
+id = "ja-wechsel-010"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Was die GoBD zu Festschreibung und späteren Änderungen sagen“ (Rz. 58, 64, 93, 111) und „Ein abgeschlossenes Jahr wird nur über eine Berichtigung geöffnet“ (Ebene Buchung)"
+norm = "§ 146 Abs. 4 AO; § 239 Abs. 3 HGB; GoBD Rz. 58, 64, 93, 111"
+erwartet_ablehnung = true
+gegeben = { buchung = { datum = "2027-02-03", betrag = "119.00", festgeschrieben = true }, gewuenscht = "Betrag auf 191,00 ändern" }
+
+[[fall]]
+id = "ja-wechsel-011"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Folgen für die Software“ (zwei getrennte Sperren)"
+norm = "GoBD Rz. 85, 110"
+gegeben = { vorgang = "Jahressperre 2026 mit dem Abschluss" }
+erwartet = { gespeichert = ["Zeitpunkt", "Person", "Buchungsstand", "die daraus erzeugten Meldungen"], getrennt_von = "laufende Festschreibung jeder Buchung", gesperrtes_jahr = "bleibt lesbar und exportierbar" }
+
+[[fall]]
+id = "ja-wechsel-012"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Ein abgeschlossenes Jahr wird nur über eine Berichtigung geöffnet“ und „Folgen für die Software“ (vierter Punkt)"
+norm = "§ 252 Abs. 1 Nr. 1 HGB; § 4 Abs. 2 EStG; § 153 Abs. 1 AO; § 325 Abs. 1b Satz 1 HGB"
+gegeben = { jahressperre = { jahr = 2026 }, folgejahre_im_system = [2027], vorgang = { art = "Berichtigung" } }
+erwartet = { ohne_grund = "abgelehnt", betroffene_meldungen = ["Jahresabschluss und Offenlegung", "E-Bilanz", "Körperschaftsteuererklärung", "Gewerbesteuererklärung", "Umsatzsteuererklärung"] }
+
+[[fall]]
+id = "ja-wechsel-013"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Ein abgeschlossenes Jahr wird nur über eine Berichtigung geöffnet“ (letzter Punkt) und „Folgen für die Software“"
+norm = "§ 4 Abs. 2 Satz 1 EStG; § 252 Abs. 1 Nr. 1 HGB"
+erwartet_ablehnung = true
+gegeben = { jahressperre = { jahr = 2026 }, fehler = { beschreibung = "Rückstellung 2026 um 500,00 zu niedrig", entdeckt_am = "2027-09-01" } }
+
+[[fall]]
+id = "ja-wechsel-014"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Ein abgeschlossenes Jahr wird nur über eine Berichtigung geöffnet“ (Ebene festgestellter Jahresabschluss) und „Offene Punkte“"
+norm = "§ 46 Nr. 1 GmbHG; § 325 Abs. 1b Satz 1 HGB"
+erwartet_status = "nicht_berechenbar"
+gegeben = { jahresabschluss_2026 = { festgestellt_am = "2027-06-14", offengelegt_am = "2027-07-01" }, gewuenscht = "Änderung nach Feststellung und Offenlegung" }
+
+[[fall]]
+id = "ja-wechsel-015"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Einstieg während des Geschäftsjahrs: Anfangssaldo eines Bankkontos“ und „Folgen für die Software“"
+norm = "§ 238 Abs. 1 Satz 3, § 239 Abs. 2, § 252 Abs. 1 Nr. 1 HGB; § 146 Abs. 1 Satz 1 AO"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", gewinnermittlung = "Bilanz", geschaeftsjahr = "2026", erstes_jahr_im_system = true }, bankkonto = { buchsaldo_vor_import = "0.00" }, auszug = { nummer = 7, jahr = 2026, von = "2026-07-01", anfangssaldo = "12500.00" } }
+
+[[fall]]
+id = "ja-wechsel-016"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Einstieg während des Geschäftsjahrs: Anfangssaldo eines Bankkontos“ (Weg C)"
+norm = "§ 239 Abs. 2, § 252 Abs. 1 Nr. 1 HGB; Kontenrahmenlisten 2026, Seite 30 (Vortragskonten ohne Posten)"
+gegeben = { mandant = { art = "GmbH", gewinnermittlung = "Bilanz", geschaeftsjahr = "2026", erstes_jahr_im_system = true }, antwort = "Ich übernehme die Salden zum Stichtag aus meiner bisherigen Buchführung", stichtag = "2026-06-30", beleg = "Summen- und Saldenliste der bisherigen Buchführung zum 30.06.2026", salden = [{ konto = "1800", bezeichnung = "Bankguthaben", saldo = "12500.00" }, { konto = "1200", bezeichnung = "Forderungen aus Lieferungen und Leistungen", saldo = "5950.00" }, { konto = "6300", bezeichnung = "sonstige betriebliche Aufwendungen, aufgelaufen", saldo = "20000.00" }, { konto = "2900", bezeichnung = "Gezeichnetes Kapital", saldo = "-25000.00" }, { konto = "3806", bezeichnung = "Umsatzsteuer 19 Prozent", saldo = "-950.00" }, { konto = "4400", bezeichnung = "Erlöse 19 Prozent, aufgelaufen", saldo = "-12500.00" }], auszug = { nummer = 7, jahr = 2026, von = "2026-07-01", anfangssaldo = "12500.00" } }
+erwartet = { eingabe = "angenommen", summe_soll = "38450.00", summe_haben = "38450.00", saldo_vortragskonto_nach_uebernahme = "0.00", buchsaldo_bank = "12500.00", differenz_zum_auszug = "0.00", hinweis_anfangssaldo = false }
+
+[[fall]]
+id = "ja-wechsel-017"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitte „Einstieg während des Geschäftsjahrs: Anfangssaldo eines Bankkontos“ (Wege A und C, Vortragskonten) und „Folgen für die Software“"
+norm = "§ 239 Abs. 2 HGB; § 146 Abs. 1 Satz 1 AO; Kontenrahmenlisten 2026, Seite 30"
+gegeben = { eingaben = [{ nr = 1, antwort = "Das Konto ist neu", anfangssaldo_auszug = "0.00" }, { nr = 2, antwort = "Das Konto ist neu", anfangssaldo_auszug = "12500.00" }, { nr = 3, gewuenscht = "Buchung Bank 12.500,00 an Saldenvortrag 12.500,00, sonst nichts" }, { nr = 4, antwort = "Ich übernehme die Salden zum Stichtag", summe_soll = "38450.00", summe_haben = "38400.00" }] }
+erwartet = { ergebnis = [{ nr = 1, buchung = "keine", hinweis_anfangssaldo = false }, { nr = 2, buchung = "keine", hinweis_anfangssaldo = true }, { nr = 3, eingabe = "abgelehnt" }, { nr = 4, eingabe = "abgelehnt" }] }
+
+[[fall]]
+id = "ja-wechsel-018"
+quelle_kb = "kb/jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, Abschnitt „Ergebnisvortrag bis zum Verwendungsbeschluss: Konten und Eröffnungsbuchung“"
+norm = "§ 252 Abs. 1 Nr. 1, § 266 Abs. 3 A.IV HGB; Kontenrahmenlisten 2026, SKR04 Seite 10 (2970, 2978), SKR03 Seite 4 (0860, 0868)"
+gegeben = { rechtsform = "GmbH", gewinnvortrag_aus_vorjahren = "10000.00", jahresfehlbetrag_vorjahr = "-15000.00", beschluss = "nicht erfasst" }
+erwartet = { eroeffnung_skr04 = [{ text = "Gewinnvortrag aus Vorjahren", soll = [{ konto = "9000", betrag = "10000.00" }], haben = [{ konto = "2970", betrag = "10000.00" }] }, { text = "Jahresfehlbetrag des Vorjahrs", soll = [{ konto = "2978", betrag = "15000.00" }], haben = [{ konto = "9000", betrag = "15000.00" }] }], eroeffnung_skr03 = [{ text = "Gewinnvortrag aus Vorjahren", soll = [{ konto = "9000", betrag = "10000.00" }], haben = [{ konto = "0860", betrag = "10000.00" }] }, { text = "Jahresfehlbetrag des Vorjahrs", soll = [{ konto = "0868", betrag = "15000.00" }], haben = [{ konto = "9000", betrag = "15000.00" }] }], posten_a_iv = "-5000.00", bezeichnung = "Verlustvortrag", nicht_verwendet = ["2975", "2977", "0865", "0867"] }

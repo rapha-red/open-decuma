@@ -245,7 +245,7 @@ impl Basis {
 }
 
 /// Loads the Basis of a report: the period by the query or its default, the comparison, the lines.
-pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool) -> Result<Basis, Error> {
+pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool) -> Result<Basis, Error> {
     let betrieb = decuma_buchhaltung::betrieb(ctx, q.betrieb_id).await?;
     let heute = ctx.heute();
     let wj_monat = stammwert(ctx, "wirtschaftsjahr_beginn_monat", q.bis.unwrap_or(heute))
@@ -449,7 +449,7 @@ pub(crate) async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich
 }
 
 /// The note of open Vorgänge of the period, and the day of the last Buchung.
-pub(crate) async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
+pub async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
     let (anzahl, betrag): (i64, Option<Betrag>) = sqlx::query_as(
         "select count(*), sum((d.felder->'brutto'->>'wert')::numeric)
          from vorgang v
@@ -531,7 +531,7 @@ fn ohne_position(ctx: &Ctx, konten: &[String]) -> Option<Hinweis> {
     })
 }
 
-async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
+pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
     match decuma_mandant::mandant::gewinnermittlung(ctx, tag).await? {
         Some(Gewinnermittlung::Bilanz) => Ok(()),
         g => Err(Error::new(
@@ -2059,7 +2059,7 @@ pub struct UebersichtAusgabe {
     pub umsatzsteuer: Vec<UmsatzsteuerZeitraum>,
 }
 
-async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
+pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
     <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
         serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"zustand": ["offen", "guthaben"]}}))
             .map_err(internal)?,

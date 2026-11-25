@@ -11,6 +11,14 @@ use std::collections::BTreeSet;
 /// `report`: rows of a management report; no filing value, no Bilanz or GuV position.
 const VORBEHALTE: &[(&str, &str)] = &[
     (
+        "abschluss-jahresabschluss-2026-01-01/rundung_zwoelftel",
+        "rounding: the twelfths of the first year to the cent (kaufmaennisch, default) or cut; the last year takes the rest, so the plan sums to the cost; both variants run against ja-anlage-016",
+    ),
+    (
+        "abschluss-jahresabschluss-2026-01-01/rundung_viertel",
+        "rounding: the quarter of the UG reserve to the cent (kaufmaennisch, default) or cut; a cent at most; both variants run against ja-abschluss-025",
+    ),
+    (
         "grenze-gwg-2026-01-01/rundung_fuenftel",
         "rounding: a fifth of a Sammelposten to the cent (kaufmaennisch, default) or cut (abgeschnitten); the fifth year takes the rest, a cent at most per year; both variants run against ja-anlage-045",
     ),

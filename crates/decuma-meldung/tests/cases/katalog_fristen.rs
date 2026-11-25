@@ -80,6 +80,9 @@ fn voranmeldung(r: &Regeln, z: &str, land: Land, dfv: bool) -> Result<fristen::F
 }
 
 fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    if let Some(x) = crate::katalog_jahresabschluss::frist_fall(f) {
+        return x;
+    }
     let g = f.get("gegeben").ok_or("gegeben")?;
     let e = f.get("erwartet");
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar");
@@ -602,16 +605,55 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         if !diff.is_empty() {
             return Some(Err(format!("tax part: {}", diff.join("; "))));
         }
-        // The account part of a Posten with an Einzelwertberichtigung: not modelled (abweichungen.toml).
-        let ewb = e?.get("nach_ereignis")?.as_array()?.iter().any(|n| {
-            n.get("buchung")
-                .is_some_and(|b| b.to_string().contains("Einzelwertberichtigung"))
-        });
-        return Some(if ewb {
-            Err("account part: no Einzelwertberichtigung in the product".into())
-        } else {
-            Ok(())
-        });
+        // The account part of a Posten with an Einzelwertberichtigung (verdict 1 of 2026-11-25):
+        // the Wertberichtigung up to the net, the tax, the receivable gross.
+        if let Some(w) = b(&p, "einzelwertberichtigung_netto") {
+            let (aus, _) = decuma_abschluss::buchungen::ausfall_mit_wertberichtigung(
+                netto,
+                steuer,
+                w,
+                (
+                    "Einzelwertberichtigung",
+                    "Forderungsverluste",
+                    "Umsatzsteuer",
+                    "Forderungen aus Lieferungen und Leistungen",
+                    "Erträge",
+                ),
+            );
+            for n in e?
+                .get("nach_ereignis")?
+                .as_array()?
+                .iter()
+                .filter_map(|n| n.get("buchung"))
+            {
+                let mut soll: Vec<(String, String, decuma_core::Betrag)> = ["soll", "haben"]
+                    .iter()
+                    .flat_map(|seite| {
+                        n.get(*seite)
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .map(move |l| {
+                                (
+                                    seite.to_string(),
+                                    s(l, "konto").unwrap_or_default().to_string(),
+                                    b(l, "betrag").unwrap_or_default(),
+                                )
+                            })
+                    })
+                    .collect();
+                let mut ist: Vec<_> = aus
+                    .iter()
+                    .map(|z| (z.seite.clone(), z.konto.clone(), z.betrag))
+                    .collect();
+                soll.sort();
+                ist.sort();
+                if soll != ist {
+                    return Some(Err(format!("account part: engine {ist:?}, expected {soll:?}")));
+                }
+            }
+        }
+        return Some(Ok(()));
     }
     // Skonto on a Rechnung with two rates: the deduction split over the rates in proportion to
     // their gross amounts, each into Entgelt and tax (kb, "Folgen für die Software").
@@ -841,7 +883,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                 (Err(x), None) if x == crate::katalog_rechnungen::OHNE_ORAKEL => e.uebersprungen += 1,
                 (Ok(()), None) => {
                     e.bestanden += 1;
-                    if verzeichnis == "katalog-jahresabschluss" {
+                    if verzeichnis == "katalog-jahresabschluss" || verzeichnis == "katalog-fristen" {
                         for k in crate::katalog_jahresabschluss::deckt(&id) {
                             e.gedeckt.entry(k.to_string()).or_default().push(id.clone());
                         }
@@ -858,7 +900,9 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
                     }
                 }
                 // A recorded account part never hides a failing tax part.
-                (Err(x), Some(_)) if x.starts_with("tax part") => e.fehler.push(format!("{id}: {x}")),
+                (Err(x), Some(_)) if x.starts_with("tax part") || x.starts_with("computed part") => {
+                    e.fehler.push(format!("{id}: {x}"))
+                }
                 (Err(_), Some(h)) if h.starts_with("Not expressible") || h.starts_with("Not built") => {
                     e.nicht_abbildbar += 1
                 }

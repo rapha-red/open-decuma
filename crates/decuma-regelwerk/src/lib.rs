@@ -42,6 +42,9 @@ pub enum Art {
     /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
     /// presence lets a Rücknahme include transmitted periods (ADR 0041).
     Storno,
+    /// The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the
+    /// Steuerrückstellungen, size classes, useful lives (Year-end 1).
+    Abschluss,
 }
 
 impl Art {
@@ -62,6 +65,7 @@ impl Art {
             Art::Einkommensteuer => "einkommensteuer",
             Art::Kurs => "kurs",
             Art::Storno => "storno",
+            Art::Abschluss => "abschluss",
         }
     }
 }

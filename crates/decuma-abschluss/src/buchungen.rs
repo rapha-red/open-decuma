@@ -1,0 +1,249 @@
+//! The Abschlussbuchungen as pure computations (kb jahresabschluss/abschlussbuchungen.md): each
+//! kind a function of recorded facts, returning its Buchungssatz in Konten of the SKR04 numbering
+//! of the rule data (`Plan::konto_der_regel` maps them to the Mandant's Kontenrahmen). Three kinds,
+//! never mixed: `berechnet` follows from a rule, `gefragt` needs the person's amount or decision,
+//! `markiert` is a question of judgement the product never decides.
+
+use chrono::{Datelike, NaiveDate};
+use decuma_core::Betrag;
+use rust_decimal::RoundingStrategy;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Art {
+    /// Follows from a rule; posted after one confirmation.
+    Berechnet,
+    /// Needs the person's amount or decision (a computed suggestion where the data carry one).
+    Gefragt,
+    /// A question of judgement: candidates and a reminder, never an amount from the product.
+    Markiert,
+}
+
+/// A question of judgement the product flags and never decides (the text is the Command's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Markierung {
+    /// Interest and terms of a loan from a Gesellschafter: arm's length or a hidden distribution.
+    Fremdueblichkeit,
+    /// No written contract for a balance with a Gesellschafter.
+    VertragFehlt,
+    /// A debit balance on a Konto of a Gesellschafter (§ 42 Abs. 3, § 30 GmbHG, § 8 Abs. 3 KStG).
+    SollSaldoGesellschafter,
+    /// A deferral up to the tax limit may be left out uniformly; in the commercial balance sheet
+    /// that is the person's decision.
+    VerzichtKleinbetrag,
+    /// Inventories and unfinished services at the Stichtag.
+    Bestaende,
+    /// Whether expenses are a time-limited transfer of rights (§ 8 Nr. 1 Buchst. f GewStG).
+    Rechteueberlassung,
+    /// Receivables overdue at the Stichtag: whether and how much to write down.
+    Forderungsbewertung,
+}
+
+/// One line of a Buchungssatz.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Zeile {
+    pub konto: String,
+    /// "soll" or "haben".
+    pub seite: String,
+    pub betrag: Betrag,
+}
+
+pub fn soll(konto: &str, betrag: Betrag) -> Zeile {
+    Zeile {
+        konto: konto.into(),
+        seite: "soll".into(),
+        betrag: crate::zwei(betrag),
+    }
+}
+
+pub fn haben(konto: &str, betrag: Betrag) -> Zeile {
+    Zeile {
+        konto: konto.into(),
+        seite: "haben".into(),
+        betrag: crate::zwei(betrag),
+    }
+}
+
+/// An expense against a balance Konto; a negative amount turns the sides (a claim, a release).
+pub fn aufwand_an(aufwand: &str, gegen: &str, betrag: Betrag) -> Vec<Zeile> {
+    if betrag < Betrag::ZERO {
+        vec![soll(gegen, -betrag), haben(aufwand, -betrag)]
+    } else {
+        vec![soll(aufwand, betrag), haben(gegen, betrag)]
+    }
+}
+
+/// The line of the calculation sheet of one Abschreibung (the AfA-Plan as Eigenbeleg): "Server
+/// 3.000,00 / 3 x 6/12 = 500,00", without the months in a full year.
+pub fn afa_rechnung(bezeichnung: &str, ak: Betrag, jahre: u32, zwoelftel: u32, betrag: Betrag) -> String {
+    let teil = if zwoelftel == 12 {
+        String::new()
+    } else {
+        format!(" x {zwoelftel}/12")
+    };
+    format!(
+        "{bezeichnung} {} / {jahre}{teil} = {}",
+        crate::euro(ak),
+        crate::euro(betrag)
+    )
+}
+
+/// Closing of the Umsatzsteuer Konten of the year onto the Konto of the current year (§ 16 Abs. 1
+/// and 2 UStG): every Konto with its balance turned, the rest on `ziel`. `salden`: Soll minus Haben.
+pub fn umsatzsteuer_abschluss(salden: &[(String, Betrag)], ziel: &str) -> (Vec<Zeile>, Betrag) {
+    let mut z = vec![];
+    let mut summe = Betrag::ZERO;
+    for (k, s) in salden.iter().filter(|(k, s)| !s.is_zero() && k != ziel) {
+        summe += *s;
+        z.push(if *s < Betrag::ZERO { soll(k, -*s) } else { haben(k, *s) });
+    }
+    // The rest: a debt (the Soll of the tax Konten exceeds) or a claim.
+    if summe < Betrag::ZERO {
+        z.push(haben(ziel, -summe));
+    } else if summe > Betrag::ZERO {
+        z.push(soll(ziel, summe));
+    }
+    // Soll lines first, as the worked example writes it.
+    z.sort_by_key(|l| l.seite != "soll");
+    (z, -summe)
+}
+
+fn monatsindex(d: NaiveDate) -> i32 {
+    d.year() * 12 + d.month() as i32
+}
+
+/// Aktive Rechnungsabgrenzung of an expense paid before the Stichtag for a Leistungszeitraum over
+/// it, by months (§ 250 Abs. 1 HGB): (months after the Stichtag, total months, amount). None when
+/// nothing of the period lies after the Stichtag.
+pub fn rechnungsabgrenzung(
+    netto: Betrag,
+    von: NaiveDate,
+    bis: NaiveDate,
+    stichtag: NaiveDate,
+) -> Option<(i32, i32, Betrag)> {
+    if bis <= stichtag || von > bis {
+        return None;
+    }
+    let gesamt = monatsindex(bis) - monatsindex(von) + 1;
+    let nach = monatsindex(bis) - monatsindex(stichtag.max(von - chrono::Duration::days(1)));
+    let nach = nach.min(gesamt);
+    if nach <= 0 {
+        return None;
+    }
+    let betrag = (netto * Betrag::from(nach) / Betrag::from(gesamt))
+        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    Some((nach, gesamt, betrag))
+}
+
+/// Interest of a loan that ran the whole Wirtschaftsjahr at its rate (the terms of the record). A
+/// loan that began or ended in the year is asked: the kb gives no day count for interest.
+pub fn zinsen(betrag: Betrag, prozent: Betrag) -> Betrag {
+    (betrag * prozent / Betrag::ONE_HUNDRED).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+}
+
+/// The statutory reserve of an Unternehmergesellschaft: a quarter of the Jahresüberschuss reduced
+/// by a loss carried forward from the previous year (§ 5a Abs. 3 Satz 1 GmbHG). The quarter to the
+/// cent: no rule names a rounding; cut and commercial agree on the worked example (rounding only).
+pub fn ug_ruecklage(
+    jahresueberschuss: Betrag,
+    verlustvortrag: Betrag,
+    rundung: decuma_buchhaltung::anlage::Rundung,
+) -> (Betrag, Betrag) {
+    // A Gewinnvortrag does not raise the base; a base of zero or below gives none.
+    let basis = jahresueberschuss - verlustvortrag.abs();
+    if basis <= Betrag::ZERO {
+        return (basis, Betrag::ZERO);
+    }
+    (basis, crate::afa::runden(basis / Betrag::from(4), rundung))
+}
+
+/// The final loss of a receivable that carries an Einzelwertberichtigung (verdict 1 of
+/// 2026-11-25; kb abschlussbuchungen.md, section 5): N the net of the defaulting rest, its tax,
+/// E the Wertberichtigung; V = min(E, N) is taken from it, N - V is a Forderungsverlust, the tax is
+/// corrected in full; the excess E - V is released in the same step. Konten in SKR04 numbers:
+/// (Wertberichtigung, Forderungsverlust, Umsatzsteuer, Forderung, release).
+pub fn ausfall_mit_wertberichtigung(
+    netto: Betrag,
+    steuer: Betrag,
+    wertberichtigung: Betrag,
+    k: (&str, &str, &str, &str, &str),
+) -> (Vec<Zeile>, Vec<Zeile>) {
+    let v = wertberichtigung.min(netto);
+    let mut aus = vec![];
+    if v > Betrag::ZERO {
+        aus.push(soll(k.0, v));
+    }
+    if netto - v > Betrag::ZERO {
+        aus.push(soll(k.1, netto - v));
+    }
+    if steuer > Betrag::ZERO {
+        aus.push(soll(k.2, steuer));
+    }
+    aus.push(haben(k.3, netto + steuer));
+    let rest = wertberichtigung - v;
+    let aufl = if rest > Betrag::ZERO {
+        vec![soll(k.0, rest), haben(k.4, rest)]
+    } else {
+        vec![]
+    };
+    (aus, aufl)
+}
+
+/// The resolution on the result (§ 29 GmbHG): what may be used is the Jahresüberschuss plus the
+/// Gewinnvortrag minus a Verlustvortrag; distribution and reserves come out of it, the rest is
+/// carried forward. Err when the uses exceed it or are negative.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct Verwendung {
+    pub verwendbar: Betrag,
+    pub ausschuettung: Betrag,
+    pub einstellung_gewinnruecklagen: Betrag,
+    /// Gewinnvortrag (negative: Verlustvortrag) after the resolution.
+    pub vortrag: Betrag,
+}
+
+pub fn verwendung(
+    jahresergebnis: Betrag,
+    vortrag_vorjahre: Betrag,
+    ausschuettung: Betrag,
+    ruecklage: Betrag,
+) -> Result<Verwendung, Betrag> {
+    let verwendbar = jahresergebnis + vortrag_vorjahre;
+    if ausschuettung < Betrag::ZERO
+        || ruecklage < Betrag::ZERO
+        || ausschuettung + ruecklage > verwendbar.max(Betrag::ZERO)
+    {
+        return Err(verwendbar);
+    }
+    Ok(Verwendung {
+        verwendbar,
+        ausschuettung,
+        einstellung_gewinnruecklagen: ruecklage,
+        vortrag: verwendbar - ausschuettung - ruecklage,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn deferral_by_months() {
+        let r = rechnungsabgrenzung(Betrag::from(2400), d("2026-10-01"), d("2027-09-30"), d("2026-12-31"));
+        assert_eq!(r, Some((9, 12, Betrag::from(1800))));
+        assert_eq!(
+            rechnungsabgrenzung(Betrag::from(100), d("2026-01-01"), d("2026-12-31"), d("2026-12-31")),
+            None
+        );
+        // Wholly after the Stichtag: the whole amount.
+        assert_eq!(
+            rechnungsabgrenzung(Betrag::from(600), d("2027-01-01"), d("2027-06-30"), d("2026-12-31")),
+            Some((6, 6, Betrag::from(600)))
+        );
+    }
+}

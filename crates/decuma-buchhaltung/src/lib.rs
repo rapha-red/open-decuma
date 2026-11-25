@@ -30,6 +30,7 @@ pub mod rechnungspruefung;
 pub mod regeln;
 pub mod serie;
 pub mod skonto;
+pub mod sperre;
 pub mod waehrung;
 pub mod zahlung;
 
