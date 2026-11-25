@@ -35,6 +35,8 @@
 
   const s = $derived(seg())
   const jahr = $derived(Number(s[2]) || Number(heute().slice(0, 4)) - 1)
+  // Without a year in the route: the year before the instance's today (heute() is the instance's
+  // day, not the browser's), the latest year whose closing is due.
   $effect(() => {
     if (!s[2]) go(`/steuern/jahresabschluss/${jahr}`)
   })
@@ -54,6 +56,7 @@
     void neu
     void schritt
     const j = jahr
+    if (!s[2]) return
     query('abschluss.arbeitsmappe', { jahr: j }).then(
       (x) => ((am = x), (error = null)),
       (e) => ((am = null), (error = e)),
@@ -407,9 +410,9 @@
         <section class="block">
           <h2>{t('ja.vermerke')}</h2>
           <dl class="kv">
-            <div><dt>{t('ja.v.kurz')}</dt><dd>{vermerk(verm.verbindlichkeiten_restlaufzeit_bis_ein_jahr)}</dd></div>
-            <div><dt>{t('ja.v.lang')}</dt><dd>{vermerk(verm.verbindlichkeiten_restlaufzeit_ueber_ein_jahr)}</dd></div>
-            <div><dt>{t('ja.v.gesellschafter')}</dt><dd>{vermerk(verm.gegenueber_gesellschaftern)}</dd></div>
+            <div><dt>{t('ja.v.kurz')}</dt><dd class="nw">{vermerk(verm.verbindlichkeiten_restlaufzeit_bis_ein_jahr)}</dd></div>
+            <div><dt>{t('ja.v.lang')}</dt><dd class="nw">{vermerk(verm.verbindlichkeiten_restlaufzeit_ueber_ein_jahr)}</dd></div>
+            <div><dt>{t('ja.v.gesellschafter')}</dt><dd class="nw">{vermerk(verm.gegenueber_gesellschaftern)}</dd></div>
             {#each [['haftungsverhaeltnisse', 'ja.v.haftung'], ['vorschuesse_geschaeftsfuehrer', 'ja.v.vorschuss']] as [k, l] (k)}
               <div>
                 <dt>{t(l as Key)}</dt>
@@ -735,9 +738,9 @@
       align-items: start;
     }
   }
+  /* full width, aligned with Aktiva and Passiva above */
   .guv {
     margin-top: var(--s6);
-    max-width: 820px;
   }
   .steps {
     display: grid;
@@ -788,5 +791,9 @@
     .ab-mehr {
       padding-left: 0;
     }
+  }
+  /* an amount never breaks before its € (phone width) */
+  .nw {
+    white-space: nowrap;
   }
 </style>

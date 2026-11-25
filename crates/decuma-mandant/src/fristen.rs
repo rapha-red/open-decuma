@@ -128,6 +128,10 @@ pub struct Frist {
     pub tage: i64,
     /// The consequence when the Frist is today or passed, in the caller's language.
     pub folge: Option<String>,
+    /// The same consequence for a Meldung without an amount to pay (nil or a refund), where the
+    /// rule data word one; else `folge` holds for both.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folge_ohne_zahllast: Option<String>,
     pub norm: String,
     pub quelle_url: String,
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
@@ -380,6 +384,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         lage,
         tage: (abgabe_bis - heute).num_days(),
         folge,
+        folge_ohne_zahllast: None,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url,
         antrag_id: None,
@@ -448,15 +453,19 @@ pub fn berechnen(
     let kal = kal.filter(|(k, _)| k.deckt(abgabe_bis) && k.deckt(zahlung_bis));
     let (feiertagspruefung, hinweis) = pruefung(kal, land, abgabe_roh, s);
     let lage = lage_am(heute, abgabe_spaet);
-    let folge = match lage {
-        Lage::Offen | Lage::Erledigt => None,
-        Lage::Heute => Some(eintrag(e, "folge_heute")?),
-        Lage::Abgelaufen => Some(eintrag(e, "folge_abgelaufen")?),
-    }
-    .map(|f| {
+    let text = |f: &Eintrag| {
         s.pick(f.en.as_deref().unwrap_or_default(), f.de.as_deref().unwrap_or_default())
             .to_string()
-    });
+    };
+    let schluessel = match lage {
+        Lage::Offen | Lage::Erledigt => None,
+        Lage::Heute => Some("folge_heute"),
+        Lage::Abgelaufen => Some("folge_abgelaufen"),
+    };
+    let folge = schluessel.map(|k| eintrag(e, k)).transpose()?.map(text);
+    let folge_ohne_zahllast = schluessel
+        .and_then(|k| e.iter().find(|x| x.schluessel == format!("{k}_ohne_zahllast")))
+        .map(text);
     let mut norm: Vec<&str> = ["abgabe", "zahlung"]
         .iter()
         .filter_map(|k| e.iter().find(|x| x.schluessel == *k)?.norm.as_deref())
@@ -490,6 +499,7 @@ pub fn berechnen(
             (abgabe_bis - heute).num_days()
         },
         folge,
+        folge_ohne_zahllast,
         norm: norm.join(", "),
         quelle_url: regel.quelle_url.clone(),
         antrag_id: None,
@@ -598,6 +608,7 @@ pub async fn feste_frist(
         lage,
         tage: (abgabe_bis - heute).num_days(),
         folge: folge(lage),
+        folge_ohne_zahllast: None,
         norm: norm.into(),
         quelle_url: quelle_url.into(),
         antrag_id: None,

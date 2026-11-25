@@ -11058,6 +11058,11 @@ export interface components {
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
             folge?: string | null;
+            /**
+             * @description The same consequence for a Meldung without an amount to pay (nil or a refund), where the
+             *     rule data word one; else `folge` holds for both.
+             */
+            folge_ohne_zahllast?: string | null;
             /** @description Tooltip of the mark: what was and was not checked, in the caller's language. */
             hinweis: string;
             lage: components["schemas"]["Lage"];

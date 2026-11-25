@@ -93,7 +93,8 @@
   const start = (): Required<R> => ({ verwalten: true, freigabe: false, lohn: false })
   let email = $state('')
   let art = $state<'teammitglied' | 'berater'>('teammitglied')
-  let beruf = $state<(typeof BERUFE)[number]>('steuerberater')
+  // no default: the person states the profession (D-282), none is preselected
+  let beruf = $state<(typeof BERUFE)[number] | ''>('')
   let neuR = $state(start())
   let fehler = $state<unknown>(null)
   let busy = $state(false)
@@ -113,7 +114,7 @@
     fehler = null
     try {
       const berater = art === 'berater'
-      const r = await command('zugriff.einladen', { email: email.trim(), rechte: { ...neuR, freigabe: !berater && neuR.freigabe }, art, beruf: berater ? beruf : undefined })
+      const r = await command('zugriff.einladen', { email: email.trim(), rechte: { ...neuR, freigabe: !berater && neuR.freigabe }, art, beruf: berater && beruf ? beruf : undefined })
       neu()
       if (r.per_mail) {
         toast(t('team.gesendet', { wer: email.trim() }))
@@ -244,7 +245,7 @@
         </fieldset>
         {#if art === 'berater'}
           <div class="field"><label for="t-beruf"><span use:tip={t('team.beruf.tip')}>{t('team.beruf')}</span> <span class="quiet small">· {t('beruf.selbst')}</span></label>
-            <select id="t-beruf" bind:value={beruf}>{#each BERUFE as b (b)}<option value={b}>{t(`beruf.${b}`)}</option>{/each}</select>
+            <select id="t-beruf" bind:value={beruf} required><option value="" disabled>{t('beruf.waehlen')}</option>{#each BERUFE as b (b)}<option value={b}>{t(`beruf.${b}`)}</option>{/each}</select>
           </div>
         {/if}
         <h3>{t('team.rechte')}</h3>

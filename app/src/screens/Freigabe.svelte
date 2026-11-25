@@ -166,7 +166,7 @@
       </div>
       <Organkreis {m} neu={laden} />
       {#if m.freigabe?.zustand === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
-      {#if m.frist?.folge}<p class="note attn">{m.frist.folge}</p>{/if}
+      {#if m.frist?.folge}<p class="note attn">{(Number(m.ergebnis.gemeldet) <= 0 && m.frist.folge_ohne_zahllast) || m.frist.folge}</p>{/if}
 
       <section>
         <h2 class="label">

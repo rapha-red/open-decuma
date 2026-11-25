@@ -208,7 +208,7 @@ export const JA = {
   'ja.p.oeffnen': { de: 'Öffnen', en: 'Open' },
   'ja.p.foot': { de: 'Eine Differenz wird nie weggebucht: Decuma bucht keinen Ausgleich, sie wird an ihrer Stelle behoben.', en: 'A difference is never booked away: Decuma posts no balancing entry; it is fixed where it arises.' },
   // markings: points of judgement, named neutrally
-  'ja.m.label': { de: 'hängt von deinem Fall ab', en: 'depends on your case' },
+  'ja.m.label': { de: 'Hängt von deinem Fall ab', en: 'Depends on your case' },
   'ja.m.fremdueblichkeit': { de: 'Ob Zins und Bedingungen eines Darlehens vom Gesellschafter so auch unter Fremden vereinbart würden, beurteilst du; davon hängt die steuerliche Behandlung ab.', en: 'Whether the interest and terms of a loan from the Gesellschafter would be agreed between strangers too is your judgement; the tax treatment depends on it.' },
   'ja.m.vertrag_fehlt': { de: 'Für dieses Verhältnis mit dem Gesellschafter liegt kein schriftlicher Vertrag vor. Prüf, ob es einen gibt.', en: 'There is no written contract for this relation with the Gesellschafter. Check whether one exists.' },
   'ja.m.soll_saldo_gesellschafter': { de: 'Ein Konto des Gesellschafters steht im Soll. Was das für die Gesellschaft bedeutet, hängt vom Grund ab; Decuma entscheidet es nicht.', en: 'A Konto of the Gesellschafter has a debit balance. What it means for the company depends on the reason; Decuma does not decide it.' },
@@ -232,7 +232,7 @@ export const JA = {
   'ja.b.anpassen': { de: 'Anpassen', en: 'Adjust' },
   'ja.b.vorlaeufig': { de: 'vorläufig', en: 'provisional' },
   'ja.b.vorlaeufig.tip': { de: 'Die Steuerrückstellungen kommen zuletzt: Sie stehen fest, wenn alle anderen Abschlussbuchungen gebucht oder verworfen sind.', en: 'The tax provisions come last: they are final once every other closing entry is posted or declined.' },
-  'ja.b.eingabe': { de: 'Gebraucht: {was}', en: 'Needed: {was}' },
+  'ja.b.eingabe': { de: 'Benötigt: {was}', en: 'Needed: {was}' },
   'ja.b.betrag': { de: 'Betrag', en: 'Amount' },
   'ja.b.hebesatz': { de: 'Hebesatz in Prozent', en: 'Hebesatz in percent' },
   'ja.b.angeben': { de: 'Angeben', en: 'Give' },

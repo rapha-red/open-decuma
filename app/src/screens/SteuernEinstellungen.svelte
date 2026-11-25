@@ -59,7 +59,7 @@
   const land = (v: string) => setzen({ gueltig_ab: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
 
   let svzAuf = $state(false)
-  let svz = $state({ jahr: String(new Date().getFullYear()), betrag: '', angemeldet_am: heute() })
+  let svz = $state({ jahr: heute().slice(0, 4), betrag: '', angemeldet_am: heute() })
   async function svzSpeichern(ev: SubmitEvent) {
     ev.preventDefault()
     error = null

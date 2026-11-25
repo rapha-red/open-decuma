@@ -113,7 +113,8 @@
   {#if berater && info}
     <div class="field">
       <label for="ei-beruf"><span>{t('team.beruf')}</span> <span class="quiet small">· {t('beruf.selbst')}</span></label>
-      <select id="ei-beruf" value={beruf ?? info.beruf ?? 'steuerberater'} onchange={(e) => (beruf = e.currentTarget.value as (typeof BERUFE)[number])} aria-describedby="ei-beruf-zeile">
+      <select id="ei-beruf" value={beruf ?? info.beruf ?? ''} onchange={(e) => (beruf = e.currentTarget.value as (typeof BERUFE)[number])} aria-describedby="ei-beruf-zeile" required>
+        <option value="" disabled>{t('beruf.waehlen')}</option>
         {#each BERUFE as b (b)}<option value={b}>{t(`beruf.${b}`)}</option>{/each}
       </select>
       <span class="quiet small" id="ei-beruf-zeile">{t('ei.beruf.zeile')}</span>

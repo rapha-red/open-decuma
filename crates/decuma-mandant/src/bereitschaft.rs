@@ -131,8 +131,8 @@ impl Command for Abfrage {
             ));
         } else if betriebe == 0 {
             grund = Some(s.pick(
-                "Without a Betrieb no business activity is recorded here; who is no Unternehmer (§ 2 Abs. 1 UStG) files no Voranmeldung. Exceptions such as tax stated on an invoice without right (§ 14c Abs. 2 UStG): clear them with your Steuerberater.",
-                "Ohne Betrieb ist hier keine unternehmerische Tätigkeit erfasst; wer kein Unternehmer ist (§ 2 Abs. 1 UStG), gibt keine Voranmeldung ab. Ausnahmen wie ein unberechtigter Steuerausweis (§ 14c Abs. 2 UStG) kläre mit deinem Steuerberater.",
+                "Without a Betrieb no business activity is recorded here; who is no Unternehmer (§ 2 Abs. 1 UStG) files no Voranmeldung. Whether an exception applies, such as tax stated on an invoice without right (§ 14c Abs. 2 UStG), depends on your case. Decuma does not decide that. If you work self-employed, add your Betrieb in the Konto under Betriebe.",
+                "Ohne Betrieb ist hier keine unternehmerische Tätigkeit erfasst; wer kein Unternehmer ist (§ 2 Abs. 1 UStG), gibt keine Voranmeldung ab. Ob eine Ausnahme wie ein unberechtigter Steuerausweis (§ 14c Abs. 2 UStG) vorliegt, hängt von deinem Fall ab. Decuma entscheidet das nicht. Bist du selbständig tätig, lege deinen Betrieb im Konto unter Betriebe an.",
             ));
         } else if klein {
             // Only lines since the Kleinunternehmer status began count (§ 18 Abs. 4a Satz 2 UStG:

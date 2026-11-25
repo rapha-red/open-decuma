@@ -388,6 +388,7 @@ fn frist(
         lage,
         tage: (bis - heute).num_days(),
         folge: (lage != fristen::Lage::Offen).then_some(folge).flatten(),
+        folge_ohne_zahllast: None,
         norm: norm.0,
         quelle_url: norm.1,
         antrag_id: None,

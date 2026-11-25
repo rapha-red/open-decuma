@@ -529,6 +529,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
                     )
                     .into()
             }),
+            folge_ohne_zahllast: None,
             norm: if b.art == "gemeinde" {
                 "Rechtsbehelfsbelehrung".into()
             } else {
