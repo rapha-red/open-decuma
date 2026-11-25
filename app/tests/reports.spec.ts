@@ -126,8 +126,8 @@ test('Verlauf: Korrektur der Belegdaten mit alt, neu und Begründung; Filter API
 test('Suche: Enter im Feld der Shell führt zu #/suche/<text>; Vorgang nach Name und Buchung nach Betrag; nichts aus einem anderen Mandanten', async ({ page, isMobile }) => {
   await muster(page)
   await page.goto('/#/startseite')
-  if (isMobile) await page.getByRole('link', { name: 'Suche' }).click()
-  const feld = isMobile ? page.locator('#su-q') : page.getByRole('search').getByRole('searchbox')
+  if (isMobile) await page.getByRole('link', { name: 'Suche', exact: true }).click()
+  const feld = isMobile ? page.locator('#su-q') : page.locator('nav.side').getByRole('searchbox')
   await feld.fill('Versicherung Muster')
   await feld.press('Enter')
   await expect(page).toHaveURL(/#\/suche\/Versicherung%20Muster$/)

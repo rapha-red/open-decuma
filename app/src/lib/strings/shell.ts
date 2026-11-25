@@ -19,7 +19,6 @@ export const SHELL = {
   'cmd.befehl': { de: 'Befehl', en: 'Command' },
   'cmd.alle': { de: 'Alle Treffer für „{q}“ ansehen', en: 'View all results for "{q}"' },
   'cmd.ablegen': { de: 'Loslassen, dann wählst du im Scannen, was damit geschieht.', en: 'Release to continue in Scan.' },
-  'cmd.nichts': { de: 'Nichts gefunden.', en: 'Nothing found.' },
   'cmd.c.eingang': { de: 'Eingang öffnen', en: 'Open the Eingang' },
   'cmd.c.scannen': { de: 'Beleg scannen', en: 'Scan a Beleg' },
   'cmd.c.erledigen': { de: 'Zu erledigen öffnen', en: 'Open To do' },
@@ -42,7 +41,6 @@ export const SHELL = {
   'erl.alle_annehmen': { de: 'Alle {n} ausführen', en: 'Run all {n}' },
   'erl.alle_ablehnen': { de: 'Alle {n} ablehnen', en: 'Decline all {n}' },
   'erl.lade': { de: 'Wird geladen', en: 'Loading' },
-  'erl.betrag_offen': { de: 'Betrag noch offen', en: 'Amount not read yet' },
 
   // Scannen
   'scan.art': { de: 'Was ist es?', en: 'What is it?' },
@@ -55,20 +53,16 @@ export const SHELL = {
 
   // notification centre
   'nt.oeffnen': { de: 'Öffnen', en: 'Open' },
-  'nt.zeile': { de: '{wann}', en: '{wann}' },
 
   // Verlauf
   'log.begruendung.spalte': { de: 'Begründung', en: 'Begründung' },
   'log.ohne_system': { de: 'Ohne die Einträge des Systems. Wähle „System“ im Filter „Wer“, um sie zu sehen.', en: 'Without the entries of the system. Choose "System" in the filter "Who" to see them.' },
   'log.tip': { de: 'Wer was getan hat und warum: du, eine Regel, ein API-Schlüssel, der Agent oder ein Berater.', en: 'Who did what and why: you, a Regel, an API-Schlüssel, the Agent or a Berater.' },
 
-  // Suche
-  'su.vorgaenge': { de: 'Vorgänge', en: 'Vorgänge' },
 
   // Mehr (phone)
   'mehr.du_arbeitest': { de: 'Du arbeitest für', en: 'You work for' },
   'mehr.blick': { de: 'Auf einen Blick', en: 'At a glance' },
-  'mehr.verlauf': { de: 'Verlauf', en: 'Verlauf' },
 
   // Konto > Du
   'du.daten_link': { de: 'Deine Daten exportieren oder das Konto löschen', en: 'Export your data or delete the Account' },

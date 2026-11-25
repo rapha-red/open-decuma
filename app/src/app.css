@@ -4,9 +4,13 @@
 *::after {
   box-sizing: border-box;
 }
+html {
+  -webkit-text-size-adjust: 100%;
+}
 html,
 body {
   margin: 0;
+  -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
@@ -650,9 +654,14 @@ input[type='file']::file-selector-button {
 .page-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s4);
+  align-items: center;
+  gap: var(--s3) var(--s4);
   flex-wrap: wrap;
+  margin-bottom: var(--s5);
+}
+.page-head > h1,
+.page-head > p {
+  margin: 0;
 }
 .mtop,
 .mbar {
