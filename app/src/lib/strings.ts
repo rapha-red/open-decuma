@@ -14,6 +14,10 @@ import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
+import { SHELL } from './strings/shell.ts'
+import { BUECHER } from './strings/buecher.ts'
+import { STEUERN } from './strings/steuern.ts'
+import { BERICHTE } from './strings/berichte.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1958,6 +1962,10 @@ export const S = {
   ...RECHTSFORM,
   ...ZM,
   ...VERWALTUNG,
+  ...SHELL,
+  ...BUECHER,
+  ...STEUERN,
+  ...BERICHTE,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S
