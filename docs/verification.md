@@ -74,7 +74,7 @@ The current list of disagreements between the independent catalog and the engine
 
 ## Scenario runs
 
-A few synthetic businesses live through a year and its change, replayed as Commands at their clock: `tests/fixtures/szenarien/*.json` (the seed format of `tests/fixtures/seeds/`, one step per line), run by `crates/decuma-server/tests/szenarien.rs` with `scripts/test.sh szenarien`. Not part of quick or full: each scenario replays twice on fresh databases, a few minutes in all.
+A few synthetic businesses live through a year and its change, replayed as Commands at their clock: `tests/fixtures/szenarien/*.json` (the seed format of `tests/fixtures/seeds/`, one step per line, written by `erzeugen.py` beside them), run by `crates/decuma-server/tests/szenarien.rs` with `scripts/test.sh szenarien`. Not part of quick or full: each scenario replays twice on fresh databases, a few minutes in all.
 
 After every month end of the clock, and at the end, the runner checks the same invariants for every scenario, with no expected value per step:
 
