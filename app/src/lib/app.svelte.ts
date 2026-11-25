@@ -24,7 +24,35 @@ export const app = $state({
   meiner: null as Schemas['Meiner'] | null,
   /** The Kanzlei view: the Mandanten where the person holds a Zugriff, with what waits there. */
   kanzlei: [] as Schemas['KanzleiZeile'][],
+  /** What the installation told the app has arrived (flags, links, the pages of an extension). */
+  installiert: false,
+  /** Pages a build with more crates adds to the app (`installation.links.erweiterung`). */
+  seiten: [] as Seite[],
 })
+
+/** A page of an extension: a Konto tab (`konto/<name>`, the Inhaber's) or a public page without
+ * sign-in (`oeffentlich`, shown bare with a link under the sign-in screens). */
+export type Seite = { pfad: string; ort: 'konto' | 'oeffentlich'; titel: { de: string; en: string }; tip?: { de: string; en: string } }
+/** The ES module of an extension. `zeigen` renders the page of `pfad` into `el` and returns its
+ * clean-up; it is called again when the route or the language changes. */
+export type Erweiterung = {
+  seiten: Seite[]
+  zeigen: (el: HTMLElement, k: ErweiterungKontext) => void | (() => void)
+}
+export type ErweiterungKontext = {
+  /** The route, e.g. `/konto/tarif/verbrauch`. */
+  pfad: string
+  query: Record<string, string>
+  lang: 'de' | 'en'
+  angemeldet: boolean
+  mandant: MandantKurz | null
+  inhaber: boolean
+  call: (kind: 'commands' | 'queries', name: string, payload: unknown) => Promise<any>
+  go: (path: string) => void
+}
+export const erweiterung: { modul: Erweiterung | null } = { modul: null }
+/** The extension page that owns this route, if any. */
+export const seiteVon = (path: string) => app.seiten.find((p) => path === '/' + p.pfad || path.startsWith('/' + p.pfad + '/'))
 
 /** A team member without "Verwalten" works in the books only; Konto keeps the tab Du. */
 export const verwaltet = () => !app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.verwalten
@@ -58,6 +86,15 @@ export async function installation() {
   const flags = await query('installation.flags', {}).catch(() => [])
   app.flags = Object.fromEntries(flags.map((f) => [f.name, f.on]))
   app.links = await query('installation.links', {}).catch(() => ({}))
+  if (app.links.erweiterung) {
+    try {
+      erweiterung.modul = (await import(/* @vite-ignore */ app.links.erweiterung)).default as Erweiterung
+      app.seiten = erweiterung.modul.seiten
+    } catch (e) {
+      console.error('extension', e)
+    }
+  }
+  app.installiert = true
 }
 
 function remembered(): string | null {

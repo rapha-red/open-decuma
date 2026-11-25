@@ -5418,6 +5418,13 @@ pub struct Installation {
     pub datenschutz: Option<String>,
     /// Whether any Account exists; false means the first one needs an Einrichtungslink.
     pub eingerichtet: bool,
+    /// Address of an ES module that adds pages to the app (a build with more crates serves it);
+    /// null in the open build. See `Erweiterung`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erweiterung: Option<String>,
+    /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
+    /// commands of a self-hosted installation.
+    pub gehostet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impressum: Option<String>,
     pub registrierung: Registrierung,

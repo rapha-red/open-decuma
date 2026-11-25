@@ -3303,6 +3303,8 @@ class Installation(TypedDict):
     agb: NotRequired[str | None]
     datenschutz: NotRequired[str | None]
     eingerichtet: bool
+    erweiterung: NotRequired[str | None]
+    gehostet: bool
     impressum: NotRequired[str | None]
     registrierung: Registrierung
     zustellung: Zustellung2

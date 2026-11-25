@@ -34,6 +34,7 @@
   let codeStand = $state('')
   // Self-hosted without SMTP or with closed registration (ADR 0036).
   const zu = $derived(app.links.registrierung === 'geschlossen')
+  const oeffentliche = $derived(app.seiten.filter((p) => p.ort === 'oeffentlich'))
   // The hosted edition (DECUMA_EDITION=gehostet): hosted texts, never a command for a server.
   const gehostet = $derived(app.links.gehostet === true)
   const ohneMail = $derived(app.links.zustellung === 'protokoll')
@@ -391,8 +392,9 @@
   {/if}
 </main>
 
-{#if app.links.impressum}
-  <footer class="bare-foot"><a href={app.links.impressum} target="_blank" rel="noopener">{t('impressum')}</a></footer>
+{#if app.links.impressum || oeffentliche.length}
+  <!-- the public pages of an extension (a hosted build's prices) beside the legal notice -->
+  <footer class="bare-foot">{#each oeffentliche as p (p.pfad)}<a href={'#/' + p.pfad}>{p.titel[lang()]}</a>{/each}{#if app.links.impressum}<a href={app.links.impressum} target="_blank" rel="noopener">{t('impressum')}</a>{/if}</footer>
 {/if}
 
 <style>

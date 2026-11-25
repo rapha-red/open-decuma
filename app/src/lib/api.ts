@@ -124,3 +124,8 @@ export function command<N extends CommandName>(
 export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {
   return call('queries', name, payload)
 }
+
+/** An untyped call for the pages of an extension (they name Commands this app does not know). */
+export function aufruf(kind: 'commands' | 'queries', name: string, payload: unknown) {
+  return kind === 'commands' ? command(name as CommandName, payload as never) : call('queries', name, payload)
+}

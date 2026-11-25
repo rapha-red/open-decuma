@@ -12514,6 +12514,11 @@ export interface components {
             /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
             eingerichtet: boolean;
             /**
+             * @description Address of an ES module that adds pages to the app (a build with more crates serves it);
+             *     null in the open build. See `Erweiterung`.
+             */
+            erweiterung?: string | null;
+            /**
              * @description The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
              *     commands of a self-hosted installation.
              */

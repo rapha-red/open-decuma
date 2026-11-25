@@ -16334,6 +16334,13 @@
             "description": "Whether any Account exists; false means the first one needs an Einrichtungslink.",
             "type": "boolean"
           },
+          "erweiterung": {
+            "description": "Address of an ES module that adds pages to the app (a build with more crates serves it);\nnull in the open build. See `Erweiterung`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "gehostet": {
             "description": "The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the\ncommands of a self-hosted installation.",
             "type": "boolean"
