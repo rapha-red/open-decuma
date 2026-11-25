@@ -118,15 +118,24 @@ async fn start() -> I {
 }
 
 async fn start_mit(registrierung: decuma_mandant::Registrierung) -> I {
+    start_voll(registrierung, false).await
+}
+
+async fn start_voll(registrierung: decuma_mandant::Registrierung, gehostet: bool) -> I {
     server_log();
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), registry(), ablage, true)
+    let mut app = App::open(pool, clock.clone(), registry(), ablage, true)
         .unwrap()
         .mit_registrierung(registrierung);
+    if gehostet {
+        let mut e = decuma_mandant::Einstellungen::default();
+        e.gehostet = true;
+        app.exec.services = Arc::new((*app.exec.services).clone().with(e));
+    }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -1536,15 +1545,20 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
 
 #[tokio::test]
 async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
-    let i = start().await;
+    let mut i = start().await;
     let (s, r) = i.query("installation.links", None, None, json!({})).await;
     assert_eq!(
         (s, r),
         (
             200,
-            json!({ "agb": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false })
+            json!({ "agb": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false })
         )
     );
+    // The hosted edition says so; the app then shows no command of a self-hosted installation.
+    let h = start_voll(decuma_mandant::Registrierung::Offen, true).await;
+    let (_, r) = h.query("installation.links", None, None, json!({})).await;
+    assert_eq!(r["gehostet"], true);
+    h.db.drop().await.unwrap();
     i.account("inhaber@example.com").await;
     let web = ("x-decuma-client", "web");
     let (s, h, body) = raw(
