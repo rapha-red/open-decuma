@@ -30,11 +30,16 @@
     }
   }
   laden()
+  // The Bankkonto paid from (the payment Buchung and the debtor of the file): asked only when there are several.
+  let konten = $state<Schemas['Bankkonto'][]>([])
+  let konto = $state('')
+  query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+  const bankkonto_id = () => konto || null
   async function vermerken(e: SubmitEvent, p: Posten) {
     e.preventDefault()
     error = null
     try {
-      const r = await command('lohn.zahlung_vermerken', { monat, posten: p.schluessel, datum: am })
+      const r = await command('lohn.zahlung_vermerken', { monat, posten: p.schluessel, datum: am, bankkonto_id: bankkonto_id() })
       warnungen = r.warnungen ?? []
       toast(t('lohn.z.vermerkt'))
       offen = ''
@@ -57,7 +62,7 @@
   async function datei(gruppe: Schemas['LohnZahlungsgruppe'], ausfuehrung: string) {
     error = null
     try {
-      const d = await query('lohn.zahlungsdatei', { monat, gruppe, ausfuehrung })
+      const d = await query('lohn.zahlungsdatei', { monat, gruppe, ausfuehrung, bankkonto_id: bankkonto_id() })
       speichern(new Blob([d.inhalt], { type: 'application/xml' }), d.dateiname)
     } catch (x) {
       error = x
@@ -81,6 +86,9 @@
   <a class="icon-btn" href={href('/lohn/zahlungen', { monat: naechster(monat, 1) })} aria-label={t('lohn.lauf.nachher')}><Icon name="right" /></a>
 </nav>
 
+{#if konten.length > 1}
+  <label class="field konto"><span>{t('lohn.z.konto')}</span><select bind:value={konto}>{#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name}</option>{/each}</select></label>
+{/if}
 <Refusal {error} />
 <Warnungen {warnungen} />
 
@@ -119,7 +127,7 @@
         </span>
       </li>
     {/each}
-    <li class="summe"><span class="strong">{t('lohn.z.summe')}</span><span></span><span class="num amount">{geld(summe / 100)}</span><span></span></li>
+    <li class="summe"><span class="strong">{t('lohn.z.summe')}</span><span></span><span class="num amount">{geld(summe)}</span><span></span></li>
   </ul>
 
   <section class="block">
@@ -144,12 +152,27 @@
 {/if}
 
 <style>
+  .monate {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    margin-bottom: var(--s4);
+  }
+  .monate h2 {
+    margin: 0;
+    min-width: 10ch;
+    text-align: center;
+  }
+  .konto {
+    max-width: 320px;
+    margin-bottom: var(--s4);
+  }
   .block {
     margin-top: var(--s6);
   }
   .zahl > li {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 120px auto;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 120px minmax(260px, auto);
     gap: var(--s2) var(--s4);
     align-items: center;
     padding: var(--s3) 0;

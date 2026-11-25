@@ -208,6 +208,7 @@ export const LOHN = {
   'lohn.z.vermerken': { de: 'Als bezahlt vermerken', en: 'Record as paid' },
   'lohn.z.vermerkt': { de: 'Zahlung vermerkt und gebucht.', en: 'Payment recorded and posted.' },
   'lohn.z.zurueck': { de: 'Zahlung zurücknehmen', en: 'Take the payment back' },
+  'lohn.z.konto': { de: 'Bezahlt vom Bankkonto', en: 'Paid from the Bankkonto' },
   'lohn.z.summe': { de: 'Summe des Monats', en: 'Total of the month' },
   'lohn.z.dateien': { de: 'Überweisungsdateien', en: 'Transfer files' },
   'lohn.z.dateien.zeile': { de: 'SEPA-Dateien der offenen Zahlungen zum Hochladen im Online-Banking. Decuma löst keine Zahlung aus. Die Beiträge an die Einzugsstellen kopierst du oben.', en: 'SEPA files of the open payments to upload in online banking. Decuma initiates no payment. Copy the contributions to the Einzugsstellen above.' },

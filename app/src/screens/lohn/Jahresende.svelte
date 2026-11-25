@@ -122,6 +122,17 @@
 {/if}
 
 <style>
+  .monate {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    margin-bottom: var(--s4);
+  }
+  .monate h2 {
+    margin: 0;
+    min-width: 10ch;
+    text-align: center;
+  }
   .block {
     margin-top: var(--s6);
   }
