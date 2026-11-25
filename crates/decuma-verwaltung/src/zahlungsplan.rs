@@ -429,6 +429,55 @@ async fn zeile_im_plan(ctx: &mut Ctx, jahr: i32, schluessel: &str) -> Result<Zei
         })
 }
 
+/// A final payment of a previous year against its Rückstellung (kb jahresabschluss/abschlussbuchungen.md,
+/// section 9, "Abschlusszahlung für ein Vorjahr"), on the Konten of the rule data mapped to `plan`.
+pub struct Abschlusszahlung {
+    pub rueckstellung: String,
+    /// The debit lines beside the Bank: the Rückstellung up to its amount, an excess on the tax for
+    /// previous years.
+    pub soll: Vec<(String, Betrag)>,
+    /// What stays on the Rückstellung after the payment.
+    pub rest: Betrag,
+    /// The income Konto a rest is released to; none where the rule data name none (asked).
+    pub aufloesung: Option<String>,
+}
+
+pub fn abschlusszahlung(
+    w: &Werte,
+    plan: &decuma_buchhaltung::journal::Plan,
+    steuerart: &str,
+    betrag: Betrag,
+    rueckstellung: Betrag,
+) -> Result<Abschlusszahlung, Error> {
+    let konto = |k: &str| -> Result<Option<String>, Error> {
+        w.text_opt(&format!("{k}_{steuerart}"))
+            .map(|r| plan.konto_der_regel(&r))
+            .transpose()
+    };
+    let rs = konto("konto_bescheid")?.ok_or_else(|| internal("rule data lack the Konto of the Rückstellung"))?;
+    let verbraucht = betrag.min(rueckstellung.max(Betrag::ZERO));
+    let mut soll = vec![];
+    if verbraucht > Betrag::ZERO {
+        soll.push((rs.clone(), verbraucht));
+    }
+    if betrag > verbraucht {
+        let v = konto("konto_vorjahr")?
+            .ok_or_else(|| internal("rule data lack the Konto of the tax for previous years"))?;
+        soll.push((v, betrag - verbraucht));
+    }
+    let rest = rueckstellung - verbraucht;
+    Ok(Abschlusszahlung {
+        rueckstellung: rs,
+        soll,
+        rest,
+        aufloesung: if rest > Betrag::ZERO {
+            konto("konto_aufloesung")?
+        } else {
+            None
+        },
+    })
+}
+
 /// "<Steuerkonto> an Bank" for a row, on the Konten of the rule data (SKR04, mapped to the
 /// Kontenplan of the Betrieb). A kind the rule data do not name needs `konto`.
 async fn buchen(
@@ -487,20 +536,12 @@ async fn buchen(
             .bind(datum)
             .fetch_one(ctx.db())
             .await?;
-            let verbraucht = betrag.min(rueckstellung.max(Betrag::ZERO));
-            if verbraucht > Betrag::ZERO {
-                zeilen.push(zeile(k.clone(), Seite::Soll, verbraucht));
-            }
-            if betrag > verbraucht {
-                let v = w
-                    .text_opt(&format!("konto_vorjahr_{}", z.steuerart))
-                    .ok_or_else(|| internal("rule data lack the Konto of the tax for previous years"))?;
-                zeilen.push(zeile(kplan.konto_der_regel(&v)?, Seite::Soll, betrag - verbraucht));
-            }
-            let rest = rueckstellung - verbraucht;
-            if rest > Betrag::ZERO {
-                let Some(a) = w.text_opt(&format!("konto_aufloesung_{}", z.steuerart)) else {
+            let a = abschlusszahlung(&w, &kplan, &z.steuerart, betrag, rueckstellung)?;
+            zeilen.extend(a.soll.into_iter().map(|(k, b)| zeile(k, Seite::Soll, b)));
+            if a.rest > Betrag::ZERO {
+                let Some(ertrag) = a.aufloesung else {
                     let de = decuma_commands::Sprache::De;
+                    let rest = a.rest;
                     return Err(validation(
                         format!("the payment {betrag} is below the Rückstellung {rueckstellung} on Konto {k}: how is the rest of {rest} released?"),
                         format!(
@@ -513,7 +554,7 @@ async fn buchen(
                     .next("Book the release of the rest by hand, then record the payment with its Konto (konto) and a Begründung.")
                     .next_de("Buche die Auflösung des Rests von Hand und halte die Zahlung dann mit Konto und Begründung fest."));
                 };
-                aufloesung = Some((k, kplan.konto_der_regel(&a)?, rest));
+                aufloesung = Some((a.rueckstellung, ertrag, a.rest));
             }
         }
         (None, Some(k)) => {

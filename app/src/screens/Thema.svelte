@@ -88,6 +88,14 @@
   const zeitAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { beginn: b.taetigkeit_beginn ?? '', ende: b.taetigkeit_ende ?? '' }]))
   const zeitVorher = zeitAnfang()
   const zeit = $state(structuredClone(zeitVorher))
+  // A Betrieb added in this sheet arrives with the reloaded `info`: it gets its row too.
+  $effect.pre(() => {
+    for (const b of info.betriebe)
+      if (!zeit[b.id]) {
+        zeitVorher[b.id] = { beginn: b.taetigkeit_beginn ?? '', ende: b.taetigkeit_ende ?? '' }
+        zeit[b.id] = { ...zeitVorher[b.id] }
+      }
+  })
   let gesellschafter = $state<Schemas['Gesellschafter'][]>([])
   let gsName = $state('')
   const gsLaden = () => thema === 'gesellschafter' && query('gesellschafter.liste', {}).then((g) => (gesellschafter = g), (e) => (error = e))

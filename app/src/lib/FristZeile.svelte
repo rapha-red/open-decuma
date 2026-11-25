@@ -6,7 +6,7 @@
   import type { Key } from './strings'
   import type { Frist } from './steuern'
 
-  let { frist, kurz = false }: { frist: Frist; kurz?: boolean } = $props()
+  let { frist, kurz = false, zahllast = true }: { frist: Frist; kurz?: boolean; zahllast?: boolean } = $props()
   const wann = $derived(frist.tage === 0 ? t('frist.heute') : frist.tage === 1 ? t('frist.morgen') : frist.tage > 0 ? t('frist.in_tagen', { n: frist.tage }) : t('frist.vor_tagen', { n: -frist.tage }))
   const verschoben = $derived(frist.verschoben.map((v) => v.feiertag ?? t(`frist.grund.${v.grund}` as Key)).join(', '))
 </script>
@@ -21,7 +21,7 @@
   {/if}
   {#if frist.feiertagspruefung === 'ohne_feiertagspruefung'}<button type="button" class="mark term" use:tip={frist.hinweis}>{t('frist.ohne_feiertage')}</button>{/if}
 </p>
-{#if frist.folge && !kurz}<p class="note attn folge">{frist.folge}</p>{/if}
+{#if frist.folge && !kurz}<p class="note attn folge">{(!zahllast && frist.folge_ohne_zahllast) || frist.folge}</p>{/if}
 
 <style>
   .frist {

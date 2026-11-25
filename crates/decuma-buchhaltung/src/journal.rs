@@ -578,8 +578,8 @@ fn steuer_pruefen(regel: &SchluesselRegel, satz: Betrag, netto: Betrag, typed: B
         (
             format!("{key}: the tax on {netto} is {soll} ({p}%, § 12 UStG), not {typed}"),
             format!("„{bez}“: Die Steuer auf {netto_de} beträgt {soll_de} ({p} %, § 12 UStG), nicht {typed_de}."),
-            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice and clear it with your Steuerberater.",
-            "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung und kläre das mit deinem Steuerberater.",
+            "Leave the tax out. If your invoice states more, you owe the difference as well (§ 14c Abs. 1 UStG): correct the invoice; that depends on your case and Decuma does not decide it, so book the difference by hand (buchung.buchen).",
+            "Lass den Steuerbetrag weg. Weist deine Rechnung mehr aus, schuldest du den Mehrbetrag zusätzlich (§ 14c Abs. 1 UStG): berichtige die Rechnung; das hängt von deinem Fall ab und Decuma entscheidet das nicht, also buche die Differenz von Hand.",
         )
     } else if selbst {
         (
@@ -649,8 +649,8 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         };
         let ok = liste(&erlaubt_ku);
         return Err(validation(en, de)
-            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): clear that with your Steuerberater."))
-            .next_de("Wähle eine Kategorie ohne Vorsteuer (für Einnahmen die Kategorie für Kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): kläre das mit deinem Steuerberater."));
+            .next(format!("Use one of: {ok} (Kategorie erloes_kleinunternehmer for revenue; the gross amount of an expense is the cost). If an invoice of yours states tax, you owe it (§ 14c Abs. 1 UStG): that depends on your case and Decuma does not decide it; book it by hand (buchung.buchen)."))
+            .next_de("Wähle eine Kategorie ohne Vorsteuer (für Einnahmen die Kategorie für Kleinunternehmer; bei Ausgaben ist der Bruttobetrag der Aufwand). Weist eine deiner Rechnungen Steuer aus, schuldest du sie (§ 14c Abs. 1 UStG): das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche es von Hand."));
     }
     if !st.kleinunternehmer && key == KLEINUNTERNEHMER {
         let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
@@ -747,12 +747,12 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
         .next(if art == "personengesellschaft" {
             "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."
         } else {
-            "Clarify with your Steuerberater how the private use or the payment is booked."
+            "That depends on your case. Decuma does not decide it. Book the private use or the payment by hand (buchung.buchen)."
         })
         .next_de(if art == "personengesellschaft" {
             "Buche private Vorgänge auf den Konten des Gesellschafters."
         } else {
-            "Kläre mit deinem Steuerberater, wie die private Nutzung oder die Zahlung gebucht wird."
+            "Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche die private Nutzung oder die Zahlung von Hand."
         })),
         Some((konto, _)) => Err(validation(
             format!("Konto {konto} is a Privatkonto of a Gesellschafter of a Personengesellschaft"),
@@ -849,6 +849,39 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, neu: Neu) -> Result<(Uuid, i64),
             )
             .next("Take over all balances at the cut-off date against the Vortragskonto in one Buchung, or record the year from its start.")
             .next_de("Alle Salden zum Stichtag in einer Buchung gegen das Vortragskonto übernehmen oder das Jahr ab Beginn erfassen"));
+        }
+    }
+    // The books start at the opening values (kb jahresabschluss/jahreswechsel-eroeffnung-und-
+    // festschreibung.md): nothing is booked before the day of the first opening Buchung against the
+    // Vortragskonto; a Saldenvortrag of a closed year does not count.
+    if neu.storno_von.is_none() {
+        let vk: Vec<String> = plan
+            .konten
+            .values()
+            .filter(|k| k.art == "vortrag")
+            .map(|k| k.nummer.clone())
+            .collect();
+        let eroeffnung: Option<NaiveDate> = sqlx::query_scalar(
+            "select min(b.datum) from buchung b where b.betrieb_id = $1 and b.storno_von is null
+               and (b.erfassung is null or b.erfassung -> 'saldenvortrag' is null)
+               and not exists (select 1 from buchung s where s.storno_von = b.id)
+               and exists (select 1 from buchungszeile l where l.buchung_id = b.id and l.konto = any($2))",
+        )
+        .bind(neu.betrieb)
+        .bind(&vk)
+        .fetch_one(ctx.db())
+        .await?;
+        if let Some(e) = eroeffnung.filter(|e| neu.datum < *e) {
+            return Err(validation(
+                format!("the books start with the opening values on {e}; a Buchung on {} lies before them", neu.datum),
+                format!(
+                    "Die Bücher beginnen mit den Eröffnungswerten am {}; eine Buchung am {} liegt davor.",
+                    DE.tag(e),
+                    DE.tag(neu.datum)
+                ),
+            )
+            .next(format!("Book it on {e} or later; a year before belongs to the books kept outside Decuma, whose balances the opening values carry."))
+            .next_de(format!("Buche zum {} oder später; ein früherer Zeitraum gehört zur Buchführung außerhalb von Decuma, deren Salden die Eröffnungswerte tragen.", DE.tag(e))));
         }
     }
     if neu.belege.is_empty() {

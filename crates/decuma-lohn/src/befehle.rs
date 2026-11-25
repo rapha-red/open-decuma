@@ -4,7 +4,7 @@
 
 use chrono::{Datelike, Months, NaiveDate};
 use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile as JZeile};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -193,8 +193,8 @@ impl Command for Berechnen {
 fn kirchensteuer_warnung(ctx: &mut Ctx) {
     ctx.warn(
         "kirchensteuer_ohne_kappung",
-        "Kirchensteuer is the rate of the Land on the Lohnsteuer; a Kappung or Mindestbetrag of the Land is not applied.",
-        "Kirchensteuer ist der Satz des Landes auf die Lohnsteuer; eine Kappung oder ein Mindestbetrag des Landes wird nicht angewandt.",
+        "Kirchensteuer: the rate of the Land on the Lohnsteuer. A Kappung and a Mindestkirchensteuer are not taken into account.",
+        "Kirchensteuer: Satz des Bundeslands auf die Lohnsteuer. Eine Kappung und eine Mindestkirchensteuer sind nicht berücksichtigt.",
     );
 }
 
@@ -706,9 +706,8 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
 fn rechnen(ctx: &mut Ctx, d: &Daten) -> Result<Monat, Error> {
     let personen: Vec<Person> = d.personen.iter().map(|p| p.3.clone()).collect();
     let m = monat::abrechnen(&d.werte, &d.einstellungen.land, &personen)?;
-    if m.abrechnungen.iter().any(|a| a.konfession.is_some()) {
-        kirchensteuer_warnung(ctx);
-    }
+    // The Kirchensteuer method is a fact the Abrechnung states once beside the amount (the screen),
+    // not a warning of every run.
     let vpg = d.werte.d("sv.versicherungspflichtgrenze_jahr")?;
     for (_, name, _, p) in d
         .personen
@@ -988,7 +987,7 @@ impl Command for Korrigieren {
         }
         let (id, _, buchungen) = aktiver_lauf(ctx, b, m).await?.ok_or_else(|| {
             Error::new(Code::NotFound, format!("{} has no settled run", p.monat))
-                .de(format!("{} ist nicht abgerechnet.", p.monat))
+                .de(format!("{} ist nicht abgerechnet.", Sprache::De.monat(m)))
         })?;
         let mut storno = Vec::new();
         for bu in buchungen {

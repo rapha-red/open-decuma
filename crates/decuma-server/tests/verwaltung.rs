@@ -1009,6 +1009,15 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 .await
                 .unwrap();
         assert_eq!(rec, ("bescheid".into(), "solidaritaetszuschlag".into(), 2026));
+        // The year-end check of 2027 finds the recorded final payment and the rest on 0955.
+        let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2027 })).await;
+        assert!(
+            w["pruefungen"]
+                .to_string()
+                .contains("Abschlusszahlung 250,00 Euro gebucht, Saldo noch 25,99 Euro"),
+            "{}",
+            w["pruefungen"]
+        );
     }
     i.ende().await;
 }

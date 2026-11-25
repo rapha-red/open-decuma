@@ -237,8 +237,9 @@ async fn muster_januar_end_to_end() {
     stati.sort();
     assert_eq!(stati, [200, 409], "{x:?} {y:?}");
     let (erster, zweiter) = if x.0 == 409 { (y.1, x.1) } else { (x.1, y.1) };
+    // The Kirchensteuer method is stated on the Abrechnung, not warned on every run.
     assert!(
-        codes(&erster).contains(&"kirchensteuer_ohne_kappung".to_string()),
+        !codes(&erster).contains(&"kirchensteuer_ohne_kappung".to_string()),
         "{erster}"
     );
     assert_eq!(zweiter["next_step"], "Lauf korrigieren", "{zweiter}");
@@ -684,6 +685,8 @@ async fn anmeldung_als_meldung() {
     assert_eq!(zeilen[1], (Value::Null, json!("26 01")));
     let kennzahlen: Vec<&str> = zeilen[2..].iter().map(|z| z.0.as_str().unwrap()).collect();
     assert_eq!(kennzahlen, ["86", "42", "48", "49", "61", "62", "83"]);
+    // As typed into the form: a decimal comma (UI check train 12), the count of Kz 86 whole.
+    assert_eq!((&zeilen[2].1, &zeilen[3].1), (&json!("2"), &json!("2111,16")));
     let (s, r) = i
         .cmd(
             &t,

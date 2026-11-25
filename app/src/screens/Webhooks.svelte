@@ -28,6 +28,11 @@
   }
   laden()
   query('ereignis.typen', {}).then((x) => (typen = x), () => {})
+  /** An event type in words ("Wenn eine Buchung gebucht wurde"), its code only where none is known. */
+  const typText = (typ: string) => {
+    const b = typen.find((x) => x.typ === typ)?.beschreibung
+    return b ? t('ereignis.wenn', { was: b }) : typ
+  }
 
   async function tun(fn: () => Promise<unknown>) {
     error = null
@@ -76,10 +81,10 @@
 
   const STATUS = ['offen', 'zugestellt', 'fehlgeschlagen']
   const cols: Col<Schemas['WebhookZustellung']>[] = [
-    { key: 'ereignis_typ', label: t('ereignis.typ'), value: (z) => z.ereignis_typ },
+    { key: 'ereignis_typ', label: t('ereignis.typ'), value: (z) => typText(z.ereignis_typ) },
     { key: 'erstellt_am', label: t('ereignis.zeit'), sort: true, date: true, value: (z) => datum(z.erstellt_am, true) },
     { key: 'status', label: t('ereignis.status'), options: STATUS.map((x) => [x, t(`zustellung.${x}` as Key)]), value: (z) => t(`zustellung.${z.status}` as Key) },
-    { key: 'http_code', label: t('zustellung.ergebnis'), value: (z) => [z.http_code ? `HTTP ${z.http_code}` : '', z.dauer_ms != null ? `${z.dauer_ms} ms` : '', t('zustellung.versuche', { n: z.versuche }), z.fehler ?? ''].filter(Boolean).join(' · ') },
+    { key: 'http_code', label: t('zustellung.ergebnis'), value: (z) => [z.http_code ? `HTTP ${z.http_code}` : '', z.dauer_ms != null ? `${z.dauer_ms} ms` : '', t(z.versuche === 1 ? 'zustellung.versuch' : 'zustellung.versuche', { n: z.versuche }), z.fehler ?? ''].filter(Boolean).join(' · ') },
   ]
 </script>
 
@@ -98,7 +103,7 @@
   {#each hooks ?? [] as w (w.webhook_id)}
     <li class="row static">
       <span class="row-label"><span class="mono">{w.url}</span>{#if w.beschreibung}<br /><span class="quiet small">{w.beschreibung}</span>{/if}</span>
-      <span class="row-value"><span class="status" class:an={w.aktiv} class:attn={w.pausiert_grund === 'fehler'}>{zustand(w)}</span><br /><span class="quiet small mono">{w.ereignisse.join(', ')}</span></span>
+      <span class="row-value"><span class="status" class:an={w.aktiv} class:attn={w.pausiert_grund === 'fehler'}>{zustand(w)}</span><br /><span class="quiet small">{w.ereignisse.map(typText).join('; ')}</span></span>
       <span class="actions left">
         {#if w.aktiv}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.pausieren', { webhook_id: w.webhook_id }))}>{t('webhook.pausieren')}<span class="sr"> {w.url}</span></button>
         {:else}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.aktivieren', { webhook_id: w.webhook_id }))}>{t('webhook.aktivieren')}<span class="sr"> {w.url}</span></button>{/if}

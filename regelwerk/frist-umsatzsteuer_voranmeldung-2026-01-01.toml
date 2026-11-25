@@ -7,6 +7,8 @@
 # - verschiebung: an end on a Saturday, Sunday or public holiday moves to the next working day.
 #   Holidays: `frist-feiertage-*.toml`, those of the Land of the Finanzamt.
 # - folge_heute, folge_abgelaufen: the consequence when the Frist is today or passed (de, en).
+# - folge_heute_ohne_zahllast, folge_abgelaufen_ohne_zahllast: the same for a Voranmeldung
+#   without an amount to pay (nil or Erstattung): no payment, so no Säumniszuschlag sentence.
 # kb: umsatzsteuer/voranmeldungszeitraum-und-fristen.md, umsatzsteuer/dauerfristverlaengerung.md,
 # fristen/feiertage-und-fristverschiebung.md, umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md.
 art = "frist"
@@ -69,3 +71,21 @@ en = "The Frist has passed: file the Voranmeldung now and pay any amount due now
 [eintrag.quelle]
 url = "https://ao.bundesfinanzministerium.de/ao/2026/Abgabenordnung/Fuenfter-Teil/Zweiter-Abschnitt/Zweiter-Unterabschnitt/Paragraf-240/inhalt.html"
 abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "folge_heute_ohne_zahllast"
+norm = "§ 18 Abs. 1 UStG, § 152 Abs. 1 AO"
+de = "Heute endet die Frist für die Abgabe. Danach ist die Voranmeldung verspätet: Das Finanzamt kann einen Verspätungszuschlag festsetzen."
+en = "Today is the last day for filing. After it the Voranmeldung is late: the Finanzamt may set a Verspätungszuschlag."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-11
+
+[[eintrag]]
+schluessel = "folge_abgelaufen_ohne_zahllast"
+norm = "§ 152 Abs. 1 AO, Abschnitt 18.4 Abs. 1 Satz 3 UStAE"
+de = "Die Frist ist abgelaufen: Übermittle die Voranmeldung sofort. Ein Verspätungszuschlag liegt im Ermessen des Finanzamts, und verspätete Abgabe kann zum Widerruf einer Dauerfristverlängerung führen."
+en = "The Frist has passed: file the Voranmeldung now. A Verspätungszuschlag is at the Finanzamt's discretion, and late filing can lead it to revoke a Dauerfristverlängerung."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-11

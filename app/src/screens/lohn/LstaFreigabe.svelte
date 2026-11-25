@@ -94,8 +94,8 @@
 <div class="frame">
   {#if !druck}<header class="top"><Crumbs trail={[[t('nav.lohn'), '#/lohn/meldungen'], [titel, zurueck]]} current={t('fr.titel')} /></header>{/if}
   <main class="col">
-    {#if !siehtLohn()}<p class="note">{t('lohn.kein_recht')}</p>{/if}
-    <Refusal {error} />
+    <!-- one message: without "Sieht Lohn" the note, never also the refusal of the read -->
+    {#if !siehtLohn()}<p class="note">{t('lohn.kein_recht')}</p>{:else}<Refusal {error} />{/if}
     {#if druck && blatt}
       <h1>{titel}</h1>
       {@render eingabeblatt(blatt)}

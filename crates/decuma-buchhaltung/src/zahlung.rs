@@ -718,8 +718,8 @@ pub(crate) async fn buchen(
                 if ku {
                     ctx.warn(
                         "kleinunternehmer_nachversteuerung",
-                        &format!("Offener Posten {} was booked with KLEINUNTERNEHMER, but on {datum} regular taxation applies: an Entgelt received after the change is taxable (Abschnitt 19.7 Abs. 1 UStAE). The Buchung needs a Korrektur with the taxed key; clear it with your Steuerberater.", p.nummer),
-                        &format!("Der Offene Posten {} wurde mit KLEINUNTERNEHMER gebucht, am {} gilt aber die Regelbesteuerung: ein nach dem Wechsel vereinnahmtes Entgelt ist steuerpflichtig (Abschnitt 19.7 Abs. 1 UStAE). Die Buchung braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; kläre das mit deinem Steuerberater.", p.nummer, DE.tag(datum)),
+                        &format!("Offener Posten {} was booked with KLEINUNTERNEHMER, but on {datum} regular taxation applies: an Entgelt received after the change is taxable (Abschnitt 19.7 Abs. 1 UStAE). The Buchung needs a Korrektur with the taxed key; that depends on your case and Decuma does not decide it; book the Korrektur by hand (buchung.buchen).", p.nummer),
+                        &format!("Der Offene Posten {} wurde mit KLEINUNTERNEHMER gebucht, am {} gilt aber die Regelbesteuerung: ein nach dem Wechsel vereinnahmtes Entgelt ist steuerpflichtig (Abschnitt 19.7 Abs. 1 UStAE). Die Buchung braucht eine Korrektur mit dem steuerpflichtigen Schlüssel; das hängt von deinem Fall ab und Decuma entscheidet das nicht; buche die Korrektur von Hand.", p.nummer, DE.tag(datum)),
                     );
                 }
             }

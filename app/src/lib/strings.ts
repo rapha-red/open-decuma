@@ -903,6 +903,7 @@ export const S = {
   'frist.oeffnen': { de: 'Öffnen', en: 'Open' },
   'frist.titel.monat': { de: 'Voranmeldung {monat} {jahr}', en: 'Voranmeldung {monat} {jahr}' },
   'frist.titel.quartal': { de: 'Voranmeldung {q}. Quartal {jahr}', en: 'Voranmeldung Q{q} {jahr}' },
+  'frist.titel.einspruch': { de: 'Einspruchsfrist: {bescheid}', en: 'Einspruch deadline: {bescheid}' },
   'frist.jahr': { de: 'Jahr', en: 'Year' },
 
   'meldungen.jahr': { de: 'Jahr', en: 'Year' },
@@ -1901,6 +1902,8 @@ export const S = {
   'zustellung.fehlgeschlagen': { de: 'fehlgeschlagen', en: 'failed' },
   'zustellung.ergebnis': { de: 'Ergebnis', en: 'Result' },
   'zustellung.versuche': { de: '{n} Versuche', en: '{n} tries' },
+  'zustellung.versuch': { de: '{n} Versuch', en: '{n} try' },
+  'ereignis.wenn': { de: 'Wenn {was}', en: 'When {was}' },
   'eingang_webhook.titel': { de: 'Eingehend', en: 'Inbound' },
   'eingang_webhook.lead': { de: 'Eine Adresse, an die ein Programm Belege oder Bankumsätze sendet. Sie laufen durch dieselben Prüfungen wie ein Upload.', en: 'An address to which a program sends Belege or Bankumsätze. They run through the same checks as an upload.' },
   'eingang_webhook.adresse': { de: 'Adresse', en: 'Address' },

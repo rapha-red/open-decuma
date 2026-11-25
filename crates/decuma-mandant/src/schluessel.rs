@@ -105,7 +105,7 @@ impl Command for Anlegen {
                         klasse_str(*k)
                     ))
                     .next("Ask the Inhaber for the capability.")
-                    .next_de("den Inhaber um das Recht bitten"));
+                    .next_de("Bitte den Inhaber um das Recht."));
                 }
             }
         }

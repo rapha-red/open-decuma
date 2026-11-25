@@ -259,7 +259,12 @@ async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
     let zeilen = <crate::befehle::Liste as Command>::handle(q, ctx).await?.liste.zeilen;
     let heute = ctx.heute();
     let mut ohne = 0;
-    for z in zeilen.iter().filter(|z| z.bis < heute) {
+    // Voranmeldungen only: the list also carries the Zusammenfassenden Meldungen, which take no
+    // Prüfvermerk here (and whose Meldungsstand `stand` does not compute).
+    for z in zeilen
+        .iter()
+        .filter(|z| z.bis < heute && z.meldung.starts_with("ustva-"))
+    {
         // ponytail: the Meldungsstand is computed a second time; a hash on the list row saves it.
         let hash = stand(ctx, &z.meldung).await?.b.hash;
         let gedeckt: bool =
@@ -339,12 +344,9 @@ impl Command for Kanzlei {
                 .iter()
                 .filter(|a| lohn || !decuma_mandant::richtlinie::ist_lohn(a))
                 .count() as i64;
-            // A Mandant without Voranmeldungen (no Voranmeldungszeitraum yet) has none waiting.
-            let (meldungen_ohne_pruefvermerk, naechste_frist) = match wartet(ctx).await {
-                Ok(w) => w,
-                Err(e) if e.code == Code::Internal => return Err(e),
-                Err(_) => (0, None),
-            };
+            // Never read as zero: a refusal here is reported, not counted as "nothing waits"
+            // (a Mandant without a Voranmeldungszeitraum lists no Meldung and so has none).
+            let (meldungen_ohne_pruefvermerk, naechste_frist) = wartet(ctx).await?;
             out.push(KanzleiZeile {
                 mandant_id: MandantId(m),
                 anzeigename,

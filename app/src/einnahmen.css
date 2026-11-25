@@ -113,7 +113,8 @@
   color: #111;
   overflow: hidden;
 }
-.blatt {
+/* only the A4 page: the Eingabeblätter of the Freigabe use the class name `blatt` for their lists */
+.a4 > .blatt {
   display: flex;
   flex-direction: column;
   gap: 2.4cqw;
