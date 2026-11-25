@@ -2049,7 +2049,8 @@ pub struct BerichtigungErhalten {
 pub struct BerichtigungPayload {
     /// The Beleg of the original invoice, waiting for its correction.
     pub beleg_id: uuid::Uuid,
-    /// The Belegdaten as corrected (the missing details added); absent: as captured.
+    /// The details the corrected invoice adds or changes (for example aussteller_steuernummer):
+    /// each field given replaces the captured one, the others stay as captured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belegdaten: Option<BelegdatenEingabe>,
     /// The corrected invoice as a Beleg, cited by the new Buchung.
@@ -2328,6 +2329,9 @@ pub struct BetriebErgebnis {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BetriebInfo {
     pub bezeichnung: String,
+    /// The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchfuehrungspflicht_mitteilung_am: Option<chrono::NaiveDate>,
     pub id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_id: Option<uuid::Uuid>,
@@ -12653,6 +12657,8 @@ pub type BestaetigungVormerkenPayload = VormerkenPayload;
 pub type BestaetigungVormerkenOutput = BestaetigungId;
 pub type BetriebAnlegenPayload = BetriebNeu;
 pub type BetriebAnlegenOutput = Id;
+pub type BetriebBuchfuehrungspflichtMitteilungSetzenPayload = MitteilungPayload;
+pub type BetriebBuchfuehrungspflichtMitteilungSetzenOutput = Mitteilung;
 pub type BetriebDatevSetzenPayload = DatevNummernPayload;
 pub type BetriebDatevSetzenOutput = DatevNummern;
 pub type BetriebTaetigkeitSetzenPayload = TaetigkeitPayload;
@@ -12691,6 +12697,8 @@ pub type EingangWebhookEinliefernPayload = WebhookPayload;
 pub type EingangWebhookEinliefernOutput = Eingeliefert2;
 pub type EingangWebhookAnlegenPayload = Leer8;
 pub type EingangWebhookAnlegenOutput = EingangNeu;
+pub type EingangsrechnungBerichtigungErhaltenPayload = BerichtigungPayload;
+pub type EingangsrechnungBerichtigungErhaltenOutput = BerichtigungErhalten;
 pub type EinladungAnnehmenPayload = AnnehmenPayload2;
 pub type EinladungAnnehmenOutput = Angenommen2;
 pub type EinladungErneutSendenPayload = EinladungId;
@@ -12798,7 +12806,7 @@ pub type InstallationEinrichtungscodeErzeugenPayload = Leer13;
 pub type InstallationEinrichtungscodeErzeugenOutput = Einmallink;
 pub type JahrBerichtigungAbschliessenPayload = FestschreibenPayload;
 pub type JahrBerichtigungAbschliessenOutput = Gesperrt;
-pub type JahrBerichtigungBeginnenPayload = BerichtigungPayload;
+pub type JahrBerichtigungBeginnenPayload = BerichtigungPayload2;
 pub type JahrBerichtigungBeginnenOutput = Erfasst;
 pub type JahrFestschreibenPayload = FestschreibenPayload;
 pub type JahrFestschreibenOutput = Gesperrt;
@@ -12928,6 +12936,8 @@ pub type PushAbbestellenPayload = PushId;
 pub type PushAbbestellenOutput = PushId;
 pub type PushAbonnierenPayload = AboPayload;
 pub type PushAbonnierenOutput = PushId;
+pub type RechnungAlsERechnungBerichtigenPayload = RechnungId;
+pub type RechnungAlsERechnungBerichtigenOutput = Rechnung;
 pub type RechnungAlsGesendetMarkierenPayload = RechnungMarkieren;
 pub type RechnungAlsGesendetMarkierenOutput = Rechnung;
 pub type RechnungAusstellenPayload = AusstellenPayload;
@@ -12950,6 +12960,8 @@ pub type RechnungZustimmung14cErfassenPayload = ZustimmungPayload;
 pub type RechnungZustimmung14cErfassenOutput = ZustimmungErfasst;
 pub type RechnungsangabenSetzenPayload = AngabenSetzen;
 pub type RechnungsangabenSetzenOutput = Rechnungsangaben;
+pub type RechnungsbesitzBestaetigenPayload = BestaetigenPayload;
+pub type RechnungsbesitzBestaetigenOutput = Bestaetigt;
 pub type RechtsformSetzenPayload = RechtsformPayload;
 pub type RechtsformSetzenOutput = RechtsformGesetzt;
 pub type RegelAendernPayload = AendernPayload3;
@@ -13317,8 +13329,12 @@ pub type RechnungListePayload = Listenabfrage;
 pub type RechnungListeOutput = RechnungListe;
 pub type RechnungVorschauPayload = RechnungId;
 pub type RechnungVorschauOutput = Inhalt2;
+pub type RechnungXmlKopiePayload = RechnungId;
+pub type RechnungXmlKopieOutput = XmlDatei;
 pub type RechnungsangabenLesenPayload = BetriebPayload;
 pub type RechnungsangabenLesenOutput = Rechnungsangaben;
+pub type RechnungsbesitzOffenPayload = Leer4;
+pub type RechnungsbesitzOffenOutput = OffeneListe;
 pub type RechnungspruefungLesenPayload = BelegPayload2;
 pub type RechnungspruefungLesenOutput = Ergebnis5;
 pub type RegelEntwurfAusVorgangPayload = VorgangId;

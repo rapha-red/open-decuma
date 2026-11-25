@@ -937,6 +937,10 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
         json!({ "betrieb_id": b["id"], "mitteilung_am": "2026-06-01" }),
     )
     .await;
+    assert_eq!(
+        i.query(&t, &m, "mandant.lesen", json!({})).await.1["betriebe"][0]["buchfuehrungspflicht_mitteilung_am"],
+        "2026-06-01"
+    );
     assert_eq!(i.query(&t, &m, "euer.lesen", json!({ "jahr": 2026 })).await.0, 200);
     let (s, r) = i.query(&t, &m, "euer.lesen", json!({ "jahr": 2027 })).await;
     assert_eq!(s, 403, "{r}");

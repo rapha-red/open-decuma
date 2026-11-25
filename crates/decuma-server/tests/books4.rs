@@ -2139,9 +2139,13 @@ async fn warten_auf_berichtigte_rechnung() {
             &t,
             &m,
             "eingangsrechnung.berichtigung_erhalten",
-            json!({ "beleg_id": ohne_stnr["beleg_id"], "zugang": "2026-05-05" }),
+            json!({ "beleg_id": ohne_stnr["beleg_id"], "zugang": "2026-05-05", "belegdaten": { "aussteller_steuernummer": "Muster-Steuernummer" } }),
         )
         .await;
+    assert!(
+        !codes(&a).contains(&"rechnungsangabe_fehlt".to_string()),
+        "the corrected detail is taken: {a}"
+    );
     assert_eq!(
         (a["rueckwirkend"].as_bool(), a["zeitraum"].as_str()),
         (Some(true), Some("2026-02")),

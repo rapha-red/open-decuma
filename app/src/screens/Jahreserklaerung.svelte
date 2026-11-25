@@ -50,14 +50,28 @@
   const blockiert = $derived(wartet || !!m?.nichtUnterstuetzt)
 
   // § 141 AO: the day the Finanzamt announced its notice; from the following year no EÜR.
-  const grenze = $derived(!!m?.warnungen.some((w) => w.code === 'buchfuehrungsgrenze_ueberschritten'))
   let mitteilung = $state('')
+  let gespeichert = $state(false)
+  let betriebId = $state('')
+  $effect(() => {
+    if (j?.art !== 'euer') return
+    query('mandant.lesen', {}).then(
+      (ml) => {
+        const b = ml.betriebe[0]
+        betriebId = b?.id ?? ''
+        mitteilung = b?.buchfuehrungspflicht_mitteilung_am ?? ''
+        gespeichert = !!mitteilung
+      },
+      () => {},
+    )
+  })
+  const grenze = $derived(gespeichert || !!m?.warnungen.some((w) => w.code === 'buchfuehrungsgrenze_ueberschritten'))
   async function mitteilungSpeichern(e: SubmitEvent) {
     e.preventDefault()
     error = null
     try {
-      const ml = await query('mandant.lesen', {})
-      await command('betrieb.buchfuehrungspflicht_mitteilung_setzen', { betrieb_id: ml.betriebe[0].id, mitteilung_am: mitteilung })
+      await command('betrieb.buchfuehrungspflicht_mitteilung_setzen', { betrieb_id: betriebId, mitteilung_am: mitteilung || null })
+      gespeichert = !!mitteilung
       toast(t('toast.gespeichert'))
     } catch (err) {
       error = err
@@ -100,7 +114,7 @@
   <Warnungen warnungen={m.warnungen} />
   {#if grenze}
     <form class="felder" data-testid="mitteilung" onsubmit={mitteilungSpeichern}>
-      <label class="field"><span title={t('euer.mitteilung.tip')}>{t('euer.mitteilung')}</span><input type="date" bind:value={mitteilung} required /></label>
+      <label class="field"><span title={t('euer.mitteilung.tip')}>{t('euer.mitteilung')}</span><input type="date" bind:value={mitteilung} /></label>
       <button class="btn">{t('euer.mitteilung.speichern')}</button>
     </form>
   {/if}

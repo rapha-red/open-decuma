@@ -96,15 +96,19 @@ pub async fn grenzen(ctx: &mut Ctx, jahr: i32) -> Result<Grenzen, Error> {
 /// and is taken off (kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Gesamtumsatz: Skonto,
 /// Erstattung, Forderungsausfall"); a written-off rest was never received.
 pub async fn gesamtumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
-    gesamtumsatz_von(ctx, jahr, None).await
+    gesamtumsatz_von(ctx, jahr, None, true).await
 }
 
-/// The same sum for one Betrieb (§ 141 Abs. 1 Satz 1 AO: the limits are per Betrieb).
+/// The same sum for one Betrieb for § 141 Abs. 1 Satz 1 Nr. 1 AO: the limits are per Betrieb, and
+/// the payments a person answered do not count for the Kleinunternehmer limit (sales of
+/// Anlagevermögen, § 19 Abs. 2 Satz 2 UStG) count here, since § 141 refers to Satz 1 only (kb
+/// jahresabschluss/euer-und-anlage-aveuer.md, "Hinweis, wenn eine Grenze des § 141 AO überschritten
+/// ist", Regel 1).
 pub async fn gesamtumsatz_des_betriebs(ctx: &mut Ctx, jahr: i32, betrieb: Uuid) -> Result<Betrag, Error> {
-    gesamtumsatz_von(ctx, jahr, Some(betrieb)).await
+    gesamtumsatz_von(ctx, jahr, Some(betrieb), false).await
 }
 
-async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Betrag, Error> {
+async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausnahmen: bool) -> Result<Betrag, Error> {
     let summe: Betrag = sqlx::query_scalar(concat!(
         "with rolle as (",
         crate::zahlung::rollen!(),
@@ -129,11 +133,12 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Re
            from buchungszeile l where l.buchung_id = z.posten_id) e
          where z.art = 'forderung' and extract(year from z.datum) = $1
            and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)
-           and not exists (select 1 from umsatz_ausnahme a where a.buchung_id = z.buchung_id)
+           and (not $3 or not exists (select 1 from umsatz_ausnahme a where a.buchung_id = z.buchung_id))
            and ($2::uuid is null or exists (select 1 from buchung pb where pb.id = z.posten_id and pb.betrieb_id = $2))",
     ))
     .bind(jahr)
     .bind(betrieb)
+    .bind(ausnahmen)
     .fetch_one(ctx.db())
     .await?;
     Ok(summe.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero))

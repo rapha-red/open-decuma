@@ -315,7 +315,8 @@ pub struct BerichtigungPayload {
     /// The corrected invoice as a Beleg, cited by the new Buchung.
     #[serde(default)]
     pub berichtigung_beleg_id: Option<Uuid>,
-    /// The Belegdaten as corrected (the missing details added); absent: as captured.
+    /// The details the corrected invoice adds or changes (for example aussteller_steuernummer):
+    /// each field given replaces the captured one, the others stay as captured.
     #[serde(default)]
     pub belegdaten: Option<crate::erfassung::BelegdatenEingabe>,
 }
@@ -370,7 +371,16 @@ impl Command for BerichtigungEingegangen {
         let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
         let zurueck = berichtigung_wirkt_zurueck(&f);
         if let Some(d) = p.belegdaten {
-            e.belegdaten = d;
+            let mut alt = crate::json(&e.belegdaten)?;
+            if let (Some(a), serde_json::Value::Object(neu)) = (alt.as_object_mut(), crate::json(&d)?) {
+                for (k, v) in neu {
+                    let leer = v.is_null() || (k == "zeilen" && v.as_array().is_some_and(Vec::is_empty));
+                    if !leer {
+                        a.insert(k, v);
+                    }
+                }
+            }
+            e.belegdaten = serde_json::from_value(alt).map_err(crate::internal)?;
         }
         e.auf_berichtigung_warten = false;
         e.berichtigung_zugang = (!zurueck).then_some(p.zugang);

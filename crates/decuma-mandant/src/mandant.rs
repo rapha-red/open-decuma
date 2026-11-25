@@ -377,6 +377,8 @@ pub struct BetriebInfo {
     pub taetigkeit_ende: Option<NaiveDate>,
     /// natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for).
     pub taetigkeitsart: Option<Taetigkeitsart>,
+    /// The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
+    pub buchfuehrungspflicht_mitteilung_am: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -441,8 +443,9 @@ impl Command for Lesen {
                 .fetch_all(ctx.db())
                 .await?;
         #[allow(clippy::type_complexity)]
-        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>)> = sqlx::query_as(
-            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart from betrieb order by angelegt_am, id",
+        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>)> = sqlx::query_as(
+            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart, buchfuehrungspflicht_mitteilung_am
+             from betrieb order by angelegt_am, id",
         )
                 .fetch_all(ctx.db())
                 .await?;
@@ -475,7 +478,8 @@ impl Command for Lesen {
             betriebe: betriebe
                 .into_iter()
                 .map(
-                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, art)| BetriebInfo {
+                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, art, mitteilung)| BetriebInfo {
+                        buchfuehrungspflicht_mitteilung_am: mitteilung,
                         id,
                         bezeichnung,
                         person_id,

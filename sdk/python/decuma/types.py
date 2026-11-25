@@ -1373,6 +1373,7 @@ class BetriebErgebnis(TypedDict):
 
 class BetriebInfo(TypedDict):
     bezeichnung: str
+    buchfuehrungspflicht_mitteilung_am: NotRequired[str | None]
     id: str
     person_id: NotRequired[str | None]
     taetigkeit_beginn: NotRequired[str | None]
@@ -8009,6 +8010,8 @@ BestaetigungVormerkenPayload = VormerkenPayload
 BestaetigungVormerkenOutput = BestaetigungId
 BetriebAnlegenPayload = BetriebNeu
 BetriebAnlegenOutput = Id
+BetriebBuchfuehrungspflichtMitteilungSetzenPayload = MitteilungPayload
+BetriebBuchfuehrungspflichtMitteilungSetzenOutput = Mitteilung
 BetriebDatevSetzenPayload = DatevNummernPayload
 BetriebDatevSetzenOutput = DatevNummern
 BetriebTaetigkeitSetzenPayload = TaetigkeitPayload
@@ -8047,6 +8050,8 @@ EingangWebhookEinliefernPayload = WebhookPayload
 EingangWebhookEinliefernOutput = Eingeliefert2
 EingangWebhookAnlegenPayload = Leer8
 EingangWebhookAnlegenOutput = EingangNeu
+EingangsrechnungBerichtigungErhaltenPayload = BerichtigungPayload
+EingangsrechnungBerichtigungErhaltenOutput = BerichtigungErhalten
 EinladungAnnehmenPayload = AnnehmenPayload2
 EinladungAnnehmenOutput = Angenommen2
 EinladungErneutSendenPayload = EinladungId
@@ -8154,7 +8159,7 @@ InstallationEinrichtungscodeErzeugenPayload = Leer13
 InstallationEinrichtungscodeErzeugenOutput = Einmallink
 JahrBerichtigungAbschliessenPayload = FestschreibenPayload
 JahrBerichtigungAbschliessenOutput = Gesperrt
-JahrBerichtigungBeginnenPayload = BerichtigungPayload
+JahrBerichtigungBeginnenPayload = BerichtigungPayload2
 JahrBerichtigungBeginnenOutput = Erfasst
 JahrFestschreibenPayload = FestschreibenPayload
 JahrFestschreibenOutput = Gesperrt
@@ -8284,6 +8289,8 @@ PushAbbestellenPayload = PushId
 PushAbbestellenOutput = PushId
 PushAbonnierenPayload = AboPayload
 PushAbonnierenOutput = PushId
+RechnungAlsERechnungBerichtigenPayload = RechnungId
+RechnungAlsERechnungBerichtigenOutput = Rechnung
 RechnungAlsGesendetMarkierenPayload = RechnungMarkieren
 RechnungAlsGesendetMarkierenOutput = Rechnung
 RechnungAusstellenPayload = AusstellenPayload
@@ -8306,6 +8313,8 @@ RechnungZustimmung14cErfassenPayload = ZustimmungPayload
 RechnungZustimmung14cErfassenOutput = ZustimmungErfasst
 RechnungsangabenSetzenPayload = AngabenSetzen
 RechnungsangabenSetzenOutput = Rechnungsangaben
+RechnungsbesitzBestaetigenPayload = BestaetigenPayload
+RechnungsbesitzBestaetigenOutput = Bestaetigt
 RechtsformSetzenPayload = RechtsformPayload
 RechtsformSetzenOutput = RechtsformGesetzt
 RegelAendernPayload = AendernPayload3
@@ -8673,8 +8682,12 @@ RechnungListePayload = Listenabfrage
 RechnungListeOutput = RechnungListe
 RechnungVorschauPayload = RechnungId
 RechnungVorschauOutput = Inhalt2
+RechnungXmlKopiePayload = RechnungId
+RechnungXmlKopieOutput = XmlDatei
 RechnungsangabenLesenPayload = BetriebPayload
 RechnungsangabenLesenOutput = Rechnungsangaben
+RechnungsbesitzOffenPayload = Leer4
+RechnungsbesitzOffenOutput = OffeneListe
 RechnungspruefungLesenPayload = BelegPayload2
 RechnungspruefungLesenOutput = Ergebnis5
 RegelEntwurfAusVorgangPayload = VorgangId

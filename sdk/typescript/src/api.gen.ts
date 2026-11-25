@@ -9739,7 +9739,8 @@ export interface components {
              */
             beleg_id: string;
             /**
-             * @description The Belegdaten as corrected (the missing details added); absent: as captured.
+             * @description The details the corrected invoice adds or changes (for example aussteller_steuernummer):
+             *     each field given replaces the captured one, the others stay as captured.
              * @default null
              */
             belegdaten?: components["schemas"]["BelegdatenEingabe"] | null;
@@ -10027,6 +10028,11 @@ export interface components {
         };
         BetriebInfo: {
             bezeichnung: string;
+            /**
+             * Format: date
+             * @description The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
+             */
+            buchfuehrungspflicht_mitteilung_am?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
