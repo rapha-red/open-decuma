@@ -1131,6 +1131,7 @@ class DfvVermerkt(TypedDict):
     sondervorauszahlung: NotRequired[Decimal | str | None]
     uebermittelt_am: str
     zahlung_bis: NotRequired[str | None]
+    zahlung_mit_dem_antrag: bool
 
 
 class Durchsucht(TypedDict):

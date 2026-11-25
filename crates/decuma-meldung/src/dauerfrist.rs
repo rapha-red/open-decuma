@@ -65,6 +65,38 @@ pub fn herabsetzung(gewuenscht: Option<Betrag>) -> Result<(), Error> {
     }
 }
 
+/// The first period an Antrag filed on `am` can apply to: the first whose regular due day is not
+/// passed, the due day itself included (§ 48 Abs. 1 Satz 1 UStDV). `faellig`: each period with
+/// its unextended due day, in order.
+pub fn erster_zeitraum(faellig: &[(Zeitraum, NaiveDate)], am: NaiveDate) -> Option<(Zeitraum, NaiveDate)> {
+    faellig.iter().find(|(_, bis)| *bis >= am).copied()
+}
+
+/// The day the Sondervorauszahlung is due: with an Antrag for the first period of the year the
+/// 10. Februar of § 48 Abs. 2 UStDV (the unextended due day of January). For an Antrag during the
+/// year it is due "gleichzeitig" with the Antrag (§ 48 Abs. 1 Satz 5); which calendar day that is
+/// no source states, so none is named.
+pub fn svz_faellig(erste_des_jahres: bool, bis: NaiveDate) -> Option<NaiveDate> {
+    erste_des_jahres.then_some(bis)
+}
+
+/// The base of Kennzahl 38 for an activity begun in the year of the Antrag: only the person's
+/// estimate (§ 47 Abs. 3 UStDV), never the months filed so far.
+pub fn im_gruendungsjahr(beginn: NaiveDate, e: &Eingaben) -> Result<SvzGrundlage, Error> {
+    Ok(SvzGrundlage::LaufendesJahr {
+        erwartet: e.erwartete_vorauszahlungen.ok_or_else(|| {
+            Error::new(
+                Code::Conflict,
+                "the activity began this year: the Sondervorauszahlung rests on the Vorauszahlungen you expect for it",
+            )
+            .de("Die Tätigkeit begann in diesem Jahr: Die Sondervorauszahlung richtet sich nach den Vorauszahlungen, die du für das Jahr erwartest. Das hängt von deinem Fall ab.")
+            .next("Repeat with eingaben.erwartete_vorauszahlungen.")
+            .next_de("Erwartete Vorauszahlungen des Jahres angeben")
+        })?,
+        monate: monate_mit_vorauszahlung(beginn, e.monate)?,
+    })
+}
+
 fn name(jahr: i32) -> String {
     format!("dfv-{jahr}")
 }
@@ -176,7 +208,7 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
             .abgabe_bis;
         faellig.push((*z, bis));
     }
-    let offen = faellig.iter().find(|(_, bis)| *bis >= heute).copied();
+    let offen = erster_zeitraum(&faellig, heute);
     let laeuft_schon = jan
         .pred_opt()
         .and_then(|d| v.am::<bool>("dauerfristverlaengerung", d))
@@ -214,18 +246,7 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
         };
         let beginn = decuma_buchhaltung::taetigkeit_beginn(ctx).await?;
         let g = match beginn {
-            Some(b) if b.year() == jahr => SvzGrundlage::LaufendesJahr {
-                erwartet: eingaben.erwartete_vorauszahlungen.ok_or_else(|| {
-                    Error::new(
-                        Code::Conflict,
-                        "the activity began this year: the Sondervorauszahlung rests on the Vorauszahlungen you expect for it",
-                    )
-                    .de("Die Tätigkeit begann in diesem Jahr: Die Sondervorauszahlung richtet sich nach den Vorauszahlungen, die du für das Jahr erwartest. Das hängt von deinem Fall ab.")
-                    .next("Repeat with eingaben.erwartete_vorauszahlungen.")
-                    .next_de("Erwartete Vorauszahlungen des Jahres angeben")
-                })?,
-                monate: monate_mit_vorauszahlung(b, eingaben.monate)?,
-            },
+            Some(b) if b.year() == jahr => im_gruendungsjahr(b, &eingaben)?,
             Some(b) if b.year() == jahr - 1 && b > NaiveDate::from_ymd_opt(jahr - 1, 1, 1).unwrap_or(b) => {
                 SvzGrundlage::TeilDesVorjahres {
                     summe: crate::befehle::vorjahr_summe(ctx, &v, jahr - 1).await?,
@@ -563,8 +584,11 @@ pub struct DfvVermerkt {
     pub gilt_ab: NaiveDate,
     /// Kennzahl 38 stored for the deduction in Kennzahl 39 of December.
     pub sondervorauszahlung: Option<Betrag>,
-    /// The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).
+    /// The day the Sondervorauszahlung is due: 10. Februar for an Antrag from the first period of
+    /// the year (§ 48 Abs. 2 UStDV); none during the year, where it is due with the Antrag.
     pub zahlung_bis: Option<NaiveDate>,
+    /// It is paid together with the Antrag (§ 48 Abs. 1 Satz 5 UStDV).
+    pub zahlung_mit_dem_antrag: bool,
 }
 
 /// After the accepted Übermittlung: the master data from the first period, Kennzahl 38 stored.
@@ -601,7 +625,8 @@ async fn wirkung(ctx: &mut Ctx, s: &Stand, am: NaiveDate, kz38: Option<Betrag>) 
         uebermittelt_am: am,
         gilt_ab: s.zeitraum.von,
         sondervorauszahlung: kz38,
-        zahlung_bis: kz38.map(|_| s.bis),
+        zahlung_bis: kz38.and_then(|_| svz_faellig(s.zeitraum.von.ordinal() == 1, s.bis)),
+        zahlung_mit_dem_antrag: kz38.is_some(),
     })
 }
 

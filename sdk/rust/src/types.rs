@@ -1917,9 +1917,12 @@ pub struct DfvVermerkt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sondervorauszahlung: Option<rust_decimal::Decimal>,
     pub uebermittelt_am: chrono::NaiveDate,
-    /// The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).
+    /// The day the Sondervorauszahlung is due: 10. Februar for an Antrag from the first period of
+    /// the year (§ 48 Abs. 2 UStDV); none during the year, where it is due with the Antrag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zahlung_bis: Option<chrono::NaiveDate>,
+    /// It is paid together with the Antrag (§ 48 Abs. 1 Satz 5 UStDV).
+    pub zahlung_mit_dem_antrag: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

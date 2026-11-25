@@ -34,7 +34,7 @@ fn tag(v: &Value, k: &str) -> Option<NaiveDate> {
     s(v, k).and_then(|x| x.parse().ok())
 }
 
-fn land(x: &str) -> Result<Land, String> {
+pub(crate) fn land(x: &str) -> Result<Land, String> {
     serde_json::from_value(serde_json::Value::String(x.into())).map_err(|e| format!("land {x}: {e}"))
 }
 
@@ -64,7 +64,7 @@ fn ohne(k: &Kalender, name: &str) -> Kalender {
 }
 
 /// The Frist of the Voranmeldung for one period and Land.
-fn voranmeldung(r: &Regeln, z: &str, land: Land, dfv: bool) -> Result<fristen::Frist, String> {
+pub(crate) fn voranmeldung(r: &Regeln, z: &str, land: Land, dfv: bool) -> Result<fristen::Frist, String> {
     let z = crate::ustva::zeitraum(z)?;
     fristen::berechnen(
         fristen::UMSATZSTEUER_VORANMELDUNG,

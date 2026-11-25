@@ -5608,18 +5608,23 @@
             "type": "string"
           },
           "zahlung_bis": {
-            "description": "The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).",
+            "description": "The day the Sondervorauszahlung is due: 10. Februar for an Antrag from the first period of\nthe year (§ 48 Abs. 2 UStDV); none during the year, where it is due with the Antrag.",
             "format": "date",
             "type": [
               "string",
               "null"
             ]
+          },
+          "zahlung_mit_dem_antrag": {
+            "description": "It is paid together with the Antrag (§ 48 Abs. 1 Satz 5 UStDV).",
+            "type": "boolean"
           }
         },
         "required": [
           "meldung",
           "uebermittelt_am",
-          "gilt_ab"
+          "gilt_ab",
+          "zahlung_mit_dem_antrag"
         ],
         "type": "object"
       },

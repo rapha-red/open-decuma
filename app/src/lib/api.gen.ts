@@ -7242,9 +7242,12 @@ export interface components {
             uebermittelt_am: string;
             /**
              * Format: date
-             * @description The day the Sondervorauszahlung is due (unextended, § 48 Abs. 1 Satz 5, Abs. 2 UStDV).
+             * @description The day the Sondervorauszahlung is due: 10. Februar for an Antrag from the first period of
+             *     the year (§ 48 Abs. 2 UStDV); none during the year, where it is due with the Antrag.
              */
             zahlung_bis?: string | null;
+            /** @description It is paid together with the Antrag (§ 48 Abs. 1 Satz 5 UStDV). */
+            zahlung_mit_dem_antrag: boolean;
         };
         Differenz: "rest_offen" | "bankgebuehr" | "kursdifferenz" | "skonto";
         /** @enum {string} */

@@ -64,3 +64,31 @@ quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Höhe der
 norm = "Abschnitt 18.4 Abs. 4 UStAE"
 erwartet_ablehnung = true
 gegeben = { vorjahr = { summe_kz83 = "110000.00", darin_einmaliger_umsatz_steuer = "66000.00" }, gewuenscht = "Sondervorauszahlung ohne den einmaligen Umsatz" }
+
+[[fall]]
+id = "vw-svz-010"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Ergebnis“ (Antrag, Monatszahler), „Antrag und Verfahren, § 48 UStDV“ (Abs. 1 Satz 1, 4 und 5), „Höhe der Sondervorauszahlung, § 47 UStDV“ (Abs. 1 Satz 2) und „Folgen für die Software“ (Stammdatum, Fristenkalender)"
+norm = "§ 46 Satz 1, § 47 Abs. 1, § 48 Abs. 1 Satz 1, 4 und 5 UStDV; § 18 Abs. 1 Satz 1 UStG; § 108 Abs. 3 AO"
+gegeben = { mandant = { zeitraumart = "Kalendermonat", taetig_seit = "vor 2026" }, vorjahr = { summe_kz83 = "33000.00", kz39 = "0.00" }, antrag_uebermittelt_am = "2027-05-20", eingaben = [{ nr = 1, gueltig_ab = "2027-05" }, { nr = 2, gueltig_ab = "2027-04" }] }
+erwartet = { fruehester_zeitraum = "2027-05", voranmeldung_2027_04 = { verlaengerung = false, frist = "2027-05-10" }, ergebnis = [{ nr = 1, angenommen = true, voranmeldung_2027_05_frist = "2027-07-12" }, { nr = 2, angenommen = false }], bemessungsgrundlage = "33000.00", kz38 = "3000", kuerzung_fuer_die_abgelaufenen_monate = false, sondervorauszahlung_zu_entrichten = "gleichzeitig mit dem Antrag", faelligkeitstag_der_sondervorauszahlung = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "vw-svz-011"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Antrag und Verfahren, § 48 UStDV“ (Abs. 1 Satz 1) und „Folgen für die Software“ (Fristenkalender)"
+norm = "§ 46 Satz 1, § 48 Abs. 1 Satz 1 UStDV; § 18 Abs. 1 Satz 1 UStG"
+gegeben = { basis = "Eingaben wie vw-svz-010", eingaben = [{ nr = 1, antrag_uebermittelt_am = "2027-05-05", gueltig_ab = "2027-04" }, { nr = 2, antrag_uebermittelt_am = "2027-05-10", gueltig_ab = "2027-04" }] }
+erwartet = { fruehester_zeitraum = "2027-04", ergebnis = [{ nr = 1, angenommen = true, voranmeldung_2027_04_frist = "2027-06-10" }, { nr = 2, angenommen = true, voranmeldung_2027_04_frist = "2027-06-10" }], kz38 = "3000", sondervorauszahlung_zu_entrichten = "gleichzeitig mit dem Antrag" }
+
+[[fall]]
+id = "vw-svz-012"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Höhe der Sondervorauszahlung, § 47 UStDV“ (Abs. 3), „Durchgerechnetes Beispiel“ (Beispiele für Neugründungen: Beginn mitten im laufenden Jahr) und „Folgen für die Software“ (im Gründungsjahr die erwarteten Vorauszahlungen abfragen)"
+norm = "§ 47 Abs. 3, § 48 Abs. 1 Satz 4 UStDV; Anleitung USt 5 E 2026"
+erwartet_ablehnung = true
+gegeben = { mandant = { zeitraumart = "Kalendermonat", beginn_der_taetigkeit = "2027-03-15" }, antrag_uebermittelt_am = "2027-05-20", erwartete_vorauszahlungen_des_jahres = "nicht angegeben", bisher_angemeldet = { 2027-03 = "500.00", 2027-04 = "1500.00" } }
+
+[[fall]]
+id = "vw-svz-013"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Ergebnis“ (Quartalszahler), „Quartalszahler“, „Antrag und Verfahren, § 48 UStDV“ (Abs. 1 Satz 1) und „Folgen für die Software“ (Fristenkalender; für Quartalszahler nie eine Sondervorauszahlung)"
+norm = "§ 46 Satz 1, § 47 Abs. 1 Satz 1, § 48 Abs. 1 Satz 1 und 4 UStDV; § 18 Abs. 1 Satz 1, Abs. 2 Satz 1 UStG; § 108 Abs. 3 AO"
+gegeben = { mandant = { zeitraumart = "Kalendervierteljahr", taetig_seit = "vor 2026" }, antrag_uebermittelt_am = "2027-05-20", eingabe = { gueltig_ab = "2027-Q2" } }
+erwartet = { fruehester_zeitraum = "2027-Q2", voranmeldung_2027_q1 = { verlaengerung = false, frist = "2027-04-12" }, voranmeldung_2027_q2_frist = "2027-08-10", sondervorauszahlung = false, kz38 = "nicht gefüllt", jaehrlich_wiederholen = false }
