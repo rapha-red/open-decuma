@@ -2101,6 +2101,88 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The final payment of a previous year against its Rückstellung, as steuerzahlung.vermerken
+        // books it (decuma_verwaltung::zahlungsplan::abschlusszahlung), on SKR04 and SKR03.
+        "ja-abschluss-041" | "ja-abschluss-042" | "ja-abschluss-043" => {
+            let e = e.ok_or("erwartet")?;
+            let w = crate::katalog_verwaltung::werte(r, "zahlungen");
+            let einzeln = |k: &str| g.get(k).map(|x| vec![x.clone()]).unwrap_or_default();
+            let rs = [arr(g, "rueckstellungen").to_vec(), einzeln("rueckstellung")].concat();
+            let zs = [arr(g, "abschlusszahlungen").to_vec(), einzeln("abschlusszahlung")].concat();
+            let art = |steuer: &str| match steuer {
+                "Körperschaftsteuer" => "koerperschaftsteuer",
+                "Solidaritätszuschlag" => "solidaritaetszuschlag",
+                _ => "gewerbesteuer",
+            };
+            for kr in ["skr04", "skr03"] {
+                let p = plan(kr);
+                let bank = p.konto_der_regel("1800").map_err(|e| e.message)?;
+                let mut ist: Vec<Vec<BZeile>> = vec![];
+                let (mut danach, mut aufwand, mut ertrag) = (Betrag::ZERO, Betrag::ZERO, Betrag::ZERO);
+                for z in &zs {
+                    let steuer = s(z, "steuer").or_else(|| s(&rs[0], "steuer")).unwrap();
+                    let r0 = rs
+                        .iter()
+                        .find(|x| s(x, "steuer") == Some(steuer))
+                        .ok_or("rueckstellung")?;
+                    let betrag = b(z, "betrag").unwrap();
+                    let a = decuma_verwaltung::zahlungsplan::abschlusszahlung(
+                        &w,
+                        &p,
+                        art(steuer),
+                        betrag,
+                        b(r0, "betrag").unwrap(),
+                    )
+                    .map_err(|e| e.message)?;
+                    aufwand += a
+                        .soll
+                        .iter()
+                        .filter(|x| x.0 != a.rueckstellung)
+                        .map(|x| x.1)
+                        .sum::<Betrag>();
+                    let mut bu: Vec<BZeile> = a.soll.iter().map(|(k, x)| buchungen::soll(k, *x)).collect();
+                    bu.push(BZeile {
+                        konto: bank.clone(),
+                        seite: "haben".into(),
+                        betrag,
+                    });
+                    ist.push(bu);
+                    match a.aufloesung.filter(|_| a.rest > Betrag::ZERO) {
+                        Some(k) => {
+                            ertrag += a.rest;
+                            ist.push(vec![
+                                buchungen::soll(&a.rueckstellung, a.rest),
+                                BZeile {
+                                    konto: k,
+                                    seite: "haben".into(),
+                                    betrag: a.rest,
+                                },
+                            ]);
+                        }
+                        None => danach += a.rest,
+                    }
+                }
+                let soll = arr(e, &format!("buchungen_{kr}"));
+                if soll.len() != ist.len() {
+                    diff.push(format!("{kr}: {} Buchungen, expected {}", ist.len(), soll.len()));
+                }
+                for (x, y) in ist.iter().zip(soll) {
+                    if let Err(d) = gleiche_buchung(x, y) {
+                        diff.push(format!("{kr}: {d}"));
+                    }
+                }
+                for (k, w) in [
+                    ("rueckstellung_danach", danach),
+                    ("rueckstellungen_danach", danach),
+                    ("aufwand_2027", aufwand),
+                    ("ertrag_2027", ertrag),
+                ] {
+                    if b(e, k).is_some_and(|x| x != w) {
+                        diff.push(format!("{kr} {k}: engine {w}"));
+                    }
+                }
+            }
+        }
         "ja-abschluss-038" | "ja-abschluss-039" | "ja-abschluss-040" => {
             let e = e.ok_or("erwartet")?;
             let basis = &fall_von("abschlussbuchungen.toml", "ja-abschluss-038")["gegeben"];

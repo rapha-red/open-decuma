@@ -307,18 +307,3 @@ herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (c
 id = "ja-steuer-032"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the schemes of Körperschaftsteuer and Gewerbesteuer (corrections outside the balance sheet, § 8b KStG, additions and reductions beyond § 8 Nr. 1, loss deduction) belong to Year-end 2 (#132); the calculation core of Year-end 1 keeps those inputs empty."
-
-[[abweichung]]
-id = "ja-abschluss-041"
-urteil = "nicht_gebaut"
-herleitung = "kommt mit verwaltung1b: the booking of the final payment of a tax provision (steuerzahlung.vermerken of a Bescheid) is not on this base."
-
-[[abweichung]]
-id = "ja-abschluss-042"
-urteil = "nicht_gebaut"
-herleitung = "kommt mit verwaltung1b: the booking of the final payment of a tax provision (steuerzahlung.vermerken of a Bescheid) is not on this base."
-
-[[abweichung]]
-id = "ja-abschluss-043"
-urteil = "nicht_gebaut"
-herleitung = "kommt mit verwaltung1b: the booking of the final payment of a tax provision (steuerzahlung.vermerken of a Bescheid) is not on this base."

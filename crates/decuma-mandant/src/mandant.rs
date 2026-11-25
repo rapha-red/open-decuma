@@ -1113,7 +1113,9 @@ pub fn nicht_fuer(rf: Rechtsform, was_en: &str, was_de: &str) -> Error {
         rf.bezeichnung()
     ))
     .next("The other reports and the Buchungen work as usual; do this part outside Decuma.")
-    .next_de("Die übrigen Auswertungen und das Buchen gehen wie gewohnt; diesen Teil erledigst du außerhalb von Decuma.")
+    .next_de(
+        "Die übrigen Auswertungen und das Buchen gehen wie gewohnt; diesen Teil erledigst du außerhalb von Decuma.",
+    )
 }
 
 /// GmbH, UG, GbR and PartG can be chosen (D-154); the other Rechtsformen of the list are kept for
