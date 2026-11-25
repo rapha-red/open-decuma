@@ -139,7 +139,7 @@ pub async fn anlegen(p: &AnlegenPayload, app: Option<&str>, ctx: &mut Ctx) -> Re
     .bind(app)
     .execute(ctx.db())
     .await?;
-Ok((id, secret))
+    Ok((id, secret))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

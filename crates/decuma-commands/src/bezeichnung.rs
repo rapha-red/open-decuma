@@ -605,6 +605,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("meldung.freigeben", "Meldung released", "Meldung freigegeben"),
     ("meldung.uebermitteln", "Übermittlung begun", "Übermittlung begonnen"),
+    ("oauth.zustimmen", "App connected", "App verbunden"),
     (
         "organkreis.beantworten",
         "Organkreis answered",

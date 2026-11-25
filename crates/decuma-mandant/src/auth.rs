@@ -98,8 +98,10 @@ impl Zugang {
             return self.authenticate(headers, scope, false).await;
         }
         let Some((mandant, id, secret)) = parse_token(bearer, "do") else {
-            return Err(Error::new(Code::NotAuthenticated, "give an API-Schlüssel or connect the app")
-                .de("Gib einen API-Schlüssel an oder verbinde die App."));
+            return Err(
+                Error::new(Code::NotAuthenticated, "give an API-Schlüssel or connect the app")
+                    .de("Gib einen API-Schlüssel an oder verbinde die App."),
+            );
         };
         if scope != Scope::Mandant {
             return Err(app_token_refused());
@@ -156,7 +158,11 @@ impl Zugang {
             .map_err(crate::internal)?;
         let row: Option<(bool, Option<Uuid>)> = sqlx::query_as(
             // A key ends with its creator's Zugriff (read-only limits it through the policy).
-            concat!("select token_hash = $2 and ", key_gilt!(), ", erstellt_von from api_schluessel k where id = $1"),
+            concat!(
+                "select token_hash = $2 and ",
+                key_gilt!(),
+                ", erstellt_von from api_schluessel k where id = $1"
+            ),
         )
         .bind(id)
         .bind(sha256(secret.as_bytes()))

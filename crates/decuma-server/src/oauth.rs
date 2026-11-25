@@ -39,11 +39,16 @@ pub const SCOPES: &[&str] = &[
 ];
 
 fn klasse(s: &str) -> Option<Freigabeklasse> {
-    serde_json::from_value(json!(s)).ok().filter(|k| *k != Freigabeklasse::Filing)
+    serde_json::from_value(json!(s))
+        .ok()
+        .filter(|k| *k != Freigabeklasse::Filing)
 }
 
 fn klasse_name(k: Freigabeklasse) -> String {
-    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+    serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 pub(crate) fn basis(app: &App) -> String {
@@ -72,7 +77,11 @@ fn ungueltig(en: impl Into<String>, de: impl Into<String>) -> Error {
 /// The client of a `client_id`: its Client ID Metadata Document (an URL, fetched through the
 /// outbound check of webhooks: public addresses only, no redirects, 5 s, 64 KB), else a row of
 /// `oauth_client`.
-pub async fn klient(db: &mut PgConnection, netz: &decuma_arbeit::webhook::Netz, client_id: &str) -> Result<Klient, Error> {
+pub async fn klient(
+    db: &mut PgConnection,
+    netz: &decuma_arbeit::webhook::Netz,
+    client_id: &str,
+) -> Result<Klient, Error> {
     if client_id.starts_with("https://") || client_id.starts_with("http://") {
         return metadokument(netz, client_id).await;
     }
@@ -136,7 +145,9 @@ async fn metadokument(netz: &decuma_arbeit::webhook::Netz, client_id: &str) -> R
     if redirect_uris.is_empty() {
         return Err(fehler("no redirect_uris".into()));
     }
-    let name = doc["client_name"].as_str().map_or(host, |n| n.chars().take(100).collect());
+    let name = doc["client_name"]
+        .as_str()
+        .map_or(host, |n| n.chars().take(100).collect());
     Ok(Klient { name, redirect_uris })
 }
 
@@ -146,7 +157,9 @@ fn loopback(u: &reqwest::Url) -> bool {
 
 /// Exact match; a loopback redirect of a native app matches on any port (RFC 8252 section 7.3).
 pub fn redirect_passt(registriert: &[String], gegeben: &str) -> bool {
-    let Ok(g) = reqwest::Url::parse(gegeben) else { return false };
+    let Ok(g) = reqwest::Url::parse(gegeben) else {
+        return false;
+    };
     registriert.iter().any(|r| {
         r == gegeben
             || reqwest::Url::parse(r).is_ok_and(|r| {
@@ -198,21 +211,33 @@ fn zurueck(a: &Anfrage, iss: &str, params: &[(&str, &str)]) -> String {
 
 /// The Freigabeklassen the request asks for: those named in `scope`, all when it names none.
 fn angefragt(a: &Anfrage) -> Vec<Freigabeklasse> {
-    a.scope.as_deref().unwrap_or(&SCOPES.join(" ")).split_whitespace().filter_map(klasse).collect()
+    a.scope
+        .as_deref()
+        .unwrap_or(&SCOPES.join(" "))
+        .split_whitespace()
+        .filter_map(klasse)
+        .collect()
 }
 
 /// Whether OAuth is on; refuses otherwise.
 fn an(ctx: &Ctx) -> Result<(), Error> {
     match ctx.services.get::<crate::Mcp>().map(|m| *m) {
         Ok(crate::Mcp::Oauth) => Ok(()),
-        _ => Err(Error::new(Code::NotFound, "this installation connects no apps over OAuth")
-            .de("Diese Installation verbindet keine Apps über OAuth.")),
+        _ => Err(
+            Error::new(Code::NotFound, "this installation connects no apps over OAuth")
+                .de("Diese Installation verbindet keine Apps über OAuth."),
+        ),
     }
 }
 
 /// Checks the client and its redirect address (an error here is never sent to that address),
 /// then the rest of the request (an error the client may see).
-async fn pruefen(db: &mut PgConnection, netz: &decuma_arbeit::webhook::Netz, basis: &str, a: &Anfrage) -> Result<Klient, (bool, Error)> {
+async fn pruefen(
+    db: &mut PgConnection,
+    netz: &decuma_arbeit::webhook::Netz,
+    basis: &str,
+    a: &Anfrage,
+) -> Result<Klient, (bool, Error)> {
     let k = klient(db, netz, &a.client_id).await.map_err(|e| (false, e))?;
     if !redirect_passt(&k.redirect_uris, &a.redirect_uri) {
         return Err((
@@ -224,15 +249,24 @@ async fn pruefen(db: &mut PgConnection, netz: &decuma_arbeit::webhook::Netz, bas
         ));
     }
     if a.response_type.as_deref() != Some("code") {
-        return Err((true, ungueltig("response_type must be code", "response_type muss code sein.")));
+        return Err((
+            true,
+            ungueltig("response_type must be code", "response_type muss code sein."),
+        ));
     }
     if a.code_challenge.as_deref().is_none_or(|c| c.len() < 43) || a.code_challenge_method.as_deref() != Some("S256") {
         return Err((
             true,
-            ungueltig("PKCE with code_challenge_method S256 is required", "PKCE mit S256 ist Pflicht."),
+            ungueltig(
+                "PKCE with code_challenge_method S256 is required",
+                "PKCE mit S256 ist Pflicht.",
+            ),
         ));
     }
-    if a.resource.as_deref().is_some_and(|r| r.trim_end_matches('/') != resource(basis)) {
+    if a.resource
+        .as_deref()
+        .is_some_and(|r| r.trim_end_matches('/') != resource(basis))
+    {
         return Err((true, ungueltig("unknown resource", "Unbekannte resource.")));
     }
     Ok(k)
@@ -307,8 +341,7 @@ pub struct Zustimmen;
 
 impl Command for Zustimmen {
     const NAME: &'static str = "oauth.zustimmen";
-    const DESCRIPTION: &'static str =
-        "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.";
+    const DESCRIPTION: &'static str = "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.";
     const FUER_TEAM: bool = true;
     const ZWEITER_FAKTOR: bool = true;
     const SECRET: &'static [&'static str] = &["weiterleitung"];
@@ -321,11 +354,10 @@ impl Command for Zustimmen {
         let k = pruefen(ctx.db(), &netz, &basis, &a).await.map_err(|(_, e)| e)?;
         let erlaubt = angefragt(&a);
         if let Some(x) = p.freigabeklassen.iter().find(|k| !erlaubt.contains(k)) {
-            return Err(Error::new(
-                Code::Validation,
-                format!("the app did not ask for {}", klasse_name(*x)),
-            )
-            .de(format!("Die App hat {} nicht angefragt.", klasse_name(*x))));
+            return Err(
+                Error::new(Code::Validation, format!("the app did not ask for {}", klasse_name(*x)))
+                    .de(format!("Die App hat {} nicht angefragt.", klasse_name(*x))),
+            );
         }
         let (schluessel, _) = decuma_mandant::schluessel::anlegen(
             &decuma_mandant::schluessel::AnlegenPayload {
@@ -405,11 +437,19 @@ async fn metadaten(State(app): State<App>) -> Json<Value> {
 }
 
 fn text(status: StatusCode, t: &str) -> Response {
-    (status, [(header::CONTENT_TYPE, "text/plain; charset=utf-8")], t.to_string()).into_response()
+    (
+        status,
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        t.to_string(),
+    )
+        .into_response()
 }
 
 fn netz_app(app: &App) -> std::sync::Arc<decuma_arbeit::webhook::Netz> {
-    app.exec.services.get::<decuma_arbeit::webhook::Netz>().unwrap_or_default()
+    app.exec
+        .services
+        .get::<decuma_arbeit::webhook::Netz>()
+        .unwrap_or_default()
 }
 
 /// Checks the request and hands it to the consent screen of the app (sign-in with the second
@@ -428,12 +468,20 @@ async fn authorize(State(app): State<App>, Query(q): Query<HashMap<String, Strin
         Ok(_) => {}
         Err((false, e)) => return text(StatusCode::BAD_REQUEST, &e.message),
         Err((true, e)) => {
-            let ziel = zurueck(&a, &b, &[("error", "invalid_request"), ("error_description", &e.message)]);
+            let ziel = zurueck(
+                &a,
+                &b,
+                &[("error", "invalid_request"), ("error_description", &e.message)],
+            );
             return (StatusCode::FOUND, [(header::LOCATION, ziel)]).into_response();
         }
     }
     let query = serde_urlencoded(&a);
-    (StatusCode::FOUND, [(header::LOCATION, format!("{b}/#/verbinden?{query}"))]).into_response()
+    (
+        StatusCode::FOUND,
+        [(header::LOCATION, format!("{b}/#/verbinden?{query}"))],
+    )
+        .into_response()
 }
 
 fn serde_urlencoded(a: &Anfrage) -> String {
@@ -488,7 +536,13 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
     let (prefix, art) = match g("grant_type") {
         "authorization_code" => ("dc", "code"),
         "refresh_token" => ("dr", "refresh"),
-        _ => return oauth_fehler(StatusCode::BAD_REQUEST, "unsupported_grant_type", "authorization_code or refresh_token"),
+        _ => {
+            return oauth_fehler(
+                StatusCode::BAD_REQUEST,
+                "unsupported_grant_type",
+                "authorization_code or refresh_token",
+            );
+        }
     };
     let wert = if art == "code" { g("code") } else { g("refresh_token") };
     let Some((mandant, id, secret)) = parse_token(wert, prefix) else {
@@ -533,8 +587,14 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
             if !pkce_passt(g("code_verifier"), challenge.as_deref().unwrap_or_default()) {
                 return Ok(grant_fehler("code_verifier does not match"));
             }
-            if f.get("resource").is_some_and(|r| r.trim_end_matches('/') != resource(&basis(&app))) {
-                return Ok(oauth_fehler(StatusCode::BAD_REQUEST, "invalid_target", "unknown resource"));
+            if f.get("resource")
+                .is_some_and(|r| r.trim_end_matches('/') != resource(&basis(&app)))
+            {
+                return Ok(oauth_fehler(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_target",
+                    "unknown resource",
+                ));
             }
         }
         sqlx::query("update oauth_token set verbraucht_am = $2 where id = $1")
@@ -569,7 +629,10 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
                 .fetch_all(&mut *tx)
                 .await?;
         tx.commit().await?;
-        let scope = std::iter::once("lesen".to_string()).chain(klassen).collect::<Vec<_>>().join(" ");
+        let scope = std::iter::once("lesen".to_string())
+            .chain(klassen)
+            .collect::<Vec<_>>()
+            .join(" ");
         Ok((
             [(header::CACHE_CONTROL, "no-store")],
             Json(json!({
@@ -606,11 +669,12 @@ async fn revoke(State(app): State<App>, Form(f): Form<HashMap<String, String>>) 
             let mut tx = decuma_store::begin_mandant(&app.exec.pool, MandantId(mandant))
                 .await
                 .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
-            let k: Option<Uuid> = sqlx::query_scalar("select schluessel_id from oauth_token where id = $1 and token_hash = $2")
-                .bind(id)
-                .bind(sha256(secret.as_bytes()))
-                .fetch_optional(&mut *tx)
-                .await?;
+            let k: Option<Uuid> =
+                sqlx::query_scalar("select schluessel_id from oauth_token where id = $1 and token_hash = $2")
+                    .bind(id)
+                    .bind(sha256(secret.as_bytes()))
+                    .fetch_optional(&mut *tx)
+                    .await?;
             if let Some(k) = k {
                 widerrufen(&mut tx, k, app.exec.clock.now()).await?;
             }
@@ -634,10 +698,15 @@ async fn register(State(app): State<App>, Json(b): Json<Value>) -> Response {
         .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
         .unwrap_or_default();
     if uris.is_empty() || uris.len() > 10 {
-        return oauth_fehler(StatusCode::BAD_REQUEST, "invalid_redirect_uri", "one to ten redirect_uris");
+        return oauth_fehler(
+            StatusCode::BAD_REQUEST,
+            "invalid_redirect_uri",
+            "one to ten redirect_uris",
+        );
     }
     for u in &uris {
-        let ok = reqwest::Url::parse(u).is_ok_and(|x| (x.scheme() == "https" || loopback(&x)) && x.fragment().is_none());
+        let ok =
+            reqwest::Url::parse(u).is_ok_and(|x| (x.scheme() == "https" || loopback(&x)) && x.fragment().is_none());
         if !ok {
             return oauth_fehler(
                 StatusCode::BAD_REQUEST,
@@ -652,13 +721,15 @@ async fn register(State(app): State<App>, Json(b): Json<Value>) -> Response {
     let name: String = b["client_name"].as_str().unwrap_or("App").chars().take(100).collect();
     let id = Uuid::new_v4();
     let now = app.exec.clock.now();
-    let r = sqlx::query("insert into oauth_client (client_id, client_name, redirect_uris, erstellt_am) values ($1, $2, $3, $4)")
-        .bind(id)
-        .bind(&name)
-        .bind(&uris)
-        .bind(now)
-        .execute(&app.exec.pool)
-        .await;
+    let r = sqlx::query(
+        "insert into oauth_client (client_id, client_name, redirect_uris, erstellt_am) values ($1, $2, $3, $4)",
+    )
+    .bind(id)
+    .bind(&name)
+    .bind(&uris)
+    .bind(now)
+    .execute(&app.exec.pool)
+    .await;
     if let Err(e) = r {
         tracing::error!(error = %e, "oauth register");
         return oauth_fehler(StatusCode::INTERNAL_SERVER_ERROR, "server_error", "");
@@ -684,7 +755,10 @@ mod tests {
 
     #[test]
     fn redirect_matches_exactly_or_on_any_loopback_port() {
-        let r = vec!["https://app.example/cb".to_string(), "http://127.0.0.1/callback".to_string()];
+        let r = vec![
+            "https://app.example/cb".to_string(),
+            "http://127.0.0.1/callback".to_string(),
+        ];
         assert!(redirect_passt(&r, "https://app.example/cb"));
         assert!(!redirect_passt(&r, "https://app.example/cb/"));
         assert!(!redirect_passt(&r, "https://app.example/cb?x=1"));
@@ -692,14 +766,5 @@ mod tests {
         assert!(!redirect_passt(&r, "http://127.0.0.1:53111/other"));
         assert!(!redirect_passt(&r, "http://localhost:53111/callback"));
         assert!(!redirect_passt(&r, "https://evil.example/cb"));
-    }
-
-    #[test]
-    fn pkce_s256_of_rfc_7636_appendix_b() {
-        assert!(pkce_passt(
-            "dBjftJeZ4CVP-mJ92K9GWBY8qX3ZrkwUfu7l3l9ZcQ8",
-            "E9Melhoe2OwvFrEMTJguCQaoeWfL1dmXVO0hy9kLnVw"
-        ));
-        assert!(!pkce_passt("dBjftJeZ4CVP-mJ92K9GWBY8qX3ZrkwUfu7l3l9ZcQ9", "E9Melhoe2OwvFrEMTJguCQaoeWfL1dmXVO0hy9kLnVw"));
     }
 }

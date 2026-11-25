@@ -46,7 +46,9 @@ struct I {
 }
 
 async fn start(mcp: Mcp) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap()).await.unwrap();
+    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
+        .await
+        .unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
     let mut e = decuma_server::entries();
@@ -54,10 +56,14 @@ async fn start(mcp: Mcp) -> I {
     let registry = Registry::new(e, &decuma_server::declared_flags(), &[]);
     let ablage = decuma_belege::Ablage::new(&format!(
         "file:{}",
-        std::env::temp_dir().join(format!("decuma-mcp-{}", Uuid::new_v4().simple())).display()
+        std::env::temp_dir()
+            .join(format!("decuma-mcp-{}", Uuid::new_v4().simple()))
+            .display()
     ))
     .unwrap();
-    let app = App::open(pool, clock.clone(), registry, ablage, true).unwrap().mit_mcp(mcp);
+    let app = App::open(pool, clock.clone(), registry, ablage, true)
+        .unwrap()
+        .mit_mcp(mcp);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     app.listening_on(addr);
@@ -68,7 +74,10 @@ async fn start(mcp: Mcp) -> I {
         url: format!("http://{addr}"),
         app,
         clock,
-        http: reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap(),
+        http: reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap(),
     }
 }
 
@@ -104,11 +113,23 @@ impl I {
                 .json(&json!({ "payload": p }))
                 .send()
         };
-        assert!(anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT })).await.unwrap().status().is_success());
+        assert!(
+            anon("account.registrieren", json!({ "email": email, "passwort": PASSWORT }))
+                .await
+                .unwrap()
+                .status()
+                .is_success()
+        );
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
         let t = link.split("token=").nth(1).unwrap();
-        assert!(anon("account.email_bestaetigen", json!({ "token": t })).await.unwrap().status().is_success());
+        assert!(
+            anon("account.email_bestaetigen", json!({ "token": t }))
+                .await
+                .unwrap()
+                .status()
+                .is_success()
+        );
         let r: Value = anon("sitzung.anmelden", json!({ "email": email, "passwort": PASSWORT }))
             .await
             .unwrap()
@@ -119,23 +140,43 @@ impl I {
     }
     async fn gmbh(&self, session: &str, name: &str) -> String {
         let (s, r) = self
-            .cmd("commands", "mandant.anlegen", session, None, json!({ "anzeigename": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }))
+            .cmd(
+                "commands",
+                "mandant.anlegen",
+                session,
+                None,
+                json!({ "anzeigename": name, "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            )
             .await;
         assert_eq!(s, 200, "{r}");
         r["mandant_id"].as_str().unwrap().into()
     }
     async fn zweiter_faktor(&self, session: &str) {
-        decuma_server::zweiter_faktor_einschalten(&self.app, session, PASSWORT).await.unwrap();
+        decuma_server::zweiter_faktor_einschalten(&self.app, session, PASSWORT)
+            .await
+            .unwrap();
     }
     async fn key(&self, session: &str, mandant: &str, klassen: Value) -> (String, String) {
         let (s, r) = self
-            .cmd("commands", "api_schluessel.anlegen", session, Some(mandant), json!({ "bezeichnung": "Skript", "freigabeklassen": klassen }))
+            .cmd(
+                "commands",
+                "api_schluessel.anlegen",
+                session,
+                Some(mandant),
+                json!({ "bezeichnung": "Skript", "freigabeklassen": klassen }),
+            )
             .await;
         assert_eq!(s, 200, "{r}");
         (r["id"].as_str().unwrap().into(), r["token"].as_str().unwrap().into())
     }
     /// One POST to /mcp; `modern` sends revision 2026-07-28 with its headers.
-    async fn rpc(&self, token: Option<&str>, method: &str, params: Value, modern: bool) -> (u16, Value, reqwest::header::HeaderMap) {
+    async fn rpc(
+        &self,
+        token: Option<&str>,
+        method: &str,
+        params: Value,
+        modern: bool,
+    ) -> (u16, Value, reqwest::header::HeaderMap) {
         let mut params = params;
         let mut r = self
             .http
@@ -143,7 +184,9 @@ impl I {
             .header("accept", "application/json, text/event-stream");
         if modern {
             params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} });
-            r = r.header("mcp-protocol-version", "2026-07-28").header("mcp-method", method);
+            r = r
+                .header("mcp-protocol-version", "2026-07-28")
+                .header("mcp-method", method);
             if let Some(n) = params["name"].as_str() {
                 r = r.header("mcp-name", n);
             }
@@ -153,19 +196,35 @@ impl I {
         if let Some(t) = token {
             r = r.bearer_auth(t);
         }
-        let r = r.json(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).send().await.unwrap();
+        let r = r
+            .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
+            .send()
+            .await
+            .unwrap();
         let (s, h) = (r.status().as_u16(), r.headers().clone());
         (s, r.json().await.unwrap_or(Value::Null), h)
     }
     async fn tool(&self, token: &str, name: &str, args: Value) -> Value {
-        let (s, r, _) = self.rpc(Some(token), "tools/call", json!({ "name": name, "arguments": args }), true).await;
+        let (s, r, _) = self
+            .rpc(
+                Some(token),
+                "tools/call",
+                json!({ "name": name, "arguments": args }),
+                true,
+            )
+            .await;
         assert_eq!(s, 200, "{r}");
         r["result"].clone()
     }
     async fn tools(&self, token: &str) -> Vec<String> {
         let (s, r, _) = self.rpc(Some(token), "tools/list", json!({}), true).await;
         assert_eq!(s, 200, "{r}");
-        r["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+        r["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
     }
 }
 
@@ -173,7 +232,13 @@ impl I {
 async fn mcp_over_http_with_an_api_schluessel() {
     // Off unless configured.
     let aus = start(Mcp::Aus).await;
-    let r = aus.http.post(format!("{}/mcp", aus.url)).body("{}").send().await.unwrap();
+    let r = aus
+        .http
+        .post(format!("{}/mcp", aus.url))
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 404);
     aus.db.drop().await.unwrap();
 
@@ -201,9 +266,25 @@ async fn mcp_over_http_with_an_api_schluessel() {
     let (s, r, _) = i.rpc(Some(&ka), "server/discover", json!({}), true).await;
     assert_eq!(s, 200);
     assert_eq!(r["result"]["supportedVersions"][0], "2026-07-28");
-    let n = i.http.post(format!("{}/mcp", i.url)).bearer_auth(&ka).json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).send().await.unwrap();
+    let n = i
+        .http
+        .post(format!("{}/mcp", i.url))
+        .bearer_auth(&ka)
+        .json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(n.status(), 202);
-    assert_eq!(i.http.get(format!("{}/mcp", i.url)).bearer_auth(&ka).send().await.unwrap().status(), 405);
+    assert_eq!(
+        i.http
+            .get(format!("{}/mcp", i.url))
+            .bearer_auth(&ka)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        405
+    );
     let r = i
         .http
         .post(format!("{}/mcp", i.url))
@@ -216,12 +297,23 @@ async fn mcp_over_http_with_an_api_schluessel() {
         .unwrap();
     assert_eq!(r.status(), 400);
     assert_eq!(r.json::<Value>().await.unwrap()["error"]["code"], -32020);
-    let r = i.http.post(format!("{}/mcp", i.url)).bearer_auth(&ka).header("origin", "https://evil.example").json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" })).send().await.unwrap();
+    let r = i
+        .http
+        .post(format!("{}/mcp", i.url))
+        .bearer_auth(&ka)
+        .header("origin", "https://evil.example")
+        .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 403);
 
     // Tools follow the key; human-only and second-factor Commands are never tools.
     let tools = i.tools(&ka).await;
-    assert!(tools.contains(&"mandant_lesen".into()) && tools.contains(&"beispiel_buchen".into()), "{tools:?}");
+    assert!(
+        tools.contains(&"mandant_lesen".into()) && tools.contains(&"beispiel_buchen".into()),
+        "{tools:?}"
+    );
     for nie in ["beispiel_freigeben", "api_schluessel_anlegen", "oauth_zustimmen"] {
         assert!(!tools.contains(&nie.to_string()), "{nie}");
     }
@@ -230,24 +322,53 @@ async fn mcp_over_http_with_an_api_schluessel() {
     let r = i.tool(&ka, "mandant_lesen", json!({ "payload": {} })).await;
     assert_eq!(r["structuredContent"]["result"]["anzeigename"], "A GmbH", "{r}");
     let r = i.tool(&ka, "beispiel_buchen", json!({ "payload": {} })).await;
-    assert_eq!((r["isError"].as_bool(), r["structuredContent"]["code"].as_str()), (Some(true), Some("validation")));
-    let r = i.tool(&ka, "beispiel_buchen", json!({ "payload": {}, "begruendung": "Test der Schnittstelle" })).await;
+    assert_eq!(
+        (r["isError"].as_bool(), r["structuredContent"]["code"].as_str()),
+        (Some(true), Some("validation"))
+    );
+    let r = i
+        .tool(
+            &ka,
+            "beispiel_buchen",
+            json!({ "payload": {}, "begruendung": "Test der Schnittstelle" }),
+        )
+        .await;
     assert_eq!(r["isError"], false, "{r}");
-    let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, decuma_core::MandantId(ma.parse().unwrap())).await.unwrap();
+    let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, decuma_core::MandantId(ma.parse().unwrap()))
+        .await
+        .unwrap();
     let (actor, begruendung): (Value, String) =
-        sqlx::query_as("select actor, begruendung from command_log where command = 'beispiel.buchen'").fetch_one(&mut *tx).await.unwrap();
+        sqlx::query_as("select actor, begruendung from command_log where command = 'beispiel.buchen'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
     drop(tx);
-    assert_eq!((actor["kind"].as_str(), actor["id"].as_str(), begruendung.as_str()), (Some("api_schluessel"), Some(key_id.as_str()), "Test der Schnittstelle"));
+    assert_eq!(
+        (actor["kind"].as_str(), actor["id"].as_str(), begruendung.as_str()),
+        (Some("api_schluessel"), Some(key_id.as_str()), "Test der Schnittstelle")
+    );
 
     // Human-only and second factor: needs_human, nothing executed.
-    for (tool, payload) in [("beispiel_freigeben", json!({})), ("api_schluessel_anlegen", json!({ "bezeichnung": "x", "freigabeklassen": [] }))] {
-        let r = i.tool(&ka, tool, json!({ "payload": payload, "begruendung": "Versuch" })).await;
+    for (tool, payload) in [
+        ("beispiel_freigeben", json!({})),
+        (
+            "api_schluessel_anlegen",
+            json!({ "bezeichnung": "x", "freigabeklassen": [] }),
+        ),
+    ] {
+        let r = i
+            .tool(&ka, tool, json!({ "payload": payload, "begruendung": "Versuch" }))
+            .await;
         assert_eq!(r["structuredContent"]["code"], "needs_human", "{tool}: {r}");
         assert!(r["structuredContent"]["next_step"].is_string());
     }
 
     // Mandant A's key never reaches B: not with B's header, not with B's id in the token.
-    let mut r = i.http.post(format!("{}/mcp", i.url)).bearer_auth(&ka).header("decuma-mandant", &mb);
+    let mut r = i
+        .http
+        .post(format!("{}/mcp", i.url))
+        .bearer_auth(&ka)
+        .header("decuma-mandant", &mb);
     r = r.header("mcp-protocol-version", "2025-06-18");
     let r: Value = r
         .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "mandant_lesen", "arguments": { "payload": {} } } }))
@@ -261,7 +382,10 @@ async fn mcp_over_http_with_an_api_schluessel() {
     let teile: Vec<&str> = ka.splitn(4, '.').collect();
     let gemischt = format!("dk.{mb}.{}.{}", teile[2], teile[3]);
     assert_eq!(i.rpc(Some(&gemischt), "tools/list", json!({}), true).await.0, 401);
-    assert_eq!(i.tool(&kb, "mandant_lesen", json!({ "payload": {} })).await["structuredContent"]["result"]["anzeigename"], "B GmbH");
+    assert_eq!(
+        i.tool(&kb, "mandant_lesen", json!({ "payload": {} })).await["structuredContent"]["result"]["anzeigename"],
+        "B GmbH"
+    );
     i.db.drop().await.unwrap();
 }
 
@@ -283,8 +407,17 @@ impl I {
         (r.status().as_u16(), r.json().await.unwrap())
     }
     async fn authorize(&self, pairs: &[(&str, &str)]) -> (u16, String) {
-        let r = self.http.get(format!("{}/oauth/authorize?{}", self.url, form(pairs))).send().await.unwrap();
-        let loc = r.headers().get("location").map(|l| l.to_str().unwrap().to_string()).unwrap_or_default();
+        let r = self
+            .http
+            .get(format!("{}/oauth/authorize?{}", self.url, form(pairs)))
+            .send()
+            .await
+            .unwrap();
+        let loc = r
+            .headers()
+            .get("location")
+            .map(|l| l.to_str().unwrap().to_string())
+            .unwrap_or_default();
         (r.status().as_u16(), loc)
     }
     async fn token(&self, pairs: &[(&str, &str)]) -> (u16, Value) {
@@ -316,22 +449,50 @@ impl I {
         assert_eq!(s, 302);
         assert!(loc.starts_with(&format!("{}/#/verbinden?", self.url)), "{loc}");
         let anfrage: Value = serde_json::to_value(query_of(&loc)).unwrap();
-        let (s, info) = self.cmd("queries", "oauth.anfrage", session, None, anfrage.clone()).await;
+        let (s, info) = self
+            .cmd("queries", "oauth.anfrage", session, None, anfrage.clone())
+            .await;
         assert_eq!(s, 200, "{info}");
-        assert_eq!((info["client_name"].as_str(), info["nur_lokal"].as_bool()), (Some("Muster-App"), Some(true)));
+        assert_eq!(
+            (info["client_name"].as_str(), info["nur_lokal"].as_bool()),
+            (Some("Muster-App"), Some(true))
+        );
         let (s, r) = self
-            .cmd("commands", "oauth.zustimmen", session, Some(mandant), json!({ "anfrage": anfrage, "freigabeklassen": klassen }))
+            .cmd(
+                "commands",
+                "oauth.zustimmen",
+                session,
+                Some(mandant),
+                json!({ "anfrage": anfrage, "freigabeklassen": klassen }),
+            )
             .await;
         assert_eq!(s, 200, "{r}");
         let back = query_of(r["weiterleitung"].as_str().unwrap());
-        assert_eq!((back["state"].as_str(), back["iss"].as_str()), ("zustand-1", self.url.as_str()));
+        assert_eq!(
+            (back["state"].as_str(), back["iss"].as_str()),
+            ("zustand-1", self.url.as_str())
+        );
         let code = &back["code"];
-        let base = [("grant_type", "authorization_code"), ("code", code.as_str()), ("client_id", client), ("redirect_uri", redirect)];
+        let base = [
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("client_id", client),
+            ("redirect_uri", redirect),
+        ];
         // PKCE and the exact redirect are required at the token endpoint too.
         let (s, r) = self.token(&[&base[..], &[("code_verifier", &pkce().0)]].concat()).await;
         assert_eq!((s, r["error"].as_str()), (400, Some("invalid_grant")));
         let (s, _) = self
-            .token(&[&base[..3], &[("redirect_uri", "http://127.0.0.1:41234/other"), ("code_verifier", &verifier)]].concat())
+            .token(
+                &[
+                    &base[..3],
+                    &[
+                        ("redirect_uri", "http://127.0.0.1:41234/other"),
+                        ("code_verifier", &verifier),
+                    ],
+                ]
+                .concat(),
+            )
             .await;
         assert_eq!(s, 400);
         let (s, r) = self.token(&[&base[..], &[("code_verifier", &verifier)]].concat()).await;
@@ -346,14 +507,46 @@ async fn oauth_connects_an_app_for_one_mandant() {
     let base = i.url.clone();
 
     // Discovery: 401 names the resource metadata, which names this installation.
-    let (s, _, h) = i.rpc(None, "initialize", json!({ "protocolVersion": "2025-06-18" }), false).await;
+    let (s, _, h) = i
+        .rpc(None, "initialize", json!({ "protocolVersion": "2025-06-18" }), false)
+        .await;
     assert_eq!(s, 401);
     let challenge = h["www-authenticate"].to_str().unwrap().to_string();
-    assert!(challenge.contains(&format!("resource_metadata=\"{base}/.well-known/oauth-protected-resource/mcp\"")), "{challenge}");
-    let prm: Value = i.http.get(format!("{base}/.well-known/oauth-protected-resource/mcp")).send().await.unwrap().json().await.unwrap();
-    assert_eq!((prm["resource"].as_str(), prm["authorization_servers"][0].as_str()), (Some(format!("{base}/mcp").as_str()), Some(base.as_str())));
-    let asm: Value = i.http.get(format!("{base}/.well-known/oauth-authorization-server")).send().await.unwrap().json().await.unwrap();
-    assert_eq!((asm["issuer"].as_str(), asm["code_challenge_methods_supported"][0].as_str()), (Some(base.as_str()), Some("S256")));
+    assert!(
+        challenge.contains(&format!(
+            "resource_metadata=\"{base}/.well-known/oauth-protected-resource/mcp\""
+        )),
+        "{challenge}"
+    );
+    let prm: Value = i
+        .http
+        .get(format!("{base}/.well-known/oauth-protected-resource/mcp"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        (prm["resource"].as_str(), prm["authorization_servers"][0].as_str()),
+        (Some(format!("{base}/mcp").as_str()), Some(base.as_str()))
+    );
+    let asm: Value = i
+        .http
+        .get(format!("{base}/.well-known/oauth-authorization-server"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            asm["issuer"].as_str(),
+            asm["code_challenge_methods_supported"][0].as_str()
+        ),
+        (Some(base.as_str()), Some("S256"))
+    );
 
     // Registration: https or loopback redirects only.
     assert_eq!(i.register("http://evil.example/cb").await.0, 400);
@@ -363,12 +556,20 @@ async fn oauth_connects_an_app_for_one_mandant() {
 
     // The request: no PKCE goes back to the client as an error; a foreign redirect stays here.
     let (_, challenge) = pkce();
-    let mut p = vec![("response_type", "code"), ("client_id", client.as_str()), ("redirect_uri", "http://127.0.0.1:5000/callback"), ("state", "s")];
+    let mut p = vec![
+        ("response_type", "code"),
+        ("client_id", client.as_str()),
+        ("redirect_uri", "http://127.0.0.1:5000/callback"),
+        ("state", "s"),
+    ];
     let (s, loc) = i.authorize(&p).await;
     assert_eq!(s, 302);
     assert_eq!(query_of(&loc)["error"], "invalid_request");
     p[2] = ("redirect_uri", "https://evil.example/callback");
-    p.extend([("code_challenge", challenge.as_str()), ("code_challenge_method", "S256")]);
+    p.extend([
+        ("code_challenge", challenge.as_str()),
+        ("code_challenge_method", "S256"),
+    ]);
     let (s, loc) = i.authorize(&p).await;
     assert_eq!((s, loc.as_str()), (400, ""));
 
@@ -379,12 +580,26 @@ async fn oauth_connects_an_app_for_one_mandant() {
     let mb = i.gmbh(&sb, "B GmbH").await;
     let (_, challenge) = pkce();
     let anfrage = json!({ "response_type": "code", "client_id": client, "redirect_uri": "http://127.0.0.1:1/callback", "code_challenge": challenge, "code_challenge_method": "S256" });
-    let (s, r) = i.cmd("commands", "oauth.zustimmen", &sa, Some(&ma), json!({ "anfrage": anfrage, "freigabeklassen": [] })).await;
+    let (s, r) = i
+        .cmd(
+            "commands",
+            "oauth.zustimmen",
+            &sa,
+            Some(&ma),
+            json!({ "anfrage": anfrage, "freigabeklassen": [] }),
+        )
+        .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")), "{r}");
     i.zweiter_faktor(&sa).await;
     i.zweiter_faktor(&sb).await;
     let (s, _) = i
-        .cmd("commands", "sitzung.anmelden", "-", None, json!({ "email": "a@example.com", "passwort": PASSWORT }))
+        .cmd(
+            "commands",
+            "sitzung.anmelden",
+            "-",
+            None,
+            json!({ "email": "a@example.com", "passwort": PASSWORT }),
+        )
         .await;
     assert_ne!(s, 200);
 
@@ -393,39 +608,91 @@ async fn oauth_connects_an_app_for_one_mandant() {
     assert_eq!(t["scope"], "lesen");
     let access = t["access_token"].as_str().unwrap().to_string();
     let tools = i.tools(&access).await;
-    assert!(tools.contains(&"mandant_lesen".into()) && !tools.contains(&"beispiel_buchen".into()), "{tools:?}");
-    assert_eq!(i.tool(&access, "mandant_lesen", json!({ "payload": {} })).await["structuredContent"]["result"]["anzeigename"], "A GmbH");
-    let r = i.tool(&access, "beispiel_buchen", json!({ "payload": {}, "begruendung": "Versuch" })).await;
+    assert!(
+        tools.contains(&"mandant_lesen".into()) && !tools.contains(&"beispiel_buchen".into()),
+        "{tools:?}"
+    );
+    assert_eq!(
+        i.tool(&access, "mandant_lesen", json!({ "payload": {} })).await["structuredContent"]["result"]["anzeigename"],
+        "A GmbH"
+    );
+    let r = i
+        .tool(
+            &access,
+            "beispiel_buchen",
+            json!({ "payload": {}, "begruendung": "Versuch" }),
+        )
+        .await;
     assert_eq!(r["isError"], true, "{r}");
     assert_ne!(r["structuredContent"]["code"], "validation");
     assert_eq!(i.cmd("queries", "mandant.lesen", &access, None, json!({})).await.0, 401);
     let teile: Vec<&str> = access.splitn(4, '.').collect();
-    assert_eq!(i.rpc(Some(&format!("do.{mb}.{}.{}", teile[2], teile[3])), "tools/list", json!({}), true).await.0, 401);
+    assert_eq!(
+        i.rpc(
+            Some(&format!("do.{mb}.{}.{}", teile[2], teile[3])),
+            "tools/list",
+            json!({}),
+            true
+        )
+        .await
+        .0,
+        401
+    );
     // The connection is a key of the person, visible and revocable under Schnittstellen.
-    let (_, keys) = i.cmd("queries", "api_schluessel.liste", &sa, Some(&ma), json!({})).await;
+    let (_, keys) = i
+        .cmd("queries", "api_schluessel.liste", &sa, Some(&ma), json!({}))
+        .await;
     assert_eq!(keys["zeilen"][0]["app"].as_str(), Some(client.as_str()), "{keys}");
 
     // Refresh rotates; a refresh token used twice ends the connection.
     let refresh = t["refresh_token"].as_str().unwrap().to_string();
-    let (s, neu) = i.token(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &client)]).await;
+    let (s, neu) = i
+        .token(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &refresh),
+            ("client_id", &client),
+        ])
+        .await;
     assert_eq!(s, 200, "{neu}");
     let neu_access = neu["access_token"].as_str().unwrap().to_string();
     assert_eq!(i.rpc(Some(&neu_access), "tools/list", json!({}), true).await.0, 200);
-    let (s, r) = i.token(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &client)]).await;
+    let (s, r) = i
+        .token(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &refresh),
+            ("client_id", &client),
+        ])
+        .await;
     assert_eq!((s, r["error"].as_str()), (400, Some("invalid_grant")));
     assert_eq!(i.rpc(Some(&neu_access), "tools/list", json!({}), true).await.0, 401);
 
     // With ledger_write: writes, logged with the connection as Actor. Expiry and revocation end it.
     let t = i.verbinden(&client, &sa, &ma, json!(["ledger_write"])).await;
     let access = t["access_token"].as_str().unwrap().to_string();
-    let r = i.tool(&access, "beispiel_buchen", json!({ "payload": {}, "begruendung": "Beleg gebucht" })).await;
+    let r = i
+        .tool(
+            &access,
+            "beispiel_buchen",
+            json!({ "payload": {}, "begruendung": "Beleg gebucht" }),
+        )
+        .await;
     assert_eq!(r["isError"], false, "{r}");
-    let r = i.tool(&access, "beispiel_freigeben", json!({ "payload": {}, "begruendung": "Versuch" })).await;
+    let r = i
+        .tool(
+            &access,
+            "beispiel_freigeben",
+            json!({ "payload": {}, "begruendung": "Versuch" }),
+        )
+        .await;
     assert_eq!(r["structuredContent"]["code"], "needs_human");
     i.clock.set(i.clock.now() + chrono::Duration::minutes(61));
     assert_eq!(i.rpc(Some(&access), "tools/list", json!({}), true).await.0, 401);
     let (s, neu) = i
-        .token(&[("grant_type", "refresh_token"), ("refresh_token", t["refresh_token"].as_str().unwrap()), ("client_id", &client)])
+        .token(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", t["refresh_token"].as_str().unwrap()),
+            ("client_id", &client),
+        ])
         .await;
     assert_eq!(s, 200);
     let access = neu["access_token"].as_str().unwrap().to_string();

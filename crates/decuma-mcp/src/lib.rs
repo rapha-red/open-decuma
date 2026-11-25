@@ -179,7 +179,11 @@ async fn antworten(
             .map(|v| json!({ "tools": tools(registry, Some(&v)) }))
             .map_err(|e| (fehler::INVALID_REQUEST, e, Value::Null)),
         "tools/call" => Ok(call(registry, ruf, params).await),
-        other => Err((fehler::METHOD_NOT_FOUND, format!("method not found: {other}"), Value::Null)),
+        other => Err((
+            fehler::METHOD_NOT_FOUND,
+            format!("method not found: {other}"),
+            Value::Null,
+        )),
     }
 }
 
@@ -241,9 +245,9 @@ pub async fn serve(
         }
         let reply = match serde_json::from_str::<Value>(&line) {
             Ok(msg) => handle(registry, ruf, &msg).await,
-            Err(e) => {
-                Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": fehler::PARSE, "message": e.to_string() } }))
-            }
+            Err(e) => Some(
+                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": fehler::PARSE, "message": e.to_string() } }),
+            ),
         };
         if let Some(r) = reply {
             output.write_all(format!("{r}\n").as_bytes()).await?;

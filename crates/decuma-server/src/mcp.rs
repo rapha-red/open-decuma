@@ -31,7 +31,11 @@ pub(crate) fn routes(app: App, mcp: Mcp) -> Router {
             .route("/.well-known/oauth-protected-resource/mcp", get(resource_metadaten));
     }
     let r = r.with_state(app.clone());
-    if mcp == Mcp::Oauth { r.merge(oauth::routes(app)) } else { r }
+    if mcp == Mcp::Oauth {
+        r.merge(oauth::routes(app))
+    } else {
+        r
+    }
 }
 
 /// No stream to open and no session to end (revision 2026-07-28).
@@ -70,9 +74,18 @@ async fn endpunkt(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Re
     let basis = oauth::basis(&app);
     // DNS rebinding: a browser page of another origin is refused.
     if let Some(o) = headers.get(header::ORIGIN)
-        && reqwest::Url::parse(&basis).ok().map(|u| u.origin().ascii_serialization()).as_deref() != o.to_str().ok()
+        && reqwest::Url::parse(&basis)
+            .ok()
+            .map(|u| u.origin().ascii_serialization())
+            .as_deref()
+            != o.to_str().ok()
     {
-        return rpc_fehler(StatusCode::FORBIDDEN, &Value::Null, fehler::INVALID_REQUEST, "origin not allowed");
+        return rpc_fehler(
+            StatusCode::FORBIDDEN,
+            &Value::Null,
+            fehler::INVALID_REQUEST,
+            "origin not allowed",
+        );
     }
     let oauth_an = app.exec.services.get::<Mcp>().is_ok_and(|m| *m == Mcp::Oauth);
     if let Err(e) = zugang(&app).mcp(&headers, decuma_commands::Scope::Mandant).await {
@@ -94,7 +107,12 @@ async fn endpunkt(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Re
     };
     let id = msg.get("id").cloned().unwrap_or(Value::Null);
     if !msg.is_object() || msg.get("method").is_none() {
-        return rpc_fehler(StatusCode::BAD_REQUEST, &id, fehler::INVALID_REQUEST, "one JSON-RPC request or notification per POST");
+        return rpc_fehler(
+            StatusCode::BAD_REQUEST,
+            &id,
+            fehler::INVALID_REQUEST,
+            "one JSON-RPC request or notification per POST",
+        );
     }
     let modern = decuma_mcp::version(&msg).map(String::from);
     if let Some(v) = &modern {
