@@ -7,14 +7,17 @@
 # Usage: scripts/orakel/ebilanz-pruefen.sh <instance.xml> [...]
 # One line per file: "OK <file>" or "ABGELEHNT <file>: <message codes>"; first line: tool,
 # taxonomy checksum and date. Exit 0 all accepted, 1 a file rejected, 2 setup missing.
-# Needs Arelle 2.47.5 (pip install arelle-release==2.47.5; DECUMA_ARELLE=<path to arelleCmdLine>).
+# Needs Arelle 2.47.5 (pip install arelle-release==2.47.5 into the venv of DECUMA_ORAKEL_PYTHON, or
+# DECUMA_ARELLE=<path to arelleCmdLine>).
 # The taxonomy is fetched by scripts/ebilanz-taxonomie.py (checksum) into target/ebilanz/tax,
 # never committed; a local taxonomy package (zip next to it) maps http://www.xbrl.de/taxonomies/ onto it.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ARELLE_VERSION=2.47.5
 TAX_SHA256=accd62202d73c036910fee118b30730f0392934afc9730617788e30a0480df87
-arelle=${DECUMA_ARELLE:-$(command -v arelleCmdLine || true)}
+# DECUMA_ARELLE, else arelleCmdLine next to the shared oracle Python (DECUMA_ORAKEL_PYTHON), else on the PATH.
+venv_arelle=${DECUMA_ORAKEL_PYTHON:+$(dirname "$DECUMA_ORAKEL_PYTHON")/arelleCmdLine}
+arelle=${DECUMA_ARELLE:-$( [ -x "${venv_arelle:-}" ] && echo "$venv_arelle" || command -v arelleCmdLine || true)}
 [ -x "$arelle" ] || { echo "SETUP Arelle $ARELLE_VERSION not installed (pip install arelle-release==$ARELLE_VERSION, or DECUMA_ARELLE)"; exit 2; }
 v=$("$arelle" --version 2>&1 | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+' | head -1)
 [ "$v" = "$ARELLE_VERSION" ] || { echo "SETUP Arelle $v found, $ARELLE_VERSION pinned"; exit 2; }
