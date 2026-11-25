@@ -12,6 +12,7 @@
   import type { Key } from '../lib/strings'
   import Passwort from '../lib/Passwort.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import AgbCheck from '../lib/AgbCheck.svelte'
 
   const schritt = seg()[1] ?? ''
   const token = route.query.token ?? ''
@@ -22,6 +23,7 @@
   let abgelehnt = $state(false)
   let passwort = $state('')
   let anzeigename = $state('')
+  let agb = $state(false)
   let code = $state('')
   let mitCode = $state(false)
   let busy = $state(false)
@@ -102,7 +104,7 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      const r = await command('einladung.registrieren', { token, passwort, anzeigename: anzeigename.trim() || undefined, ...mitBeruf() })
+      const r = await command('einladung.registrieren', { token, passwort, anzeigename: anzeigename.trim() || undefined, rechtstexte_angenommen: agb, ...mitBeruf() })
       await command('sitzung.anmelden', { email: info!.email, passwort })
       await drin(r.mandant_id)
     })
@@ -173,7 +175,8 @@
       </div>
       <Passwort id="passwort" label={t('feld.passwort')} bind:value={passwort} autocomplete="new-password" regel invalid={!!error} describedby={error ? 'auth-error' : undefined} />
       {@render berufFeld()}
-      <button class="btn primary wide" disabled={busy}>{t('ei.registrieren_annehmen')}</button>
+      <AgbCheck bind:checked={agb} />
+      <button class="btn primary wide" disabled={busy || ((!!app.links.agb || !!app.links.datenschutz) && !agb)}>{t('ei.registrieren_annehmen')}</button>
     </form>
     <p>{t('registrieren.schon')} <a href={`#/einladung/anmelden?token=${encodeURIComponent(token)}`}>{t('anmelden.aktion')}</a></p>
   {:else if abgelehnt}

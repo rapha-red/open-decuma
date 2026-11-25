@@ -326,6 +326,7 @@ impl App {
             e.links = aus_umgebung.links;
             e.personen_max = aus_umgebung.personen_max;
             e.gehostet = aus_umgebung.gehostet;
+            e.rechtstexte = aus_umgebung.rechtstexte;
             e
         } else {
             aus_umgebung
@@ -337,15 +338,18 @@ impl App {
         if dev && email.domain.is_none() {
             email.domain = Some("example.net".into());
         }
-        let mut services = Services::default()
+        let services = Services::default()
             .with(zeitzone)
             .with(grenzen)
             .with(netz)
             .with(email)
             .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
-            .with_arc(ablage)
-            .with(einstellungen);
+            .with_arc(ablage);
+        let richtlinie = decuma_mandant::Richtlinie {
+            rechtstexte: einstellungen.rechtstexte.clone(),
+        };
+        let mut services = services.with(einstellungen);
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
@@ -418,7 +422,7 @@ impl App {
             clock,
             registry,
             auth,
-            Arc::new(decuma_mandant::Richtlinie),
+            Arc::new(richtlinie),
             services,
         ))
     }

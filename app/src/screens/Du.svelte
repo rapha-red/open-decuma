@@ -2,7 +2,7 @@
   // Konto > Du: Persönliche Daten, Sprache, Sicherheit, each a row that opens its sheet; "Abmelden" once.
   import { command } from '../lib/api'
   import { app, abgemeldet } from '../lib/app.svelte'
-  import { t, lang, setLang, type Lang } from '../lib/i18n.svelte'
+  import { t, lang, setLang, datum, type Lang } from '../lib/i18n.svelte'
   import { go, seg } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import Icon from '../lib/Icon.svelte'
@@ -50,6 +50,14 @@
     <li><a class="row" href={`${basis}/${k}`}><span class="row-label">{label}</span><span class="row-value">{wert}</span><Icon name="right" size={16} /></a></li>
   {/each}
 </ul>
+{#if app.account?.rechtstexte?.length}
+  <h2>{t('du.rechtstexte')}</h2>
+  <ul class="plain">
+    {#each app.account.rechtstexte as r (r.art)}
+      <li class="quiet">{t('du.rechtstexte.wert', { name: t(`rt.${r.art}` as 'rt.agb'), v: r.version, d: datum(r.angenommen_am.slice(0, 10)) })}</li>
+    {/each}
+  </ul>
+{/if}
 <p><button type="button" class="btn" onclick={abmelden}>{t('du.abmelden')}</button></p>
 
 {#if s[2] === 'daten'}

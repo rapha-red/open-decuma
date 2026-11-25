@@ -20,6 +20,11 @@ pub struct AccountInfo {
     pub sprache: Option<Sprache>,
     pub email_bestaetigt: bool,
     pub zweiter_faktor_aktiv: bool,
+    /// The legal texts accepted, newest version of each, with the time.
+    pub rechtstexte: Vec<crate::rechtstexte::Annahme>,
+    /// The texts whose current version waits for acceptance (`account.rechtstexte_annehmen`);
+    /// until then Commands on a Mandant are refused.
+    pub rechtstexte_offen: Vec<crate::rechtstexte::Rechtstext>,
 }
 
 async fn lesen(ctx: &mut Ctx) -> Result<AccountInfo, Error> {
@@ -36,7 +41,16 @@ async fn lesen(ctx: &mut Ctx) -> Result<AccountInfo, Error> {
     .bind(account.0)
     .fetch_one(ctx.db())
     .await?;
+    let texte = ctx
+        .services
+        .get::<crate::Einstellungen>()
+        .map(|e| e.rechtstexte.clone())
+        .unwrap_or_default();
+    let geschaeftlich = !texte.is_empty() && crate::rechtstexte::inhaber_geschaeftlich(ctx.db(), account).await?;
+    let rechtstexte_offen = crate::rechtstexte::offen(ctx.db(), &texte, account, geschaeftlich).await?;
     Ok(AccountInfo {
+        rechtstexte: crate::rechtstexte::angenommen(ctx.db(), account).await?,
+        rechtstexte_offen,
         account_id: account,
         email,
         anzeigename,

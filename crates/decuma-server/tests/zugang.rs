@@ -180,14 +180,12 @@ impl I {
     }
     /// Registers and signs in; returns (account id, session token).
     async fn account(&self, email: &str) -> (String, String) {
-        let (s, r) = self
-            .cmd(
-                "account.registrieren",
-                None,
-                None,
-                json!({ "email": email, "passwort": PASSWORT }),
-            )
-            .await;
+        self.account_mit(email, json!({ "email": email, "passwort": PASSWORT }))
+            .await
+    }
+    /// Registers with this payload, confirms the address, signs in.
+    async fn account_mit(&self, email: &str, registrierung: Value) -> (String, String) {
+        let (s, r) = self.cmd("account.registrieren", None, None, registrierung).await;
         assert_eq!(s, 200, "{r}");
         let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
         let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
@@ -2433,4 +2431,108 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
     for e in entries.iter().filter(|e| GEPLANT.iter().any(|g| e.name.contains(g))) {
         assert!(e.zweiter_faktor, "{} must carry the second-factor mark", e.name);
     }
+}
+
+// ---------- R1-04: acceptance of the legal texts ----------
+
+fn texte(agb: &str) -> Vec<decuma_mandant::rechtstexte::Rechtstext> {
+    use decuma_mandant::rechtstexte::{Art, Rechtstext};
+    [(Art::Agb, agb), (Art::Datenschutz, "2026-11"), (Art::Avv, "1")]
+        .into_iter()
+        .map(|(art, v)| Rechtstext {
+            art,
+            version: v.into(),
+            link: format!("https://example.com/{}", art.as_str()),
+        })
+        .collect()
+}
+
+/// The installation with these legal texts configured (what DECUMA_*_VERSION sets), served anew.
+async fn mit_texten(app: &App, t: Vec<decuma_mandant::rechtstexte::Rechtstext>) -> String {
+    let mut app = app.clone();
+    let mut e = decuma_mandant::Einstellungen::default();
+    e.rechtstexte = t.clone();
+    app.exec.services = Arc::new((*app.exec.services).clone().with(e));
+    app.exec.policy = Arc::new(decuma_mandant::Richtlinie { rechtstexte: t });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let router = decuma_server::router(app);
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    url
+}
+
+/// R1-04: registration records the terms and the privacy notice with version and time and refuses
+/// without them; a new version holds back the person's Commands on a Mandant (export stays) until
+/// the current one is accepted; a stale version is refused. Off without configured texts (every
+/// other test registers without the flag).
+#[tokio::test]
+async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version() {
+    let mut i = start().await;
+    i.url = mit_texten(&i.app, texte("1")).await;
+    let reg = |flag: bool| json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "rechtstexte_angenommen": flag });
+    let (s, r) = i.cmd("account.registrieren", None, None, reg(false)).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let (s, r) = i.query("installation.links", None, None, json!({})).await;
+    assert_eq!((s, r["rechtstexte"].as_array().map(Vec::len)), (200, Some(3)), "{r}");
+    let (_, t) = i.account_mit("inhaber@example.com", reg(true)).await;
+    let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    let arten: Vec<(&str, &str)> = a["rechtstexte"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| (x["art"].as_str().unwrap(), x["version"].as_str().unwrap()))
+        .collect();
+    assert_eq!(arten, [("agb", "1"), ("datenschutz", "2026-11")], "{a}");
+    assert_eq!(a["rechtstexte"][0]["angenommen_am"], "2026-03-02T09:00:00Z");
+    assert_eq!(a["rechtstexte_offen"], json!([]), "a household has no AV-Vertrag to accept");
+    let m = i
+        .mandant(
+            &t,
+            json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
+        )
+        .await;
+    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    assert_eq!(s, 200, "{r}");
+
+    // A new version of the terms.
+    i.url = mit_texten(&i.app, texte("2")).await;
+    let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    assert_eq!(a["rechtstexte_offen"][0]["version"], "2", "{a}");
+    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, r) = i.cmd("mandant.exportieren", Some(&t), Some(&m), json!({})).await;
+    assert_eq!(s, 200, "export stays open: {r}");
+    let annehmen = |v: &str| json!({ "texte": [{ "art": "agb", "version": v }] });
+    let (s, r) = i.cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("1")).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    let (s, r) = i.cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("2")).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    assert_eq!(s, 200, "{r}");
+}
+
+/// R1-04: the AV-Vertrag belongs to the Inhaber of a business Mandant: until it is accepted the
+/// Inhaber's Commands there wait; a household's Inhaber never sees it.
+#[tokio::test]
+async fn data_processing_agreement_is_asked_of_the_inhaber_of_a_business() {
+    let mut i = start().await;
+    i.url = mit_texten(&i.app, texte("1")).await;
+    let reg = json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "rechtstexte_angenommen": true });
+    let (_, t) = i.account_mit("inhaber@example.com", reg).await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
+    assert_eq!(a["rechtstexte_offen"][0]["art"], "avv", "{a}");
+    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, r) = i
+        .cmd(
+            "account.rechtstexte_annehmen",
+            Some(&t),
+            None,
+            json!({ "texte": [{ "art": "avv", "version": "1" }] }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    assert_eq!(s, 200, "{r}");
 }

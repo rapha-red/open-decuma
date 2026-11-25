@@ -322,12 +322,21 @@ pub struct Installation {
     /// Address of an ES module that adds pages to the app (a build with more crates serves it);
     /// null in the open build. See `Erweiterung`.
     pub erweiterung: Option<String>,
+    /// Areas of the app this installation does not offer (e.g. `lohn`): the app hides their
+    /// screens and navigation. Empty in the open build.
+    pub nicht_angeboten: Vec<String>,
+    /// The legal texts a person accepts here, with their current versions (empty: none asked).
+    pub rechtstexte: Vec<crate::rechtstexte::Rechtstext>,
 }
 
 /// A service a build with more crates adds: the address of the ES module the app loads to show the
 /// pages of that build (Konto tabs, public pages). The open build has none.
 #[derive(Clone, Debug)]
 pub struct Erweiterung(pub String);
+
+/// A service a build adds: the areas of the app it does not offer (`Installation::nicht_angeboten`).
+#[derive(Clone, Debug, Default)]
+pub struct NichtAngeboten(pub Vec<String>);
 
 pub struct InstallationLesen;
 
@@ -357,6 +366,8 @@ impl Command for InstallationLesen {
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
             erweiterung,
+            nicht_angeboten: s.get::<NichtAngeboten>().map(|n| n.0.clone()).unwrap_or_default(),
+            rechtstexte: s.get::<Einstellungen>().map(|e| e.rechtstexte.clone()).unwrap_or_default(),
         })
     }
 }

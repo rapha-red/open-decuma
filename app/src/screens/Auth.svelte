@@ -13,6 +13,7 @@
   import { route, go, seg } from '../lib/router.svelte'
   import Passwort from '../lib/Passwort.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import AgbCheck from '../lib/AgbCheck.svelte'
   import Sicherheit from './Sicherheit.svelte'
   import Icon from '../lib/Icon.svelte'
   import { PUBLIC } from '../lib/routes'
@@ -111,7 +112,7 @@
   const registrieren = (e: SubmitEvent) => {
     e.preventDefault()
     return run(async () => {
-      await command('account.registrieren', { email, passwort })
+      await command('account.registrieren', { email, passwort, rechtstexte_angenommen: agb })
       merk.email = email
       // Without SMTP the operator's open registration counts the address as confirmed: straight in.
       if (ohneMail) {
@@ -183,7 +184,7 @@
     })
   }
 
-  const links = $derived([app.links.agb ? 'agb' : '', app.links.datenschutz ? 'datenschutz' : ''].filter(Boolean).join('+'))
+  const links = $derived(!!(app.links.agb || app.links.datenschutz))
 </script>
 
 <!-- a command for the server: one line to copy -->
@@ -349,21 +350,8 @@
         <input id="email" type="email" autocomplete="username" bind:value={email} required aria-invalid={!!error || undefined} aria-describedby={error ? 'auth-error' : undefined} />
       </div>
       <Passwort id="passwort" label={t('feld.passwort')} bind:value={passwort} autocomplete="new-password" regel invalid={!!error} describedby={error ? 'auth-error' : undefined} />
-      {#if links}
-        <label class="check">
-          <input type="checkbox" bind:checked={agb} required />
-          <span>
-            {#if links === 'agb+datenschutz'}
-              {t('registrieren.agb.1')}<a href={app.links.agb} target="_blank" rel="noopener">{t('registrieren.agb.nutzungsbedingungen')}</a>{t('registrieren.agb.2')}<a href={app.links.datenschutz} target="_blank" rel="noopener">{t('registrieren.agb.datenschutz')}</a>{t('registrieren.agb.3')}
-            {:else if links === 'agb'}
-              {t('registrieren.agb.1')}<a href={app.links.agb} target="_blank" rel="noopener">{t('registrieren.agb.nutzungsbedingungen')}</a>{t('registrieren.agb.ende')}
-            {:else}
-              {t('registrieren.ds.1')}<a href={app.links.datenschutz} target="_blank" rel="noopener">{t('registrieren.agb.datenschutz')}</a>{t('registrieren.agb.3')}
-            {/if}
-          </span>
-        </label>
-      {/if}
-      <button class="btn primary wide" disabled={busy || (!!links && !agb)}>{t('registrieren.aktion')}</button>
+      <AgbCheck bind:checked={agb} />
+      <button class="btn primary wide" disabled={busy || (links && !agb)}>{t('registrieren.aktion')}</button>
       {#if links && !agb}<p class="quiet">{t('registrieren.agb.fehlt')}</p>{/if}
     </form>
     <p>{t('registrieren.schon')} <a href="#/anmelden">{t('anmelden.aktion')}</a></p>
