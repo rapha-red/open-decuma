@@ -1830,6 +1830,129 @@ async fn ug_ruecklage_und_ausschuettung() {
     i.ende().await;
 }
 
+/// The year change of a UG with a reserve (Bilanzidentität, § 252 Abs. 1 Nr. 1 HGB): after the 2026 closing entries
+/// incl. the reserve, the Jahresabschluss and the lock (Saldenvortrag posted on 2027-01-01), the opening Bilanz of
+/// 2027 equals the closing Bilanz of 2026: both sides, the equity in total, the reserve on 2930, and the Bilanzgewinn
+/// opened on 2970 once, not counted twice.
+#[tokio::test]
+async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
+    let i = start("2027-06-14T09:00:00Z").await;
+    let (t, m) = i.gesellschaft("ugsv@example.com", "monat", "skr04", "ug").await;
+    buecher(&i, &t, &m, "10000.00", "42194.01").await;
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("hebesatz", json!({ "prozent": "400" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    for x in w["vorschlaege"].as_array().unwrap() {
+        let k = x["schluessel"].as_str().unwrap();
+        if x["zustand"] == "frage"
+            && x["art"] == "gefragt"
+            && x["eingabe"].is_string()
+            && !k.ends_with("steuer")
+            && k != "solidaritaetszuschlag"
+        {
+            i.ok(
+                &t,
+                &m,
+                "abschluss.angabe",
+                json!({ "jahr": 2026, "schluessel": format!("verzicht_{k}"), "wert": { "verzicht": true } }),
+            )
+            .await;
+        }
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.uebernehmen",
+            json!({ "jahr": 2026, "schluessel": st }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(&t, &m, "jahr.festschreiben", json!({ "jahr": 2026 })).await;
+
+    let bilanz = |bis: &str| i.q(&t, &m, "bericht.bilanz", json!({ "bis": bis, "ohne_vergleich": true }));
+    let (zu, auf) = (bilanz("2026-12-31").await, bilanz("2027-01-01").await);
+    // Every Konto line of the passiva side by number, every Konto of the aktiva side: the same amounts.
+    fn konten(b: &Value, seite: &str) -> std::collections::BTreeMap<String, String> {
+        fn lauf(n: &Value, m: &mut std::collections::BTreeMap<String, String>) {
+            for k in n["konten"].as_array().into_iter().flatten() {
+                if let Some(nr) = k["konto"].as_str() {
+                    m.insert(nr.to_string(), k["wert"].as_str().unwrap().to_string());
+                }
+            }
+            for c in n["kinder"].as_array().into_iter().flatten() {
+                lauf(c, m);
+            }
+        }
+        let mut m = Default::default();
+        for n in b[seite].as_array().unwrap() {
+            lauf(n, &mut m);
+        }
+        m
+    }
+    let betrag = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+    assert_eq!(
+        (betrag(&zu["summe_aktiva"]), betrag(&zu["summe_passiva"])),
+        (betrag(&auf["summe_aktiva"]), betrag(&auf["summe_passiva"])),
+        "{auf}"
+    );
+    assert_eq!(zu["geprueft"], true);
+    assert_eq!(auf["geprueft"], true, "{auf}");
+    assert_eq!(konten(&zu, "aktiva"), konten(&auf, "aktiva"));
+    let ek = |b: &Value| {
+        betrag(
+            &b["passiva"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["position"] == "passiva.A")
+                .unwrap()["wert"],
+        )
+    };
+    assert_eq!(ek(&zu), ek(&auf), "equity: {auf}");
+    let (kz, ka) = (konten(&zu, "passiva"), konten(&auf, "passiva"));
+    assert_eq!(kz.get("2930"), ka.get("2930"), "the reserve opens once");
+    assert_eq!(kz.get("2900"), ka.get("2900"));
+    // The Bilanzgewinn of 2026 (A.VI of the closing Bilanz) is the Gewinnvortrag 2970 of the opening Bilanz.
+    fn knoten<'a>(n: &'a [Value], pos: &str) -> Option<&'a Value> {
+        n.iter().find_map(|x| {
+            if x["position"] == pos {
+                Some(x)
+            } else {
+                knoten(x["kinder"].as_array().map_or(&[], |v| v), pos)
+            }
+        })
+    }
+    let bg = betrag(
+        &knoten(zu["passiva"].as_array().unwrap(), "passiva.A.VI").expect("Bilanzgewinn in the closing Bilanz")["wert"],
+    );
+    assert_eq!(
+        ka.get("2970").map(|v| v.parse::<decuma_core::Betrag>().unwrap()),
+        Some(bg),
+        "{auf}"
+    );
+    assert!(!ka.contains_key("7765") && !ka.contains_key("7700"), "{ka:?}");
+    i.ende().await;
+}
+
 /// The Gewinnausschüttung in the Journal and its Anmeldung (kb verwaltung/gewinnausschuettung-gmbh.md;
 /// vw-aus-002, the day path): two Gesellschafter with Kirchensteuer 9 and 8 percent, 80.000 gross.
 /// The resolution on its day, withholding, payout and payment on the day of receipt; the

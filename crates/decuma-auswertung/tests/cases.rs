@@ -198,6 +198,7 @@ fn every_case_of_the_report_logic() {
                     haben,
                     kostenstelle: None,
                     eb,
+                    sv: false,
                     posten: z.get(3).cloned(),
                 });
             }

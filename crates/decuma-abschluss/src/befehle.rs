@@ -2829,6 +2829,7 @@ pub async fn werte(
                     haben: if l.seite == "haben" { l.betrag } else { Betrag::ZERO },
                     kostenstelle: None,
                     eb: false,
+                    sv: false,
                     posten: None,
                 });
             }

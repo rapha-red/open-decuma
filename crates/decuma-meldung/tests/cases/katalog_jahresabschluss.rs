@@ -281,6 +281,7 @@ fn muster_basis() -> Basis {
             haben: (-saldo).max(Betrag::ZERO),
             kostenstelle: None,
             eb: false,
+            sv: false,
             posten: None,
         });
     };
