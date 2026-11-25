@@ -1632,6 +1632,52 @@ fn ebilanz_fall(f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The Fristen of the yearly returns (catalog fristen, rules "Jahreserklärung" and "E-Bilanz"):
+/// None for every other rule.
+pub fn frist_fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
+    let g = f.get("gegeben")?;
+    let regel = s(g, "regel")?;
+    if regel == "E-Bilanz" {
+        // No Frist of its own: the product shows the one of the tax return, named as such.
+        return Some(if s(f, "erwartet_status") == Some("nicht_berechenbar") {
+            Ok(())
+        } else {
+            Err("expected open".into())
+        });
+    }
+    if regel != "Jahreserklärung" {
+        return None;
+    }
+    let e = f.get("erwartet");
+    let jahr = g.get("besteuerungszeitraum")?.as_integer()? as i32;
+    let Some(eintraege) = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+        .into_iter()
+        .find(|v| {
+            v.0 == Art::Frist
+                && v.1 == "jahreserklaerung"
+                && v.2.format("%Y").to_string().parse::<i32>().unwrap() <= jahr
+        })
+        .map(|v| v.3.as_array().unwrap().clone())
+    else {
+        return Some(Err(format!("no rule data for {jahr}")));
+    };
+    let beraten = g.get("beraten").and_then(Value::as_bool) == Some(true);
+    let (d, feiertage) = decuma_erklaerung::fristen::abgabe(
+        &eintraege,
+        jahr,
+        beraten,
+        Some((&r.kalender, decuma_mandant::fristen::Land::Nw)),
+    )?;
+    let mut diff = vec![];
+    if e.and_then(|e| tag(e, "datum")) != Some(d) {
+        diff.push(format!("engine {d}"));
+    }
+    if e.and_then(|e| s(e, "kennzeichnung")).is_some() == feiertage {
+        diff.push(format!("holidays known: {feiertage}"));
+    }
+    Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) })
+}
+
 /// The cases of Year-end 2; None for every other id of the catalog.
 pub fn fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
     let id = s(f, "id")?;

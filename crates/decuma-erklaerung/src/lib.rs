@@ -5,4 +5,5 @@
 pub mod ebilanz;
 pub mod ertragsteuer;
 pub mod euer;
+pub mod fristen;
 pub mod ust;

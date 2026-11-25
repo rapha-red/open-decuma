@@ -83,6 +83,9 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
     if let Some(x) = crate::katalog_jahresabschluss::frist_fall(f) {
         return x;
     }
+    if let Some(x) = crate::katalog_jahreserklaerung::frist_fall(r, f) {
+        return x;
+    }
     let g = f.get("gegeben").ok_or("gegeben")?;
     let e = f.get("erwartet");
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar");
