@@ -78,7 +78,11 @@ struct Lauf {
 }
 
 impl Lauf {
+    /// A finding, reported once with the first step it shows at (later checkpoints repeat it).
     fn fund(&mut self, s: String) {
+        if self.funde.iter().any(|f| f.ends_with(&format!(": {s}"))) {
+            return;
+        }
         eprintln!("[{}] {} :: {s}", self.name, self.schritt);
         self.funde.push(format!("{} @ {}: {s}", self.name, self.schritt));
     }
