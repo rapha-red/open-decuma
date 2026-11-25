@@ -2692,6 +2692,172 @@
         ],
         "type": "object"
       },
+      "Antrag": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Antrag auf Fristverlängerung for a Steuererklärung (§ 109 Abs. 1 AO).",
+            "properties": {
+              "begruendung": {
+                "default": "",
+                "type": "string"
+              },
+              "bis": {
+                "description": "The day wished.",
+                "format": "date",
+                "type": "string"
+              },
+              "formular": {
+                "const": "fristverlaengerung",
+                "type": "string"
+              },
+              "jahr": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "kennung": {
+                "default": null,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "meldungsart": {
+                "default": null,
+                "description": "The Frist of `fristen.liste` it is for (meldungsart and the kennung of its period); a\ngranted day moves exactly that one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "steuerart": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "formular",
+              "steuerart",
+              "jahr",
+              "bis"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Antrag auf Anpassung von Vorauszahlungen: the expected income or tax of the year.",
+            "properties": {
+              "begruendung": {
+                "default": "",
+                "type": "string"
+              },
+              "einkommen": {
+                "default": null,
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "formular": {
+                "const": "vorauszahlung_anpassen",
+                "type": "string"
+              },
+              "jahr": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "steuer": {
+                "default": null,
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "steuerart": {
+                "description": "koerperschaftsteuer or gewerbesteuer.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "formular",
+              "steuerart",
+              "jahr"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Änderung der Bankverbindung: IBAN and account holder of a Bankkonto.",
+            "properties": {
+              "bankkonto_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "formular": {
+                "const": "bankverbindung",
+                "type": "string"
+              }
+            },
+            "required": [
+              "formular",
+              "bankkonto_id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Änderung der Adresse, with the day of the event (a change of seat or management, § 137 AO).",
+            "properties": {
+              "anschrift": {
+                "type": "string"
+              },
+              "ereignis_am": {
+                "format": "date",
+                "type": "string"
+              },
+              "formular": {
+                "const": "adresse",
+                "type": "string"
+              },
+              "sitzverlegung": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "formular",
+              "anschrift",
+              "ereignis_am"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Sonstige Nachricht an das Finanzamt: subject and free text.",
+            "properties": {
+              "betreff": {
+                "type": "string"
+              },
+              "formular": {
+                "const": "sonstige_nachricht",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "formular",
+              "betreff",
+              "text"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Antwort": {
         "enum": [
           "beleg_folgt",
@@ -12324,6 +12490,15 @@
             "format": "date",
             "type": "string"
           },
+          "antrag_id": {
+            "default": null,
+            "description": "The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dauerfristverlaengerung": {
             "type": "boolean"
           },
@@ -15031,6 +15206,29 @@
         ],
         "type": "object"
       },
+      "Katalogeintrag": {
+        "properties": {
+          "abgerufen_am": {
+            "type": "string"
+          },
+          "formular": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "norm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "formular",
+          "name",
+          "norm",
+          "abgerufen_am"
+        ],
+        "type": "object"
+      },
       "Kategorie": {
         "description": "A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate.",
         "properties": {
@@ -16688,6 +16886,10 @@
         "type": "object"
       },
       "Leer21": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "Leer22": {
         "additionalProperties": false,
         "type": "object"
       },
@@ -28383,6 +28585,34 @@
         ],
         "type": "object"
       },
+      "Vorbereitet": {
+        "properties": {
+          "abgerufen_am": {
+            "type": "string"
+          },
+          "einreichung": {
+            "$ref": "#/components/schemas/Einreichung"
+          },
+          "formularname": {
+            "description": "The form as the portal lists it, with the day the name was read.",
+            "type": "string"
+          },
+          "hinweise": {
+            "description": "What the person should know: what the form does not do, what to check.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "einreichung",
+          "formularname",
+          "abgerufen_am",
+          "hinweise"
+        ],
+        "type": "object"
+      },
       "Vorgang": {
         "properties": {
           "belege": {
@@ -33752,6 +33982,86 @@
         }
       }
     },
+    "/v1/commands/antrag.vorbereiten": {
+      "post": {
+        "operationId": "antrag.vorbereiten",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Antrag"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vorbereitet"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with its retrieval day, and what to know. Released and filed with the Commands of the Einreichung.",
+        "tags": [
+          "antrag"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/api_schluessel.anlegen": {
       "post": {
         "operationId": "api_schluessel.anlegen",
@@ -36010,7 +36320,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer6"
                   }
                 },
                 "type": "object"
@@ -36159,7 +36469,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer7"
                   }
                 },
                 "type": "object"
@@ -37964,7 +38274,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer8"
+                    "$ref": "#/components/schemas/Leer9"
                   }
                 },
                 "type": "object"
@@ -41319,7 +41629,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -44226,7 +44536,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -44465,7 +44775,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer5"
+                    "$ref": "#/components/schemas/Leer6"
                   }
                 },
                 "type": "object"
@@ -49014,7 +49324,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer19"
+                    "$ref": "#/components/schemas/Leer20"
                   }
                 },
                 "type": "object"
@@ -50874,6 +51184,89 @@
         }
       }
     },
+    "/v1/queries/antrag.katalog": {
+      "post": {
+        "operationId": "antrag.katalog",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer4"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Katalogeintrag"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.",
+        "tags": [
+          "antrag"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/api_schluessel.liste": {
       "post": {
         "operationId": "api_schluessel.liste",
@@ -51220,7 +51613,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -51300,7 +51693,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -51692,7 +52085,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer7"
                   }
                 },
                 "type": "object"
@@ -51772,7 +52165,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer7"
                   }
                 },
                 "type": "object"
@@ -51932,7 +52325,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer7"
                   }
                 },
                 "type": "object"
@@ -52652,7 +53045,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer7"
+                    "$ref": "#/components/schemas/Leer8"
                   }
                 },
                 "type": "object"
@@ -53055,7 +53448,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -53215,7 +53608,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -53295,7 +53688,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer8"
+                    "$ref": "#/components/schemas/Leer9"
                   }
                 },
                 "type": "object"
@@ -53532,7 +53925,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -53692,7 +54085,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer9"
+                    "$ref": "#/components/schemas/Leer10"
                   }
                 },
                 "type": "object"
@@ -53775,7 +54168,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer8"
+                    "$ref": "#/components/schemas/Leer9"
                   }
                 },
                 "type": "object"
@@ -53924,7 +54317,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer10"
+                    "$ref": "#/components/schemas/Leer11"
                   }
                 },
                 "type": "object"
@@ -54711,7 +55104,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -54794,7 +55187,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer11"
+                    "$ref": "#/components/schemas/Leer12"
                   }
                 },
                 "type": "object"
@@ -55114,7 +55507,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer12"
+                    "$ref": "#/components/schemas/Leer13"
                   }
                 },
                 "type": "object"
@@ -55329,7 +55722,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer13"
+                    "$ref": "#/components/schemas/Leer14"
                   }
                 },
                 "type": "object"
@@ -55639,7 +56032,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer14"
+                    "$ref": "#/components/schemas/Leer15"
                   }
                 },
                 "type": "object"
@@ -55802,7 +56195,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer15"
+                    "$ref": "#/components/schemas/Leer16"
                   }
                 },
                 "type": "object"
@@ -57401,7 +57794,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer4"
+                    "$ref": "#/components/schemas/Leer5"
                   }
                 },
                 "type": "object"
@@ -57481,7 +57874,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -57564,7 +57957,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -58345,7 +58738,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer6"
+                    "$ref": "#/components/schemas/Leer7"
                   }
                 },
                 "type": "object"
@@ -59472,7 +59865,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer17"
+                    "$ref": "#/components/schemas/Leer18"
                   }
                 },
                 "type": "object"
@@ -60007,7 +60400,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer16"
+                    "$ref": "#/components/schemas/Leer17"
                   }
                 },
                 "type": "object"
@@ -60090,7 +60483,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer18"
+                    "$ref": "#/components/schemas/Leer19"
                   }
                 },
                 "type": "object"
@@ -60880,7 +61273,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer20"
+                    "$ref": "#/components/schemas/Leer21"
                   }
                 },
                 "type": "object"
@@ -61206,7 +61599,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer21"
+                    "$ref": "#/components/schemas/Leer22"
                   }
                 },
                 "type": "object"

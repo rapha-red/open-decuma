@@ -1,0 +1,61 @@
+# The catalogue of the Anträge filed by hand in Mein ELSTER (Verwaltung 1, #134 block 4; kb
+# verwaltung/antraege-ueber-elster.md, "Ergebnis"): per form the exact name as the portal lists it,
+# where it is found, the norm, and the day it was read. The names change with versions of the portal,
+# so each is shown with its retrieval day. Read by decuma-verwaltung::antrag.
+art = "verwaltung"
+kennung = "antraege"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "fristverlaengerung"
+wert = "Antrag auf Fristverlängerung"
+gruppe = "Anträge und Nachrichten"
+norm = "§ 109 Abs. 1 AO: wirkt nur mit Bewilligung"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/eingfristverl"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "vorauszahlung_anpassen"
+wert = "Antrag auf Anpassung von Vorauszahlungen"
+gruppe = "Anträge und Nachrichten"
+norm = "§ 37 Abs. 3 Satz 3 EStG über § 31 Abs. 1 KStG; § 19 Abs. 3 GewStG: bis zum neuen Bescheid bleibt der alte Betrag fällig"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/eingvorauszlg"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "bankverbindung"
+wert = "Änderung der Bankverbindung"
+gruppe = "Anträge und Nachrichten"
+norm = "keine eigene Norm; das Formular erteilt kein Lastschriftmandat"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/aenderungbankverbindung"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "adresse"
+wert = "Änderung der Adresse"
+gruppe = "Anträge und Nachrichten"
+norm = "§ 137 AO: Verlegung von Geschäftsleitung oder Sitz binnen eines Monats anzeigen"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/aenderungadresse"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "sonstige_nachricht"
+wert = "Sonstige Nachricht an das Finanzamt"
+gruppe = "Anträge und Nachrichten"
+norm = "§ 87a Abs. 1 AO; nicht verwenden, wenn es für das Anliegen ein passendes Formular gibt"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/eingsonstnachr"
+abgerufen_am = 2026-11-23

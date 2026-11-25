@@ -34,6 +34,11 @@ impl Werte {
             e.and_then(|e| e["quelle"]["url"].as_str()).unwrap_or_default().into(),
         )
     }
+    /// The day an entry was read at its source.
+    pub fn abgerufen(&self, k: &str) -> Option<String> {
+        self.eintrag(k)
+            .and_then(|e| e["quelle"]["abgerufen_am"].as_str().map(String::from))
+    }
     pub fn text_opt(&self, k: &str) -> Option<String> {
         self.eintrag(k).and_then(|e| e["wert"].as_str()).map(String::from)
     }

@@ -353,6 +353,11 @@ fn norm(s: &str) -> String {
         .collect()
 }
 
+/// The payment plan of a year, for other parts of the Verwaltung.
+pub async fn plan_lesen(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
+    plan(ctx, jahr).await
+}
+
 /// The open amounts of the payment plan of a year.
 pub async fn offen_summe(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     Ok(plan(ctx, jahr)

@@ -637,6 +637,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Profit distribution booked",
         "Gewinnausschüttung gebucht",
     ),
+    ("antrag.vorbereiten", "Application prepared", "Antrag vorbereitet"),
     (
         "ausschuettung.beschliessen",
         "Resolution on a distribution prepared",

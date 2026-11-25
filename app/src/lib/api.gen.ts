@@ -463,6 +463,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/antrag.vorbereiten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with its retrieval day, and what to know. Released and filed with the Commands of the Einreichung. */
+        post: operations["antrag.vorbereiten"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/api_schluessel.anlegen": {
         parameters: {
             query?: never;
@@ -4084,6 +4101,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/antrag.katalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read. */
+        post: operations["antrag.katalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/api_schluessel.liste": {
         parameters: {
             query?: never;
@@ -7222,6 +7256,59 @@ export interface components {
             /** Format: date */
             zeitraum_bis: string;
         };
+        Antrag: {
+            /** @default  */
+            begruendung?: string;
+            /**
+             * Format: date
+             * @description The day wished.
+             */
+            bis: string;
+            /** @constant */
+            formular: "fristverlaengerung";
+            /** Format: int32 */
+            jahr: number;
+            /** @default null */
+            kennung?: string | null;
+            /**
+             * @description The Frist of `fristen.liste` it is for (meldungsart and the kennung of its period); a
+             *     granted day moves exactly that one.
+             * @default null
+             */
+            meldungsart?: string | null;
+            steuerart: string;
+        } | {
+            /** @default  */
+            begruendung?: string;
+            /** @default null */
+            einkommen?: string | number | null;
+            /** @constant */
+            formular: "vorauszahlung_anpassen";
+            /** Format: int32 */
+            jahr: number;
+            /** @default null */
+            steuer?: string | number | null;
+            /** @description koerperschaftsteuer or gewerbesteuer. */
+            steuerart: string;
+        } | {
+            /** Format: uuid */
+            bankkonto_id: string;
+            /** @constant */
+            formular: "bankverbindung";
+        } | {
+            anschrift: string;
+            /** Format: date */
+            ereignis_am: string;
+            /** @constant */
+            formular: "adresse";
+            /** @default false */
+            sitzverlegung?: boolean;
+        } | {
+            betreff: string;
+            /** @constant */
+            formular: "sonstige_nachricht";
+            text: string;
+        };
         /** @enum {string} */
         Antwort: "beleg_folgt" | "kein_beleg" | "privat";
         AntwortPayload: {
@@ -10295,6 +10382,12 @@ export interface components {
              * @description Last day for filing, after the shift.
              */
             abgabe_bis: string;
+            /**
+             * Format: uuid
+             * @description The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
+             * @default null
+             */
+            antrag_id?: string | null;
             dauerfristverlaengerung: boolean;
             feiertagspruefung: components["schemas"]["Feiertagspruefung"];
             /** @description The consequence when the Frist is today or passed, in the caller's language. */
@@ -11075,6 +11168,12 @@ export interface components {
             gezaehlt: string | number;
             sollbestand: string | number;
         };
+        Katalogeintrag: {
+            abgerufen_am: string;
+            formular: string;
+            name: string;
+            norm: string;
+        };
         /** @description A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate. */
         Kategorie: {
             /** Format: date */
@@ -11550,6 +11649,7 @@ export interface components {
         Leer2: Record<string, never>;
         Leer20: Record<string, never>;
         Leer21: Record<string, never>;
+        Leer22: Record<string, never>;
         Leer3: Record<string, never>;
         Leer4: Record<string, never>;
         Leer5: Record<string, never>;
@@ -15338,6 +15438,14 @@ export interface components {
              */
             inhalt?: components["schemas"]["Inhalt"];
         };
+        Vorbereitet: {
+            abgerufen_am: string;
+            einreichung: components["schemas"]["Einreichung"];
+            /** @description The form as the portal lists it, with the day the name was read. */
+            formularname: string;
+            /** @description What the person should know: what the form does not do, what to check. */
+            hinweise: string[];
+        };
         Vorgang: {
             /** @description Its Belege, and further Belege of its Buchungen. */
             belege: components["schemas"]["Beleg"][];
@@ -17443,6 +17551,46 @@ export interface operations {
             };
         };
     };
+    "antrag.vorbereiten": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Antrag"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorbereitet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "api_schluessel.anlegen": {
         parameters: {
             query?: never;
@@ -18554,7 +18702,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer6"];
                 };
             };
         };
@@ -18631,7 +18779,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer7"];
                 };
             };
         };
@@ -19521,7 +19669,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer8"];
+                    payload?: components["schemas"]["Leer9"];
                 };
             };
         };
@@ -21198,7 +21346,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer14"];
                 };
             };
         };
@@ -22644,7 +22792,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -22764,7 +22912,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer5"];
+                    payload?: components["schemas"]["Leer6"];
                 };
             };
         };
@@ -25038,7 +25186,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer19"];
+                    payload?: components["schemas"]["Leer20"];
                 };
             };
         };
@@ -25974,6 +26122,46 @@ export interface operations {
             };
         };
     };
+    "antrag.katalog": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["Leer4"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Katalogeintrag"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "api_schluessel.liste": {
         parameters: {
             query?: never;
@@ -26149,7 +26337,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -26189,7 +26377,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -26386,7 +26574,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer7"];
                 };
             };
         };
@@ -26426,7 +26614,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer7"];
                 };
             };
         };
@@ -26506,7 +26694,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer7"];
                 };
             };
         };
@@ -26866,7 +27054,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer7"];
+                    payload?: components["schemas"]["Leer8"];
                 };
             };
         };
@@ -27066,7 +27254,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -27146,7 +27334,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -27186,7 +27374,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer8"];
+                    payload?: components["schemas"]["Leer9"];
                 };
             };
         };
@@ -27303,7 +27491,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -27383,7 +27571,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer9"];
+                    payload?: components["schemas"]["Leer10"];
                 };
             };
         };
@@ -27423,7 +27611,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer8"];
+                    payload?: components["schemas"]["Leer9"];
                 };
             };
         };
@@ -27500,7 +27688,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer10"];
+                    payload?: components["schemas"]["Leer11"];
                 };
             };
         };
@@ -27894,7 +28082,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -27934,7 +28122,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer11"];
+                    payload?: components["schemas"]["Leer12"];
                 };
             };
         };
@@ -28094,7 +28282,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer12"];
+                    payload?: components["schemas"]["Leer13"];
                 };
             };
         };
@@ -28205,7 +28393,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer13"];
+                    payload?: components["schemas"]["Leer14"];
                 };
             };
         };
@@ -28362,7 +28550,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer14"];
+                    payload?: components["schemas"]["Leer15"];
                 };
             };
         };
@@ -28442,7 +28630,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer15"];
+                    payload?: components["schemas"]["Leer16"];
                 };
             };
         };
@@ -29239,7 +29427,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer4"];
+                    payload?: components["schemas"]["Leer5"];
                 };
             };
         };
@@ -29279,7 +29467,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer16"];
+                    payload?: components["schemas"]["Leer17"];
                 };
             };
         };
@@ -29319,7 +29507,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer16"];
+                    payload?: components["schemas"]["Leer17"];
                 };
             };
         };
@@ -29713,7 +29901,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer6"];
+                    payload?: components["schemas"]["Leer7"];
                 };
             };
         };
@@ -30273,7 +30461,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer17"];
+                    payload?: components["schemas"]["Leer18"];
                 };
             };
         };
@@ -30544,7 +30732,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer16"];
+                    payload?: components["schemas"]["Leer17"];
                 };
             };
         };
@@ -30584,7 +30772,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer18"];
+                    payload?: components["schemas"]["Leer19"];
                 };
             };
         };
@@ -30981,7 +31169,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer20"];
+                    payload?: components["schemas"]["Leer21"];
                 };
             };
         };
@@ -31141,7 +31329,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["Leer21"];
+                    payload?: components["schemas"]["Leer22"];
                 };
             };
         };

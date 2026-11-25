@@ -37,7 +37,7 @@
     if (teil === '' || teil === 'zahlungen') query('steuerzahlungen.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
     if (teil === 'ausschuettung' && !id) query('ausschuettung.rahmen', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
     if (teil === 'ausschuettung' && id) query('ausschuettung.beschluss_lesen', { id }).then((r) => (beschluss = r), (e) => (error = e))
-    if (teil === 'ausschuettung') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    if (teil === 'ausschuettung' || (teil === 'antraege' && id === 'bank')) query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
     if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
   })
@@ -114,6 +114,45 @@
   }
   const ausBuchen = () => tun(() => command('ausschuettung.buchen', { beschluss_id: id, bankkonto_id: konto }), t('toast.gespeichert'))
 
+  // ---------- Anträge (Einreichungen) ----------
+  const FORM: Record<string, string> = { frist: 'fristverlaengerung', vz: 'vorauszahlung_anpassen', bank: 'bankverbindung', adresse: 'adresse', nachricht: 'sonstige_nachricht' }
+  const ROUTE = Object.fromEntries(Object.entries(FORM).map(([r, f]) => [f, r]))
+  let katalog = $state<Schemas['Katalogeintrag'][]>([])
+  let einr = $state<Schemas['Einreichung'] | null>(null)
+  let hinweise = $state<string[]>([])
+  let af = $state<Record<string, string>>({ steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' })
+  let sitz = $state(true)
+  let anGeprueft = $state(false)
+  let ein = $state({ am: heute(), referenz: '' })
+  let antw = $state({ ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' })
+  $effect(() => {
+    void neu
+    if (teil !== 'antraege' || id === 'dfv') return
+    query('antrag.katalog', {}).then((r) => (katalog = r), (e) => (error = e))
+    const e = route.query.e
+    if (e) query('einreichung.lesen', { id: e }).then((r) => (einr = r), (x) => (error = x))
+    else einr = null
+  })
+  const antragDaten = (f: string) =>
+    f === 'fristverlaengerung'
+      ? { steuerart: af.steuerart, jahr: Number(af.jahr), bis: af.bis, begruendung: af.begruendung }
+      : f === 'vorauszahlung_anpassen'
+        ? { steuerart: af.steuerart, jahr: Number(af.jahr), ...(af.einkommen ? { einkommen: af.einkommen } : {}), begruendung: af.begruendung }
+        : f === 'bankverbindung'
+          ? { bankkonto_id: konto }
+          : f === 'adresse'
+            ? { anschrift: af.anschrift, ereignis_am: af.ereignis_am, sitzverlegung: sitz }
+            : { betreff: af.betreff, text: af.text }
+  const antragVorbereiten = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const f = FORM[id]
+    tun(async () => {
+      const r = await command('antrag.vorbereiten', { formular: f, ...antragDaten(f) } as never)
+      hinweise = r.hinweise
+      setQuery({ e: r.einreichung.id })
+    }, t('toast.gespeichert'))
+  }
+
   // ---------- Dauerfristverlängerung ----------
   let dfv = $state<Dfv | null>(null)
   let dfvJahr = $state(jahr)
@@ -127,7 +166,7 @@
   const eingaben = () => (erwartet.trim() ? { erwartete_vorauszahlungen: erwartet.trim().replace(/\./g, '').replace(',', '.') } : {})
   $effect(() => {
     void neu
-    if (teil !== 'antraege') return
+    if (teil !== 'antraege' || id !== 'dfv') return
     error = null
     query('dauerfristverlaengerung.lesen', { jahr: dfvJahr, eingaben: eingaben() }).then((r) => (dfv = r), (e) => ((dfv = null), (error = e)))
   })
@@ -172,10 +211,10 @@
       </li>
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/verwaltung/antraege/dfv">{t('vw.gr.dfv')}</a>
-          <p class="quiet">{t('vw.dfv.lead')}</p>
+          <a class="strong" href="#/steuern/verwaltung/antraege">{t('vw.an.titel')}</a>
+          <p class="quiet">{t('vw.an.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/antraege/dfv">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/antraege">{t('vw.oeffnen')}</a>
       </li>
     </ul>
     {#if kalender}
@@ -362,6 +401,70 @@
       </ul>
     {:else}
       <p class="quiet">{t('vw.zahl.leer')}</p>
+    {/if}
+  {:else if teil === 'antraege' && id !== 'dfv'}
+    {#if !id}
+      <h2 class="titel">{t('vw.an.titel')}</h2>
+      <ul class="rows">
+        <li><div class="was"><a class="strong" href="#/steuern/verwaltung/antraege/dfv">{t('vw.gr.dfv')}</a></div><a class="btn" href="#/steuern/verwaltung/antraege/dfv">{t('vw.oeffnen')}</a></li>
+        {#each katalog as k (k.formular)}
+          <li><div class="was"><a class="strong" href={`#/steuern/verwaltung/antraege/${ROUTE[k.formular]}`}>{k.name}</a><p class="quiet">{k.norm}</p></div><a class="btn" href={`#/steuern/verwaltung/antraege/${ROUTE[k.formular]}`}>{t('vw.oeffnen')}</a></li>
+        {/each}
+      </ul>
+    {:else}
+      {@const k = katalog.find((x) => x.formular === FORM[id])}
+      {#if k}<h2 class="titel">{k.name}</h2><p class="quiet">{t('vw.an.stand', { tag: datum(k.abgerufen_am) })}</p>{/if}
+      {#if !einr}
+        <form class="inline-form" onsubmit={antragVorbereiten}>
+          {#if id === 'frist' || id === 'vz'}
+            <label class="field"><span>{t('vw.post.steuerart')}</span><select bind:value={af.steuerart}>{#each id === 'vz' ? ['koerperschaftsteuer', 'gewerbesteuer'] : ['koerperschaftsteuer', 'gewerbesteuer', 'umsatzsteuer'] as x}<option value={x}>{st(x)}</option>{/each}</select></label>
+            <label class="field"><span>{t('vw.post.jahr')}</span><input type="number" min="2000" max="2100" bind:value={af.jahr} required /></label>
+          {/if}
+          {#if id === 'frist'}<label class="field"><span>{t('vw.an.bis')}</span><input type="date" bind:value={af.bis} required /></label>{/if}
+          {#if id === 'vz'}<label class="field"><span>{t('vw.an.einkommen')}</span><input inputmode="decimal" bind:value={af.einkommen} required /></label>{/if}
+          {#if id === 'frist' || id === 'vz'}<label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.an.begruendung')}</span><input bind:value={af.begruendung} /></label>{/if}
+          {#if id === 'bank'}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as b (b.bankkonto_id)}<option value={b.bankkonto_id}>{b.name}</option>{/each}</select></label>{/if}
+          {#if id === 'adresse'}
+            <label class="field"><span>{t('vw.an.anschrift')}</span><input bind:value={af.anschrift} required /></label>
+            <label class="field"><span>{t('vw.an.ab')}</span><input type="date" bind:value={af.ereignis_am} required /></label>
+            <label class="check"><input type="checkbox" bind:checked={sitz} /> <span>{t('vw.an.sitz')}</span></label>
+          {/if}
+          {#if id === 'nachricht'}
+            <label class="field"><span>{t('vw.an.betreff')}</span><input bind:value={af.betreff} required /></label>
+            <label class="field"><span>{t('vw.an.text')}</span><textarea bind:value={af.text} required rows="4"></textarea></label>
+          {/if}
+          <button class="btn primary" disabled={busy}>{t('vw.an.vorbereiten')}</button>
+        </form>
+      {:else}
+        {@const e = einr}
+        <Naechster text={e.naechster_schritt} />
+        <ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
+        {#if e.inhalt.text}<blockquote class="beschluss">{e.inhalt.text}</blockquote>
+          <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
+        {#each hinweise as h}<p class="note">{h}</p>{/each}
+        {#if e.zustand === 'vorbereitet'}
+          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.freigeben', { id: e.id, hash: e.hash, geprueft: anGeprueft }), t('toast.gespeichert')))}>
+            <label class="check"><input type="checkbox" bind:checked={anGeprueft} required /> <span>{t('vw.dfv.geprueft')}</span></label>
+            <button class="btn primary" disabled={busy}>{t('vw.dfv.freigeben')}</button>
+          </form>
+        {:else if e.zustand === 'freigegeben'}
+          <details><summary>{t('vw.dfv.eintragen')}</summary><p class="quiet">{t('vw.an.weg', { name: k?.name ?? '' })}</p></details>
+          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.als_eingereicht_vermerken', { id: e.id, ...ein }), t('toast.gespeichert')))}>
+            <label class="field"><span>{t('vw.an.eingereicht')}</span><input type="date" bind:value={ein.am} required /></label>
+            <label class="field"><span>{t('vw.dfv.ticket')}</span><input bind:value={ein.referenz} required /></label>
+            <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+          </form>
+        {:else if e.zustand === 'eingereicht'}
+          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), tun(() => command('einreichung.antwort_erfassen', { id: e.id, ergebnis: antw.ergebnis, am: antw.am, ...(antw.gewaehrter_tag ? { gewaehrter_tag: antw.gewaehrter_tag } : {}) }), t('toast.gespeichert')))}>
+            <label class="field"><span>{t('vw.an.antwort')}</span><select bind:value={antw.ergebnis}><option value="bewilligt">{t('vw.an.bewilligt')}</option><option value="abgelehnt">{t('vw.an.abgelehnt')}</option></select></label>
+            <label class="field"><span>{t('vw.an.am')}</span><input type="date" bind:value={antw.am} required /></label>
+            {#if id === 'frist' && antw.ergebnis === 'bewilligt'}<label class="field"><span>{t('vw.an.gewaehrt')}</span><input type="date" bind:value={antw.gewaehrter_tag} required /></label>{/if}
+            <button class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+          </form>
+        {:else}
+          <p class="quiet">{t(e.zustand === 'bewilligt' ? 'vw.an.bewilligt' : 'vw.an.abgelehnt')}</p>
+        {/if}
+      {/if}
     {/if}
   {:else if teil === 'antraege'}
     <h2 class="titel">{t('vw.dfv.titel', { jahr: dfvJahr })}</h2>

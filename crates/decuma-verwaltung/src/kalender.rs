@@ -389,6 +389,7 @@ fn frist(
         folge: (lage != fristen::Lage::Offen).then_some(folge).flatten(),
         norm: norm.0,
         quelle_url: norm.1,
+        antrag_id: None,
     }
 }
 

@@ -91,6 +91,10 @@ Commands:
           The Anlagenverzeichnis of a Wirtschaftsjahr: every Anlage with its AfA-Plan, the purchases on Konten of the Anlagevermögen without an entry, and the Anlagenspiegel per position (§ 284 Abs. 3 HGB).
   anlage.nutzungsdauer_aendern
           Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
+  antrag.katalog
+          The forms of Mein ELSTER this product prepares, with the exact name as the portal lists it, the norm and the day the name was read.
+  antrag.vorbereiten
+          Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with its retrieval day, and what to know. Released and filed with the Commands of the Einreichung.
   api_schluessel.anlegen
           Create an API-Schlüssel for this Mandant with a set of Freigabeklassen; the secret is shown once.
   api_schluessel.liste

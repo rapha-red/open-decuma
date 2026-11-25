@@ -528,6 +528,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
                 "§ 355 Abs. 1 AO".into()
             },
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__355.html".into(),
+            antrag_id: None,
         });
     }
     Ok(out)
