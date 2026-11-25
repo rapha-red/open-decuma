@@ -136,6 +136,45 @@ pub struct DevDatabase {
     pub app: PgConnectOptions,
 }
 
+/// The migrated template database of `migrator`, built once per set of migrations (name from their
+/// versions and checksums). A new database is a copy of it, about ten times faster than migrating
+/// each one. Called under the advisory lock of [`DevDatabase::create_with`].
+async fn template(conn: &mut PgConnection, admin: &PgConnectOptions, migrator: &Migrator) -> Result<String> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    for m in migrator.migrations.iter() {
+        m.version.hash(&mut h);
+        m.checksum.hash(&mut h);
+    }
+    let name = format!("decuma_tpl_{:016x}", h.finish());
+    let exists: bool = sqlx::query_scalar("select exists (select 1 from pg_database where datname = $1)")
+        .bind(&name)
+        .fetch_one(&mut *conn)
+        .await?;
+    if exists {
+        return Ok(name);
+    }
+    // Built under another name and renamed when complete, so a failed build never becomes a template.
+    let wip = format!("{name}_bau");
+    conn.execute(sqlx::AssertSqlSafe(format!(
+        "drop database if exists {wip} with (force)"
+    )))
+    .await?;
+    conn.execute(sqlx::AssertSqlSafe(format!("create database {wip} owner {OWNER_ROLE}")))
+        .await?;
+    let owner = connect_with(admin.clone().username(OWNER_ROLE).password(OWNER_ROLE).database(&wip)).await?;
+    let migrated = migrate_with(&owner, migrator).await;
+    owner.close().await;
+    if let Err(e) = migrated {
+        conn.execute(sqlx::AssertSqlSafe(format!("drop database if exists {wip}")))
+            .await?;
+        return Err(e);
+    }
+    conn.execute(sqlx::AssertSqlSafe(format!("alter database {wip} rename to {name}")))
+        .await?;
+    Ok(name)
+}
+
 impl DevDatabase {
     /// Creates the roles if absent, a database with a fresh name, and migrates it.
     /// `admin_url` is a superuser connection to the local PostgreSQL.
@@ -151,12 +190,15 @@ impl DevDatabase {
             .context("cannot reach the local PostgreSQL")?;
         // Two instances starting at once race on CREATE ROLE; the advisory lock serialises them.
         conn.execute("select pg_advisory_lock(4242)").await?;
-        let roles = bootstrap_roles(&mut conn, OWNER_ROLE, APP_ROLE).await;
+        let template = match bootstrap_roles(&mut conn, OWNER_ROLE, APP_ROLE).await {
+            Ok(()) => template(&mut conn, &admin, migrator).await,
+            Err(e) => Err(e),
+        };
         conn.execute("select pg_advisory_unlock(4242)").await?;
-        roles?;
+        let template = template?;
         let name = format!("decuma_dev_{}", decuma_core::Uuid::new_v4().simple());
         conn.execute(sqlx::AssertSqlSafe(format!(
-            "create database {name} owner {OWNER_ROLE}"
+            "create database {name} template {template} owner {OWNER_ROLE}"
         )))
         .await?;
         conn.close().await?;
@@ -166,6 +208,7 @@ impl DevDatabase {
             admin: admin.database(&name),
             name,
         };
+        // A no-op on the clone; still checks the checksums of the applied migrations.
         let owner = connect_with(db.owner.clone()).await?;
         migrate_with(&owner, migrator).await?;
         owner.close().await;

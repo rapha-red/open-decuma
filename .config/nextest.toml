@@ -1,0 +1,7 @@
+# cargo nextest (scripts/test.sh full): every test in its own process, test binaries in parallel.
+# The two harness = false targets (decuma-meldung `cases`, decuma-einkommensteuer `katalog`) print
+# their own summary lines and cannot be listed by nextest; scripts/test.sh runs them with cargo test.
+[profile.default]
+default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))"
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 5 }

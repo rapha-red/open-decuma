@@ -27,8 +27,15 @@ else
 fi
 step domain-cases cargo test -q -p decuma-meldung --test cases
 grep -E "^(domain cases|oracle cases|format cases|invariants|coverage)" "$log" | sed 's/^/gate: /'
-step cargo-test cargo test --workspace
-grep -hE "^test result" "$log" | awk '{p+=$4; f+=$6} END {print "gate: cargo " p " passed, " f " failed"}'
+# cargo nextest runs the test binaries in parallel, each test in its own process (.config/nextest.toml);
+# the two harness = false targets it cannot list run with cargo test: `cases` above, `katalog` here.
+if cargo nextest --version >/dev/null 2>&1; then
+  step cargo-test bash -c 'cargo nextest run --workspace --no-fail-fast && cargo test -q -p decuma-einkommensteuer --test katalog && cargo test -q --workspace --doc'
+  grep -E "^ *Summary" "$log" | sed 's/^ */gate: cargo nextest /'
+else
+  step cargo-test cargo test --workspace --no-fail-fast
+  grep -hE "^test result" "$log" | awk '{p+=$4; f+=$6} END {print "gate: cargo " p " passed, " f " failed"}'
+fi
 step sdk-drift scripts/sdk.sh check
 step app bash -c 'cd app && npm ci --silent && npm run check && npm run build'
 step playwright bash -c 'DECUMA_REQUIRE_APP=1 cargo build -q -p decuma-server --bin decuma && cd app && npm test -- --workers=2 --reporter=line'
