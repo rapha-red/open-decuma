@@ -550,6 +550,7 @@ fn saetze(g: &Value) -> Vec<Satz> {
             text: s(j, "text").unwrap_or_default().into(),
             generalumkehr: j.get("generalumkehr").and_then(Value::as_bool).unwrap_or_default(),
             saldenvortrag: s(j, "art") == Some("Saldenvortrag"),
+            bu: None,
             bezug: format!("Buchung {}", i + 1),
         })
         .collect()

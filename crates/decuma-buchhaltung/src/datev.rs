@@ -591,7 +591,7 @@ pub struct Zuordnung {
 
 impl Zuordnung {
     /// The key of an own treatment for the export: an answer of the Mandant or a fixed row, the
-    /// three-digit key first (kb: the publisher recommends them).
+    /// shortest key first, the lowest number on a tie (requirements: 19 percent Umsatzsteuer "3").
     pub fn bu_fuer(&self, eigen: &str) -> Option<&str> {
         let mut k: Vec<&str> = self
             .schluessel
@@ -601,7 +601,7 @@ impl Zuordnung {
             })
             .map(|(bu, _)| bu.as_str())
             .collect();
-        k.sort_by_key(|b| (b.len() != 3, b.len(), *b));
+        k.sort_by_key(|b| (b.len(), b.parse::<u32>().unwrap_or(u32::MAX)));
         k.first().copied()
     }
 }
@@ -1057,6 +1057,9 @@ pub struct Satz {
     pub generalumkehr: bool,
     /// A Saldenvortrag entry of the opening.
     pub saldenvortrag: bool,
+    /// The BU-Schlüssel a Buchung came in with (Umstieg): it goes out with the same key.
+    #[serde(default)]
+    pub bu: Option<String>,
     /// How a refusal names the Buchung ("Buchung 17").
     pub bezug: String,
 }
@@ -1258,6 +1261,7 @@ pub fn schreiben(a: &Ausfuhr) -> Result<Vec<Datei>, Error> {
                     .any(|x| matches!(a.zuordnung.automatik.get(*x), Some(Eintrag::Fest(b)) if b.schluessel == k))
             };
             let key = match s.steuerschluessel.as_deref() {
+                _ if s.bu.is_some() => s.bu.as_deref().unwrap_or_default(),
                 None => "",
                 Some(k) if auto(k) => "",
                 Some(k) => a.zuordnung.bu_fuer(k).unwrap_or_else(|| {
@@ -1358,6 +1362,7 @@ mod tests {
             text: "Büro \"A\"; 50 €".into(),
             generalumkehr: gu,
             saldenvortrag: false,
+            bu: None,
             bezug: "Buchung 1".into(),
         };
         let a = Ausfuhr {

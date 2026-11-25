@@ -756,7 +756,16 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     )
     .await;
     let kopf = "\"EXTF\";700;21;\"Buchungsstapel\";13;20261124120000000;;\"\";\"\";\"\";1001;1;20260101;4;20260301;20260331;\"Journal 03/2026\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"";
-    let zeilen: [&[(usize, &str)]; 8] = [
+    let zeilen: [&[(usize, &str)]; 9] = [
+        // An output line with the three-digit key 101 (19 percent): it goes out as it came in.
+        &[
+            (1, "119,00"),
+            (2, "\"S\""),
+            (7, "10000"),
+            (8, "4200"),
+            (9, "\"101\""),
+            (10, "2303"),
+        ],
         &[(1, "119,00"), (2, "\"S\""), (7, "4930"), (8, "70000"), (10, "1503")],
         &[
             (1, "119,00"),
@@ -835,7 +844,7 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         &t,
         &m,
         "umstieg.salden_setzen",
-        json!({ "umstieg_id": id, "art": "stichtag", "salden": [] }),
+        json!({ "umstieg_id": id, "art": "stichtag", "salden": [{ "konto": "10000", "saldo": "119.00" }, { "konto": "4200", "saldo": "-100.00" }, { "konto": "3806", "saldo": "-19.00" }] }),
     )
     .await;
     // The accounts of the case: unknown ones named, those with a tax meaning answered "no tax".
@@ -1033,5 +1042,42 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
             "after the Storno, {k}"
         );
     }
+
+    // Export keys (requirements): an own Buchung at 19 percent output tax goes out with the shortest
+    // key of the table ("3"), the imported line with the key it came in with ("101").
+    let eb = json!({ "begruendung": "Barverkauf", "empfaenger": "Muster Kunde", "zweck": "Test" });
+    i.ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-04-15", "text": "Verkauf", "eigenbeleg": eb, "leistungsdatum": "2026-04-15",
+        "zeilen": [{ "konto": "4200", "seite": "haben", "betrag": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1200", "seite": "soll", "betrag": "119.00" }] })).await;
+    i.ok(
+        &t,
+        &m,
+        "betrieb.datev_setzen",
+        json!({ "beraternummer": 1001, "mandantennummer": 1 }),
+    )
+    .await;
+    let ex = i
+        .ok(
+            &t,
+            &m,
+            "datev.exportieren",
+            json!({ "von": "2026-03-01", "bis": "2026-04-30", "eroeffnung": false }),
+        )
+        .await;
+    let csv = String::from_utf8_lossy(
+        &base64::engine::general_purpose::STANDARD
+            .decode(ex["dateien"][0]["inhalt"].as_str().unwrap())
+            .unwrap(),
+    )
+    .to_string();
+    let bu_am = |tag: &str| -> Vec<String> {
+        csv.lines()
+            .skip(2)
+            .map(|l| l.split(';').collect::<Vec<_>>())
+            .filter(|f| f[9] == tag)
+            .map(|f| f[8].to_string())
+            .collect()
+    };
+    assert_eq!(bu_am("1504"), ["\"3\""], "{csv}");
+    assert_eq!(bu_am("2303"), ["\"101\""], "{csv}");
     i.ende().await;
 }

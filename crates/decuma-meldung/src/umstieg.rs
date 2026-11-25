@@ -1396,7 +1396,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                 datum: z.datum,
                 text: if z.text.is_empty() { format!("Übernahme {name} Zeile {}", z.nr) } else { z.text.clone() },
                 zeilen,
-                herkunft: json!({ "umstieg_id": r.id, "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr }),
+                herkunft: json!({ "umstieg_id": r.id, "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr, "bu": z.bu }),
             });
         }
     }
@@ -2227,6 +2227,13 @@ impl Command for DatevExportieren {
                 .filter(|s| !s.is_empty())
                 .or_else(|| h.beleg.map(|n| format!("BELEG{n}")))
                 .unwrap_or_default();
+            // An imported Buchung goes out with the key it came in with (round trip).
+            let bu_ein = h
+                .erfassung
+                .as_ref()
+                .and_then(|e| e["umstieg"]["bu"].as_str())
+                .filter(|x| !x.is_empty())
+                .map(String::from);
             match bruttozeilen(b, &vortrag) {
                 Some(v) => {
                     for (soll, haben, betrag, key) in v {
@@ -2236,6 +2243,7 @@ impl Command for DatevExportieren {
                             saldenvortrag: vortrag.contains(&soll) || vortrag.contains(&haben),
                             soll,
                             haben,
+                            bu: bu_ein.clone().filter(|_| key.is_some()),
                             steuerschluessel: key,
                             belegnummer: beleg.clone(),
                             text: h.text.clone(),
