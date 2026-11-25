@@ -658,6 +658,9 @@ pub struct AnlegenPayload2 {
     /// natürliche Person only: one, or two for Zusammenveranlagung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub personen: Option<Vec<PersonNeu>>,
+    /// Required unless the Mandant is a natürliche Person, and it must fit the Mandantenart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechtsform: Option<Rechtsform>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1706,6 +1709,9 @@ pub struct BetriebInfo {
     pub taetigkeit_beginn: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taetigkeit_ende: Option<chrono::NaiveDate>,
+    /// natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taetigkeitsart: Option<Taetigkeitsart>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1716,6 +1722,8 @@ pub struct BetriebNeu {
     pub kontenrahmen: Option<String>,
     /// The Person the Betrieb belongs to.
     pub person_id: uuid::Uuid,
+    /// Gewerbebetrieb or freiberufliche Tätigkeit.
+    pub taetigkeitsart: Taetigkeitsart,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -4188,6 +4196,17 @@ pub struct IdPayload {
     pub id: uuid::Uuid,
 }
 
+/// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
+/// Command-Log keeps it with the new values.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Identitaet {
+    pub anzeigename: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuernummer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Import {
     /// As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`).
@@ -5945,8 +5964,12 @@ pub struct MandantInfo {
     pub betriebe: Vec<BetriebInfo>,
     /// The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).
     pub bilanz: bool,
+    /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
+    pub bilanzbericht: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt: Option<String>,
+    /// A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.
+    pub gemeldet: bool,
     pub mandant_id: uuid::Uuid,
     pub mandantenart: Mandantenart,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5954,6 +5977,9 @@ pub struct MandantInfo {
     pub personen: Vec<PersonInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plz: Option<String>,
+    /// none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechtsform: Option<Rechtsform>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registergericht: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7244,6 +7270,48 @@ pub struct RechtePayload {
     pub zugriff_id: uuid::Uuid,
 }
 
+/// The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,
+/// Mandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17
+/// Abs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
+/// Personengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Rechtsform {
+    #[serde(rename = "gmbh")]
+    Gmbh,
+    #[serde(rename = "ug")]
+    Ug,
+    #[serde(rename = "gbr")]
+    Gbr,
+    #[serde(rename = "partg")]
+    Partg,
+    #[serde(rename = "partg_mbb")]
+    PartgMbb,
+    #[serde(rename = "ohg")]
+    Ohg,
+    #[serde(rename = "kg")]
+    Kg,
+    #[serde(rename = "gmbh_co_kg")]
+    GmbhCoKg,
+    #[serde(rename = "ag")]
+    Ag,
+    #[serde(rename = "eg")]
+    Eg,
+    #[serde(rename = "ev")]
+    Ev,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RechtsformGesetzt {
+    pub rechtsform: Rechtsform,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorher: Option<Rechtsform>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RechtsformPayload {
+    pub rechtsform: Rechtsform,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Regel {
     /// A specific Actor of that kind; none means every Actor of the kind.
@@ -7734,6 +7802,33 @@ pub struct StammdatenAmTag {
 /// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
 /// USt-IdNr. are stored as entered: no format check without a documented primary source.
 /// The Mandantenart is not among them; it is fixed at creation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StammdatenGesetzt {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anzeigename: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finanzamt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plz: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registergericht: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registernummer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuernummer: Option<String>,
+    /// The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strasse: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr: Option<String>,
+    pub vorher: Identitaet,
+}
+
+/// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
+/// USt-IdNr. are stored as entered: no format check without a documented primary source.
+/// The Mandantenart is not among them; it is fixed at creation.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct StammdatenPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8041,6 +8136,8 @@ pub struct Taetigkeit {
     /// One neutral line when an Ende is recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hinweis: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taetigkeitsart: Option<Taetigkeitsart>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8052,6 +8149,19 @@ pub struct TaetigkeitPayload {
     /// Ende der Tätigkeit, optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ende: Option<chrono::NaiveDate>,
+    /// natürliche Person: Gewerbebetrieb or freiberuflich; left out, it stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taetigkeitsart: Option<Taetigkeitsart>,
+}
+
+/// Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche
+/// Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Taetigkeitsart {
+    #[serde(rename = "gewerbebetrieb")]
+    Gewerbebetrieb,
+    #[serde(rename = "freiberuflich")]
+    Freiberuflich,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10953,6 +11063,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Rechnungsangaben>, crate::Error> {
         self.command("rechnungsangaben.setzen", payload, opts).await
     }
+    /// State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.
+    pub async fn rechtsform_setzen(
+        &self,
+        payload: &RechtsformPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<RechtsformGesetzt>, crate::Error> {
+        self.command("rechtsform.setzen", payload, opts).await
+    }
     /// Change a Regel; one paused by the loop limit may be switched on again afterwards.
     pub async fn regel_aendern(
         &self,
@@ -11113,12 +11231,12 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<AbPayload>, crate::Error> {
         self.command("stammdaten.ab_setzen", payload, opts).await
     }
-    /// Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.
+    /// Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.
     pub async fn stammdaten_setzen(
         &self,
         payload: &StammdatenPayload,
         opts: &crate::Opts,
-    ) -> Result<crate::Ergebnis<StammdatenPayload>, crate::Error> {
+    ) -> Result<crate::Ergebnis<StammdatenGesetzt>, crate::Error> {
         self.command("stammdaten.setzen", payload, opts).await
     }
     /// Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.

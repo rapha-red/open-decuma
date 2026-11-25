@@ -2843,6 +2843,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/rechtsform.setzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung. */
+        post: operations["rechtsform.setzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/regel.aendern": {
         parameters: {
             query?: never;
@@ -3192,7 +3209,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. */
+        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. */
         post: operations["stammdaten.setzen"];
         delete?: never;
         options?: never;
@@ -6391,6 +6408,11 @@ export interface components {
              * @default []
              */
             personen?: components["schemas"]["PersonNeu"][];
+            /**
+             * @description Required unless the Mandant is a natürliche Person, and it must fit the Mandantenart.
+             * @default null
+             */
+            rechtsform?: components["schemas"]["Rechtsform"] | null;
         };
         AnlegenPayload3: {
             regel: components["schemas"]["RegelDaten"];
@@ -7332,6 +7354,8 @@ export interface components {
             taetigkeit_beginn?: string | null;
             /** Format: date */
             taetigkeit_ende?: string | null;
+            /** @description natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for). */
+            taetigkeitsart?: components["schemas"]["Taetigkeitsart"] | null;
         };
         BetriebNeu: {
             bezeichnung: string;
@@ -7345,6 +7369,8 @@ export interface components {
              * @description The Person the Betrieb belongs to.
              */
             person_id: string;
+            /** @description Gewerbebetrieb or freiberufliche Tätigkeit. */
+            taetigkeitsart: components["schemas"]["Taetigkeitsart"];
         };
         BetriebPayload: {
             /**
@@ -9561,6 +9587,15 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /**
+         * @description The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
+         *     Command-Log keeps it with the new values.
+         */
+        Identitaet: {
+            anzeigename: string;
+            steuernummer?: string | null;
+            ust_idnr?: string | null;
+        };
         Import: {
             /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
             anfangssaldo?: components["schemas"]["Saldo"] | null;
@@ -11249,13 +11284,19 @@ export interface components {
             betriebe: components["schemas"]["BetriebInfo"][];
             /** @description The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1). */
             bilanz: boolean;
+            /** @description The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one). */
+            bilanzbericht: boolean;
             finanzamt?: string | null;
+            /** @description A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung. */
+            gemeldet: boolean;
             /** Format: uuid */
             mandant_id: string;
             mandantenart: components["schemas"]["Mandantenart"];
             ort?: string | null;
             personen: components["schemas"]["PersonInfo"][];
             plz?: string | null;
+            /** @description none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen). */
+            rechtsform?: components["schemas"]["Rechtsform"] | null;
             registergericht?: string | null;
             registernummer?: string | null;
             steuernummer?: string | null;
@@ -12515,6 +12556,21 @@ export interface components {
             /** Format: uuid */
             zugriff_id: string;
         };
+        /**
+         * @description The Rechtsform of a Mandant that is not a natürliche Person, from one fixed list (domain model,
+         *     Mandant; D-273). GmbH (§ 13 Abs. 1 GmbHG), UG (§ 5a GmbHG), AG (§ 1 Abs. 1 AktG), eG (§ 17
+         *     Abs. 1 GenG) and eingetragener Verein (§ 21 BGB) are juristische Personen; the others are
+         *     Personengesellschaften (GmbH & Co. KG: a KG, kb jahresabschluss/gliederung-bilanz-und-guv.md).
+         * @enum {string}
+         */
+        Rechtsform: "gmbh" | "ug" | "gbr" | "partg" | "partg_mbb" | "ohg" | "kg" | "gmbh_co_kg" | "ag" | "eg" | "ev";
+        RechtsformGesetzt: {
+            rechtsform: components["schemas"]["Rechtsform"];
+            vorher?: components["schemas"]["Rechtsform"] | null;
+        };
+        RechtsformPayload: {
+            rechtsform: components["schemas"]["Rechtsform"];
+        };
         Regel: {
             /**
              * Format: uuid
@@ -12955,6 +13011,35 @@ export interface components {
          *     USt-IdNr. are stored as entered: no format check without a documented primary source.
          *     The Mandantenart is not among them; it is fixed at creation.
          */
+        StammdatenGesetzt: {
+            /** @default null */
+            anzeigename?: string | null;
+            /** @default null */
+            finanzamt?: string | null;
+            /** @default null */
+            ort?: string | null;
+            /** @default null */
+            plz?: string | null;
+            /** @default null */
+            registergericht?: string | null;
+            /** @default null */
+            registernummer?: string | null;
+            /** @default null */
+            steuernummer?: string | null;
+            /**
+             * @description The Anschrift of the Mandant (§ 14 Abs. 4 Satz 1 Nr. 1 UStG).
+             * @default null
+             */
+            strasse?: string | null;
+            /** @default null */
+            ust_idnr?: string | null;
+            vorher: components["schemas"]["Identitaet"];
+        };
+        /**
+         * @description Master data that are simply changed (the change is in the Command-Log). Steuernummer and
+         *     USt-IdNr. are stored as entered: no format check without a documented primary source.
+         *     The Mandantenart is not among them; it is fixed at creation.
+         */
         StammdatenPayload: {
             /** @default null */
             anzeigename?: string | null;
@@ -13291,6 +13376,7 @@ export interface components {
             ende?: string | null;
             /** @description One neutral line when an Ende is recorded. */
             hinweis?: string | null;
+            taetigkeitsart?: components["schemas"]["Taetigkeitsart"] | null;
         };
         TaetigkeitPayload: {
             /**
@@ -13307,7 +13393,18 @@ export interface components {
              * @default null
              */
             ende?: string | null;
+            /**
+             * @description natürliche Person: Gewerbebetrieb or freiberuflich; left out, it stays.
+             * @default null
+             */
+            taetigkeitsart?: components["schemas"]["Taetigkeitsart"] | null;
         };
+        /**
+         * @description Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche
+         *     Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).
+         * @enum {string}
+         */
+        Taetigkeitsart: "gewerbebetrieb" | "freiberuflich";
         Tagesabschluss: {
             /** Format: uuid */
             beleg_id: string;
@@ -21485,6 +21582,46 @@ export interface operations {
             };
         };
     };
+    "rechtsform.setzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["RechtsformPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RechtsformGesetzt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "regel.aendern": {
         parameters: {
             query?: never;
@@ -22301,7 +22438,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StammdatenPayload"];
+                    "application/json": components["schemas"]["StammdatenGesetzt"];
                 };
             };
             /** @description Problem */

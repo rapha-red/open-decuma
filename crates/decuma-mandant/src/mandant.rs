@@ -6,7 +6,7 @@ use std::sync::Arc;
 use chrono::{Datelike, NaiveDate};
 use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
 use decuma_commands::{Actor, BoxFuture, Code, Command, Ctx, Error, Kind, Scope, Target};
-use decuma_core::{AccountId, MandantId, Uuid};
+use decuma_core::{AccountId, MandantId, Rechtsform, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -47,6 +47,9 @@ pub struct AnlegenPayload {
     pub anzeigename: String,
     /// Fixed at creation.
     pub mandantenart: Mandantenart,
+    /// Required unless the Mandant is a natürliche Person, and it must fit the Mandantenart.
+    #[serde(default)]
+    pub rechtsform: Option<Rechtsform>,
     /// natürliche Person only: one, or two for Zusammenveranlagung.
     #[serde(default)]
     pub personen: Vec<PersonNeu>,
@@ -108,16 +111,18 @@ async fn betrieb_anlegen(
     person: Option<Uuid>,
     name: &str,
     kontenrahmen: Option<&str>,
+    taetigkeitsart: Option<Taetigkeitsart>,
 ) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
     sqlx::query(
-        "insert into betrieb (mandant_id, id, person_id, bezeichnung, angelegt_am) values ($1, $2, $3, $4, $5)",
+        "insert into betrieb (mandant_id, id, person_id, bezeichnung, angelegt_am, taetigkeitsart) values ($1, $2, $3, $4, $5, $6)",
     )
     .bind(mandant.0)
     .bind(id)
     .bind(person)
     .bind(name)
     .bind(ctx.now)
+    .bind(taetigkeitsart.map(Taetigkeitsart::as_str))
     .execute(ctx.db())
     .await?;
     // The Kontenrahmen is recorded with the Betrieb and never changes (Reports 1).
@@ -206,18 +211,44 @@ impl Command for Anlegen {
                 "a natürliche Person adds Betriebe with betrieb.anlegen",
             ));
         }
+        match (natuerlich, p.rechtsform) {
+            (true, Some(_)) => {
+                return Err(Error::new(
+                    Code::Validation,
+                    "a natürliche Person has no Rechtsform; each Betrieb records Gewerbebetrieb or freiberuflich",
+                )
+                .de("Eine natürliche Person hat keine Rechtsform; jeder Betrieb gibt an, ob er ein Gewerbebetrieb oder eine freiberufliche Tätigkeit ist.")
+                .next("Leave rechtsform out; give taetigkeitsart with betrieb.anlegen.")
+                .next_de("Gib keine Rechtsform an; beim Betrieb gibst du an, ob er ein Gewerbe oder freiberuflich ist."));
+            }
+            (false, None) => {
+                return Err(Error::new(Code::Validation, "the Rechtsform is required")
+                    .de("Die Rechtsform fehlt.")
+                    .next(format!(
+                        "Give rechtsform, one of: {}.",
+                        Rechtsform::ALLE.map(Rechtsform::as_str).join(", ")
+                    ))
+                    .next_de("Gib die Rechtsform an, so wie sie im Register oder im Gesellschaftsvertrag steht."));
+            }
+            (false, Some(rf)) => {
+                passt(rf, p.mandantenart)?;
+                angeboten(rf)?;
+            }
+            (true, None) => {}
+        }
         let id = MandantId::new();
-        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "personen": p.personen });
+        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "personen": p.personen });
         ctx.set_target(Target::Mandant(id)).await?;
         sqlx::query(
-            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id)
-             values ($1, $2, $3, $4, $5)",
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id, rechtsform)
+             values ($1, $2, $3, $4, $5, $6)",
         )
         .bind(id.0)
         .bind(&p.anzeigename)
         .bind(ctx.now)
         .bind(p.mandantenart.as_str())
         .bind(account.0)
+        .bind(p.rechtsform.map(Rechtsform::as_str))
         .execute(ctx.db())
         .await?;
         let mut personen = vec![];
@@ -234,6 +265,7 @@ impl Command for Anlegen {
                     None,
                     p.betrieb.as_deref().unwrap_or(&p.anzeigename),
                     p.kontenrahmen.as_deref(),
+                    None,
                 )
                 .await?,
             )
@@ -341,6 +373,8 @@ pub struct BetriebInfo {
     /// Beginn der Tätigkeit; none: not stated (the Betrieb counts from the year of its first Buchung).
     pub taetigkeit_beginn: Option<NaiveDate>,
     pub taetigkeit_ende: Option<NaiveDate>,
+    /// natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for).
+    pub taetigkeitsart: Option<Taetigkeitsart>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -348,6 +382,10 @@ pub struct MandantInfo {
     pub mandant_id: MandantId,
     pub anzeigename: String,
     pub mandantenart: Mandantenart,
+    /// none for a natürliche Person, or when not stated yet (asked for: rechtsform.setzen).
+    pub rechtsform: Option<Rechtsform>,
+    /// A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung.
+    pub gemeldet: bool,
     pub steuernummer: Option<String>,
     pub ust_idnr: Option<String>,
     pub finanzamt: Option<String>,
@@ -358,6 +396,8 @@ pub struct MandantInfo {
     pub ort: Option<String>,
     pub personen: Vec<PersonInfo>,
     pub betriebe: Vec<BetriebInfo>,
+    /// The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).
+    pub bilanzbericht: bool,
     /// The Mandant keeps a balance sheet today: Bilanz and GuV exist (Reports 1).
     pub bilanz: bool,
 }
@@ -365,6 +405,7 @@ pub struct MandantInfo {
 type MandantRow = (
     String,
     String,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
@@ -385,9 +426,9 @@ impl Command for Lesen {
     type Output = MandantInfo;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<MandantInfo, Error> {
         let id = ctx.target.id();
-        let (anzeigename, art, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort): MandantRow =
+        let (anzeigename, art, rechtsform, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort): MandantRow =
             sqlx::query_as(
-                "select anzeigename, mandantenart, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort
+                "select anzeigename, mandantenart, rechtsform, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort
                  from mandant where mandant_id = $1",
             )
             .bind(id)
@@ -398,18 +439,25 @@ impl Command for Lesen {
                 .fetch_all(ctx.db())
                 .await?;
         #[allow(clippy::type_complexity)]
-        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
-            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende from betrieb order by angelegt_am, id",
+        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>)> = sqlx::query_as(
+            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart from betrieb order by angelegt_am, id",
         )
                 .fetch_all(ctx.db())
                 .await?;
         let heute = ctx.heute();
         let bilanz = !betriebe.is_empty() && gewinnermittlung(ctx, heute).await? == Some(Gewinnermittlung::Bilanz);
+        let mandantenart = Mandantenart::parse(&art)?;
+        let rechtsform = rechtsform.as_deref().and_then(Rechtsform::parse);
         Ok(MandantInfo {
             bilanz,
+            bilanzbericht: bilanz
+                && (mandantenart == Mandantenart::NatuerlichePerson
+                    || rechtsform.is_some_and(Rechtsform::kapitalgesellschaft)),
+            gemeldet: gemeldet(ctx).await?,
             mandant_id: MandantId(id),
             anzeigename,
-            mandantenart: Mandantenart::parse(&art)?,
+            mandantenart,
+            rechtsform,
             steuernummer,
             ust_idnr,
             finanzamt,
@@ -425,12 +473,13 @@ impl Command for Lesen {
             betriebe: betriebe
                 .into_iter()
                 .map(
-                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende)| BetriebInfo {
+                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, art)| BetriebInfo {
                         id,
                         bezeichnung,
                         person_id,
                         taetigkeit_beginn,
                         taetigkeit_ende,
+                        taetigkeitsart: art.as_deref().and_then(Taetigkeitsart::parse),
                     },
                 )
                 .collect(),
@@ -465,14 +514,55 @@ pub struct StammdatenPayload {
     pub ort: Option<String>,
 }
 
+/// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
+/// Command-Log keeps it with the new values.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Identitaet {
+    pub anzeigename: String,
+    pub steuernummer: Option<String>,
+    pub ust_idnr: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct StammdatenGesetzt {
+    #[serde(flatten)]
+    pub gesetzt: StammdatenPayload,
+    pub vorher: Identitaet,
+}
+
 pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "stammdaten.setzen";
-    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay.";
+    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";
     type Payload = StammdatenPayload;
-    type Output = StammdatenPayload;
-    async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenPayload, Error> {
+    type Output = StammdatenGesetzt;
+    async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenGesetzt, Error> {
+        let (anzeigename, steuernummer, ust_idnr): (String, Option<String>, Option<String>) =
+            sqlx::query_as("select anzeigename, steuernummer, ust_idnr from mandant where mandant_id = $1")
+                .bind(ctx.target.id())
+                .fetch_one(ctx.db())
+                .await?;
+        let vorher = Identitaet {
+            anzeigename,
+            steuernummer,
+            ust_idnr,
+        };
+        // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
+        let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
+            || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
+            || p.ust_idnr.is_some() && p.ust_idnr != vorher.ust_idnr;
+        if identitaet && ctx.begruendung().is_none_or(|b| b.trim().is_empty()) && gemeldet(ctx).await? {
+            return Err(Error::new(
+                Code::Validation,
+                "after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung",
+            )
+            .de("Nach der ersten Meldung ändern sich Name, Steuernummer und USt-IdNr. nur mit einer Begründung.")
+            .next(
+                "Give the reason (begruendung), for example the letter of the Finanzamt or the entry in the register.",
+            )
+            .next_de("Gib die Begründung an, etwa das Schreiben des Finanzamts oder die Eintragung im Register."));
+        }
         sqlx::query(
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
@@ -493,7 +583,7 @@ impl Command for StammdatenSetzen {
         .execute(ctx.db())
         .await?;
         ctx.emit("stammdaten.geaendert", json!({}));
-        Ok(p)
+        Ok(StammdatenGesetzt { gesetzt: p, vorher })
     }
 }
 
@@ -570,11 +660,11 @@ pub enum Gewinnermittlung {
     Einnahmenueberschuss,
 }
 
-/// The Gewinnermittlung on a day: always `bilanz` for a juristische Person (GmbH, UG: § 13 Abs. 3
+/// The Gewinnermittlung on a day: always `bilanz` for a Kapitalgesellschaft (GmbH, UG: § 13 Abs. 3
 /// GmbHG, § 6 Abs. 1, § 238 Abs. 1 HGB, § 140 AO, kb jahresabschluss/euer-und-anlage-aveuer.md),
 /// else the master data; none when unset.
 pub async fn gewinnermittlung(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Gewinnermittlung>, Error> {
-    if art(ctx).await? == Mandantenart::JuristischePerson {
+    if roh(ctx).await?.1.is_some_and(Rechtsform::kapitalgesellschaft) {
         return Ok(Some(Gewinnermittlung::Bilanz));
     }
     let v: Option<Value> = sqlx::query_scalar(
@@ -680,13 +770,13 @@ impl Command for StammdatenAbSetzen {
             ku_ab = beginn.filter(|b| *b >= jahresanfang).unwrap_or(jahresanfang);
         }
         if p.gewinnermittlung == Some(Gewinnermittlung::Einnahmenueberschuss)
-            && art(ctx).await? == Mandantenart::JuristischePerson
+            && roh(ctx).await?.1.is_some_and(Rechtsform::kapitalgesellschaft)
         {
             return Err(Error::new(
                 Code::Validation,
-                "a juristische Person keeps books by law and determines its profit by a balance sheet",
+                "a Kapitalgesellschaft keeps books by law and determines its profit by a balance sheet",
             )
-            .de("Eine juristische Person ist buchführungspflichtig und ermittelt den Gewinn durch Bilanz.")
+            .de("Eine Kapitalgesellschaft ist buchführungspflichtig und ermittelt den Gewinn durch Bilanz.")
             .next("Leave gewinnermittlung out; it is bilanz.")
             .next_de("Lass gewinnermittlung weg; es gilt bilanz."));
         }
@@ -954,6 +1044,180 @@ impl Command for StammdatenGueltig {
     }
 }
 
+/// Whether the Betrieb of a natürliche Person is a Gewerbebetrieb (§ 15 EStG) or a freiberufliche
+/// Tätigkeit (§ 18 EStG); the Einkunftsart of the Anlage EÜR (kb jahresabschluss/euer-und-anlage-aveuer.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Taetigkeitsart {
+    Gewerbebetrieb,
+    Freiberuflich,
+}
+
+impl Taetigkeitsart {
+    fn as_str(self) -> &'static str {
+        match self {
+            Taetigkeitsart::Gewerbebetrieb => "gewerbebetrieb",
+            Taetigkeitsart::Freiberuflich => "freiberuflich",
+        }
+    }
+    fn parse(s: &str) -> Option<Self> {
+        serde_json::from_value(Value::String(s.into())).ok()
+    }
+}
+
+/// The Mandantenart and the stored Rechtsform, without asking.
+async fn roh(ctx: &mut Ctx) -> Result<(Mandantenart, Option<Rechtsform>), Error> {
+    let (art, rf): (String, Option<String>) =
+        sqlx::query_as("select mandantenart, rechtsform from mandant where mandant_id = $1")
+            .bind(ctx.target.id())
+            .fetch_one(ctx.db())
+            .await?;
+    Ok((Mandantenart::parse(&art)?, rf.as_deref().and_then(Rechtsform::parse)))
+}
+
+/// The Rechtsform of the Mandant: none for a natürliche Person; a Mandant of another kind created
+/// before it was required, without one, gets the Rückfrage to state it.
+pub async fn rechtsform(ctx: &mut Ctx) -> Result<Option<Rechtsform>, Error> {
+    match roh(ctx).await? {
+        (Mandantenart::NatuerlichePerson, _) => Ok(None),
+        (_, Some(rf)) => Ok(Some(rf)),
+        (_, None) => Err(Error::new(
+            Code::Conflict,
+            "the Rechtsform of this Mandant is not stated yet; it decides what Decuma offers",
+        )
+        .de("Die Rechtsform dieses Mandanten ist noch nicht angegeben; sie entscheidet, was Decuma anbietet.")
+        .next("State the Rechtsform (rechtsform.setzen; in the app Konto > Unternehmen > Rechtsform).")
+        .next_de("Gib die Rechtsform an: Konto > Unternehmen > Rechtsform.")),
+    }
+}
+
+/// The neutral refusal of a part whose rules for this Rechtsform are not built.
+pub fn nicht_fuer(rf: Rechtsform, was_en: &str, was_de: &str) -> Error {
+    Error::new(
+        Code::NotAllowed,
+        format!("{was_en} is not available for the Rechtsform {}", rf.bezeichnung()),
+    )
+    .de(format!(
+        "{was_de} gibt es für die Rechtsform {} noch nicht.",
+        rf.bezeichnung()
+    ))
+    .next("The other reports and the Buchungen work as usual; clarify this part with your Steuerberater.")
+    .next_de("Die übrigen Auswertungen und das Buchen gehen wie gewohnt; diesen Teil kläre mit deinem Steuerberater.")
+}
+
+/// GmbH, UG, GbR and PartG can be chosen (D-154); the other Rechtsformen of the list are kept for
+/// later and refused neutrally.
+fn angeboten(rf: Rechtsform) -> Result<(), Error> {
+    if rf.angeboten() {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        format!("Decuma does not keep the books of a {} yet; it can take GmbH, UG, GbR and PartG", rf.bezeichnung()),
+    )
+    .de(format!(
+        "Die Bücher einer {} führt Decuma noch nicht; anlegen kannst du eine GmbH, UG, GbR oder PartG.",
+        rf.bezeichnung()
+    ))
+    .next("Keep the books of this company elsewhere for now; for a natürliche Person with a Betrieb choose mandantenart natuerliche_person.")
+    .next_de("Führe die Bücher dieses Unternehmens vorerst anderswo; als natürliche Person mit Betrieb wähle die Art natürliche Person."))
+}
+
+fn passt(rf: Rechtsform, art: Mandantenart) -> Result<(), Error> {
+    let soll = if rf.personengesellschaft() {
+        Mandantenart::Personengesellschaft
+    } else {
+        Mandantenart::JuristischePerson
+    };
+    if soll == art {
+        return Ok(());
+    }
+    let name = if rf.personengesellschaft() {
+        "Personengesellschaft"
+    } else {
+        "juristische Person"
+    };
+    Err(Error::new(
+        Code::Validation,
+        format!(
+            "{} is a {name}; the Mandantenart is fixed at creation",
+            rf.bezeichnung()
+        ),
+    )
+    .de(format!(
+        "Die Rechtsform {} ist eine {name}; die Art des Mandanten steht seit dem Anlegen fest.",
+        rf.bezeichnung()
+    ))
+    .next("Choose a Rechtsform of this Mandantenart, or create a new Mandant for the other one.")
+    .next_de("Wähle eine Rechtsform dieser Art oder lege für die andere einen neuen Mandanten an."))
+}
+
+/// A Meldung was transmitted, begun or recorded as filed elsewhere (I-26: the first Meldung).
+async fn gemeldet(ctx: &mut Ctx) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar("select exists(select 1 from uebermittlung)")
+        .fetch_one(ctx.db())
+        .await?)
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RechtsformPayload {
+    pub rechtsform: Rechtsform,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct RechtsformGesetzt {
+    pub rechtsform: Rechtsform,
+    pub vorher: Option<Rechtsform>,
+}
+
+/// `rechtsform.setzen`: states or changes the Rechtsform. After the first Meldung only as a change
+/// with a Begründung, which the Command-Log keeps with the old and the new value (I-26, D-220).
+pub struct RechtsformSetzen;
+
+impl Command for RechtsformSetzen {
+    const NAME: &'static str = "rechtsform.setzen";
+    const DESCRIPTION: &'static str = "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.";
+    type Payload = RechtsformPayload;
+    type Output = RechtsformGesetzt;
+    async fn handle(p: RechtsformPayload, ctx: &mut Ctx) -> Result<RechtsformGesetzt, Error> {
+        let (art, vorher) = roh(ctx).await?;
+        if art == Mandantenart::NatuerlichePerson {
+            return Err(Error::new(
+                Code::Conflict,
+                "a natürliche Person has no Rechtsform; each Betrieb records Gewerbebetrieb or freiberuflich",
+            )
+            .de("Eine natürliche Person hat keine Rechtsform; jeder Betrieb gibt an, ob er ein Gewerbebetrieb oder eine freiberufliche Tätigkeit ist.")
+            .next("Set it per Betrieb (betrieb.taetigkeit_setzen, taetigkeitsart).")
+            .next_de("Gib es je Betrieb an: Konto > Unternehmen > Betriebe."));
+        }
+        passt(p.rechtsform, art)?;
+        angeboten(p.rechtsform)?;
+        let aenderung = vorher.is_some_and(|v| v != p.rechtsform);
+        if aenderung && ctx.begruendung().is_none_or(|b| b.trim().is_empty()) && gemeldet(ctx).await? {
+            return Err(Error::new(
+                Code::Validation,
+                "after the first Meldung the Rechtsform changes only with a Begründung",
+            )
+            .de("Nach der ersten Meldung ändert sich die Rechtsform nur mit einer Begründung.")
+            .next("Give the reason (begruendung), for example the entry in the register and its date.")
+            .next_de("Gib die Begründung an, etwa die Eintragung im Register und ihr Datum."));
+        }
+        sqlx::query("update mandant set rechtsform = $2 where mandant_id = $1")
+            .bind(ctx.target.id())
+            .bind(p.rechtsform.as_str())
+            .execute(ctx.db())
+            .await?;
+        if vorher != Some(p.rechtsform) {
+            ctx.emit("stammdaten.geaendert", json!({ "rechtsform": p.rechtsform }));
+        }
+        Ok(RechtsformGesetzt {
+            rechtsform: p.rechtsform,
+            vorher,
+        })
+    }
+}
+
 async fn art(ctx: &mut Ctx) -> Result<Mandantenart, Error> {
     let art: String = sqlx::query_scalar("select mandantenart from mandant where mandant_id = $1")
         .bind(ctx.target.id())
@@ -1000,6 +1264,8 @@ pub struct BetriebNeu {
     pub bezeichnung: String,
     /// The Person the Betrieb belongs to.
     pub person_id: Uuid,
+    /// Gewerbebetrieb or freiberufliche Tätigkeit.
+    pub taetigkeitsart: Taetigkeitsart,
     /// The Kontenrahmen (a loaded kennung; default skr04); fixed at creation.
     #[serde(default)]
     pub kontenrahmen: Option<String>,
@@ -1029,7 +1295,15 @@ impl Command for BetriebAnlegen {
         }
         let m = MandantId(ctx.target.id());
         Ok(Id {
-            id: betrieb_anlegen(ctx, m, Some(p.person_id), &p.bezeichnung, p.kontenrahmen.as_deref()).await?,
+            id: betrieb_anlegen(
+                ctx,
+                m,
+                Some(p.person_id),
+                &p.bezeichnung,
+                p.kontenrahmen.as_deref(),
+                Some(p.taetigkeitsart),
+            )
+            .await?,
         })
     }
 }
@@ -1044,6 +1318,9 @@ pub struct TaetigkeitPayload {
     /// Ende der Tätigkeit, optional.
     #[serde(default)]
     pub ende: Option<NaiveDate>,
+    /// natürliche Person: Gewerbebetrieb or freiberuflich; left out, it stays.
+    #[serde(default)]
+    pub taetigkeitsart: Option<Taetigkeitsart>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1051,6 +1328,7 @@ pub struct Taetigkeit {
     pub betrieb_id: Uuid,
     pub beginn: Option<NaiveDate>,
     pub ende: Option<NaiveDate>,
+    pub taetigkeitsart: Option<Taetigkeitsart>,
     /// One neutral line when an Ende is recorded.
     pub hinweis: Option<String>,
 }
@@ -1070,20 +1348,33 @@ impl Command for TaetigkeitSetzen {
                 Error::new(Code::Validation, "the Ende lies before the Beginn").de("Das Ende liegt vor dem Beginn.")
             );
         }
-        let n = sqlx::query("update betrieb set taetigkeit_beginn = $2, taetigkeit_ende = $3 where id = $1")
-            .bind(p.betrieb_id)
-            .bind(p.beginn)
-            .bind(p.ende)
-            .execute(ctx.db())
-            .await?
-            .rows_affected();
-        if n == 0 {
-            return Err(Error::new(Code::NotFound, "no such Betrieb").de("Diesen Betrieb gibt es nicht."));
+        if p.taetigkeitsart.is_some() && art(ctx).await? != Mandantenart::NatuerlichePerson {
+            return Err(Error::new(
+                Code::Validation,
+                "only the Betrieb of a natürliche Person records Gewerbebetrieb or freiberuflich; a company records its Rechtsform",
+            )
+            .de("Gewerbebetrieb oder freiberuflich gibt nur der Betrieb einer natürlichen Person an; eine Gesellschaft gibt ihre Rechtsform an.")
+            .next("Leave taetigkeitsart out; set the Rechtsform with rechtsform.setzen.")
+            .next_de("Gib stattdessen die Rechtsform an: Konto > Unternehmen > Rechtsform."));
         }
+        let art: Option<Option<String>> = sqlx::query_scalar(
+            "update betrieb set taetigkeit_beginn = $2, taetigkeit_ende = $3, taetigkeitsart = coalesce($4, taetigkeitsart)
+             where id = $1 returning taetigkeitsart",
+        )
+        .bind(p.betrieb_id)
+        .bind(p.beginn)
+        .bind(p.ende)
+        .bind(p.taetigkeitsart.map(Taetigkeitsart::as_str))
+        .fetch_optional(ctx.db())
+        .await?;
+        let Some(art) = art else {
+            return Err(Error::new(Code::NotFound, "no such Betrieb").de("Diesen Betrieb gibt es nicht."));
+        };
         Ok(Taetigkeit {
             betrieb_id: p.betrieb_id,
             beginn: p.beginn,
             ende: p.ende,
+            taetigkeitsart: art.as_deref().and_then(Taetigkeitsart::parse),
             hinweis: p.ende.map(|_| {
                 ctx.sprache
                     .pick(

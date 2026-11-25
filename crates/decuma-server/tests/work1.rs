@@ -224,7 +224,7 @@ impl I {
                 "/v1/commands/mandant.anlegen",
                 &t,
                 None,
-                json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" } }),
+                json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
             )
             .await;
         assert_eq!(s, 200, "{r}");
@@ -3592,7 +3592,7 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
                 &format!("/v1/{kind}/{name}"),
                 &key,
                 None,
-                json!({ "payload": { "anzeigename": "X", "mandantenart": "juristische_person" } }),
+                json!({ "payload": { "anzeigename": "X", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
             )
             .await;
         assert_eq!(s, 403, "{name}: {r}");
@@ -3801,7 +3801,7 @@ async fn ownership_transfer_needs_the_second_factor() {
             "/v1/commands/mandant.anlegen",
             &t,
             None,
-            json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" } }),
+            json!({ "payload": { "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
         )
         .await;
     assert_eq!(s, 200, "{r}");

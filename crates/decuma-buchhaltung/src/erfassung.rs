@@ -525,19 +525,15 @@ pub(crate) async fn erfassen(
                     "Eine Einnahme wird nicht privat ausgelegt; wähle noch offen, Bank oder bar.",
                 ));
             }
-            let art: String = sqlx::query_scalar("select mandantenart from mandant")
-                .fetch_one(ctx.db())
-                .await?;
             // kb buchfuehrung/zahlungsstand-eines-belegs.md: a Gesellschafter of a GmbH is owed the
             // refund (SKR04 3510); the Einzelunternehmer makes a Privateinlage (2181); the
             // Gesellschafter of a Personengesellschaft an Einlage on their own Konto (verdict 11).
             match crate::gesellschafter::auslage(ctx, e.gesellschafter_id, e.erstattet).await? {
                 Some(k) => k,
-                None => plan.konto_der_rolle(if art == "juristische_person" {
-                    "gesellschafter"
-                } else {
-                    "privateinlage"
-                })?,
+                None => {
+                    let rolle = crate::zahlung::privat_rolle(ctx).await?;
+                    plan.konto_der_rolle(rolle)?
+                }
             }
         }
     };

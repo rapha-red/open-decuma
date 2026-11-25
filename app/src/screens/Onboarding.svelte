@@ -5,18 +5,21 @@
   import { command, query, mandantHeader } from '../lib/api'
   import { app, laden, wechseln } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { heute } from '../lib/mandant'
+  import { FORMEN, heute, type Rechtsform } from '../lib/mandant'
   import { go } from '../lib/router.svelte'
   import { S, type Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
-  type Schritt = 'art' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
+  type Schritt = 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
+  // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
   let rahmen = $state('skr04')
   const a = $state({
     art: null as Art | null,
+    form: null as Rechtsform | null,
+    taetigkeit: null as 'gewerbebetrieb' | 'freiberuflich' | null,
     vorname: app.account?.anzeigename?.split(' ')[0] ?? '',
     nachname: app.account?.anzeigename?.split(' ').slice(1).join(' ') ?? '',
     zweite: false,
@@ -41,7 +44,10 @@
 
   /** The steps that apply to the answers so far. */
   const folge = $derived.by((): Schritt[] => {
-    const s: Schritt[] = ['art', 'person']
+    const s: Schritt[] = ['art']
+    if (a.art === 'selbst') s.push('taetigkeit')
+    else if (a.art !== 'privat') s.push('form')
+    s.push('person')
     if (a.art !== 'privat') s.push('name', 'ust')
     if (a.art !== 'privat' && a.ust === 'klein') s.push('beginn')
     if (a.art !== 'privat' && a.ust !== 'klein') s.push('vaz')
@@ -68,6 +74,8 @@
 
   const antwort = (s: Schritt): string => {
     if (s === 'art') return t(`ob.art.${a.art}` as Key)
+    if (s === 'form') return t(`rf.${a.form}` as Key)
+    if (s === 'taetigkeit') return t(`ta.${a.taetigkeit}` as Key)
     if (s === 'person') return [`${a.vorname} ${a.nachname}`, a.zweite ? `${a.vorname2} ${a.nachname2}` : ''].filter(Boolean).join(', ')
     if (s === 'name') return a.name
     if (s === 'ust') return t(a.ust === 'klein' ? 'antwort.ust.klein' : 'antwort.ust.ja')
@@ -87,11 +95,11 @@
       const anzeigename = a.art === 'privat' ? personen.map((p) => `${p.vorname} ${p.nachname}`).join(' und ') : a.name.trim()
       const r = await command(
         'mandant.anlegen',
-        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
+        { anzeigename, mandantenart: a.art === 'gesellschaft' ? 'personengesellschaft' : natuerlich ? 'natuerliche_person' : 'juristische_person', rechtsform: natuerlich ? undefined : a.form!, personen, kontenrahmen: a.art === 'selbst' ? undefined : rahmen },
         { idempotencyKey: key },
       )
       mandantHeader.id = r.mandant_id
-      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen })
+      if (a.art === 'selbst') await command('betrieb.anlegen', { bezeichnung: a.name.trim(), person_id: r.personen[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
       if (a.beginn) await command('stammdaten.ab_setzen', { gueltig_ab: a.beginn, taetigkeit_beginn: true })
       // The stated period holds for the calendar year; the backend dates it (D-274).
@@ -154,6 +162,24 @@
           {#each ['firma', 'selbst', 'gesellschaft', 'privat', 'gruendung'] as const as k (k)}
             <button type="button" class="card-btn" onclick={() => ((a.art = k), weiter())}>
               <span><span class="card-title">{t(`ob.art.${k}` as Key)}</span><span class="quiet">{t(`ob.art.${k}.zeile` as Key)}</span></span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
+      {:else if schritt === 'form'}
+        <div class="cards">
+          {#each FORMEN[a.art === 'gesellschaft' ? 'gesellschaft' : 'firma'] as k (k)}
+            <button type="button" class="card-btn" onclick={() => ((a.form = k), weiter())}>
+              <span class="card-title">{t(`rf.${k}` as Key)}</span>
+              <Icon name="right" />
+            </button>
+          {/each}
+        </div>
+      {:else if schritt === 'taetigkeit'}
+        <div class="cards">
+          {#each ['gewerbebetrieb', 'freiberuflich'] as const as k (k)}
+            <button type="button" class="card-btn" onclick={() => ((a.taetigkeit = k), weiter())}>
+              <span class="card-title">{t(`ta.${k}`)}</span>
               <Icon name="right" />
             </button>
           {/each}

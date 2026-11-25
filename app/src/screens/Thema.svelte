@@ -4,7 +4,7 @@
   import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
-  import { heute, type Gruppe, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
+  import { FORMEN, heute, type Gruppe, type MandantInfo, type Rechtsform, type Stand, type Thema } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
@@ -29,6 +29,7 @@
     art: stand?.besteuerungsart ?? '',
     wj: String(stand?.wirtschaftsjahr_beginn_monat ?? 1),
     person: info.personen[0]?.id ?? '',
+    form: (info.rechtsform ?? '') as Rechtsform | '',
     f: {
       anzeigename: info.anzeigename,
       steuernummer: info.steuernummer ?? '',
@@ -91,6 +92,22 @@
   let gsName = $state('')
   const gsLaden = () => thema === 'gesellschafter' && query('gesellschafter.liste', {}).then((g) => (gesellschafter = g), (e) => (error = e))
   gsLaden()
+  let taetigkeit = $state<'gewerbebetrieb' | 'freiberuflich' | ''>('')
+  // Rechtsform (D-273): after the first Meldung a change needs a Begründung (I-26).
+  let form = $state(a.form)
+  let grund = $state('')
+  const mitGrund = $derived(info.gemeldet && !!info.rechtsform && form !== info.rechtsform)
+  /** Answers the question for a Betrieb stated before it was asked. */
+  async function artSetzen(b: MandantInfo['betriebe'][number], art: 'gewerbebetrieb' | 'freiberuflich') {
+    error = null
+    try {
+      await command('betrieb.taetigkeit_setzen', { betrieb_id: b.id, beginn: b.taetigkeit_beginn ?? null, ende: b.taetigkeit_ende ?? null, taetigkeitsart: art })
+      geaendert()
+      toast(t('toast.gespeichert'))
+    } catch (err) {
+      error = err
+    }
+  }
 
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[] | undefined>()
@@ -102,6 +119,11 @@
     register: ['registergericht', 'registernummer'],
     personen: ['steuernummer', 'finanzamt'],
   }
+  // I-26: after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung.
+  let idGrund = $state('')
+  const identitaetGeaendert = $derived(
+    info.gemeldet && (f.anzeigename.trim() !== info.anzeigename || (FELDER[thema] ?? []).some((k) => (k === 'steuernummer' || k === 'ust_idnr') && leer(f[k]) !== (info[k] ?? null))),
+  )
 
   async function speichern(e: SubmitEvent) {
     e.preventDefault()
@@ -141,6 +163,11 @@
         gsName = ''
         await gsLaden()
         toast(t('toast.gespeichert'))
+      } else if (thema === 'rechtsform') {
+        if (form && form !== info.rechtsform) await command('rechtsform.setzen', { rechtsform: form }, { begruendung: mitGrund ? grund.trim() : undefined })
+        geaendert()
+        toast(t('toast.gespeichert'))
+        go(zurueck)
       } else if (thema === 'betriebe') {
         const hinweise: Warnung[] = []
         for (const b of info.betriebe) {
@@ -150,8 +177,9 @@
           zeitVorher[b.id] = { ...z }
           if (r.hinweis) hinweise.push({ code: 'taetigkeit', text: r.hinweis })
         }
-        if (betrieb.trim()) await command('betrieb.anlegen', { bezeichnung: betrieb.trim(), person_id: person })
+        if (betrieb.trim()) await command('betrieb.anlegen', { bezeichnung: betrieb.trim(), person_id: person, taetigkeitsart: taetigkeit as 'gewerbebetrieb' | 'freiberuflich' })
         betrieb = ''
+        taetigkeit = ''
         warnungen = hinweise
         geaendert()
         toast(t('toast.gespeichert'))
@@ -163,10 +191,12 @@
         const vorher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? info.anzeigename : (info[k] ?? null)]))
         const nachher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
-          const r = await command('stammdaten.setzen', nachher as never)
+          const r = await command('stammdaten.setzen', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
           warnungen = r.warnungen
-          // A change in place can be taken back: the earlier values are set again.
-          toast(t('toast.gespeichert'), () => command('stammdaten.setzen', vorher as never).then(geaendert))
+          // A change in place can be taken back: the earlier values are set again (before the first
+          // Meldung; after it a change of the identity is a recorded change with its reason).
+          if (identitaetGeaendert) toast(t('toast.gespeichert'))
+          else toast(t('toast.gespeichert'), () => command('stammdaten.setzen', vorher as never).then(geaendert))
         } else toast(t('toast.gespeichert'))
         geaendert()
         if (!warnungen?.length) go(zurueck)
@@ -262,28 +292,65 @@
           <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
         </div>
       {/each}
+      {#if identitaetGeaendert}
+        <div class="field">
+          <label for="id-grund" use:tip={t('id.grund.tip')}>{t('id.grund')}</label>
+          <textarea id="id-grund" bind:value={idGrund} required rows="2"></textarea>
+        </div>
+      {/if}
     {:else if thema === 'gesellschafter'}
       <ul class="plain" data-testid="gesellschafter">{#each gesellschafter as g (g.gesellschafter_id)}<li>{g.name}<span class="quiet">, {t('gs.konten', { entnahme: g.entnahme_konto, einlage: g.einlage_konto })}</span></li>{:else}<li class="quiet">{t('wert.keine')}</li>{/each}</ul>
       <h3>{t('gs.neu')}</h3>
       <div class="field"><label for="gs-name" use:tip={t('gs.name.tip')}>{t('gs.name')}</label><input id="gs-name" bind:value={gsName} autocomplete="off" /></div>
       <p class="quiet small">{t('gs.kommanditist')}</p>
+    {:else if thema === 'rechtsform'}
+      <div class="field">
+        <label for="rf" use:tip={t('thema.rechtsform.tip')}>{t('fakt.rechtsform')}</label>
+        <select id="rf" bind:value={form} required>
+          {#if !info.rechtsform}<option value="" disabled>{t('wert.offen')}</option>{/if}
+          {#each FORMEN[gruppe === 'gesellschaft' ? 'gesellschaft' : 'firma'] as k (k)}<option value={k}>{t(`rf.${k}` as Key)}</option>{/each}
+        </select>
+      </div>
+      {#if mitGrund}
+        <div class="field">
+          <label for="rf-grund" use:tip={t('rf.grund.tip')}>{t('rf.grund')}</label>
+          <textarea id="rf-grund" bind:value={grund} required rows="2"></textarea>
+        </div>
+      {/if}
     {:else if thema === 'betriebe'}
       <ul class="plain">
         {#each info.betriebe as b (b.id)}
           {@const p = info.personen.find((x) => x.id === b.person_id)}
           <li>
             <fieldset>
-              <legend>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}</legend>
+              <legend>{b.bezeichnung}{#if p}<span class="quiet">, {p.vorname} {p.nachname}</span>{/if}{#if b.taetigkeitsart}<span class="quiet">, {t(`ta.${b.taetigkeitsart}`)}</span>{/if}</legend>
               <div class="satz zwei">
                 <div class="field"><label for={`b-beginn-${b.id}`} use:tip={t('feld.taetigkeit_beginn.tip')}>{t('feld.taetigkeit_beginn')}</label><input id={`b-beginn-${b.id}`} type="date" bind:value={zeit[b.id].beginn} /></div>
                 <div class="field"><label for={`b-ende-${b.id}`} use:tip={t('feld.taetigkeit_ende.tip')}>{t('feld.taetigkeit_ende')}</label><input id={`b-ende-${b.id}`} type="date" bind:value={zeit[b.id].ende} /></div>
               </div>
+              {#if !b.taetigkeitsart}
+                <label class="inline missing"><span>{t('ta.fehlt')}</span>
+                  <select onchange={(e) => artSetzen(b, (e.currentTarget as HTMLSelectElement).value as 'gewerbebetrieb' | 'freiberuflich')}>
+                    <option value="" selected disabled>{t('wert.offen')}</option>
+                    <option value="gewerbebetrieb">{t('ta.gewerbebetrieb')}</option>
+                    <option value="freiberuflich">{t('ta.freiberuflich')}</option>
+                  </select>
+                </label>
+              {/if}
             </fieldset>
           </li>
         {:else}<li class="quiet">{t('wert.keine')}</li>{/each}
       </ul>
       <h3>{t('betriebe.neu')}</h3>
       <div class="field"><label for="b-name">{t('feld.bezeichnung')}</label><input id="b-name" bind:value={betrieb} required={!info.betriebe.length} autocomplete="off" /></div>
+      <div class="field">
+        <label for="b-art">{t('ta.fehlt')}</label>
+        <select id="b-art" bind:value={taetigkeit} required={!!betrieb.trim()}>
+          <option value="" disabled>{t('wert.offen')}</option>
+          <option value="gewerbebetrieb">{t('ta.gewerbebetrieb')}</option>
+          <option value="freiberuflich">{t('ta.freiberuflich')}</option>
+        </select>
+      </div>
       {#if info.personen.length > 1}
         <div class="field">
           <label for="b-person">{t('feld.person')}</label>

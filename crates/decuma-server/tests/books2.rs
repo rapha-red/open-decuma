@@ -143,7 +143,7 @@ impl I {
         let neu = if natuerlich {
             json!({ "anzeigename": "Muster e. K.", "mandantenart": art, "personen": [{ "vorname": "Erika", "nachname": "Muster" }] })
         } else {
-            json!({ "anzeigename": "Muster GmbH", "mandantenart": art })
+            json!({ "anzeigename": "Muster GmbH", "mandantenart": art, "rechtsform": if art == "personengesellschaft" { "gbr" } else { "gmbh" } })
         };
         let (s, r) = self.post("/v1/commands/mandant.anlegen", Some(&t), None, neu).await;
         assert_eq!(s, 200, "{r}");
@@ -154,7 +154,7 @@ impl I {
                 &t,
                 &m,
                 "betrieb.anlegen",
-                json!({ "bezeichnung": "Muster e. K.", "person_id": person }),
+                json!({ "bezeichnung": "Muster e. K.", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
             )
             .await;
         }

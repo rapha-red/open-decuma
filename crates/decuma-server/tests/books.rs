@@ -165,7 +165,7 @@ impl I {
         let m = self
             .mandant(
                 &t,
-                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person" }),
+                json!({ "anzeigename": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
             )
             .await;
         (t, m)

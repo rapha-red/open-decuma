@@ -533,6 +533,8 @@ fn ohne_position(ctx: &Ctx, konten: &[String]) -> Option<Hinweis> {
 }
 
 pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
+    // A company without a stated Rechtsform is asked for it first, never treated as a GmbH.
+    decuma_mandant::mandant::rechtsform(ctx).await?;
     match decuma_mandant::mandant::gewinnermittlung(ctx, tag).await? {
         Some(Gewinnermittlung::Bilanz) => Ok(()),
         g => Err(Error::new(
@@ -553,22 +555,20 @@ pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
     }
 }
 
-/// OHG, KG, GbR and GmbH & Co. KG: the equity per Gesellschafter (§§ 120, 169, 264c HGB) does not
-/// follow from the mapping yet, so their Bilanz is refused; the GuV and the other reports remain.
-async fn ohne_personengesellschaft(ctx: &mut Ctx) -> Result<(), Error> {
-    let art: String = sqlx::query_scalar("select mandantenart from mandant")
-        .fetch_one(ctx.db())
-        .await?;
-    if art != "personengesellschaft" {
-        return Ok(());
+/// The Bilanz exists for a Kapitalgesellschaft (GmbH, UG: § 266 HGB) and a natürliche Person
+/// that keeps one. A Personengesellschaft's equity per Gesellschafter (§§ 120, 169, 264c HGB) does
+/// not follow from the mapping yet (kb jahresabschluss/gliederung-bilanz-und-guv.md, table "Was das
+/// Produkt zeigen kann"), and eG and eingetragener Verein have no rule here: refused, neutrally; the
+/// GuV and the other reports remain.
+async fn bilanz_fuer_rechtsform(ctx: &mut Ctx) -> Result<(), Error> {
+    match decuma_mandant::mandant::rechtsform(ctx).await? {
+        Some(rf) if !rf.kapitalgesellschaft() => {
+            Err(decuma_mandant::mandant::nicht_fuer(rf, "the Bilanz", "Die Bilanz")
+                .next("Use the GuV, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität.")
+                .next_de("Nutze GuV, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."))
+        }
+        _ => Ok(()),
     }
-    Err(Error::new(
-        Code::NotAllowed,
-        "the Bilanz of a Personengesellschaft is not available",
-    )
-    .de("Die Bilanz einer Personengesellschaft gibt es hier nicht.")
-    .next("Use the GuV, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität.")
-    .next_de("Nutze GuV, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."))
 }
 
 // ---------- trees ----------
@@ -1359,9 +1359,9 @@ impl Command for Bilanz {
     type Payload = Berichtsabfrage;
     type Output = BilanzAusgabe;
     async fn handle(q: Berichtsabfrage, ctx: &mut Ctx) -> Result<BilanzAusgabe, Error> {
+        bilanz_fuer_rechtsform(ctx).await?;
         let b = basis(ctx, &q, true).await?;
         mit_bilanz(ctx, b.z.bis).await?;
-        ohne_personengesellschaft(ctx).await?;
         let BilanzTeile {
             aktiva,
             mut passiva,

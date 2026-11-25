@@ -707,6 +707,7 @@ dependencies = [
  "decuma-belege",
  "decuma-commands",
  "decuma-core",
+ "decuma-mandant",
  "decuma-ports",
  "decuma-regelwerk",
  "flate2",

@@ -13,11 +13,18 @@ export type Gruppe = 'firma' | 'gesellschaft' | 'selbst' | 'privat'
 export const gruppe = (m: Pick<MandantInfo, 'mandantenart' | 'betriebe'>): Gruppe =>
   m.mandantenart === 'juristische_person' ? 'firma' : m.mandantenart === 'personengesellschaft' ? 'gesellschaft' : m.betriebe.length ? 'selbst' : 'privat'
 
-export type Thema = 'ust' | 'wirtschaftsjahr' | 'firma' | 'register' | 'personen' | 'betriebe' | 'gesellschafter'
+export type Thema = 'rechtsform' | 'ust' | 'wirtschaftsjahr' | 'firma' | 'register' | 'personen' | 'betriebe' | 'gesellschafter'
+export type Rechtsform = NonNullable<MandantInfo['rechtsform']>
+
+/** The Rechtsformen that can be chosen (D-154) by Mandantenart: juristische Person, Personengesellschaft. */
+export const FORMEN: Record<'firma' | 'gesellschaft', Rechtsform[]> = {
+  firma: ['gmbh', 'ug'],
+  gesellschaft: ['gbr', 'partg'],
+}
 
 export const THEMEN: Record<Gruppe, Thema[]> = {
-  firma: ['ust', 'wirtschaftsjahr', 'firma', 'register'],
-  gesellschaft: ['ust', 'wirtschaftsjahr', 'firma', 'register', 'gesellschafter'],
+  firma: ['rechtsform', 'ust', 'wirtschaftsjahr', 'firma', 'register'],
+  gesellschaft: ['rechtsform', 'ust', 'wirtschaftsjahr', 'firma', 'register', 'gesellschafter'],
   selbst: ['ust', 'personen', 'betriebe'],
   privat: ['personen', 'betriebe'],
 }
@@ -28,6 +35,7 @@ export function themaVon(feld: string, g: Gruppe): Thema {
   if (feld.startsWith('wirtschaftsjahr')) return 'wirtschaftsjahr'
   if (feld.startsWith('register')) return 'register'
   if (feld === 'betriebe') return 'betriebe'
+  if (feld === 'rechtsform') return 'rechtsform'
   return g === 'privat' || g === 'selbst' ? 'personen' : 'firma'
 }
 
