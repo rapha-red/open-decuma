@@ -10779,7 +10779,7 @@ export interface components {
             zustand: string;
         };
         Entschieden2: {
-            ergebnis: components["schemas"]["Ergebnis5"];
+            ergebnis: components["schemas"]["Ergebnis6"];
             /** Format: uuid */
             rueckfrage_id?: string | null;
         };
@@ -10978,7 +10978,7 @@ export interface components {
             kleinbetrag: boolean;
             pruefungen: components["schemas"]["Pruefung4"][];
         };
-        Ergebnis5: "vorgeschlagen" | "rueckfrage" | "nichts";
+        Ergebnis6: "vorgeschlagen" | "rueckfrage" | "nichts";
         Erklaerung: {
             abschnitte: components["schemas"]["AbschnittStand"][];
             angaben: components["schemas"]["AngabeInfo"][];

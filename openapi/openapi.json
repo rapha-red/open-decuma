@@ -10084,7 +10084,7 @@
       "Entschieden2": {
         "properties": {
           "ergebnis": {
-            "$ref": "#/components/schemas/Ergebnis5"
+            "$ref": "#/components/schemas/Ergebnis6"
           },
           "rueckfrage_id": {
             "format": "uuid",
@@ -10689,7 +10689,7 @@
         ],
         "type": "object"
       },
-      "Ergebnis5": {
+      "Ergebnis6": {
         "oneOf": [
           {
             "const": "vorgeschlagen",

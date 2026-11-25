@@ -3411,7 +3411,7 @@ pub struct Entschieden {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entschieden2 {
-    pub ergebnis: Ergebnis5,
+    pub ergebnis: Ergebnis6,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rueckfrage_id: Option<uuid::Uuid>,
 }
@@ -3592,7 +3592,7 @@ pub struct Ergebnis5 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Ergebnis5 {
+pub enum Ergebnis6 {
     #[serde(rename = "vorgeschlagen")]
     Vorgeschlagen,
     #[serde(rename = "rueckfrage")]
@@ -12049,6 +12049,8 @@ pub type AccountEmailBestaetigungAnfordernPayload = EmailPayload;
 pub type AccountEmailBestaetigungAnfordernOutput = Ok_;
 pub type AccountLoeschenPayload = NurPasswort;
 pub type AccountLoeschenOutput = Geloescht;
+pub type AccountNutzungSetzenPayload = NutzungPayload;
+pub type AccountNutzungSetzenOutput = AccountInfo;
 pub type AccountPasswortAendernPayload = PasswortAendernPayload;
 pub type AccountPasswortAendernOutput = Ok_;
 pub type AccountPasswortMitWiederherstellungscodePayload = MitCodePayload;
@@ -12057,6 +12059,8 @@ pub type AccountPasswortVergessenPayload = EmailPayload;
 pub type AccountPasswortVergessenOutput = Ok_;
 pub type AccountPasswortZuruecksetzenPayload = ZuruecksetzenPayload;
 pub type AccountPasswortZuruecksetzenOutput = Ok_;
+pub type AccountRechtstexteAnnehmenPayload = AnnehmenPayload;
+pub type AccountRechtstexteAnnehmenOutput = Angenommen;
 pub type AccountRegistrierenPayload = RegistrierenPayload;
 pub type AccountRegistrierenOutput = AccountRef;
 pub type AccountWiederherstellungscodesErzeugenPayload = NurPasswort;
@@ -12105,6 +12109,10 @@ pub type AusschuettungBuchenPayload = BuchenPayload;
 pub type AusschuettungBuchenOutput = Gebucht;
 pub type AusschuettungUnterschriebenPayload = UnterschriebenPayload;
 pub type AusschuettungUnterschriebenOutput = Beschluss;
+pub type AutomatikFortsetzenPayload = GrundPayload;
+pub type AutomatikFortsetzenOutput = Pausiert;
+pub type AutomatikPausierenPayload = GrundPayload;
+pub type AutomatikPausierenOutput = Pausiert;
 pub type BankdateiImportierenPayload = DateiImport;
 pub type BankdateiImportierenOutput = Import;
 pub type BankimportAnfangsdatumFestlegenPayload = AnfangsdatumFestlegung;
@@ -12150,7 +12158,7 @@ pub type BenachrichtigungEinstellungenSetzenOutput = Einstellungen;
 pub type BenachrichtigungFristenPruefenPayload = Leer6;
 pub type BenachrichtigungFristenPruefenOutput = Faellig;
 pub type BenachrichtigungGelesenPayload = GelesenPayload;
-pub type BenachrichtigungGelesenOutput = Gelesen;
+pub type BenachrichtigungGelesenOutput = Gelesen2;
 pub type BescheidBestaetigenPayload = IdPayload2;
 pub type BescheidBestaetigenOutput = Bescheid;
 pub type BescheidErfassenPayload = ErfassenPayload;
@@ -12201,8 +12209,8 @@ pub type EingangWebhookEinliefernPayload = WebhookPayload;
 pub type EingangWebhookEinliefernOutput = Eingeliefert2;
 pub type EingangWebhookAnlegenPayload = Leer8;
 pub type EingangWebhookAnlegenOutput = EingangNeu;
-pub type EinladungAnnehmenPayload = AnnehmenPayload;
-pub type EinladungAnnehmenOutput = Angenommen;
+pub type EinladungAnnehmenPayload = AnnehmenPayload2;
+pub type EinladungAnnehmenOutput = Angenommen2;
 pub type EinladungErneutSendenPayload = EinladungId;
 pub type EinladungErneutSendenOutput = Eingeladen;
 pub type EinladungLinkPayload = EinladungId;
@@ -12541,6 +12549,8 @@ pub type VerfahrensdokumentationExportierenPayload = PruefungLeer;
 pub type VerfahrensdokumentationExportierenOutput = PruefungDateien;
 pub type VoranmeldungszeitraumPruefenPayload = Leer19;
 pub type VoranmeldungszeitraumPruefenOutput = Geprueft;
+pub type VorgangKategorieVorschlagenPayload = VorgangPayload;
+pub type VorgangKategorieVorschlagenOutput = Entschieden2;
 pub type VorgangOhneBuchungErledigenPayload = ErledigenPayload;
 pub type VorgangOhneBuchungErledigenOutput = VorgangZustand;
 pub type WebhookAendernPayload = AendernPayload4;
@@ -12601,6 +12611,8 @@ pub type AusschuettungBeschlussLesenPayload = BeschlussIdPayload;
 pub type AusschuettungBeschlussLesenOutput = Beschluss;
 pub type AusschuettungRahmenPayload = RahmenPayload;
 pub type AusschuettungRahmenOutput = Rahmen;
+pub type AutomatikListePayload = ListePayload;
+pub type AutomatikListeOutput = Vec<Posten>;
 pub type BankkontoListePayload = Leer4;
 pub type BankkontoListeOutput = Bankkonten;
 pub type BankprofilListePayload = Leer4;
@@ -12703,7 +12715,7 @@ pub type FreigaberichtlinieLesenPayload = Leer11;
 pub type FreigaberichtlinieLesenOutput = Vec<Regel>;
 pub type FreigaberichtlinieTabellePayload = Leer11;
 pub type FreigaberichtlinieTabelleOutput = Tabelle;
-pub type FristenListePayload = ListePayload;
+pub type FristenListePayload = ListePayload2;
 pub type FristenListeOutput = FristenListe;
 pub type GeschaeftspartnerLesenPayload = PartnerId;
 pub type GeschaeftspartnerLesenOutput = PartnerAkte;

@@ -2022,7 +2022,7 @@ class Entschieden(TypedDict):
 
 
 class Entschieden2(TypedDict):
-    ergebnis: Ergebnis5
+    ergebnis: Ergebnis6
     rueckfrage_id: NotRequired[str | None]
 
 
@@ -7530,7 +7530,7 @@ EFormat = Literal["zugferd", "xrechnung", "pdf"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ergebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
-Ergebnis5 = Literal["vorgeschlagen", "rueckfrage", "nichts"]
+Ergebnis6 = Literal["vorgeschlagen", "rueckfrage", "nichts"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
@@ -7602,6 +7602,8 @@ AccountEmailBestaetigungAnfordernPayload = EmailPayload
 AccountEmailBestaetigungAnfordernOutput = Ok_
 AccountLoeschenPayload = NurPasswort
 AccountLoeschenOutput = Geloescht
+AccountNutzungSetzenPayload = NutzungPayload
+AccountNutzungSetzenOutput = AccountInfo
 AccountPasswortAendernPayload = PasswortAendernPayload
 AccountPasswortAendernOutput = Ok_
 AccountPasswortMitWiederherstellungscodePayload = MitCodePayload
@@ -7610,6 +7612,8 @@ AccountPasswortVergessenPayload = EmailPayload
 AccountPasswortVergessenOutput = Ok_
 AccountPasswortZuruecksetzenPayload = ZuruecksetzenPayload
 AccountPasswortZuruecksetzenOutput = Ok_
+AccountRechtstexteAnnehmenPayload = AnnehmenPayload
+AccountRechtstexteAnnehmenOutput = Angenommen
 AccountRegistrierenPayload = RegistrierenPayload
 AccountRegistrierenOutput = AccountRef
 AccountWiederherstellungscodesErzeugenPayload = NurPasswort
@@ -7658,6 +7662,10 @@ AusschuettungBuchenPayload = BuchenPayload
 AusschuettungBuchenOutput = Gebucht
 AusschuettungUnterschriebenPayload = UnterschriebenPayload
 AusschuettungUnterschriebenOutput = Beschluss
+AutomatikFortsetzenPayload = GrundPayload
+AutomatikFortsetzenOutput = Pausiert
+AutomatikPausierenPayload = GrundPayload
+AutomatikPausierenOutput = Pausiert
 BankdateiImportierenPayload = DateiImport
 BankdateiImportierenOutput = Import
 BankimportAnfangsdatumFestlegenPayload = AnfangsdatumFestlegung
@@ -7703,7 +7711,7 @@ BenachrichtigungEinstellungenSetzenOutput = Einstellungen
 BenachrichtigungFristenPruefenPayload = Leer6
 BenachrichtigungFristenPruefenOutput = Faellig
 BenachrichtigungGelesenPayload = GelesenPayload
-BenachrichtigungGelesenOutput = Gelesen
+BenachrichtigungGelesenOutput = Gelesen2
 BescheidBestaetigenPayload = IdPayload2
 BescheidBestaetigenOutput = Bescheid
 BescheidErfassenPayload = ErfassenPayload
@@ -7754,8 +7762,8 @@ EingangWebhookEinliefernPayload = WebhookPayload
 EingangWebhookEinliefernOutput = Eingeliefert2
 EingangWebhookAnlegenPayload = Leer8
 EingangWebhookAnlegenOutput = EingangNeu
-EinladungAnnehmenPayload = AnnehmenPayload
-EinladungAnnehmenOutput = Angenommen
+EinladungAnnehmenPayload = AnnehmenPayload2
+EinladungAnnehmenOutput = Angenommen2
 EinladungErneutSendenPayload = EinladungId
 EinladungErneutSendenOutput = Eingeladen
 EinladungLinkPayload = EinladungId
@@ -8094,6 +8102,8 @@ VerfahrensdokumentationExportierenPayload = PruefungLeer
 VerfahrensdokumentationExportierenOutput = PruefungDateien
 VoranmeldungszeitraumPruefenPayload = Leer19
 VoranmeldungszeitraumPruefenOutput = Geprueft
+VorgangKategorieVorschlagenPayload = VorgangPayload
+VorgangKategorieVorschlagenOutput = Entschieden2
 VorgangOhneBuchungErledigenPayload = ErledigenPayload
 VorgangOhneBuchungErledigenOutput = VorgangZustand
 WebhookAendernPayload = AendernPayload4
@@ -8154,6 +8164,8 @@ AusschuettungBeschlussLesenPayload = BeschlussIdPayload
 AusschuettungBeschlussLesenOutput = Beschluss
 AusschuettungRahmenPayload = RahmenPayload
 AusschuettungRahmenOutput = Rahmen
+AutomatikListePayload = ListePayload
+AutomatikListeOutput = list[Posten]
 BankkontoListePayload = Leer4
 BankkontoListeOutput = Bankkonten
 BankprofilListePayload = Leer4
@@ -8256,7 +8268,7 @@ FreigaberichtlinieLesenPayload = Leer11
 FreigaberichtlinieLesenOutput = list[Regel]
 FreigaberichtlinieTabellePayload = Leer11
 FreigaberichtlinieTabelleOutput = Tabelle
-FristenListePayload = ListePayload
+FristenListePayload = ListePayload2
 FristenListeOutput = FristenListe
 GeschaeftspartnerLesenPayload = PartnerId
 GeschaeftspartnerLesenOutput = PartnerAkte
