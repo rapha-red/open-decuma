@@ -450,6 +450,17 @@ impl App {
         (self, fake)
     }
 
+    /// The installation with the decision fake as its decision port, at `schwelle` (tests).
+    pub fn mit_entscheidung_fake(mut self, schwelle: f64) -> (Self, Arc<decuma_ports::EntscheidungFake>) {
+        let fake = Arc::new(decuma_ports::EntscheidungFake::default());
+        let services = (*self.exec.services).clone().with(decuma_ports::Entscheidung {
+            port: fake.clone(),
+            schwelle,
+        });
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
     /// The installation with the fake as its port for Hinweise from a reading (tests).
     pub fn mit_hinweisquelle_fake(mut self) -> (Self, Arc<decuma_ports::HinweisquelleFake>) {
         let fake = Arc::new(decuma_ports::HinweisquelleFake::default());

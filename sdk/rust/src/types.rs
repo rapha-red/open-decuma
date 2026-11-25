@@ -1998,6 +1998,8 @@ pub struct Bescheid {
     pub jahr: i32,
     pub naechster_schritt: String,
     pub steuerart: String,
+    /// Every line compared, also where it agrees: the figures behind "no difference".
+    pub verglichen: Vec<Zeile2>,
     /// Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.
     pub wege: Vec<String>,
     /// The payments it asks for, into the payment plan once confirmed.
@@ -3359,6 +3361,13 @@ pub struct Entschieden {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entschieden2 {
+    pub ergebnis: Ergebnis5,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rueckfrage_id: Option<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entwurf {
     pub regel: RegelDaten,
     pub satz: String,
@@ -3521,6 +3530,16 @@ pub struct Ergebnis3 {
 pub struct Ergebnis4 {
     pub kleinbetrag: bool,
     pub pruefungen: Vec<Pruefung3>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Ergebnis5 {
+    #[serde(rename = "vorgeschlagen")]
+    Vorgeschlagen,
+    #[serde(rename = "rueckfrage")]
+    Rueckfrage,
+    #[serde(rename = "nichts")]
+    Nichts,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4648,6 +4667,9 @@ pub struct Frist {
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antrag_id: Option<uuid::Uuid>,
+    /// The Bescheid an Einspruchsfrist belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bescheid_id: Option<uuid::Uuid>,
     pub dauerfristverlaengerung: bool,
     pub feiertagspruefung: Feiertagspruefung,
     /// The consequence when the Frist is today or passed, in the caller's language.
@@ -10492,6 +10514,11 @@ pub struct VorgangId2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VorgangPayload {
+    pub vorgang_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorgangZustand {
     pub vorgang_id: uuid::Uuid,
     pub zustand: String,
@@ -10689,6 +10716,9 @@ pub struct Vorschlag3 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Vorschlag4 {
     pub erfassung: Erfassung,
+    /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
     pub satz: String,
 }
 
@@ -11082,6 +11112,9 @@ pub struct Zeile9 {
     /// An open Bankumsatz with the amount and the Steuernummer in its text: `steuerzahlung.abgleichen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kandidat: Option<uuid::Uuid>,
+    /// The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kandidat_datum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_schritt: Option<String>,
     /// Stable key of the row, to record it as paid.
@@ -13880,6 +13913,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Geprueft>, crate::Error> {
         self.command("voranmeldungszeitraum.pruefen", payload, opts).await
+    }
+    /// Ask the decision port for the Kategorie of a read Vorgang whose line has none: a confident answer becomes the Vorschlag with its reason, anything else a Rückfrage with the closed set (the installation only, after the Regeln).
+    pub async fn vorgang_kategorie_vorschlagen(
+        &self,
+        payload: &VorgangPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Entschieden2>, crate::Error> {
+        self.command("vorgang.kategorie_vorschlagen", payload, opts).await
     }
     /// Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
     pub async fn vorgang_ohne_buchung_erledigen(

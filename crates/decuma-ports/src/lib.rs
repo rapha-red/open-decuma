@@ -340,25 +340,39 @@ pub fn entscheid(frage: &Frage, a: &Antwort, schwelle: f64) -> Entscheid {
     }
 }
 
-/// The fake of the tests: answers with what was set for a question text, else with nothing.
+/// The fake of the tests: answers with what was set for a question text, else with nothing; an
+/// answer queued with `danach` goes first, once. Keeps every question asked.
 #[derive(Default)]
-pub struct EntscheidungFake(Mutex<std::collections::HashMap<String, Antwort>>);
+pub struct EntscheidungFake {
+    je_frage: Mutex<std::collections::HashMap<String, Antwort>>,
+    danach: Mutex<std::collections::VecDeque<Antwort>>,
+    gefragt: Mutex<Vec<Frage>>,
+}
 
 impl EntscheidungFake {
     pub fn setzen(&self, frage: &str, a: Antwort) {
-        self.0.lock().expect("fake lock").insert(frage.to_string(), a);
+        self.je_frage.lock().expect("fake lock").insert(frage.to_string(), a);
+    }
+    /// The answer of the next question, whatever its text.
+    pub fn danach(&self, a: Antwort) {
+        self.danach.lock().expect("fake lock").push_back(a);
+    }
+    pub fn gefragt(&self) -> Vec<Frage> {
+        self.gefragt.lock().expect("fake lock").clone()
     }
 }
 
 impl Entscheiden for EntscheidungFake {
     fn entscheiden<'a>(&'a self, frage: &'a Frage) -> BoxFuture<'a, Result<Antwort, String>> {
-        let a = self
-            .0
-            .lock()
-            .expect("fake lock")
-            .get(&frage.frage)
-            .cloned()
-            .unwrap_or_default();
+        self.gefragt.lock().expect("fake lock").push(frage.clone());
+        let a = self.danach.lock().expect("fake lock").pop_front().unwrap_or_else(|| {
+            self.je_frage
+                .lock()
+                .expect("fake lock")
+                .get(&frage.frage)
+                .cloned()
+                .unwrap_or_default()
+        });
         Box::pin(async move { Ok(a) })
     }
 }

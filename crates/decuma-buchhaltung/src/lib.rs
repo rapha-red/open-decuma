@@ -21,6 +21,7 @@ pub mod fixkosten;
 pub mod gesellschafter;
 pub mod journal;
 pub mod kasse;
+pub mod kategorie_vorschlag;
 pub mod kleinunternehmer;
 pub mod kostenstelle;
 pub mod mahnung;
@@ -63,6 +64,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::Zusammenfuehren>(),
         entry::<eingang::RueckfrageBeantworten>(),
         entry::<eingang::RueckfrageZurueckziehen>(),
+        entry::<kategorie_vorschlag::KategorieVorschlagen>(),
         entry::<erfassung::Erfassen>(),
         entry::<erfassung::BelegdatenKorrigieren>(),
         entry::<waehrung::KursErfassen>(),

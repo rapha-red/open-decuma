@@ -779,7 +779,7 @@ pub(crate) async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid
 
 /// The Vorschlag a complete reading allows: every field read without doubt and a Kategorie per
 /// line. "Wie bezahlt?" stays open (the person answers it, or it is booked as noch offen).
-fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
+pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
     if f.zu_pruefen() || f.zeilen.is_empty() || f.belegdatum.is_none() {
         return None;
     }
@@ -806,6 +806,7 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
     );
     Some(Vorschlag {
         satz,
+        grund: None,
         erfassung: Erfassung {
             beleg_id: Some(beleg),
             eigenbeleg: None,
@@ -843,6 +844,9 @@ fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Vorschlag {
     pub satz: String,
+    /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
     pub erfassung: Erfassung,
 }
 
@@ -1363,7 +1367,10 @@ impl Command for VorgangLesen {
                     .filter_map(|a| a.as_str())
                     .map(|c| Schritt {
                         code: c.into(),
-                        text: antwort_text(c, s),
+                        text: bezug
+                            .as_ref()
+                            .and_then(|b| b["antwort_texte"][c].as_str())
+                            .map_or_else(|| antwort_text(c, s), String::from),
                     })
                     .collect(),
                 zustand,
@@ -2019,6 +2026,9 @@ impl Command for RueckfrageBeantworten {
         } else if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && p.antwort == "nicht_fuer_uns" {
             // No Beleg of the business (verdict 7a): closed without a Buchung.
             erledigen(ctx, vorgang, "kein_beleg_des_betriebs", None).await?;
+        } else if art == "kategorie_waehlen" {
+            // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
+            crate::kategorie_vorschlag::beantworten(ctx, vorgang, &p.antwort).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;
