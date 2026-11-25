@@ -257,7 +257,7 @@ fn falsches_geheimnis() -> Error {
 pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: Bytes) -> Response {
     let sprache = decuma_api::accept_language(headers).unwrap_or_default();
     let Ok(m) = mandant.parse::<Uuid>() else {
-        return decuma_api::problem(&falsches_geheimnis(), sprache);
+        return decuma_api::problem(&falsches_geheimnis(), sprache, false);
     };
     let target = Target::Mandant(MandantId(m));
     let bearer = headers
@@ -275,10 +275,10 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
     .await;
     let gespeichert = match gespeichert {
         Ok(g) => g,
-        Err(e) => return decuma_api::problem(&e, sprache),
+        Err(e) => return decuma_api::problem(&e, sprache, false),
     };
     let Some(hash) = gespeichert else {
-        return decuma_api::problem(&falsches_geheimnis(), sprache);
+        return decuma_api::problem(&falsches_geheimnis(), sprache, false);
     };
     // Digests of a random secret, compared in constant time all the same.
     let probe = sha256(bearer.as_bytes());
@@ -311,7 +311,7 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
             Ok::<_, Error>(())
         }
         .await;
-        return decuma_api::problem(&falsches_geheimnis(), sprache);
+        return decuma_api::problem(&falsches_geheimnis(), sprache, false);
     }
     let Some(key) = headers.get(decuma_api::IDEMPOTENCY_KEY).and_then(|v| v.to_str().ok()) else {
         return decuma_api::problem(
@@ -320,6 +320,7 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
                 .next("Send the header Idempotency-Key, the same for a repeated request.")
                 .next_de("Schick den Header Idempotency-Key, bei einer Wiederholung denselben."),
             sprache,
+            false,
         );
     };
     let medientyp = headers
@@ -346,7 +347,7 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
     };
     match exec.execute(call).await {
         Ok(v) => axum::Json(v).into_response(),
-        Err(e) => decuma_api::problem(&e, sprache),
+        Err(e) => decuma_api::problem(&e, sprache, false),
     }
 }
 
@@ -631,7 +632,7 @@ impl Command for AbsenderSetzen {
             .rows_affected();
         if n == 0 {
             return Err(Error::new(Code::Conflict, "the Mandant has no e-mail address yet")
-                .de("Der Mandant hat noch keine E-Mail-Adresse.")
+                .de("Für den Eingang gibt es noch keine E-Mail-Adresse.")
                 .next("Create it first (email_empfang.adresse_anlegen).")
                 .next_de("Lege sie zuerst an."));
         }
@@ -702,7 +703,9 @@ impl Command for EmailEmpfangen {
         let _ = adresse;
         let raw = base64::engine::general_purpose::STANDARD
             .decode(p.nachricht.as_bytes())
-            .map_err(|_| Error::new(Code::Validation, "nachricht is not base64"))?;
+            .map_err(|_| {
+                Error::new(Code::Validation, "nachricht is not base64").de("Die Nachricht ist nicht Base64-kodiert.")
+            })?;
         let von = adresse_von(&p.von);
         let m = mime::parse(&raw);
         let authserv = empfang(ctx).and_then(|e| e.authserv_id);
@@ -833,7 +836,7 @@ pub async fn zustellen(
     raw: Option<&[u8]>,
     zu_gross: bool,
 ) -> Result<Value, Error> {
-    let unbekannt = || Error::new(Code::NotFound, "no such address");
+    let unbekannt = || Error::new(Code::NotFound, "no such address").de("Diese Adresse gibt es nicht.");
     let empfang = exec.services.get::<EmailEmpfang>().map_err(|_| unbekannt())?;
     let an = adresse_von(an);
     let (lokal, domain) = an.rsplit_once('@').ok_or_else(unbekannt)?;

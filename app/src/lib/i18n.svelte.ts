@@ -1,6 +1,7 @@
 // Every text of the app is a key of the one map in strings.ts with German and English side by
-// side. The browser language decides; Konto > Du > Sprache overrides it for the Account.
+// side. German is the default; English only when the person chose it (the DE/EN switch or Konto > Du > Sprache).
 import { S, type Key } from './strings'
+import { wort } from './begriff'
 
 export type Lang = 'de' | 'en'
 
@@ -13,8 +14,8 @@ function stored(): Lang | null {
   }
 }
 
-const browser: Lang = navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en'
-const state = $state<{ lang: Lang }>({ lang: stored() ?? browser })
+// German unless the person chose English (the DE/EN switch or Konto > Du > Sprache); the browser language does not decide.
+const state = $state<{ lang: Lang }>({ lang: stored() ?? 'de' })
 
 export const lang = () => state.lang
 
@@ -38,15 +39,17 @@ export const hat = (key: string) => key in S
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
   const e = S[key] as { de: string; en: string } | undefined
   if (!e) console.warn('missing text', key)
-  return (e?.[state.lang] ?? e?.de ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
+  return (e?.[state.lang] ?? e?.de ?? '')
+    .replace(/\{(\w+)\?([^|{}]*)\|([^{}]*)\}/g, (_, k, one, many) => (Number(vars[k]) === 1 ? one : many)) // plural: {n?Tag|Tagen}
+    .replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? wort(k, state.lang) ?? ''))
 }
 
 export function datum(iso: string | null | undefined, withTime = false): string {
   if (!iso) return ''
   const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso)
   return new Intl.DateTimeFormat(state.lang === 'de' ? 'de-DE' : 'en-GB', {
-    day: 'numeric',
-    month: 'short',
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
   }).format(d)

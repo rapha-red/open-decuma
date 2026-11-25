@@ -656,7 +656,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
         let ok = liste(&|r| r.richtung == "ausgang" && r.schluessel != KLEINUNTERNEHMER);
         return Err(validation(
             format!("{key} is only for a Kleinunternehmer (§ 19 Abs. 1 UStG); the master data say this Mandant is none on that day"),
-            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten ist dieser Mandant an dem Tag keiner."),
+            format!("„{bez}“ gilt nur für Kleinunternehmer (§ 19 Abs. 1 UStG); nach den Stammdaten trifft das an dem Tag nicht zu."),
         )
         .next(format!("Use a revenue key: {ok}; or correct the Kleinunternehmer status in Steuern > Einstellungen."))
         .next_de("Wähle eine Kategorie mit Umsatzsteuer; oder korrigiere den Kleinunternehmer-Status unter Steuern > Einstellungen."));
@@ -742,7 +742,7 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
         None => Ok(()),
         Some((konto, "natuerliche_person")) => Err(validation(
             format!("Konto {konto} belongs to an Einzelunternehmen: Privatkonten and the unentgeltliche Wertabgabe are not booked for this Mandant"),
-            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt für diesen Mandanten nicht."),
+            format!("Das Konto {konto} gehört zu einem Einzelunternehmen: Privatkonten und unentgeltliche Wertabgabe bucht dieses Produkt hier nicht."),
         )
         .next(if art == "personengesellschaft" {
             "Book private movements on the Konten of the Gesellschafter (gesellschafter.anlegen)."
@@ -1367,6 +1367,21 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         let betrag: Betrag = zeilen.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
         belege.push(eigenbeleg_anlegen(ctx, e, p.datum, betrag, p.vorgang_id).await?);
     }
+    // A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario runs).
+    let vorgang = match p.vorgang_id {
+        Some(v) => Some(v),
+        None if !p.belege.is_empty() => {
+            let offen: Vec<Uuid> = sqlx::query_scalar(
+                "select distinct v.id from beleg b join vorgang v on v.id = b.vorgang_id
+                  where b.id = any($1) and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+            )
+            .bind(&p.belege)
+            .fetch_all(ctx.db())
+            .await?;
+            (offen.len() == 1).then(|| offen[0])
+        }
+        None => None,
+    };
     let (buchung_id, nummer) = buchen(
         ctx,
         &plan,
@@ -1376,14 +1391,14 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             text: p.text.clone(),
             zeilen,
             belege,
-            vorgang: p.vorgang_id,
+            vorgang,
             storno_von: None,
             korrektur_von,
             erfassung: None,
         },
     )
     .await?;
-    if let Some(v) = p.vorgang_id {
+    if let Some(v) = vorgang {
         crate::eingang::als_gebucht(ctx, v).await?;
     }
     Ok(Gebucht { buchung_id, nummer })
@@ -2064,12 +2079,30 @@ fn klassenname(k: u8) -> &'static str {
     }
 }
 
+/// The day of the latest Saldenvortrag of a closed year up to `bis` (none: no limit): the opening values of the
+/// books from that day on replace what they carry, so a balance counts the lines from it (§ 252 Abs. 1 Nr. 1
+/// HGB). The same rule as `decuma_auswertung::Basis::bis`.
+pub async fn eroeffnung(ctx: &mut Ctx, betrieb: Uuid, bis: Option<NaiveDate>) -> Result<Option<NaiveDate>, Error> {
+    Ok(sqlx::query_scalar(
+        "select max(b.datum) from buchung b where b.betrieb_id = $1 and b.storno_von is null
+           and b.erfassung -> 'saldenvortrag' is not null and ($2::date is null or b.datum <= $2)",
+    )
+    .bind(betrieb)
+    .bind(bis)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
 async fn salden(
     ctx: &mut Ctx,
     betrieb: Uuid,
     von: Option<NaiveDate>,
     bis: Option<NaiveDate>,
 ) -> Result<BTreeMap<String, Betrag>, Error> {
+    let von = match von {
+        Some(v) => Some(v),
+        None => eroeffnung(ctx, betrieb, bis).await?,
+    };
     let rows: Vec<(String, Betrag)> = sqlx::query_as(
         "select z.konto, sum(case when z.seite = 'soll' then z.betrag else -z.betrag end)
          from buchungszeile z join buchung b on b.id = z.buchung_id
@@ -2169,8 +2202,15 @@ impl Command for KontoBlatt {
             .get(&p.konto)
             .cloned()
             .ok_or_else(|| not_found("Konto", "Dieses Konto"))?;
-        let anfangssaldo = match p.von {
-            Some(v) => salden(ctx, betrieb, None, v.pred_opt())
+        // The sheet counts from the latest Saldenvortrag up to its end: the opening Buchung is its first
+        // line and what it carries is not counted twice.
+        let ab = eroeffnung(ctx, betrieb, p.bis).await?;
+        let von = match (p.von, ab) {
+            (Some(v), Some(a)) => Some(v.max(a)),
+            (v, a) => v.or(a),
+        };
+        let anfangssaldo = match von {
+            Some(v) => salden(ctx, betrieb, ab, v.pred_opt())
                 .await?
                 .get(&p.konto)
                 .copied()
@@ -2180,7 +2220,7 @@ impl Command for KontoBlatt {
         let alle: Vec<Buchung> = buchungen(ctx, None).await?;
         let mut zeilen = vec![];
         for b in alle.iter().filter(|b| {
-            b.betrieb_id == betrieb && p.von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
+            b.betrieb_id == betrieb && von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
         }) {
             for z in b.zeilen.iter().filter(|z| z.konto == p.konto) {
                 let (soll, haben) = verkehr(z.seite, z.betrag, z.generalumkehr);

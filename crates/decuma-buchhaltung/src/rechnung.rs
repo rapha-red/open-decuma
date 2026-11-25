@@ -3472,12 +3472,17 @@ pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
     const NAME: &'static str = "rechnung.liste";
-    const DESCRIPTION: &'static str = "Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.";
+    const DESCRIPTION: &'static str = "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = RechnungListe;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<RechnungListe, Error> {
-        let zeilen = zeilen(ctx).await?;
+        let mut zeilen = zeilen(ctx).await?;
+        if q.sortierung.is_none() {
+            // Entwürfe first, then the newest Rechnung; the later one wins a tie on the day.
+            zeilen.reverse();
+            zeilen.sort_by_key(|z| (z.zustand != "entwurf", std::cmp::Reverse(z.rechnungsdatum)));
+        }
         let (_, idx) = q.auswahl(&zeilen, &RECHNUNGEN)?;
         let summe_offen = idx.iter().map(|i| zeilen[*i].offen).sum();
         let summe_ueberfaellig = idx
@@ -3512,7 +3517,7 @@ impl Command for Ausgeben {
             return Err(Error::new(Code::Conflict, "an Entwurf has no files yet")
                 .de("Ein Entwurf hat noch keine Dateien.")
                 .next("Issue it first, or use rechnung.vorschau.")
-                .next_de("Erst ausstellen, oder rechnung.vorschau nutzen."));
+                .next_de("Erst ausstellen, oder die Vorschau nutzen (rechnung.vorschau)."));
         }
         Ok(Dateien { dateien: r.dateien })
     }

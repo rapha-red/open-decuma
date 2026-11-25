@@ -38,6 +38,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Bestätigungs-E-Mail angefordert",
     ),
     ("account.loeschen", "Account deleted", "Konto gelöscht"),
+    ("account.nutzung_setzen", "Use of Decuma set", "Nutzung festgelegt"),
     ("account.passwort_aendern", "Password changed", "Passwort geändert"),
     (
         "account.passwort_mit_wiederherstellungscode",
@@ -53,6 +54,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "account.passwort_zuruecksetzen",
         "Password reset",
         "Passwort zurückgesetzt",
+    ),
+    (
+        "account.rechtstexte_annehmen",
+        "Legal texts accepted",
+        "Nutzungsbedingungen angenommen",
     ),
     ("account.registrieren", "Registered", "Registriert"),
     (
@@ -569,6 +575,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Number of employees confirmed",
         "Zahl der Arbeitnehmer bestätigt",
     ),
+    (
+        "automatik.fortsetzen",
+        "Paused automations resumed",
+        "Pausierte Automatisierungen fortgesetzt",
+    ),
+    (
+        "automatik.pausieren",
+        "Automations paused",
+        "Automatisierungen pausiert",
+    ),
     ("mahnfall.aussetzen", "Dunning paused", "Mahnung ausgesetzt"),
     ("mahnfall.fortsetzen", "Dunning resumed", "Mahnung fortgesetzt"),
     (
@@ -585,9 +601,9 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Dunning settings changed",
         "Mahnwesen eingestellt",
     ),
-    ("mandant.anlegen", "Mandant created", "Mandant angelegt"),
+    ("mandant.anlegen", "Mandant created", "Angelegt"),
     ("mandant.exportieren", "Data exported", "Daten exportiert"),
-    ("mandant.loeschen", "Mandant deleted", "Mandant gelöscht"),
+    ("mandant.loeschen", "Mandant deleted", "Gelöscht"),
     (
         "meldung.als_uebermittelt_vermerken",
         "Meldung recorded as transmitted",

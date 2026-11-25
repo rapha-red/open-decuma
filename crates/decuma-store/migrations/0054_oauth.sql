@@ -1,4 +1,4 @@
--- Remote MCP with OAuth (ADR 0045): a connected app is an API-Schlüssel of the person who
+-- Remote MCP with OAuth (ADR 0046): a connected app is an API-Schlüssel of the person who
 -- connected it, for one Mandant; its codes and tokens are short-lived hashes next to it.
 
 -- Programs that registered themselves (RFC 7591); a program with a Client ID Metadata Document

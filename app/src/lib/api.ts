@@ -17,9 +17,19 @@ export type QueryResult<N extends QueryName> = Result<QryOp<N>>
 
 export type Warnung = { code: string; text: string }
 
-/** The instance names the Command of a next step in brackets for agents ("(bankkonto.aendern)");
- * a person never reads Command names (D-262), so the app drops those brackets. */
-export const ohneBefehle = (s: string) => s.replace(/\s*\([a-z_]{3,}\.[a-z_]{3,}[^()]*\)/g, '')
+declare const __BEFEHLE__: string[]
+declare const __MANDANT_BEFEHLE__: string[]
+/** Commands and queries that act on a Mandant; without a chosen one the app does not call them. */
+const MANDANT = new Set(__MANDANT_BEFEHLE__)
+const bare = [...__BEFEHLE__].sort((x, y) => y.length - x.length).map((n) => n.replace(/\./g, '\\.')).join('|')
+const BEFEHL = new RegExp(`\\s*\\([a-z_]{3,}\\.[a-z_]{3,}[^()]*\\)|\\s*\\b(?:${bare})\\b`, 'g')
+
+/** The instance names a Command for agents, in brackets ("(bankkonto.aendern)") or bare; a person
+ * never reads Command names (D-262), so the app drops them wherever a text of the instance is shown. */
+export const ohneBefehle = (s: string) => {
+  const t = s.replace(BEFEHL, '')
+  return t === s ? s : t.replace(/\s+([.,;:])/g, '$1')
+}
 
 /** A refusal of the instance as it arrived: its stable code, what is wrong and what to do next. */
 export class Problem extends Error {
@@ -28,9 +38,10 @@ export class Problem extends Error {
   next_step?: string
   status: number
   constructor(p: { code: string; detail?: string; next_step?: string; status?: number; title?: string }) {
-    super(p.detail ?? p.title ?? p.code)
+    const detail = ohneBefehle(p.detail ?? p.title ?? p.code)
+    super(detail)
     this.code = p.code
-    this.detail = ohneBefehle(p.detail ?? p.title ?? p.code)
+    this.detail = detail
     this.next_step = p.next_step && ohneBefehle(p.next_step)
     this.status = p.status ?? 0
   }
@@ -38,6 +49,11 @@ export class Problem extends Error {
 
 /** The active Mandant; every request after a switch names the new one only. */
 export const mandantHeader = { id: '' as string }
+
+/** No Mandant is chosen yet: the refusal the app raises itself instead of calling the instance. */
+const ohneMandant = (name: string) => {
+  if (!mandantHeader.id && MANDANT.has(name)) throw new Problem({ code: 'kein_mandant' })
+}
 
 /** Called when a request finds no valid session, so the shell can lead to the sign-in. */
 export const onSessionEnded = { fn: () => {} }
@@ -74,6 +90,7 @@ export async function datei(url: string): Promise<Blob> {
 /** Stores one file in the Belegablage (the file route next to the registry); returns its hash. */
 export async function hochladen(f: File): Promise<{ hash: string; groesse: number; medientyp: string }> {
   // A HEIC picture often arrives without a media type; the instance checks the content anyway.
+  ohneMandant('datei.ablegen')
   const typ = f.type || (/\.hei[cf]$/i.test(f.name) ? 'image/heic' : 'application/octet-stream')
   let res: Response
   try {
@@ -86,6 +103,7 @@ export async function hochladen(f: File): Promise<{ hash: string; groesse: numbe
 }
 
 async function call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: { idempotencyKey?: string; begruendung?: string } = {}) {
+  ohneMandant(name)
   const h: Record<string, string> = { ...headers(), 'Content-Type': 'application/json' }
   if (opts.idempotencyKey) h['Idempotency-Key'] = opts.idempotencyKey
   const body: Record<string, unknown> = { payload: payload ?? {} }
@@ -116,4 +134,9 @@ export function command<N extends CommandName>(
 
 export function query<N extends QueryName>(name: N, payload: Payload<QryOp<N>>): Promise<Result<QryOp<N>>> {
   return call('queries', name, payload)
+}
+
+/** An untyped call for the pages of an extension (they name Commands this app does not know). */
+export function aufruf(kind: 'commands' | 'queries', name: string, payload: unknown) {
+  return kind === 'commands' ? command(name as CommandName, payload as never) : call('queries', name, payload)
 }

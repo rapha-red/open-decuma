@@ -17,6 +17,7 @@
     knoten,
     cols,
     diff = false,
+    eng = false,
     auf = $bindable({}),
     titel,
     kontoHref,
@@ -28,6 +29,8 @@
     cols: [string, string?]
     /** A third column with the change against the comparison. */
     diff?: boolean
+    /** Two trees side by side (Bilanz): the comparison stands under the value, so the position keeps the width. */
+    eng?: boolean
     /** Open positions by id; shared by the trees of one report, so "Alle aufklappen" reaches all. */
     auf?: Record<string, boolean>
     titel?: string
@@ -81,7 +84,7 @@
 {/snippet}
 
 {#if titel}<h2 class="seite-titel">{titel}</h2>{/if}
-<div class="baum" role="table" aria-label={titel ?? cols[0]} style="--cols: minmax(0, 1fr) repeat({n}, minmax(0, 140px))">
+<div class="baum" class:eng={eng && cols[1] != null && !diff} role="table" aria-label={titel ?? cols[0]} style="--cols: minmax(0, 1fr) repeat({n}, minmax(0, 140px))">
   <div class="tr th" role="row">
     <span role="columnheader">{t('au.pos')}</span>
     <span role="columnheader" class="num">{cols[0]}</span>
@@ -123,7 +126,8 @@
     align-items: center;
     min-width: 0;
     padding-left: calc(var(--d, 0) * 22px);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
   .pos > .first {
     font-weight: var(--fw-semibold);
@@ -171,6 +175,28 @@
     background: none;
     color: var(--ink-2);
     cursor: pointer;
+  }
+  @media (min-width: 761px) {
+    .eng .tr {
+      grid-template-columns: minmax(0, 1fr) 112px;
+      gap: 0 var(--s3);
+    }
+    .eng .tr > .first,
+    .eng .th > :first-child {
+      grid-row: span 2;
+      padding-top: var(--s1);
+      padding-bottom: var(--s1);
+      align-self: center;
+    }
+    .eng .first {
+      padding-left: calc(var(--d, 0) * 12px);
+    }
+    .eng .konto > .first {
+      padding-left: calc(var(--d, 0) * 12px + 22px);
+    }
+    .eng .tr:not(.th) > .vgl {
+      font-size: var(--fs-xs);
+    }
   }
   /* The phone: the label over the full width, the value right of it, comparison and change below. */
   @media (max-width: 760px) {

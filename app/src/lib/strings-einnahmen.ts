@@ -2,17 +2,17 @@
 // Part of the one map in strings.ts; the same checks apply.
 
 export const EINNAHMEN = {
-  'nav.einnahmen': { de: 'Einnahmen', en: 'Einnahmen' },
-  'nav.einnahmen.tip': { de: 'Rechnungen, Angebote, Mahnungen, Kunden und Produkte', en: 'Rechnungen, Angebote, Mahnungen, Kunden and Produkte' },
-  'nav.ausgaben': { de: 'Ausgaben', en: 'Ausgaben' },
-  'nav.ausgaben.tip': { de: 'Zahlungen und Lieferanten', en: 'Zahlungen and Lieferanten' },
-  'ein.tab.rechnungen': { de: 'Rechnungen', en: 'Rechnungen' },
+  'nav.einnahmen': { de: 'Einnahmen', en: 'Income' },
+  'nav.einnahmen.tip': { de: 'Rechnungen, Angebote, Mahnungen, Kunden und Produkte', en: 'Invoices, quotes, reminders, customers and products' },
+  'nav.ausgaben': { de: 'Ausgaben', en: 'Expenses' },
+  'nav.ausgaben.tip': { de: 'Zahlungen und Lieferanten', en: 'Payments and suppliers' },
+  'ein.tab.rechnungen': { de: 'Rechnungen', en: 'Invoices' },
   'ein.tab.angebote': { de: 'Angebote', en: 'Angebote' },
   'ein.tab.wiederkehrend': { de: 'Wiederkehrend', en: 'Recurring' },
-  'ein.tab.mahnungen': { de: 'Mahnungen', en: 'Mahnungen' },
-  'ein.tab.kunden': { de: 'Kunden', en: 'Kunden' },
-  'ein.tab.produkte': { de: 'Produkte', en: 'Produkte' },
-  'aus.tab.lieferanten': { de: 'Lieferanten', en: 'Lieferanten' },
+  'ein.tab.mahnungen': { de: 'Mahnungen', en: 'Reminders' },
+  'ein.tab.kunden': { de: 'Kunden', en: 'Customers' },
+  'ein.tab.produkte': { de: 'Produkte', en: 'Products' },
+  'aus.tab.lieferanten': { de: 'Lieferanten', en: 'Suppliers' },
 
   // Geschäftspartner
   'erfassen.partner': { de: 'Geschäftspartner (optional)', en: 'Geschäftspartner (optional)' },

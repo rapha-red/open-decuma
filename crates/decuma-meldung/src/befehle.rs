@@ -937,7 +937,13 @@ pub async fn im_jahr(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Ve
     };
     let ml = <Liste as Command>::handle(abfrage, ctx).await?;
     let mut out = vec![];
-    for m in ml.liste.zeilen.into_iter().filter(|m| m.von >= von && m.bis <= bis) {
+    // Only Voranmeldungen carry Kennzahl 83; the list holds the Zusammenfassende Meldungen too.
+    for m in ml
+        .liste
+        .zeilen
+        .into_iter()
+        .filter(|m| m.meldung.starts_with("ustva-") && m.von >= von && m.bis <= bis)
+    {
         let s = stand(ctx, &m.meldung).await?;
         out.push(ImJahr {
             uebermittelt: s
@@ -1470,7 +1476,7 @@ impl Command for Freigeben {
         if s.steuernummer.is_none() {
             return Err(conflict(
                 "the Mandant has no Steuernummer; a Meldung cannot be released without it",
-                "Der Mandant hat keine Steuernummer; ohne sie gibt es keine Freigabe.",
+                "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
                 "Enter the Steuernummer in Konto > Unternehmen.",
                 "Steuernummer in Konto > Unternehmen eintragen",
             ));
@@ -1947,7 +1953,7 @@ impl Command for ExternErfassen {
                         ),
                     )
                     .next("Use the Kennzahlen of formulardefinition.lesen.")
-                    .next_de("Nimm die Kennzahlen aus formulardefinition.lesen.")
+                    .next_de("Nimm die Kennzahlen aus der Formulardefinition (formulardefinition.lesen).")
                 })?;
             let b: Betrag = wert
                 .trim()
@@ -2020,10 +2026,12 @@ impl Command for ExternErfassen {
             ctx.warn(
                 "extern_weicht_ab",
                 &format!(
-                    "The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due."
+                    "{}: The transmitted values differ from the Journal in {kz}; check whether a Berichtigung is due.",
+                    crate::meldung_name(&s.meldung)
                 ),
                 &format!(
-                    "Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist."
+                    "{}: Die übermittelten Werte weichen vom Journal ab: {kz}. Prüfe, ob eine Berichtigung nötig ist.",
+                    crate::meldung_name(&s.meldung)
                 ),
             );
         }

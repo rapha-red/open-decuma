@@ -1,0 +1,22 @@
+# ADR 0045: Model ports: decision port, usage report, generic chat-completions provider
+
+Status: accepted (2026-11-25), issue #39 (decision port and generic HTTP provider; spike #4 stays open for the comparison of implementations).
+
+## Context
+
+ADR 0008 makes OCR and decision models ports with a generic HTTP provider. The open build had the reading port `Lesen` with a fake only, and no decision port, so neither a self-hoster nor a product embedding the open crates could plug a model step in without forking. An embedding product also needs to meter what a model call consumed, and the reading port is asked inside the Command's transaction, where only the open layer can write.
+
+## Decision
+
+- **Decision port** `decuma_ports::Entscheiden`: a `Frage` (question text, a closed set of option keys, facts as JSON) in, an `Antwort` (probability or confidence per option, 0 to 1, plus `Verbrauch`) out. The service `Entscheidung { port, schwelle }` turns it into `Entscheid::Gewaehlt` only when the most probable option of the set reaches the configured threshold; below it, with no option of the set, or when the provider fails, the result is `Entscheid::Rueckfrage`. There is no default answer and a provider never books. Fake: `EntscheidungFake`. No Command of the open build asks it yet; the first consumer wires it where a Vorschlag is made.
+- **Usage report.** `Lesen::lesen` returns `Lesergebnis { felder, verbrauch }`; `Antwort` carries `verbrauch` too. `Verbrauch { einheiten, kosten, modell }` is the provider's own count (units such as tokens, cost in its billing currency as a decimal, the model that answered). `beleg.einliefern` writes a reported usage as the Event `lesung.verbrauch` (`beleg_id`, `einheiten`, `kosten`, `modell`) in its own transaction, so an embedding product meters from the outbox exactly once, and a self-hoster can watch it by webhook. A usage return was chosen over a context passed in: the provider cannot write into the Command's transaction anyway.
+- **A failed reading is no failed upload.** A provider error or an answer that is not Belegdaten leaves the Beleg stored unread with the warning `nicht_gelesen` (the reason goes to the operator's log), exactly as without a provider.
+- **One generic HTTP provider** `decuma_ports::chat::ChatCompletions` for any OpenAI-compatible endpoint: `POST {url}/chat/completions`, structured output (`response_format` `json_schema`, strict). Reading: pages as `image_url` data URLs, a PDF as a `file` part; each field answered as `{wert, konfidenz}` and mapped to `{wert, zustand}`, `gelesen` at or above the threshold, else `bitte_pruefen`; unknown and empty fields are dropped. Deciding: the options are the `enum` of the answer schema; the answer `{wahl, konfidenz}` becomes the probability of that one option. Usage from the response's `usage` (`total_tokens`, `cost` when present) and `model`.
+- **Configuration, off by default.** `DECUMA_LESUNG=http` and `DECUMA_ENTSCHEIDUNG=http`, each with `{P}_URL`, `{P}_API_KEY` (optional), `{P}_MODEL`, `{P}_THRESHOLD` (0 to 1, required: the open build sets no threshold) and `{P}_EXTRA_FIELDS` (optional JSON object added to every request body, for example a data-policy field the endpoint accepts; it never replaces `model`, `messages` or `response_format`). A missing or wrong value stops the start. The endpoint and key are the operator's; nothing reaches a service of the maintainer. The URL is the operator's configuration, not user input, so it is not restricted to public addresses (a local endpoint is a valid choice).
+- **Tests** use a local socket as the endpoint and the fakes; no test needs the network. One opt-in test runs against a real endpoint when `DECUMA_LIVE_CHAT_URL`, `_API_KEY`, `_MODEL` and `_THRESHOLD` are set, and passes as skipped otherwise.
+
+## Consequences
+
+- The reading port is still asked inside the transaction of `beleg.einliefern`; an HTTP provider holds it up to its 60 s timeout. Reading after the commit and appending the record by a Command is the upgrade when that hurts.
+- The provider asks for a subset of the Belegdaten fields (no Kategorie, Skonto or Lohnsteuerbescheinigung amounts); a Kategorie is a decision, for the decision port.
+- The port contracts (`Frage`, `Antwort`, `Lesergebnis`, `Verbrauch`) are the stable surface for any harness; which endpoint, model and threshold to use is the operator's choice and is not recorded here.

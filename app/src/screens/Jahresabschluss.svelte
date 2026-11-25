@@ -7,7 +7,7 @@
   // (lock, Saldenvortrag, Berichtigung, Aufbewahrung). A locked year shows the same steps read-only.
   // Everything is computed by the instance (abschluss.arbeitsmappe and the Commands of ADR 0042).
   import { untrack } from 'svelte'
-  import { command, query, type QueryResult, type Warnung } from '../lib/api'
+  import { command, query, Problem, type QueryResult, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, href, go } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -16,6 +16,7 @@
   import { toast } from '../lib/toast.svelte'
   import { speichern } from '../lib/liste'
   import { known } from '../lib/routes'
+  import { seiteVon } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -24,6 +25,11 @@
   import Icon from '../lib/Icon.svelte'
   import Baum, { type Knoten } from '../lib/Baum.svelte'
   import Drill from './Drill.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
+  import type { Snippet } from 'svelte'
+
+  /** The tab bar of Steuern, which this page keeps (D-161). */
+  let { tabs }: { tabs?: Snippet } = $props()
 
   type AM = QueryResult<'abschluss.arbeitsmappe'>
   type VS = AM['vorschlaege'][number]
@@ -32,13 +38,21 @@
   const SCHRITTE = ['vorbereiten', 'buchungen', 'bilanz', 'feststellen', 'uebermitteln', 'jahreswechsel'] as const
   type Schritt = (typeof SCHRITTE)[number] | 'uebersicht'
   const STEUERN = ['gewerbesteuer', 'koerperschaftsteuer', 'solidaritaetszuschlag']
+  // The reserve of a UG follows the taxes; it never holds them back.
+  const UG = ['ug_gewinnvortrag', 'ug_ruecklage']
 
   const s = $derived(seg())
   const jahr = $derived(Number(s[2]) || Number(heute().slice(0, 4)) - 1)
   // Without a year in the route: the year before the instance's today (heute() is the instance's
-  // day, not the browser's), the latest year whose closing is due.
+  // day, not the browser's), the latest year whose closing is due; when Decuma keeps the books only
+  // from this year (a conflict: the year before is made outside Decuma), the first year with books.
   $effect(() => {
-    if (!s[2]) go(`/steuern/jahresabschluss/${jahr}`)
+    if (s[2]) return
+    const j = jahr
+    query('abschluss.arbeitsmappe', { jahr: j }).then(
+      () => go(`/steuern/jahresabschluss/${j}`),
+      (e) => go(`/steuern/jahresabschluss/${e instanceof Problem && e.code === 'conflict' ? j + 1 : j}`),
+    )
   })
   const base = $derived(`/steuern/jahresabschluss/${jahr}`)
   const schritt = $derived<Schritt>((SCHRITTE as readonly string[]).includes(s[3]) ? (s[3] as Schritt) : 'uebersicht')
@@ -118,7 +132,7 @@
 
   // ---- Vorbereiten: the checks; a place of the instance that is no route of the app maps to its screen ----
   const ORTE: Record<string, string> = { '#/bank': '#/ausgaben/zahlungen', '#/offene-posten': '#/auswertungen/offene-posten', '#/buchungen': '#/auswertungen/journal' }
-  const ort = (o: string) => ORTE[o] ?? (known(o.replace(/^#/, '').split('?')[0]) ? o : undefined)
+  const ort = (o: string) => ORTE[o] ?? ((seiteVon(o.replace(/^#/, '').split('?')[0]) || known(o.replace(/^#/, '').split('?')[0])) ? o : undefined)
   const offen = $derived(am?.pruefungen.filter((p) => p.stand === 'offen') ?? [])
   const hinweise = $derived(am?.pruefungen.filter((p) => p.stand === 'hinweis') ?? [])
   const STAND: Record<string, string> = { geprueft: 'an', hinweis: '', offen: 'attn' }
@@ -219,13 +233,15 @@
 </script>
 
 <section class="page">
+  {#if tabs}{@render tabs()}{/if}
+  <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [t('steuern.meldungen'), '#/steuern/meldungen']]} current={t('ja.titel', { jahr })} />
   <div class="page-head">
     <div>
       <h1>{t('ja.titel', { jahr })}</h1>
       <p class="quiet">
         {t('ja.meta', { von: datum(`${jahr}-01-01`), bis: datum(`${jahr}-12-31`) })}
-        {#if gk?.klasse} · <span use:tip={t('ja.gr.tip')}>{t(`ja.gr.${gk.klasse}` as Key)}</span>{/if}
-        {#if gesperrt} · <span class="status an">{t('ja.gesperrt')}</span>{:else if berichtigung} · <span class="status attn">{t('ja.berichtigung')}</span>{/if}
+        {#if gk?.klasse}{' · '}<span use:tip={t('ja.gr.tip')}>{t(`ja.gr.${gk.klasse}` as Key)}</span>{/if}
+        {#if gesperrt}{' · '}<span class="status an">{t('ja.gesperrt')}</span>{:else if berichtigung}{' · '}<span class="status attn">{t('ja.berichtigung')}</span>{/if}
       </p>
     </div>
     <div class="jahre" role="group" aria-label={t('av.jahr')}>
@@ -353,7 +369,8 @@
                 {:else if x.zustand === 'abgelehnt'}<span class="quiet">{t('ja.b.abgelehnt')}</span>
                 {:else if gesperrt}<span class="quiet">–</span>
                 {:else if x.zustand === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.anpassen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
-                {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.zustand !== 'frage' && am.vorschlaege.some((y) => !STEUERN.includes(y.schluessel) && y.art !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.zustand))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
+                {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.zustand !== 'frage' && am.vorschlaege.some((y) => !STEUERN.includes(y.schluessel) && !UG.includes(y.schluessel) && y.art !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.zustand))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
+                {:else if UG.includes(x.schluessel) && x.zustand === 'vorgeschlagen' && !x.zeilen.length}<span class="quiet">{t('ja.b.ug.wartet')}</span>
                 {:else if x.art !== 'markiert' && x.zustand === 'vorgeschlagen' && x.zeilen.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.uebernehmen', { jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
               </span>
             </div>

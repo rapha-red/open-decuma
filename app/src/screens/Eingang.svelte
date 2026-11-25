@@ -8,7 +8,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, route, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { geld, zurueck } from '../lib/buch'
+  import { geld, zurueck, dorthin } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Table, { type Col } from '../lib/Table.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -61,6 +61,7 @@
     <h1>{t('nav.eingang')}</h1>
     <div class="actions">
       <a class="btn" href="#/eingang/einstellungen">{t('eingang.einstellungen')}</a>
+      <a class="btn" href={dorthin('/eingang/import')}>{t('import.titel')}</a>
       <a class="btn primary" href="#/startseite/scannen"><Icon name="hochladen" size={18} />{t('eingang.hochladen')}</a>
     </div>
   </div>
@@ -102,3 +103,11 @@
 {:else if s[1]}
   {#key s[1]}<Vorgang vorgangId={s[1]} close={schliessen} trail={[[t('nav.eingang'), schliessen]]} />{/key}
 {/if}
+
+<style>
+  /* One width for the row actions, so the column reads as a column. */
+  section :global(td .btn) {
+    min-width: 6.5rem;
+    text-align: center;
+  }
+</style>

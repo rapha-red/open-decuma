@@ -12,11 +12,19 @@ use std::collections::BTreeSet;
 const VORBEHALTE: &[(&str, &str)] = &[
     (
         "abschluss-ebilanz-2025-01-01",
-        "gated: positions below the sums chosen from the taxonomy and not run against the official check; a Konto without a row refuses the run, the data file is not offered without the flag eric and never said to have passed an official check",
+        "gated: positions below the sums chosen from the taxonomy and not run against the official check; a Konto without a row refuses the run, the data file is offered only without an open question and is never said to have passed an official check",
     ),
     (
         "abschluss-ebilanz-2025-01-01/vorzeichen_kontennachweis",
         "variant chosen: the sign of the position for a Konto balance in the Kontennachweis (the sum of the balances per position equals its value, Leitfaden A.13); the value of the position is the same either way, the alternative buchfuehrung is built; ja-ebilanz-010",
+    ),
+    (
+        "abschluss-ebilanz-2025-01-01/abschreibungsart_sofort_und_aufloesung",
+        "variant chosen: an immediate write-off of a GWG and the release of a Sammelposten stand under regular in the Anlagenspiegel (the alternative misc is built); book value and profit are the same either way, one choice for the whole data set; ja-ebilanz-027",
+    ),
+    (
+        "abschluss-ebilanz-2025-01-01/gwg_abgang_im_zugangsjahr",
+        "variant chosen: a GWG written off at once shows no disposal in the year of the purchase (the alternative abgang is built); book value and profit are the same either way; ja-ebilanz-027",
     ),
     (
         "formulardefinition-ust2a-2026-01-01",

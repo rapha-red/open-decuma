@@ -986,6 +986,31 @@
           "email_bestaetigt": {
             "type": "boolean"
           },
+          "nutzung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Nutzung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app\nspeaks of \"dein Unternehmen\". It decides the wording only (D-290), never what exists."
+          },
+          "rechtstexte": {
+            "description": "The legal texts accepted, newest version of each, with the time.",
+            "items": {
+              "$ref": "#/components/schemas/Annahme"
+            },
+            "type": "array"
+          },
+          "rechtstexte_offen": {
+            "description": "The texts whose current version waits for acceptance (`account.rechtstexte_annehmen`);\nuntil then Commands on a Mandant are refused.",
+            "items": {
+              "$ref": "#/components/schemas/Rechtstext"
+            },
+            "type": "array"
+          },
           "sprache": {
             "anyOf": [
               {
@@ -1005,7 +1030,9 @@
           "account_id",
           "email",
           "email_bestaetigt",
-          "zweiter_faktor_aktiv"
+          "zweiter_faktor_aktiv",
+          "rechtstexte",
+          "rechtstexte_offen"
         ],
         "type": "object"
       },
@@ -1506,102 +1533,6 @@
         "required": [
           "rueckfrage_id",
           "datum"
-        ],
-        "type": "object"
-      },
-      "Anfrage": {
-        "description": "The parameters of an authorization request, as the client sent them to /oauth/authorize.",
-        "properties": {
-          "client_id": {
-            "type": "string"
-          },
-          "code_challenge": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "code_challenge_method": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "redirect_uri": {
-            "type": "string"
-          },
-          "resource": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "response_type": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "scope": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "state": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "client_id",
-          "redirect_uri"
-        ],
-        "type": "object"
-      },
-      "AnfrageInfo": {
-        "properties": {
-          "ablehnen": {
-            "description": "Where the browser goes when the person declines.",
-            "type": "string"
-          },
-          "angefragt": {
-            "description": "The Freigabeklassen the app asks for; reading is always included.",
-            "items": {
-              "$ref": "#/components/schemas/Freigabeklasse"
-            },
-            "type": "array"
-          },
-          "client_id": {
-            "type": "string"
-          },
-          "client_name": {
-            "type": "string"
-          },
-          "nur_lokal": {
-            "description": "Only a program on this computer receives the answer (loopback): any local program could.",
-            "type": "boolean"
-          },
-          "redirect_host": {
-            "description": "The host the browser returns to after consent.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "client_name",
-          "client_id",
-          "redirect_host",
-          "nur_lokal",
-          "angefragt",
-          "ablehnen"
         ],
         "type": "object"
       },
@@ -2301,6 +2232,20 @@
         "type": "object"
       },
       "Angenommen": {
+        "properties": {
+          "rechtstexte": {
+            "items": {
+              "$ref": "#/components/schemas/Annahme"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rechtstexte"
+        ],
+        "type": "object"
+      },
+      "Angenommen2": {
         "properties": {
           "mandant_id": {
             "format": "uuid",
@@ -3003,7 +2948,43 @@
         ],
         "type": "string"
       },
+      "Annahme": {
+        "description": "The versions the Account has accepted, newest per text.",
+        "properties": {
+          "angenommen_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art2"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "version",
+          "angenommen_am"
+        ],
+        "type": "object"
+      },
       "AnnehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "texte": {
+            "items": {
+              "$ref": "#/components/schemas/Gelesen"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "texte"
+        ],
+        "type": "object"
+      },
+      "AnnehmenPayload2": {
         "additionalProperties": false,
         "properties": {
           "beruf": {
@@ -3623,6 +3604,25 @@
       "Art2": {
         "oneOf": [
           {
+            "const": "agb",
+            "description": "Allgemeine Geschäftsbedingungen (terms of use).",
+            "type": "string"
+          },
+          {
+            "const": "datenschutz",
+            "description": "Datenschutzerklärung (privacy notice).",
+            "type": "string"
+          },
+          {
+            "const": "avv",
+            "description": "Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO): for an Inhaber of a business Mandant.",
+            "type": "string"
+          }
+        ]
+      },
+      "Art3": {
+        "oneOf": [
+          {
             "enum": [
               "angestellte",
               "geschaeftsfuehrer"
@@ -3636,14 +3636,14 @@
           }
         ]
       },
-      "Art3": {
+      "Art4": {
         "enum": [
           "forderung",
           "verbindlichkeit"
         ],
         "type": "string"
       },
-      "Art4": {
+      "Art5": {
         "description": "The fixed kinds of an entry (kb, \"Feste Vorgangsarten\").",
         "oneOf": [
           {
@@ -3673,7 +3673,7 @@
           }
         ]
       },
-      "Art5": {
+      "Art6": {
         "enum": [
           "kontierungsregel",
           "automatisierung",
@@ -3681,7 +3681,7 @@
         ],
         "type": "string"
       },
-      "Art6": {
+      "Art7": {
         "oneOf": [
           {
             "enum": [
@@ -4051,6 +4051,26 @@
         ],
         "type": "object"
       },
+      "Ausgelassen": {
+        "description": "What would have run while paused: the due day and what it concerns (an event, a Rechnung).",
+        "properties": {
+          "bezug": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datum": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "datum"
+        ],
+        "type": "object"
+      },
       "AusschuettungGesellschafter": {
         "additionalProperties": false,
         "properties": {
@@ -4231,7 +4251,7 @@
             "type": "boolean"
           },
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -4262,6 +4282,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "pausiert_durch": {
+            "description": "Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is\nunchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "pausiert_grund": {
             "description": "null, von_hand or schleife.",
@@ -6026,6 +6053,13 @@
           "steuerart": {
             "type": "string"
           },
+          "verglichen": {
+            "description": "Every line compared, also where it agrees: the figures behind \"no difference\".",
+            "items": {
+              "$ref": "#/components/schemas/Zeile2"
+            },
+            "type": "array"
+          },
           "wege": {
             "description": "Einspruch, schlichte Änderung, request under the Vorbehalt: named, none chosen.",
             "items": {
@@ -6050,6 +6084,7 @@
           "bekanntgabeweg",
           "angaben",
           "abweichungen",
+          "verglichen",
           "erklaert_herkunft",
           "zahlungen",
           "wege",
@@ -9729,7 +9764,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art4"
+            "$ref": "#/components/schemas/Art5"
           },
           "beleg_id": {
             "default": null,
@@ -13249,6 +13284,13 @@
               "null"
             ]
           },
+          "pausiert_durch": {
+            "description": "Why the series is paused (`downgrade`), else null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "steuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -13289,7 +13331,7 @@
             ]
           },
           "zustand": {
-            "description": "aktiv or beendet.",
+            "description": "aktiv, pausiert or beendet.",
             "type": "string"
           }
         },
@@ -14162,6 +14204,15 @@
               "null"
             ]
           },
+          "bescheid_id": {
+            "default": null,
+            "description": "The Bescheid an Einspruchsfrist belongs to.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dauerfristverlaengerung": {
             "type": "boolean"
           },
@@ -14448,6 +14499,23 @@
         "type": "object"
       },
       "Gelesen": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art2"
+          },
+          "version": {
+            "description": "The version the person read (from `account.lesen` `rechtstexte_offen`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "version"
+        ],
+        "type": "object"
+      },
+      "Gelesen2": {
         "properties": {
           "gelesen": {
             "format": "uint64",
@@ -15494,6 +15562,19 @@
         ],
         "type": "string"
       },
+      "GrundPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "grund": {
+            "description": "Why: a short key such as `downgrade`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grund"
+        ],
+        "type": "object"
+      },
       "Grundlage": {
         "description": "What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG).",
         "oneOf": [
@@ -15617,7 +15698,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art6"
+            "$ref": "#/components/schemas/Art7"
           },
           "datum": {
             "format": "date",
@@ -15642,7 +15723,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art6"
+            "$ref": "#/components/schemas/Art7"
           },
           "geladen_am": {
             "format": "date-time",
@@ -16314,13 +16395,6 @@
       },
       "Info": {
         "properties": {
-          "app": {
-            "description": "The app connected over OAuth (its client_id); none for a key created by hand.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "bezeichnung": {
             "type": "string"
           },
@@ -16429,6 +16503,13 @@
               "null"
             ]
           },
+          "avv": {
+            "description": "The data processing agreement (`DECUMA_LINK_AVV`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "datenschutz": {
             "type": [
               "string",
@@ -16438,6 +16519,13 @@
           "eingerichtet": {
             "description": "Whether any Account exists; false means the first one needs an Einrichtungslink.",
             "type": "boolean"
+          },
+          "erweiterung": {
+            "description": "Address of an ES module that adds pages to the app (a build with more crates serves it);\nnull in the open build. See `Erweiterung`.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "gehostet": {
             "description": "The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the\ncommands of a self-hosted installation.",
@@ -16449,9 +16537,19 @@
               "null"
             ]
           },
-          "mcp": {
-            "$ref": "#/components/schemas/Mcp",
-            "description": "The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps)."
+          "nicht_angeboten": {
+            "description": "Areas of the app this installation does not offer (e.g. `lohn`): the app hides their\nscreens and navigation. Empty in the open build.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rechtstexte": {
+            "description": "The legal texts a person accepts here, with their current versions (empty: none asked).",
+            "items": {
+              "$ref": "#/components/schemas/Rechtstext"
+            },
+            "type": "array"
           },
           "registrierung": {
             "$ref": "#/components/schemas/Registrierung"
@@ -16465,7 +16563,8 @@
           "registrierung",
           "eingerichtet",
           "gehostet",
-          "mcp"
+          "nicht_angeboten",
+          "rechtstexte"
         ],
         "type": "object"
       },
@@ -20361,6 +20460,20 @@
       "ListePayload": {
         "additionalProperties": false,
         "properties": {
+          "grund": {
+            "default": null,
+            "description": "Only what this reason paused; all reasons when left out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ListePayload2": {
+        "additionalProperties": false,
+        "properties": {
           "jahr": {
             "default": null,
             "description": "Default: the year of today.",
@@ -21704,6 +21817,13 @@
             "description": "Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.",
             "type": "boolean"
           },
+          "pausiert_durch": {
+            "description": "Why the automatic drafts are paused (`downgrade`), else null; the settings above stay.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "platzhalter": {
             "items": {
               "type": "string"
@@ -22162,15 +22282,6 @@
           "varianten"
         ],
         "type": "object"
-      },
-      "Mcp": {
-        "description": "The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),\n`oauth` (also apps a person connects over OAuth, with this installation as authorization server).",
-        "enum": [
-          "aus",
-          "an",
-          "oauth"
-        ],
-        "type": "string"
       },
       "Meiner": {
         "properties": {
@@ -23407,6 +23518,27 @@
         ],
         "type": "object"
       },
+      "Nutzung": {
+        "description": "What the person uses Decuma for; chosen once in the onboarding, changeable in Konto > Du.",
+        "enum": [
+          "unternehmen",
+          "haushalt",
+          "mehrere"
+        ],
+        "type": "string"
+      },
+      "NutzungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "nutzung": {
+            "$ref": "#/components/schemas/Nutzung"
+          }
+        },
+        "required": [
+          "nutzung"
+        ],
+        "type": "object"
+      },
       "NutzungsdauerAendern": {
         "additionalProperties": false,
         "properties": {
@@ -23663,7 +23795,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art3"
+            "$ref": "#/components/schemas/Art4"
           },
           "ausfall": {
             "description": "The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null."
@@ -24305,6 +24437,24 @@
         ],
         "type": "object"
       },
+      "Pausiert": {
+        "properties": {
+          "grund": {
+            "type": "string"
+          },
+          "posten": {
+            "items": {
+              "$ref": "#/components/schemas/Posten"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grund",
+          "posten"
+        ],
+        "type": "object"
+      },
       "PersonInfo": {
         "properties": {
           "id": {
@@ -24620,6 +24770,37 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "Posten": {
+        "description": "One paused function.",
+        "properties": {
+          "art": {
+            "description": "regel, serie, fixkosten or mahnwesen.",
+            "type": "string"
+          },
+          "ausgelassen": {
+            "items": {
+              "$ref": "#/components/schemas/Ausgelassen"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "name",
+          "ausgelassen"
+        ],
         "type": "object"
       },
       "PostenBetrag": {
@@ -25496,6 +25677,14 @@
               "null"
             ]
           },
+          "einstellung_gesetzliche_ruecklage": {
+            "description": "The statutory reserve of a UG (§ 5a Abs. 3 GmbHG) posted for the year; it is not distributable. Zero\nfor a GmbH and for a UG year without one.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "festgestellt_am": {
             "format": "date",
             "type": [
@@ -25551,7 +25740,7 @@
             ]
           },
           "verfuegbar": {
-            "description": "Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).",
+            "description": "Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -25575,6 +25764,7 @@
           "verlustvortrag",
           "eigenkapital",
           "stammkapital",
+          "einstellung_gesetzliche_ruecklage",
           "verfuegbar",
           "frist_des_beschlusses",
           "bankguthaben",
@@ -26494,6 +26684,26 @@
         ],
         "type": "object"
       },
+      "Rechtstext": {
+        "description": "A text to accept as the installation configures it.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art2"
+          },
+          "link": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "version",
+          "link"
+        ],
+        "type": "object"
+      },
       "Regel": {
         "additionalProperties": false,
         "properties": {
@@ -26544,7 +26754,7 @@
             "$ref": "#/components/schemas/Aktion"
           },
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -26639,6 +26849,11 @@
           "passwort": {
             "description": "At least 12 characters with one that is neither letter nor digit.",
             "type": "string"
+          },
+          "rechtstexte_angenommen": {
+            "default": false,
+            "description": "The person accepts the terms and has read the privacy notice of the installation\n(`installation.links`); required where the installation configures their versions.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -26671,6 +26886,11 @@
           },
           "passwort": {
             "type": "string"
+          },
+          "rechtstexte_angenommen": {
+            "default": false,
+            "description": "As in account.registrieren: the terms and the privacy notice, where configured.",
+            "type": "boolean"
           },
           "token": {
             "type": "string"
@@ -27401,6 +27621,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "pausiert_durch": {
+            "description": "Why the series is paused when it is not the person: the reason of `automatik.pausieren`\n(`downgrade`); null when running or paused by a person.",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "positionen": {
@@ -28267,7 +28494,7 @@
             ]
           },
           "art": {
-            "$ref": "#/components/schemas/Art2"
+            "$ref": "#/components/schemas/Art3"
           },
           "beginn": {
             "format": "date",
@@ -31517,7 +31744,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art6"
+            "$ref": "#/components/schemas/Art7"
           },
           "geladen_am": {
             "format": "date-time",
@@ -31558,7 +31785,7 @@
           "art": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Art6"
+                "$ref": "#/components/schemas/Art7"
               },
               {
                 "type": "null"
@@ -31767,6 +31994,15 @@
             },
             "type": "array"
           },
+          "betrag": {
+            "description": "Its amount: the gross amount of the Beleg, or the Bankumsatz.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "buchungen": {
             "items": {
               "$ref": "#/components/schemas/BuchungVerweis"
@@ -31804,6 +32040,13 @@
               "$ref": "#/components/schemas/Rueckfrage"
             },
             "type": "array"
+          },
+          "titel": {
+            "description": "What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the\nBankumsatz it asks about; null while nothing is known (an unread Beleg).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "umrechnung": {
             "description": "The conversion of its current Buchung from a foreign currency (Books 4), else null."
@@ -32980,18 +33223,6 @@
         ],
         "type": "string"
       },
-      "Weiterleitung": {
-        "properties": {
-          "weiterleitung": {
-            "description": "The address the browser goes to: the app's redirect with the authorization code.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "weiterleitung"
-        ],
-        "type": "object"
-      },
       "Werkzeug": {
         "description": "One tool of the catalogue: a Command or query with its schemas and marks.",
         "properties": {
@@ -33847,6 +34078,14 @@
               "null"
             ]
           },
+          "kandidat_datum": {
+            "description": "The day of that Bankumsatz: what the day of the credit defaults to in the Abgleich.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "naechster_schritt": {
             "type": [
               "string",
@@ -34302,7 +34541,7 @@
             "$ref": "#/components/schemas/Entscheidung"
           },
           "fest": {
-            "description": "The row Übermittlung: \"nur ein Mensch des Mandanten\", not changeable.",
+            "description": "The row Übermittlung: \"nur ein Mensch\", not changeable.",
             "type": "boolean"
           },
           "text": {
@@ -35853,26 +36092,6 @@
           }
         ]
       },
-      "ZustimmenPayload": {
-        "additionalProperties": false,
-        "properties": {
-          "anfrage": {
-            "$ref": "#/components/schemas/Anfrage"
-          },
-          "freigabeklassen": {
-            "description": "What the app may do on its own on this Mandant; reading is always included.",
-            "items": {
-              "$ref": "#/components/schemas/Freigabeklasse"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "anfrage",
-          "freigabeklassen"
-        ],
-        "type": "object"
-      },
       "ZustimmungErfasst": {
         "properties": {
           "betrag": {
@@ -36576,6 +36795,75 @@
         }
       }
     },
+    "/v1/commands/account.nutzung_setzen": {
+      "post": {
+        "operationId": "account.nutzung_setzen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NutzungPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Say what you use Decuma for (unternehmen, haushalt, mehrere). It only decides how the app addresses you: \"your business\", \"your household\" or \"client\" (Mandant) for several.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/account.passwort_aendern": {
       "post": {
         "operationId": "account.passwort_aendern",
@@ -36848,6 +37136,75 @@
           "flag": null,
           "freigabeklasse": null,
           "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/account.rechtstexte_annehmen": {
+      "post": {
+        "operationId": "account.rechtstexte_annehmen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnnehmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angenommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
           "idempotent": false,
           "kind": "command",
           "scope": "account",
@@ -38719,6 +39076,166 @@
         }
       }
     },
+    "/v1/commands/automatik.fortsetzen": {
+      "post": {
+        "operationId": "automatik.fortsetzen",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GrundPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pausiert"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.",
+        "tags": [
+          "automatik"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/automatik.pausieren": {
+      "post": {
+        "operationId": "automatik.pausieren",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/GrundPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pausiert"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.",
+        "tags": [
+          "automatik"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/bankdatei.importieren": {
       "post": {
         "operationId": "bankdatei.importieren",
@@ -40580,7 +41097,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Gelesen"
+                  "$ref": "#/components/schemas/Gelesen2"
                 }
               }
             },
@@ -42680,7 +43197,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AnnehmenPayload"
+                    "$ref": "#/components/schemas/AnnehmenPayload2"
                   }
                 },
                 "type": "object"
@@ -42694,7 +43211,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Angenommen"
+                  "$ref": "#/components/schemas/Angenommen2"
                 }
               }
             },
@@ -50846,86 +51363,6 @@
         }
       }
     },
-    "/v1/commands/oauth.zustimmen": {
-      "post": {
-        "operationId": "oauth.zustimmen",
-        "parameters": [
-          {
-            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
-            "in": "header",
-            "name": "Decuma-Mandant",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "begruendung": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  },
-                  "payload": {
-                    "$ref": "#/components/schemas/ZustimmenPayload"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Weiterleitung"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Connect an app to this Mandant over OAuth with the chosen Freigabeklassen; it acts as an API-Schlüssel of yours.",
-        "tags": [
-          "oauth"
-        ],
-        "x-decuma": {
-          "flag": null,
-          "freigabeklasse": null,
-          "humanInhaberOnly": false,
-          "idempotent": false,
-          "kind": "command",
-          "scope": "mandant",
-          "secondFactor": true
-        }
-      }
-    },
     "/v1/commands/organkreis.beantworten": {
       "post": {
         "operationId": "organkreis.beantworten",
@@ -59029,9 +59466,92 @@
             "cookie": []
           }
         ],
-        "summary": "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital.",
+        "summary": "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.",
         "tags": [
           "ausschuettung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/automatik.liste": {
+      "post": {
+        "operationId": "automatik.liste",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ListePayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Posten"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What is paused by a reason, with what would have run since (listed, not caught up).",
+        "tags": [
+          "automatik"
         ],
         "x-decuma": {
           "flag": null,
@@ -61024,7 +61544,7 @@
             "cookie": []
           }
         ],
-        "summary": "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.",
+        "summary": "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.",
         "tags": [
           "ebilanz"
         ],
@@ -61264,7 +61784,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Eingang: the Vorgänge with state, one line, amount and the next step.",
+        "summary": "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.",
         "tags": [
           "eingang"
         ],
@@ -63124,7 +63644,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ListePayload"
+                    "$ref": "#/components/schemas/ListePayload2"
                   }
                 },
                 "type": "object"
@@ -66497,75 +67017,6 @@
         }
       }
     },
-    "/v1/queries/oauth.anfrage": {
-      "post": {
-        "operationId": "oauth.anfrage",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "begruendung": {
-                    "description": "Why the Actor issues this; stored in the Command-Log.",
-                    "type": "string"
-                  },
-                  "payload": {
-                    "$ref": "#/components/schemas/Anfrage"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AnfrageInfo"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Problem"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Check an app's request to connect over OAuth and say who asks for what (the consent screen).",
-        "tags": [
-          "oauth"
-        ],
-        "x-decuma": {
-          "flag": null,
-          "freigabeklasse": null,
-          "humanInhaberOnly": false,
-          "idempotent": false,
-          "kind": "query",
-          "scope": "account",
-          "secondFactor": false
-        }
-      }
-    },
     "/v1/queries/offene_posten.liste": {
       "post": {
         "operationId": "offene_posten.liste",
@@ -67264,7 +67715,7 @@
             "cookie": []
           }
         ],
-        "summary": "Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.",
+        "summary": "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.",
         "tags": [
           "rechnung"
         ],
@@ -69721,7 +70172,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.",
+        "summary": "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.",
         "tags": [
           "vorgang"
         ],

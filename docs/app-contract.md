@@ -109,7 +109,7 @@ A revoked or expired API-Schlüssel is `not_authenticated` with `next_step` "neu
 
 ## Books 1
 
-Eingang, Belege, capture, Journal, Kontenplan, Steuerschlüssel and Kategorien (issue #113, ADR 0024). Every name below is Mandant-scoped unless marked "public". Amounts are decimal strings (`"119.00"`), dates `YYYY-MM-DD` (days in the installation's time zone), ids UUIDs. Every Command and query of the Journal, the capture and the Vorgang refuses a Mandant without a Betrieb (a "Privat" Mandant) with `not_allowed`; such a Mandant uses only `datei.ablegen`, `beleg.einliefern`, `beleg.lesen`, `belege.liste`, `belege.zip_exportieren` and the file routes. `betrieb_id` is optional everywhere: without it the Mandant's only Betrieb is meant; with several Betriebe it is required (`validation`).
+Eingang, Belege, capture, Journal, Kontenplan, Steuerschlüssel and Kategorien (issue #113, ADR 0024). Every name below is Mandant-scoped unless marked "public". Amounts are decimal strings (`"119.00"`; a decimal field also takes the typed German form `"1.234,56"`, read once for every Command before validation, `decuma-commands/src/betrag.rs`), dates `YYYY-MM-DD` (days in the installation's time zone), ids UUIDs. Every Command and query of the Journal, the capture and the Vorgang refuses a Mandant without a Betrieb (a "Privat" Mandant) with `not_allowed`; such a Mandant uses only `datei.ablegen`, `beleg.einliefern`, `beleg.lesen`, `belege.liste`, `belege.zip_exportieren` and the file routes. `betrieb_id` is optional everywhere: without it the Mandant's only Betrieb is meant; with several Betriebe it is required (`validation`).
 
 ### Files: upload and download
 
@@ -128,7 +128,7 @@ Accepted: `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `image/hei
 
 | Name | Payload | Result and refusals |
 |---|---|---|
-| `beleg.einliefern` (idempotent) | `{seiten: [hash, ...], kanal?: "app" \| "api", betrieb_id?}`; `seiten` in page order, 1 to 20 | `{einlieferung_id, beleg_id, vorgang_id, dublette_von, zustand, belegdaten}`. With the duplicates setting `ablehnen` and the same pages in the same order already there, `beleg_id` and `vorgang_id` are the existing ones; with `zulassen` a new Beleg is created and `dublette_von` names the earlier one. Warning `dublette` (names the existing Beleg) in both cases. `belegdaten` is the reading of the OCR port (null without a provider). `zustand` of the Vorgang: `neu` (unread), `gelesen`, `vorgeschlagen`, `rueckfrage` (content duplicate). `vorgang_id` and `zustand` are null for a Mandant without Betrieb. The same `Idempotency-Key` returns the first result without a new Einlieferung, with the warning `dublette` (added when the first result had none). `validation`: unknown hash, no pages, more than 20 |
+| `beleg.einliefern` (idempotent) | `{seiten: [hash, ...], kanal?: "app" \| "api", betrieb_id?}`; `seiten` in page order, 1 to 20 | `{einlieferung_id, beleg_id, vorgang_id, dublette_von, zustand, belegdaten}`. With the duplicates setting `ablehnen` and the same pages in the same order already there, `beleg_id` and `vorgang_id` are the existing ones; with `zulassen` a new Beleg is created and `dublette_von` names the earlier one. Warning `dublette` (names the existing Beleg) in both cases. `belegdaten` is the reading of the OCR port (null without a provider, or with the warning `nicht_gelesen` when the provider failed). `zustand` of the Vorgang: `neu` (unread), `gelesen`, `vorgeschlagen`, `rueckfrage` (content duplicate). `vorgang_id` and `zustand` are null for a Mandant without Betrieb. The same `Idempotency-Key` returns the first result without a new Einlieferung, with the warning `dublette` (added when the first result had none). `validation`: unknown hash, no pages, more than 20 |
 | `eingang.einstellungen` (query) | `{}` | `{dubletten: "ablehnen" \| "zulassen"}` (default `ablehnen`) |
 | `eingang.einstellungen_setzen` | `{dubletten}` | as the query |
 | `eingang.liste` (query) | `Listenabfrage` | `Liste` of `Vorgangszeile`; text `zeile`; date `erstellt_am`; categorical `zustand`; sortable `erstellt_am`, `betrag`, `zustand`; CSV yes |
@@ -773,13 +773,16 @@ A Zugriff is of `art` `teammitglied` or `berater` (D-282): a Berater has the sam
 | `regel.testen` (query) | `{regel: RegelDaten}` | `Testlauf`: the Regel as it stands in the editor against the Events of the last 90 days; changes nothing |
 | `regel.aktivieren` | `{regel_id, pruefsumme?}` | `Regel`; warning `regel_ungetestet` unless `pruefsumme` is the one `regel.testen` returned for the current definition. `conflict` (`next_step` "Regel bearbeiten") when the Regel was paused by the loop limit and not changed since |
 | `regel.pausieren` | `{regel_id}` | `Regel` |
+| `automatik.pausieren` | `{grund}` (a key such as `downgrade`) | `{grund, posten: [Posten]}`; pauses in one step every active Regel, every running series of Rechnungen, every running Fixkosten series and the automatic Mahnwesen, each marked `pausiert_durch: grund`; deletes and changes nothing; what a person paused is left alone; one Event `automatik.pausiert` (one notification and e-mail to the Inhaber listing what was paused) unless nothing was left to pause. A stop action |
+| `automatik.fortsetzen` | `{grund}` | `{grund, posten}`; switches on exactly what that reason paused, in one step; the posten carry `ausgelassen`, what fell due meanwhile, listed and not caught up (everything runs from today on) |
+| `automatik.liste` (query) | `{grund?}` | `[Posten]` paused by a reason, with `ausgelassen: [{datum, bezug}]` (days before today: runs of a series or Fixkosten series, levels of the Mahnwesen with the Rechnung as `bezug`, events of a Regel's trigger since the pause, its condition not evaluated) |
 | `regel.lesen` (query) | `{regel_id}` | `Regel` |
 | `regel.liste` (query) | `Listenabfrage` | `Liste` of `Regel`; text `name`, `satz`; categorical `art`, `aktiv`; sortable `name`, `geaendert_am` |
 | `regel.verlauf` (query) | `{regel_id}` | `[{at, command, ergebnis: "ok" \| code, objekt: {buchung_id?, vorgang_id?, beleg_id?}, seq, detail}]`: every Command the Regel issued (Command-Log, `ergebnis: "ok"`) or tried (attempts), newest first. A Buchung in it is corrected with the normal `buchung.korrigieren` or `buchung.stornieren`; there is no Command that reverses several |
 | `regel.entwurf_aus_vorgang` (query) | `{vorgang_id}` | `{regel: RegelDaten, satz}` for "Immer so behandeln" of a booked Vorgang with one Kategorie: condition Aussteller and brutto between half and twice the booked amount, action `buchung.erfassen` with that Kategorie and "Wie bezahlt?". `validation` for a Vorgang that is not booked or has several Kategorien. The app sends it to `regel.anlegen` and `regel.aktivieren` |
 | `regel.vorlagen` (query) | `{}` | `[{vorlage, regel: RegelDaten, satz}]`: the shipped Regeln, created with `regel.anlegen` and off until switched on (`bankumsatz_passt_zuordnen`) |
 
-- `Regel` = `{regel_id, ...RegelDaten, satz, aktiv, pausiert_grund: null | "von_hand" | "schleife", pruefsumme, erstellt_am, geaendert_am}`; `satz` is the one sentence ("Wenn ein Beleg gelesen wurde und Aussteller enthält "Muster Energie", dann buchung.erfassen."); the editor shows `regel` as JSON too.
+- `Regel` = `{regel_id, ...RegelDaten, satz, aktiv, pausiert_grund: null | "von_hand" | "schleife", pausiert_durch: null | string, pruefsumme, erstellt_am, geaendert_am}`; `satz` is the one sentence ("Wenn ein Beleg gelesen wurde und Aussteller enthält "Muster Energie", dann buchung.erfassen."); the editor shows `regel` as JSON too.
 - `Testlauf` = `{pruefsumme, ereignisse, treffer, faelle: [{event_id, at, typ, aktion: {command, payload}}] (at most 20), warnungen}`. Warnings: `regel_haette_nie_gegriffen`; `regel_greift_sehr_oft` (more than 30 times in 90 days; `text` names the count); `regel_ueberschneidet_sich` (another active Regel with the same trigger matches one of the cases; names it).
 - Execution: the engine is an outbox consumer. It issues `aktion` as Actor `{kind: "regel", id}` with the Begründung `Regel <id>: Event <event id>, Tiefe <n>`. Events of a Command a Regel issued count one level deeper; at depth 5 the Regel is paused with `pausiert_grund: "schleife"` and issues nothing. A paused Regel issues nothing.
 - A Regel acts within the Freigaberichtlinie. A Command it may not run alone is not dropped: it becomes a pending confirmation.
@@ -859,7 +862,7 @@ Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung peri
 
 ### Events
 
-The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a reading or a correction), `rueckfrage.geoeffnet`, `buchung.gebucht`, `bankumsatz.eingegangen`, `uebermittlung.ergebnis`, `freigabe.angefragt`, `frist.erinnerung`, `meldung.bereit`, `webhook.pausiert`, `webhook.nachricht`, `regel.pausiert`, plus the earlier `mandant.angelegt`, `stammdaten.geaendert`. Fields per type: `ereignis.typen`.
+The outbox now carries: `vorgang.bereit` (a Vorgang has Belegdaten: after a reading or a correction), `lesung.verbrauch` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `rueckfrage.geoeffnet`, `buchung.gebucht`, `bankumsatz.eingegangen`, `uebermittlung.ergebnis`, `freigabe.angefragt`, `frist.erinnerung`, `meldung.bereit`, `webhook.pausiert`, `webhook.nachricht`, `regel.pausiert`, plus the earlier `mandant.angelegt`, `stammdaten.geaendert`. Fields per type: `ereignis.typen`.
 
 ### Export and isolation
 
@@ -1036,7 +1039,7 @@ Storno and Korrektur (kb `umsatzsteuer/storno-und-14c.md`, "Wirkungszeitraum von
 |---|---|---|
 | `serie.anlegen` | `{betrieb_id?, kunde_id, positionen: [PositionEingabe], intervall: "monat" \| "quartal" \| "jahr", erster_lauf, letzter_tag?, text?, zahlungsziel_tage?, ausstellen?: bool, senden?: bool}` | `Serie` (`aktiv`). `letzter_tag` absent: "ohne Ende" |
 | `serie.aendern` | `{serie_id, ...}` | `Serie`; applies from the next run |
-| `serie.pausieren` / `serie.fortsetzen` | `{serie_id}` | `Serie`; a paused series creates nothing; resuming does not catch up the runs missed while paused |
+| `serie.pausieren` / `serie.fortsetzen` | `{serie_id}` | `Serie`; a paused series creates nothing; resuming does not catch up the runs missed while paused; `Serie`, `Fixkosten` and the Mahnwesen settings carry `pausiert_durch` (null, or the reason of `automatik.pausieren`) |
 | `serie.lesen` (query) | `{serie_id}` | `Serie` |
 | `serie.liste` (query) | `Listenabfrage` | `Liste` of `Serie`; text `kunde`; date `naechster_lauf`; categorical `zustand`, `intervall`; sortable `naechster_lauf` |
 

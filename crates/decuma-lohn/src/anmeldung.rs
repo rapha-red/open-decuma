@@ -618,7 +618,7 @@ fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
             ),
             conflict(
                 "the Mandant has no Steuernummer; an Anmeldung cannot be released without it",
-                "Der Mandant hat keine Steuernummer; ohne sie gibt es keine Freigabe.",
+                "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
                 "Enter the Steuernummer in Konto > Unternehmen.",
                 "Steuernummer in Konto > Unternehmen eintragen",
             ),

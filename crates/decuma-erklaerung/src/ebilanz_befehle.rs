@@ -7,12 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use decuma_buchhaltung::regeln;
-use decuma_commands::{Code, Ctx, Error};
+use decuma_commands::{Code, Ctx, Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_meldung::tx;
 use serde_json::{Value, json};
 
 use crate::ebilanz::{self as eb, Fehler, Saldo};
+use crate::ebilanz_teile::{self as teile, Anlagenspiegel, Bvv, BvvEingabe};
 use crate::jahr_meldung::{Berechnung, Frage, Zeile};
 
 fn conflict(
@@ -88,6 +89,160 @@ pub struct Ergebnis {
     pub zulaessig: Vec<String>,
     pub bilanzsumme: Betrag,
     pub jahresergebnis: Betrag,
+    /// The Betriebsvermögensvergleich; None while a question is open.
+    pub bvv: Option<Bvv>,
+    /// The Anlagenspiegel; None while a refusal stands.
+    pub anlagen: Option<Anlagenspiegel>,
+    /// What only the person can say, and what blocks the Freigabe and the file until it is said.
+    pub fragen: Vec<Frage>,
+    /// A case this version does not support, worded neutrally.
+    pub nicht_unterstuetzt: Option<Error>,
+    /// The Angaben of the year (newest per line).
+    pub angaben: BTreeMap<String, Value>,
+}
+
+/// Everything the Betriebsvermögensvergleich needs besides the run: the answers of the person, the
+/// previous year, the distributions and the contributions of the year.
+async fn bvv_rechnen(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    jahr: i32,
+    lauf: &eb::Lauf,
+    rd: &eb::Regeldaten,
+    plan: &decuma_buchhaltung::journal::Plan,
+    angaben: &BTreeMap<String, Value>,
+) -> Result<(Option<Bvv>, Vec<Frage>, Option<Error>), Error> {
+    let sp = ctx.sprache;
+    let frage = |schluessel: &str, en: &str, de: &str| Frage {
+        schluessel: schluessel.into(),
+        frage: tx(sp, en, de),
+        norm: "§ 5b Abs. 1 EStG; § 4 Abs. 1 Satz 1 EStG".into(),
+    };
+    let betrag = |k: &str| {
+        angaben
+            .get(k)
+            .and_then(Value::as_str)
+            .and_then(|x| x.parse::<Betrag>().ok())
+    };
+    let mut fragen = vec![];
+    let mut nicht = None;
+    // The previous year: the person's figure (first year in Decuma, or the figure of an assessment
+    // that differs), else the Eigenkapital of the stored Schlussbilanz of the year before.
+    let vorjahr = match betrag("betriebsvermoegen_vorjahr") {
+        Some(b) => Some(b),
+        None => {
+            let w: Option<Value> = sqlx::query_scalar(
+                "select werte from jahresabschluss where betrieb_id = $1 and jahr = $2 order by version desc limit 1",
+            )
+            .bind(betrieb)
+            .bind(jahr - 1)
+            .fetch_optional(ctx.db())
+            .await?;
+            w.and_then(|w| {
+                w["passiva"].as_array()?.iter().find(|n| n["position"] == "passiva.A")?["wert"]
+                    .as_str()?
+                    .parse::<Betrag>()
+                    .ok()
+            })
+        }
+    };
+    if vorjahr.is_none() {
+        fragen.push(frage(
+            "betriebsvermoegen_vorjahr",
+            "What is the tax Betriebsvermögen at the end of the previous year, as transmitted for it (after an amended assessment: the one the assessment rests on)?",
+            "Wie hoch ist das steuerliche Betriebsvermögen am Ende des Vorjahrs, so wie es für das Vorjahr übermittelt wurde (nach einer geänderten Veranlagung: das der Festsetzung zugrunde gelegte)?",
+        ));
+    }
+    let anpassung = betrag("kapitalanpassung");
+    if anpassung.is_none() {
+        fragen.push(frage(
+            "kapitalanpassung",
+            "Is there a Kapitalanpassung for the year, for example after a tax audit? State the amount, or 0.00 for none.",
+            "Gibt es für das Jahr eine Kapitalanpassung, zum Beispiel nach einer Betriebsprüfung? Gib den Betrag an, oder 0,00 für keine.",
+        ));
+    }
+    match angaben.get("verdeckte_gewinnausschuettung_einlage").and_then(Value::as_bool) {
+        None => fragen.push(frage(
+            "verdeckte_gewinnausschuettung_einlage",
+            "Were there hidden profit distributions or hidden contributions in the year that changed the Betriebsvermögen?",
+            "Gab es im Jahr verdeckte Gewinnausschüttungen oder verdeckte Einlagen, die das Betriebsvermögen verändert haben?",
+        )),
+        Some(true) => {
+            nicht = Some(conflict(
+                "hidden profit distributions and hidden contributions in the Betriebsvermögensvergleich are not supported",
+                "Verdeckte Gewinnausschüttungen und verdeckte Einlagen im Betriebsvermögensvergleich unterstützt Decuma nicht.",
+                "Hand in the E-Bilanz with another program and record it as filed elsewhere.",
+                "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
+            ));
+        }
+        Some(false) => {}
+    }
+    let (von, bis) = (
+        NaiveDate::from_ymd_opt(jahr, 1, 1),
+        NaiveDate::from_ymd_opt(jahr, 12, 31),
+    );
+    // Open distributions resolved in the year, from the posted Gewinnausschüttungen.
+    let rows: Vec<Value> = sqlx::query_scalar("select angaben from ausschuettung where beschluss_am between $1 and $2")
+        .bind(von)
+        .bind(bis)
+        .fetch_all(ctx.db())
+        .await?;
+    let ausschuettung: Betrag = rows
+        .iter()
+        .filter_map(|a| a["betrag"].as_str()?.parse::<Betrag>().ok())
+        .sum();
+    // Contributions: credits of the year on the Konten of the subscribed capital and the capital
+    // reserve, except the Buchungen against a Vortragskonto (opening values).
+    let konten: Vec<&str> = rd
+        .zuordnung
+        .iter()
+        .filter(|z| {
+            z.haben.starts_with("bs.eqLiab.equity.subscribed") || z.haben.starts_with("bs.eqLiab.equity.capRes")
+        })
+        .map(|z| z.konto.as_str())
+        .collect();
+    let vortrag: Vec<String> = plan
+        .konten
+        .values()
+        .filter(|k| k.art == "vortrag")
+        .map(|k| k.nummer.clone())
+        .collect();
+    let einlage: Betrag = sqlx::query_scalar(
+        "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+           from buchungszeile l join buchung b on b.id = l.buchung_id
+          where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
+            and not exists (select 1 from buchungszeile v where v.buchung_id = b.id and v.konto = any($5))",
+    )
+    .bind(betrieb)
+    .bind(von)
+    .bind(bis)
+    .bind(&konten)
+    .bind(&vortrag)
+    .fetch_one(ctx.db())
+    .await?;
+    let w = |k: &str| lauf.werte.get(k).copied().unwrap_or_default();
+    let (Some(vorjahr), Some(anpassung)) = (vorjahr, anpassung) else {
+        return Ok((None, fragen, nicht));
+    };
+    match teile::bvv(&BvvEingabe {
+        ende: w("bs.eqLiab.equity") - w("bs.ass.deficitNotCoveredByCapital"),
+        jahresueberschuss: w("is.netIncome"),
+        vorjahr,
+        kapitalanpassung: anpassung,
+        ausschuettung,
+        einlage: einlage.max(Betrag::ZERO),
+    }) {
+        Ok(b) => Ok((Some(b), fragen, nicht)),
+        Err(d) => {
+            let d = d.abs();
+            fragen.push(frage(
+                "eigenkapitalbewegung",
+                &format!("The Betriebsvermögen at the end differs by {d} from what the previous year, the distributions, the contributions and the Kapitalanpassung give with the result; a movement of the equity is not classified. Check the figure of the previous year and the Kapitalanpassung."),
+                &format!("Das Betriebsvermögen am Ende weicht um {} von dem ab, was Vorjahr, Ausschüttungen, Einlagen und Kapitalanpassung mit dem Ergebnis ergeben; eine Bewegung des Eigenkapitals ist nicht eingeordnet. Prüfe den Wert des Vorjahrs und die Kapitalanpassung.", Sprache::De.eur(d)),
+            ));
+            Ok((None, fragen, nicht))
+        }
+    }
 }
 
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error> {
@@ -151,6 +306,63 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
             .and_then(|x| x.parse::<Betrag>().ok())
             .unwrap_or_default()
     };
+    let angaben = crate::jahr_meldung::angaben_lesen(ctx, crate::jahr_meldung::EBILANZ, jahr).await?;
+    let (bvv, fragen, mut nicht_unterstuetzt) = bvv_rechnen(ctx, betrieb, jahr, &lauf, &rd, &plan, &angaben).await?;
+    // The Anlagenspiegel from the Anlagenverzeichnis, by the mapping of the Bilanz; it must tie to it.
+    let j = decuma_abschluss::befehle::jahr_laden(ctx, jahr, false).await?;
+    let alle: Vec<_> = decuma_abschluss::befehle::anlagen(ctx, betrieb)
+        .await?
+        .into_iter()
+        .map(|a| a.anlage)
+        .collect();
+    let anlagen = match teile::anlagen_zeilen(
+        &alle,
+        |k| rd.zuordnung.iter().find(|z| z.konto == k).map(|z| z.soll.clone()),
+        jahr,
+        &j.r,
+        j.wj_monat,
+        j.grenzen.rundung,
+        rd.gwg_abgang,
+    ) {
+        Ok(z) => {
+            let sp = teile::anlagenspiegel(&z, &rd.positionen, rd.sofortart);
+            match teile::abgleich(&sp, &lauf.werte).first() {
+                None => Some(sp),
+                Some((p, all, bil)) => {
+                    nicht_unterstuetzt.get_or_insert_with(|| {
+                        conflict(
+                            format!("the Anlagenverzeichnis does not tie to the Bilanz: {p} shows {all} against {bil}; no E-Bilanz is made"),
+                            format!(
+                                "Das Anlagenverzeichnis stimmt nicht mit der Bilanz überein: {p} zeigt {} gegen {} in der Bilanz; die E-Bilanz wird nicht erstellt.",
+                                Sprache::De.eur(*all),
+                                Sprache::De.eur(*bil)
+                            ),
+                            "Check the Anlagenverzeichnis: every purchase on a Konto of the fixed assets needs its entry.",
+                            "Anlagenverzeichnis prüfen: Jeder Kauf auf einem Anlagekonto braucht seinen Eintrag.",
+                        )
+                    });
+                    None
+                }
+            }
+        }
+        Err(konten) => {
+            nicht_unterstuetzt.get_or_insert_with(|| {
+                conflict(
+                    format!(
+                        "the Konten {} of the fixed assets have no position of the taxonomy",
+                        konten.join(", ")
+                    ),
+                    format!(
+                        "Die Anlagekonten {} haben keine Position der Taxonomie.",
+                        konten.join(", ")
+                    ),
+                    "Konto zuordnen",
+                    "Konto zuordnen",
+                )
+            });
+            None
+        }
+    };
     Ok(Some(Ergebnis {
         lauf,
         positionen: rd.positionen,
@@ -158,12 +370,17 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
         zulaessig,
         bilanzsumme: b("bilanzsumme"),
         jahresergebnis: b("jahresergebnis"),
+        bvv,
+        anlagen,
+        fragen,
+        nicht_unterstuetzt,
+        angaben,
     }))
 }
 
 pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> {
     let sp = ctx.sprache;
-    let Some(e) = rechnen(ctx, jahr).await? else {
+    let Some(mut e) = rechnen(ctx, jahr).await? else {
         return Ok(Berechnung::leer(wartet(jahr)));
     };
     let mut b = Berechnung::leer(wartet(jahr));
@@ -201,7 +418,25 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
             wert: v,
         });
     }
-    let angaben = crate::jahr_meldung::angaben_lesen(ctx, crate::jahr_meldung::EBILANZ, jahr).await?;
+    // The Betriebsvermögensvergleich in the order of the taxonomy; the Kapitalanpassung and the
+    // figure of the previous year come from the person, the rest from the books.
+    if let Some(v) = &e.bvv {
+        for (n, w) in v.fakten() {
+            b.zeilen.push(Zeile {
+                schluessel: n.into(),
+                nr: None,
+                bezeichnung: n.into(),
+                herkunft: if n.ends_with("capAdjustments") {
+                    "angabe"
+                } else {
+                    "berechnet"
+                }
+                .into(),
+                wert: w,
+            });
+        }
+    }
+    let angaben = &e.angaben;
     match angaben.get("steuerbilanz_abweichend").and_then(Value::as_bool) {
         None => b.rueckfragen.push(Frage {
             schluessel: "steuerbilanz_abweichend".into(),
@@ -222,6 +457,10 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         }
         Some(false) => {}
     }
+    b.rueckfragen.extend(e.fragen.iter().cloned());
+    if b.nicht_unterstuetzt.is_none() {
+        b.nicht_unterstuetzt = e.nicht_unterstuetzt.take();
+    }
     if !e.lauf.auffang_konten.is_empty() {
         let k = e.lauf.auffang_konten.join(", ");
         let pr = e.lauf.auffang_anteil * Betrag::ONE_HUNDRED;
@@ -237,6 +476,8 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         "kontennachweis": e.lauf.kontennachweis,
         "kontennachweis_hinweis": tx(sp, "These labels of your Konten reach the Finanzamt.", "Diese Bezeichnungen deiner Konten erreichen das Finanzamt."),
         "nil": e.lauf.nil,
+        "betriebsvermoegensvergleich": e.bvv,
+        "anlagenspiegel": e.anlagen,
         "auffang_konten": e.lauf.auffang_konten,
         "auffang_anteil": e.lauf.auffang_anteil,
         "pruefungen": pruefungen,
@@ -255,29 +496,105 @@ pub struct Datei {
     pub inhalt: String,
 }
 
-/// The data file of the E-Bilanz. Not offered yet: the Betriebsvermögensvergleich and the
-/// Anlagenspiegel, both required parts, are not derived, so a complete file cannot be written.
-/// The writer (`ebilanz_xbrl`) runs in the case catalog and the oracle only.
+/// The data file of the E-Bilanz (XBRL, taxonomy 6.9) for a program with the official interface:
+/// the Bilanz, the GuV, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis
+/// of the stored Jahresabschluss. Refused while a question is open or a case is not supported.
 pub struct DateiLesen;
 
 impl decuma_commands::Command for DateiLesen {
     const NAME: &'static str = "ebilanz.datei";
-    const DESCRIPTION: &'static str = "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.";
+    const DESCRIPTION: &'static str = "The data file of the E-Bilanz (XBRL, taxonomy 6.9) of a year for a program with the official interface, made from the stored Jahresabschluss, the Betriebsvermögensvergleich, the Anlagenspiegel and the Kontennachweis. Refused while a question of the E-Bilanz is open, a case is not supported or the master data are incomplete; then the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = DateiPayload;
     type Output = Datei;
-    async fn handle(p: DateiPayload, _ctx: &mut Ctx) -> Result<Datei, Error> {
-        Err(conflict(
-            format!(
-                "this version of Decuma does not offer the data file of the E-Bilanz {}",
-                p.jahr
-            ),
-            format!(
-                "Die Datei der E-Bilanz {} bietet diese Version von Decuma noch nicht an.",
-                p.jahr
-            ),
-            "Hand in the E-Bilanz with a program that has the official interface and record it as filed elsewhere.",
-            "E-Bilanz mit einem Programm mit amtlicher Schnittstelle abgeben und als extern abgegeben vermerken",
-        ))
+    async fn handle(p: DateiPayload, ctx: &mut Ctx) -> Result<Datei, Error> {
+        let b = als_meldung(ctx, p.jahr).await?;
+        if let Some(w) = b.wartet {
+            return Err(w);
+        }
+        if let Some(n) = b.nicht_unterstuetzt {
+            return Err(n);
+        }
+        if !b.rueckfragen.is_empty() {
+            let k: Vec<&str> = b.rueckfragen.iter().map(|f| f.schluessel.as_str()).collect();
+            return Err(conflict(
+                format!("the E-Bilanz {} has open questions: {}", p.jahr, k.join(", ")),
+                format!("Für die E-Bilanz {} sind noch Fragen offen: {}.", p.jahr, k.join(", ")),
+                "Answer the questions with meldung.angabe_setzen, then ask for the file again.",
+                "Die Fragen mit meldung.angabe_setzen beantworten, danach die Datei erneut anfordern",
+            ));
+        }
+        let e = rechnen(ctx, p.jahr).await?.ok_or_else(|| wartet(p.jahr))?;
+        let (Some(bvv), Some(anlagen)) = (&e.bvv, &e.anlagen) else {
+            return Err(Error::new(Code::Internal, "E-Bilanz parts missing without a question"));
+        };
+        type Mandant = (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let (name, strasse, plz, ort, steuernummer, rechtsform): Mandant =
+            sqlx::query_as("select anzeigename, strasse, plz, ort, steuernummer, rechtsform from mandant")
+                .fetch_one(ctx.db())
+                .await?;
+        let Some(rechtsform) = rechtsform.as_deref().and_then(|r| match r {
+            "gmbh" => Some("GMBH"),
+            "ug" => Some("UG"),
+            _ => None,
+        }) else {
+            return Err(conflict(
+                "the data file of the E-Bilanz is made for a GmbH or a UG",
+                "Die Datei der E-Bilanz erstellt Decuma für eine GmbH oder eine UG.",
+                "Hand in the E-Bilanz with another program and record it as filed elsewhere.",
+                "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
+            ));
+        };
+        let nummer: String = steuernummer
+            .unwrap_or_default()
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        let (beginn, ende) = (
+            NaiveDate::from_ymd_opt(p.jahr, 1, 1).expect("date"),
+            NaiveDate::from_ymd_opt(p.jahr, 12, 31).expect("date"),
+        );
+        let i = crate::ebilanz_xbrl::Instanz {
+            stammdaten: crate::ebilanz_xbrl::Stammdaten {
+                name: &name,
+                strasse: strasse.as_deref().unwrap_or_default(),
+                plz: plz.as_deref().unwrap_or_default(),
+                ort: ort.as_deref().unwrap_or_default(),
+                steuernummer: &nummer,
+                rechtsform,
+            },
+            beginn,
+            ende,
+            stichtag: ende,
+            am: ctx.heute(),
+            lauf: &e.lauf,
+            positionen: &e.positionen,
+            bvv,
+            anlagen,
+        };
+        let xml = crate::ebilanz_xbrl::instanz(&i).map_err(|h| {
+            conflict(
+                format!("the data file of the E-Bilanz {} cannot be made yet: master data or dates are incomplete", p.jahr),
+                h.join(" "),
+                "Complete the master data of the Mandant (Steuernummer with 13 digits, address) and ask again after the Bilanzstichtag.",
+                "Stammdaten vervollständigen (Steuernummer mit 13 Ziffern, Anschrift) und nach dem Bilanzstichtag erneut anfordern",
+            )
+        })?;
+        // The own pre-check stands between the writer and the person: nothing it finds is handed out.
+        let befunde = crate::ebilanz_xbrl::vorabpruefung(&xml);
+        if !befunde.is_empty() {
+            return Err(Error::new(
+                Code::Internal,
+                format!("E-Bilanz pre-check: {}", befunde.join("; ")),
+            ));
+        }
+        Ok(Datei { inhalt: xml })
     }
 }

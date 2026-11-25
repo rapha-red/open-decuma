@@ -58,7 +58,10 @@ pub struct Rahmen {
     pub verlustvortrag: Betrag,
     pub eigenkapital: Betrag,
     pub stammkapital: Betrag,
-    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG).
+    /// The statutory reserve of a UG (§ 5a Abs. 3 GmbHG) posted for the year; it is not distributable. Zero
+    /// for a GmbH and for a UG year without one.
+    pub einstellung_gesetzliche_ruecklage: Betrag,
+    /// Jahresüberschuss plus Gewinnvortrag less Verlustvortrag (§ 29 Abs. 1 GmbHG), less the reserve of a UG.
     pub verfuegbar: Betrag,
     /// The planned amount, if given, with its checks.
     pub betrag: Option<Betrag>,
@@ -86,35 +89,36 @@ pub struct RahmenPayload {
     pub steuerliches_einlagekonto: Option<Betrag>,
 }
 
-/// The one place that refuses a UG (haftungsbeschränkt): its statutory reserve (§ 5a Abs. 3 GmbHG)
-/// is not computed. The year-end follow-up that posts the reserve lifts this and excludes the
-/// reserve from the distributable amount.
-async fn ug_gesperrt(ctx: &mut Ctx) -> Result<(), Error> {
-    let rechtsform: Option<String> = sqlx::query_scalar("select rechtsform from mandant")
-        .fetch_one(ctx.db())
-        .await?;
-    if rechtsform.as_deref() == Some("ug") {
-        return Err(conflict(
-            "the statutory reserve of a UG (§ 5a Abs. 3 GmbHG) is not computed here; whether and how much may be distributed depends on your case",
-            "Die gesetzliche Rücklage einer UG (§ 5a Abs. 3 GmbHG) rechnet Decuma hier nicht; ob und wie viel ausgeschüttet werden darf, hängt von deinem Fall ab.",
-            "Clarify the reserve before the resolution and book the distribution by hand.",
-            "Rücklage vor dem Beschluss klären und die Ausschüttung von Hand buchen",
-        ));
-    }
-    Ok(())
-}
-
 pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
-    ug_gesperrt(ctx).await?;
     let j = ja::jahr_laden(ctx, p.geschaeftsjahr, true).await?;
-    let (x, _, _) = ja::werte(ctx, &j, false, Some(decuma_auswertung::Form::Klein)).await?;
+    let (x, v, _) = ja::werte(ctx, &j, false, Some(decuma_auswertung::Form::Klein)).await?;
     let st = ja::stand(ctx, p.geschaeftsjahr).await?;
     let w = werte(ctx, j.stichtag).await?;
-    let vortrag = knoten(&x.passiva, "passiva.A.IV").unwrap_or_default();
+    // A UG (haftungsbeschränkt): the quarter of the year (§ 5a Abs. 3 GmbHG) is posted with the closing
+    // entries and is not distributable; the Bilanzgewinn is what remains (§ 29 Abs. 1 GmbHG). The year
+    // without a reserve (base zero or below) is a year like that of a GmbH.
+    let ug_eintrag = v.iter().find(|e| e.schluessel == "ug_ruecklage");
+    if ug_eintrag.is_some_and(|e| e.zustand != "gebucht") {
+        return Err(conflict(
+            "the statutory reserve of the year is not posted yet; it comes first, because it may not be distributed",
+            "Die gesetzliche Rücklage des Jahres ist noch nicht gebucht. Sie kommt zuerst, weil sie nicht ausgeschüttet werden darf.",
+            "Post the closing entries of the year, then check the amount again.",
+            "Abschlussbuchungen des Jahres in der Arbeitsmappe buchen",
+        ));
+    }
+    let einstellung = ug_eintrag
+        .and_then(|e| e.zeilen.iter().find(|l| l.seite == "soll"))
+        .map_or(Betrag::ZERO, |l| l.betrag);
+    let vortrag = if einstellung > Betrag::ZERO {
+        knoten(&x.passiva, "passiva.A.VI").unwrap_or_default() + einstellung - x.jahresergebnis
+    } else {
+        knoten(&x.passiva, "passiva.A.IV").unwrap_or_default()
+    };
     let g = Grundlagen {
         jahresueberschuss: x.jahresergebnis,
         gewinnvortrag: vortrag.max(Betrag::ZERO),
         verlustvortrag: (-vortrag).max(Betrag::ZERO),
+        einstellung_ug: einstellung,
         eigenkapital: knoten(&x.passiva, "passiva.A").unwrap_or_default(),
         stammkapital: knoten(&x.passiva, "passiva.A.I").unwrap_or_default(),
         steuerliches_einlagekonto: p.steuerliches_einlagekonto.unwrap_or_default(),
@@ -133,12 +137,16 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
             "Das Jahr ist noch nicht festgestellt: Die Zahlen sind die der Bücher, wie sie stehen.",
         );
     }
+    // From the latest Saldenvortrag on: the opening values carry what lies before them.
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let ab = decuma_buchhaltung::journal::eroeffnung(ctx, betrieb, Some(ctx.heute())).await?;
     let bankguthaben: Betrag = sqlx::query_scalar(
         "select coalesce(sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), 0)
            from buchungszeile l join buchung b on b.id = l.buchung_id
-          where l.konto in (select konto from bankkonto) and b.datum <= $1",
+          where l.konto in (select konto from bankkonto) and b.datum <= $1 and ($2::date is null or b.datum >= $2)",
     )
     .bind(ctx.heute())
+    .bind(ab)
     .fetch_one(ctx.db())
     .await?;
     let heute = ctx.heute();
@@ -174,6 +182,7 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
         verlustvortrag: g.verlustvortrag,
         eigenkapital: g.eigenkapital,
         stammkapital: g.stammkapital,
+        einstellung_gesetzliche_ruecklage: einstellung,
         verfuegbar: r.verfuegbar,
         betrag: p.betrag,
         eigenkapital_danach: p.betrag.map(|_| r.eigenkapital_danach),
@@ -195,7 +204,7 @@ pub struct RahmenLesen;
 
 impl Command for RahmenLesen {
     const NAME: &'static str = "ausschuettung.rahmen";
-    const DESCRIPTION: &'static str = "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital.";
+    const DESCRIPTION: &'static str = "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = RahmenPayload;
     type Output = Rahmen;

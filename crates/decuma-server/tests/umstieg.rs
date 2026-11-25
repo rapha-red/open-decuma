@@ -238,7 +238,7 @@ impl I {
 /// by an API-Schlüssel is needs_human under a policy that allows everything (REST, CLI, MCP);
 /// apply after one more file is conflict with the next step to look again. Afterwards the SuSa
 /// equals the uploaded list except the accepted difference, the reason is in the Command-Log, a
-/// Buchung before the cut warns zeitraum_bereits_gemeldet and March warns meldung_weicht_ab.
+/// Buchung before the cut warns zeitraum_bereits_gemeldet and March warns extern_weicht_ab.
 /// Export: identical bytes for an unchanged period, and the round trip into an empty Mandant
 /// yields the same balances. Take back: every balance zero, Stornos exist, a new import applies;
 /// a period before the cut answered "nicht abgegeben" is never released from Decuma.
@@ -493,15 +493,21 @@ async fn umstieg_im_laufenden_jahr() {
         )
         .await;
     assert_eq!(r["buchungen"], 8, "{r}");
-    assert!(codes(&r).contains(&"meldung_weicht_ab".to_string()), "{r}");
+    assert_eq!(
+        codes(&r).iter().filter(|c| *c == "extern_weicht_ab").count(),
+        1,
+        "one warning per difference: {r}"
+    );
     let w = r["warnungen"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["code"] == "meldung_weicht_ab")
+        .find(|w| w["code"] == "extern_weicht_ab")
         .unwrap();
     assert!(
-        w["text"].as_str().unwrap().contains("ustva-2026-03") && w["text"].as_str().unwrap().contains("Kennzahl 66"),
+        w["text"].as_str().unwrap().contains("Voranmeldung März 2026")
+            && !w["text"].as_str().unwrap().contains("ustva-")
+            && w["text"].as_str().unwrap().contains("Kennzahl 66"),
         "{w}"
     );
 

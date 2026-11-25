@@ -379,7 +379,7 @@ async fn ein_unternehmer(ctx: &mut Ctx) -> Result<(), Error> {
             Code::NotAllowed,
             "the Betriebe of this Mandant belong to two Personen, each its own Unternehmer with its own Voranmeldung; one Steuernummer per Person is not built yet",
         )
-        .de("Die Betriebe dieses Mandanten gehören zwei Personen; jede ist ein eigener Unternehmer mit eigener Voranmeldung. Eine Steuernummer je Person gibt es noch nicht.")
+        .de("Die Betriebe gehören zwei Personen; jede ist ein eigener Unternehmer mit eigener Voranmeldung. Eine Steuernummer je Person gibt es noch nicht.")
         .next("Keep each Person's Betriebe in a Mandant of their own.")
         .next_de("Führe die Betriebe jeder Person in einem eigenen Mandanten."));
     }

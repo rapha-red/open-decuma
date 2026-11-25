@@ -119,7 +119,7 @@ async fn obergrenze_pruefen(ctx: &mut Ctx) -> Result<(), Error> {
             format!("this installation allows {max} persons per Mandant, the Inhaber and open invitations included"),
         )
         .de(format!(
-            "Hier sind {max} Personen je Mandant möglich, der Inhaber und offene Einladungen mitgezählt."
+            "Hier sind {max} Personen möglich, der Inhaber und offene Einladungen mitgezählt."
         ))
         .next(format!("Revoke a Zugriff or withdraw an invitation first, {mehr}."))
         .next_de(format!(
@@ -426,7 +426,7 @@ impl Command for RechteSetzen {
             ctx.warn(
                 "recht_freigabe_erteilt",
                 "This person may now release Meldungen, which are then transmitted; the Freigabe binds the Mandant.",
-                "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet den Mandanten.",
+                "Diese Person darf jetzt Meldungen freigeben, die dann übermittelt werden; die Freigabe bindet dich.",
             );
         }
         zugriff(ctx, p.zugriff_id).await
@@ -1369,6 +1369,9 @@ pub struct RegistrierenPayload {
     pub beruf: Option<Beruf>,
     #[serde(default)]
     pub anzeigename: Option<String>,
+    /// As in account.registrieren: the terms and the privacy notice, where configured.
+    #[serde(default)]
+    pub rechtstexte_angenommen: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1424,6 +1427,7 @@ impl Command for EinladungRegistrieren {
             .bind(account.0)
             .execute(ctx.db())
             .await?;
+        crate::rechtstexte::bei_registrierung(ctx, account, p.rechtstexte_angenommen).await?;
         // The invitation link reached the address: it counts as confirmed (D-257).
         sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
             .bind(account.0)

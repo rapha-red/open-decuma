@@ -186,7 +186,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   expect((await api(page.request, 'queries', 'bankumsatz.liste', {}, h)).body.gesamt).toBe(2)
 
   await sheet.getByRole('link', { name: 'Zu den Zahlungen' }).click()
-  await expect(page).toHaveURL(/#\/ausgaben\/zahlungen$/)
+  await expect(page).toHaveURL(/#\/ausgaben\/zahlungen(\?sort=-buchungstag)?$/)
   await expect(page.getByTestId('summe-eingang')).toHaveText('1.000,00 €')
   await expect(page.getByTestId('summe-ausgang')).toHaveText('-200,00 €')
 })
@@ -380,7 +380,7 @@ test('Kleinunternehmer-Grenze: die Zahlung über der Grenze stellt die Rückfrag
   const st = (await api(page.request, 'queries', 'kleinunternehmer.status', {}, h)).body
   expect([st.kleinunternehmer, st.wechsel]).toEqual([false, { datum: '2026-03-18', grund: 'grenze' }])
   await page.goto('/#/konto/unternehmen')
-  await expect(page.getByTestId('kleinunternehmer')).toContainText('Regelbesteuerung seit 18. März 2026')
+  await expect(page.getByTestId('kleinunternehmer')).toContainText('Regelbesteuerung seit 18.03.2026')
 })
 
 test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab und schreibt den Eigenbeleg', async ({ page }) => {

@@ -223,11 +223,13 @@ Everything comes from the environment.
 | `DECUMA_TEAM_MAX` | `serve` | Ceiling of persons per Mandant (unset: none) |
 | `DECUMA_EDITION` | `serve` | `selbst` (default) or `gehostet`: the hosted edition names its operator as "uns" in refusals |
 | `DECUMA_BESTAETIGUNG_MINUTEN`, `DECUMA_RESET_MINUTEN` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
+| `DECUMA_RATE_ANMELDUNG`, `_REGISTRIERUNG`, `_RESET`, `_MAIL`, `_KONTAKT`, `_API` | `serve`, `dev` | Rate limit per path class as `N/MINUTES` (like `10/15`) or `off`. Unset: no limit in this edition; with `DECUMA_EDITION=gehostet` the defaults are 10/15, 5/60, 5/60, 10/60, 5/60, 600/1. Counters are per source address (first hop of `X-Forwarded-For`, else the peer), for `_MAIL`, `_KONTAKT` and `_API` per session or API-Schlüssel. Refusal: `not_allowed`, HTTP 429, `Retry-After`. Counters live in the process |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
 | `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_SEITEN` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default), `an` (API-Schlüssel), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
+| `DECUMA_LESUNG`, `DECUMA_ENTSCHEIDUNG` | `serve` | Model steps, off by default (ADR 0045): `http` reads Belege (`DECUMA_LESUNG`) or answers decision questions (`DECUMA_ENTSCHEIDUNG`) through an OpenAI-compatible chat-completions endpoint of your choice. Each then needs `<VAR>_URL` (base address; the server posts to `<URL>/chat/completions`), `<VAR>_MODEL`, `<VAR>_THRESHOLD` (0 to 1: a field read below it is marked "bitte prüfen", a decision below it becomes a Rückfrage) and optionally `<VAR>_API_KEY` and `<VAR>_EXTRA_FIELDS` (a JSON object added to every request body, such as a data-policy field your endpoint accepts). Belege and their content go to that endpoint. Without it a Beleg is stored unread and entered by hand |
 
 ## Backups
 

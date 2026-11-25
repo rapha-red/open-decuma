@@ -1,0 +1,23 @@
+// Texts of the acceptance of the legal texts (R1-04), German and English.
+export const RECHTSTEXTE = {
+  'rt.titel': { de: 'Bevor es weitergeht', en: 'Before you continue' },
+  'rt.line': { de: 'Bitte lies die aktuelle Fassung dieser Texte und bestätige sie; dann geht es weiter.', en: 'Please read the current version of these texts and confirm them; then you continue.' },
+  'rt.agb': { de: 'Nutzungsbedingungen', en: 'Terms of use' },
+  'rt.datenschutz': { de: 'Datenschutzhinweise', en: 'Privacy notice' },
+  'rt.avv': { de: 'Vertrag zur Auftragsverarbeitung (AV-Vertrag)', en: 'Data processing agreement' },
+  'rt.avv.tip': { de: 'Gilt, weil du Decuma für ein Unternehmen nutzt: wir verarbeiten personenbezogene Daten in deinem Auftrag.', en: 'Applies because you use Decuma for a business: we process personal data on your behalf.' },
+  'rt.fassung': { de: 'Fassung {v}', en: 'Version {v}' },
+  'rt.akk.agb': { de: 'die Nutzungsbedingungen', en: 'the terms of use' },
+  'rt.akk.avv': { de: 'den AV-Vertrag', en: 'the data processing agreement' },
+  'rt.und': { de: ' und ', en: ' and ' },
+  'rt.check.beides': { de: 'Ich akzeptiere {a} und habe die Datenschutzhinweise gelesen.', en: 'I accept {a} and have read the privacy notice.' },
+  'rt.check.akz': { de: 'Ich akzeptiere {a}.', en: 'I accept {a}.' },
+  'rt.check.ds': { de: 'Ich habe die Datenschutzhinweise gelesen.', en: 'I have read the privacy notice.' },
+  'rt.aktion': { de: 'Bestätigen und weiter', en: 'Confirm and continue' },
+  'rt.abmelden': { de: 'Abmelden', en: 'Sign out' },
+  'rt.avv.check.1': { de: 'Ich akzeptiere den ', en: 'I accept the ' },
+  'rt.avv.check.link': { de: 'Vertrag zur Auftragsverarbeitung', en: 'data processing agreement' },
+  'rt.avv.check.2': { de: ' für dieses Unternehmen.', en: ' for this business.' },
+  'du.rechtstexte': { de: 'Angenommene Texte', en: 'Accepted texts' },
+  'du.rechtstexte.wert': { de: '{name}: Fassung {v} am {d}', en: '{name}: version {v} on {d}' },
+} satisfies Record<string, { de: string; en: string; quelle?: string }>

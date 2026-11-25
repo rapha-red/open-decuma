@@ -1,4 +1,4 @@
-//! Decuma as its own OAuth 2.1 authorization server for the remote MCP endpoint (ADR 0045):
+//! Decuma as its own OAuth 2.1 authorization server for the remote MCP endpoint (ADR 0046):
 //! authorization code with PKCE (S256 only), public clients only, refresh tokens rotated.
 //! Clients identify by a Client ID Metadata Document (an https URL) or register themselves
 //! (RFC 7591). A grant is an API-Schlüssel of the person who consented, for the one Mandant

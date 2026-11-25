@@ -47,7 +47,7 @@ fn nur_menschen(ctx: &Ctx) -> Result<Uuid, Error> {
         _ => Err(Error::new(Code::NotAllowed, "only a person manages API-Schlüssel")
             .de("API-Schlüssel verwaltet nur ein Mensch.")
             .next("Sign in as a person of the Mandant.")
-            .next_de("Melde dich als Mensch des Mandanten an.")),
+            .next_de("Melde dich als Mensch an.")),
     }
 }
 
@@ -268,7 +268,8 @@ impl Command for Widerrufen {
         .await?
         .rows_affected();
         if n == 0 {
-            return Err(Error::new(Code::NotFound, "no active API-Schlüssel with this id"));
+            return Err(Error::new(Code::NotFound, "no active API-Schlüssel with this id")
+                .de("Einen aktiven API-Schlüssel mit dieser Kennung gibt es nicht."));
         }
         Ok(p)
     }

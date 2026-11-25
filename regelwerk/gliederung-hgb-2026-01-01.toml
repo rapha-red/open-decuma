@@ -20,12 +20,12 @@
 # private accounts ending in 1 or 9, SKR04 2030-2049) besides the Kapitalgesellschaft positions; the
 # accounts of a Personengesellschaft have no position (kb, decuma-plugin 75337b3).
 # Not covered (Konten there have no position; the reports list them as without position): SKR04
-# 0980-0999, 1190, 1298, 1299, 2910, 2980-2999, 3060, 6970-6999, 7190-7199, 7390-7399, 7700-7799.
+# 0980-0999, 1190, 1298, 1299, 2910, 2980-2999, 3060, 6970-6999, 7190-7199, 7390-7399, 7700-7799 except 7700, 7720, 7765 (Bilanzgewinn).
 # SKR03 ranges: the same kb document, section "SKR03: Kontenbereiche je Posten", from the
 # publisher's list for 2026 (Art.-Nr. 11174), which prints the position next to every Konto; a range
 # runs from the first to the last Konto the list places under the position. Not covered for SKR03
 # (the same kinds of Konten as above, and those the kb does not assign one by one): 0570, 0595,
-# 0819, 0820, 0830, 0839, 0930-0949, 0969, 2480-2499, 2745, 2790-2870, 4984,
+# 0819, 0820, 0830, 0839, 0930-0949, 0969, 2480-2499, 2745, 2790-2870, 4984 (2496, 2860 and 2868 except: Bilanzgewinn),
 # Klasse 9, the Konten for Einzelunternehmen and Personengesellschaften (0005, 0810-0815,
 # 0852-0854, 0857-0859, 0870-0921, 0987-0989, 1385-1389, 1670-1678, 1800-1999) and the
 # Personenkonten (five digits). The ranges of a Kontenrahmen never overlap (decuma regelwerk-pruefen).
@@ -403,6 +403,16 @@ eltern = "passiva.A"
 ebene = 2
 bezeichnung = "Jahresüberschuß/Jahresfehlbetrag"
 norm = "§ 266 Abs. 3 A. V. HGB"
+
+# Bilanzgewinn/Bilanzverlust (§ 268 Abs. 1 Satz 2 HGB): shown instead of A.IV and A.V once the Bilanz is made up with partial
+# use of the result (the statutory reserve of a UG, § 5a Abs. 3 GmbHG); the Konten of the transfer lie in these ranges.
+[[eintrag]]
+schluessel = "passiva.A.VI"
+eltern = "passiva.A"
+ebene = 2
+bezeichnung = "Bilanzgewinn/Bilanzverlust"
+norm = "§ 268 Abs. 1 Satz 2 HGB"
+bereiche = { skr04 = ["7700", "7720", "7765"], skr03 = ["2496", "2860", "2868"] }
 
 [[eintrag]]
 schluessel = "passiva.B"

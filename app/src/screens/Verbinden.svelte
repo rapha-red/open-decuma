@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The consent screen of an app that connects over OAuth (ADR 0045): who asks, where the answer
+  // The consent screen of an app that connects over OAuth (ADR 0046): who asks, where the answer
   // goes, which Mandant and which rights. Connecting is critical like creating an API-Schlüssel:
   // it needs the second factor (set up here if missing, lib/StepUp.svelte).
   import { command, query, type Schemas } from '../lib/api'

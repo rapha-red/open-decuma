@@ -62,7 +62,7 @@ fn ungueltig(en: String, de: String) -> Error {
     Error::new(Code::Validation, en)
         .de(de)
         .next("Use the event types and fields of ereignis.typen and a Command of the registry.")
-        .next_de("Nimm Ereignistypen und Felder aus ereignis.typen und einen Befehl aus der Liste der Befehle.")
+        .next_de("Nimm Ereignistypen und Felder aus der Liste der Ereignistypen (ereignis.typen) und einen Befehl aus der Liste der Befehle.")
 }
 
 fn platzhalter(v: &Value, out: &mut Vec<String>) {
@@ -225,6 +225,9 @@ pub struct Regel {
     pub aktiv: bool,
     /// null, von_hand or schleife.
     pub pausiert_grund: Option<String>,
+    /// Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
+    /// unchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.
+    pub pausiert_durch: Option<String>,
     pub pruefsumme: String,
     pub erstellt_am: DateTime<Utc>,
     pub geaendert_am: DateTime<Utc>,
@@ -239,15 +242,28 @@ type Row = (
     Value,
     bool,
     Option<String>,
+    Option<String>,
     DateTime<Utc>,
     DateTime<Utc>,
 );
 
 const SPALTEN_SQL: &str =
-    "id, name, art, ausloeser, bedingung, aktion, aktiv, pausiert_grund, erstellt_am, geaendert_am";
+    "id, name, art, ausloeser, bedingung, aktion, aktiv, pausiert_grund, pausiert_durch, erstellt_am, geaendert_am";
 
 fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
-    let (regel_id, name, art, ausloeser, bedingung, aktion, aktiv, pausiert_grund, erstellt_am, geaendert_am) = r;
+    let (
+        regel_id,
+        name,
+        art,
+        ausloeser,
+        bedingung,
+        aktion,
+        aktiv,
+        pausiert_grund,
+        pausiert_durch,
+        erstellt_am,
+        geaendert_am,
+    ) = r;
     let intern = |e: serde_json::Error| Error::new(Code::Internal, e.to_string());
     let regel = RegelDaten {
         name,
@@ -264,6 +280,7 @@ fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
         regel,
         aktiv,
         pausiert_grund,
+        pausiert_durch,
         erstellt_am,
         geaendert_am,
     })
@@ -410,7 +427,7 @@ impl Command for Aktivieren {
                 "Die Regel ist seit ihrer Rücknahme unverändert wieder an; sie handelt wie vorher.",
             );
         }
-        sqlx::query("update regel set aktiv = true, pausiert_grund = null, geaendert_am = $2 where id = $1")
+        sqlx::query("update regel set aktiv = true, pausiert_grund = null, pausiert_durch = null, pausiert_durch_am = null, geaendert_am = $2 where id = $1")
             .bind(p.regel_id)
             .bind(ctx.now)
             .execute(ctx.db())
@@ -440,7 +457,7 @@ impl Command for Pausieren {
         let r = lesen(ctx, p.regel_id).await?;
         let schleife = p.schleife && matches!(ctx.actor, Actor::System { .. });
         let grund = if schleife { "schleife" } else { "von_hand" };
-        sqlx::query("update regel set aktiv = false, pausiert_grund = $2, geaendert_am = $3 where id = $1")
+        sqlx::query("update regel set aktiv = false, pausiert_grund = $2, pausiert_durch = null, pausiert_durch_am = null, geaendert_am = $3 where id = $1")
             .bind(p.regel_id)
             .bind(grund)
             .bind(ctx.now)
@@ -1266,10 +1283,10 @@ impl Engine {
             let payload = einsetzen(&r.regel.aktion.payload, &w);
             let actor = Actor::Regel { id: r.regel_id };
             let res = if ungeprueft {
-                Err(decuma_commands::Error::new(
-                    Code::NeedsHuman,
-                    "the sender of the mail is not authenticated",
-                ))
+                Err(
+                    decuma_commands::Error::new(Code::NeedsHuman, "the sender of the mail is not authenticated")
+                        .de("Der Absender der E-Mail konnte nicht geprüft werden."),
+                )
             } else {
                 self.exec
                     .execute(self.call(actor, event.target, &r.regel.aktion.command, payload.clone(), b.clone()))

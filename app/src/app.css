@@ -4,9 +4,13 @@
 *::after {
   box-sizing: border-box;
 }
+html {
+  -webkit-text-size-adjust: 100%;
+}
 html,
 body {
   margin: 0;
+  -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
@@ -69,6 +73,13 @@ code {
 }
 .right {
   text-align: right;
+}
+/* a label with a link beside it ("Passwort vergessen?") */
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
 }
 ul.plain {
   list-style: none;
@@ -141,6 +152,7 @@ ul.plain li {
 .icon-btn {
   display: inline-grid;
   place-items: center;
+  flex: none;
   width: 36px;
   height: 36px;
   border: 0;
@@ -173,6 +185,7 @@ ul.plain li {
   margin-bottom: var(--s4);
 }
 .field > label,
+.field > .label-row > label,
 .field > .label,
 .field.inline > span {
   font-size: var(--fs-sm);
@@ -611,6 +624,7 @@ input[type='file']::file-selector-button {
   margin-left: auto;
 }
 .wordmark {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
@@ -640,9 +654,14 @@ input[type='file']::file-selector-button {
 .page-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s4);
+  align-items: center;
+  gap: var(--s3) var(--s4);
   flex-wrap: wrap;
+  margin-bottom: var(--s5);
+}
+.page-head > h1,
+.page-head > p {
+  margin: 0;
 }
 .mtop,
 .mbar {
@@ -956,6 +975,11 @@ th.num {
   padding: var(--s4) var(--s7);
   border-bottom: var(--hairline);
 }
+.bare-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
 .langs {
   display: flex;
   gap: 0;
@@ -972,7 +996,10 @@ th.num {
   padding: var(--s7) var(--s4);
 }
 .bare-foot {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s4);
   padding: var(--s4);
 }
 .interview {
@@ -1151,6 +1178,17 @@ th.num {
 }
 .small {
   font-size: var(--fs-xs);
+}
+.scannen .art {
+  display: flex;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.scannen .mail {
+  margin-top: var(--s6);
+}
+.scannen .mail .secret {
+  margin-top: var(--s3);
 }
 .drop {
   display: flex;
@@ -1456,6 +1494,14 @@ td.betrag {
 .brand .bell {
   margin-left: auto;
 }
+/* `.side a` pads and left-borders every sidebar link; the bell is an icon button and must keep its 36 px */
+.side .brand a.bell {
+  display: inline-grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  border-left: 0;
+}
 .brand .bell + .toggle {
   margin-left: 0;
 }
@@ -1465,8 +1511,8 @@ td.betrag {
 }
 .badge {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: -2px;
+  right: -4px;
   min-width: 16px;
   padding: 0 4px;
   border-radius: 8px;

@@ -16,7 +16,15 @@ use sqlx::PgConnection;
 
 use crate::schluessel::klasse_str;
 
-pub struct Richtlinie;
+/// The open policy. `rechtstexte`: the legal texts of the installation; while one is open for a
+/// person, their Commands on a Mandant wait (reading, exporting and deleting stay).
+#[derive(Default)]
+pub struct Richtlinie {
+    pub rechtstexte: Vec<crate::rechtstexte::Rechtstext>,
+}
+
+/// What a person may still do on a Mandant while a legal text waits for their acceptance.
+const OHNE_RECHTSTEXTE: &[&str] = &["mandant.exportieren", "belege.zip_exportieren", "mandant.loeschen"];
 
 fn nur_mit_sitzung(entry: &Entry) -> Error {
     Error::new(
@@ -39,7 +47,7 @@ async fn key_klassen(db: &mut PgConnection, id: Uuid) -> Result<Option<Vec<Strin
 }
 
 fn not_found() -> Error {
-    Error::new(Code::NotFound, "no such Mandant or Account")
+    Error::new(Code::NotFound, "no such Mandant or Account").de("Diesen Mandanten oder Account gibt es nicht.")
 }
 
 /// The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
@@ -157,7 +165,7 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
             Code::NotAllowed,
             "the export of the whole Mandant holds everything, payroll included: it is for persons who see everything",
         )
-        .de("Der Export des ganzen Mandanten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
+        .de("Der Export aller Daten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
         .next("Ask the Inhaber for the export, or for the right Sieht Lohn.")
         .next_de("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.");
     }
@@ -177,7 +185,7 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
         }
         None => (
             "only the Inhaber of the Mandant may do this".to_string(),
-            "Das darf nur der Inhaber des Mandanten.".to_string(),
+            "Das darf nur der Inhaber.".to_string(),
         ),
     };
     Error::new(Code::NotAllowed, en)
@@ -378,7 +386,16 @@ impl Policy for Richtlinie {
                     let Target::Mandant(m) = target else {
                         return Ok(Decision::Allow);
                     };
-                    if ist_inhaber(db, m.0, account_id.0).await? {
+                    let inhaber = ist_inhaber(db, m.0, account_id.0).await?;
+                    if !self.rechtstexte.is_empty() && !OHNE_RECHTSTEXTE.contains(&entry.name) {
+                        let geschaeftlich = inhaber && crate::rechtstexte::geschaeftlich(db, m.0).await?;
+                        let offen =
+                            crate::rechtstexte::offen(db, &self.rechtstexte, *account_id, geschaeftlich).await?;
+                        if !offen.is_empty() {
+                            return Err(crate::rechtstexte::offen_fehler(&offen));
+                        }
+                    }
+                    if inhaber {
                         return Ok(Decision::Allow);
                     }
                     let Some(rechte) = zugriff_rechte(db, account_id.0).await? else {
@@ -471,10 +488,10 @@ impl Policy for Richtlinie {
                     .iter()
                     .any(|k| k == klasse_str(klasse) || k == klasse_str(noetig))
                 {
-                    return Err(Error::new(
-                        Code::NotAllowed,
-                        "outside the Freigabeklassen of this API-Schlüssel",
-                    ));
+                    return Err(
+                        Error::new(Code::NotAllowed, "outside the Freigabeklassen of this API-Schlüssel")
+                            .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels."),
+                    );
                 }
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
@@ -612,7 +629,7 @@ fn fest() -> Error {
         Code::Validation,
         "the rows of Freigabeklasse filing are fixed: only a human of the Mandant gives a Freigabe",
     )
-    .de("Die Zeile Übermittlung ist fest: nur ein Mensch des Mandanten gibt eine Freigabe.")
+    .de("Die Zeile Übermittlung ist fest: nur ein Mensch gibt eine Freigabe.")
     .next("Leave the rows of filing out; they cannot be changed.")
     .next_de("Lass die Zeile Übermittlung weg; sie lässt sich nicht ändern.")
 }
@@ -632,7 +649,8 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         return Err(Error::new(
             Code::Validation,
             "actor_kind is api_schluessel, regel, agent or teammitglied",
-        ));
+        )
+        .de("Die Art des Akteurs ist api_schluessel, regel, agent oder teammitglied."));
     }
     if r.actor_kind == "regel"
         && matches!(
@@ -643,7 +661,8 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         return Err(nie());
     }
     if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
-        return Err(Error::new(Code::Validation, "entscheidung is allow or ask"));
+        return Err(Error::new(Code::Validation, "entscheidung is allow or ask")
+            .de("Die Entscheidung ist allow (erlauben) oder ask (nachfragen)."));
     }
     if let Some(b) = &r.bedingung {
         b.pruefen(POLICY_FELDER)?;
@@ -671,7 +690,7 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
         .bind(r.bedingung.as_ref().map(|b| serde_json::to_value(b).expect("serialises")))
         .execute(ctx.db())
         .await
-        .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")))?;
+        .map_err(|e| Error::new(Code::Validation, format!("duplicate or invalid row: {e}")).de("Diese Zeile ist doppelt oder ungültig."))?;
     }
     Ok(())
 }
@@ -753,7 +772,7 @@ pub struct Zelle {
     pub entscheidung: Entscheidung,
     /// "darf allein bis": above it the Actor asks.
     pub bis_betrag: Option<decuma_core::Betrag>,
-    /// The row Übermittlung: "nur ein Mensch des Mandanten", not changeable.
+    /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
     pub text: Option<String>,
 }
@@ -806,11 +825,7 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             entscheidung: Entscheidung::FragtNach,
                             bis_betrag: None,
                             fest: true,
-                            text: Some(
-                                ctx.sprache
-                                    .pick("only a human of the Mandant", "nur ein Mensch des Mandanten")
-                                    .into(),
-                            ),
+                            text: Some(ctx.sprache.pick("only a human of the Mandant", "nur ein Mensch").into()),
                         }
                     } else if matches!(k, Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung)
                         && *s == Spalte::Regel

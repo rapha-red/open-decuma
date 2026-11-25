@@ -28,6 +28,8 @@ pub struct Einstellungen {
     pub personen_max: Option<i64>,
     /// The hosted edition (`DECUMA_EDITION=gehostet`): texts name the operator as "uns".
     pub gehostet: bool,
+    /// The legal texts an Account accepts, with their versions; empty: no acceptance asked.
+    pub rechtstexte: Vec<crate::rechtstexte::Rechtstext>,
 }
 
 /// The legal documents of the installation; unset ones are null and hidden by the app.
@@ -36,6 +38,8 @@ pub struct Links {
     pub agb: Option<String>,
     pub datenschutz: Option<String>,
     pub impressum: Option<String>,
+    /// The data processing agreement (`DECUMA_LINK_AVV`).
+    pub avv: Option<String>,
 }
 
 impl Default for Einstellungen {
@@ -47,6 +51,7 @@ impl Default for Einstellungen {
             links: Links::default(),
             personen_max: None,
             gehostet: false,
+            rechtstexte: vec![],
         }
     }
 }
@@ -54,7 +59,8 @@ impl Default for Einstellungen {
 impl Einstellungen {
     /// `DECUMA_PUBLIC_URL` (the address the links in mail point to), `DECUMA_BESTAETIGUNG_MINUTEN`
     /// (default 1440), `DECUMA_RESET_MINUTEN` (default 60), `DECUMA_LINK_AGB`,
-    /// `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM`.
+    /// `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM`, `DECUMA_LINK_AVV`, and the versions of the
+    /// texts to accept (`rechtstexte::aus_umgebung`).
     pub fn from_env() -> Result<Self, String> {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
         let minuten = |k: &str, default: i64| -> Result<Duration, String> {
@@ -74,6 +80,7 @@ impl Einstellungen {
                 agb: var("DECUMA_LINK_AGB"),
                 datenschutz: var("DECUMA_LINK_DATENSCHUTZ"),
                 impressum: var("DECUMA_LINK_IMPRESSUM"),
+                avv: var("DECUMA_LINK_AVV"),
             },
             personen_max: var("DECUMA_TEAM_MAX")
                 .map(|v| {
@@ -89,6 +96,7 @@ impl Einstellungen {
                 Some("gehostet") => true,
                 Some(v) => return Err(format!("DECUMA_EDITION: {v:?} is selbst or gehostet")),
             },
+            rechtstexte: crate::rechtstexte::aus_umgebung(var)?,
         };
         if let Some(url) = var("DECUMA_PUBLIC_URL") {
             e.basis_setzen(&url);

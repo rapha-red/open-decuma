@@ -169,7 +169,7 @@ test('Freigabe: ein Teammitglied ohne das Recht fragt an, der Inhaber wird einma
   // The bell and the notification centre show it.
   await b.p.goto('/#/benachrichtigungen')
   await expect(b.p.getByRole('heading', { name: 'Benachrichtigungen' })).toBeVisible()
-  await expect(b.p.getByRole('button', { name: /Freigabe angefragt/ }).first()).toBeVisible()
+  await expect(b.p.getByTestId('benachrichtigung').filter({ hasText: 'Freigabe angefragt' }).first()).toBeVisible()
   await a11y(b.p)
   await keinQuerscrollen(b.p)
   await b.close()
@@ -296,7 +296,7 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   await expect.poll(async () => Number((await zelle()).bis_betrag)).toBe(100)
   expect((await zelle()).entscheidung).toBe('darf_allein')
   const fest = sheet.getByRole('row', { name: /Übermittlung/ })
-  await expect(fest).toContainText('nur ein Mensch des Mandanten')
+  await expect(fest).toContainText('nur ein Mensch')
   await expect(fest.getByRole('combobox')).toHaveCount(0)
   expect((await api(page.request, 'commands', 'freigaberichtlinie.zelle_setzen', { freigabeklasse: 'filing', spalte: 'regel', entscheidung: 'darf_allein' }, h)).body.code).toBe('validation')
   await a11y(page)
@@ -375,13 +375,13 @@ test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter d
 })
 
 test.describe('in English', () => {
-  test.use({ locale: 'en-GB' })
   test('Team, Regeln and the Freigaberichtlinie in English', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     await konto(page, { mandant: 'English Muster GmbH', sprache: 'en' })
     await page.goto('/#/konto/team')
     await expect(page.getByRole('link', { name: 'Grant Zugriff' })).toBeVisible()
     await page.goto('/#/konto/automatisierung/freigaberichtlinie')
-    await expect(page.getByRole('dialog', { name: 'Freigaberichtlinie' })).toContainText('only a human of the Mandant')
+    await expect(page.getByRole('dialog', { name: 'Freigaberichtlinie' })).toContainText('only a human of the business')
     await a11y(page)
     await keinQuerscrollen(page)
   })

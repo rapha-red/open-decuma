@@ -245,8 +245,8 @@ test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gil
   await s.getByRole('button', { name: 'Anlegen' }).click()
   const serie = page.getByRole('dialog', { name: 'Beispiel AG' })
   await expect(serie.getByTestId('naechster-lauf')).toContainText('59,50 €')
-  await expect(serie.getByTestId('naechster-lauf')).toContainText('2. Apr. 2026')
-  await expect(serie.getByTestId('naechster-lauf')).toContainText('2. Mai 2026')
+  await expect(serie.getByTestId('naechster-lauf')).toContainText('02.04.2026')
+  await expect(serie.getByTestId('naechster-lauf')).toContainText('02.05.2026')
   await pruefen(page, isMobile)
 
   ok({ status: (await page.request.post('/dev/takt')).status(), body: null })

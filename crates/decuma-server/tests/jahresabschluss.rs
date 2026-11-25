@@ -217,6 +217,11 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     // A Saldenvortrag of the bank alone is refused: opening values are derived, not typed.
     assert_eq!(i.buchen(&t, &m, "2027-01-01", "1800", "9000", "100.00").await.0, 422);
 
+    // While the size class is open the Feststellung shows the earlier day (31.08.), as the Verwaltung does.
+    let offen = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    assert_eq!(offen["groessenklasse"]["klasse"], Value::Null);
+    assert_eq!(offen["termine"]["feststellung"], "2027-08-31", "{offen}");
+
     // The questions of the closing.
     for (s, w) in [
         ("arbeitnehmer", json!({ "anzahl": "1" })),
@@ -250,6 +255,10 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     .await;
     let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
     assert_eq!(w["groessenklasse"]["klasse"], "kleinst", "{}", w["groessenklasse"]);
+    assert_eq!(
+        w["termine"]["feststellung"], "2027-11-30",
+        "a small company has eleven months"
+    );
     assert_eq!(w["naechster_schritt"], "buchungen", "{}", w["schritte"]);
     assert_eq!(vorschlag(&w, "abschreibung")["zeilen"][0]["betrag"], "500.00");
     assert_eq!(vorschlag(&w, "gewerbesteuer")["vorlaeufig"], true);
@@ -696,4 +705,426 @@ async fn no_buchung_before_the_opening_values() {
         "{r}"
     );
     assert_eq!(i.buchen(&t, &m, "2026-07-01", "6815", "1800", "10.00").await.0, 200);
+}
+
+// ---------- The year change: reports across a Saldenvortrag (Bilanzidentität, § 252 Abs. 1 Nr. 1 HGB) ----------
+//
+// A locked 2026 and two movements in 2027 (revenue 10.000,00 on 2027-01-15, rent 2.000,00 on 2027-02-10). On every
+// 2027 date a balance is the opening value of 2026 plus the movements of 2027, nothing twice; a report of movements
+// stays a report of the period.
+
+/// The 2026 of `year_end_from_the_asset_to_the_berichtigung` closed and locked: bank 110.000,00 and Stammkapital
+/// 25.000,00 at the Stichtag, an Anlage on 0690 with its Abschreibung; then the two movements of 2027.
+async fn gesperrt_2026(i: &I) -> (String, String) {
+    let (t, m) = i.gmbh().await;
+    assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-03-31", "1800", "4400", "100000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "12000.00").await.0, 200);
+    let (_, kauf) = i.buchen(&t, &m, "2026-07-01", "0690", "1800", "3000.00").await;
+    i.ok(
+        &t,
+        &m,
+        "anlage.anlegen",
+        json!({ "buchung_id": kauf["buchung_id"], "bezeichnung": "Server", "lieferung": "2026-07-01", "jahre": 3,
+                "herkunft": "eigene_schaetzung", "begruendung": "Einsatzdauer im Betrieb" }),
+    )
+    .await;
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "1" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
+        ("hebesatz", json!({ "prozent": "400" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    for s in [
+        "rueckstellung_abschlusskosten",
+        "gewerbesteuer",
+        "koerperschaftsteuer",
+        "solidaritaetszuschlag",
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.uebernehmen",
+            json!({ "jahr": 2026, "schluessel": s }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(&t, &m, "jahr.festschreiben", json!({ "jahr": 2026 })).await;
+    assert_eq!(i.buchen(&t, &m, "2027-01-15", "1800", "4400", "10000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2027-02-10", "6310", "1800", "2000.00").await.0, 200);
+    (t, m)
+}
+
+fn zeile_von<'a>(r: &'a Value, konto: &str) -> &'a Value {
+    r["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["konto"] == konto)
+        .unwrap_or(&Value::Null)
+}
+
+/// SuSa, BWA, Liquidität and the Kontoblatt/Kontenplan over the year change: opening 110.000,00 on the bank Konto,
+/// 118.000,00 after the movements; the BWA of January and February 2027 holds only their movements.
+#[tokio::test]
+async fn wechsel_berichte_ohne_doppelzaehlung() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = gesperrt_2026(&i).await;
+    let q = |name: &'static str, p: Value| {
+        let (i, t, m) = (&i, t.clone(), m.clone());
+        async move { i.q(&t, &m, name, p).await }
+    };
+    // SuSa: the opening value of the Saldenvortrag once; the result of 2026 rides on 2970, not twice.
+    let s = q(
+        "bericht.susa",
+        json!({ "von": "2027-01-01", "bis": "2027-02-28", "ohne_vergleich": true }),
+    )
+    .await;
+    let b = zeile_von(&s, "1800");
+    assert_eq!(
+        (
+            b["anfangswert"].as_str(),
+            b["soll"].as_str(),
+            b["haben"].as_str(),
+            b["saldo"].as_str()
+        ),
+        (Some("110000.00"), Some("10000.00"), Some("2000.00"), Some("118000.00")),
+        "susa {s}"
+    );
+    assert_eq!(zeile_von(&s, "2900")["anfangswert"], "-25000.00", "{s}");
+    assert_eq!(
+        (s["summe"]["anfangswert"].as_str(), s["vortrag"].as_str()),
+        (Some("0"), Some("0")),
+        "{s}"
+    );
+    let s = q(
+        "bericht.susa",
+        json!({ "von": "2027-02-01", "bis": "2027-02-28", "ohne_vergleich": true }),
+    )
+    .await;
+    let b = zeile_von(&s, "1800");
+    assert_eq!(
+        (b["anfangswert"].as_str(), b["saldo"].as_str()),
+        (Some("120000.00"), Some("118000.00")),
+        "{s}"
+    );
+    // BWA: movements of the period only, never the opening values or the year before.
+    for (von, bis, erg) in [
+        ("2027-01-01", "2027-02-28", "8000.00"),
+        ("2027-02-01", "2027-02-28", "-2000.00"),
+    ] {
+        let w = q("bericht.bwa", json!({ "von": von, "bis": bis, "ohne_vergleich": true })).await;
+        assert_eq!(
+            (w["ergebnis"].as_str(), w["ergebnis_guv"].as_str()),
+            (Some(erg), Some(erg)),
+            "bwa {von} {w}"
+        );
+    }
+    // Liquidität today (2027-02-15): the balance of the bank Konto.
+    let l = q("bericht.liquiditaet", json!({})).await;
+    assert_eq!(l["bestand"]["betrag"], "118000.00", "{l}");
+    // Kontoblatt: from the opening Buchung on; a sheet of February starts with the balance of January.
+    let b = q(
+        "konto.blatt",
+        json!({ "konto": "1800", "von": "2027-01-01", "bis": "2027-02-28" }),
+    )
+    .await;
+    assert_eq!(
+        (b["anfangssaldo"].as_str(), b["endsaldo"].as_str()),
+        (Some("0"), Some("118000.00")),
+        "{b}"
+    );
+    assert_eq!(b["zeilen"][0]["saldo"], "110000.00", "the Saldenvortrag line: {b}");
+    let b = q(
+        "konto.blatt",
+        json!({ "konto": "1800", "von": "2027-02-01", "bis": "2027-02-28" }),
+    )
+    .await;
+    assert_eq!(
+        (b["anfangssaldo"].as_str(), b["endsaldo"].as_str()),
+        (Some("120000.00"), Some("118000.00")),
+        "{b}"
+    );
+    let b = q("konto.blatt", json!({ "konto": "1800", "bis": "2026-12-31" })).await;
+    assert_eq!(b["endsaldo"], "110000.00", "the closed year as before: {b}");
+    // Kontenplan: the balance of the Konto up to a day.
+    let k = q("kontenplan.lesen", json!({ "bis": "2027-02-28" })).await;
+    let saldo = |k: &Value, nr: &str| {
+        k["klassen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|c| c["konten"].as_array().unwrap())
+            .find(|x| x["nummer"] == nr)
+            .map(|x| x["saldo"].clone())
+    };
+    assert_eq!(saldo(&k, "1800"), Some(json!("118000.00")), "{k}");
+    assert_eq!(saldo(&k, "2900"), Some(json!("-25000.00")), "{k}");
+}
+
+/// The year-end of 2027 reads the Konten through the opening values: the Anlagenverzeichnis equals the Journal
+/// (Buchwert 1.500,00 after the Abschreibung 2027), and the closing entries of 2027 start from the opening values.
+#[tokio::test]
+async fn wechsel_jahresabschluss_pruefungen() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = gesperrt_2026(&i).await;
+    let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2027 })).await;
+    let a = pruefung(&w, "anlagen");
+    assert!(
+        a.iter().all(|x| x["posten"].as_array().unwrap().is_empty()),
+        "Anlagenverzeichnis equals Journal: {a:?}"
+    );
+    // The Saldenvortrag of 2027 (provisional) carries the bank balance once.
+    let sv = i.q(&t, &m, "jahr.saldenvortrag", json!({ "jahr": 2027 })).await;
+    assert_eq!(
+        sv["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["konto"] == "1800")
+            .map(|z| z["saldo"].clone()),
+        Some(json!("118000.00")),
+        "{sv}"
+    );
+    // The closing entry of the Abschreibung 2027 on the Anlage: a third of 3.000,00.
+    let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2027 })).await;
+    assert_eq!(vorschlag(&v, "abschreibung")["zeilen"][0]["betrag"], "1000.00", "{v}");
+}
+
+/// The Verwaltung over the year change: the bank balance beside the taxes (Rahmen of the distribution) and the final
+/// payment of a Bescheid against the Rückstellung that the Saldenvortrag carried: the Rückstellung counts once.
+#[tokio::test]
+async fn wechsel_verwaltung() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = gesperrt_2026(&i).await;
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2027-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
+                "kleinunternehmer": false, "finanzamt_land": "NW" }),
+    )
+    .await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+        )
+        .await;
+    let r = i
+        .q(&t, &m, "ausschuettung.rahmen", json!({ "geschaeftsjahr": 2026 }))
+        .await;
+    assert_eq!(r["bankguthaben"], "118000.00", "{r}");
+    // The Körperschaftsteuer Rückstellung of 2026 as the year-end posted it; the Bescheid asks 100,00 more.
+    let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    let rueck: decuma_core::Betrag = vorschlag(&v, "koerperschaftsteuer")["zeilen"][0]["betrag"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let zahlung = rueck + decuma_core::Betrag::from(100);
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.erfassen",
+            json!({ "steuerart": "koerperschaftsteuer", "jahr": 2026, "art": "jahresbescheid", "datum": "2027-02-12",
+                    "bekanntgabeweg": "post", "angaben": { "zeilen": { "abschlusszahlung_koerperschaftsteuer": zahlung.to_string() } } }),
+        )
+        .await;
+    i.ok(&t, &m, "bescheid.bestaetigen", json!({ "id": b["id"] })).await;
+    i.ok(
+        &t,
+        &m,
+        "steuerzahlung.vermerken",
+        json!({ "jahr": 2027, "schluessel": format!("bescheid-{}-0", b["id"].as_str().unwrap()), "gezahlt_am": "2027-02-14",
+                "bankkonto_id": bk["bankkonto_id"] }),
+    )
+    .await;
+    let blatt = |konto: &'static str| i.q(&t, &m, "konto.blatt", json!({ "konto": konto, "bis": "2027-02-28" }));
+    assert_eq!(
+        blatt("3040").await["endsaldo"],
+        "0.00",
+        "the Rückstellung is used up once"
+    );
+    assert_eq!(
+        blatt("7603").await["endsaldo"],
+        "100.00",
+        "the excess on the tax for previous years"
+    );
+}
+
+/// Found by the scenario runs: a Zusammenfassende Meldung in the year (an EU customer) made the
+/// workbook of the closing refuse, because the Umsatzsteuer check read it as a Voranmeldung; and
+/// the Verprobung of an input key (Vorsteuer) or of reverse charge reported a difference of the
+/// whole tax, because it read only the Umsatzsteuer line and its sign.
+#[tokio::test]
+async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_charge() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    i.ok(
+        &t,
+        &m,
+        "rechnungsangaben.setzen",
+        json!({ "absender": { "strasse": "Musterweg 1", "plz": "12345", "ort": "Musterstadt", "ust_idnr": format!("DE{}", "0".repeat(9)) } }),
+    )
+    .await;
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "geschaeftspartner.anlegen",
+            json!({ "name": "Kunde FR", "strasse": "Rue 1", "plz": "75000", "ort": "Paris", "land": "FR", "sitz": "eu", "ust_idnr": format!("FR{}", "0".repeat(11)), "rollen": ["kunde"], "kundenart": "unternehmer" }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "rechnung.entwurf_anlegen",
+            json!({ "kunde_id": k["geschaeftspartner_id"], "leistungsdatum": "2026-11-10",
+                "positionen": [{ "bezeichnung": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "kategorie": "erloes_eu_unternehmer" }] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "rechnung.ausstellen",
+        json!({ "rechnung_id": r["rechnung_id"] }),
+    )
+    .await;
+    for (nr, kat, satz) in [("ER-1", "buerobedarf", Some("19")), ("ER-2", "software_eu", None)] {
+        let d: Value = i
+            .http
+            .post(format!("{}/v1/dateien", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {nr}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+        let mut zeile = json!({ "kategorie": kat, "netto": "1000.00" });
+        if let Some(s) = satz {
+            zeile["steuersatz"] = json!(s);
+        }
+        i.ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": { "belegart": "rechnung",
+                "aussteller": format!("Lieferant {nr}"), "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
+                "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-11-12", "zeilen": [zeile] } }),
+        )
+        .await;
+    }
+    let l = i.q(&t, &m, "meldung.liste", json!({})).await;
+    assert!(l.to_string().contains("zm-2026-Q4"), "{l}");
+    let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    let v = pruefung(&w, "verprobung");
+    assert_eq!(v.len(), 2, "VST_19 and RC_EU_19: {v:?}");
+    assert!(v.iter().all(|p| p["stand"] == "geprueft"), "{v:?}");
+}
+
+/// Found by the scenario runs: in a loss year the tax provisions read 0.00 and could neither be
+/// posted nor declined, so the Jahresabschluss waited for them. Nothing to book is no entry.
+#[tokio::test]
+async fn a_loss_year_declines_the_tax_provisions() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
+    assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "12000.00").await.0, 200);
+    for (s, w) in [
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
+        ("vorjahr", json!({ "neugruendung": true })),
+        ("holding", json!({ "nur_beteiligungen": false })),
+        ("hebesatz", json!({ "prozent": "400" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "abschluss.angabe",
+            json!({ "jahr": 2026, "schluessel": s, "wert": w }),
+        )
+        .await;
+    }
+    i.ok(&t, &m, "abschlussbuchung.uebernehmen", json!({ "jahr": 2026 }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "abschluss.angabe",
+        json!({ "jahr": 2026, "schluessel": "verzicht_rueckstellung_abschlusskosten", "wert": { "grund": "keine" } }),
+    )
+    .await;
+    let w = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    for s in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
+        assert!(vorschlag(&w, s).is_null(), "{s}: {w}");
+    }
+    i.ok(&t, &m, "jahresabschluss.aufstellen", json!({ "jahr": 2026 }))
+        .await;
+}
+
+/// Found by the scenario runs: a Buchung by hand that cites a Beleg books that Beleg's Vorgang, so
+/// it no longer counts as open for the Freigabe of the Voranmeldung; a Storno opens it again.
+#[tokio::test]
+async fn a_buchung_citing_a_beleg_books_its_vorgang() {
+    let i = start("2026-03-20T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/dateien", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Messgeraet\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+    i.ok(
+        &t,
+        &m,
+        "belegdaten.korrigieren",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Lieferant", "belegdatum": "2026-03-06",
+            "leistungsdatum": "2026-03-06", "rechnungsnummer": "MT-1", "rechnung_erhalten_am": "2026-03-06", "zeilen": [] } }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.buchen",
+            json!({ "datum": "2026-03-06", "text": "Messgerät", "belege": [b["beleg_id"]], "zeilen": [
+                { "konto": "0690", "seite": "soll", "betrag": "1000.00", "steuerschluessel": "VST_19" },
+                { "konto": "1800", "seite": "haben", "betrag": "1190.00" }] }),
+        )
+        .await;
+    let zustand = || i.q(&t, &m, "vorgang.lesen", json!({ "vorgang_id": b["vorgang_id"] }));
+    assert_eq!(zustand().await["zustand"], "gebucht");
+    i.ok(&t, &m, "buchung.stornieren", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_ne!(zustand().await["zustand"], "gebucht");
 }

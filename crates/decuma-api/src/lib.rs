@@ -76,7 +76,10 @@ pub struct Nobody;
 
 impl Authenticate for Nobody {
     fn authenticate<'a>(&'a self, _: &'a HeaderMap, _: Scope, _: bool) -> BoxFuture<'a, Result<Caller, Error>> {
-        Box::pin(async { Err(Error::new(Code::NotAuthenticated, "no credentials")) })
+        Box::pin(async {
+            Err(Error::new(Code::NotAuthenticated, "no credentials")
+                .de("Melde dich an oder gib einen API-Schlüssel an."))
+        })
     }
 }
 
@@ -128,16 +131,18 @@ pub fn status(code: Code) -> StatusCode {
     }
 }
 
-/// RFC 9457 problem details with the stable code, in the caller's language.
-pub fn problem(e: &Error, sprache: Sprache) -> Response {
+/// RFC 9457 problem details with the stable code, in the caller's language; plain words for a
+/// person in the web app (`web`, [`Error::texte`]).
+pub fn problem(e: &Error, sprache: Sprache, web: bool) -> Response {
     let s = status(e.code);
+    let (detail, next_step) = e.texte(sprache, web);
     let body = json!({
         "type": format!("urn:decuma:problem:{}", e.code.as_str()),
         "title": e.code.as_str().replace('_', " "),
         "status": s.as_u16(),
         "code": e.code.as_str(),
-        "detail": e.detail(sprache),
-        "next_step": e.next_step(sprache),
+        "detail": detail,
+        "next_step": next_step,
     });
     (
         s,
@@ -175,7 +180,7 @@ async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: By
     let (result, sprache) = call(&api, kind, &name, &headers, &body).await;
     let mut v = match result {
         Ok(v) => v,
-        Err(e) => return problem(&e, sprache),
+        Err(e) => return problem(&e, sprache, is_web(&headers)),
     };
     let mut set_cookie = None;
     if kind == Kind::Command && is_web(&headers) {
@@ -204,19 +209,17 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
     let asked = accept_language(headers);
     let mut sprache = asked.unwrap_or_default();
     let result = async {
-        let entry = api
-            .exec
-            .registry
-            .get(name)
-            .filter(|e| e.kind == kind)
-            .ok_or_else(|| Error::new(Code::UnknownCommand, format!("unknown: {name}")))?;
+        let entry = api.exec.registry.get(name).filter(|e| e.kind == kind).ok_or_else(|| {
+            Error::new(Code::UnknownCommand, format!("unknown: {name}"))
+                .de(format!("Diesen Befehl gibt es nicht: {name}"))
+        })?;
         let envelope: Envelope = if body.is_empty() {
             Envelope {
                 payload: empty(),
                 begruendung: None,
             }
         } else {
-            serde_json::from_slice(body).map_err(|e| Error::new(Code::Validation, format!("request body: {e}")))?
+            serde_json::from_slice(body).map_err(decuma_commands::aus_serde)?
         };
         let caller = if entry.scope == Scope::Installation {
             Caller {
@@ -234,7 +237,10 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
             .get(IDEMPOTENCY_KEY)
             .map(|v| v.to_str().map(str::to_string))
             .transpose()
-            .map_err(|_| Error::new(Code::Validation, "idempotency key is not visible ASCII"))?;
+            .map_err(|_| {
+                Error::new(Code::Validation, "idempotency key is not visible ASCII")
+                    .de("Der Idempotency-Key darf nur sichtbare ASCII-Zeichen enthalten.")
+            })?;
         let call = Call {
             actor: caller.actor,
             session: caller.session,

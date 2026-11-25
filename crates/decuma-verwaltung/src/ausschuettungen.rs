@@ -214,7 +214,7 @@ impl Command for Buchen {
         let [betrieb] = betriebe[..] else {
             return Err(validation(
                 "the Mandant has not exactly one Betrieb",
-                "Der Mandant hat nicht genau einen Betrieb.",
+                "Es gibt nicht genau einen Betrieb.",
             ));
         };
         let plan = journal::plan(ctx, betrieb, zufluss, true).await?;

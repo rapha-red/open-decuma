@@ -25,6 +25,7 @@ pub mod einmal;
 pub mod export;
 mod mcp;
 pub mod oauth;
+pub mod ratenbegrenzung;
 mod run;
 mod web;
 pub use run::run;
@@ -332,6 +333,7 @@ impl App {
             e.links = aus_umgebung.links;
             e.personen_max = aus_umgebung.personen_max;
             e.gehostet = aus_umgebung.gehostet;
+            e.rechtstexte = aus_umgebung.rechtstexte;
             e
         } else {
             aus_umgebung
@@ -343,14 +345,18 @@ impl App {
         if dev && email.domain.is_none() {
             email.domain = Some("example.net".into());
         }
-        let mut services = Services::default()
+        let services = Services::default()
             .with(zeitzone)
             .with(grenzen)
             .with(netz)
             .with(email)
             .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
-            .with_arc(ablage)
+            .with_arc(ablage);
+        let richtlinie = decuma_mandant::Richtlinie {
+            rechtstexte: einstellungen.rechtstexte.clone(),
+        };
+        let mut services = services
             .with(einstellungen)
             .with(Mcp::from_env().map_err(anyhow::Error::msg)?);
         if dev {
@@ -380,18 +386,33 @@ impl App {
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
             .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen))
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
-        // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
-        // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
+        // The model ports (ADR 0045), off by default: `http` is the generic chat-completions
+        // provider configured by DECUMA_LESUNG_* / DECUMA_ENTSCHEIDUNG_*; `decuma dev` offers the
+        // OCR fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let chat = |p: &str| decuma_ports::chat::ChatCompletions::from_vars(p, env).map(Arc::new);
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
         let services = match (lesung.as_str(), dev) {
             ("", _) => services,
+            ("http", _) => services.with(Lesung(chat("DECUMA_LESUNG").map_err(anyhow::Error::msg)?)),
             ("fake", true) => {
                 let fake = Arc::new(LesungFake::default());
                 services.with(Lesung(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_LESUNG={other:?}: this build has no such reading provider; the fake runs only under decuma dev"
+                "DECUMA_LESUNG={other:?}: this build has no such reading provider (http, or fake under decuma dev)"
             ),
+        };
+        let services = match std::env::var("DECUMA_ENTSCHEIDUNG").unwrap_or_default().as_str() {
+            "" => services,
+            "http" => {
+                let p = chat("DECUMA_ENTSCHEIDUNG").map_err(anyhow::Error::msg)?;
+                services.with(decuma_ports::Entscheidung {
+                    schwelle: p.schwelle(),
+                    port: p,
+                })
+            }
+            other => bail!("DECUMA_ENTSCHEIDUNG={other:?}: this build has no such decision provider (http)"),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_HINWEISQUELLE=fake. Without one only rule Hinweise exist.
@@ -420,14 +441,7 @@ impl App {
                 services.with(decuma_arbeit::webpush::PushDienst(Arc::new(w)))
             }
         };
-        Ok(Self::with(
-            db,
-            clock,
-            registry,
-            auth,
-            Arc::new(decuma_mandant::Richtlinie),
-            services,
-        ))
+        Ok(Self::with(db, clock, registry, auth, Arc::new(richtlinie), services))
     }
 
     /// The installation with the OCR fake as its reading port (tests; `decuma dev` with
@@ -479,6 +493,12 @@ impl App {
     /// The installation with the remote MCP endpoint switched as given.
     pub fn mit_mcp(mut self, m: Mcp) -> Self {
         self.exec.services = Arc::new((*self.exec.services).clone().with(m));
+        self
+    }
+
+    /// The installation with the version `/health` shows (unset: no schema).
+    pub fn mit_version(mut self, v: Version) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(v));
         self
     }
 
@@ -630,7 +650,7 @@ async fn dev_email(
     let raw = if matches!(erlaubt, Ok(Some(false))) { None } else { raw };
     match decuma_arbeit::eingang::zustellen(&app.exec, &q.an, &q.von, raw, zu_gross).await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => decuma_api::problem(&e, Default::default()),
+        Err(e) => decuma_api::problem(&e, Default::default(), false),
     }
 }
 
@@ -776,6 +796,22 @@ async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_port
     Json(sammler.liste())
 }
 
+/// The deployed version that `/health` shows (decuma #57): the commits a release script compiled
+/// in (`DECUMA_COMMIT` of the build's own repository, `DECUMA_OPEN_COMMIT` of open-decuma; absent in
+/// other builds) and the newest migration of the build, which `migrate` applied before `serve`.
+#[derive(Clone, Copy, Default)]
+pub struct Version {
+    pub schema: Option<i64>,
+}
+
+impl Version {
+    pub fn of(m: &decuma_store::Migrator) -> Self {
+        Version {
+            schema: m.migrations.iter().map(|m| m.version).max(),
+        }
+    }
+}
+
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
     let db = sqlx::query("select 1").execute(&app.exec.pool).await.is_ok();
     let time = app.exec.clock.now();
@@ -788,7 +824,9 @@ async fn health(State(app): State<App>) -> Json<serde_json::Value> {
         .map(|z| *z)
         .unwrap_or_default();
     Json(
-        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time) }),
+        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time),
+            "version": { "commit": option_env!("DECUMA_COMMIT"), "open_decuma": option_env!("DECUMA_OPEN_COMMIT"),
+                         "schema": app.exec.services.get::<Version>().map(|v| v.schema).unwrap_or_default() } }),
     )
 }
 
@@ -834,6 +872,9 @@ struct Schritt {
     /// The step is a query (its result only feeds `merke`).
     #[serde(default)]
     abfrage: bool,
+    /// The step must be refused (a scenario checks the refusal's wording).
+    #[serde(default)]
+    abgelehnt: bool,
     /// After the step the outbox is delivered (the Regel engine, webhooks, notifications), as
     /// the server would.
     #[serde(default)]
@@ -866,9 +907,8 @@ fn einsetzen(v: &mut serde_json::Value, vars: &std::collections::BTreeMap<String
 
 /// Replays a named seed as Commands at its fixed clock (moved by steps that name a `zeit`), so
 /// that the Command-Log of the seeded Mandant is complete. Returns the variables it kept.
-pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
-    let mut vars: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
-    let text = match name {
+fn seed_text(name: &str) -> Result<&'static str> {
+    Ok(match name {
         "muster-gmbh" => include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
@@ -876,69 +916,183 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
         other => bail!(
             "unknown seed {other}; known: muster-gmbh, muster-haushalt, muster-gmbh-jahresabschluss, muster-freiberuflerin"
         ),
+    })
+}
+
+/// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
+pub fn seed_zugang(name: &str) -> Result<(String, String)> {
+    let seed: Seed = serde_json::from_str(seed_text(name)?)?;
+    let p = seed
+        .schritte
+        .iter()
+        .find(|s| s.command == "account.registrieren")
+        .map(|s| &s.payload)
+        .with_context(|| format!("seed {name} registers no person"))?;
+    let feld = |k: &str| {
+        p[k].as_str()
+            .map(String::from)
+            .with_context(|| format!("seed {name}: no {k}"))
     };
-    let seed: Seed = serde_json::from_str(text)?;
-    // The seed books against the rule data of this build; loading is idempotent.
-    decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
-    let mut exec = app.exec.clone();
-    // The seed is the installation: it registers its persons whatever the policy says.
-    exec.services = Arc::new((*exec.services).clone().with(decuma_mandant::Registrierung::Offen));
-    let clock = Arc::new(SettableClock::new(seed.zeit));
-    exec.clock = clock.clone();
-    // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
-    // network, the same every time.
-    let netz = decuma_arbeit::webhook::Netz {
-        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").map_err(anyhow::Error::msg)?,
-        aufloesen: Arc::new(|_, port| {
-            Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
-        }),
-    };
-    exec.services = Arc::new((*exec.services).clone().with(netz));
-    let dispatcher =
-        decuma_commands::outbox::Dispatcher::new(exec.pool.clone(), clock.clone(), decuma_arbeit::consumers(&exec));
-    let id = |vars: &std::collections::BTreeMap<String, serde_json::Value>, n: &String| -> Result<Uuid> {
-        vars.get(n)
+    Ok((feld("email")?, feld("passwort")?))
+}
+
+pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    let text = seed_text(name)?;
+    let mut a = Abspielen::neu(app, name, text, Default::default()).await?;
+    while a.schritt().await?.is_some() {}
+    Ok(a.variablen())
+}
+
+/// A seed replayed step by step (the scenario runner checks between steps).
+pub struct Abspielen {
+    name: String,
+    exec: Executor,
+    pub clock: Arc<SettableClock>,
+    dispatcher: decuma_commands::outbox::Dispatcher,
+    vars: std::collections::BTreeMap<String, serde_json::Value>,
+    schritte: std::collections::VecDeque<Schritt>,
+    gesamt: usize,
+    sprache: decuma_commands::Sprache,
+}
+
+impl Abspielen {
+    pub async fn neu(app: &App, name: &str, text: &str, sprache: decuma_commands::Sprache) -> Result<Self> {
+        let seed: Seed = serde_json::from_str(text)?;
+        // The seed books against the rule data of this build; loading is idempotent.
+        decuma_regelwerk::laden(&app.exec.pool, &decuma_regelwerk::eingebaut(), seed.zeit).await?;
+        let mut exec = app.exec.clone();
+        // The seed is the installation: it registers its persons whatever the policy says.
+        exec.services = Arc::new((*exec.services).clone().with(decuma_mandant::Registrierung::Offen));
+        let clock = Arc::new(SettableClock::new(seed.zeit));
+        exec.clock = clock.clone();
+        // Webhook targets of the seed resolve to a closed local port: deliveries fail without the
+        // network, the same every time.
+        let netz = decuma_arbeit::webhook::Netz {
+            erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").map_err(anyhow::Error::msg)?,
+            aufloesen: Arc::new(|_, port| {
+                Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
+            }),
+        };
+        exec.services = Arc::new((*exec.services).clone().with(netz));
+        let dispatcher =
+            decuma_commands::outbox::Dispatcher::new(exec.pool.clone(), clock.clone(), decuma_arbeit::consumers(&exec));
+        Ok(Self {
+            name: name.into(),
+            exec,
+            clock,
+            dispatcher,
+            vars: Default::default(),
+            gesamt: seed.schritte.len(),
+            schritte: seed.schritte.into(),
+            sprache,
+        })
+    }
+
+    /// The variables kept so far (strings only).
+    pub fn variablen(&self) -> std::collections::BTreeMap<String, String> {
+        self.vars
+            .iter()
+            .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+            .collect()
+    }
+
+    fn id(&self, n: &str) -> Result<Uuid> {
+        self.vars
+            .get(n)
             .and_then(|v| v.as_str())
             .and_then(|v| v.parse().ok())
             .with_context(|| format!("seed variable {n} not set"))
-    };
-    for mut s in seed.schritte {
-        if let Some(z) = s.zeit {
-            clock.set(z);
-        }
-        let actor = match s.als.as_deref() {
+    }
+
+    /// A call as the Account of variable `als` on the Mandant of variable `auf`.
+    fn call(
+        &self,
+        als: Option<&str>,
+        auf: Option<&str>,
+        konto: Option<&str>,
+        name: &str,
+        payload: serde_json::Value,
+        begruendung: Option<String>,
+    ) -> Result<Call> {
+        let actor = match als {
             Some("system") => Actor::System { name: "seed".into() },
             Some(n) => Actor::Human {
-                account_id: AccountId(id(&vars, &n.to_string())?),
+                account_id: AccountId(self.id(n)?),
             },
             None => Actor::Anonymous,
         };
-        let target = match (&s.auf, &s.konto, &actor) {
-            (Some(n), _, _) => Target::Mandant(MandantId(id(&vars, n)?)),
-            (None, Some(n), _) => Target::Account(AccountId(id(&vars, n)?)),
+        let target = match (auf, konto, &actor) {
+            (Some(n), _, _) => Target::Mandant(MandantId(self.id(n)?)),
+            (None, Some(n), _) => Target::Account(AccountId(self.id(n)?)),
             (None, None, Actor::Human { account_id }) => Target::Account(*account_id),
             (None, None, _) => Target::Account(AccountId(Uuid::nil())),
         };
-        einsetzen(&mut s.payload, &vars)?;
-        let call = Call {
+        Ok(Call {
             actor,
             session: None,
             address: None,
-            sprache: Default::default(),
+            sprache: self.sprache,
             target,
-            name: s.command.clone(),
-            payload: s.payload,
+            name: name.into(),
+            payload,
             idempotency_key: None,
-            begruendung: Some(s.begruendung.unwrap_or_else(|| format!("Seed {name}"))),
+            begruendung: Some(begruendung.unwrap_or_else(|| format!("Seed {}", self.name))),
+        })
+    }
+
+    /// A query as `als` on `auf` at the current clock.
+    pub async fn abfrage(
+        &self,
+        als: &str,
+        auf: &str,
+        name: &str,
+        payload: serde_json::Value,
+    ) -> Result<serde_json::Value, decuma_commands::Error> {
+        let call = self
+            .call(Some(als), Some(auf), None, name, payload, None)
+            .map_err(|e| decuma_commands::Error::new(decuma_commands::Code::Validation, e.to_string()))?;
+        self.exec.query(call).await
+    }
+
+    /// Runs the next step: None at the end, else the step's index, Command and result (a refusal
+    /// is an error of the step).
+    pub async fn schritt(&mut self) -> Result<Option<(usize, String, serde_json::Value)>> {
+        let Some(mut s) = self.schritte.pop_front() else {
+            return Ok(None);
         };
-        let out = if s.abfrage {
-            exec.query(call).await
-        } else {
-            exec.execute(call).await
+        if let Some(z) = s.zeit {
+            self.clock.set(z);
         }
-        .with_context(|| format!("seed step {}", s.command))?;
+        einsetzen(&mut s.payload, &self.vars)?;
+        let call = self.call(
+            s.als.as_deref(),
+            s.auf.as_deref(),
+            s.konto.as_deref(),
+            &s.command,
+            s.payload,
+            s.begruendung,
+        )?;
+        let out = if s.abfrage {
+            self.exec.query(call).await
+        } else {
+            self.exec.execute(call).await
+        };
+        // A step meant to be refused yields the refusal as the caller reads it.
+        let out = match (out, s.abgelehnt) {
+            (Err(e), true) => {
+                serde_json::json!({ "code": e.code.as_str(), "detail": e.detail(self.sprache), "next_step": e.next_step(self.sprache) })
+            }
+            (Ok(r), true) => bail!("seed step {} was not refused: {r}", s.command),
+            (r, false) => r.with_context(|| format!("seed step {}", s.command))?,
+        };
         if s.zustellen {
-            while dispatcher.run_once().await.map_err(|e| anyhow::anyhow!(e.message))? > 0 {}
+            while self
+                .dispatcher
+                .run_once()
+                .await
+                .map_err(|e| anyhow::anyhow!(e.message))?
+                > 0
+            {}
         }
         for (var_name, field) in s.merke {
             let v = out
@@ -948,13 +1102,10 @@ pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<St
                     None => v.clone(),
                 })
                 .with_context(|| format!("seed: no {field} in the result of {}", s.command))?;
-            vars.insert(var_name, v);
+            self.vars.insert(var_name, v);
         }
+        Ok(Some((self.gesamt - self.schritte.len() - 1, s.command, out)))
     }
-    Ok(vars
-        .into_iter()
-        .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
-        .collect())
 }
 
 /// Serves the router and runs the outbox dispatcher until SIGINT or SIGTERM.
@@ -989,7 +1140,10 @@ pub async fn serve(
         tracing::info!(%addr, "e-mail receiver listening");
         jobs.push(tokio::spawn(decuma_arbeit::smtp::dienen(smtp, app.exec.clone())));
     }
-    let served = axum::serve(listener, router).with_graceful_shutdown(shutdown()).await;
+    // The peer address counts for the rate limits when no proxy names the caller.
+    let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown())
+        .await;
     worker.abort();
     jobs.iter().for_each(|j| j.abort());
     Ok(served?)
@@ -1090,4 +1244,10 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         Ok(v)
     })
+}
+
+#[test]
+fn dev_prints_the_account_of_its_own_seed() {
+    assert_eq!(seed_zugang("muster-gmbh").unwrap().0, "erika.muster@example.com");
+    assert_eq!(seed_zugang("muster-haushalt").unwrap().0, "max.mustermann@example.com");
 }

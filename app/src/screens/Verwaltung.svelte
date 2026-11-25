@@ -37,7 +37,7 @@
     if (teil === '' || teil === 'zahlungen') query('steuerzahlungen.plan', { jahr }).then((r) => (plan = r), (e) => (error = e))
     if (teil === 'ausschuettung' && !id) query('ausschuettung.rahmen', { geschaeftsjahr: jahr - 1 }).then((r) => (rahmen = r), (e) => (error = e))
     if (teil === 'ausschuettung' && id) query('ausschuettung.beschluss_lesen', { id }).then((r) => (beschluss = r), (e) => (error = e))
-    if (teil === 'ausschuettung' || (teil === 'antraege' && id === 'bank')) query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
+    if (teil === 'ausschuettung') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
     if (teil === '' || teil === 'gruendung') query('gruendung.checkliste', {}).then((r) => (gruendung = r), (e) => (error = e))
     if (teil === '') query('pflichten.kalender', { jahr }).then((r) => (kalender = r), (e) => (error = e))
     if (teil === 'zahlungen') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), (e) => (error = e))
@@ -120,17 +120,30 @@
   const ROUTE = Object.fromEntries(Object.entries(FORM).map(([r, f]) => [f, r]))
   let katalog = $state<Schemas['Katalogeintrag'][]>([])
   let einr = $state<Schemas['Einreichung'] | null>(null)
+  let eingaben_ = $state<Schemas['Einreichung'][]>([])
   let hinweise = $state<string[]>([])
   let af = $state<Record<string, string>>({ steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' })
   let sitz = $state(true)
   let anGeprueft = $state(false)
   let ein = $state({ am: heute(), referenz: '' })
   let antw = $state({ ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' })
+  // Every Antrag starts empty: what was typed for one never shows in another.
+  $effect(() => {
+    void id
+    af = { steuerart: 'koerperschaftsteuer', jahr: String(jahr), bis: '', begruendung: '', einkommen: '', anschrift: '', ereignis_am: heute(), betreff: '', text: '' }
+    sitz = true
+    anGeprueft = false
+    ein = { am: heute(), referenz: '' }
+    antw = { ergebnis: 'bewilligt', am: heute(), gewaehrter_tag: '' }
+    hinweise = []
+  })
   $effect(() => {
     void neu
     if (teil !== 'antraege' || id === 'dfv') return
     error = null
     query('antrag.katalog', {}).then((r) => (katalog = r), (e) => (error = e))
+    if (!id) query('einreichung.liste', {}).then((r) => (eingaben_ = r.filter((x) => x.art === 'antrag')), () => {})
+    if (id === 'bank') query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (konto ||= konten[0]?.bankkonto_id ?? '')), () => {})
     const e = route.query.e
     if (e) query('einreichung.lesen', { id: e }).then((r) => (einr = r), (x) => (error = x))
     else einr = null
@@ -238,45 +251,45 @@
       {#if gruendung?.in_gruendung}
         <li>
           <div class="was"><a class="strong" href="#/steuern/verwaltung/gruendung">{t('vw.gr.gruendung')}</a><p class="quiet">{t('vw.gruendung.lead')}</p></div>
-          <a class="btn primary" href="#/steuern/verwaltung/gruendung">{t('vw.oeffnen')}</a>
+          <a class="btn primary" href="#/steuern/verwaltung/gruendung">{t('vw.do.gruendung')}</a>
         </li>
       {/if}
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/verwaltung/post">{t('vw.gr.post')}</a>
+          <span class="punkt" class:attn={offenePost.length > 0}></span><a class="strong" href="#/steuern/verwaltung/post">{t('vw.gr.post')}</a>
           <p class="quiet">{offenePost.length ? t('vw.post.offen', { n: offenePost.length }) : t('vw.post.ruhig')}</p>
         </div>
-        <a class="btn" class:primary={offenePost.length > 0} href="#/steuern/verwaltung/post">{t('vw.oeffnen')}</a>
+        <a class="btn" class:primary={offenePost.length > 0} href="#/steuern/verwaltung/post">{t('vw.do.post')}</a>
       </li>
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/verwaltung/zahlungen">{t('vw.gr.zahlungen')}</a>
+          <span class="punkt" class:attn={!!offeneZahlungen[0]}></span><a class="strong" href="#/steuern/verwaltung/zahlungen">{t('vw.gr.zahlungen')}</a>
           <p class="quiet">
             {#if offeneZahlungen[0]}{t('vw.zahl.offen', { was: offeneZahlungen[0].bezeichnung, tag: datum(offeneZahlungen[0].faellig) })}{:else}{t('vw.zahl.ruhig')}{/if}
           </p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/zahlungen">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/zahlungen">{t('vw.do.zahlungen')}</a>
       </li>
       <li>
         <div class="was">
-          <a class="strong" href={`#/steuern/jahresabschluss/${jahr - 1}`}>{t('vw.gr.abschluss')}</a>
+          <a class="strong" href="#/steuern/jahresabschluss">{t('vw.gr.abschluss')}</a>
           <p class="quiet">{t('vw.ab.lead')}</p>
         </div>
-        <a class="btn" href={`#/steuern/jahresabschluss/${jahr - 1}`}>{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/jahresabschluss">{t('vw.do.abschluss')}</a>
       </li>
       <li>
         <div class="was">
           <a class="strong" href="#/steuern/verwaltung/ausschuettung">{t('vw.gr.aus')}</a>
           <p class="quiet">{t('vw.aus.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/ausschuettung">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/ausschuettung">{t('vw.do.aus')}</a>
       </li>
       <li>
         <div class="was">
           <a class="strong" href="#/steuern/verwaltung/antraege">{t('vw.an.titel')}</a>
           <p class="quiet">{t('vw.an.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/antraege">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/antraege">{t('vw.do.an')}</a>
       </li>
     </ul>
     {#if kalender}
@@ -316,6 +329,7 @@
         <li><span>{t('vw.aus.jue')}</span><span class="amount">{geld(r.jahresueberschuss)}</span></li>
         <li><span>{t('vw.aus.gv')}</span><span class="amount">{geld(r.gewinnvortrag)}</span></li>
         {#if Number(r.verlustvortrag)}<li><span>{t('vw.aus.vv')}</span><span class="amount">{geld(r.verlustvortrag)}</span></li>{/if}
+        {#if Number(r.einstellung_gesetzliche_ruecklage)}<li data-testid="aus-ruecklage"><span use:tip={t('vw.aus.rl.tip')}>{t('vw.aus.rl')}</span><span class="amount">−{geld(r.einstellung_gesetzliche_ruecklage)}</span></li>{/if}
         <li><span class="strong">{t('vw.aus.verf')}</span><span class="amount strong">{geld(r.verfuegbar)}</span></li>
         <li><span>{t('vw.aus.ek')} · {t('vw.aus.sk')}</span><span class="amount">{geld(r.eigenkapital)} · {geld(r.stammkapital)}</span></li>
         <li><span>{t('vw.aus.frist')}</span><span>{datum(r.frist_des_beschlusses)}</span></li>
@@ -377,7 +391,7 @@
       {#if gruendung.in_gruendung}
         <ul class="rows" data-testid="gruendung-schritte">
           {#each gruendung.schritte as x (x.aufgabe)}
-            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art} · {x.art}{/if}</span></li>
+            <li><span>{x.aufgabe}</span><span>{#if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.datum}{datum(x.datum)}{/if}{#if x.art}{' · '}{x.art}{/if}</span></li>
           {/each}
         </ul>
         <p class="quiet">{gruendung.methode}</p>
@@ -440,19 +454,20 @@
       <p>{t('vw.frist', { tag: datum(b.frist_bis) })}</p>
     {/if}
     <h3>{t('vw.vergleich')}</h3>
-    {#if b.abweichungen.length}
+    {#if b.verglichen.length}
       <div class="table">
         <table aria-label={t('vw.vergleich')}>
           <thead><tr><th scope="col"></th><th scope="col" class="num">{t('vw.erklaert')}</th><th scope="col" class="num">{t('vw.bescheid')}</th><th scope="col" class="num">{t('vw.abweichung')}</th></tr></thead>
           <tbody>
-            {#each b.abweichungen as z (z.bezeichnung)}
-              <tr><td class="first">{z.bezeichnung}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{geld(z.abweichung)}</td></tr>
+            {#each b.verglichen as z (z.bezeichnung)}
+              <tr><td class="first">{z.bezeichnung}</td><td class="num" data-label={t('vw.erklaert')}>{geld(z.erklaert)}</td><td class="num" data-label={t('vw.bescheid')}>{geld(z.bescheid)}</td><td class="num" data-label={t('vw.abweichung')}>{Number(z.abweichung) ? geld(z.abweichung) : '–'}</td></tr>
             {/each}
           </tbody>
         </table>
       </div>
+      {#if !b.abweichungen.length}<p class="quiet">{t('vw.keine_abweichung')}</p>{/if}
     {:else}
-      <p class="quiet">{t('vw.keine_abweichung')}</p>
+      <p class="quiet">{t('vw.vergleich.leer')}</p>
     {/if}
     {#if b.zahlungen.length}
       <ul class="rows">{#each b.zahlungen as z (z.bezeichnung + z.faellig)}<li><span>{z.bezeichnung}</span><span>{geld(z.betrag)}{#if z.faellig}{' · '}{datum(z.faellig)}{/if}</span></li>{/each}</ul>
@@ -473,11 +488,11 @@
           <li data-testid="zahlung-{z.schluessel}">
             <div class="was">
               <span class="strong">{z.bezeichnung}</span>
-              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag} · {t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
+              <p class="quiet">{z.faellig ? datum(z.faellig) : ''} · {t('vw.zahl.empfaenger')} {z.empfaenger} · <span use:tip={t('vw.zahl.zweck')}>{z.verwendungszweck}</span>{#if z.solidaritaetszuschlag}{' · '}{t('vw.zahl.soli', { b: geld(z.solidaritaetszuschlag) })}{/if}</p>
             </div>
             <div class="tun">
               <span class="amount">{z.betrag ? geld(z.betrag) : t('vw.zahl.ohne_betrag')}</span>
-              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id} · {t('vw.zahl.bank')}{:else if z.buchung_id} · {t('vw.zahl.gebucht')}{/if}</span>
+              {#if z.zustand === 'bezahlt'}<span class="quiet">{t('vw.zahl.bezahlt_am', { tag: datum(z.gezahlt_am) })}{#if z.bankumsatz_id}{' · '}{t('vw.zahl.bank')}{:else if z.buchung_id}{' · '}{t('vw.zahl.gebucht')}{/if}</span>
                 {#if z.kandidat}<button type="button" class="btn primary" disabled={busy} use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => abgleichen(z.schluessel, z.kandidat!, false)}>{t('vw.zahl.abgleichen')}</button>{/if}
               {:else if z.betrag}
                 {#if offenFuer === z.schluessel}
@@ -486,7 +501,7 @@
                     {#if !z.kandidat && konten.length > 1}<label class="field"><span>{t('vw.zahl.konto')}</span><select bind:value={konto}>{#each konten as k (k.bankkonto_id)}<option value={k.bankkonto_id}>{k.name}</option>{/each}</select></label>{/if}
                     <button class="btn primary" disabled={busy}>{z.kandidat ? t('vw.zahl.abgleichen') : t('aktion.speichern')}</button>
                   </form>
-                {:else if z.kandidat}<button type="button" class="btn primary" use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = heute()))}>{t('vw.zahl.abgleichen')}</button>
+                {:else if z.kandidat}<button type="button" class="btn primary" use:tip={t('vw.zahl.abgleichen.tip')} onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = z.kandidat_datum ?? heute()))}>{t('vw.zahl.abgleichen')}</button>
                 {:else}<button type="button" class="btn" onclick={() => ((offenFuer = z.schluessel), (bezahlt[z.schluessel] = heute()))}>{t('vw.zahl.bezahlt')}</button>{/if}
               {/if}
             </div>
@@ -505,9 +520,18 @@
           <li><div class="was"><a class="strong" href={`#/steuern/verwaltung/antraege/${ROUTE[k.formular]}`}>{k.name}</a><p class="quiet">{k.norm}</p></div><a class="btn" href={`#/steuern/verwaltung/antraege/${ROUTE[k.formular]}`}>{t('vw.oeffnen')}</a></li>
         {/each}
       </ul>
+      {#if eingaben_.length}
+        <h3 class="titel">{t('vw.an.deine')}</h3>
+        <ul class="rows" data-testid="antraege-stand">
+          {#each eingaben_ as x (x.id)}
+            {@const k = katalog.find((y) => y.formular === x.formular)}
+            <li><div class="was"><a class="strong" href={`#/steuern/verwaltung/antraege/${ROUTE[x.formular]}?e=${x.id}`}>{k?.name ?? x.formular}</a></div><span class="status" class:an={x.zustand === 'bewilligt'}>{t(`vw.an.st.${x.zustand}` as Key)}</span></li>
+          {/each}
+        </ul>
+      {/if}
     {:else}
       {@const k = katalog.find((x) => x.formular === FORM[id])}
-      {#if k}<h2 class="titel">{k.name}</h2><p class="quiet">{t('vw.an.stand', { tag: datum(k.abgerufen_am) })}</p>{/if}
+      {#if k}<h2 class="titel">{k.name}</h2>{/if}
       {#if !einr}
         <form class="inline-form" onsubmit={antragVorbereiten}>
           {#if id === 'frist' || id === 'vz'}
@@ -606,6 +630,17 @@
     flex-wrap: wrap;
     padding: var(--s3) 0;
     border-bottom: 1px solid var(--line);
+  }
+  .punkt {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: var(--s2);
+    border-radius: 50%;
+    background: var(--dot);
+  }
+  .punkt.attn {
+    background: var(--attn);
   }
   .was {
     min-width: 0;

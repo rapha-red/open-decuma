@@ -143,6 +143,9 @@ pub struct Zeile {
     pub kostenstelle: Option<Uuid>,
     /// A line of an Eröffnungsbuchung (a Buchung with a line on a Saldenvortrag Konto).
     pub eb: bool,
+    /// A line of the Saldenvortrag of a closed year (a Buchung marked `saldenvortrag`, or its Storno): from
+    /// its day on the books start anew with these opening values, nothing before it counts again.
+    pub sv: bool,
     /// The claim or debt the line belongs to on a Konto whose side is decided per claim
     /// (`seitenwechsel`): the Offener Posten, the Bankkonto, the Gesellschafter.
     pub posten: Option<String>,
@@ -211,6 +214,12 @@ impl Basis {
             None => self.konto(nr).is_some_and(|k| k.art == "ertrag" || k.art == "aufwand"),
         }
     }
+    /// A Konto of the Ergebnisverwendung of a UG (art `ergebnisverwendung`): no Erfolgskonto, so the
+    /// Jahresüberschuss stays what the GuV shows; the Bilanz shows it under Bilanzgewinn/Bilanzverlust
+    /// and the Saldenvortrag adds it to the result carried forward.
+    pub fn verwendung(&self, nr: &str) -> bool {
+        self.konto(nr).is_some_and(|k| k.art == "ergebnisverwendung")
+    }
     fn bezeichnung(&self, nr: &str) -> String {
         self.konto(nr).map(|k| k.bezeichnung.clone()).unwrap_or_default()
     }
@@ -231,10 +240,23 @@ impl Basis {
         }
         m
     }
+    /// The lines that make the balances on a day: up to it, and from the latest Saldenvortrag of a closed
+    /// year on (the opening values replace what they carry; § 252 Abs. 1 Nr. 1 HGB).
+    pub fn bis(&self, bis: NaiveDate) -> impl Iterator<Item = &Zeile> {
+        let ab = self
+            .zeilen
+            .iter()
+            .filter(|z| z.sv && z.datum <= bis)
+            .map(|z| z.datum)
+            .max();
+        self.zeilen
+            .iter()
+            .filter(move |z| z.datum <= bis && ab.is_none_or(|a| z.datum >= a))
+    }
     /// Soll minus Haben per Konto of every line up to a day.
     pub fn salden_bis(&self, bis: NaiveDate) -> BTreeMap<String, Betrag> {
         let mut m = BTreeMap::new();
-        for z in self.zeilen.iter().filter(|z| z.datum <= bis) {
+        for z in self.bis(bis) {
             *m.entry(z.konto.clone()).or_insert(Betrag::ZERO) += z.saldo();
         }
         m
@@ -380,6 +402,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
         Option<Uuid>,
         Option<String>,
         bool,
+        bool,
     );
     let rows: Vec<Row> = sqlx::query_as(
         "select b.datum, l.konto, l.seite, l.betrag, l.kostenstelle_id,
@@ -400,7 +423,8 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
                   (select (array_agg(k.id))[1] from bankkonto k where k.konto = l.konto and k.betrieb_id = b.betrieb_id
                     having count(*) = 1)) end,
                 case when l.konto = any($6) then extract(year from l.meldedatum)::int::text end,
-                exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)
+                exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id),
+                exists(select 1 from buchung sv where sv.id = o.id and sv.erfassung -> 'saldenvortrag' is not null)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          cross join lateral (select coalesce(b.storno_von, b.id) as id) o
          where b.betrieb_id = $1 and b.datum <= $2",
@@ -421,7 +445,23 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
     let zeilen = rows
         .into_iter()
         .map(
-            |(datum, konto, seite, betrag, kostenstelle, eb, o, bezahlt, zahlung, o_soll, o_haben, bank, jahr, gu)| {
+            |(
+                datum,
+                konto,
+                seite,
+                betrag,
+                kostenstelle,
+                eb,
+                o,
+                bezahlt,
+                zahlung,
+                o_soll,
+                o_haben,
+                bank,
+                jahr,
+                gu,
+                sv,
+            )| {
                 let seite = if seite == "soll" { Seite::Soll } else { Seite::Haben };
                 let (soll, haben) = journal::verkehr(seite, betrag, gu);
                 // A Buchung is an Offener Posten when it is no payment and has the line of a
@@ -440,6 +480,7 @@ pub async fn basis(ctx: &mut Ctx, q: &Berichtsabfrage, stichtag_vergleich: bool)
                     haben,
                     kostenstelle,
                     eb,
+                    sv,
                     posten,
                 }
             },
@@ -543,7 +584,7 @@ pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
             Code::NotAllowed,
             "this Mandant determines its profit without a balance sheet: there is no Bilanz and no GuV",
         )
-        .de("Dieser Mandant ermittelt den Gewinn ohne Bilanz: Bilanz und GuV gibt es hier nicht.")
+        .de("Hier wird der Gewinn ohne Bilanz ermittelt: Bilanz und GuV gibt es hier nicht.")
         .next(if g.is_none() {
             "Set the Gewinnermittlung in the master data (stammdaten.ab_setzen, gewinnermittlung); the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität work without it."
         } else {
@@ -741,10 +782,10 @@ pub fn susa(b: &Basis) -> (Vec<SusaZeile>, SusaSumme, Betrag) {
     let wj = b.wj_beginn(b.z.von);
     let mut m: BTreeMap<String, [Betrag; 3]> = BTreeMap::new();
     let mut vortrag = Betrag::ZERO;
-    for z in b.zeilen.iter().filter(|z| z.datum <= b.z.bis && b.ks_ok(z)) {
+    for z in b.bis(b.z.bis).filter(|z| b.ks_ok(z)) {
         let e = m.entry(z.konto.clone()).or_default();
         let im = z.datum >= b.z.von;
-        if b.erfolg(&z.konto) {
+        if b.erfolg(&z.konto) || b.verwendung(&z.konto) {
             if z.datum < wj {
                 vortrag += z.saldo();
             } else if im {
@@ -1040,7 +1081,7 @@ pub struct BilanzAusgabe {
 /// the Stichtag belongs to no claim: then the balance of the Konto decides.
 fn je_posten(b: &Basis, nr: &str, stichtag: NaiveDate) -> Option<Vec<(Betrag, Betrag)>> {
     let mut m: BTreeMap<&str, Betrag> = BTreeMap::new();
-    for z in b.zeilen.iter().filter(|z| z.konto == nr && z.datum <= stichtag) {
+    for z in b.bis(stichtag).filter(|z| z.konto == nr) {
         *m.entry(z.posten.as_deref()?).or_insert(Betrag::ZERO) += z.saldo();
     }
     let teile: Vec<_> = m.into_values().filter(|s| !s.is_zero()).map(|s| (s, s)).collect();
@@ -1082,7 +1123,7 @@ fn bilanz_spalte(
     }
     let finanzamt = |nr: &str| -> Vec<(Betrag, Betrag)> {
         let mut m: BTreeMap<Option<&str>, Betrag> = BTreeMap::new();
-        for z in b.zeilen.iter().filter(|z| z.konto == nr && z.datum <= stichtag) {
+        for z in b.bis(stichtag).filter(|z| z.konto == nr) {
             *m.entry(z.posten.as_deref()).or_insert(Betrag::ZERO) += z.saldo();
         }
         m.into_iter()
@@ -1091,7 +1132,7 @@ fn bilanz_spalte(
             .collect()
     };
     for (nr, saldo) in salden {
-        if b.erfolg(&nr) {
+        if b.erfolg(&nr) || b.verwendung(&nr) {
             continue;
         }
         let k = b.konto(&nr);
@@ -1137,12 +1178,36 @@ fn bilanz_spalte(
             );
         }
     }
-    for z in b.zeilen.iter().filter(|z| z.datum <= stichtag && b.erfolg(&z.konto)) {
+    for z in b.bis(stichtag).filter(|z| b.erfolg(&z.konto)) {
         if z.datum >= wj {
             ergebnis -= z.saldo()
         } else {
             vortrag -= z.saldo()
         }
+    }
+    // The Konten of the Ergebnisverwendung: this year's balance under Bilanzgewinn/Bilanzverlust; what
+    // lies before the Wirtschaftsjahr goes into the result not carried forward, like an Erfolgskonto.
+    let mut verw: BTreeMap<&str, Betrag> = BTreeMap::new();
+    for z in b.bis(stichtag).filter(|z| b.verwendung(&z.konto)) {
+        if z.datum >= wj {
+            *verw.entry(z.konto.as_str()).or_insert(Betrag::ZERO) -= z.saldo();
+        } else {
+            vortrag -= z.saldo();
+        }
+    }
+    for (nr, w) in verw {
+        let (a, v) = wert(w);
+        add(
+            konten,
+            b.position(nr).unwrap_or("passiva.A.VI").to_string(),
+            KontoWert {
+                konto: Some(nr.to_string()),
+                bezeichnung: b.bezeichnung(nr),
+                wert: a,
+                vergleich: v,
+                virtuell: None,
+            },
+        );
     }
     let (a, v) = wert(vortrag);
     add(
@@ -1319,6 +1384,17 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
         Some(v) => bilanz_spalte(b, v.bis, 1, &mut konten, &mut ohne),
         None => Betrag::ZERO,
     };
+    // Partial use of the result (§ 268 Abs. 1 Satz 2 HGB): Bilanzgewinn/Bilanzverlust stands in place of A.IV and A.V.
+    if konten
+        .get("passiva.A.VI")
+        .is_some_and(|v| v.iter().any(|k| !k.wert.is_zero() || !k.vergleich.is_zero()))
+    {
+        for p in ["passiva.A.IV", "passiva.A.V"] {
+            if let Some(v) = konten.remove(p) {
+                konten.entry("passiva.A.VI".into()).or_default().extend(v);
+            }
+        }
+    }
     let g = &b.plan.gliederung;
     let max = match form {
         Form::Gross => 3,

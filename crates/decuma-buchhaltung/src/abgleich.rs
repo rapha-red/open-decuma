@@ -505,6 +505,8 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             json!({
                 "umsatz_id": u.umsatz_id,
                 "betrag": u.betrag.to_string(),
+                "wer": wer,
+                "datum": u.buchungstag.to_string(),
                 "zeile": format!("{wer}, {} vom {}", DE.eur(u.betrag), DE.tag(u.buchungstag)),
                 "frage_de": format!("Zu diesem Bankumsatz ({wer}, {} vom {}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?", DE.eur(u.betrag), DE.tag(u.buchungstag)),
                 "frage_en": format!("This Bankumsatz ({wer}, {} of {}) has no Beleg and no Offener Posten. What is it?", u.betrag, u.buchungstag),

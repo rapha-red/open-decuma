@@ -192,7 +192,7 @@
     <p class="satzzeile" data-testid="satz">{regel.satz}</p>
     <div class="actions left">
       <label class="switch"><input type="checkbox" role="switch" checked={regel.aktiv} disabled={busy} onchange={(e) => schalten(e.currentTarget.checked)} /><span>{t(regel.aktiv ? 'regel.an' : 'regel.pausiert')}</span></label>
-      <span class="quiet">{regel.aktiv ? t('regel.an.zeile') : regel.pausiert_grund === 'schleife' ? t('regel.schleife.zeile') : t('regel.pausiert.zeile')}</span>
+      <span class="quiet">{regel.aktiv ? t('regel.an.zeile') : regel.pausiert_grund === 'schleife' ? t('regel.schleife.zeile') : regel.pausiert_durch === 'downgrade' ? t('regel.downgrade.zeile') : t('regel.pausiert.zeile')}</span>
     </div>
     {#if letzte}
       <p class="note">{t('rn.stand', { datum: datum(letzte.am), n: letzte.anzahl, betrag: geld(letzte.brutto) })} {#if letzte.uebersprungen.length}{t('rn.offen', { n: letzte.uebersprungen.length })}{/if}</p>

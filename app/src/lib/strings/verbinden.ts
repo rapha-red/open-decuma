@@ -1,4 +1,4 @@
-// Texts of the consent screen for apps connected over OAuth (remote MCP, ADR 0045), German and English.
+// Texts of the consent screen for apps connected over OAuth (remote MCP, ADR 0046), German and English.
 type Entry = { de: string; en: string; quelle?: string }
 
 export const VERBINDEN = {

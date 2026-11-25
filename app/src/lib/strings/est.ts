@@ -3,7 +3,7 @@
 type Entry = { de: string; en: string; quelle?: string }
 
 export const EST = {
-  'nav.est': { de: 'Einkommensteuer', en: 'Income tax' },
+  'nav.est': { de: 'Steuererklärung', en: 'Tax return' },
   'nav.est.tip': { de: 'Die Einkommensteuererklärung, Ergebnis und Anlagen', en: 'The Einkommensteuererklärung (income tax return), result and Anlagen' },
   'frist.titel.est': { de: 'Einkommensteuererklärung {jahr}', en: 'Einkommensteuererklärung {jahr}' },
   'es.zurueck.fragen': { de: 'Dafür fehlt noch eine Antwort:', en: 'An answer is still missing for:' },
@@ -34,6 +34,7 @@ export const EST = {
   'es.dieser': { de: 'Dieser Abschnitt:', en: 'This section:' },
   'es.dieser.tip': { de: 'So viel ändert sich das Ergebnis durch die Angaben dieses Abschnitts.', en: 'How much the entries of this section change the result.' },
   'es.ergebnis.open': { de: 'Ergebnis ansehen', en: 'View the result' },
+  'es.ergebnis.crumb': { de: 'Ergebnis', en: 'Result' },
   'es.weiter': { de: 'Weiter', en: 'Next' },
   'es.zurueck': { de: 'Zurück', en: 'Back' },
   'es.weiter.machen': { de: 'Weitermachen', en: 'Continue' },
@@ -279,6 +280,7 @@ export const EST = {
   'eb.drop.line': { de: 'Der Beleg wird abgelegt. Die Werte trägst du im Interview ein.', en: 'The Beleg is filed. You type the values in the interview.' },
   'eb.gehoert': { de: 'Gehört zu', en: 'Belongs to' },
   'eb.hoch': { de: 'Hochladen', en: 'Upload' },
+  'eb.foto': { de: 'Foto aufnehmen', en: 'Take a photo' },
   'eb.fehlt': { de: 'Fehlt: {was}', en: 'Missing: {was}' },
   'eb.s.fehlt': { de: 'fehlt', en: 'missing' },
   'eb.s.abgelegt': { de: 'abgelegt', en: 'filed' },
@@ -360,6 +362,7 @@ export const EST = {
   'ef.beide': { de: 'Wir geben gemeinsam frei: {a} und {b}.', en: 'We release together: {a} and {b}.' },
   'ef.fehlt.gelesen': { de: 'Bestätige, dass du die offenen Punkte gelesen hast.', en: 'Confirm that you have read the open points.' },
   'ef.fehlt.beide': { de: 'Bestätigt die Freigabe für beide Personen.', en: 'Confirm the release for both Personen.' },
+  'ef.fehlt.einschub': { de: 'Schließ zuerst den Schritt darüber ab.', en: 'Finish the step above first.' },
   'ef.danach': { de: 'Danach folgt das Eingabeblatt für Mein ELSTER.', en: 'Then the input sheet for Mein ELSTER follows.' },
   'ef.weiter': { de: 'Wie es weitergeht', en: 'What happens next' },
   'ef.fertig': { de: 'Die Erklärung ist abgegeben.', en: 'The return is filed.' },

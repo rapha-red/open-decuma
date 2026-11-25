@@ -172,7 +172,7 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
   await expect(page.getByTestId(`zeile-${M}`)).toContainText('übermittelt')
   await expect(page.getByTestId(`zeile-${M}`)).not.toContainText(FREIGEGEBEN)
   await page.goto('/#/steuern/fristen')
-  await expect(page.getByTestId(`frist-${M}`)).toContainText('übermittelt')
+  await expect(page.getByTestId(`frist-${M}`)).toContainText('erledigt')
   await page.goto('/#/startseite')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.locator('main')).not.toContainText('Dezember 2026')
@@ -267,7 +267,7 @@ test('Einstellungen als Sätze: Land des Finanzamts und Dauerfristverlängerung 
   await steuerMandant(page, 'nein')
   await page.goto('/#/steuern/fristen')
   const frist = page.getByTestId(`frist-${M}`)
-  await expect(frist).toContainText('ohne Feiertagsprüfung')
+  await expect(frist).not.toContainText('Feiertagsprüfung')
 
   await page.goto('/#/steuern/einstellungen')
   await expect(page.getByText('Umsatzsteuerpflichtig, Voranmeldung jeden Monat')).toBeVisible()

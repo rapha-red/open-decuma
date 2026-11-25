@@ -1,4 +1,4 @@
-//! The remote MCP endpoint (ADR 0045): Streamable HTTP with an API-Schlüssel, and apps a person
+//! The remote MCP endpoint (ADR 0046): Streamable HTTP with an API-Schlüssel, and apps a person
 //! connects over OAuth. Against a local instance. Needs DECUMA_DEV_POSTGRES_URL.
 
 use std::sync::Arc;

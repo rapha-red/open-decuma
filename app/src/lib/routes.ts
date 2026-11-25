@@ -141,6 +141,7 @@ export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freiga
 /** Routes that need no session. */
 export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 
+// Pure on purpose: the Playwright specs import ROUTES, so no Svelte rune module may be reached from here.
 export function known(path: string) {
   const s = path.split('/')
   return ROUTES.some((r) => {

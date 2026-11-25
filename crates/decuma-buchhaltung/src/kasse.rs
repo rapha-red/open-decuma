@@ -93,13 +93,13 @@ pub(crate) async fn fuer_bar(ctx: &mut Ctx, konto: Option<&str>) -> Result<Kasse
         [k] => Ok(k.clone()),
         [] => Err(validation(
             "\"bar\" needs a Kasse; this Mandant has none",
-            "„Bar“ braucht eine Kasse; dieser Mandant hat keine.",
+            "„Bar“ braucht eine Kasse; hier gibt es keine.",
         )
         .next("Add a Kasse with its opening balance (kasse.anlegen), then record cash in its Kassenbuch.")
         .next_de("Lege eine Kasse mit ihrem Anfangsbestand an und erfasse Bargeld dann in ihrem Kassenbuch.")),
         _ => Err(validation(
             "this Mandant has several Kassen; record cash with kassenbuch.eintragen and its kasse_id",
-            "Dieser Mandant hat mehrere Kassen; erfasse Bargeld im Kassenbuch der passenden Kasse.",
+            "Es gibt mehrere Kassen; erfasse Bargeld im Kassenbuch der passenden Kasse.",
         )),
     }
 }

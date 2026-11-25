@@ -619,6 +619,12 @@ impl Command for Gueltig {
                 Code::NotFound,
                 format!("no version of {} {} valid on {}", p.art.as_str(), p.kennung, p.datum),
             )
+            .de(format!(
+                "Für {} {} gibt es am {} keine gültige Version.",
+                p.art.as_str(),
+                p.kennung,
+                p.datum
+            ))
         })
     }
 }

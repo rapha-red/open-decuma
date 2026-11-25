@@ -412,6 +412,7 @@ test('Abgelehnte Datei: ein nicht angenommener Typ steht mit detail auf seiner K
 test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansicht', async ({ page }) => {
   await konto(page)
   await page.goto('/#/start')
+  await page.getByRole('button', { name: 'Für mein Unternehmen' }).click()
   await page.getByRole('button', { name: /^Unternehmen/ }).click()
   await page.getByRole('button', { name: 'GmbH', exact: true }).click()
   await page.getByLabel('Vorname').fill('Erika')
@@ -421,7 +422,7 @@ test('Onboarding endet mit dem ersten Beleg: der Schritt öffnet die Scan-Ansich
   await page.getByRole('button', { name: 'Weiter' }).click()
   await page.getByRole('button', { name: 'Ja', exact: true }).click()
   await page.getByRole('button', { name: 'Jedes Quartal' }).click()
-  await page.getByRole('button', { name: 'Mandant anlegen' }).click()
+  await page.getByRole('button', { name: 'Unternehmen anlegen' }).click()
   await expect(page.getByRole('heading', { name: 'Erster Beleg' })).toBeVisible()
   await a11y(page)
   await page.getByRole('link', { name: 'Ersten Beleg hochladen' }).click()
@@ -449,7 +450,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   expect(zweite.zustand).toBe('rueckfrage')
 
   await page.goto('/#/startseite/erledigen')
-  const frage = page.locator('.queue .karte', { hasText: 'derselbe' })
+  const frage = page.locator('.queue > li', { hasText: 'derselbe' })
   await expect(frage.getByRole('button')).not.toHaveCount(0)
   await a11y(page)
   await frage.getByRole('link').first().click()
@@ -459,7 +460,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   await sheet.getByRole('button', { name: 'Schließen' }).click()
   await expect(page).toHaveURL(/#\/startseite\/erledigen$/)
   // The answers arrive in the language of the app, as the instance wrote them.
-  await page.locator('.queue .karte', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
+  await page.locator('.queue > li', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
   await expect(page.locator('.toast')).toContainText('Beantwortet.')
   expect((await journal(page, mandant!)).zeilen).toHaveLength(0)
 })
