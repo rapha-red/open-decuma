@@ -703,7 +703,13 @@ fn nummern(n: impl IntoIterator<Item = i64>) -> String {
 /// The first thing that keeps the Freigabe, as a step and as the refusal of `freigeben`.
 fn fehlt(s: &Stand, sp: Sprache) -> Option<(Schritt, Error)> {
     if !s.ohne_ustid.is_empty() {
-        let n = nummern(s.ohne_ustid.iter().map(|p| p.nummer));
+        // Each Buchung with its text, which names the Rechnung (number and Kunde).
+        let n = s
+            .ohne_ustid
+            .iter()
+            .map(|p| format!("{} ({})", p.nummer, p.text))
+            .collect::<Vec<_>>()
+            .join(", ");
         let e = conflict(
             format!(
                 "a turnover that belongs in the Zusammenfassende Meldung has no USt-IdNr. of the Kunde (Buchung {n}); the Meldung cannot be released"

@@ -457,8 +457,8 @@ async fn zm_refusals_and_berichtigung() {
     let (t, m) = i.mandant("zm2@example.com", false, "soll").await;
     let fr = i.eu_kunde(&t, &m, "FR", FR).await;
     let nl = i.eu_kunde(&t, &m, "NL", NL).await;
-    let erste = i.leistung(&t, &m, &fr, "2026-10-15", "1000.00").await;
-    i.leistung(&t, &m, &nl, "2026-11-05", "2000.00").await;
+    let erste = i.leistung(&t, &m, &fr, "2026-10-15", "1000.40").await;
+    i.leistung(&t, &m, &nl, "2026-11-05", "2000.40").await;
     // A turnover of the quarter captured from a Beleg without a Kunde: no USt-IdNr.
     let d: Value = i
         .http
@@ -489,6 +489,16 @@ async fn zm_refusals_and_berichtigung() {
         (409, Some("USt-IdNr. beim Kunden eintragen")),
         "{e}"
     );
+    // The refusal names the Rechnung concerned (Buchung number and its text).
+    let nr = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": ohne["buchung_id"] }))
+        .await["nummer"]
+        .clone();
+    let detail = e["detail"].as_str().unwrap();
+    assert!(
+        detail.contains(&format!("Buchung {nr} (")) && detail.contains("A-1"),
+        "{e}"
+    );
     i.ok(
         &t,
         &m,
@@ -509,6 +519,15 @@ async fn zm_refusals_and_berichtigung() {
         "{e}"
     );
     i.storno(&t, &m, &spaet).await;
+    // Lines in full euros from sums with cents (1000.40, 2000.40): the check compares the
+    // Voranmeldung's own values, so the rounding per line raises no difference.
+    let z = i.zm(&t, &m, "zm-2026-Q4").await;
+    assert_eq!(
+        (z["abgleich"].clone(), z["summe"].as_str()),
+        (json!([]), Some("3000")),
+        "{z}"
+    );
+    assert_eq!(z["zeilen"][0]["exakt"], "1000.40", "{z}");
     i.zm_uebermitteln(&t, &m, "zm-2026-Q4", "et-zm-1").await;
 
     // Berichtigung: the Storno of the first Rechnung changes the line of FR only.
