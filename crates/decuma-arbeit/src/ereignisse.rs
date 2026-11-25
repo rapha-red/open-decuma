@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use decuma_commands::bedingung::Feldtyp::{self, Betrag, Datum, Id, Text};
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Command, Ctx, Error, Kind, Scope, Sprache};
+use decuma_commands::{Code, Command, Ctx, Error, Kind, Scope, Sprache};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -235,6 +235,7 @@ pub async fn werte(db: &mut PgConnection, typ: &Typ, payload: &Value) -> Result<
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EreignisseFeld")]
 pub struct Feld {
     pub name: String,
     /// The field in words, in the language of the request.
@@ -249,9 +250,7 @@ pub struct TypInfo {
     pub felder: Vec<Feld>,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Typen;
 
@@ -333,5 +332,112 @@ impl Command for EreignisListe {
             })
             .collect();
         q.anwenden(zeilen, &SPALTEN)
+    }
+}
+
+/// The `daten` of an Event as a webhook receives it: the payload, or for `webhook.nachricht` the
+/// message the Regel composed.
+pub fn daten(typ: &str, payload: &Value) -> Value {
+    if typ == "webhook.nachricht" {
+        payload.get("daten").cloned().unwrap_or(Value::Null)
+    } else {
+        payload.clone()
+    }
+}
+
+/// Refuses an Event type that `ereignis.typen` does not list.
+pub fn typen_pruefen(typen: &[String]) -> Result<(), Error> {
+    match typen.iter().find(|t| typ(t).is_none()) {
+        Some(t) => Err(Error::new(Code::Validation, format!("unknown event type {t:?}"))
+            .de(format!("Unbekannter Ereignistyp {t:?}."))
+            .next("Use the types of ereignis.typen.")
+            .next_de("Nimm die Typen aus der Liste der Ereignistypen (ereignis.typen).")),
+        None => Ok(()),
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "EreignisAbrufenPayload")]
+pub struct AbrufenPayload {
+    /// The `cursor` of the previous answer; absent or 0 starts at the first Event of the Mandant.
+    #[serde(default)]
+    pub nach: i64,
+    /// Only these types (`ereignis.typen`); absent or empty: every type.
+    #[serde(default)]
+    pub typen: Vec<String>,
+    /// At most this many Events per answer, 1 to 500 (default 100).
+    #[serde(default)]
+    pub anzahl: Option<i64>,
+}
+
+/// One Event, the same body a webhook receives.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Ereignis {
+    pub id: Uuid,
+    pub typ: String,
+    pub at: DateTime<Utc>,
+    pub daten: Value,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EreignisAbrufenOutput")]
+pub struct Abgerufen {
+    /// Oldest first.
+    pub ereignisse: Vec<Ereignis>,
+    /// Pass it as `nach` to the next call; it moves past every Event read, also past those of
+    /// other types, and stays as given when there was nothing new.
+    pub cursor: i64,
+    /// More Events are waiting: call again at once instead of waiting.
+    pub mehr: bool,
+}
+
+pub struct Abrufen;
+
+impl Command for Abrufen {
+    const NAME: &'static str = "ereignis.abrufen";
+    const DESCRIPTION: &'static str = "The Events of the Mandant after a cursor, oldest first, with the body a webhook receives: for a harness that polls instead of receiving webhooks.";
+    const KIND: Kind = Kind::Query;
+    type Payload = AbrufenPayload;
+    type Output = Abgerufen;
+    async fn handle(p: AbrufenPayload, ctx: &mut Ctx) -> Result<Abgerufen, Error> {
+        typen_pruefen(&p.typen)?;
+        let anzahl = p.anzahl.unwrap_or(100);
+        if !(1..=500).contains(&anzahl) || p.nach < 0 {
+            return Err(
+                Error::new(Code::Validation, "anzahl must be 1 to 500 and nach 0 or more")
+                    .de("anzahl muss zwischen 1 und 500 liegen und nach mindestens 0 sein.")
+                    .next("Pass anzahl from 1 to 500 and the cursor of the previous answer as nach.")
+                    .next_de("Gib anzahl von 1 bis 500 an und als nach den cursor der vorigen Antwort."),
+            );
+        }
+        let oeffentlich: Vec<&str> = TYPEN.iter().map(|t| t.typ).collect();
+        // One row past the page tells whether more are waiting; the cursor moves over Events of
+        // other types too, so a filtered harness does not read them again.
+        let rows: Vec<(i64, Uuid, String, DateTime<Utc>, Value)> =
+            sqlx::query_as("select seq, id, type, at, payload from event where seq > $1 order by seq limit $2")
+                .bind(p.nach)
+                .bind(anzahl + 1)
+                .fetch_all(ctx.db())
+                .await?;
+        let mehr = rows.len() as i64 > anzahl;
+        let rows = &rows[..rows.len().min(anzahl as usize)];
+        let cursor = rows.last().map_or(p.nach, |r| r.0);
+        let ereignisse = rows
+            .iter()
+            .filter(|r| oeffentlich.contains(&r.2.as_str()))
+            .filter(|r| p.typen.is_empty() || p.typen.contains(&r.2))
+            .map(|(_, id, typ, at, payload)| Ereignis {
+                id: *id,
+                typ: typ.clone(),
+                at: *at,
+                daten: daten(typ, payload),
+            })
+            .collect();
+        Ok(Abgerufen {
+            ereignisse,
+            cursor,
+            mehr,
+        })
     }
 }

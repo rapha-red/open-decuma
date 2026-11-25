@@ -111,10 +111,7 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
     })
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "GruendungLeer")]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct ChecklisteLesen;
 

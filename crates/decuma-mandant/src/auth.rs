@@ -203,6 +203,15 @@ impl Authenticate for Zugang {
                 .map(str::trim)
                 .or_else(|| session_cookie(headers));
             let Some(bearer) = bearer else {
+                if headers.contains_key("authorization") {
+                    return Err(Error::new(
+                        Code::NotAuthenticated,
+                        "the Authorization header is not of the form `Bearer <token>`",
+                    )
+                    .de("Der Authorization-Header hat nicht die Form `Bearer <Token>`.")
+                    .next("Send the API-Schlüssel or session token as `Authorization: Bearer <token>`.")
+                    .next_de("Sende den API-Schlüssel oder das Sitzungs-Token als `Authorization: Bearer <Token>`."));
+                }
                 return Err(Error::new(Code::NotAuthenticated, "sign in or give an API-Schlüssel")
                     .de("Melde dich an oder gib einen API-Schlüssel an."));
             };

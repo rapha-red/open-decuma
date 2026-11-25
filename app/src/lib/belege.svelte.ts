@@ -6,7 +6,7 @@ import { command, hochladen, type Schemas, type Warnung } from './api'
 /** Accepted types; the instance decides and refuses anything else with `validation`. */
 export const ARTEN = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic'
 
-export type Einlieferung = Schemas['Eingeliefert']
+export type Einlieferung = Schemas['EingangEingeliefert']
 export type Karte = {
   id: number
   name: string

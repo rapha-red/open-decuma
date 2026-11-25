@@ -26,6 +26,7 @@ pub fn kz133(ist: bool) -> Betrag {
 
 /// One named difference.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UstDifferenz")]
 pub struct Differenz {
     /// `2026-09`, `2026-Q4` or `2026`.
     pub zeitraum: String,

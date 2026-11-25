@@ -751,6 +751,7 @@ pub struct MeldungStand {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "VeranlagungErgebnis")]
 pub struct Ergebnis {
     pub jahr: i32,
     pub gewaehlt: Veranlagungsart,

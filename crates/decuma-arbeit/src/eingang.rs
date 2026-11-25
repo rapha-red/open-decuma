@@ -41,9 +41,7 @@ fn basis(ctx: &Ctx) -> String {
         .unwrap_or_default()
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 // ---------- inbound webhook ----------
 
@@ -146,6 +144,7 @@ struct Strukturiert {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "WebhookEingeliefert")]
 pub struct Eingeliefert {
     pub einlieferung_id: Option<Uuid>,
     pub beleg_ids: Vec<Uuid>,

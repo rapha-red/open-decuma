@@ -42,6 +42,7 @@ pub struct PersonNeu {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "MandantAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
     pub anzeigename: String,
@@ -302,9 +303,7 @@ impl Command for Anlegen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct MandantKurz {
@@ -930,6 +929,7 @@ impl Command for StammdatenAbSetzen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MandantVerlaufseintrag")]
 pub struct Verlaufseintrag {
     pub feld: String,
     pub gueltig_ab: NaiveDate,

@@ -141,10 +141,7 @@ pub fn verfahrensdokumentation(mandant: &str, version: &str, stand: NaiveDate) -
     )
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "PruefungLeer")]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "PruefungDateien")]

@@ -22,6 +22,7 @@ pub enum Konfession {
 
 /// Lohnsteuerabzugsmerkmale as read from the ELStAM (§ 39 Abs. 4 EStG).
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnsteuerMerkmale")]
 #[serde(deny_unknown_fields)]
 pub struct Merkmale {
     pub steuerklasse: u8,

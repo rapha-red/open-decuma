@@ -20,7 +20,7 @@ use decuma_commands::zeitzone::Zeitzone;
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Scope, Target};
 use decuma_core::{MandantId, Uuid};
 use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tokio::sync::mpsc;
@@ -39,9 +39,7 @@ fn sha256(b: &[u8]) -> Vec<u8> {
     Sha256::digest(b).to_vec()
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Export {

@@ -86,12 +86,14 @@ pub struct Berichtsabfrage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungZeitraum")]
 pub struct Zeitraum {
     pub von: NaiveDate,
     pub bis: NaiveDate,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungHinweis")]
 pub struct Hinweis {
     pub code: String,
     pub text: String,
@@ -1080,6 +1082,7 @@ impl Command for Guv {
 // ---------- Bilanz ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungErgebnis")]
 pub struct Ergebnis {
     pub wert: Betrag,
     pub vergleich: Betrag,
@@ -2111,6 +2114,7 @@ impl Command for Liquiditaet {
 // ---------- Übersicht ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungKennzahl")]
 pub struct Kennzahl {
     pub wert: Betrag,
     pub vergleich: Betrag,
@@ -2126,6 +2130,7 @@ pub struct Kennzahlen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AuswertungMonat")]
 pub struct Monat {
     pub monat: String,
     pub ertrag: Betrag,

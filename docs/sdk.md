@@ -2,6 +2,18 @@
 
 OpenDecuma is the application layer; a harness is a program that works on it: a bookkeeping script, an integration, an agent loop around a model. It reaches the instance through the same Commands and queries as the web app, with an API-Schlüssel, and through nothing else. The SDKs in `sdk/` (Python, TypeScript, Rust; Apache-2.0, ADR 0033) are that access in three languages. Everything here is the same in all three; names follow the language (`from_env`, `fromEnv`, `from_env`).
 
+## Install
+
+From a checkout (the SDKs are not on a package index yet):
+
+| Language | Install | First call |
+|---|---|---|
+| Python 3.11+ | `pip install ./sdk/python` (no dependency) | `Decuma.from_env().journal_liste({"pro_seite": 5})` |
+| TypeScript, Node 22.18+ | `(cd sdk/typescript && npm ci)` builds `dist/`, then `npm install <checkout>/sdk/typescript` | `await Decuma.fromEnv().query('journal.liste', { pro_seite: 5 })` |
+| Rust | `decuma-sdk = { path = "<checkout>/sdk/rust" }` | `Client::from_env()?.journal_liste(&abfrage).await?` |
+
+The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` (README, "Build on it").
+
 ## Connect
 
 | What | Python | TypeScript | Rust |
@@ -23,7 +35,7 @@ Two kinds of credential, both sent as `Authorization: Bearer`:
 
 Every change is a Command, every read a query; both are called by their name, or through a generated method (`buchung_buchen`, `befehl_pruefen`) in Python and Rust. Payloads and results are typed from the OpenAPI document: TypedDicts in Python, structs in Rust, `openapi-typescript` types in TypeScript. Money is a decimal string (`"119.00"`), never a float; in Python results parse to `Decimal`, in Rust to `rust_decimal::Decimal`.
 
-Stable type names, so that your own code does not depend on the numbering the document uses where two schemas share a name (`Pruefung2`): `<Operation>Payload` and `<Operation>Output` in Python and Rust (`BefehlPruefenPayload`, `BefehlPruefenOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
+Every schema of the document has an explicit, stable name (`BefehlPruefung`, `JournalGebucht`, `ListeEreigniszeile`; a test refuses a name the generator would number). On top, per operation: `<Operation>Payload` and `<Operation>Output` in Python and Rust (`BefehlPruefenPayload`, `BefehlPruefenOutput`), and `CommandPayload<'name'>`, `CommandResult<'name'>`, `QueryPayload<'name'>`, `QueryResult<'name'>` in TypeScript. Where every field of a payload is optional it may be left out.
 
 Options of a Command call: `begruendung` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
 
@@ -89,7 +101,57 @@ A delivery is `POST <url>` with the body `{id, typ, at, daten}` and the header `
 
 A wrong signature, a changed body and a delivery more than five minutes old (replay) are refused. The result is the Event; `typ` stays a string, so an Event type a later version adds, such as the usage report of a reading provider (`lesung.verbrauch`), arrives like any other: route on `typ`, ignore what you do not know. Answer with a 2xx within 10 seconds; a failed delivery is retried with a growing delay and a webhook that fails three times in a row is paused (`webhook.pausiert`). Delivery is at least once: deduplicate on `id`.
 
-A harness behind a firewall has no URL to subscribe with and polls the queries it needs (`eingang.liste`, `ereignis.liste`); the payload of an Event is delivered only by webhook.
+### Polling instead of webhooks
+
+A harness behind a firewall has no URL to subscribe with. It pulls the same Events with the query `ereignis.abrufen {nach, typen, anzahl}`: the Events of its Mandant after the cursor `nach`, oldest first, each with the body a webhook receives (`{id, typ, at, daten}`), at most `anzahl` (1 to 500, default 100). The answer is `{ereignisse, cursor, mehr}`: keep `cursor` and pass it as `nach` next time (store it, so a restart goes on where it stopped); `mehr` says more are waiting, so call again at once instead of sleeping. `typen` narrows the types (from `ereignis.typen`); the cursor still moves past the other types. Delivery is at least once: a harness that stops between handling an Event and storing the cursor sees it again, so deduplicate on `id`.
+
+Python:
+
+```python
+cursor = gespeichert() or 0
+while True:
+    antwort = d.ereignis_abrufen({"nach": cursor, "typen": ["buchung.gebucht"]})
+    for e in antwort["ereignisse"]:
+        verarbeiten(e)                      # route on e["typ"]; dedupe on e["id"]
+    cursor = antwort["cursor"]
+    speichern(cursor)
+    if not antwort["mehr"]:
+        time.sleep(30)
+```
+
+TypeScript:
+
+```ts
+let cursor = gespeichert() ?? 0
+for (;;) {
+  const antwort = await d.query('ereignis.abrufen', { nach: cursor, typen: ['buchung.gebucht'] })
+  for (const e of antwort.ereignisse) await verarbeiten(e)
+  cursor = antwort.cursor
+  speichern(cursor)
+  if (!antwort.mehr) await new Promise((r) => setTimeout(r, 30_000))
+}
+```
+
+Rust:
+
+```rust
+let mut cursor = gespeichert().unwrap_or(0);
+loop {
+    let antwort = client
+        .ereignis_abrufen(&types::EreignisAbrufenPayload { nach: Some(cursor), typen: Some(vec!["buchung.gebucht".into()]), anzahl: None })
+        .await?;
+    for e in &antwort.ereignisse {
+        verarbeiten(e).await?;
+    }
+    cursor = antwort.cursor;
+    speichern(cursor)?;
+    if !antwort.mehr {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    }
+}
+```
+
+`sdk/python/examples/ereignisse.py` runs this loop against `decuma dev --seed muster-gmbh` (part of `scripts/sdk.sh test`). `ereignis.liste` is the list for people (with the state of webhook deliveries, newest first); a program reads `ereignis.abrufen`.
 
 ## The agent loop
 

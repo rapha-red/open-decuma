@@ -463,9 +463,7 @@ impl Command for BListe {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Zaehler {
@@ -503,6 +501,7 @@ pub struct GelesenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BenachrichtigungGelesen")]
 pub struct Gelesen {
     pub gelesen: u64,
 }
@@ -542,6 +541,7 @@ pub struct Kanaele {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BenachrichtigungEinstellungen")]
 pub struct Einstellungen {
     pub anlaesse: Vec<Kanaele>,
     pub frist_vorlauf_tage: i32,
@@ -582,6 +582,7 @@ impl Command for ELesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BenachrichtigungSetzenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct SetzenPayload {
     #[serde(default)]
@@ -807,6 +808,7 @@ fn nur_system(ctx: &Ctx) -> Result<(), Error> {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BenachrichtigungFaellig")]
 pub struct Faellig {
     pub anzahl: usize,
 }

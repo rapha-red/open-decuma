@@ -86,6 +86,7 @@ fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
 
 /// One line of a scheme as shown and as entered.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungZeile")]
 pub struct Zeile {
     pub schluessel: String,
     /// The number in the scheme (R 7.1 KStR, the Rechenweg of the Gewerbesteuer, the line of the
@@ -108,6 +109,7 @@ pub struct Frage {
 
 /// A question of judgement the person confirms having seen before the Freigabe.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungMarkierung")]
 pub struct Markierung {
     pub schluessel: String,
     pub titel: String,
@@ -415,6 +417,7 @@ const fn art(a: usize) -> Art {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
@@ -448,6 +451,7 @@ impl<const A: usize> Command for Lesen<A> {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
     pub jahr: i32,
@@ -461,6 +465,7 @@ pub struct FreigebenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungFreigegeben")]
 pub struct Freigegeben {
     pub freigabe_id: Uuid,
     pub meldung: String,
@@ -559,6 +564,7 @@ impl<const A: usize> Command for Freigeben<A> {
 
 /// One entry of the input sheet: the line of the scheme, its label and the value.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungBlattzeile")]
 pub struct Blattzeile {
     pub nr: Option<u32>,
     pub bezeichnung: String,
@@ -566,6 +572,7 @@ pub struct Blattzeile {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungBegonnen")]
 pub struct Begonnen {
     pub uebermittlung_id: Uuid,
     /// What to enter in the portal, in the order of the scheme.
@@ -636,6 +643,7 @@ impl<const A: usize> Command for Uebermitteln<A> {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungVermerkt")]
 pub struct Vermerkt {
     pub meldung: String,
     pub uebermittelt_am: NaiveDate,
@@ -696,6 +704,7 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
     pub jahr: i32,
@@ -736,6 +745,7 @@ impl<const A: usize> Command for Vermerken<A> {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub jahr: i32,
@@ -748,6 +758,7 @@ pub struct ExternPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "JahrMeldungExternErfasst")]
 pub struct ExternErfasst {
     pub meldung: String,
     pub uebermittelt_am: NaiveDate,

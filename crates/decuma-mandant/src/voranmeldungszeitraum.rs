@@ -127,6 +127,7 @@ pub fn abweichung(
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "VoranmeldungszeitraumVorschlagPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VorschlagPayload {
     /// The year the period is for; default this year.
@@ -141,6 +142,7 @@ pub struct VorschlagPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "VoranmeldungszeitraumVorschlag")]
 pub struct Vorschlag {
     pub jahr: i32,
     pub voranmeldungszeitraum: Voranmeldungszeitraum,

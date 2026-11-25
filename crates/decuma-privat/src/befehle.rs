@@ -372,6 +372,7 @@ impl Command for StammEntfernen {
 // --- Angaben -----------------------------------------------------------------------------------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "PrivatAngabePayload")]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
     pub jahr: i32,
@@ -919,6 +920,7 @@ impl Command for HinweisAusBeleg {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PrivatUebernommen")]
 pub struct Uebernommen {
     pub angabe_id: Uuid,
 }
@@ -1059,6 +1061,7 @@ pub struct Teil {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PrivatZeile4")]
 pub struct Zeile4 {
     pub label: String,
     pub betrag: Decimal,
@@ -1152,6 +1155,7 @@ pub struct MeldungName {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PrivatErklaerung")]
 pub struct Erklaerung {
     pub jahr: i32,
     pub veranlagungsart: Option<Veranlagungsart>,

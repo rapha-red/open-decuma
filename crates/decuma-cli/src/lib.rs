@@ -285,8 +285,11 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
         .map(|e| {
             let schema = inline_schema(e.payload_schema);
             let required = required(&schema);
+            // The list of `decuma --help` shows the first sentence; `decuma <name> --help` all of it.
+            let kurz = e.description.split(". ").next().unwrap_or(e.description);
             let mut cmd = clap::Command::new(e.name)
-                .about(e.description)
+                .about(kurz.trim_end_matches('.').to_string())
+                .long_about(e.description)
                 .after_help(EXIT_CODES)
                 .arg(
                     Arg::new("payload")

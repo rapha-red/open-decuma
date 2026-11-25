@@ -12,7 +12,7 @@
   import Refusal from '../lib/Refusal.svelte'
 
   let { close, trail }: { close: string; trail: [string, string][] } = $props()
-  let e = $state<Schemas['Einstellungen'] | null>(null)
+  let e = $state<Schemas['BenachrichtigungEinstellungen'] | null>(null)
   let error = $state<unknown>(null)
   let stand = $state<PushStand>(pushStand())
   query('benachrichtigung.einstellungen', {}).then((x) => (e = x), (x) => (error = x))

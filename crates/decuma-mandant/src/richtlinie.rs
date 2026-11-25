@@ -576,9 +576,7 @@ pub struct Regel {
     pub bedingung: Option<Bedingung>,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
     #[allow(clippy::type_complexity)]
@@ -615,6 +613,7 @@ impl Command for Lesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RichtlinieSetzenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct SetzenPayload {
     /// The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays

@@ -903,6 +903,7 @@ impl Command for ListeAbfrage {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "PartnerPruefenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PruefenPayload {
     pub ust_idnr: String,

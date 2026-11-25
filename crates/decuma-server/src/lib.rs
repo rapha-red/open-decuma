@@ -143,7 +143,16 @@ pub fn registry(flags: &str) -> Result<Registry> {
     version,
     about = "OpenDecuma: bookkeeping and filings, operable by humans and agents",
     after_help = "Every other subcommand is a Command or query of the instance at DECUMA_URL; \
-credentials from DECUMA_API_KEY or the configuration directory."
+credentials from DECUMA_API_KEY or the configuration directory (decuma login).
+
+First steps:
+  decuma dev --seed muster-gmbh                          a throwaway instance; prints address and api-key
+  export DECUMA_URL=<address> DECUMA_API_KEY=<api-key>
+  decuma journal.liste --pro-seite 5                     a query
+  decuma buchung.buchen --help                           the payload fields of a Command
+
+The same Commands over REST: POST <address>/v1/commands/<name> or /v1/queries/<name> with the body \
+{\"payload\": {...}} and Authorization: Bearer <api-key>; the OpenAPI document is at /v1/openapi.json."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -358,7 +367,11 @@ impl App {
         };
         let mut services = services
             .with(einstellungen)
-            .with(Mcp::from_env().map_err(anyhow::Error::msg)?);
+            .with(match Mcp::from_env().map_err(anyhow::Error::msg)? {
+                // `decuma dev` (127.0.0.1, throwaway) answers /mcp with an API-Schlüssel unless set.
+                Mcp::Aus if dev && std::env::var_os("DECUMA_MCP").is_none() => Mcp::An,
+                m => m,
+            });
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));

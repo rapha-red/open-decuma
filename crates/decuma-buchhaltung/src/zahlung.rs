@@ -47,6 +47,7 @@ fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     Forderung,
@@ -69,6 +70,7 @@ impl Art {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungWeg")]
 #[serde(rename_all = "snake_case")]
 pub enum Weg {
     Bank,
@@ -87,6 +89,7 @@ impl Weg {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Zahlung")]
 pub struct Zahlung {
     pub zahlung_id: Uuid,
     /// The payment Buchung.

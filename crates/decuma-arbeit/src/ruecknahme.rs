@@ -73,6 +73,7 @@ pub struct ZuruecknehmenPayload {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RuecknahmeFall")]
 pub struct Fall {
     pub buchung_id: Uuid,
     pub nummer: i64,
@@ -114,6 +115,7 @@ pub struct Gruppe {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RuecknahmeZeitraum")]
 pub struct Zeitraum {
     pub meldung: String,
     pub bezeichnung: String,
@@ -148,6 +150,7 @@ pub struct Folgeregel {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RuecknahmeVersion")]
 pub struct Version {
     pub version: i64,
     pub buchungen: usize,
@@ -1309,6 +1312,7 @@ async fn nach_meldung(ctx: &mut Ctx, v: &Vorschau, meldung: &str) -> Result<Opti
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RuecknahmeVormerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VormerkenPayload {
     pub actor: Value,

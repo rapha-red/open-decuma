@@ -15,6 +15,7 @@ use crate::{DE, betrieb, validation};
 
 /// Why the remainder is written off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AusfallGrund")]
 #[serde(rename_all = "snake_case")]
 pub enum Grund {
     /// Insolvency proceedings were opened over the debtor's assets on `datum` (Abschnitt 17.1

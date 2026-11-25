@@ -614,6 +614,7 @@ impl Command for Eingabeblatt {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungBegonnen")]
 pub struct Begonnen {
     pub uebermittlung_id: Uuid,
     pub eingabeblatt: EstEingabeblatt,

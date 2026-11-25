@@ -19,6 +19,7 @@ const ARTEN: [&str; 4] = ["antrag", "einspruch", "fragebogen", "registermitteilu
 
 /// The prepared content: the data as a list, the text to copy, the attachments.
 #[derive(Clone, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EinreichungInhalt")]
 #[serde(deny_unknown_fields)]
 pub struct Inhalt {
     /// Label to value, in the order to enter them.
@@ -320,6 +321,7 @@ impl Command for Vorbereiten {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EinreichungAendernPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
     pub id: Uuid,
@@ -368,6 +370,7 @@ impl Command for Aendern {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EinreichungFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
     pub id: Uuid,
@@ -469,6 +472,7 @@ impl Command for Eingereicht {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EinreichungAntwortPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AntwortPayload {
     pub id: Uuid,
@@ -523,6 +527,7 @@ impl Command for Antwort {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EinreichungIdPayload")]
 #[serde(deny_unknown_fields)]
 pub struct IdPayload {
     pub id: Uuid,
@@ -541,9 +546,7 @@ impl Command for Lesen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Liste;
 

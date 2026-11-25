@@ -128,6 +128,7 @@ impl Command for Werkzeuge {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BefehlPruefenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PruefenPayload {
     /// The Command, for example `buchung.erfassen`.
@@ -138,6 +139,7 @@ pub struct PruefenPayload {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BefehlPruefenErgebnis")]
 #[serde(rename_all = "snake_case")]
 pub enum Ergebnis {
     /// It would execute now, for you, without anyone's confirmation.
@@ -149,6 +151,7 @@ pub enum Ergebnis {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BefehlPruefung")]
 pub struct Pruefung {
     pub ergebnis: Ergebnis,
     pub freigabeklasse: Option<Freigabeklasse>,

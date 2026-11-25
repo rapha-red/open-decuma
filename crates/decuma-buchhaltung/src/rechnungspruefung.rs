@@ -16,6 +16,7 @@ pub const KLEINBETRAG: Betrag = Betrag::from_parts(25000, 0, 0, false, 2);
 
 /// One requirement and whether the Belegdaten state it.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RechnungspruefungPruefung")]
 pub struct Pruefung {
     pub code: &'static str,
     pub ok: bool,
@@ -26,6 +27,7 @@ pub struct Pruefung {
 
 /// The result for one invoice.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RechnungspruefungErgebnis")]
 pub struct Ergebnis {
     pub kleinbetrag: bool,
     pub pruefungen: Vec<Pruefung>,
@@ -262,6 +264,7 @@ pub fn zeitraeume_nach_berichtigung(rechnung: chrono::NaiveDate, zugang: chrono:
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RechnungspruefungBelegPayload")]
 #[serde(deny_unknown_fields)]
 pub struct BelegPayload {
     pub beleg_id: Uuid,

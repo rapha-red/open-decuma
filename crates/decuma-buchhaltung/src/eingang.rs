@@ -138,6 +138,7 @@ fn inhalt_passt(medientyp: &str, b: &[u8]) -> bool {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangDateiPayload")]
 #[serde(deny_unknown_fields)]
 pub struct DateiPayload {
     pub medientyp: String,
@@ -191,6 +192,7 @@ pub enum Zustand {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "Belegfeld{T}")]
 #[serde(deny_unknown_fields)]
 pub struct Feld<T> {
     pub wert: T,
@@ -532,6 +534,7 @@ pub struct EinliefernPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangEingeliefert")]
 pub struct Eingeliefert {
     pub einlieferung_id: Uuid,
     pub beleg_id: Uuid,
@@ -842,6 +845,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
 
 /// A Vorschlag: the sentence, and the capture that "Passt" books.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangVorschlag")]
 pub struct Vorschlag {
     pub satz: String,
     /// Why this is proposed, in one plain line; none for a Vorschlag from the reading alone.
@@ -866,9 +870,7 @@ pub struct EingangEinstellungen {
     pub dubletten: Dubletten,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Einstellungen;
 
@@ -910,6 +912,7 @@ impl Command for EinstellungenSetzen {
 // ---------- reading the Eingang ----------
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangSchritt")]
 pub struct Schritt {
     /// erfassen, pruefen, buchen, beantworten, korrigieren or keiner.
     pub code: String,
@@ -1235,6 +1238,7 @@ impl Command for BelegLesen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangRueckfrage")]
 pub struct Rueckfrage {
     pub rueckfrage_id: Uuid,
     pub art: String,
@@ -1343,6 +1347,7 @@ pub struct Vorgang {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangVorgangId")]
 #[serde(deny_unknown_fields)]
 pub struct VorgangId {
     pub vorgang_id: Uuid,
@@ -1644,6 +1649,7 @@ impl Command for BelegeListe {
 // ---------- closing, joining, assigning ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangGrund")]
 #[serde(rename_all = "snake_case")]
 pub enum Grund {
     KeinGeschaeftsvorfall,
@@ -1751,6 +1757,7 @@ impl Command for OhneBuchungErledigen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangZuordnenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ZuordnenPayload {
     pub beleg_id: Uuid,
@@ -1758,6 +1765,7 @@ pub struct ZuordnenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangZugeordnet")]
 pub struct Zugeordnet {
     pub beleg_id: Uuid,
     pub buchung_id: Uuid,
@@ -1915,6 +1923,7 @@ impl Command for Zusammenfuehren {
 // ---------- Rückfrage ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangAntwortPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AntwortPayload {
     pub rueckfrage_id: Uuid,
@@ -2154,6 +2163,7 @@ pub struct RueckfrageId {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EingangZurueckgezogen")]
 pub struct Zurueckgezogen {
     pub rueckfrage_id: Uuid,
     pub vorgang_id: Uuid,

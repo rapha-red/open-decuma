@@ -26,6 +26,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<automatik::Liste>(),
         entry::<ereignisse::Typen>(),
         entry::<ereignisse::EreignisListe>(),
+        entry::<ereignisse::Abrufen>(),
         entry::<regel::Anlegen>(),
         entry::<regel::Aendern>(),
         entry::<regel::Aktivieren>(),

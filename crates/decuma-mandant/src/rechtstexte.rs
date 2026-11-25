@@ -12,6 +12,7 @@ use sqlx::PgConnection;
 use crate::account::account_of;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RechtstexteArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     /// Allgemeine Geschäftsbedingungen (terms of use).
@@ -239,6 +240,7 @@ pub fn offen_fehler(texte: &[Rechtstext]) -> Error {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RechtstexteGelesen")]
 #[serde(deny_unknown_fields)]
 pub struct Gelesen {
     pub art: Art,
@@ -247,12 +249,14 @@ pub struct Gelesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RechtstexteAnnehmenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnnehmenPayload {
     pub texte: Vec<Gelesen>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RechtstexteAngenommen")]
 pub struct Angenommen {
     pub rechtstexte: Vec<Annahme>,
 }

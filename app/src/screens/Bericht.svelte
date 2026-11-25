@@ -16,7 +16,7 @@
   type Tab = 'susa' | 'guv' | 'bilanz' | 'bwa' | 'kostenstellen' | 'liquiditaet'
   let { tab, kopf = $bindable() }: { tab: Tab; kopf?: { von: string; bis: string; vergleich: { von: string; bis: string } | null } | null } = $props()
 
-  type Antwort = { zeitraum: { von: string; bis: string }; vergleich?: { von: string; bis: string } | null; hinweise: Schemas['Hinweis'][] }
+  type Antwort = { zeitraum: { von: string; bis: string }; vergleich?: { von: string; bis: string } | null; hinweise: Schemas['AuswertungHinweis'][] }
   let r = $state<(Antwort & Record<string, unknown>) | null>(null)
   let error = $state<unknown>(null)
   const name = $derived(`bericht.${tab}` as const)
@@ -80,7 +80,7 @@
   let menu = $state(false)
   async function exportieren(format: 'csv' | 'xlsx' | 'pdf') {
     menu = false
-    const x = (await query(name, abfrage({ format }))) as { datei?: Schemas['Datei'] | null }
+    const x = (await query(name, abfrage({ format }))) as { datei?: Schemas['ExportDatei'] | null }
     if (!x.datei) return
     const bytes = Uint8Array.from(atob(x.datei.inhalt), (c) => c.charCodeAt(0))
     speichern(new Blob([bytes], { type: x.datei.medientyp }), x.datei.dateiname)

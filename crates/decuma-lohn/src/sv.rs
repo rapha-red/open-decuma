@@ -34,6 +34,7 @@ pub enum Krankenversicherung {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SvMerkmale")]
 pub struct Merkmale {
     pub krankenversicherung: Krankenversicherung,
     pub rentenversicherung: bool,
@@ -141,6 +142,7 @@ impl Zweig {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SvZeile")]
 pub struct Zeile {
     pub zweig: Zweig,
     pub satz: Decimal,

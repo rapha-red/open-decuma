@@ -319,6 +319,7 @@ pub struct Wert {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FormularPruefung")]
 pub struct Pruefung {
     pub code: String,
     pub kennzahl: Option<String>,

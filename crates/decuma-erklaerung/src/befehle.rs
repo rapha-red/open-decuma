@@ -313,6 +313,7 @@ async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Erklaerung")]
 pub struct Erklaerung {
     pub meldung: String,
     pub jahr: i32,
@@ -428,6 +429,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Erklaerung {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
@@ -448,6 +450,7 @@ impl Command for Lesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
     pub jahr: i32,
@@ -461,6 +464,7 @@ pub struct FreigebenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungFreigegeben")]
 pub struct Freigegeben {
     pub freigabe_id: Uuid,
     pub meldung: String,
@@ -603,6 +607,7 @@ impl Command for Freigeben {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungBegonnen")]
 pub struct Begonnen {
     pub uebermittlung_id: Uuid,
     /// What to enter in the portal, in the order of the form: (Zeile, Kennzahl, Wert).
@@ -661,6 +666,7 @@ impl Command for Uebermitteln {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungVermerkt")]
 pub struct Vermerkt {
     pub meldung: String,
     pub uebermittelt_am: NaiveDate,
@@ -728,6 +734,7 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
     pub jahr: i32,
@@ -762,6 +769,7 @@ impl Command for Vermerken {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub jahr: i32,
@@ -774,6 +782,7 @@ pub struct ExternPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErklaerungExternErfasst")]
 pub struct ExternErfasst {
     pub meldung: String,
     pub uebermittelt_am: NaiveDate,

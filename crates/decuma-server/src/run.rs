@@ -127,6 +127,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                     decuma_mandant::Registrierung::from_env(decuma_mandant::Registrierung::Offen)
                         .map_err(anyhow::Error::msg)?,
                 );
+                let mut api_key = None;
                 if let Some(name) = &seed {
                     if seeded.is_none() {
                         let vars = crate::seed(&app, name).await?;
@@ -135,6 +136,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                         // copied from a template (with --clock) prints none.
                         if let Some(key) = vars.get("api_schluessel") {
                             println!("api-key {key}");
+                            api_key = Some(key.to_string());
                         }
                     }
                     let (email, passwort) = crate::seed_zugang(name)?;
@@ -150,6 +152,11 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                     links.listening_on(a);
                     println!("address http://{a}");
                     println!("database {name}");
+                    if let Some(key) = &api_key {
+                        println!(
+                            "first call: curl -s -X POST http://{a}/v1/queries/journal.liste -H 'Authorization: Bearer {key}' -H 'Content-Type: application/json' -d '{{\"payload\": {{\"pro_seite\": 5}}}}'"
+                        );
+                    }
                 })
                 .await?;
                 pool.close().await;

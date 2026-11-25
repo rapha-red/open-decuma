@@ -121,6 +121,7 @@ pub struct Eingaben {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "DauerfristJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
@@ -448,6 +449,7 @@ impl Command for Lesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "DauerfristFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
     pub jahr: i32,
@@ -649,6 +651,7 @@ async fn wirkung(ctx: &mut Ctx, s: &Stand, am: NaiveDate, kz38: Option<Betrag>) 
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "DauerfristVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
     pub jahr: i32,
@@ -684,6 +687,7 @@ impl Command for Vermerken {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "DauerfristExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub jahr: i32,
@@ -800,6 +804,7 @@ impl Command for ExternErfassen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "DauerfristBeendenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct BeendenPayload {
     /// First day of the first Voranmeldungszeitraum without the Dauerfristverlängerung.
@@ -812,6 +817,7 @@ pub struct BeendenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "DauerfristBeendet")]
 pub struct Beendet {
     pub ab: NaiveDate,
     /// The Voranmeldung that now deducts the Sondervorauszahlung of the year (Abschnitt 18.4

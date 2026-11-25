@@ -28,6 +28,7 @@ fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbgleichGrund")]
 pub struct Grund {
     /// betrag, rechnungsnummer, name, iban, datum.
     pub code: String,
@@ -824,6 +825,7 @@ impl Command for BankumsatzLesen {
 // ---------- linking ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbgleichDifferenz")]
 #[serde(rename_all = "snake_case")]
 pub enum Differenz {
     RestOffen,
@@ -838,6 +840,7 @@ pub enum Differenz {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AbgleichZuordnenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ZuordnenPayload {
     pub umsatz_id: Uuid,
@@ -857,6 +860,7 @@ pub struct ZuordnenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbgleichZugeordnet")]
 pub struct Zugeordnet {
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
@@ -1628,6 +1632,7 @@ pub enum Antwort {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AbgleichKlaerenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct KlaerenPayload {
     pub umsatz_id: Uuid,
@@ -1641,6 +1646,7 @@ pub struct KlaerenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AbgleichGeklaert")]
 pub struct Geklaert {
     pub umsatz_id: Uuid,
     pub rueckfrage_id: Uuid,

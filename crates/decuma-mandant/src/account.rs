@@ -99,6 +99,7 @@ pub async fn passwort_bestaetigen(ctx: &mut Ctx, account: AccountId, passwort: &
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AccountRegistrierenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct RegistrierenPayload {
     pub email: String,
@@ -420,11 +421,10 @@ impl Command for PasswortMitCode {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AccountBeendet")]
 pub struct Beendet {
     pub sitzung_id: Uuid,
 }
@@ -538,6 +538,7 @@ pub struct PasswortAendernPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AccountOk")]
 pub struct Ok_ {
     pub ok: bool,
 }
