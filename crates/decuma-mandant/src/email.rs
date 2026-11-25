@@ -96,7 +96,7 @@ impl Einstellungen {
                 Some("gehostet") => true,
                 Some(v) => return Err(format!("DECUMA_EDITION: {v:?} is selbst or gehostet")),
             },
-            rechtstexte: crate::rechtstexte::aus_umgebung(&var)?,
+            rechtstexte: crate::rechtstexte::aus_umgebung(var)?,
         };
         if let Some(url) = var("DECUMA_PUBLIC_URL") {
             e.basis_setzen(&url);
