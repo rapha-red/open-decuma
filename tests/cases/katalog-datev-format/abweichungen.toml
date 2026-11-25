@@ -1,0 +1,6 @@
+# Cases the product does not pass as the catalog expects, each with the product's derivation.
+
+[[abweichung]]
+id = "datev-tabelle-011"
+urteil = "rueckfrage"
+herleitung = "Line 4 (key 91, field 43 = 4, Bauleistung at 7 percent): the table maps it to RC_INLAND_SONST, whose Steuerschlüssel in the product carries 19 percent (rule data steuerschluessel-standard); there is no own key for § 13b Abs. 2 UStG other than Nr. 1 at 7 percent. The import asks instead of computing 19 percent (and never 7 percent under a 19 percent key). Lines 1 to 3 and 5 to 8 pass. Needs a decision: a 7 percent key for these cases, or the table row."

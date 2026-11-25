@@ -288,27 +288,12 @@ async fn umstieg_im_laufenden_jahr() {
         .collect();
     assert_eq!(
         fragen,
-        [
-            ("bu".into(), "3".into()),
-            ("bu".into(), "9".into()),
-            ("konto".into(), "6390".into())
-        ],
+        // The key 9 and the automatic account 4400 resolve through the table of 2026; asked are the
+        // account outside the Kontenrahmen and line 12, key 9 on two Sachkonten.
+        [("konto".into(), "6390".into()), ("zeile".into(), "12".into())],
         "{a}"
     );
-    i.ok(
-        &t,
-        &m,
-        "umstieg.zuordnen",
-        json!({ "umstieg_id": id, "bu": "3", "steuerschluessel": "UST_19" }),
-    )
-    .await;
-    i.ok(
-        &t,
-        &m,
-        "umstieg.zuordnen",
-        json!({ "umstieg_id": id, "bu": "9", "steuerschluessel": "VST_19" }),
-    )
-    .await;
+    assert_eq!(a["zur_bestaetigung"], json!([]));
     // Line 12 has key 9 on two Sachkonten (6815 and 1800): which bears the net amount is asked,
     // never chosen.
     let a = i.analyse(&t, &m, &id).await;
@@ -572,14 +557,24 @@ async fn umstieg_im_laufenden_jahr() {
         json!({ "umstieg_id": id2, "name": "export.csv", "inhalt": b64(&bytes) }),
     )
     .await;
-    for (bu, k) in [("3", "UST_19"), ("9", "VST_19")] {
+    // A remembered answer that differs from the table stays in force and is listed for
+    // confirmation (datev-tabelle-012); answered as the table, the listing is empty again.
+    for (k, n) in [("UST_7", 1), ("UST_19", 0)] {
         i.ok(
             &t2,
             &m2,
             "umstieg.zuordnen",
-            json!({ "umstieg_id": id2, "bu": bu, "steuerschluessel": k }),
+            json!({ "umstieg_id": id2, "bu": "101", "steuerschluessel": k }),
         )
         .await;
+        let l = i.analyse(&t2, &m2, &id2).await["zur_bestaetigung"].clone();
+        assert_eq!(l.as_array().unwrap().len(), n, "{l}");
+        if n == 1 {
+            assert_eq!(
+                l[0],
+                json!({ "schluessel": "101", "gemerkt": "UST_7", "tabelle": "UST_19" })
+            );
+        }
     }
     let z2 = i.analyse(&t2, &m2, &id2).await["rueckfragen"]
         .as_array()

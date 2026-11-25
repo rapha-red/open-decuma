@@ -6386,6 +6386,11 @@ export interface components {
             summe_soll: string | number;
             /** Format: uuid */
             umstieg_id: string;
+            /**
+             * @description Remembered answers that differ from the table of the year: they stay in force and are
+             *     listed for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).
+             */
+            zur_bestaetigung: components["schemas"]["Bestaetigung2"][];
             /** @description offen, angewendet or zurueckgenommen. */
             zustand: string;
         };
@@ -6938,7 +6943,7 @@ export interface components {
         Art4: ("betriebseinnahme" | "betriebsausgabe" | "privateinlage" | "kassendifferenz" | "storno") | "privatentnahme" | "geldtransit" | "tagesabschluss";
         /** @enum {string} */
         Art5: "kontierungsregel" | "automatisierung" | "webhook_aktion";
-        Art6: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss";
+        Art6: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss" | "datev";
         Art7: "jahresbeginn" | "laufendes_jahr";
         /** @description The retention of one kind of record. */
         Aufbewahrung: {
@@ -7651,6 +7656,12 @@ export interface components {
             regel_name: string;
             satz: string;
             zustand: string;
+        };
+        Bestaetigung2: {
+            gemerkt: string;
+            /** @description The BU-Schlüssel or the account. */
+            schluessel: string;
+            tabelle: string;
         };
         BestaetigungId: {
             /** Format: uuid */

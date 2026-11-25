@@ -4,7 +4,7 @@
 //! reader's field functions. No database: whether the import books only after the confirmation
 //! (datev-stapel-011) is proven by `decuma-server/tests/umstieg.rs`, here only its preview.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{NaiveDate, NaiveDateTime};
 use decuma_buchhaltung::datev::{self, Ausfuhr, Satz, Stammdaten, Zeile, Zuordnung};
@@ -76,10 +76,18 @@ fn datei(f: &Value, x: &Value, zeilen: &[Value]) -> Vec<u8> {
 /// The case's rule data: own keys per BU-Schlüssel, suspension keys, automatic accounts.
 fn zuordnung(g: &Value) -> Zuordnung {
     let satz = |x: &Value| s(x, "satz").map(b);
+    let fest = |eigen: &str, satz: Betrag| {
+        datev::Eintrag::Fest(datev::Behandlung {
+            schluessel: eigen.into(),
+            satz,
+            betrag: datev::Betragsart::Brutto,
+            ohne_vorsteuer: false,
+        })
+    };
     Zuordnung {
         schluessel: liste(g, "zuordnung")
             .iter()
-            .filter_map(|x| Some((s(x, "bu")?.into(), (s(x, "eigener_schluessel")?.into(), satz(x)?))))
+            .filter_map(|x| Some((s(x, "bu")?.into(), fest(s(x, "eigener_schluessel")?, satz(x)?))))
             .collect(),
         aufhebung: liste(g, "buchungsschluessel")
             .iter()
@@ -88,9 +96,167 @@ fn zuordnung(g: &Value) -> Zuordnung {
             .collect(),
         automatik: liste(g, "automatikkonten")
             .iter()
-            .filter_map(|x| Some((s(x, "konto")?.into(), (s(x, "funktion")?.into(), satz(x)?))))
+            .filter_map(|x| Some((s(x, "konto")?.into(), fest(s(x, "funktion")?, satz(x)?))))
             .collect(),
+        sachverhalt: Default::default(),
     }
+}
+
+/// The table of the rule data (art datev, 2026) for a Kontenrahmen.
+fn tabelle(kontenrahmen: &str) -> Zuordnung {
+    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let v = alle
+        .iter()
+        .find(|v| v.0 == decuma_regelwerk::Art::Datev && v.1 == "schluessel")
+        .expect("rule data datev schluessel");
+    datev::tabelle(v.3.as_array().unwrap(), &kontenrahmen.to_lowercase())
+}
+
+/// The cases of the key table (datev-tabelle-*): each line resolved through the rule data and the
+/// remembered answers; a treatment is checked by its base, tax and Vorsteuer, and its Kennzahlen
+/// by the Formulardefinition of the product (the line posted alone in March 2026).
+fn schluesseltabelle(r: &Regeln, f: &Value, g: &Value) -> Result<(), String> {
+    let e = f.get("erwartet").ok_or("erwartet")?;
+    let mut zu = tabelle(s(g, "kontenrahmen").unwrap_or("SKR04"));
+    let gemerkt: Vec<(String, datev::Behandlung)> = liste(g, "gemerkt")
+        .iter()
+        .map(|x| {
+            let art = match s(x, "betrag") {
+                Some("brutto") => datev::Betragsart::Brutto,
+                Some("aufgeschlagen") => datev::Betragsart::Aufgeschlagen,
+                _ => datev::Betragsart::Ohne,
+            };
+            (
+                s(x, "schluessel").unwrap().to_string(),
+                datev::Behandlung {
+                    schluessel: s(x, "behandlung").unwrap().into(),
+                    satz: satz_(x),
+                    betrag: art,
+                    ohne_vorsteuer: false,
+                },
+            )
+        })
+        .collect();
+    let abweichend = datev::gemerkt_anwenden(&mut zu, gemerkt, vec![]);
+    let ist: Vec<(String, String, String)> = abweichend;
+    let soll_: Vec<(String, String, String)> = liste(e, "zur_bestaetigung")
+        .iter()
+        .map(|x| {
+            (
+                s(x, "schluessel").unwrap().into(),
+                s(x, "gemerkt").unwrap().into(),
+                s(x, "tabelle").unwrap().into(),
+            )
+        })
+        .collect();
+    gleich("zur_bestaetigung", ist, soll_)?;
+    let bytes = datei(f, g, liste(g, "zeilen"));
+    let st = datev::lesen("EXTF_Test.csv", &bytes).map_err(|e| format!("refused: {}", e.message))?;
+    let mut fragen: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+    for w in liste(e, "zuordnung") {
+        let n = w.get("zeile").and_then(Value::as_integer).unwrap_or_default();
+        let z = &st.zeilen[n as usize - 1];
+        // As the Umstieg: a treatment whose own Steuerschlüssel has another rate than the table
+        // names is asked.
+        let r_ = match datev::steuer(z, &zu, 4, None) {
+            Ok(Some(x))
+                if r.regel(&x.eigener_schluessel)
+                    .and_then(|k| k.satz)
+                    .is_some_and(|k| k != x.satz) =>
+            {
+                Err(datev::Offen::SchluesselUnbekannt { bu: z.bu.clone() })
+            }
+            x => x,
+        };
+        let erwartet = s(w, "behandlung").unwrap_or_default();
+        match (erwartet, r_) {
+            ("Rückfrage", Err(o)) => {
+                let k = match &o {
+                    datev::Offen::SchluesselUnbekannt { bu } => bu.split('|').next().unwrap_or_default().to_string(),
+                    datev::Offen::KontoUnbekannt { .. } => "Konto".into(),
+                    x => return Err(format!("line {n}: a Rückfrage expected, the engine refuses: {x:?}")),
+                };
+                fragen.entry(k).or_default().push(n);
+            }
+            ("keine", Ok(None)) => {}
+            (b_, Ok(Some(st_))) => {
+                gleich(&format!("line {n} behandlung"), st_.eigener_schluessel.as_str(), b_)?;
+                gleich(
+                    &format!("line {n} bemessungsgrundlage"),
+                    format!("{:.2}", st_.netto),
+                    s(w, "bemessungsgrundlage").unwrap_or_default().into(),
+                )?;
+                gleich(
+                    &format!("line {n} steuer"),
+                    format!("{:.2}", st_.steuer),
+                    s(w, "steuer").unwrap_or_default().into(),
+                )?;
+                if let Some(v) = w.get("vorsteuer_abziehbar").and_then(Value::as_bool) {
+                    gleich(&format!("line {n} vorsteuer_abziehbar"), st_.vorsteuer_abziehbar, v)?;
+                }
+                kennzahlen(r, z.datum, &st_, w.get("kennzahlen")).map_err(|x| format!("line {n}: {x}"))?;
+            }
+            (b_, x) => return Err(format!("line {n}: expected {b_}, engine {x:?}")),
+        }
+    }
+    if let Some(rf) = e.get("rueckfragen").and_then(Value::as_array) {
+        for q in rf {
+            let k = s(q, "schluessel").unwrap_or_default();
+            let zeilen: Vec<i64> = liste(q, "zeilen").iter().filter_map(Value::as_integer).collect();
+            gleich(
+                &format!("Rückfrage {k}"),
+                fragen.get(k).cloned().unwrap_or_default(),
+                zeilen,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn satz_(x: &Value) -> Betrag {
+    s(x, "satz").map(b).unwrap_or_default()
+}
+
+/// The Kennzahlen of one treatment as the product computes them: the line as the only Buchung of
+/// its month, base and tax as derived.
+fn kennzahlen(r: &Regeln, tag: NaiveDate, st: &datev::Steuer, soll: Option<&Value>) -> Result<(), String> {
+    let g = crate::ustva::Gegeben {
+        zeitraum: format!("{}", tag.format("%Y-%m")),
+        besteuerungsart: None,
+        ist_ab: None,
+        kleinunternehmer: st.eigener_schluessel == "KLEINUNTERNEHMER",
+        regelbesteuerung_ab: None,
+        wechsel: None,
+        berichtigt: false,
+        sondervorauszahlung: None,
+        buchung: vec![crate::ustva::Buchung {
+            schluessel: st.eigener_schluessel.clone(),
+            netto: Some(st.netto),
+            steuer: (!st.steuer.is_zero()
+                && r.regel(&st.eigener_schluessel)
+                    .is_some_and(|x| x.steuer_schuldet.as_deref() != Some("empfaenger")))
+            .then_some(st.steuer),
+            tag: Some(tag),
+            vorsteuer_abziehbar: Some(st.vorsteuer_abziehbar),
+            ..Default::default()
+        }],
+    };
+    let zr = crate::ustva::zeitraum(&g.zeitraum)?;
+    let bu = crate::ustva::buchen(r, &g).map_err(|e| format!("refused: {}", e.message))?;
+    let erg = crate::ustva::rechnen(r, &g, &zr, &crate::ustva::lesen(r, &g, &zr, &bu));
+    for (k, v) in soll.and_then(Value::as_table).into_iter().flatten() {
+        let schluessel = match k.strip_prefix("Zeile ") {
+            Some(z) => format!("z{z}.steuer"),
+            None => k.clone(),
+        };
+        let ist = erg.wert(&schluessel).map_or(Betrag::ZERO, |w| w.exakt);
+        gleich(
+            &format!("Kennzahl {k}"),
+            format!("{ist:.2}"),
+            v.as_str().unwrap_or_default().to_string(),
+        )?;
+    }
+    Ok(())
 }
 
 fn buchung(z: &Zeile) -> Value {
@@ -496,13 +662,7 @@ fn export(f: &Value, g: &Value) -> Result<(), String> {
             gleich("gelesen", &Value::Array(gelesen.iter().map(buchung).collect()), w)?;
         }
         if e.get("gelesen_gleich_journal").and_then(Value::as_bool) == Some(true) {
-            let bu_von = |k: &str| {
-                zu.schluessel
-                    .iter()
-                    .find(|(_, (e, _))| e == k)
-                    .map(|(bu, _)| bu.clone())
-                    .unwrap_or_default()
-            };
+            let bu_von = |k: &str| zu.bu_fuer(k).unwrap_or_default().to_string();
             let journal: Vec<Value> = liste(g, "journal")
                 .iter()
                 .map(|j| {
@@ -597,7 +757,7 @@ fn orakel(id: &str, nr: i64, dateien: &[datev::Datei]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
+pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let g = f.get("gegeben").ok_or("gegeben")?;
     let e = f.get("erwartet");
     let id = s(f, "id").unwrap_or_default();
@@ -687,6 +847,9 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
             return Ok(());
         }
         _ => {}
+    }
+    if g.get("kontenrahmen").is_some() {
+        return schluesseltabelle(r, f, g);
     }
     if s(g, "richtung").is_some_and(|r| r.starts_with("Export")) {
         return export(f, g);

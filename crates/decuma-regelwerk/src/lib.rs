@@ -45,6 +45,9 @@ pub enum Art {
     /// The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the
     /// Steuerrückstellungen, size classes, useful lives (Year-end 1).
     Abschluss,
+    /// The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with
+    /// the own Steuerschlüssel of each (Migration 1, ADR 0035).
+    Datev,
 }
 
 impl Art {
@@ -66,6 +69,7 @@ impl Art {
             Art::Kurs => "kurs",
             Art::Storno => "storno",
             Art::Abschluss => "abschluss",
+            Art::Datev => "datev",
         }
     }
 }

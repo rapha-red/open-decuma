@@ -910,6 +910,14 @@ pub struct MeldungZeile {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Bestaetigung {
+    /// The BU-Schlüssel or the account.
+    pub schluessel: String,
+    pub gemerkt: String,
+    pub tabelle: String,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Punkt {
     pub punkt: String,
     pub text: String,
@@ -940,6 +948,9 @@ pub struct Analyse {
     /// The opening entries of the files (against a Vortragskonto).
     pub eroeffnung: Option<datev::Eroeffnung>,
     pub meldungen: Vec<MeldungZeile>,
+    /// Remembered answers that differ from the table of the year: they stay in force and are
+    /// listed for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).
+    pub zur_bestaetigung: Vec<Bestaetigung>,
     pub checkliste: Vec<Punkt>,
     /// Nothing is open: the Umstieg can be applied.
     pub bereit: bool,
@@ -984,41 +995,75 @@ fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
     }
 }
 
+/// The treatment the Mandant gave for a key or an account, read from the product's Steuerschlüssel:
+/// no rate is no tax, tax owed by the recipient (Erwerb, § 13b UStG) comes on top, else gross.
+fn behandlung_von(plan: &Plan, k: &str) -> Option<datev::Behandlung> {
+    let r = plan.regel(k).ok()?;
+    let betrag = match (r.satz, r.steuer_schuldet.as_deref()) {
+        (None, _) => datev::Betragsart::Ohne,
+        (Some(_), Some("empfaenger")) => datev::Betragsart::Aufgeschlagen,
+        _ => datev::Betragsart::Brutto,
+    };
+    Some(datev::Behandlung {
+        schluessel: k.into(),
+        satz: r.satz.unwrap_or_default(),
+        betrag,
+        ohne_vorsteuer: false,
+    })
+}
+
+/// The Zuordnung of a Betrieb on a day: the table of the year (rule data art `datev`; without one
+/// every key and account with a function is asked) with the Mandant's answers over it, the keys
+/// and accounts answered "no tax", whether a table holds, and the answers that differ from it.
+#[allow(clippy::type_complexity)]
 async fn zuordnung(
     ctx: &mut Ctx,
     betrieb: Uuid,
     plan: &Plan,
-) -> Result<(Zuordnung, BTreeSet<String>, BTreeSet<String>), Error> {
+    tag: NaiveDate,
+) -> Result<
+    (
+        Zuordnung,
+        BTreeSet<String>,
+        BTreeSet<String>,
+        bool,
+        Vec<(String, String, String)>,
+    ),
+    Error,
+> {
+    let tabelle = decuma_buchhaltung::regeln::version(ctx, "datev", "schluessel", tag)
+        .await
+        .ok();
+    let mut zu = match &tabelle {
+        Some(v) => datev::tabelle(&v.inhalt, &plan.version.kennung),
+        None => Zuordnung {
+            aufhebung: ["40".to_string()].into(),
+            ..Default::default()
+        },
+    };
     let rows: Vec<(String, String, Option<String>)> =
         sqlx::query_as("select art, schluessel, steuerschluessel from umstieg_zuordnung where betrieb_id = $1")
             .bind(betrieb)
             .fetch_all(ctx.db())
             .await?;
-    let mut zu = Zuordnung::default();
     // Keys answered "no tax" and accounts answered "no automatic function".
     let (mut bu_ohne, mut konto_ohne) = (BTreeSet::new(), BTreeSet::new());
+    let (mut bu, mut konto) = (vec![], vec![]);
     for (art, s, k) in rows {
-        let satz = |k: &str| plan.regel(k).ok().map(|r| r.satz.unwrap_or_default());
-        match (art.as_str(), k) {
-            ("bu", Some(k)) => {
-                if let Some(x) = satz(&k) {
-                    zu.schluessel.insert(s, (k, x));
-                }
-            }
+        match (art.as_str(), k.and_then(|k| behandlung_von(plan, &k))) {
+            ("bu", Some(b)) => bu.push((s, b)),
             ("bu", None) => {
                 bu_ohne.insert(s);
             }
-            ("konto", Some(k)) => {
-                if let Some(x) = satz(&k) {
-                    zu.automatik.insert(s, (k, x));
-                }
-            }
-            _ => {
+            (_, Some(b)) => konto.push((s, b)),
+            (_, None) => {
+                zu.automatik.remove(&s);
                 konto_ohne.insert(s);
             }
         }
     }
-    Ok((zu, bu_ohne, konto_ohne))
+    let abweichend = datev::gemerkt_anwenden(&mut zu, bu, konto);
+    Ok((zu, bu_ohne, konto_ohne, tabelle.is_some(), abweichend))
 }
 
 async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
@@ -1026,7 +1071,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     let stichtag = r.beginn.pred_opt().unwrap_or(r.beginn);
     let jahr_beginn = wj_beginn(if r.art == "jahresbeginn" { r.beginn } else { stichtag });
     let plan = journal::plan(ctx, r.betrieb_id, jahr_beginn, true).await?;
-    let (zu, bu_ohne, konto_ohne) = zuordnung(ctx, r.betrieb_id, &plan).await?;
+    let (zu, bu_ohne, konto_ohne, tabelle_da, abweichend) = zuordnung(ctx, r.betrieb_id, &plan, jahr_beginn).await?;
     let dateien: Vec<DateiEintrag> = von(&r.dateien);
     let antworten: BTreeMap<String, datev::Antwort> = von(&r.antworten);
     let konten_antwort: BTreeMap<String, KontoAntwort> = von(&r.konten);
@@ -1202,10 +1247,12 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
             // the old program: the Mandant says which (the format does not carry it).
             if z2.bu.is_empty() && !eroeffnet {
                 for k in [&z.soll, &z.haben] {
+                    // With a table of the year an account outside it has no function; a tax Konto
+                    // addressed directly is always asked.
                     let steuerlich = plan
                         .konten
                         .get(k)
-                        .is_some_and(|x| x.steuerschluessel.is_some() || x.art == "steuer");
+                        .is_some_and(|x| x.art == "steuer" || (!tabelle_da && x.steuerschluessel.is_some()));
                     if steuerlich && !zu.automatik.contains_key(k) && !konto_ohne.contains(k) {
                         fehlt = true;
                         frage(
@@ -1232,6 +1279,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                     let (en, de) = o.text();
                     match o {
                         datev::Offen::SchluesselUnbekannt { bu } => frage("bu", &bu, None, None, sp.pick(&en, &de).into()),
+                        datev::Offen::KontoUnbekannt { konto } => frage("konto_steuer", &konto, None, None, sp.pick(&en, &de).into()),
                         datev::Offen::NettokontoOffen | datev::Offen::RundungOffen => {
                             frage("zeile", &z.nr.to_string(), Some(name), Some(z.nr), sp.pick(&en, &de).into())
                         }
@@ -1255,6 +1303,31 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                     zeile(&z.soll, Seite::Soll, z.betrag),
                     zeile(&z.haben, Seite::Haben, z.betrag),
                 ],
+                // The own Steuerschlüssel must exist and carry the rate the table names (none has
+                // 7 percent under § 13b Abs. 2 UStG other than Nr. 1, none is UST_0): else asked.
+                Some(s)
+                    if plan
+                        .regel(&s.eigener_schluessel)
+                        .map_or(true, |r| r.satz.is_some_and(|x| x != s.satz)) =>
+                {
+                    let (art, k) = if z.bu.is_empty() {
+                        ("konto_steuer", &s.konto)
+                    } else {
+                        ("bu", &z.bu)
+                    };
+                    frage(
+                        art,
+                        k,
+                        None,
+                        None,
+                        sp.pick(
+                            &format!("BU-Schlüssel {} means {} percent; Steuerschlüssel {} has another rate or does not exist", z.bu, datev::satz_text(s.satz), s.eigener_schluessel),
+                            &format!("Der BU-Schlüssel {} steht für {} Prozent; den Steuerschlüssel {} mit diesem Satz gibt es nicht.", z.bu, datev::satz_text(s.satz), s.eigener_schluessel),
+                        )
+                        .into(),
+                    );
+                    continue;
+                }
                 Some(s) => {
                     let seite = if s.konto == z.soll { Seite::Soll } else { Seite::Haben };
                     let gegen = if s.konto == z.soll { &z.haben } else { &z.soll };
@@ -1267,20 +1340,36 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                         erhalten: Some(z.datum),
                         eingang: Some(z.datum),
                     };
+                    // The base with the tax of the table: gross, on top or none alike; the
+                    // counter account takes what the derived lines leave open.
                     let basis = Basis {
                         konto: s.konto.clone(),
                         seite,
-                        betrag: s.brutto,
-                        ist_brutto: true,
-                        steuer: Some(s.steuer),
+                        betrag: s.netto,
+                        ist_brutto: false,
+                        // Tax the recipient owes is computed from the base, never typed (the
+                        // journal refuses a typed one); the table's rate is the key's.
+                        steuer: (!plan
+                            .regel(&s.eigener_schluessel)
+                            .is_ok_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger")))
+                        .then_some(s.steuer),
                         schluessel: s.eigener_schluessel.clone(),
-                        vorsteuer_abziehbar: true,
+                        vorsteuer_abziehbar: s.vorsteuer_abziehbar,
                         kostenstelle_id: None,
                     };
                     match journal::ableiten(&plan, &basis, &t) {
                         Ok(a) => {
                             let mut v = a.zeilen;
-                            v.push(zeile(gegen, seite.gegen(), s.brutto));
+                            let offen = journal::saldo(&v);
+                            v.push(zeile(
+                                gegen,
+                                if offen > Betrag::ZERO {
+                                    Seite::Haben
+                                } else {
+                                    Seite::Soll
+                                },
+                                offen.abs(),
+                            ));
                             v
                         }
                         Err(e) => {
@@ -1527,6 +1616,14 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
         summe_haben,
         eroeffnung,
         meldungen,
+        zur_bestaetigung: abweichend
+            .into_iter()
+            .map(|(schluessel, gemerkt, tabelle)| Bestaetigung {
+                schluessel,
+                gemerkt,
+                tabelle,
+            })
+            .collect(),
         checkliste,
         bereit,
         analyse_hash: String::new(),
@@ -2077,7 +2174,7 @@ impl Command for DatevExportieren {
                 .fetch_one(ctx.db())
                 .await?;
         let plan = journal::plan(ctx, betrieb, p.von, true).await?;
-        let (zu, _, _) = zuordnung(ctx, betrieb, &plan).await?;
+        let (zu, _, _, _, _) = zuordnung(ctx, betrieb, &plan, p.von).await?;
         let rows: Vec<ExportZeile> = sqlx::query_as(
             "select b.id as buchung_id, b.nummer, b.datum, b.text, (exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)
                      or (b.storno_von is not null and not exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.storno_von))) as storno, b.erfassung,

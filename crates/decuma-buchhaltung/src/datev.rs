@@ -188,6 +188,12 @@ pub struct Zeile {
     pub generalumkehr: bool,
     /// Field 114 is 1: the publisher's program fixes the whole batch.
     pub festschreibung: bool,
+    /// Field 43: the Sachverhalt of § 13b UStG for the keys that need it.
+    #[serde(default)]
+    pub sachverhalt: Option<String>,
+    /// Field 119: the rate for the keys that take it from the line.
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -497,6 +503,18 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
             };
         }
         let (soll, haben) = if s == Seite::Soll { (k.0, g.0) } else { (g.0, k.0) };
+        // Fields 43 and 119 matter only for the keys that name them; a value that is no number is
+        // read as missing (the key then asks).
+        let sachverhalt = f
+            .get(42)
+            .map(|x| x.trim_matches('"'))
+            .filter(|x| ziffern(x))
+            .map(String::from);
+        let steuersatz = f
+            .get(118)
+            .map(|x| x.trim_matches('"'))
+            .filter(|x| !x.is_empty())
+            .and_then(|x| x.replace(',', ".").parse().ok());
         out.push(Zeile {
             nr,
             datum,
@@ -508,6 +526,8 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
             text: txt,
             generalumkehr,
             festschreibung,
+            sachverhalt,
+            steuersatz,
         });
     }
     Ok(Stapel {
@@ -517,35 +537,218 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
     })
 }
 
-/// The tax meaning of keys and accounts: rule data and the Mandant's answers, never a guess.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct Zuordnung {
-    /// BU-Schlüssel to the own Steuerschlüssel and its rate in percent.
-    pub schluessel: BTreeMap<String, (String, Betrag)>,
-    /// Keys that suspend the automatic function of an account for the line (no tax).
-    pub aufhebung: BTreeSet<String>,
-    /// Accounts with an automatic function: the own Steuerschlüssel and its rate.
-    pub automatik: BTreeMap<String, (String, Betrag)>,
+/// How the amount of a line relates to the tax (kb steuerschluessel-und-automatikkonten-im-datev-format.md,
+/// "Reihenfolge der Auflösung", step 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Betragsart {
+    /// The amount includes the tax: net = amount / (1 + rate).
+    Brutto,
+    /// The amount is the base and the tax comes on top (Erwerb, § 13b UStG).
+    Aufgeschlagen,
+    /// No tax: the amount is the base.
+    Ohne,
 }
 
-/// The tax derived from a gross line.
+/// An own treatment: the Steuerschlüssel, its rate and how the amount is read.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Behandlung {
+    pub schluessel: String,
+    pub satz: Betrag,
+    pub betrag: Betragsart,
+    #[serde(default)]
+    pub ohne_vorsteuer: bool,
+}
+
+/// What a key or an account means: one treatment, a treatment per rate of field 119, one per
+/// Sachverhalt of field 43, or a Rückfrage.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Eintrag {
+    Fest(Behandlung),
+    NachSatz(BTreeMap<String, Behandlung>),
+    NachSachverhalt {
+        satz: Betrag,
+        betrag: Betragsart,
+        ohne_vorsteuer: bool,
+    },
+    Rueckfrage,
+}
+
+/// The tax meaning of keys and accounts: rule data and the Mandant's answers, never a guess. An
+/// answer remembered for a key that depends on field 43 or 119 is stored under `<key>|43=<value>`
+/// or `<key>|119=<rate>`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Zuordnung {
+    pub schluessel: BTreeMap<String, Eintrag>,
+    /// Keys that suspend the automatic function of an account for the line (no tax).
+    pub aufhebung: BTreeSet<String>,
+    /// Accounts with an automatic function.
+    pub automatik: BTreeMap<String, Eintrag>,
+    /// Field 43: the treatment at 19 and at 7 percent.
+    pub sachverhalt: BTreeMap<String, (String, String)>,
+}
+
+impl Zuordnung {
+    /// The key of an own treatment for the export: an answer of the Mandant or a fixed row, the
+    /// three-digit key first (kb: the publisher recommends them).
+    pub fn bu_fuer(&self, eigen: &str) -> Option<&str> {
+        let mut k: Vec<&str> = self
+            .schluessel
+            .iter()
+            .filter(|(bu, e)| {
+                !bu.contains('|') && matches!(e, Eintrag::Fest(b) if b.schluessel == eigen && !b.ohne_vorsteuer)
+            })
+            .map(|(bu, _)| bu.as_str())
+            .collect();
+        k.sort_by_key(|b| (b.len() != 3, b.len(), *b));
+        k.first().copied()
+    }
+}
+
+/// The rule data of art `datev`, kennung `schluessel` (one year) for a Kontenrahmen ("skr03",
+/// "skr04"), as a Zuordnung. Key 40 suspends the automatic function (kb datev-format-export-und-import.md).
+pub fn tabelle(eintraege: &[serde_json::Value], kontenrahmen: &str) -> Zuordnung {
+    let s = |e: &serde_json::Value, k: &str| e.get(k).and_then(|v| v.as_str()).map(String::from);
+    let betragsart = |e: &serde_json::Value| match s(e, "betrag").as_deref() {
+        Some("brutto") => Some(Betragsart::Brutto),
+        Some("aufgeschlagen") => Some(Betragsart::Aufgeschlagen),
+        Some("ohne") => Some(Betragsart::Ohne),
+        _ => None,
+    };
+    let satz = |e: &serde_json::Value| s(e, "satz").and_then(|x| x.parse::<Betrag>().ok()).unwrap_or_default();
+    let ohne_vst = |e: &serde_json::Value| e.get("ohne_vorsteuer").and_then(|v| v.as_bool()).unwrap_or(false);
+    let eintrag = |e: &serde_json::Value| -> Eintrag {
+        let Some(art) = betragsart(e) else {
+            return Eintrag::Rueckfrage;
+        };
+        if e.get("rueckfrage").is_some() {
+            return Eintrag::Rueckfrage;
+        }
+        if let Some(m) = e.get("feld119").and_then(|v| v.as_object()) {
+            return Eintrag::NachSatz(
+                m.iter()
+                    .filter_map(|(r, b)| {
+                        Some((
+                            r.clone(),
+                            Behandlung {
+                                schluessel: b.as_str()?.into(),
+                                satz: r.parse().ok()?,
+                                betrag: art,
+                                ohne_vorsteuer: ohne_vst(e),
+                            },
+                        ))
+                    })
+                    .collect(),
+            );
+        }
+        if e.get("feld43").and_then(|v| v.as_bool()) == Some(true) {
+            return Eintrag::NachSachverhalt {
+                satz: satz(e),
+                betrag: art,
+                ohne_vorsteuer: ohne_vst(e),
+            };
+        }
+        match s(e, "behandlung") {
+            Some(b) => Eintrag::Fest(Behandlung {
+                schluessel: b,
+                satz: satz(e),
+                betrag: art,
+                ohne_vorsteuer: ohne_vst(e),
+            }),
+            None => Eintrag::Rueckfrage,
+        }
+    };
+    let mut zu = Zuordnung {
+        aufhebung: ["40".to_string()].into(),
+        ..Default::default()
+    };
+    for e in eintraege {
+        let schluessel = s(e, "schluessel").unwrap_or_default();
+        match s(e, "art").as_deref() {
+            Some("bu") => {
+                zu.schluessel
+                    .insert(schluessel.trim_start_matches("bu:").into(), eintrag(e));
+            }
+            Some("feld43") => {
+                if let (Some(a), Some(b)) = (s(e, "behandlung_19"), s(e, "behandlung_7")) {
+                    zu.sachverhalt
+                        .insert(schluessel.trim_start_matches("feld43:").into(), (a, b));
+                }
+            }
+            Some("konto") if s(e, "kontenrahmen").as_deref() == Some(kontenrahmen) => {
+                let bereich = schluessel.split_once(':').map_or("", |x| x.1);
+                let (von, bis) = bereich.split_once('-').unwrap_or((bereich, bereich));
+                let (Ok(a), Ok(b)) = (von.parse::<u32>(), bis.parse::<u32>()) else {
+                    continue;
+                };
+                for n in a..=b {
+                    zu.automatik
+                        .insert(format!("{n:0>width$}", width = von.len()), eintrag(e));
+                }
+            }
+            _ => {}
+        }
+    }
+    zu
+}
+
+/// The Mandant's remembered answers over the table: an answer stays in force; one that differs
+/// from a fixed row of the table is returned for confirmation as (key, answer, table) (kb
+/// "Folgen für die Software"; datev-tabelle-012).
+pub fn gemerkt_anwenden(
+    zu: &mut Zuordnung,
+    schluessel: Vec<(String, Behandlung)>,
+    konten: Vec<(String, Behandlung)>,
+) -> Vec<(String, String, String)> {
+    let mut abweichend = vec![];
+    for (k, b) in schluessel {
+        if let Some(Eintrag::Fest(t)) = zu.schluessel.get(&k)
+            && t.schluessel != b.schluessel
+        {
+            abweichend.push((k.clone(), b.schluessel.clone(), t.schluessel.clone()));
+        }
+        zu.schluessel.insert(k, Eintrag::Fest(b));
+    }
+    for (k, b) in konten {
+        if let Some(Eintrag::Fest(t)) = zu.automatik.get(&k)
+            && t.schluessel != b.schluessel
+        {
+            abweichend.push((k.clone(), b.schluessel.clone(), t.schluessel.clone()));
+        }
+        zu.automatik.insert(k, Eintrag::Fest(b));
+    }
+    abweichend
+}
+
+/// The tax derived from a line.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Steuer {
     pub eigener_schluessel: String,
-    /// The account that bears the net amount.
+    /// The account that bears the net amount (the base).
     pub konto: String,
+    /// The amount of the line.
     pub brutto: Betrag,
+    /// The base (Bemessungsgrundlage).
     pub netto: Betrag,
     pub steuer: Betrag,
+    /// The rate the table names for the line (checked against the own Steuerschlüssel's rate).
+    pub satz: Betrag,
+    pub vorsteuer_abziehbar: bool,
 }
 
 /// Why the tax of a line is not derived: a Rückfrage or a line to correct at the source.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "art", rename_all = "snake_case")]
 pub enum Offen {
-    /// No row of the mapping table for the key: the Mandant names the own Steuerschlüssel.
+    /// The table has no row for the key, marks it a Rückfrage, or its field 43 or 119 is missing
+    /// (then `bu` names the field: `94|43=`): the Mandant names the own Steuerschlüssel.
     SchluesselUnbekannt {
         bu: String,
+    },
+    /// An account whose function the table marks a Rückfrage.
+    KontoUnbekannt {
+        konto: String,
     },
     /// A tax key on an account with automatic function (kb: open; never booked).
     SchluesselAufAutomatikkonto {
@@ -554,12 +757,8 @@ pub enum Offen {
     },
     /// A keyed line naming two Sachkonten: the Mandant names the one bearing the net amount.
     NettokontoOffen,
-    /// The gross amount does not divide evenly: the Mandant gives the tax of the line.
+    /// The amount does not divide evenly: the Mandant gives the tax of the line.
     RundungOffen,
-    /// A key with a Buchungsschlüssel in its fourth digit (5, 6, 9): not computed.
-    ZusammengesetzterSchluessel {
-        bu: String,
-    },
     /// A Generalumkehr with a tax (kb: the reversal of the tax is an inference).
     GeneralumkehrMitSteuer,
     /// A suspension key on a line without an automatic account.
@@ -572,9 +771,25 @@ pub enum Offen {
 impl Offen {
     pub fn text(&self) -> (String, String) {
         match self {
-            Offen::SchluesselUnbekannt { bu } => (
-                format!("no own Steuerschlüssel is assigned to BU-Schlüssel {bu}"),
-                format!("Dem BU-Schlüssel {bu} ist kein eigener Steuerschlüssel zugeordnet."),
+            Offen::SchluesselUnbekannt { bu } => match bu.split_once('|') {
+                Some((k, f)) => (
+                    format!(
+                        "BU-Schlüssel {k} depends on field {}, which names no value the table resolves",
+                        f.trim_end_matches(|c: char| c != '=').trim_end_matches('=')
+                    ),
+                    format!(
+                        "Der BU-Schlüssel {k} hängt von Feld {} ab, das keinen Wert nennt, den die Tabelle auflöst.",
+                        f.trim_end_matches(|c: char| c != '=').trim_end_matches('=')
+                    ),
+                ),
+                None => (
+                    format!("no own Steuerschlüssel is assigned to BU-Schlüssel {bu}"),
+                    format!("Dem BU-Schlüssel {bu} ist kein eigener Steuerschlüssel zugeordnet."),
+                ),
+            },
+            Offen::KontoUnbekannt { konto } => (
+                format!("account {konto} has an automatic function without an own treatment"),
+                format!("Das Konto {konto} hat eine Automatikfunktion ohne eigene Behandlung."),
             ),
             Offen::SchluesselAufAutomatikkonto { bu, konto } => (
                 format!("BU-Schlüssel {bu} on account {konto}, which has an automatic function"),
@@ -585,14 +800,8 @@ impl Offen {
                 "Die Zeile nennt zwei Sachkonten; welches den Nettobetrag trägt, ist offen.".into(),
             ),
             Offen::RundungOffen => (
-                "the gross amount does not divide evenly into net and tax".into(),
-                "Der Bruttobetrag teilt sich nicht glatt in Netto und Steuer.".into(),
-            ),
-            Offen::ZusammengesetzterSchluessel { bu } => (
-                format!("BU-Schlüssel {bu} combines a Buchungsschlüssel with a tax key; such lines are not taken over"),
-                format!(
-                    "Der BU-Schlüssel {bu} verbindet einen Buchungsschlüssel mit einem Steuerschlüssel; solche Zeilen werden nicht übernommen."
-                ),
+                "the amount does not divide evenly into base and tax".into(),
+                "Der Betrag teilt sich nicht glatt in Bemessungsgrundlage und Steuer.".into(),
             ),
             Offen::GeneralumkehrMitSteuer => (
                 "a Generalumkehr with a tax is not taken over".into(),
@@ -617,13 +826,86 @@ pub struct Antwort {
     pub steuer: Option<Betrag>,
 }
 
-/// The tax of a line under the gross principle: a line with a tax key or on an automatic account
-/// is gross; net = gross / (1 + rate), tax = gross - net. Rounding and the net account are never
-/// chosen here: without an answer they stay open.
+/// A rate as a key of field 119 and of the table: "19", "7", "16".
+pub fn satz_text(b: Betrag) -> String {
+    b.normalize().to_string()
+}
+
+/// The treatment of a key for one line: answers under `<key>|43=` or `<key>|119=` first, then the
+/// key itself; field 43 and 119 resolved; the fourth digit from the right (kb "Vierte Stelle"):
+/// 6 before a key in 500-599 or 700-799 switches the Vorsteuer off, any other a Rückfrage.
+fn behandlung_des_schluessels(z: &Zeile, zu: &Zuordnung) -> Result<Behandlung, Offen> {
+    let bu = z.bu.as_str();
+    let f43 = format!("{bu}|43={}", z.sachverhalt.as_deref().unwrap_or(""));
+    let f119 = format!("{bu}|119={}", z.steuersatz.map(satz_text).unwrap_or_default());
+    let (key, ohne_vst) = if bu.len() == 4 {
+        let rest = bu[1..].trim_start_matches('0');
+        let n: u32 = rest.parse().unwrap_or(0);
+        match (zu.schluessel.get(bu), &bu[..1]) {
+            (Some(Eintrag::Fest(b)), _) => return Ok(b.clone()),
+            (_, "6") if (500..600).contains(&n) || (700..800).contains(&n) => (rest.to_string(), true),
+            _ => return Err(Offen::SchluesselUnbekannt { bu: bu.into() }),
+        }
+    } else {
+        (bu.to_string(), false)
+    };
+    let gemerkt = [&f43, &f119]
+        .into_iter()
+        .find_map(|k| match zu.schluessel.get(k.as_str()) {
+            Some(Eintrag::Fest(b)) if bu.len() < 4 => Some(b.clone()),
+            _ => None,
+        });
+    let b = match (gemerkt, zu.schluessel.get(&key)) {
+        (Some(b), _) => b,
+        (None, Some(Eintrag::Fest(b))) => b.clone(),
+        (None, Some(Eintrag::NachSatz(m))) => m
+            .get(&z.steuersatz.map(satz_text).unwrap_or_default())
+            .cloned()
+            .ok_or(Offen::SchluesselUnbekannt { bu: f119 })?,
+        (
+            None,
+            Some(Eintrag::NachSachverhalt {
+                satz,
+                betrag,
+                ohne_vorsteuer,
+            }),
+        ) => {
+            let (b19, b7) = z
+                .sachverhalt
+                .as_ref()
+                .and_then(|v| zu.sachverhalt.get(v))
+                .ok_or(Offen::SchluesselUnbekannt { bu: f43.clone() })?;
+            let schluessel = match satz_text(*satz).as_str() {
+                "19" => b19.clone(),
+                "7" => b7.clone(),
+                _ => return Err(Offen::SchluesselUnbekannt { bu: f43 }),
+            };
+            Behandlung {
+                schluessel,
+                satz: *satz,
+                betrag: *betrag,
+                ohne_vorsteuer: *ohne_vorsteuer,
+            }
+        }
+        (None, _) => return Err(Offen::SchluesselUnbekannt { bu: bu.into() }),
+    };
+    // The fourth digit 6 applies only where the key's own treatment has a Vorsteuer to switch off.
+    if ohne_vst && b.betrag != Betragsart::Aufgeschlagen {
+        return Err(Offen::SchluesselUnbekannt { bu: bu.into() });
+    }
+    Ok(Behandlung {
+        ohne_vorsteuer: b.ohne_vorsteuer || ohne_vst,
+        ..b
+    })
+}
+
+/// The tax of a line: a line with a tax key or on an automatic account is read by the table
+/// (gross, base with tax on top, or no tax). Rounding and the net account are never chosen here:
+/// without an answer they stay open.
 pub fn steuer(z: &Zeile, zu: &Zuordnung, laenge: usize, antwort: Option<&Antwort>) -> Result<Option<Steuer>, Offen> {
     let konten = [&z.soll, &z.haben];
     let auto: Vec<&String> = konten.into_iter().filter(|k| zu.automatik.contains_key(*k)).collect();
-    let (eigen, satz, konto) = if !z.bu.is_empty() {
+    let (b, konto) = if !z.bu.is_empty() {
         let bu = z.bu.clone();
         if zu.aufhebung.contains(&bu) {
             return if auto.is_empty() {
@@ -632,50 +914,63 @@ pub fn steuer(z: &Zeile, zu: &Zuordnung, laenge: usize, antwort: Option<&Antwort
                 Ok(None)
             };
         }
-        if bu.len() == 4 {
-            return Err(Offen::ZusammengesetzterSchluessel { bu });
-        }
         if let Some(k) = auto.first() {
             return Err(Offen::SchluesselAufAutomatikkonto {
                 bu,
                 konto: (*k).clone(),
             });
         }
-        let (eigen, satz) = zu
-            .schluessel
-            .get(&bu)
-            .cloned()
-            .ok_or(Offen::SchluesselUnbekannt { bu })?;
+        let b = behandlung_des_schluessels(z, zu)?;
         let sach: Vec<&String> = konten.into_iter().filter(|k| k.len() == laenge).collect();
         let konto = match (sach.as_slice(), antwort.and_then(|a| a.nettokonto.as_ref())) {
             ([k], _) => (*k).clone(),
             (_, Some(k)) if konten.contains(&k) => k.clone(),
             _ => return Err(Offen::NettokontoOffen),
         };
-        (eigen, satz, konto)
+        (b, konto)
     } else {
         match auto.as_slice() {
             [] => return Ok(None),
-            [k] => {
-                let (eigen, satz) = zu.automatik[*k].clone();
-                (eigen, satz, (*k).clone())
-            }
+            [k] => match &zu.automatik[*k] {
+                Eintrag::Fest(b) => (b.clone(), (*k).clone()),
+                _ => return Err(Offen::KontoUnbekannt { konto: (*k).clone() }),
+            },
             _ => return Err(Offen::ZweiAutomatikkonten),
         }
     };
-    if z.generalumkehr {
+    if z.generalumkehr && b.betrag != Betragsart::Ohne {
         return Err(Offen::GeneralumkehrMitSteuer);
     }
-    let mut netto = z.betrag * Betrag::from(100) / (Betrag::from(100) + satz);
-    if netto.round_dp(2) != netto {
-        netto = z.betrag - antwort.and_then(|a| a.steuer).ok_or(Offen::RundungOffen)?;
-    }
+    let hundert = Betrag::from(100);
+    let gegeben = antwort.and_then(|a| a.steuer);
+    let (netto, steuer) = match b.betrag {
+        Betragsart::Ohne => (z.betrag, Betrag::ZERO),
+        Betragsart::Brutto => {
+            let netto = z.betrag * hundert / (hundert + b.satz);
+            if netto.round_dp(2) == netto {
+                (netto, z.betrag - netto)
+            } else {
+                let s = gegeben.ok_or(Offen::RundungOffen)?;
+                (z.betrag - s, s)
+            }
+        }
+        Betragsart::Aufgeschlagen => {
+            let s = z.betrag * b.satz / hundert;
+            if s.round_dp(2) == s {
+                (z.betrag, s)
+            } else {
+                (z.betrag, gegeben.ok_or(Offen::RundungOffen)?)
+            }
+        }
+    };
     Ok(Some(Steuer {
-        eigener_schluessel: eigen,
+        eigener_schluessel: b.schluessel,
         konto,
         brutto: z.betrag,
         netto,
-        steuer: z.betrag - netto,
+        steuer,
+        satz: b.satz,
+        vorsteuer_abziehbar: !b.ohne_vorsteuer,
     }))
 }
 
@@ -859,18 +1154,12 @@ pub fn schreiben(a: &Ausfuhr) -> Result<Vec<Datei>, Error> {
         )
         .de("Für den DATEV-Export fehlen Beraternummer und Mandantennummer; Decuma erfindet keine Nummer.")
         .next(
-            "Enter the Beraternummer and Mandantennummer your Berater uses (betrieb.datev_setzen), then export again.",
+            "Enter the Beraternummer and Mandantennummer the recipient of the file uses (betrieb.datev_setzen), then export again.",
         )
         .next_de(
-            "Trage die Berater- und Mandantennummer ein, die dein Berater verwendet, und exportiere dann erneut.",
+            "Trag die Berater- und Mandantennummer ein, die der Empfänger der Datei verwendet, und exportiere dann erneut.",
         ));
     };
-    let bu_von: BTreeMap<&str, &str> = a
-        .zuordnung
-        .schluessel
-        .iter()
-        .map(|(bu, (e, _))| (e.as_str(), bu.as_str()))
-        .collect();
     let vortrag = a.saetze.iter().any(|s| s.saldenvortrag);
     if vortrag && a.eroeffnung.is_none() {
         return Err(Error::new(Code::Conflict, "the period holds the opening entries; say whether they go into the export")
@@ -966,12 +1255,12 @@ pub fn schreiben(a: &Ausfuhr) -> Result<Vec<Datei>, Error> {
             let auto = |k: &str| {
                 [&s.soll, &s.haben]
                     .iter()
-                    .any(|x| a.zuordnung.automatik.get(*x).is_some_and(|(e, _)| e == k))
+                    .any(|x| matches!(a.zuordnung.automatik.get(*x), Some(Eintrag::Fest(b)) if b.schluessel == k))
             };
             let key = match s.steuerschluessel.as_deref() {
                 None => "",
                 Some(k) if auto(k) => "",
-                Some(k) => bu_von.get(k).copied().unwrap_or_else(|| {
+                Some(k) => a.zuordnung.bu_fuer(k).unwrap_or_else(|| {
                     p(
                         format!("no BU-Schlüssel is assigned to Steuerschlüssel {k}"),
                         format!("dem Steuerschlüssel {k} ist kein BU-Schlüssel zugeordnet"),
@@ -1047,7 +1336,16 @@ mod tests {
     #[test]
     fn hin_und_zurueck() {
         let zu = Zuordnung {
-            schluessel: [("9".to_string(), ("VST_19".to_string(), Betrag::from(19)))].into(),
+            schluessel: [(
+                "9".to_string(),
+                Eintrag::Fest(Behandlung {
+                    schluessel: "VST_19".into(),
+                    satz: Betrag::from(19),
+                    betrag: Betragsart::Brutto,
+                    ohne_vorsteuer: false,
+                }),
+            )]
+            .into(),
             ..Default::default()
         };
         let satz = |betrag: &str, gu: bool| Satz {

@@ -1203,6 +1203,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "zur_bestaetigung": {
+            "description": "Remembered answers that differ from the table of the year: they stay in force and are\nlisted for confirmation (kb steuerschluessel-und-automatikkonten-im-datev-format.md).",
+            "items": {
+              "$ref": "#/components/schemas/Bestaetigung2"
+            },
+            "type": "array"
+          },
           "zustand": {
             "description": "offen, angewendet or zurueckgenommen.",
             "type": "string"
@@ -1225,6 +1232,7 @@
           "summe_soll",
           "summe_haben",
           "meldungen",
+          "zur_bestaetigung",
           "checkliste",
           "bereit",
           "analyse_hash"
@@ -2946,6 +2954,11 @@
           {
             "const": "abschluss",
             "description": "The year-end: Fristen and parameters of the Jahresabschluss, income tax rates of the\nSteuerrückstellungen, size classes, useful lives (Year-end 1).",
+            "type": "string"
+          },
+          {
+            "const": "datev",
+            "description": "The BU-Schlüssel and accounts with automatic tax function of the DATEV-Format per year, with\nthe own Steuerschlüssel of each (Migration 1, ADR 0035).",
             "type": "string"
           }
         ]
@@ -5011,6 +5024,26 @@
           "satz",
           "zustand",
           "erstellt_am"
+        ],
+        "type": "object"
+      },
+      "Bestaetigung2": {
+        "properties": {
+          "gemerkt": {
+            "type": "string"
+          },
+          "schluessel": {
+            "description": "The BU-Schlüssel or the account.",
+            "type": "string"
+          },
+          "tabelle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schluessel",
+          "gemerkt",
+          "tabelle"
         ],
         "type": "object"
       },
