@@ -3,7 +3,8 @@
 //!
 //! Fixed in code, not in data: a human Inhaber is always allowed; a Command marked "human
 //! Inhaber only" ignores the policy (checked by the executor); the Agent is always asked for
-//! money and external communication; an API-Schlüssel never acts outside its Freigabeklassen.
+//! money and external communication; an API-Schlüssel never acts outside its Freigabeklassen,
+//! and one without any runs no Command (ADR 0047).
 
 use decuma_commands::bedingung::{Bedingung, Feldtyp, Op};
 use decuma_commands::{
@@ -44,6 +45,47 @@ async fn key_klassen(db: &mut PgConnection, id: Uuid) -> Result<Option<Vec<Strin
             .fetch_optional(db)
             .await?,
     )
+}
+
+/// Whether a key with these classes may run a Command of class `k` (a Sammelkorrektur is a ledger
+/// write in scope; its own row decides after).
+fn in_klassen(klassen: &[String], k: Freigabeklasse) -> bool {
+    let noetig = if k == Freigabeklasse::Sammelkorrektur {
+        Freigabeklasse::LedgerWrite
+    } else {
+        k
+    };
+    klassen.iter().any(|x| x == klasse_str(k) || x == klasse_str(noetig))
+}
+
+/// The refusal of any Command to a key without Freigabeklassen (ADR 0047).
+fn nur_lesen(app: bool, entry: &Entry) -> Error {
+    if app {
+        return Error::new(Code::NotAllowed, "this app is connected read only")
+            .de("Diese App ist nur zum Lesen verbunden.")
+            .next("Connect the app again with the rights it needs.")
+            .next_de("Verbinde die App neu mit den Rechten, die sie braucht.");
+    }
+    let (next, next_de) = match entry.freigabeklasse.map(klasse_str) {
+        Some(k) => (
+            format!("Create an API-Schlüssel with the Freigabeklasse {k} for this."),
+            format!("Leg dafür einen API-Schlüssel mit der Freigabeklasse {k} an."),
+        ),
+        None => (
+            "Create an API-Schlüssel with a Freigabeklasse for this.".to_string(),
+            "Leg dafür einen API-Schlüssel mit einer Freigabeklasse an.".to_string(),
+        ),
+    };
+    Error::new(
+        Code::NotAllowed,
+        format!(
+            "this API-Schlüssel only reads: it has no Freigabeklasse ({})",
+            entry.name
+        ),
+    )
+    .de("Dieser API-Schlüssel darf nur lesen: er hat keine Freigabeklasse.")
+    .next(next)
+    .next_de(next_de)
 }
 
 fn not_found() -> Error {
@@ -430,6 +472,22 @@ impl Policy for Richtlinie {
                 Actor::Regel { id } => ("regel", *id),
                 Actor::Agent { id } => ("agent", *id),
             };
+            // Least privilege (ADR 0047): a key without Freigabeklassen (also the grant of an app
+            // connected read only, ADR 0046) runs no Command at all; queries do not come here.
+            let mut klassen = vec![];
+            if kind == "api_schluessel" {
+                let (ks, app): (Vec<String>, bool) = sqlx::query_as(
+                    "select freigabeklassen, oauth_client_id is not null from api_schluessel where id = $1",
+                )
+                .bind(id)
+                .fetch_optional(&mut *db)
+                .await?
+                .unwrap_or_default();
+                if ks.is_empty() {
+                    return Err(nur_lesen(app, entry));
+                }
+                klassen = ks;
+            }
             if kind == "api_schluessel" {
                 // A key a team member created acts within that member's capabilities as they are.
                 let ersteller: Option<Option<Uuid>> =
@@ -445,22 +503,6 @@ impl Policy for Richtlinie {
                 }
             }
             let Some(klasse) = entry.freigabeklasse else {
-                // An app connected "read only" over OAuth (ADR 0046) runs no Command at all.
-                if kind == "api_schluessel" {
-                    let nur_lesen: Option<bool> = sqlx::query_scalar(
-                        "select oauth_client_id is not null and cardinality(freigabeklassen) = 0
-                         from api_schluessel where id = $1",
-                    )
-                    .bind(id)
-                    .fetch_optional(&mut *db)
-                    .await?;
-                    if nur_lesen == Some(true) {
-                        return Err(Error::new(Code::NotAllowed, "this app is connected read only")
-                            .de("Diese App ist nur zum Lesen verbunden.")
-                            .next("Connect the app again with the rights it needs.")
-                            .next_de("Verbinde die App neu mit den Rechten, die sie braucht."));
-                    }
-                }
                 // Administration (master data and the like): within an API-Schlüssel's Mandant;
                 // a Regel or the Agent asks.
                 return Ok(if kind == "api_schluessel" {
@@ -480,17 +522,7 @@ impl Policy for Richtlinie {
                     .de("Eine Regel gibt nie eine Einreichung frei."));
             }
             if kind == "api_schluessel" {
-                let klassen = key_klassen(db, id).await?.unwrap_or_default();
-                // A Sammelkorrektur is a ledger write in scope; its own row decides below.
-                let noetig = if klasse == Freigabeklasse::Sammelkorrektur {
-                    Freigabeklasse::LedgerWrite
-                } else {
-                    klasse
-                };
-                if !klassen
-                    .iter()
-                    .any(|k| k == klasse_str(klasse) || k == klasse_str(noetig))
-                {
+                if !in_klassen(&klassen, klasse) {
                     return Err(
                         Error::new(Code::NotAllowed, "outside the Freigabeklassen of this API-Schlüssel")
                             .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels."),
@@ -548,12 +580,13 @@ impl Policy for Richtlinie {
             if (entry.human_inhaber_only || entry.fuer_team) && !matches!(actor, Actor::Human { .. }) {
                 return false;
             }
-            match (actor, entry.freigabeklasse) {
-                (Actor::ApiSchluessel { id }, Some(k)) if entry.kind == Kind::Command => key_klassen(db, *id)
-                    .await
-                    .ok()
-                    .flatten()
-                    .is_some_and(|ks| ks.iter().any(|x| x == klasse_str(k))),
+            // A key lists what it can run: none of the Commands without Freigabeklassen (ADR 0047),
+            // else those of its classes and those without a class.
+            match actor {
+                Actor::ApiSchluessel { id } if entry.kind == Kind::Command => {
+                    let ks = key_klassen(db, *id).await.ok().flatten().unwrap_or_default();
+                    !ks.is_empty() && entry.freigabeklasse.is_none_or(|k| in_klassen(&ks, k))
+                }
                 _ => true,
             }
         })

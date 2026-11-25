@@ -460,7 +460,7 @@ export const S = {
   'schluessel.neu': { de: 'Schlüssel erstellen', en: 'Create key' },
   'schluessel.erstellen': { de: 'Schlüssel erstellen', en: 'Create key' },
   'schluessel.darf': { de: 'Darf', en: 'May' },
-  'schluessel.lesen_immer': { de: 'Lesen darf jeder Schlüssel.', en: 'Every key may read.' },
+  'schluessel.lesen_immer': { de: 'Lesen darf jeder Schlüssel. Ohne Freigabeklasse darf er nur lesen.', en: 'Every key may read. Without a Freigabeklasse it only reads.' },
   'schluessel.nur_lesen': { de: 'Nur lesen', en: 'Read only' },
   'schluessel.erstellt': { de: 'Erstellt', en: 'Created' },
   'schluessel.gueltig_bis': { de: 'Gültig bis', en: 'Expires' },

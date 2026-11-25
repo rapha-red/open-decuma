@@ -95,7 +95,7 @@ Links in the mails: `<public url>/#/registrieren/bestaetigen?token=...` and `<pu
 | `stammdaten.verlauf` (query) | `{}` | `[{feld, gueltig_ab, wert, erfasst_am}]`, newest `gueltig_ab` first per field: the earlier values below a sheet |
 | `person.anlegen` | `{vorname, nachname}` | `{id}` |
 | `betrieb.anlegen` | `{bezeichnung, person_id}` | `{id}` |
-| `api_schluessel.anlegen` | `{bezeichnung, freigabeklassen, gueltig_bis?}` | `{id, token}`; `token` shown once |
+| `api_schluessel.anlegen` | `{bezeichnung, freigabeklassen, gueltig_bis?}` | `{id, token}`; `token` shown once. Empty `freigabeklassen`: the key only reads (queries; every Command `not_allowed`, ADR 0047) |
 | `api_schluessel.liste` (query) | `Listenabfrage` | `Liste` of `{id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am, status}` |
 | `api_schluessel.widerrufen` | `{id}` | `{id}` |
 | `mandant.exportieren` | `{}` | `{download_url, gueltig_bis}`; `download_url` is a path (`/v1/dateien/<ref>`) valid for 10 minutes for this session. The ZIP: `manifest.json` (SHA-256 per file), `tabellen/<table>.csv` and `.json` for every Mandant table, `verlauf/command_log.jsonl` (the chain), `belege/<sha256>` |
