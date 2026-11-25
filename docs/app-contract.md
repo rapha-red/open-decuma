@@ -10,7 +10,7 @@ What the web app (`app/`) uses of the instance: every Command, query and route, 
 - `Decuma-Mandant: <uuid>` on every Mandant-scoped call (marked "Mandant" below).
 - Session: a successful `sitzung.anmelden` with `X-Decuma-Client: web` sets the cookie `decuma_sitzung` (HttpOnly, SameSite=Strict, Path=/, Secure except under `decuma dev`, Max-Age until the session expires) and leaves `token` out of the body. `sitzung.abmelden`, `sitzung.alle_beenden`, `account.loeschen` and `account.passwort_zuruecksetzen` clear it.
 - A repeated `Idempotency-Key` with the same payload returns the first result unchanged and runs nothing, plus the warning `dublette` ("this request arrived before") unless the first result carries one.
-- A refusal is `application/problem+json`: `{type, title, status, code, detail, next_step}`. Codes and statuses: `validation` 422, `not_authenticated` 401, `not_allowed` and `needs_human` 403, `unknown_command` and `not_found` 404, `idempotency_conflict` and `conflict` 409, `internal` 500. The app renders `detail` and `next_step` as they arrive.
+- A refusal is `application/problem+json`: `{type, title, status, code, detail, next_step, next_command}`; `next_command` is the Command the English next step names (null when it names none), the same in every language, for an agent. Codes and statuses: `validation` 422, `not_authenticated` 401, `not_allowed` and `needs_human` 403, `unknown_command` and `not_found` 404, `idempotency_conflict` and `conflict` 409, `internal` 500. The app renders `detail` and `next_step` as they arrive.
 - A successful Command may carry `warnungen: [{code, text}]` in its result object.
 
 ## Routes besides the registry
@@ -522,10 +522,11 @@ Auswertungen, Kostenstellen, exports, Verlauf and search (issue #129, ADR 0032).
 
 ### One query shape: `Berichtsabfrage`
 
-Every `bericht.*` query takes `{betrieb_id?, von?, bis?, vergleich_von?, vergleich_bis?, ohne_vergleich?, form?, kostenstelle_id?, format?}`:
+Every `bericht.*` query takes `{betrieb_id?, von?, bis?, vergleich_von?, vergleich_bis?, ohne_vergleich?, form?, kostenstelle_id?, format?, ohne_abschlussbuchungen?}`:
 
 - `von`, `bis`: the period. Default: the Voranmeldungszeitraum that contains today (by the master data; `befreit` or unset: the running Wirtschaftsjahr up to today; only `von`: up to today). `bis` is the Stichtag of balance-sheet figures. `von` after `bis` is `validation`.
 - `vergleich_von`, `vergleich_bis` (both or neither, else `validation`): the comparison. Default: the same range one year earlier; for the Bilanz the comparison Stichtag is the day before the Wirtschaftsjahr of `bis` begins. `ohne_vergleich: true`: `vergleich` null, every comparison value 0.
+- `ohne_abschlussbuchungen: true`: the Abschlussbuchungen of the year-end (`abschlussbuchung.uebernehmen`, their Anpassungen and Stornos) are left out, in the period and the comparison: the books as they stood before the closing entries.
 - `form` (Bilanz and GuV): `gross` (default; every level), `klein` (Bilanz: letters and Roman numerals; GuV: Nr. 1 to 5 as `guv.rohergebnis`, the rest with its letters), `kleinst` (Bilanz: letters; GuV: `guv.k.1` to `guv.k.8`). Konten hang below the deepest level shown.
 - `kostenstelle_id`: only lines with this Kostenstelle (SuSa, GuV, BWA); `not_found` for an unknown one.
 - `format`: `json` (default), `csv`, `xlsx`, `pdf` (section "Exports").
