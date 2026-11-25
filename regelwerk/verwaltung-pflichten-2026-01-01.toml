@@ -109,6 +109,38 @@ url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
 abgerufen_am = 2026-11-24
 
 [[eintrag]]
+schluessel = "feststellung_monate"
+wert = "8"
+norm = "§ 42a Abs. 2 Satz 1 GmbHG (mittelgroße und große Gesellschaft)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42a.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "aufstellung_monate"
+wert = "3"
+norm = "§ 264 Abs. 1 Satz 3 HGB"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__264.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "aufstellung_monate_klein"
+wert = "6"
+norm = "§ 264 Abs. 1 Satz 4 HGB: kleine Gesellschaft bei ordnungsgemäßem Geschäftsgang"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__264.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "offenlegung_monate_kapitalmarkt"
+wert = "4"
+norm = "§ 325 Abs. 4 Satz 1 HGB: kapitalmarktorientierte Kapitalgesellschaft"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__325.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
 schluessel = "offenlegung_monate"
 wert = "12"
 norm = "§ 325 Abs. 1a Satz 1 HGB; ohne Wochenendverschiebung"

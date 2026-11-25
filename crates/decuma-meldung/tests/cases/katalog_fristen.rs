@@ -114,6 +114,12 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "pfingstmontag",
         "fronleichnam",
         "uhrzeit",
+        "regelfrist",
+        "spaetestens",
+        "aufstellung_regelfrist",
+        "aufstellung_spaetestens",
+        "feststellung",
+        "offenlegung",
     ];
     if let Some(k) = e
         .and_then(Value::as_table)
@@ -257,6 +263,45 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     Ok(())
                 }
             }
+        }
+        x if x.starts_with("Jahresabschluss, ") => {
+            let w = crate::katalog_verwaltung::werte(r, "pflichten");
+            let stichtag = tag(g, "abschlussstichtag").ok_or("abschlussstichtag")?;
+            let klasse = match s(g, "groessenklasse").unwrap_or_default() {
+                "mittelgroß" => "mittelgross",
+                "groß" => "gross",
+                k => k,
+            };
+            let kapitalmarkt = g
+                .get("kapitalmarktorientiert")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let a = decuma_verwaltung::offenlegung::abschlussfristen(&w, stichtag, klasse, kapitalmarkt);
+            let ist: Vec<(&str, Option<NaiveDate>)> = match x {
+                "Jahresabschluss, Aufstellung" if a.aufstellung_spaetestens.is_some() => vec![
+                    ("regelfrist", Some(a.aufstellung_regelfrist)),
+                    ("spaetestens", a.aufstellung_spaetestens),
+                ],
+                "Jahresabschluss, Aufstellung" => vec![("datum", Some(a.aufstellung_regelfrist))],
+                "Jahresabschluss, Feststellung" => vec![("datum", Some(a.feststellung))],
+                "Jahresabschluss, Offenlegung" => vec![("datum", Some(a.offenlegung))],
+                "Jahresabschluss, alle Schritte" => vec![
+                    ("aufstellung_regelfrist", Some(a.aufstellung_regelfrist)),
+                    ("aufstellung_spaetestens", a.aufstellung_spaetestens),
+                    ("feststellung", Some(a.feststellung)),
+                    ("offenlegung", Some(a.offenlegung)),
+                ],
+                _ => return Err(format!("not expressible: the product has no rule \"{x}\"")),
+            };
+            for (k, d) in ist {
+                if e.and_then(|e| tag(e, k)) != d {
+                    return Err(format!(
+                        "{k}: the engine shows {d:?}, expected {:?}",
+                        e.and_then(|e| tag(e, k))
+                    ));
+                }
+            }
+            Ok(())
         }
         x => Err(format!("not expressible: the product has no rule \"{x}\"")),
     }

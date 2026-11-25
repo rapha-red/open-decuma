@@ -117,46 +117,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"E-Bilanz\"."
 
 [[abweichung]]
-id = "fristen-abschluss-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Aufstellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Aufstellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Feststellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Feststellung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-005"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, Offenlegung\"."
-
-[[abweichung]]
-id = "fristen-abschluss-008"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product has no rule \"Jahresabschluss, alle Schritte\"."
-
-[[abweichung]]
 id = "fristen-zm-001"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Zusammenfassende Meldung\"."
