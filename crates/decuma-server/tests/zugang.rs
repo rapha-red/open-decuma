@@ -1545,7 +1545,7 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
 
 #[tokio::test]
 async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
-    let mut i = start().await;
+    let i = start().await;
     let (s, r) = i.query("installation.links", None, None, json!({})).await;
     assert_eq!(
         (s, r),
