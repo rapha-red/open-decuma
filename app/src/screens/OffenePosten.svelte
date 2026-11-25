@@ -66,8 +66,15 @@
   .stichtag {
     margin-bottom: var(--s3);
   }
-  .stichtag input {
-    width: auto;
+  .stichtag.field {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s3);
+  }
+  .stichtag.field input {
+    width: 11rem;
+    max-width: 100%;
   }
   .alter {
     display: flex;
