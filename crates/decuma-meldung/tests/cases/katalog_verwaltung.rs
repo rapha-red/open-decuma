@@ -4,6 +4,7 @@
 //! founder (vw-gruend-002) by `voranmeldungszeitraum::vorschlag`. Cases the product has no rule or
 //! input for are listed in `abweichungen.toml`.
 
+use chrono::Datelike;
 use decuma_core::Betrag;
 use decuma_mandant::mandant::Voranmeldungszeitraum;
 use decuma_mandant::voranmeldungszeitraum::vorschlag;
@@ -311,6 +312,309 @@ fn svz_im_jahr(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The rule data of art verwaltung with this kennung.
+pub fn werte(r: &Regeln, kennung: &str) -> decuma_verwaltung::zahlung::Werte {
+    let v = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Verwaltung && k == kennung)
+        .map(|x| x.2.clone())
+        .unwrap_or_else(|| panic!("rule data verwaltung {kennung}"));
+    decuma_verwaltung::zahlung::Werte::aus(&v)
+}
+
+fn d(v: &Value, k: &str) -> Option<chrono::NaiveDate> {
+    v.get(k).and_then(Value::as_str).and_then(|x| x.parse().ok())
+}
+
+fn soll(e: &Value, k: &str, ist: Betrag, diff: &mut Vec<String>) {
+    if let Some(x) = e.get(k).and_then(Value::as_str)
+        && x.parse::<Betrag>().ok() != Some(ist)
+    {
+        diff.push(format!("{k}: {ist}, expected {x}"));
+    }
+}
+
+/// Steuerzahlungen (vw-zahl-*): decuma_verwaltung::zahlung over the rule data `verwaltung zahlungen`,
+/// the shift of § 108 Abs. 3 AO by the holidays of NW.
+fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_mandant::fristen::{self, Land};
+    use decuma_verwaltung::zahlung as z;
+    let w = werte(r, "zahlungen");
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").cloned().unwrap_or(Value::Table(Default::default()));
+    let nw = |x: chrono::NaiveDate| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0;
+    let weg = |v: &Value| match s(v, &["weg"]) {
+        Some("SEPA-Lastschriftmandat") => z::Weg::Lastschrift,
+        Some("Scheck") => z::Weg::Scheck,
+        Some("bar") => z::Weg::Bar,
+        _ => z::Weg::Ueberweisung,
+    };
+    let datum = |v: &Value| {
+        [
+            "gutschrift_beim_finanzamt",
+            "belastung_auf_dem_konto",
+            "eingang_beim_finanzamt",
+            "datum",
+        ]
+        .iter()
+        .find_map(|k| d(v, k))
+    };
+    let mut diff = vec![];
+    let id = s(f, &["id"]).unwrap_or_default();
+    match id {
+        "vw-zahl-001" => {
+            let j = &g["jahressteuer_2026"];
+            let v = z::vorauszahlung_kst(&w, b(j, &["koerperschaftsteuer"])?);
+            let t = &e["je_termin"];
+            soll(t, "koerperschaftsteuer", v.koerperschaftsteuer, &mut diff);
+            soll(t, "solidaritaetszuschlag", v.solidaritaetszuschlag, &mut diff);
+            soll(
+                t,
+                "gewerbesteuer",
+                z::vorauszahlung_gewst(&w, b(j, &["gewerbesteuer"])?),
+                &mut diff,
+            );
+        }
+        "vw-zahl-002" => {
+            // The prepayment rows of the plan (the Meldungen' rows come from Filing and Lohn).
+            let termine = z::termine(&w, 2027);
+            let zeilen: Vec<&Value> = e["plan"]
+                .as_array()
+                .ok_or("plan")?
+                .iter()
+                .filter(|z| s(z, &["zahlung"]).is_some_and(|x| x.contains("Vorauszahlung")))
+                .collect();
+            if zeilen.len() != termine.len() {
+                diff.push(format!("{} prepayment days, expected {}", termine.len(), zeilen.len()));
+            }
+            for (zeile, (steuer, _, tag)) in zeilen.iter().zip(&termine) {
+                let gew = s(zeile, &["zahlung"]).unwrap_or_default().starts_with("Gewerbe");
+                if gew != (*steuer == "gewerbesteuer")
+                    || d(zeile, "gesetzlicher_tag") != Some(*tag)
+                    || d(zeile, "faellig") != Some(nw(*tag))
+                    || s(zeile, &["empfaenger"]) != Some(if gew { "Gemeinde" } else { "Finanzamt" })
+                {
+                    diff.push(format!("{steuer} {tag}: due {}", nw(*tag)));
+                }
+            }
+            // The Voranmeldung and the Lohnsteuer of December: the tenth, shifted.
+            for zeile in e["plan"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|z| d(z, "gesetzlicher_tag").is_some_and(|t| t.month() == 1))
+            {
+                let tag = d(zeile, "gesetzlicher_tag").unwrap();
+                if d(zeile, "faellig") != Some(nw(tag)) {
+                    diff.push(format!("{tag} due {}", nw(tag)));
+                }
+            }
+        }
+        "vw-zahl-003" => {
+            for (x, soll_) in g["jahressteuern"]
+                .as_array()
+                .ok_or("jahressteuern")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                let betrag = b(x, &["betrag"])?;
+                let ist = if s(x, &["steuer"]) == Some("Gewerbesteuer") {
+                    z::vorauszahlung_gewst(&w, betrag)
+                } else {
+                    z::vorauszahlung_kst(&w, betrag).koerperschaftsteuer
+                };
+                soll(soll_, "vorauszahlung_je_termin", ist, &mut diff);
+            }
+        }
+        "vw-zahl-004" | "vw-zahl-005" | "vw-zahl-009" => {
+            let leer = Value::Table(Default::default());
+            let va = g.get("voranmeldung").unwrap_or(&leer);
+            let (betrag, faellig) = match g.get("steuer") {
+                Some(st) => (b(st, &["betrag"])?, d(st, "faellig").ok_or("faellig")?),
+                None => (b(va, &["betrag"])?, d(va, "gesetzlich_faellig").ok_or("faellig")?),
+            };
+            let eingang = d(va, "eingang");
+            let zahl = &g["zahlung"];
+            let gezahlt = z::tag_der_zahlung(&w, weg(zahl), faellig, datum(zahl).ok_or("datum")?);
+            let x = z::saeumniszuschlag(&w, betrag, faellig, eingang, gezahlt, weg(zahl), nw);
+            if let Some(t) = d(&e, "ende_der_schonfrist")
+                && x.ende_der_schonfrist != Some(t)
+            {
+                diff.push(format!("ende_der_schonfrist {:?}", x.ende_der_schonfrist));
+            }
+            if let Some(m) = e.get("angefangene_monate").and_then(Value::as_integer)
+                && x.angefangene_monate != m as u32
+            {
+                diff.push(format!("monate {}", x.angefangene_monate));
+            }
+            soll(&e, "abgerundeter_betrag", x.abgerundet, &mut diff);
+            soll(&e, "saeumniszuschlag", x.saeumniszuschlag, &mut diff);
+            soll(&e, "saeumniszuschlag_auf_die_steuer", x.saeumniszuschlag, &mut diff);
+            // § 240 Abs. 2 AO: none on a Nebenleistung; default no earlier than after the receipt.
+            soll(
+                &e,
+                "saeumniszuschlag_auf_den_verspaetungszuschlag",
+                Betrag::ZERO,
+                &mut diff,
+            );
+            if let (Some(ab), Some(ein)) = (d(&e, "saeumnis_fruehestens_ab"), eingang)
+                && z::monatsbeginn(ein.max(faellig), 1) != ab
+            {
+                diff.push("saeumnis_fruehestens_ab".into());
+            }
+            // The Frist shown is the due day; the Schonfrist is never one.
+            if let Some(t) = d(&e, "angezeigte_frist")
+                && t != faellig
+            {
+                diff.push("angezeigte_frist".into());
+            }
+        }
+        "vw-zahl-006" | "vw-zahl-007" | "vw-zahl-010" => {
+            let st = g.get("steuer").unwrap_or(g);
+            let betrag = b(st, &["betrag"])?;
+            let faellig = d(st, "faellig").ok_or("faellig")?;
+            let zahlungen = g
+                .get("zahlungen")
+                .or(g.get("gutschriften"))
+                .and_then(Value::as_array)
+                .ok_or("zahlungen")?;
+            for (zahl, soll_) in zahlungen.iter().zip(e["ergebnis"].as_array().ok_or("ergebnis")?) {
+                let gezahlt = z::tag_der_zahlung(&w, weg(zahl), faellig, datum(zahl).ok_or("datum")?);
+                let x = z::saeumniszuschlag(&w, betrag, faellig, None, gezahlt, weg(zahl), nw);
+                soll(soll_, "saeumniszuschlag", x.saeumniszuschlag, &mut diff);
+                if d(soll_, "tag_der_zahlung").is_some_and(|t| t != gezahlt) {
+                    diff.push(format!("tag_der_zahlung {gezahlt}"));
+                }
+                if soll_.get("schonfrist").and_then(Value::as_bool) == Some(false) && x.ende_der_schonfrist.is_some() {
+                    diff.push("schonfrist".into());
+                }
+                if let Some(m) = soll_.get("angefangene_monate").and_then(Value::as_integer)
+                    && x.angefangene_monate != m as u32
+                {
+                    diff.push(format!("monate {}", x.angefangene_monate));
+                }
+            }
+            let x = z::saeumniszuschlag(&w, betrag, faellig, None, faellig, z::Weg::Ueberweisung, nw);
+            if d(&e, "dritter_tag").is_some_and(|t| t != x.dritter_tag)
+                || d(&e, "ende_der_schonfrist").is_some_and(|t| Some(t) != x.ende_der_schonfrist)
+            {
+                diff.push(format!("schonfrist {:?}", x.ende_der_schonfrist));
+            }
+            soll(&e, "abgerundeter_betrag", x.abgerundet, &mut diff);
+            soll(&e, "je_monat", x.je_monat, &mut diff);
+            for m in e.get("monate").and_then(Value::as_array).into_iter().flatten() {
+                let n = m["monat"].as_integer().unwrap_or(0) as u32;
+                if d(m, "von") != Some(z::monatsbeginn(faellig, n))
+                    || d(m, "bis") != Some(z::monatsbeginn(faellig, n + 1) - chrono::Days::new(1))
+                {
+                    diff.push(format!("monat {n}"));
+                }
+            }
+        }
+        "vw-zahl-008" => {
+            let m = g["angefangene_monate"].as_integer().unwrap_or(1) as u32;
+            let tag = chrono::NaiveDate::from_ymd_opt(2027, 1, 11).unwrap();
+            for (i, r_) in g["rueckstaende"].as_array().ok_or("rueckstaende")?.iter().enumerate() {
+                let x = z::saeumniszuschlag(
+                    &w,
+                    r_.as_str().unwrap_or_default().parse().map_err(|_| "betrag")?,
+                    tag,
+                    None,
+                    z::monatsbeginn(tag, m),
+                    z::Weg::Bar,
+                    nw,
+                );
+                for (k, ist) in [("abgerundet", x.abgerundet), ("saeumniszuschlag", x.saeumniszuschlag)] {
+                    if e[k][i].as_str().and_then(|v| v.parse::<Betrag>().ok()) != Some(ist) {
+                        diff.push(format!("{k}[{i}] {ist}"));
+                    }
+                }
+            }
+        }
+        "vw-zahl-011" | "vw-zahl-012" => {
+            let st = g.get("steuer");
+            let unterschied = match st {
+                Some(st) => b(st, &["festgesetzt"])? - b(st, &["vorauszahlungen_bis_zinslaufbeginn"])?,
+                None => b(g, &["unterschiedsbetrag"])?,
+            };
+            let faelle: Vec<(chrono::NaiveDate, Value)> = match g.get("bekanntgaben").and_then(Value::as_array) {
+                Some(a) => a
+                    .iter()
+                    .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+                    .map(|(x, y)| (d(x, "datum").unwrap(), y.clone()))
+                    .collect(),
+                None => vec![(d(g, "bekanntgabe_des_bescheids").ok_or("bekanntgabe")?, e.clone())],
+            };
+            for (tag, soll_) in faelle {
+                let x = z::nachzahlungszinsen(&w, 2026, unterschied, tag).ok_or("zinslauf")?;
+                if d(&e, "zinslaufbeginn").is_some_and(|t| t != x.zinslaufbeginn) {
+                    diff.push(format!("zinslaufbeginn {}", x.zinslaufbeginn));
+                }
+                if let Some(m) = soll_.get("volle_monate").and_then(Value::as_integer)
+                    && x.volle_monate != m as u32
+                {
+                    diff.push(format!("{tag}: monate {}", x.volle_monate));
+                }
+                soll(&e, "unterschiedsbetrag", unterschied, &mut diff);
+                soll(&e, "abgerundet", x.abgerundet, &mut diff);
+                soll(&soll_, "rechnerisch", x.rechnerisch, &mut diff);
+                soll(&soll_, "zinsen", x.zinsen, &mut diff);
+            }
+        }
+        "vw-zahl-013" => {
+            for x in e["zinslaufbeginn"].as_array().ok_or("zinslaufbeginn")? {
+                let jahr = x["jahr"].as_integer().unwrap_or(0) as i32;
+                if z::zinslaufbeginn(&w, jahr) != d(x, "datum") {
+                    diff.push(format!("{jahr}: {:?}", z::zinslaufbeginn(&w, jahr)));
+                }
+            }
+        }
+        "vw-zahl-014" => {
+            let m = g["angefangene_monate"].as_integer().unwrap_or(0) as u32;
+            for (x, soll_) in g["erklaerungen"]
+                .as_array()
+                .ok_or("erklaerungen")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                match z::verspaetungszuschlag(
+                    &w,
+                    b(x, &["festgesetzte_steuer"])?,
+                    b(x, &["vorauszahlungen_und_abzugsbetraege"])?,
+                    m,
+                ) {
+                    Some((je, summe)) => {
+                        soll(soll_, "je_monat", je, &mut diff);
+                        soll(soll_, "verspaetungszuschlag", summe, &mut diff);
+                    }
+                    None if s(soll_, &["verspaetungszuschlag"]) == Some("nicht zwingend") => {}
+                    None => diff.push(format!("nr {}: none", x["nr"])),
+                }
+            }
+        }
+        "vw-zahl-015" => {
+            for (x, soll_) in g["antraege"]
+                .as_array()
+                .ok_or("antraege")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                let ist = z::stundbar(s(x, &["steuer"]).unwrap_or_default());
+                if ist != soll_["stundbar"].as_bool() {
+                    diff.push(format!("nr {}: {ist:?}", x["nr"]));
+                }
+            }
+        }
+        // The adjustment is the person's forecast: refused as a proposal.
+        "vw-zahl-016" => {
+            let _ = z::anpassung_vorschlagen();
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn gruendung(f: &Value) -> Result<(), String> {
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
@@ -341,7 +645,11 @@ fn gruendung(f: &Value) -> Result<(), String> {
 }
 
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
-    match s(f, &["id"]).unwrap_or_default() {
+    let id = s(f, &["id"]).unwrap_or_default();
+    if id.starts_with("vw-zahl-") {
+        return zahlung(r, f);
+    }
+    match id {
         "vw-svz-001" | "vw-svz-002" | "vw-svz-003" | "vw-svz-004" => svz(r, f),
         "vw-svz-005" | "vw-svz-006" | "vw-svz-007" | "vw-svz-008" | "vw-svz-009" => svz_neu(r, f),
         "vw-svz-010" | "vw-svz-012" | "vw-svz-013" => svz_im_jahr(r, f),

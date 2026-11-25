@@ -42,6 +42,9 @@ pub enum Art {
     /// In which Meldezeitraum the Storno of a wrongly posted Buchung takes effect (Work 1b): its
     /// presence lets a Rücknahme include transmitted periods (ADR 0041).
     Storno,
+    /// Rates, limits and day rules of the Verwaltung: payments and surcharges, distributions,
+    /// disclosure, further duties (Verwaltung 1, #134).
+    Verwaltung,
 }
 
 impl Art {
@@ -62,6 +65,7 @@ impl Art {
             Art::Einkommensteuer => "einkommensteuer",
             Art::Kurs => "kurs",
             Art::Storno => "storno",
+            Art::Verwaltung => "verwaltung",
         }
     }
 }

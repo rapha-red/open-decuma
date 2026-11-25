@@ -1,0 +1,162 @@
+# Payments of the company's taxes (Verwaltung 1, #134; kb verwaltung/steuerzahlungen-und-vorauszahlungen.md):
+# Vorauszahlungen, the day a payment counts as made, Säumniszuschlag, interest under § 233a AO,
+# Verspätungszuschlag. Read by decuma-verwaltung::zahlung. `wert` is a decimal or a whole number,
+# `tage` a list of MM-DD days. Checked by the cases vw-zahl-* of tests/cases/katalog-verwaltung.
+art = "verwaltung"
+kennung = "zahlungen"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__240.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kst_termine"
+tage = ["03-10", "06-10", "09-10", "12-10"]
+norm = "§ 31 Abs. 1 Satz 1 KStG mit § 37 Abs. 1 Satz 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "gewst_termine"
+tage = ["02-15", "05-15", "08-15", "11-15"]
+norm = "§ 19 Abs. 1 Satz 1 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__19.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kst_vorauszahlung_mindestens_jahr"
+wert = "400"
+norm = "§ 37 Abs. 5 Satz 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kst_vorauszahlung_mindestens_termin"
+wert = "100"
+norm = "§ 37 Abs. 5 Satz 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__37.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "gewst_vorauszahlung_mindestens_termin"
+wert = "50"
+norm = "§ 19 Abs. 5 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__19.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "solidaritaetszuschlag_satz"
+wert = "5.5"
+norm = "§ 3 Abs. 1 Nr. 2, § 4 Satz 1 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "scheck_tage"
+wert = "3"
+norm = "§ 224 Abs. 2 Nr. 1 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__224.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "saeumniszuschlag_satz"
+wert = "1"
+norm = "§ 240 Abs. 1 Satz 1 AO: 1 Prozent je angefangenem Monat"
+
+[[eintrag]]
+schluessel = "saeumniszuschlag_abrundung"
+wert = "50"
+norm = "§ 240 Abs. 1 Satz 1 AO"
+
+[[eintrag]]
+schluessel = "schonfrist_tage"
+wert = "3"
+norm = "§ 240 Abs. 3 AO; Ende verschoben nach § 108 Abs. 3 AO (BFH vom 21.12.2010, V B 16/09)"
+[eintrag.quelle]
+url = "https://www.bundesfinanzhof.de/de/entscheidung/entscheidungen-online/detail/STRE201150070/"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "zinsen_satz_monat"
+wert = "0.15"
+norm = "§ 238 Abs. 1a AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__238.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "zinsen_abrundung"
+wert = "50"
+norm = "§ 238 Abs. 2 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__238.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "zinsen_mindestens"
+wert = "10"
+norm = "§ 239 Abs. 2 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__239.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "zinslauf_karenz_monate"
+wert = "15"
+norm = "§ 233a Abs. 2 Satz 1 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__233a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "zinslauf_beginn_2023"
+tage = ["2025-07-01"]
+norm = "Art. 97 § 36 Abs. 3 EGAO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/aoeg_1977/art_97__36.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "zinslauf_beginn_2024"
+tage = ["2026-06-01"]
+norm = "Art. 97 § 36 Abs. 3 EGAO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/aoeg_1977/art_97__36.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "verspaetungszuschlag_satz"
+wert = "0.25"
+norm = "§ 152 Abs. 5 Satz 2 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "verspaetungszuschlag_mindestens_monat"
+wert = "25"
+norm = "§ 152 Abs. 5 Satz 2 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "verspaetungszuschlag_hoechstens"
+wert = "25000"
+norm = "§ 152 Abs. 10 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-23
