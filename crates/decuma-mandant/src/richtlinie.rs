@@ -389,7 +389,8 @@ impl Policy for Richtlinie {
                     let inhaber = ist_inhaber(db, m.0, account_id.0).await?;
                     if !self.rechtstexte.is_empty() && !OHNE_RECHTSTEXTE.contains(&entry.name) {
                         let geschaeftlich = inhaber && crate::rechtstexte::geschaeftlich(db, m.0).await?;
-                        let offen = crate::rechtstexte::offen(db, &self.rechtstexte, *account_id, geschaeftlich).await?;
+                        let offen =
+                            crate::rechtstexte::offen(db, &self.rechtstexte, *account_id, geschaeftlich).await?;
                         if !offen.is_empty() {
                             return Err(crate::rechtstexte::offen_fehler(&offen));
                         }

@@ -1549,7 +1549,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         (s, r),
         (
             200,
-            json!({ "agb": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false })
+            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "zustellung": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [] })
         )
     );
     // The hosted edition says so; the app then shows no command of a self-hosted installation.
@@ -2469,7 +2469,8 @@ async fn mit_texten(app: &App, t: Vec<decuma_mandant::rechtstexte::Rechtstext>) 
 async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version() {
     let mut i = start().await;
     i.url = mit_texten(&i.app, texte("1")).await;
-    let reg = |flag: bool| json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "rechtstexte_angenommen": flag });
+    let reg =
+        |flag: bool| json!({ "email": "inhaber@example.com", "passwort": PASSWORT, "rechtstexte_angenommen": flag });
     let (s, r) = i.cmd("account.registrieren", None, None, reg(false)).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let (s, r) = i.query("installation.links", None, None, json!({})).await;
@@ -2484,30 +2485,59 @@ async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version(
         .collect();
     assert_eq!(arten, [("agb", "1"), ("datenschutz", "2026-11")], "{a}");
     assert_eq!(a["rechtstexte"][0]["angenommen_am"], "2026-03-02T09:00:00Z");
-    assert_eq!(a["rechtstexte_offen"], json!([]), "a household has no AV-Vertrag to accept");
+    assert_eq!(
+        a["rechtstexte_offen"],
+        json!([]),
+        "a household has no AV-Vertrag to accept"
+    );
     let m = i
         .mandant(
             &t,
             json!({ "anzeigename": "Erika Muster", "mandantenart": "natuerliche_person", "personen": [{ "vorname": "Erika", "nachname": "Muster" }] }),
         )
         .await;
-    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&t),
+            Some(&m),
+            json!({ "finanzamt": "Musterstadt" }),
+        )
+        .await;
     assert_eq!(s, 200, "{r}");
 
     // A new version of the terms.
     i.url = mit_texten(&i.app, texte("2")).await;
     let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
     assert_eq!(a["rechtstexte_offen"][0]["version"], "2", "{a}");
-    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&t),
+            Some(&m),
+            json!({ "finanzamt": "Musterstadt" }),
+        )
+        .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let (s, r) = i.cmd("mandant.exportieren", Some(&t), Some(&m), json!({})).await;
     assert_eq!(s, 200, "export stays open: {r}");
     let annehmen = |v: &str| json!({ "texte": [{ "art": "agb", "version": v }] });
-    let (s, r) = i.cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("1")).await;
+    let (s, r) = i
+        .cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("1"))
+        .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    let (s, r) = i.cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("2")).await;
+    let (s, r) = i
+        .cmd("account.rechtstexte_annehmen", Some(&t), None, annehmen("2"))
+        .await;
     assert_eq!(s, 200, "{r}");
-    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&t),
+            Some(&m),
+            json!({ "finanzamt": "Musterstadt" }),
+        )
+        .await;
     assert_eq!(s, 200, "{r}");
 }
 
@@ -2522,7 +2552,14 @@ async fn data_processing_agreement_is_asked_of_the_inhaber_of_a_business() {
     let m = i.gmbh(&t, "Muster GmbH").await;
     let (_, a) = i.query("account.lesen", Some(&t), None, json!({})).await;
     assert_eq!(a["rechtstexte_offen"][0]["art"], "avv", "{a}");
-    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&t),
+            Some(&m),
+            json!({ "finanzamt": "Musterstadt" }),
+        )
+        .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let (s, r) = i
         .cmd(
@@ -2533,6 +2570,13 @@ async fn data_processing_agreement_is_asked_of_the_inhaber_of_a_business() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
-    let (s, r) = i.cmd("stammdaten.setzen", Some(&t), Some(&m), json!({ "finanzamt": "Musterstadt" })).await;
+    let (s, r) = i
+        .cmd(
+            "stammdaten.setzen",
+            Some(&t),
+            Some(&m),
+            json!({ "finanzamt": "Musterstadt" }),
+        )
+        .await;
     assert_eq!(s, 200, "{r}");
 }

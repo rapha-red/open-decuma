@@ -53,6 +53,8 @@ Commands:
           Send a link to set a new password. Answers the same whether the address has an Account or not.
   account.passwort_zuruecksetzen
           Set a new password with the token of the reset link; ends every session of the Account.
+  account.rechtstexte_annehmen
+          Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.
   account.registrieren
           Register an Account with e-mail and password.
   account.verlauf.pruefen

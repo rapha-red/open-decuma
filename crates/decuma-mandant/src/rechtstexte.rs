@@ -52,7 +52,11 @@ pub fn aus_umgebung(var: impl Fn(&str) -> Option<String>) -> Result<Vec<Rechtste
     let mut out = vec![];
     for (art, v, l) in [
         (Art::Agb, "DECUMA_AGB_VERSION", "DECUMA_LINK_AGB"),
-        (Art::Datenschutz, "DECUMA_DATENSCHUTZ_VERSION", "DECUMA_LINK_DATENSCHUTZ"),
+        (
+            Art::Datenschutz,
+            "DECUMA_DATENSCHUTZ_VERSION",
+            "DECUMA_LINK_DATENSCHUTZ",
+        ),
         (Art::Avv, "DECUMA_AVV_VERSION", "DECUMA_LINK_AVV"),
     ] {
         if let Some(version) = var(v) {
@@ -75,8 +79,9 @@ pub struct Annahme {
     pub angenommen_am: DateTime<Utc>,
 }
 
-/// Reads under the Account's setting, then restores the setting the transaction had.
-pub async fn angenommen(db: &mut PgConnection, account: AccountId) -> Result<Vec<Annahme>, Error> {
+/// Every acceptance of the Account, newest first; under the Account's setting, then the setting
+/// the transaction had is restored.
+async fn alle(db: &mut PgConnection, account: AccountId) -> Result<Vec<Annahme>, Error> {
     let vorher: Option<String> = sqlx::query_scalar("select current_setting('decuma.account_id', true)")
         .fetch_one(&mut *db)
         .await?;
@@ -85,8 +90,7 @@ pub async fn angenommen(db: &mut PgConnection, account: AccountId) -> Result<Vec
         .execute(&mut *db)
         .await?;
     let rows: Vec<(String, String, DateTime<Utc>)> = sqlx::query_as(
-        "select distinct on (art) art, version, angenommen_am from rechtstext_annahme
-         where account_id = $1 order by art, angenommen_am desc",
+        "select art, version, angenommen_am from rechtstext_annahme where account_id = $1 order by angenommen_am desc",
     )
     .bind(account.0)
     .fetch_all(&mut *db)
@@ -107,6 +111,17 @@ pub async fn angenommen(db: &mut PgConnection, account: AccountId) -> Result<Vec
         .collect())
 }
 
+/// The versions the Account has accepted, newest per text.
+pub async fn angenommen(db: &mut PgConnection, account: AccountId) -> Result<Vec<Annahme>, Error> {
+    let mut out: Vec<Annahme> = vec![];
+    for a in alle(db, account).await? {
+        if !out.iter().any(|o| o.art == a.art) {
+            out.push(a);
+        }
+    }
+    Ok(out)
+}
+
 /// The configured texts whose current version the Account has not accepted. The AV-Vertrag only
 /// with `geschaeftlich`: the Account is Inhaber of a business Mandant.
 pub async fn offen(
@@ -118,7 +133,7 @@ pub async fn offen(
     if texte.is_empty() {
         return Ok(vec![]);
     }
-    let da = angenommen(db, account).await?;
+    let da = alle(db, account).await?;
     Ok(texte
         .iter()
         .filter(|t| geschaeftlich || t.art != Art::Avv)
@@ -195,10 +210,7 @@ fn konfiguriert(ctx: &Ctx) -> Vec<Rechtstext> {
 /// At registration: the terms and the privacy notice, when configured, must be accepted; they are
 /// recorded with the new Account. The AV-Vertrag follows with the first business Mandant.
 pub(crate) async fn bei_registrierung(ctx: &mut Ctx, account: AccountId, angenommen: bool) -> Result<(), Error> {
-    let texte: Vec<Rechtstext> = konfiguriert(ctx)
-        .into_iter()
-        .filter(|t| t.art != Art::Avv)
-        .collect();
+    let texte: Vec<Rechtstext> = konfiguriert(ctx).into_iter().filter(|t| t.art != Art::Avv).collect();
     if texte.is_empty() {
         return Ok(());
     }

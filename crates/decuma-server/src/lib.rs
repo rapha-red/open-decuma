@@ -417,14 +417,7 @@ impl App {
                 services.with(decuma_arbeit::webpush::PushDienst(Arc::new(w)))
             }
         };
-        Ok(Self::with(
-            db,
-            clock,
-            registry,
-            auth,
-            Arc::new(richtlinie),
-            services,
-        ))
+        Ok(Self::with(db, clock, registry, auth, Arc::new(richtlinie), services))
     }
 
     /// The installation with the OCR fake as its reading port (tests; `decuma dev` with

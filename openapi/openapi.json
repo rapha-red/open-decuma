@@ -986,6 +986,20 @@
           "email_bestaetigt": {
             "type": "boolean"
           },
+          "rechtstexte": {
+            "description": "The legal texts accepted, newest version of each, with the time.",
+            "items": {
+              "$ref": "#/components/schemas/Annahme"
+            },
+            "type": "array"
+          },
+          "rechtstexte_offen": {
+            "description": "The texts whose current version waits for acceptance (`account.rechtstexte_annehmen`);\nuntil then Commands on a Mandant are refused.",
+            "items": {
+              "$ref": "#/components/schemas/Rechtstext"
+            },
+            "type": "array"
+          },
           "sprache": {
             "anyOf": [
               {
@@ -1005,7 +1019,9 @@
           "account_id",
           "email",
           "email_bestaetigt",
-          "zweiter_faktor_aktiv"
+          "zweiter_faktor_aktiv",
+          "rechtstexte",
+          "rechtstexte_offen"
         ],
         "type": "object"
       },
@@ -2206,6 +2222,20 @@
       },
       "Angenommen": {
         "properties": {
+          "rechtstexte": {
+            "items": {
+              "$ref": "#/components/schemas/Annahme"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rechtstexte"
+        ],
+        "type": "object"
+      },
+      "Angenommen2": {
+        "properties": {
           "mandant_id": {
             "format": "uuid",
             "type": "string"
@@ -2907,7 +2937,43 @@
         ],
         "type": "string"
       },
+      "Annahme": {
+        "description": "The versions the Account has accepted, newest per text.",
+        "properties": {
+          "angenommen_am": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art2"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "version",
+          "angenommen_am"
+        ],
+        "type": "object"
+      },
       "AnnehmenPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "texte": {
+            "items": {
+              "$ref": "#/components/schemas/Gelesen"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "texte"
+        ],
+        "type": "object"
+      },
+      "AnnehmenPayload2": {
         "additionalProperties": false,
         "properties": {
           "beruf": {
@@ -3527,6 +3593,25 @@
       "Art2": {
         "oneOf": [
           {
+            "const": "agb",
+            "description": "Allgemeine Geschäftsbedingungen (terms of use).",
+            "type": "string"
+          },
+          {
+            "const": "datenschutz",
+            "description": "Datenschutzerklärung (privacy notice).",
+            "type": "string"
+          },
+          {
+            "const": "avv",
+            "description": "Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO): for an Inhaber of a business Mandant.",
+            "type": "string"
+          }
+        ]
+      },
+      "Art3": {
+        "oneOf": [
+          {
             "enum": [
               "angestellte",
               "geschaeftsfuehrer"
@@ -3540,14 +3625,14 @@
           }
         ]
       },
-      "Art3": {
+      "Art4": {
         "enum": [
           "forderung",
           "verbindlichkeit"
         ],
         "type": "string"
       },
-      "Art4": {
+      "Art5": {
         "description": "The fixed kinds of an entry (kb, \"Feste Vorgangsarten\").",
         "oneOf": [
           {
@@ -3577,7 +3662,7 @@
           }
         ]
       },
-      "Art5": {
+      "Art6": {
         "enum": [
           "kontierungsregel",
           "automatisierung",
@@ -3585,7 +3670,7 @@
         ],
         "type": "string"
       },
-      "Art6": {
+      "Art7": {
         "oneOf": [
           {
             "enum": [
@@ -4135,7 +4220,7 @@
             "type": "boolean"
           },
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -9641,7 +9726,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art4"
+            "$ref": "#/components/schemas/Art5"
           },
           "beleg_id": {
             "default": null,
@@ -14350,6 +14435,23 @@
         "type": "object"
       },
       "Gelesen": {
+        "additionalProperties": false,
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art2"
+          },
+          "version": {
+            "description": "The version the person read (from `account.lesen` `rechtstexte_offen`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "version"
+        ],
+        "type": "object"
+      },
+      "Gelesen2": {
         "properties": {
           "gelesen": {
             "format": "uint64",
@@ -15519,7 +15621,7 @@
         "additionalProperties": false,
         "properties": {
           "art": {
-            "$ref": "#/components/schemas/Art6"
+            "$ref": "#/components/schemas/Art7"
           },
           "datum": {
             "format": "date",
@@ -15544,7 +15646,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art6"
+            "$ref": "#/components/schemas/Art7"
           },
           "geladen_am": {
             "format": "date-time",
@@ -16324,6 +16426,13 @@
               "null"
             ]
           },
+          "avv": {
+            "description": "The data processing agreement (`DECUMA_LINK_AVV`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "datenschutz": {
             "type": [
               "string",
@@ -16351,6 +16460,20 @@
               "null"
             ]
           },
+          "nicht_angeboten": {
+            "description": "Areas of the app this installation does not offer (e.g. `lohn`): the app hides their\nscreens and navigation. Empty in the open build.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rechtstexte": {
+            "description": "The legal texts a person accepts here, with their current versions (empty: none asked).",
+            "items": {
+              "$ref": "#/components/schemas/Rechtstext"
+            },
+            "type": "array"
+          },
           "registrierung": {
             "$ref": "#/components/schemas/Registrierung"
           },
@@ -16362,7 +16485,9 @@
           "zustellung",
           "registrierung",
           "eingerichtet",
-          "gehostet"
+          "gehostet",
+          "nicht_angeboten",
+          "rechtstexte"
         ],
         "type": "object"
       },
@@ -23544,7 +23669,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art3"
+            "$ref": "#/components/schemas/Art4"
           },
           "ausfall": {
             "description": "The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null."
@@ -26323,6 +26448,26 @@
         ],
         "type": "object"
       },
+      "Rechtstext": {
+        "description": "A text to accept as the installation configures it.",
+        "properties": {
+          "art": {
+            "$ref": "#/components/schemas/Art2"
+          },
+          "link": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "art",
+          "version",
+          "link"
+        ],
+        "type": "object"
+      },
       "Regel": {
         "additionalProperties": false,
         "properties": {
@@ -26373,7 +26518,7 @@
             "$ref": "#/components/schemas/Aktion"
           },
           "art": {
-            "$ref": "#/components/schemas/Art5"
+            "$ref": "#/components/schemas/Art6"
           },
           "ausloeser": {
             "description": "An event type of `ereignis.typen`.",
@@ -26468,6 +26613,11 @@
           "passwort": {
             "description": "At least 12 characters with one that is neither letter nor digit.",
             "type": "string"
+          },
+          "rechtstexte_angenommen": {
+            "default": false,
+            "description": "The person accepts the terms and has read the privacy notice of the installation\n(`installation.links`); required where the installation configures their versions.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -26500,6 +26650,11 @@
           },
           "passwort": {
             "type": "string"
+          },
+          "rechtstexte_angenommen": {
+            "default": false,
+            "description": "As in account.registrieren: the terms and the privacy notice, where configured.",
+            "type": "boolean"
           },
           "token": {
             "type": "string"
@@ -28096,7 +28251,7 @@
             ]
           },
           "art": {
-            "$ref": "#/components/schemas/Art2"
+            "$ref": "#/components/schemas/Art3"
           },
           "beginn": {
             "format": "date",
@@ -31346,7 +31501,7 @@
             "type": "string"
           },
           "art": {
-            "$ref": "#/components/schemas/Art6"
+            "$ref": "#/components/schemas/Art7"
           },
           "geladen_am": {
             "format": "date-time",
@@ -31387,7 +31542,7 @@
           "art": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Art6"
+                "$ref": "#/components/schemas/Art7"
               },
               {
                 "type": "null"
@@ -36610,6 +36765,75 @@
         }
       }
     },
+    "/v1/commands/account.rechtstexte_annehmen": {
+      "post": {
+        "operationId": "account.rechtstexte_annehmen",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AnnehmenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Angenommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.",
+        "tags": [
+          "account"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": true,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/account.registrieren": {
       "post": {
         "operationId": "account.registrieren",
@@ -40335,7 +40559,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Gelesen"
+                  "$ref": "#/components/schemas/Gelesen2"
                 }
               }
             },
@@ -42435,7 +42659,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/AnnehmenPayload"
+                    "$ref": "#/components/schemas/AnnehmenPayload2"
                   }
                 },
                 "type": "object"
@@ -42449,7 +42673,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Angenommen"
+                  "$ref": "#/components/schemas/Angenommen2"
                 }
               }
             },

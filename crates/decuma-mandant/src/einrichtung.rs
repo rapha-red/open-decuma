@@ -359,6 +359,11 @@ impl Command for InstallationLesen {
         };
         let gehostet = s.get::<Einstellungen>().is_ok_and(|e| e.gehostet);
         let erweiterung = s.get::<Erweiterung>().ok().map(|e| e.0.clone());
+        let nicht_angeboten = s.get::<NichtAngeboten>().map(|n| n.0.clone()).unwrap_or_default();
+        let rechtstexte = s
+            .get::<Einstellungen>()
+            .map(|e| e.rechtstexte.clone())
+            .unwrap_or_default();
         Ok(Installation {
             links: s.get::<Einstellungen>().map(|e| e.links.clone()).unwrap_or_default(),
             zustellung,
@@ -366,8 +371,8 @@ impl Command for InstallationLesen {
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
             erweiterung,
-            nicht_angeboten: s.get::<NichtAngeboten>().map(|n| n.0.clone()).unwrap_or_default(),
-            rechtstexte: s.get::<Einstellungen>().map(|e| e.rechtstexte.clone()).unwrap_or_default(),
+            nicht_angeboten,
+            rechtstexte,
         })
     }
 }
