@@ -73,6 +73,8 @@ struct Lauf {
     /// Meldung -> the lines (Buchung, pos) it declares, to find a line declared twice.
     gemeldet: BTreeMap<(Uuid, i64), String>,
     schritt: String,
+    /// The first year of the books: from the next one on, opening values are checked.
+    erstes_jahr: i32,
 }
 
 impl Lauf {
@@ -308,7 +310,7 @@ impl Lauf {
             }
             snap.insert("susa", susa["zeilen"].clone());
             // 3. Opening values of a year = closing balances of the year before.
-            if d.month() == 1 && d.year() > 2026 {
+            if d.year() > self.erstes_jahr {
                 let ende = wj.pred_opt().unwrap();
                 if let Some(vj) = self.q("bericht.susa", json!({ "von": NaiveDate::from_ymd_opt(ende.year(), 1, 1), "bis": ende, "ohne_vergleich": true })).await {
                     let saldo_von = |v: &Value, f: &str| -> BTreeMap<String, Betrag> {
@@ -370,6 +372,8 @@ impl Lauf {
             })
             .collect();
         let mut meldungen = BTreeMap::new();
+        // Under Istversteuerung a line of an invoice is declared by the line posted at its payment.
+        let mut ist = false;
         for (kennung, f) in fristen.clone() {
             let bis = f["zeitraum"]["bis"].as_str().map(tag);
             if bis.is_none_or(|bis| bis > d) {
@@ -419,6 +423,7 @@ impl Lauf {
                     }
                 }
             }
+            ist |= m["besteuerungsart"] == "ist";
             meldungen.insert(
                 kennung,
                 json!(
@@ -432,7 +437,7 @@ impl Lauf {
             );
         }
         // Every tax line up to the last declared period is in a Meldung, and so is some line of every
-        // Buchung with a tax key.
+        // Buchung that carries tax.
         if let Some(letzte) = meldungen
             .keys()
             .last()
@@ -443,9 +448,19 @@ impl Lauf {
             let mut buchung_gemeldet: BTreeMap<Uuid, bool> = BTreeMap::new();
             for (key, (z, dat)) in &zeilen {
                 let md = z["meldedatum"].as_str().map(tag).unwrap_or(*dat);
-                if z["steuerschluessel"].is_string() && z["meldedatum"].is_string() && md <= letzte {
+                if z["steuerschluessel"].is_string()
+                    && z["meldedatum"].is_string()
+                    && md <= letzte
+                    && (!ist || z["bei_zahlung"] == true)
+                {
                     let da = self.gemeldet.contains_key(key);
-                    *buchung_gemeldet.entry(key.0).or_default() |= da;
+                    // A Buchung that carries tax (not a Kleinunternehmer or non-deductible line alone).
+                    if zeilen
+                        .iter()
+                        .any(|(k, (z, _))| k.0 == key.0 && (z["rolle"] == "steuer" || z["rolle"] == "vorsteuer"))
+                    {
+                        *buchung_gemeldet.entry(key.0).or_default() |= da;
+                    }
                     if z["rolle"] == "steuer" && !da {
                         self.fund(format!(
                             "tax line {key:?} {} {} {} ({}, Meldedatum {md}) in no Voranmeldung",
@@ -494,6 +509,7 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
         spur: vec![],
         gemeldet: BTreeMap::new(),
         schritt: "start".into(),
+        erstes_jahr: roh["zeit"].as_str().unwrap()[..4].parse().unwrap(),
     };
     let mut monat = l.a.clock.now().date_naive().with_day(1).unwrap();
     loop {
@@ -555,7 +571,7 @@ async fn szenario(name: &str, text: &str) {
     }
     eprintln!(
         "scenario {name}: {} checkpoints, {} findings, {:.1} s per run",
-        spur.len(),
+        spur.iter().filter(|s| s.get("tag").is_some()).count(),
         funde.len(),
         dauer.as_secs_f64()
     );

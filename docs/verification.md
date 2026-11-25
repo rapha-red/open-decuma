@@ -36,6 +36,7 @@ Everything runs on the developer's machine; there is no hosted CI and no schedul
 | quick | `scripts/test.sh quick` | in the loop of every change to domain logic or rule data | seconds once built, no database |
 | full | `scripts/test.sh full` (the gate, `scripts/gate.sh`) | before every merge | minutes, needs PostgreSQL and Node |
 | oracles | `scripts/test.sh oracles` | when a format writer changed | the first file 15 to 30 s, cached pinned artefacts |
+| szenarien | `scripts/test.sh szenarien` | after changes across features (year-end, Meldungen, reports), before a release | minutes, needs PostgreSQL; see "Scenario runs" |
 
 quick runs the unit tests of the pure crates, the case files and catalogs, the coverage matrix, the invariants and the record check. The catalogs of the knowledge base are ported by `scripts/katalog-port.sh <commit>` (checkout in `DECUMA_KATALOG_REPO`); the commit is recorded in `tests/cases/katalog/QUELLE`, so a bump is one change whose diff shows the changed cases. Every recorded disagreement carries a verdict (`fix_engine`, `rueckfrage`, `produktentscheidung`, `nicht_gebaut`, `nicht_vergleichbar`) and a reason; quick fails on one without.
 
@@ -70,6 +71,30 @@ Recorded run, E-Rechnung (2026-11-24, branch books3r2, synthetic data of the kb'
 - **E-Bilanz, payroll**: no writer in this repository yet, so no oracle has run on one. E-Rechnung: see the recorded run above; acceptance by a buyer's system is not tested.
 
 The current list of disagreements between the independent catalog and the engine, with our derivation for each, is `tests/cases/katalog/abweichungen.toml`; the coverage gaps with reasons are in `docs/testing/coverage.md`.
+
+## Scenario runs
+
+A few synthetic businesses live through a year and its change, replayed as Commands at their clock: `tests/fixtures/szenarien/*.json` (the seed format of `tests/fixtures/seeds/`, one step per line), run by `crates/decuma-server/tests/szenarien.rs` with `scripts/test.sh szenarien`. Not part of quick or full: each scenario replays twice on fresh databases, a few minutes in all.
+
+After every month end of the clock, and at the end, the runner checks the same invariants for every scenario, with no expected value per step:
+
+- every Buchung and the Journal balance (Soll = Haben);
+- on the last day of the month, per Konto, the Summen- und Saldenliste agrees with itself (opening + Soll - Haben = balance), with the movements summed from the Journal, with the Kontoblatt and, for balance-sheet Konten, with the Kontenplan and every Journal line up to the day; the balances and opening values add up to zero;
+- in a later year, the opening value of every balance-sheet Konto equals its closing balance of the year before (equity takes the result: covered by the sums);
+- Bilanz Aktiva = Passiva;
+- every Voranmeldung up to the day: each line it declares is a Journal line of its period, no line is declared in two Meldungen, every tax line (and every Buchung carrying tax) is declared, and its Frist equals the one of the Fristen list;
+- every warning, hint and refusal a person reads in German names no Command and has no English sentence; steps marked `abgelehnt` must be refused, and their wording is checked the same way;
+- the second replay gives the same values at every checkpoint (ids and hashes aside).
+
+Each scenario also carries a few anchor figures from the knowledge base or the norm (`erwartet` on a step: a path into its result). Each covers a combination no other test does (listed in its `abdeckung`):
+
+| Scenario | Business | Combination only it covers |
+|---|---|---|
+| `gmbh` | GmbH 2026 to March 2027, Soll, monthly with Dauerfristverlängerung | twelve filed months with Sondervorauszahlung (Kz 39 in December) and their Fristen; § 17 corrections (Skonto, Forderungsausfall) in a later month than the filed invoice; EU customer with Zusammenfassende Meldung, reverse charge from the EU and in USD; Fixkosten, payroll of two (the kb's worked example as anchor), machine with AfA and a GWG, all feeding one Jahresabschluss with its taxes; Feststellung, Ausschüttung with Kapitalertragsteuer, lock and Saldenvortrag, then 2027 bookings |
+| `ug` | UG (haftungsbeschränkt) 2026 and 2027, Ist, quarterly | two consecutive year-ends: a loss carried forward into a profit year; the statutory reserve after the Verlustvortrag; Istversteuerung across the year change; a distribution of a UG refused with its next step |
+| `freiberuflerin` | Freiberuflerin, EÜR, Kleinunternehmerin | the Kleinunternehmer limit crossed in the running year (Kz 70, keys change mid-year, the crossing payment corrected by hand), Voranmeldungen beginning after the change, the Umsatzsteuer of December paid inside the ten days (§ 11 Abs. 2 Satz 2 EStG), 2027 regularly taxed |
+
+A household Einkommensteuer scenario is left out: it has no Journal, so none of these invariants applies, and `tests/fixtures/seeds/muster-haushalt.json` with `crates/decuma-server/tests/privat.rs` covers its path. A refusal the product gives on purpose (the forms and Kirchensteuer data of 2027 not yet in the rule data) is a step marked `abgelehnt`, so the scenario notices when it starts to work.
 
 ## Payroll: the Programmablaufplan against the official pseudocode
 
