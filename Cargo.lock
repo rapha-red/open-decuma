@@ -786,6 +786,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-erklaerung"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "decuma-abschluss",
+ "decuma-commands",
+ "decuma-core",
+ "decuma-meldung",
+ "rust_decimal",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "decuma-lohn"
 version = "0.1.0"
 dependencies = [
@@ -851,6 +866,7 @@ dependencies = [
  "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
+ "decuma-erklaerung",
  "decuma-lohn",
  "decuma-mandant",
  "decuma-ports",

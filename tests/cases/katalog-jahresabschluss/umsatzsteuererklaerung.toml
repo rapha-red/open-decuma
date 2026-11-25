@@ -1,0 +1,101 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/umsatzsteuererklaerung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-ust-001"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Zwölf Voranmeldungen der Muster GmbH 2026 (synthetisch)“"
+norm = "§ 16 Abs. 1 und 2, § 18 Abs. 1 UStG"
+gegeben = { voranmeldungen = [{ monat = "2026-01", kz81 = "18500", kz21 = "0", kz46 = "740", kz47 = "140.60", kz66 = "66.50", kz67 = "140.60" }, { monat = "2026-02", kz81 = "14300", kz21 = "2000", kz46 = "740", kz47 = "140.60", kz66 = "60.80", kz67 = "140.60" }, { monat = "2026-03", kz81 = "18700", kz21 = "2000", kz46 = "740", kz47 = "140.60", kz66 = "72.00", kz67 = "140.60" }, { monat = "2026-04", kz81 = "14300", kz21 = "2500", kz46 = "740", kz47 = "140.60", kz66 = "57.00", kz67 = "140.60" }, { monat = "2026-05", kz81 = "18600", kz21 = "0", kz46 = "740", kz47 = "140.60", kz66 = "121.60", kz67 = "140.60" }, { monat = "2026-06", kz81 = "16000", kz21 = "0", kz46 = "740", kz47 = "140.60", kz66 = "62.70", kz67 = "140.60" }, { monat = "2026-07", kz81 = "20400", kz21 = "2500", kz46 = "740", kz47 = "140.60", kz66 = "632.70", kz67 = "140.60" }, { monat = "2026-08", kz81 = "19600", kz21 = "2000", kz46 = "740", kz47 = "140.60", kz66 = "152.00", kz67 = "140.60" }, { monat = "2026-09", kz81 = "20900", kz21 = "0", kz46 = "740", kz47 = "140.60", kz66 = "138.70", kz67 = "140.60", berichtigt = true }, { monat = "2026-10", kz81 = "8000", kz21 = "9100", kz46 = "740", kz47 = "140.60", kz66 = "551.00", kz67 = "140.60" }, { monat = "2026-11", kz81 = "10000", kz21 = "5000", kz46 = "740", kz47 = "140.60", kz66 = "228.00", kz67 = "140.60" }, { monat = "2026-12", kz81 = "20700", kz21 = "14900", kz46 = "860", kz47 = "163.40", kz66 = "441.00", kz67 = "163.40" }] }
+erwartet = { kz83 = ["3448.50", "2656.20", "3481.00", "2660.00", "3412.40", "2977.30", "3243.30", "3572.00", "3832.30", "969.00", "1672.00", "3492.00"], summe_januar_bis_november_kz83 = "31924.00", jahr = { kz81 = "200000", steuer_zeile_13 = "38000.00", kz21 = "40000", kz46 = "9000", kz47 = "1710.00", kz66 = "2584.00", kz67 = "1710.00", kz83 = "35416.00" } }
+
+[[fall]]
+id = "ja-ust-002"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitte „Vordruck USt 2 A 2026“ (Rechenweg Abschnitt K) und „Jahreserklärung 2026 der Muster GmbH“"
+norm = "§ 18 Abs. 3 und 4, § 16 Abs. 1 und 2 UStG; Vordruck USt 2 A 2026"
+gegeben = { besteuerungsart = "vereinbarte Entgelte", jahreswerte = { umsaetze_19_prozent = "200000.00", leistungen_13b_abs_1 = "9000.00", nicht_steuerbare_leistungen_eu = "40000.00", vorsteuer_rechnungen = "2584.00", vorsteuer_13b = "1710.00" }, voranmeldungen_kz83_summe = "35416.00" }
+erwartet = { zeilen = [{ zeile = 21, kz = "133", wert = "1" }, { zeile = 24, kz = "177", bemessungsgrundlage = "200000", steuer = "38000.00" }, { zeile = 41, steuer = "38000.00" }, { zeile = 71, kz = "846, 847", bemessungsgrundlage = "9000", steuer = "1710.00" }, { zeile = 74, steuer = "1710.00" }, { zeile = 80, kz = "721", bemessungsgrundlage = "40000" }, { zeile = 85, kz = "320", steuer = "2584.00" }, { zeile = 89, kz = "467", steuer = "1710.00" }, { zeile = 93, steuer = "4294.00" }, { zeile = 109, steuer = "38000.00" }, { zeile = 113, steuer = "1710.00" }, { zeile = 114, steuer = "39710.00" }, { zeile = 115, steuer = "4294.00" }, { zeile = 117, steuer = "35416.00" }, { zeile = 122, steuer = "35416.00" }, { zeile = 124, kz = "816", steuer = "35416.00" }, { zeile = 125, steuer = "35416.00" }, { zeile = 126, kz = "820", steuer = "0.00" }], buchung_durch_die_jahreserklaerung = false }
+
+[[fall]]
+id = "ja-ust-003"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitte „Verhältnis zu den Voranmeldungen“ (letzter Punkt) und „Jahreserklärung 2026 der Muster GmbH“ (Absatz nach den Proben)"
+norm = "Anleitung USt 2 E 2026 zu den Zeilen 124 bis 126"
+gegeben = { angemeldet_kz83_januar_bis_dezember = "35416.00", gezahlt_bis_2026_12_31 = "32000.00" }
+erwartet = { zeile_125_vorauszahlungssoll = "35416.00", zeile_126 = "0.00", restschuld_in_der_bilanz = "3416.00" }
+
+[[fall]]
+id = "ja-ust-004"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Jahreserklärung 2026 der Muster GmbH“ (Absatz nach den Proben)"
+norm = "§ 18 Abs. 4 Satz 1 UStG; § 168 Satz 2 AO"
+gegeben = { jahressteuer = "35416.00", angemeldet = { januar_bis_august_und_oktober_bis_dezember = "31583.70", september_erstmalig = "3908.30" }, berichtigte_voranmeldung_september = false }
+erwartet = { zeile_124 = "35416.00", zeile_125_vorauszahlungssoll = "35492.00", zeile_126 = "-76.00" }
+
+[[fall]]
+id = "ja-ust-005"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Variante mit Abschlusszahlung (nicht Teil des Beispiels)“"
+norm = "§ 18 Abs. 4 Satz 1 UStG"
+gegeben = { basis = "Eingaben wie ja-ust-002", zusaetzlich = { ausgangsrechnung_juni_netto = "1000.00", steuer = "190.00" }, eingang_der_erklaerung = "2027-05-10" }
+erwartet = { zeile_24 = { bemessungsgrundlage = "201000", steuer = "38190.00" }, zeile_124 = "35606.00", zeile_125_vorauszahlungssoll = "35416.00", zeile_126 = "190.00", faellig = "2027-06-10", folge = "Buchung auf das Umsatzsteuerkonto des Vorjahrs" }
+
+[[fall]]
+id = "ja-ust-006"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Sondervorauszahlung“ (Illustration)"
+norm = "Anleitung USt 2 E 2026 zu den Zeilen 124 bis 126; § 48 Abs. 4 UStDV"
+gegeben = { sondervorauszahlung_angemeldet = "3000.00", kz83_januar_bis_november = "31924.00", dezember = { vor_abzug = "3492.00", kz39 = "3000.00" } }
+erwartet = { dezember_kz83 = "492.00", zeile_125_vorauszahlungssoll = "35416.00", eigene_zeile_fuer_die_sondervorauszahlung = false }
+
+[[fall]]
+id = "ja-ust-007"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitte „Jahreserklärung 2026 der Muster GmbH“ (Proben) und „Folgen für die Software“ (harte Abstimmung)"
+norm = "§ 16 Abs. 1 und 2 UStG; § 18a UStG"
+gegeben = { basis = "Eingaben wie ja-ust-001 und ja-ust-002", konten = { 3806 = "38000.00", 3837 = "1710.00", 1406 = "2584.00", 1407 = "1710.00", 4336 = "40000.00" }, zusammenfassende_meldungen = [{ quartal = "2026-Q1", betrag = "4000" }, { quartal = "2026-Q2", betrag = "2500" }, { quartal = "2026-Q3", betrag = "4500" }, { quartal = "2026-Q4", betrag = "29000" }] }
+erwartet = { proben = [{ probe = "Kennzahl 177 gleich Summe Kennzahl 81", wert = "200000", ergebnis = "stimmt" }, { probe = "Zeile 71 gleich Summe Kennzahl 46 und 47", wert = "9000 und 1710.00", ergebnis = "stimmt" }, { probe = "Kennzahl 320 gleich Summe Kennzahl 66", wert = "2584.00", ergebnis = "stimmt" }, { probe = "Jahressteuer gleich Saldo der Umsatzsteuer- und Vorsteuerkonten", wert = "35416.00", ergebnis = "stimmt" }, { probe = "Kennzahl 721 gleich Summe Kennzahl 21 gleich Summe der Zusammenfassenden Meldungen gleich Konto 4336", wert = "40000", ergebnis = "stimmt" }] }
+
+[[fall]]
+id = "ja-ust-008"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Folgen für die Software“ (harte Abstimmung)"
+norm = "§ 18 Abs. 3 UStG; § 18a UStG"
+erwartet_ablehnung = true
+gegeben = { kz721 = "40000", zusammenfassende_meldungen = [{ quartal = "2026-Q1", betrag = "4000" }, { quartal = "2026-Q2", betrag = "2500" }, { quartal = "2026-Q3", betrag = "4500" }, { quartal = "2026-Q4", betrag = "27000" }] }
+
+[[fall]]
+id = "ja-ust-009"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitte „Berichtigung“ und „Offene Punkte“"
+norm = "§ 153 Abs. 1 AO; § 18 Abs. 4 UStG; Anleitung USt 2 E 2026 zu Zeile 125"
+gegeben = { erstmalige_erklaerung = { zeile_124 = "35416.00" }, berichtigung = { ausgangsrechnung_juni_netto = "1000.00", steuer = "190.00" } }
+erwartet = { zeile_3_kz110 = "1", zeile_24 = { bemessungsgrundlage = "201000", steuer = "38190.00" }, zeile_124 = "35606.00", zeile_125 = "35416.00", zeile_126 = "190.00", faelligkeit_des_mehrbetrags = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "ja-ust-010"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Dieselben Steuerschlüssel speisen Voranmeldung und Jahreserklärung“"
+norm = "Vordruckmuster USt 2 A 2026 (BMF vom 29.12.2025)"
+gegeben = { jahr = 2026 }
+erwartet = { zuordnung = [{ schluessel = "UST_19", voranmeldung = "81", zeile = 24, kz = "177" }, { schluessel = "UST_7", voranmeldung = "86", zeile = 27, kz = "275" }, { schluessel = "UST_0", voranmeldung = "87", zeile = 30, kz = "157" }, { schluessel = "FREI_IGL", voranmeldung = "41", zeile = 42, kz = "741" }, { schluessel = "KLEINUNTERNEHMER", voranmeldung = "48", zeile = 53, kz = "236" }, { schluessel = "NSTB_EU_B2B", voranmeldung = "21", zeile = 80, kz = "721" }, { schluessel = "NSTB_AUSLAND", voranmeldung = "45", zeile = 81, kz = "205" }, { schluessel = "UST_13B_AUSGANG", voranmeldung = "60", zeile = 76, kz = "209" }, { schluessel = "IGE_19", voranmeldung = "89, Vorsteuer 61", zeile = 57, kz = "781", vorsteuer_zeile = 86, vorsteuer_kz = "761" }, { schluessel = "IGE_7", voranmeldung = "93, Vorsteuer 61", zeile = 58, kz = "793", vorsteuer_zeile = 86, vorsteuer_kz = "761" }, { schluessel = "RC_EU_19", voranmeldung = "46, 47, Vorsteuer 67", zeile = 71, kz = "846, 847", vorsteuer_zeile = 89, vorsteuer_kz = "467" }, { schluessel = "RC_GRESTG", voranmeldung = "73, 74", zeile = 72, kz = "873, 874", vorsteuer_zeile = 89, vorsteuer_kz = "467" }, { schluessel = "RC_AUSLAND", voranmeldung = "84, 85", zeile = 73, kz = "877, 878", vorsteuer_zeile = 89, vorsteuer_kz = "467" }, { schluessel = "VST_19", voranmeldung = "66", zeile = 85, kz = "320" }, { schluessel = "EUST", voranmeldung = "62", zeile = 87, kz = "762" }, { schluessel = "§ 14c UStG", voranmeldung = "69", zeile = 119, kz = "318" }], rueckfrage_noetig = [{ schluessel = "FREI_MIT_VST" }, { schluessel = "FREI_OHNE_VST" }] }
+
+[[fall]]
+id = "ja-ust-011"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitte „Vordruck USt 2 A 2026“ (Rechenweg Abschnitt K) und „Folgen für die Software“"
+norm = "Vordruck USt 2 A 2026, Zeilen 21, 124 und 126"
+gegeben = { unternehmen = [{ nr = 1, besteuerungsart = "vereinbarte Entgelte", jahressteuer = "0.00", vorauszahlungssoll = "0.00" }, { nr = 2, besteuerungsart = "vereinnahmte Entgelte", jahressteuer = "0.00", vorauszahlungssoll = "0.00" }] }
+erwartet = { ergebnis = [{ nr = 1, kz133 = "1", kz816 = "0.00", kz820 = "0.00" }, { nr = 2, kz133 = "2", kz816 = "0.00", kz820 = "0.00" }] }
+
+[[fall]]
+id = "ja-ust-012"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitte „Vordruck USt 2 A 2026“ (Rundung) und „Offene Punkte“ (erster Punkt)"
+norm = "Anleitung USt 2 E 2026, allgemeiner Teil"
+gegeben = { summe_der_entgelte_19_prozent = "200000.50" }
+erwartet = { variante_summe_centgenau_abgeschnitten = { kz177_bemessungsgrundlage = "200000", steuer = "38000.10" }, variante_summe_centgenau_kaufmaennisch = { kz177_bemessungsgrundlage = "200001", steuer = "38000.10" }, variante_volle_euro_basis_abgeschnitten = { kz177_bemessungsgrundlage = "200000", steuer = "38000.00" }, variante_volle_euro_basis_kaufmaennisch = { kz177_bemessungsgrundlage = "200001", steuer = "38000.19" } }
+
+[[fall]]
+id = "ja-ust-013"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Jahreserklärung 2026 der Muster GmbH“ (letzter Absatz)"
+norm = "§ 17 Abs. 2 Nr. 1 UStG"
+gegeben = { forderung = { brutto = "1190.00", zustand = "zweifelhaft, netto voll wertberichtigt, nicht uneinbringlich" } }
+erwartet = { aenderung_kz177 = "0", aenderung_steuer = "0.00" }
+
+[[fall]]
+id = "ja-ust-014"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Folgen für die Software“ (Abschnitt J)"
+norm = "§ 15a UStG; Vordruck USt 2 A 2026, Zeilen 95 bis 108"
+erwartet_ablehnung = true
+gegeben = { sachverhalt = "Nutzungsänderung eines Anlageguts mit Vorsteuerabzug im dritten Jahr" }

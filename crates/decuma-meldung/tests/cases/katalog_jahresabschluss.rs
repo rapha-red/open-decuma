@@ -369,6 +369,9 @@ fn bilanz_pruefen(seite: &str, ist: &BTreeMap<String, (Betrag, Betrag, String)>,
 }
 
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    if let Some(x) = crate::katalog_jahreserklaerung::fall(r, f) {
+        return x;
+    }
     let id = s(f, "id").unwrap_or_default();
     let g = f.get("gegeben").ok_or("gegeben")?;
     let e = f.get("erwartet");
@@ -2228,7 +2231,7 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         "fristen-aufbewahrung-006" => &["abschluss.jahresabschluss.aufbewahrung_jahresabschluss"],
         "fristen-aufbewahrung-010" => &["abschluss.jahresabschluss.aufbewahrung_lieferscheine"],
         "fristen-aufbewahrung-011" => &["abschluss.jahresabschluss.aufbewahrung_belege_kreditinstitut"],
-        _ => &[],
+        id => crate::katalog_jahreserklaerung::deckt(id),
     }
 }
 

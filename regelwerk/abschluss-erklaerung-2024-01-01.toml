@@ -1,0 +1,80 @@
+# The rules of the calculation schemes of the Körperschaftsteuer- and Gewerbesteuererklärung beyond
+# the rates (Year-end 2, crate decuma-erklaerung, modules kst and gewst): non-deductible shares,
+# § 8b KStG, donations, loss deduction and Gewerbeverlust. kb jahresabschluss/
+# koerperschaftsteuer-erklaerung.md ("Nicht abziehbare Aufwendungen", "Beteiligungserträge und
+# Veräußerungsgewinne, § 8b KStG", "Spenden, § 9 Abs. 1 Nr. 2 KStG", "Verlustabzug") and
+# jahresabschluss/gewerbesteuer-erklaerung.md ("Holding", "Gewerbeverlust, § 10a GewStG"). Valid
+# from the Veranlagungszeitraum 2024 (70 percent of § 10d Abs. 2 EStG, § 52 Abs. 18b Satz 3 EStG)
+# to 2027; 2028 has no version (the rate from 2028 is to be re-read at the statute before use), so
+# a loss deduction above the base amount is refused for it. Percentages as decimal strings.
+art = "abschluss"
+kennung = "erklaerung"
+gueltig_ab = 2024-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # read at the statutes through the kb
+zweite_ableitung = true # the catalog recomputes the kb's figures (ja-steuer-013 to -031)
+golden_tests = true
+
+# § 10d Abs. 2 Satz 1 EStG: up to 1 million euro Gesamtbetrag der Einkünfte in full, above it 70 percent.
+[[eintrag]]
+schluessel = "mindestbesteuerung"
+sockel = "1000000"
+prozent = "70"
+norm = "§ 10d Abs. 2 Satz 1 EStG; § 52 Abs. 18b Satz 3 EStG; § 8 Abs. 1 KStG"
+
+# § 10d Abs. 1 Satz 1 EStG: negative income carried back up to 1 million euro.
+[[eintrag]]
+schluessel = "verlustruecktrag"
+betrag = "1000000"
+norm = "§ 10d Abs. 1 Satz 1 und 6 EStG"
+
+# § 10a Satz 1 und 2 GewStG: up to 1 million euro in full, above it 60 percent; no carry-back.
+[[eintrag]]
+schluessel = "gewerbeverlust"
+sockel = "1000000"
+prozent = "60"
+norm = "§ 10a Satz 1, 2 und 6 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__10a.html"
+abgerufen_am = 2026-11-23
+
+# § 4 Abs. 5 Satz 1 Nr. 2 EStG: 30 percent of the Bewirtung not deductible; Nr. 1: gifts above the
+# limit in full (the Konto carries only those); § 10 Nr. 4 KStG: half of supervisory board fees.
+[[eintrag]]
+schluessel = "nicht_abziehbar"
+bewirtung = "0.3"
+aufsichtsrat = "0.5"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 und 2 EStG; § 10 Nr. 2 und 4 KStG; § 4 Abs. 5b EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__4.html"
+abgerufen_am = 2026-11-23
+
+# § 8b Abs. 1, 4 und 5 KStG: from 10 percent at the beginning of the calendar year the dividend
+# stays out of account, 5 percent count as non-deductible; § 9 Nr. 2a GewStG from 15 percent at the
+# beginning of the Erhebungszeitraum, else § 8 Nr. 5 GewStG adds it back.
+[[eintrag]]
+schluessel = "beteiligung"
+quote_koerperschaftsteuer = "10"
+quote_gewerbesteuer = "15"
+nicht_abziehbar = "0.05"
+norm = "§ 8b Abs. 1, 4 und 5 KStG; § 8 Nr. 5, § 9 Nr. 2a GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__8b.html"
+abgerufen_am = 2026-11-23
+
+# § 9 Abs. 1 Nr. 2 KStG: deductible up to the higher of 20 percent of the income and 4 per mille of
+# turnover plus wages; the rest is carried forward (Satz 9).
+[[eintrag]]
+schluessel = "zuwendungen"
+prozent_einkommen = "20"
+promille_umsaetze_und_loehne = "4"
+norm = "§ 9 Abs. 1 Nr. 2, Abs. 2 Satz 1 KStG; § 9 Nr. 5 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__9.html"
+abgerufen_am = 2026-11-23
