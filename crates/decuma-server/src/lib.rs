@@ -373,18 +373,33 @@ impl App {
             .with(Uebermittlungswege(vec![Arc::new(VonHand)]))
             .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen))
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
-        // The OCR port: the open build has no real provider (ports ticket); `decuma dev` offers
-        // the fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
+        // The model ports (ADR 0045), off by default: `http` is the generic chat-completions
+        // provider configured by DECUMA_LESUNG_* / DECUMA_ENTSCHEIDUNG_*; `decuma dev` offers the
+        // OCR fake with DECUMA_LESUNG=fake. Without a provider a Beleg is stored unread.
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let chat = |p: &str| decuma_ports::chat::ChatCompletions::from_vars(p, env).map(Arc::new);
         let lesung = std::env::var("DECUMA_LESUNG").unwrap_or_default();
         let services = match (lesung.as_str(), dev) {
             ("", _) => services,
+            ("http", _) => services.with(Lesung(chat("DECUMA_LESUNG").map_err(anyhow::Error::msg)?)),
             ("fake", true) => {
                 let fake = Arc::new(LesungFake::default());
                 services.with(Lesung(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_LESUNG={other:?}: this build has no such reading provider; the fake runs only under decuma dev"
+                "DECUMA_LESUNG={other:?}: this build has no such reading provider (http, or fake under decuma dev)"
             ),
+        };
+        let services = match std::env::var("DECUMA_ENTSCHEIDUNG").unwrap_or_default().as_str() {
+            "" => services,
+            "http" => {
+                let p = chat("DECUMA_ENTSCHEIDUNG").map_err(anyhow::Error::msg)?;
+                services.with(decuma_ports::Entscheidung {
+                    schwelle: p.schwelle(),
+                    port: p,
+                })
+            }
+            other => bail!("DECUMA_ENTSCHEIDUNG={other:?}: this build has no such decision provider (http)"),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_HINWEISQUELLE=fake. Without one only rule Hinweise exist.
