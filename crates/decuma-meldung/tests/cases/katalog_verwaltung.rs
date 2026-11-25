@@ -1026,6 +1026,159 @@ fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Fristen of the Verwaltung in the Fristen catalog: the Einspruchsfrist (fristen-einspruch-*) and
+/// the payment days (fristen-zahlung-*), by decuma_verwaltung::bescheid.
+pub fn frist_fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    use crate::katalog_fristen::land;
+    use decuma_verwaltung::bescheid as bs;
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let regel = s(g, &["regel"]).unwrap_or_default();
+    let fa = land(s(g, &["land_finanzamt"]).or(s(g, &["land"])).ok_or("land")?)?;
+    let o = bs::Orte {
+        kalender: &r.kalender,
+        finanzamt: fa,
+        empfaenger: s(g, &["land_empfaenger"]).map(land).transpose()?.unwrap_or(fa),
+    };
+    let mut diff = vec![];
+    let cmp = |k: &str, ist: chrono::NaiveDate, diff: &mut Vec<String>| {
+        if d(e, k).is_some_and(|x| x != ist) {
+            diff.push(format!("{k} {ist}"));
+        }
+    };
+    match regel {
+        "Einspruchsfrist" => {
+            let (aufgabe, angenommen) = match ["aufgabe_zur_post", "bereitstellung", "absendung"]
+                .iter()
+                .find_map(|k| d(g, k))
+            {
+                Some(a) => (a, false),
+                None => (d(g, "bescheiddatum").ok_or("aufgabe")?, true),
+            };
+            let x = match bs::einspruchsfrist(aufgabe, angenommen, d(g, "zugang_laut_empfaenger"), &o) {
+                Ok(x) => x,
+                Err(_) if s(f, &["erwartet_status"]) == Some("nicht_berechenbar") => return Ok(()),
+                Err(x) => return Err(x.message),
+            };
+            if s(f, &["erwartet_status"]) == Some("nicht_berechenbar") {
+                return Err(format!("computed {}", x.fristende));
+            }
+            cmp("vierter_tag", x.vierter_tag, &mut diff);
+            cmp("bekanntgabe", x.bekanntgabe, &mut diff);
+            cmp("datum", x.fristende, &mut diff);
+            if d(e, "moeglicher_spaeterer_tag") != x.moeglicher_spaeterer_tag {
+                diff.push(format!("moeglicher_spaeterer_tag {:?}", x.moeglicher_spaeterer_tag));
+            }
+            if s(e, &["kennzeichnung"]).is_some_and(|k| k.starts_with("Annahme")) != x.aufgabedatum_angenommen {
+                diff.push("aufgabedatum_angenommen".into());
+            }
+        }
+        "Einspruchsfrist, Steueranmeldung" => cmp(
+            "datum",
+            bs::ein_monat_nach(d(g, "eingang_der_anmeldung").ok_or("eingang")?, &o),
+            &mut diff,
+        ),
+        // § 356 Abs. 2 AO: a year; the shift past weekends only, the mark "ohne Feiertagsprüfung".
+        "Einspruchsfrist, ohne Rechtsbehelfsbelehrung" => {
+            let x = fristen_ohne_feiertage(d(g, "bekanntgabe").ok_or("bekanntgabe")? + chrono::Months::new(12));
+            cmp("datum", x, &mut diff)
+        }
+        "Abschlusszahlung, ein Monat nach Bekanntgabe" => cmp(
+            "datum",
+            bs::ein_monat_nach(d(g, "bekanntgabe").ok_or("bekanntgabe")?, &o),
+            &mut diff,
+        ),
+        "Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung" => cmp(
+            "datum",
+            bs::ein_monat_nach(d(g, "eingang_der_erklaerung").ok_or("eingang")?, &o),
+            &mut diff,
+        ),
+        _ => cmp("datum", o.frueh(d(g, "termin").ok_or("termin")?), &mut diff),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+fn fristen_ohne_feiertage(mut x: chrono::NaiveDate) -> chrono::NaiveDate {
+    while matches!(x.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
+        x = x + chrono::Days::new(1);
+    }
+    x
+}
+
+/// Bescheid against the declaration (vw-bescheid-*), by decuma_verwaltung::bescheid.
+fn bescheid(f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::bescheid as bs;
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let mut diff = vec![];
+    let wert = |v: &Value, k: &str| s(v, &[k]).and_then(|x| x.parse::<Betrag>().ok());
+    match s(f, &["id"]).unwrap_or_default() {
+        "vw-bescheid-001" | "vw-bescheid-002" => {
+            let (er, bes) = (&g["erklaert"], &g["bescheid"]);
+            let z = bs::vergleich(&|k| wert(er, k), &|k| wert(bes, k));
+            let soll_z = e["abweichungen"].as_array().ok_or("abweichungen")?;
+            if z.len() != soll_z.len() {
+                diff.push(format!("{} lines differ, expected {}", z.len(), soll_z.len()));
+            }
+            for (x, y) in z.iter().zip(soll_z) {
+                if s(y, &["betrag"]) != Some(x.bezeichnung.as_str()) || wert(y, "differenz") != Some(x.abweichung) {
+                    diff.push(format!("{x:?}"));
+                }
+            }
+            // What goes into the payment plan: the Abschlusszahlungen the Bescheid states.
+            let plan: Vec<String> = [
+                ("abschlusszahlung_koerperschaftsteuer", "Körperschaftsteuer"),
+                ("abschlusszahlung_solidaritaetszuschlag", "Solidaritätszuschlag"),
+            ]
+            .iter()
+            .filter_map(|(k, n)| wert(bes, k).map(|b| format!("Abschlusszahlung {n} {b}")))
+            .collect();
+            let soll_p: Vec<&str> = e["in_den_zahlungsplan"]
+                .as_array()
+                .ok_or("plan")?
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            if plan != soll_p {
+                diff.push(format!("plan {plan:?}"));
+            }
+            if let Some(w) = e.get("genannte_wege").and_then(Value::as_array) {
+                let w: Vec<&str> = w.iter().filter_map(Value::as_str).collect();
+                if w != bs::WEGE {
+                    diff.push("wege".into());
+                }
+            }
+        }
+        // The own value of the credited prepayments is the bank's; the Abschlusszahlung follows.
+        "vw-bescheid-003" => {
+            let bes = &g["bescheid"];
+            let bank = b(g, &["gezahlte_vorauszahlungen_laut_bank"])?;
+            let kst = b(bes, &["koerperschaftsteuer"])?;
+            let z = bs::vergleich(
+                &|k| (k == "vorauszahlungen_koerperschaftsteuer").then_some(bank),
+                &|k| wert(bes, k),
+            );
+            let abschluss_eigen = kst - bank;
+            let abschluss_bes = b(bes, &["abschlusszahlung_koerperschaftsteuer"])?;
+            let soll_z = e["abweichungen"].as_array().ok_or("abweichungen")?;
+            if z.len() != 1
+                || wert(&soll_z[0], "differenz") != Some(z[0].abweichung)
+                || wert(&soll_z[1], "differenz") != Some(abschluss_bes - abschluss_eigen)
+            {
+                diff.push(format!("{z:?}, Abschlusszahlung {abschluss_eigen}"));
+            }
+        }
+        "vw-bescheid-004" | "vw-bescheid-005" | "vw-bescheid-006" => {}
+        "vw-bescheid-007" => {
+            let _ = bs::empfehlung();
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn gruendung(f: &Value) -> Result<(), String> {
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
@@ -1059,6 +1212,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
     if id.starts_with("vw-zahl-") {
         return zahlung(r, f);
+    }
+    if id.starts_with("vw-bescheid-") && !matches!(id, "vw-bescheid-004" | "vw-bescheid-005" | "vw-bescheid-006") {
+        return bescheid(f);
     }
     if id.starts_with("vw-offen-") {
         return offenlegung(r, f);

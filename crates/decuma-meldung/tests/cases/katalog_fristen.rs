@@ -89,6 +89,17 @@ fn fristen_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .get("dauerfristverlaengerung")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    if regel.starts_with("Einspruchsfrist")
+        || matches!(
+            regel,
+            "Körperschaftsteuer-Vorauszahlung"
+                | "Gewerbesteuer-Vorauszahlung"
+                | "Abschlusszahlung, ein Monat nach Bekanntgabe"
+                | "Unterschiedsbetrag der Umsatzsteuer-Jahreserklärung"
+        )
+    {
+        return crate::katalog_verwaltung::frist_fall(r, f);
+    }
     let datum = |e: Option<&Value>| e.and_then(|e| tag(e, "datum"));
     // A key of the expectation the runner does not compare must not pass silently.
     let bekannt = [

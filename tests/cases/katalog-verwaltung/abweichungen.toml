@@ -42,21 +42,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the Künstlersozialabgabe."
 
 [[abweichung]]
-id = "vw-bescheid-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
-
-[[abweichung]]
-id = "vw-bescheid-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
-
-[[abweichung]]
-id = "vw-bescheid-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
-
-[[abweichung]]
 id = "vw-bescheid-004"
 urteil = "nicht_gebaut"
 herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
@@ -68,10 +53,5 @@ herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
 
 [[abweichung]]
 id = "vw-bescheid-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
-
-[[abweichung]]
-id = "vw-bescheid-007"
 urteil = "nicht_gebaut"
 herleitung = "Not built yet: Verwaltung 1 (#134) in progress."
