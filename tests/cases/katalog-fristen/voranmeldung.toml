@@ -141,3 +141,10 @@ quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Folgen fü
 norm = "§ 46 UStDV; Abschnitt 18.4 Abs. 1 UStAE"
 gegeben = { regel = "Voranmeldung, Abgabe", zeitraum = "2026-05", dauerfristverlaengerung = "ungeklärt, kein Nachweis über Antrag oder Ablehnung", land = "NW" }
 erwartet = { datum = "2026-06-10" }
+
+[[fall]]
+id = "fristen-ustva-021"
+quelle_kb = "kb/fristen/feiertage-und-fristverschiebung.md, Abschnitt „Zahlungsschonfrist“ (zweites Beispiel) und „Folgen für die Software“"
+norm = "§ 240 Abs. 3 Satz 1 AO; § 108 Abs. 1 und 3 AO; § 188 Abs. 1 BGB; Bundesfinanzhof, Beschluss vom 21.12.2010, V B 16/09, 17/09"
+gegeben = { regel = "Schonfrist der Zahlung", faelligkeit = "2026-05-11", zahlungsweg = "Überweisung", land = "NW" }
+erwartet = { datum = "2026-05-15" }

@@ -176,3 +176,17 @@ quelle_kb = "kb/lohn/meldungen-zur-sozialversicherung.md, Abschnitt „Anwendung
 norm = "§ 6 DEÜV"
 gegeben = { regel = "Anmeldung zur Sozialversicherung", beginn_der_beschaeftigung = "2026-01-01" }
 erwartet = { datum = "2026-02-12" }
+
+[[fall]]
+id = "fristen-zm-007"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitte „Meldezeitraum und Frist“ (§ 18a Abs. 1 Satz 2 und 3 UStG) und „Folgen für die Software“ Nr. 5"
+norm = "§ 18a Abs. 1 Satz 1 bis 3 UStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Zusammenfassende Meldung", bisher = "vierteljährlich; in keinem der vier vorangegangenen Kalendervierteljahre mehr als 50.000 Euro Warenlieferungen", warenlieferungen = [{ monat = "2026-04", bemessungsgrundlage = "30000.00" }, { monat = "2026-05", bemessungsgrundlage = "25000.00" }, { monat = "2026-06", bemessungsgrundlage = "10000.00" }] }
+erwartet = { monat_der_ueberschreitung = "2026-05", meldungen = [{ meldezeitraeume = ["2026-04", "2026-05"], datum = "2026-06-25" }, { meldezeitraeume = ["2026-06"], datum = "2026-07-27" }] }
+
+[[fall]]
+id = "fristen-zm-008"
+quelle_kb = "kb/umsatzsteuer/zusammenfassende-meldung.md, Abschnitt „Meldezeitraum und Frist“ (Zuordnung, § 18a Abs. 8 UStG) und „Folgen für die Software“ Nr. 2"
+norm = "§ 18a Abs. 8 Satz 1, Abs. 1 Satz 1 UStG; § 108 Abs. 3 AO"
+gegeben = { regel = "Zusammenfassende Meldung", meldeweise = "monatlich", lieferungen = [{ nr = 1, lieferung = "2026-03-20", rechnung = "2026-03-25", zahlung = "2026-06-10" }, { nr = 2, lieferung = "2026-03-20", rechnung = "2026-04-02", zahlung = "2026-03-18" }, { nr = 3, lieferung = "2026-03-20", rechnung = "2026-05-05", zahlung = "2026-05-20" }] }
+erwartet = { ergebnisse = [{ nr = 1, meldezeitraum = "2026-03", datum = "2026-04-27" }, { nr = 2, meldezeitraum = "2026-04", datum = "2026-05-26" }, { nr = 3, meldezeitraum = "2026-04", datum = "2026-05-26" }] }
