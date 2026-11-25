@@ -35,7 +35,7 @@
   const tab = $derived(s[1] ?? 'uebersicht')
   const bericht = $derived((BERICHTE as readonly string[]).includes(tab) ? (tab as BerichtTab) : null)
   const TABS = $derived(
-    ['uebersicht', 'bwa', 'susa', 'offene-posten', ...(app.info?.bilanz === false ? [] : app.info?.mandantenart === 'personengesellschaft' ? ['guv'] : ['guv', 'bilanz']), 'liquiditaet', 'kostenstellen', 'kontenplan', ...(app.profi || tab === 'journal' ? ['journal'] : [])],
+    ['uebersicht', 'bwa', 'susa', 'offene-posten', ...(app.info?.bilanz === false ? [] : app.info?.bilanzbericht === false ? ['guv'] : ['guv', 'bilanz']), 'liquiditaet', 'kostenstellen', 'kontenplan', ...(app.profi || tab === 'journal' ? ['journal'] : [])],
   )
   // The period: in the URL of the reports, remembered for a tab that has none.
   wjLaden()

@@ -30,6 +30,7 @@ async function ersterPfad(page: Page, en = false) {
   await expect(page).toHaveURL(/#\/start$/)
   await a11y(page)
   await page.getByRole('button', { name: new RegExp('^' + L('Unternehmen', 'Company')) }).click()
+  await page.getByRole('button', { name: 'GmbH', exact: true }).click()
   await page.getByLabel(L('Vorname', 'First name')).fill('Erika')
   await page.getByLabel(L('Nachname', 'Last name')).fill('Muster')
   await page.getByRole('button', { name: L('Weiter', 'Continue') }).click()
@@ -47,6 +48,7 @@ async function ersterPfad(page: Page, en = false) {
   await page.goto('/#/konto/unternehmen')
   const steuernummer = page.locator('.fact', { hasText: L('Steuernummer', 'Steuernummer (tax number)') })
   await expect(steuernummer.locator('dd.missing')).toBeVisible()
+  await expect(page.locator('.fact', { hasText: L('Rechtsform', 'Legal form') })).toContainText('GmbH')
   await a11y(page)
   await keinQuerscrollen(page)
 }
