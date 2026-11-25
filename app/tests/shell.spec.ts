@@ -106,13 +106,15 @@ test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang 
 })
 
 test.describe('in English', () => {
-  test('Abschnitte heißen Income, Expenses, Reports; Benachrichtigungen kommen auf Englisch', async ({ page, isMobile }) => {
+  test('Abschnitte heißen Home, Inbox, Income, Expenses, Reports; Benachrichtigungen kommen auf Englisch', async ({ page, isMobile }) => {
     await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
     await muster(page)
     await page.goto('/#/benachrichtigungen')
     await expect(page.getByTestId('benachrichtigung').filter({ hasText: 'is ready for the Freigabe' }).first()).toBeVisible()
     await expect(page.getByText('ist bereit zur Freigabe')).toHaveCount(0)
     if (!isMobile) for (const n of ['Income', 'Expenses', 'Reports']) await expect(page.locator('nav.side').getByRole('link', { name: n })).toBeVisible()
+    // the bottom bar (phone) and the side navigation speak English too
+    for (const n of ['Home', 'Inbox']) await expect(page.locator(isMobile ? 'nav.mbar' : 'nav.side').getByRole('link', { name: new RegExp(`\\b${n}\\b`) })).toBeVisible()
     await a11y(page)
   })
 })

@@ -136,7 +136,7 @@ export const UMSTIEG = {
   'um.g.erledigt': { de: 'erledigt', en: 'done' },
   'um.g.erledigt.do': { de: 'Erledigt', en: 'Done' },
   'um.g.behalte': { de: 'Behalte den Export und die Belege aus deinem alten Programm. Decuma ersetzt es für frühere Jahre nicht.', en: 'Keep the export and the Belege from your old program. Decuma does not replace it for earlier years.' },
-  'um.g.fertig': { de: 'Zur Startseite', en: 'To the Startseite' },
+  'um.g.fertig': { de: 'Zur Startseite', en: 'To Home' },
   'daten.pruefung.titel': { de: 'Austausch und Betriebsprüfung', en: 'Exchange and tax audit' },
   'daten.datev': { de: 'DATEV-Format', en: 'DATEV format' },
   'daten.datev.text': { de: 'Buchungsstapel eines Zeitraums für die Stelle, die deine Bücher weiterverarbeitet.', en: 'Buchungsstapel of a period for whoever processes your books.' },

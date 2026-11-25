@@ -43,7 +43,7 @@
     <h1>{t('konto.titel')}</h1>
     <p class="quiet">{[app.mandant?.anzeigename, app.account?.anzeigename].filter(Boolean).join(' · ')}</p>
   </div>
-  <nav class="tabs" aria-label={t('konto.titel')}>
+  <nav class="tabs gruppen" aria-label={t('konto.titel')}>
     {#each tabs as [k, label, hint] (k)}
       <a href={`#/konto/${k}`} aria-current={s[1] === k ? 'page' : undefined} use:tip={hint}>{label}</a>
     {/each}
@@ -62,3 +62,17 @@
     <ErweiterungSeite />
   {/if}
 </section>
+
+<style>
+  /* five groups fit a phone without scrolling: tighter gaps, the smaller size (prototype Konto) */
+  @media (max-width: 760px) {
+    .gruppen {
+      justify-content: space-between;
+      gap: 0;
+    }
+    .gruppen a {
+      padding: 0 var(--s1);
+      font-size: var(--fs-sm);
+    }
+  }
+</style>

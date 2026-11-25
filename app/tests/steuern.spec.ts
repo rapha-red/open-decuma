@@ -178,6 +178,13 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
   await expect(page.locator('main')).not.toContainText('Dezember 2026')
 })
 
+test('Startseite: eine vergangene, nicht übermittelte Voranmeldung heißt überfällig, nicht "in Arbeit"', async ({ page }) => {
+  ok(await api(page.request, 'commands', 'sitzung.anmelden', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
+  await page.goto('/#/startseite')
+  const zeile = page.getByTestId('start-frist').filter({ hasText: 'Februar 2026' })
+  await expect(zeile.getByTestId('start-frist-stand')).toHaveText('überfällig')
+})
+
 test('Berichtigung: Buchung im übermittelten Zeitraum warnt, Meldung zeigt beide Werte, das Eingabeblatt der Berichtigung trägt "Berichtigte Anmeldung"', async ({ page }) => {
   const { mandant, h } = await steuerMandant(page, 'nein')
   await uebermitteln(page, h, 'et-muster-0002')

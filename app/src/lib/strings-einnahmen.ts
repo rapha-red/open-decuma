@@ -303,7 +303,7 @@ export const EINNAHMEN = {
   'se.laeufe': { de: 'Läufe', en: 'Runs' },
   'se.noch_keiner': { de: 'Noch kein Lauf.', en: 'No run yet.' },
   'se.zum_entwurf': { de: 'Zur Rechnung', en: 'To the Rechnung' },
-  'se.rueckfrage': { de: 'Rückfrage im Eingang', en: 'Rückfrage in the Eingang' },
+  'se.rueckfrage': { de: 'Rückfrage im Eingang', en: 'Rückfrage in the Inbox' },
 
   // Mahnungen
   'ma.titel': { de: 'Mahnfall', en: 'Mahnung case' },
