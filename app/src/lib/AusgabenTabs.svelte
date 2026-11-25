@@ -1,6 +1,6 @@
 <script lang="ts">
   // The tabs of Ausgaben: the Zahlungen (Bankumsätze in and out, taken over from the Eingang), the
-  // Fixkosten (Wiederkehrend), the Lieferanten, the Kasse (Kassenbuch).
+  // Fixkosten (Wiederkehrend), the Kasse (Kassenbuch), the Lieferanten.
   import { t } from './i18n.svelte'
   import { route } from './router.svelte'
   import { tip } from './tip'
@@ -12,6 +12,6 @@
 <nav class="tabs" aria-label={t('nav.ausgaben')}>
   <a href="#/ausgaben/zahlungen" aria-current={lieferanten || kasse || fix ? undefined : 'page'} use:tip={t('zahlungen.tip')}>{t('zahlungen.titel')}</a>
   <a href="#/ausgaben/wiederkehrend" aria-current={fix ? 'page' : undefined} use:tip={t('fx.tab.tip')}>{t('fx.tab')}</a>
-  <a href="#/ausgaben/lieferanten" aria-current={lieferanten ? 'page' : undefined}>{t('aus.tab.lieferanten')}</a>
   <a href="#/ausgaben/kasse" aria-current={kasse ? 'page' : undefined} use:tip={t('kb.tab.tip')}>{t('kb.tab')}</a>
+  <a href="#/ausgaben/lieferanten" aria-current={lieferanten ? 'page' : undefined}>{t('aus.tab.lieferanten')}</a>
 </nav>

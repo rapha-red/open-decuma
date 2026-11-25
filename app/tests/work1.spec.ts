@@ -169,7 +169,7 @@ test('Freigabe: ein Teammitglied ohne das Recht fragt an, der Inhaber wird einma
   // The bell and the notification centre show it.
   await b.p.goto('/#/benachrichtigungen')
   await expect(b.p.getByRole('heading', { name: 'Benachrichtigungen' })).toBeVisible()
-  await expect(b.p.getByRole('button', { name: /Freigabe angefragt/ }).first()).toBeVisible()
+  await expect(b.p.getByTestId('benachrichtigung').filter({ hasText: 'Freigabe angefragt' }).first()).toBeVisible()
   await a11y(b.p)
   await keinQuerscrollen(b.p)
   await b.close()

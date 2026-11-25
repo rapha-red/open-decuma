@@ -208,6 +208,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/account.rechtstexte_annehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time. */
+        post: operations["account.rechtstexte_annehmen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/account.registrieren": {
         parameters: {
             query?: never;
@@ -610,6 +627,40 @@ export interface paths {
         put?: never;
         /** "Beschluss gefasst und unterschrieben": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution. */
         post: operations["ausschuettung.unterschrieben"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/automatik.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on. */
+        post: operations["automatik.fortsetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/automatik.pausieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused. */
+        post: operations["automatik.pausieren"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4900,6 +4951,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/automatik.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What is paused by a reason, with what would have run since (listed, not caught up). */
+        post: operations["automatik.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bankkonto.liste": {
         parameters: {
             query?: never;
@@ -5351,7 +5419,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Eingang: the Vorgänge with state, one line, amount and the next step. */
+        /** The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each. */
         post: operations["eingang.liste"];
         delete?: never;
         options?: never;
@@ -6626,7 +6694,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows. */
+        /** Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows. */
         post: operations["rechnung.liste"];
         delete?: never;
         options?: never;
@@ -7153,7 +7221,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step. */
+        /** Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step. */
         post: operations["vorgang.lesen"];
         delete?: never;
         options?: never;
@@ -7592,6 +7660,13 @@ export interface components {
             anzeigename?: string | null;
             email: string;
             email_bestaetigt: boolean;
+            /** @description The legal texts accepted, newest version of each, with the time. */
+            rechtstexte: components["schemas"]["Annahme"][];
+            /**
+             * @description The texts whose current version waits for acceptance (`account.rechtstexte_annehmen`);
+             *     until then Commands on a Mandant are refused.
+             */
+            rechtstexte_offen: components["schemas"]["Rechtstext"][];
             /** @description de or en; null: not chosen, the browser decides. */
             sprache?: components["schemas"]["Sprache"] | null;
             zweiter_faktor_aktiv: boolean;
@@ -8051,6 +8126,9 @@ export interface components {
             personen: string[];
         };
         Angenommen: {
+            rechtstexte: components["schemas"]["Annahme"][];
+        };
+        Angenommen2: {
             /** Format: uuid */
             mandant_id: string;
             /** Format: uuid */
@@ -8285,7 +8363,17 @@ export interface components {
         };
         /** @enum {string} */
         Anmeldungszeitraum: "monat" | "vierteljahr" | "jahr";
+        /** @description The versions the Account has accepted, newest per text. */
+        Annahme: {
+            /** Format: date-time */
+            angenommen_am: string;
+            art: components["schemas"]["Art2"];
+            version: string;
+        };
         AnnehmenPayload: {
+            texte: components["schemas"]["Gelesen"][];
+        };
+        AnnehmenPayload2: {
             /**
              * @description For the invitation of a Berater: the Beruf the person confirms (the Inhaber's choice is a
              *     prefill only; einladung.lesen shows it). Required for a Berater, refused otherwise.
@@ -8468,14 +8556,15 @@ export interface components {
             vorschlaege: components["schemas"]["Vorschlag"][];
         };
         Art: "berechnet" | "gefragt" | "markiert";
-        Art2: ("angestellte" | "geschaeftsfuehrer") | "minijob";
+        Art2: "agb" | "datenschutz" | "avv";
+        Art3: ("angestellte" | "geschaeftsfuehrer") | "minijob";
         /** @enum {string} */
-        Art3: "forderung" | "verbindlichkeit";
+        Art4: "forderung" | "verbindlichkeit";
         /** @description The fixed kinds of an entry (kb, "Feste Vorgangsarten"). */
-        Art4: ("betriebseinnahme" | "betriebsausgabe" | "privateinlage" | "kassendifferenz" | "storno") | "privatentnahme" | "geldtransit" | "tagesabschluss";
+        Art5: ("betriebseinnahme" | "betriebsausgabe" | "privateinlage" | "kassendifferenz" | "storno") | "privatentnahme" | "geldtransit" | "tagesabschluss";
         /** @enum {string} */
-        Art5: "kontierungsregel" | "automatisierung" | "webhook_aktion";
-        Art6: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss" | "verwaltung" | "datev";
+        Art6: "kontierungsregel" | "automatisierung" | "webhook_aktion";
+        Art7: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss" | "verwaltung" | "datev";
         /** @description The retention of one kind of record. */
         Aufbewahrung: {
             art: string;
@@ -8570,6 +8659,13 @@ export interface components {
             /** Format: uuid */
             serie_id: string;
         };
+        /** @description What would have run while paused: the due day and what it concerns (an event, a Rechnung). */
+        Ausgelassen: {
+            /** Format: uuid */
+            bezug?: string | null;
+            /** Format: date */
+            datum: string;
+        };
         AusschuettungGesellschafter: {
             anteil_prozent: string | number;
             /**
@@ -8653,7 +8749,7 @@ export interface components {
         Automatisierungsregel: {
             aktion: components["schemas"]["Aktion"];
             aktiv: boolean;
-            art: components["schemas"]["Art5"];
+            art: components["schemas"]["Art6"];
             /** @description An event type of `ereignis.typen`. */
             ausloeser: string;
             /** @default null */
@@ -8665,6 +8761,11 @@ export interface components {
             /** Format: date-time */
             geaendert_am: string;
             name: string;
+            /**
+             * @description Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
+             *     unchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.
+             */
+            pausiert_durch?: string | null;
             /** @description null, von_hand or schleife. */
             pausiert_grund?: string | null;
             pruefsumme: string;
@@ -10496,7 +10597,7 @@ export interface components {
             eintrag_id: string;
         };
         EintragNeu: {
-            art: components["schemas"]["Art4"];
+            art: components["schemas"]["Art5"];
             /**
              * Format: uuid
              * @description The Beleg (Geldtransit: the deposit slip), or the Eigenbeleg (Privateinlage, Privatentnahme).
@@ -11540,6 +11641,8 @@ export interface components {
             /** Format: date */
             naechster_termin?: string | null;
             netto?: string | number | null;
+            /** @description Why the series is paused (`downgrade`), else null. */
+            pausiert_durch?: string | null;
             steuer?: string | number | null;
             steuersatz?: string | number | null;
             /** Format: uuid */
@@ -11550,7 +11653,7 @@ export interface components {
             weitere_belege: string[];
             /** @description The answer whether the contract names the period of each rate; null while unanswered. */
             zeitraum_je_rate?: boolean | null;
-            /** @description aktiv or beendet. */
+            /** @description aktiv, pausiert or beendet. */
             zustand: string;
         };
         FixkostenEingabe: {
@@ -11961,6 +12064,11 @@ export interface components {
             rueckfrage_id: string;
         };
         Gelesen: {
+            art: components["schemas"]["Art2"];
+            /** @description The version the person read (from `account.lesen` `rechtstexte_offen`). */
+            version: string;
+        };
+        Gelesen2: {
             /** Format: uint64 */
             gelesen: number;
         };
@@ -12244,6 +12352,10 @@ export interface components {
         Grund3: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         /** @enum {string} */
         Grund4: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        GrundPayload: {
+            /** @description Why: a short key such as `downgrade`. */
+            grund: string;
+        };
         /** @description What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG). */
         Grundlage: {
             vorjahr: {
@@ -12274,7 +12386,7 @@ export interface components {
             version: components["schemas"]["Version"];
         };
         GueltigPayload: {
-            art: components["schemas"]["Art6"];
+            art: components["schemas"]["Art7"];
             /** Format: date */
             datum: string;
             kennung: string;
@@ -12283,7 +12395,7 @@ export interface components {
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art6"];
+            art: components["schemas"]["Art7"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -12510,6 +12622,8 @@ export interface components {
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Installation: {
             agb?: string | null;
+            /** @description The data processing agreement (`DECUMA_LINK_AVV`). */
+            avv?: string | null;
             datenschutz?: string | null;
             /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
             eingerichtet: boolean;
@@ -12524,6 +12638,13 @@ export interface components {
              */
             gehostet: boolean;
             impressum?: string | null;
+            /**
+             * @description Areas of the app this installation does not offer (e.g. `lohn`): the app hides their
+             *     screens and navigation. Empty in the open build.
+             */
+            nicht_angeboten: string[];
+            /** @description The legal texts a person accepts here, with their current versions (empty: none asked). */
+            rechtstexte: components["schemas"]["Rechtstext"][];
             registrierung: components["schemas"]["Registrierung"];
             zustellung: components["schemas"]["Zustellung2"];
         };
@@ -13734,6 +13855,13 @@ export interface components {
         };
         ListePayload: {
             /**
+             * @description Only what this reason paused; all reasons when left out.
+             * @default null
+             */
+            grund?: string | null;
+        };
+        ListePayload2: {
+            /**
              * Format: int32
              * @description Default: the year of today.
              * @default null
@@ -14195,6 +14323,8 @@ export interface components {
              * @default false
              */
             pauschale_fordern?: boolean;
+            /** @description Why the automatic drafts are paused (`downgrade`), else null; the settings above stay. */
+            pausiert_durch?: string | null;
             platzhalter: string[];
             stufen: components["schemas"]["Stufe"][];
             verzugszinsen: boolean;
@@ -14772,7 +14902,7 @@ export interface components {
             alter_tage: number;
             /** @description bis_30, 31_60, 61_90, ueber_90 (a classification of the product). */
             altersklasse: string;
-            art: components["schemas"]["Art3"];
+            art: components["schemas"]["Art4"];
             /** @description The write-off of the remainder (Books 4): {buchung_id, datum, grund, betrag}, else null. */
             ausfall?: unknown;
             beleg_ids: string[];
@@ -14973,6 +15103,10 @@ export interface components {
             /** Format: uuid */
             webhook_id: string;
         };
+        Pausiert: {
+            grund: string;
+            posten: components["schemas"]["Posten"][];
+        };
         PersonInfo: {
             /** Format: uuid */
             id: string;
@@ -15072,6 +15206,15 @@ export interface components {
             produkt_id?: string | null;
             /** @default null */
             steuersatz?: string | number | null;
+        };
+        /** @description One paused function. */
+        Posten: {
+            /** @description regel, serie, fixkosten or mahnwesen. */
+            art: string;
+            ausgelassen: components["schemas"]["Ausgelassen"][];
+            /** Format: uuid */
+            id?: string | null;
+            name: string;
         };
         PostenBetrag: {
             /**
@@ -15645,6 +15788,12 @@ export interface components {
         RechtsformPayload: {
             rechtsform: components["schemas"]["Rechtsform"];
         };
+        /** @description A text to accept as the installation configures it. */
+        Rechtstext: {
+            art: components["schemas"]["Art2"];
+            link: string;
+            version: string;
+        };
         Regel: {
             /**
              * Format: uuid
@@ -15665,7 +15814,7 @@ export interface components {
         };
         RegelDaten: {
             aktion: components["schemas"]["Aktion"];
-            art: components["schemas"]["Art5"];
+            art: components["schemas"]["Art6"];
             /** @description An event type of `ereignis.typen`. */
             ausloeser: string;
             /** @default null */
@@ -15697,6 +15846,12 @@ export interface components {
             email: string;
             /** @description At least 12 characters with one that is neither letter nor digit. */
             passwort: string;
+            /**
+             * @description The person accepts the terms and has read the privacy notice of the installation
+             *     (`installation.links`); required where the installation configures their versions.
+             * @default false
+             */
+            rechtstexte_angenommen?: boolean;
         };
         RegistrierenPayload2: {
             /** @default null */
@@ -15707,6 +15862,11 @@ export interface components {
              */
             beruf?: components["schemas"]["Beruf"] | null;
             passwort: string;
+            /**
+             * @description As in account.registrieren: the terms and the privacy notice, where configured.
+             * @default false
+             */
+            rechtstexte_angenommen?: boolean;
             token: string;
         };
         Registriert: {
@@ -15920,6 +16080,11 @@ export interface components {
             letzter_tag?: string | null;
             naechste_termine: string[];
             naechster_lauf?: components["schemas"]["NaechsterLauf"] | null;
+            /**
+             * @description Why the series is paused when it is not the person: the reason of `automatik.pausieren`
+             *     (`downgrade`); null when running or paused by a person.
+             */
+            pausiert_durch?: string | null;
             positionen: components["schemas"]["PositionEingabe"][];
             senden: boolean;
             /** Format: uuid */
@@ -16181,7 +16346,7 @@ export interface components {
         Stand: {
             /** @description Fixed monthly Arbeitsentgelt. */
             arbeitslohn: string | number;
-            art: components["schemas"]["Art2"];
+            art: components["schemas"]["Art3"];
             /** Format: date */
             beginn: string;
             /**
@@ -17273,7 +17438,7 @@ export interface components {
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
-            art: components["schemas"]["Art6"];
+            art: components["schemas"]["Art7"];
             /** Format: date-time */
             geladen_am: string;
             /** Format: date */
@@ -17288,7 +17453,7 @@ export interface components {
         };
         VersionenPayload: {
             /** @default null */
-            art?: components["schemas"]["Art6"] | null;
+            art?: components["schemas"]["Art7"] | null;
             /** @default null */
             kennung?: string | null;
         };
@@ -17366,6 +17531,8 @@ export interface components {
         Vorgang: {
             /** @description Its Belege, and further Belege of its Buchungen. */
             belege: components["schemas"]["Beleg"][];
+            /** @description Its amount: the gross amount of the Beleg, or the Bankumsatz. */
+            betrag?: string | number | null;
             buchungen: components["schemas"]["BuchungVerweis"][];
             erledigt?: components["schemas"]["Erledigt"] | null;
             /** Format: date-time */
@@ -17376,6 +17543,11 @@ export interface components {
             gebucht_von?: unknown;
             naechster_schritt: components["schemas"]["Schritt2"];
             rueckfragen: components["schemas"]["Rueckfrage"][];
+            /**
+             * @description What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the
+             *     Bankumsatz it asks about; null while nothing is known (an unread Beleg).
+             */
+            titel?: string | null;
             /** @description The conversion of its current Buchung from a foreign currency (Books 4), else null. */
             umrechnung?: unknown;
             /**
@@ -19137,6 +19309,43 @@ export interface operations {
             };
         };
     };
+    "account.rechtstexte_annehmen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["AnnehmenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angenommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "account.registrieren": {
         parameters: {
             query?: never;
@@ -20081,6 +20290,86 @@ export interface operations {
             };
         };
     };
+    "automatik.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GrundPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pausiert"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "automatik.pausieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GrundPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pausiert"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -21000,7 +21289,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Gelesen"];
+                    "application/json": components["schemas"]["Gelesen2"];
                 };
             };
             /** @description Problem */
@@ -22036,7 +22325,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["AnnehmenPayload"];
+                    payload?: components["schemas"]["AnnehmenPayload2"];
                 };
             };
         };
@@ -22047,7 +22336,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Angenommen"];
+                    "application/json": components["schemas"]["Angenommen2"];
                 };
             };
             /** @description Problem */
@@ -30172,6 +30461,46 @@ export interface operations {
             };
         };
     };
+    "automatik.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ListePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Posten"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankkonto.liste": {
         parameters: {
             query?: never;
@@ -32172,7 +32501,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ListePayload"];
+                    payload?: components["schemas"]["ListePayload2"];
                 };
             };
         };

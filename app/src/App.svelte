@@ -14,6 +14,7 @@
   import StepUp from './lib/StepUp.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
+  import Rechtstexte from './screens/Rechtstexte.svelte'
   import Startseite from './screens/Startseite.svelte'
   import Konto from './screens/Konto.svelte'
   import Mehr from './screens/Mehr.svelte'
@@ -101,9 +102,9 @@
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
           ['/einnahmen', 'einnahmen', t('nav.einnahmen'), t('nav.einnahmen.tip')],
           ['/ausgaben', 'ausgaben', t('nav.ausgaben'), t('nav.ausgaben.tip')],
+          ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
-          ['/steuern', 'steuern', t('nav.steuern'), t('nav.steuern.tip')],
           ...(siehtLohn() ? [['/lohn', 'lohn', t('nav.lohn'), t('nav.lohn.tip')]] : []),
         ]) as [string, IconName, string, string][]),
   ])
@@ -153,7 +154,9 @@
   <a class="wordmark" href="#/startseite"><img src="/icon.svg" alt="" width="20" height="20" /><span class="lbl">Decuma</span></a>
 {/snippet}
 
-{#if bare}
+{#if bereit && !offen && app.account?.rechtstexte_offen?.length}
+  <div class="bare"><Rechtstexte /></div>
+{:else if bare}
   <div class="bare">
     {#if vollbild(s)}
       {#if bereit}{#key route.path}{#if s[0] === 'privat'}<PrivatEst />{:else if s[1].startsWith('est-')}<EstFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[1].startsWith('lsta-')}<LstaFreigabe zeitraum={s[1].slice(5)} druck={s[3] === 'druck'} />{:else if s[1].startsWith('zm-')}<ZmFreigabe meldung={s[1]} druck={s[3] === 'druck'} />{:else if jahrMeldung(s[1])}<JahrFreigabe id={s[1]} druck={s[3] === 'druck'} />{:else if s[3] === 'druck'}<Druck />{:else}<Freigabe />{/if}{/key}{/if}
@@ -207,8 +210,8 @@
     <header class="mtop">
       {@render wordmark()}
       <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span>{app.mandant?.anzeigename ?? t('mandant.keiner')}<Icon name="down" size={14} /></a>
-      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
       {@render bell()}
+      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
     </header>
 
     <main class="main" bind:this={main} id="main">

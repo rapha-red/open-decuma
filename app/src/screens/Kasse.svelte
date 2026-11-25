@@ -13,7 +13,6 @@
   import { cent, dezimal, eingabe, geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
-  import AusgabenTabs from '../lib/AusgabenTabs.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Confirm from '../lib/Confirm.svelte'
@@ -101,10 +100,8 @@
   }
 </script>
 
-<section class="page">
-  <div class="page-head"><h1>{t('nav.ausgaben')}</h1></div>
-  <AusgabenTabs />
-  <Refusal {error} />
+<Refusal {error} />
+<div class="kasse">
   {#if kassen && !kassen.length}
     <div class="stack schmal">
       <h2>{t('kb.leer.title')}</h2>
@@ -120,13 +117,15 @@
       </form>
     </div>
   {:else if buch}
-    <p class="lead">{buch.kasse.name}: <strong data-testid="kassenbestand">{geld(buch.endbestand)}</strong> · <span class="quiet">{t('kb.anfang')} {geld(buch.kasse.anfangsbestand)} · {datum(buch.kasse.eroeffnet_am)}</span></p>
+    <p class="label">{buch.kasse.name}</p>
+    <p class="hero-betrag" data-testid="kassenbestand">{geld(buch.endbestand)}</p>
+    <p class="quiet small">{t('kb.anfang')} {geld(buch.kasse.anfangsbestand)} · {datum(buch.kasse.eroeffnet_am)}</p>
     <p class="actions left"><a class="btn" href="#/ausgaben/kasse/kassensturz">{t('kb.ks')}</a><a class="btn" href="#/eingang/neu">{t('kb.mit_beleg')}</a></p>
     <div class="tabelle-rahmen">
       <table class="kassenbuch">
         <thead><tr><th scope="col" use:tip={t('kb.nr.tip')}>{t('kb.nr')}</th><th scope="col" use:tip={t('kb.datum.tip')}>{t('re.datum')}</th><th scope="col" class="erfasst" use:tip={t('kb.erfasst.tip')}>{t('kb.erfasst')}</th><th scope="col">{t('kb.eintrag')}</th><th scope="col" class="betrag">{t('kb.betrag')}</th><th scope="col" class="betrag">{t('kb.bestand')}</th><th scope="col" class="storno-spalte"><span class="sr">{t('kb.storno')}</span></th></tr></thead>
         <tbody>
-          {#each buch.eintraege as x (x.eintrag_id)}
+          {#each [...buch.eintraege].reverse() as x (x.eintrag_id)}
             <tr class:storniert={storniert(x.eintrag_id)} data-testid="kassenbuch-eintrag">
               <td class="mono">{x.nummer}</td>
               <td>{datum(x.datum)}{#if x.spaet}<br /><span class="attn small" use:tip={t('kb.nachgetragen.tip')}>{t('kb.nachgetragen')}</span>{/if}</td>
@@ -160,7 +159,7 @@
       <p><button class="btn primary" disabled={busy}>{t('kb.eintragen')}</button></p>
     </form>
   {/if}
-</section>
+</div>
 
 {#if s[2] === 'kassensturz' && buch}
   <Sheet title={t('kb.ks')} close="#/ausgaben/kasse" trail={[[t('nav.ausgaben'), '#/ausgaben/kasse']]}>
@@ -192,6 +191,10 @@
 </Confirm>
 
 <style>
+  .kasse .hero-betrag {
+    font-size: 2rem;
+    margin: 0;
+  }
   .kassenbuch {
     width: 100%;
     border-collapse: collapse;

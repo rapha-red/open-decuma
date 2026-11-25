@@ -950,7 +950,49 @@ type VorgangRow = (
     Option<DateTime<Utc>>,
     bool,
     Option<Value>,
+    Option<String>,
 );
+
+impl Felder {
+    /// The gross amount: as read for the whole Beleg, else the sum of its lines.
+    fn brutto_gesamt(&self) -> Option<Betrag> {
+        self.brutto.as_ref().map(|b| b.wert).or_else(|| {
+            let z: Vec<Betrag> = self
+                .zeilen
+                .iter()
+                .filter_map(|z| z.brutto.as_ref().map(|b| b.wert))
+                .collect();
+            (!z.is_empty()).then(|| z.into_iter().fold(Betrag::ZERO, |a, b| a + b))
+        })
+    }
+}
+
+/// What a Vorgang about a Bankumsatz says about it: payer or payee, amount and day, as the
+/// Rückfrage recorded them (`wer`, `betrag`, `datum`); older rows carry only the finished line.
+fn umsatz_bezug(bezug: &Value) -> Option<(String, Betrag, chrono::NaiveDate)> {
+    Some((
+        bezug["wer"].as_str()?.to_string(),
+        bezug["betrag"].as_str()?.parse().ok()?,
+        bezug["datum"].as_str()?.parse().ok()?,
+    ))
+}
+
+/// "Musterbank, -50,00 € vom 27.02.2026", in the language of the caller.
+fn umsatz_zeile(s: Sprache, wer: &str, betrag: Betrag, tag: chrono::NaiveDate) -> String {
+    format!("{wer}, {} {} {}", s.eur(betrag), s.pick("of", "vom"), s.tag(tag))
+}
+
+/// What waits for a person comes first: Rückfrage, new, read, Vorschlag; booked and closed last.
+fn rang(zustand: &str) -> u8 {
+    match zustand {
+        "rueckfrage" => 0,
+        "neu" => 1,
+        "gelesen" => 2,
+        "vorgeschlagen" => 3,
+        "gebucht" => 4,
+        _ => 5,
+    }
+}
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     let rows: Vec<VorgangRow> = sqlx::query_as(
@@ -960,23 +1002,30 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
              order by d.erfasst_am desc, d.id desc limit 1),
            (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
-           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1)
+           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
+           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1)
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
     .await?;
     let s = ctx.sprache;
     let zone = ctx.zeitzone();
-    Ok(rows
+    let mut zeilen: Vec<Vorgangszeile> = rows
         .into_iter()
         .map(
-            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug)| {
+            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext)| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
                 let bz = bezug.unwrap_or(Value::Null);
+                let um = umsatz_bezug(&bz);
                 let zeile = match (&f.aussteller, &f.belegdatum) {
                     (Some(a), Some(d)) => format!("{}, {}", a.wert, s.tag(d.wert)),
                     (Some(a), None) => a.wert.clone(),
+                    _ if buchungstext.is_some() => buchungstext.clone().unwrap_or_default(),
+                    _ if um.is_some() => um
+                        .as_ref()
+                        .map(|(w, b, d)| umsatz_zeile(s, w, *b, *d))
+                        .unwrap_or_default(),
                     _ if bz["zeile"].is_string() => bz["zeile"].as_str().unwrap_or_default().to_string(),
                     _ => s
                         .pick(
@@ -991,8 +1040,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     zustand,
                     zeile,
                     betrag: f
-                        .brutto
-                        .map(|b| b.wert)
+                        .brutto_gesamt()
                         .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
                     erstellt_am,
                     rueckfrage_offen: offen,
@@ -1001,14 +1049,17 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 }
             },
         )
-        .collect())
+        .collect();
+    // Stable: within a state the newest Vorgang stays first.
+    zeilen.sort_by_key(|z| rang(&z.zustand));
+    Ok(zeilen)
 }
 
 pub struct EingangListe;
 
 impl Command for EingangListe {
     const NAME: &'static str = "eingang.liste";
-    const DESCRIPTION: &'static str = "The Eingang: the Vorgänge with state, one line, amount and the next step.";
+    const DESCRIPTION: &'static str = "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Vorgangszeile>;
@@ -1252,6 +1303,11 @@ pub struct Vorgang {
     pub umsatz_id: Option<Uuid>,
     /// The conversion of its current Buchung from a foreign currency (Books 4), else null.
     pub umrechnung: Option<Value>,
+    /// What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the
+    /// Bankumsatz it asks about; null while nothing is known (an unread Beleg).
+    pub titel: Option<String>,
+    /// Its amount: the gross amount of the Beleg, or the Bankumsatz.
+    pub betrag: Option<Betrag>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1281,8 +1337,7 @@ pub struct VorgangLesen;
 
 impl Command for VorgangLesen {
     const NAME: &'static str = "vorgang.lesen";
-    const DESCRIPTION: &'static str =
-        "Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.";
+    const DESCRIPTION: &'static str = "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Vorgang;
@@ -1319,12 +1374,28 @@ impl Command for VorgangLesen {
         .fetch_all(ctx.db())
         .await?;
         let s = ctx.sprache;
+        let bezug0 = rf.iter().find_map(|r| r.6.clone()).unwrap_or(Value::Null);
+        let um = umsatz_bezug(&bezug0);
         let rueckfragen = rf
             .into_iter()
             .map(|(id, art, antworten, zustand, antwort, andere, bezug)| Rueckfrage {
                 rueckfrage_id: id,
                 frage: match art.as_str() {
                     "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?").into(),
+                    "bankumsatz_ohne_beleg" if bezug.as_ref().and_then(umsatz_bezug).is_some() => {
+                        let z = bezug
+                            .as_ref()
+                            .and_then(umsatz_bezug)
+                            .map(|(w, b, d)| umsatz_zeile(s, &w, b, d))
+                            .unwrap_or_default();
+                        s.pick(
+                            &format!("This Bankumsatz ({z}) has no Beleg and no Offener Posten. What is it?"),
+                            &format!(
+                                "Zu diesem Bankumsatz ({z}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?"
+                            ),
+                        )
+                        .to_string()
+                    }
                     _ => bezug
                         .as_ref()
                         .and_then(|b| b[s.pick("frage_en", "frage_de")].as_str())
@@ -1370,7 +1441,23 @@ impl Command for VorgangLesen {
             Some(b) => crate::waehrung::der_buchung(ctx, b).await?,
             None => None,
         };
+        let kopf = belege.iter().find_map(|b| b.belegdaten.as_ref()).map(|d| &d.felder);
+        let buchungstext: Option<String> = sqlx::query_scalar(
+            "select text from buchung where vorgang_id = $1 and storno_von is null order by nummer limit 1",
+        )
+        .bind(p.vorgang_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let titel = kopf
+            .and_then(|f| f.aussteller.as_ref().map(|a| a.wert.clone()))
+            .or_else(|| um.as_ref().map(|u| u.0.clone()))
+            .or(buchungstext);
+        let betrag = kopf
+            .and_then(|f| f.brutto_gesamt())
+            .or_else(|| um.as_ref().map(|u| u.1));
         Ok(Vorgang {
+            titel,
+            betrag,
             umrechnung,
             umsatz_id,
             vorgang_id: p.vorgang_id,
@@ -1471,6 +1558,7 @@ impl Command for BelegeListe {
             .map(
                 |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen)| {
                     let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                    let brutto = f.brutto_gesamt();
                     let status = if !buchungen.is_empty() {
                         "gebucht"
                     } else if vorgang_id.is_none() && eigen.is_none() {
@@ -1500,7 +1588,7 @@ impl Command for BelegeListe {
                         aussteller: f.aussteller.map(|x| x.wert),
                         belegdatum: f.belegdatum.map(|x| x.wert),
                         rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
-                        brutto: f.brutto.map(|x| x.wert),
+                        brutto,
                         naechste_schritte: if status == "ohne_buchung" {
                             ["buchen", "zuordnen", "nicht_relevant"].map(String::from).to_vec()
                         } else {

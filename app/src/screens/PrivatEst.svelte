@@ -23,6 +23,12 @@
   const ihr = $derived(zwei(e))
   /** "ihr" for two Personen, "du" for one: the `.ihr` variant of a key when there is one. */
   const tz = (k: string, v: Record<string, string | number> = {}) => t((ihr ? k : k + '.du') as Key, v)
+  /** the bar of steps scrolls (phone): keep the current one in view */
+  let leiste = $state<HTMLElement>()
+  $effect(() => {
+    id
+    leiste?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  })
   const erledigt = (x: string) => !!e?.abschnitte.find((a) => a.abschnitt === x)?.erledigt
   const fertig = $derived(e ? e.abschnitte.filter((a) => a.erledigt).length : 0)
 
@@ -115,7 +121,7 @@
     <a class="quiet" href="#/startseite">{t('es.later')}</a>
   </header>
   <div class="fortschritt" role="progressbar" aria-valuemin="0" aria-valuemax={e?.abschnitte.length ?? 1} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: e?.abschnitte.length ?? 0 })}><span style="width: {e ? (fertig / e.abschnitte.length) * 100 : 0}%"></span></div>
-  <nav class="schritte" aria-label={t('es.schritte')}>
+  <nav class="schritte" aria-label={t('es.schritte')} bind:this={leiste}>
     {#each SCHRITTE as x, i (x)}
       <a href={pfad(x)} aria-current={x === id ? 'step' : undefined}><span class="nr" class:ok={erledigt(x)}>{#if erledigt(x)}<Icon name="check" size={12} />{:else}{i + 1}{/if}</span>{t(`es.s.${x}` as Key)}</a>
     {/each}

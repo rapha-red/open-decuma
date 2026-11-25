@@ -251,45 +251,45 @@
       {#if gruendung?.in_gruendung}
         <li>
           <div class="was"><a class="strong" href="#/steuern/verwaltung/gruendung">{t('vw.gr.gruendung')}</a><p class="quiet">{t('vw.gruendung.lead')}</p></div>
-          <a class="btn primary" href="#/steuern/verwaltung/gruendung">{t('vw.oeffnen')}</a>
+          <a class="btn primary" href="#/steuern/verwaltung/gruendung">{t('vw.do.gruendung')}</a>
         </li>
       {/if}
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/verwaltung/post">{t('vw.gr.post')}</a>
+          <span class="punkt" class:attn={offenePost.length > 0}></span><a class="strong" href="#/steuern/verwaltung/post">{t('vw.gr.post')}</a>
           <p class="quiet">{offenePost.length ? t('vw.post.offen', { n: offenePost.length }) : t('vw.post.ruhig')}</p>
         </div>
-        <a class="btn" class:primary={offenePost.length > 0} href="#/steuern/verwaltung/post">{t('vw.oeffnen')}</a>
+        <a class="btn" class:primary={offenePost.length > 0} href="#/steuern/verwaltung/post">{t('vw.do.post')}</a>
       </li>
       <li>
         <div class="was">
-          <a class="strong" href="#/steuern/verwaltung/zahlungen">{t('vw.gr.zahlungen')}</a>
+          <span class="punkt" class:attn={!!offeneZahlungen[0]}></span><a class="strong" href="#/steuern/verwaltung/zahlungen">{t('vw.gr.zahlungen')}</a>
           <p class="quiet">
             {#if offeneZahlungen[0]}{t('vw.zahl.offen', { was: offeneZahlungen[0].bezeichnung, tag: datum(offeneZahlungen[0].faellig) })}{:else}{t('vw.zahl.ruhig')}{/if}
           </p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/zahlungen">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/zahlungen">{t('vw.do.zahlungen')}</a>
       </li>
       <li>
         <div class="was">
-          <a class="strong" href={`#/steuern/jahresabschluss/${jahr - 1}`}>{t('vw.gr.abschluss')}</a>
+          <a class="strong" href="#/steuern/jahresabschluss">{t('vw.gr.abschluss')}</a>
           <p class="quiet">{t('vw.ab.lead')}</p>
         </div>
-        <a class="btn" href={`#/steuern/jahresabschluss/${jahr - 1}`}>{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/jahresabschluss">{t('vw.do.abschluss')}</a>
       </li>
       <li>
         <div class="was">
           <a class="strong" href="#/steuern/verwaltung/ausschuettung">{t('vw.gr.aus')}</a>
           <p class="quiet">{t('vw.aus.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/ausschuettung">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/ausschuettung">{t('vw.do.aus')}</a>
       </li>
       <li>
         <div class="was">
           <a class="strong" href="#/steuern/verwaltung/antraege">{t('vw.an.titel')}</a>
           <p class="quiet">{t('vw.an.lead')}</p>
         </div>
-        <a class="btn" href="#/steuern/verwaltung/antraege">{t('vw.oeffnen')}</a>
+        <a class="btn" href="#/steuern/verwaltung/antraege">{t('vw.do.an')}</a>
       </li>
     </ul>
     {#if kalender}
@@ -630,6 +630,17 @@
     flex-wrap: wrap;
     padding: var(--s3) 0;
     border-bottom: 1px solid var(--line);
+  }
+  .punkt {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: var(--s2);
+    border-radius: 50%;
+    background: var(--dot);
+  }
+  .punkt.attn {
+    background: var(--attn);
   }
   .was {
     min-width: 0;

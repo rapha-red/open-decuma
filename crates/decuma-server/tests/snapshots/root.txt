@@ -53,6 +53,8 @@ Commands:
           Send a link to set a new password. Answers the same whether the address has an Account or not.
   account.passwort_zuruecksetzen
           Set a new password with the token of the reset link; ends every session of the Account.
+  account.rechtstexte_annehmen
+          Accept the current version of the installation's legal texts (terms, privacy notice, data processing agreement), recorded with version and time.
   account.registrieren
           Register an Account with e-mail and password.
   account.verlauf.pruefen
@@ -119,6 +121,12 @@ Commands:
           What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.
   ausschuettung.unterschrieben
           "Beschluss gefasst und unterschrieben": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution.
+  automatik.fortsetzen
+          Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.
+  automatik.liste
+          What is paused by a reason, with what would have run since (listed, not caught up).
+  automatik.pausieren
+          Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.
   bankdatei.importieren
           Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bankimport.anfangsdatum_festlegen
@@ -270,7 +278,7 @@ Commands:
   eingang.einstellungen_setzen
           Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
   eingang.liste
-          The Eingang: the Vorgänge with state, one line, amount and the next step.
+          The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.
   eingang.webhook_einliefern
           A request of the inbound webhook becomes an Einlieferung (the route of the installation only).
   eingang.zaehler
@@ -666,7 +674,7 @@ Commands:
   rechnung.lesen
           One Rechnung with its state, positions, sums, notes, files, deliveries, what is missing and the next step.
   rechnung.liste
-          Rechnungen with state, Kunde, dates, amounts and the open remainder; sums of open and overdue over the filtered rows.
+          Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.
   rechnung.senden
           Send an issued Rechnung by e-mail with its PDF (from "<Absender> über Decuma", Reply-To the Absender). A rejection by the mail server is a result: the Rechnung reads nicht_zugestellt.
   rechnung.stornieren
@@ -824,7 +832,7 @@ Commands:
   voranmeldungszeitraum.vorschlag
           The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.
   vorgang.lesen
-          Read a Vorgang: its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
+          Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.
   vorgang.ohne_buchung_erledigen
           Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.
   webhook.aendern

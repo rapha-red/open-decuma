@@ -20,7 +20,7 @@ pub const WEB_PUSH: decuma_commands::Flag = decuma_commands::Flag {
     description: "Notifications by web push through the browser vendor's push service (VAPID keys of the operator).",
 };
 
-pub const ANLAESSE: [&str; 7] = [
+pub const ANLAESSE: [&str; 8] = [
     "rueckfrage_offen",
     "freigabe_bereit",
     "freigabe_angefragt",
@@ -28,12 +28,14 @@ pub const ANLAESSE: [&str; 7] = [
     "webhook_pausiert",
     "uebermittlung_bestaetigt",
     "regel_zurueckgenommen",
+    "automatik_pausiert",
 ];
 
 struct Anlass {
     anlass: &'static str,
     schluessel: String,
-    text: String,
+    /// What the text is built from; the centre renders it in the language of the reader.
+    daten: Value,
     link: Option<String>,
     /// Who: every person, the Inhaber, the Inhaber and those with the Freigabe, or one Account.
     an: An,
@@ -50,9 +52,88 @@ fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// The Meldung of the payload by its name, never its id.
-fn meldung(v: &Value) -> String {
-    decuma_meldung::meldung_name(&s(v, "meldung"))
+/// The name of a Meldung by its id for texts that only carry the id: German through the Meldung
+/// module, English with the German names of the kinds ("Voranmeldung February 2026").
+fn meldung_name(id: &str, sp: Sprache) -> String {
+    if sp == Sprache::De {
+        return decuma_meldung::meldung_name(id);
+    }
+    const MONATE: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let Some((art, rest)) = id.split_once('-') else {
+        return id.into();
+    };
+    let art = match art {
+        "ustva" => "Voranmeldung",
+        "zm" => "Zusammenfassende Meldung",
+        "lsta" => "Lohnsteuer-Anmeldung",
+        "est" => return format!("Einkommensteuererklärung {rest}"),
+        _ => return id.into(),
+    };
+    let zeit = match rest.split_once('-') {
+        Some((j, q)) if q.starts_with(['Q', 'q']) => format!("{} {j}", q.to_uppercase()),
+        Some((j, m)) => match m.parse::<usize>() {
+            Ok(m @ 1..=12) => format!("{} {j}", MONATE[m - 1]),
+            _ => return id.into(),
+        },
+        None => rest.into(),
+    };
+    format!("{art} {zeit}")
+}
+
+/// The text of a notification in a language, from its occasion and its data.
+fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
+    let de = sp == Sprache::De;
+    let m = meldung_name(&s(d, "meldung"), sp);
+    match anlass {
+        "rueckfrage_offen" if de => "Eine Rückfrage ist offen.".into(),
+        "rueckfrage_offen" => "A Rückfrage is open.".into(),
+        "freigabe_angefragt" => {
+            let name = d.get("name").and_then(Value::as_str);
+            if de {
+                format!("{} bittet um die Freigabe: {m}.", name.unwrap_or("Ein Teammitglied"))
+            } else {
+                format!("{} asks for the Freigabe: {m}.", name.unwrap_or("A team member"))
+            }
+        }
+        "frist_naht" => {
+            let bis = s(d, "abgabe_bis");
+            let tag = bis.parse().map_or(bis, |t| sp.tag(t));
+            if de {
+                format!("{m}: Die Frist endet am {tag}.")
+            } else {
+                format!("{m}: the Frist ends on {tag}.")
+            }
+        }
+        "freigabe_bereit" if de => format!("{m} ist bereit zur Freigabe."),
+        "freigabe_bereit" => format!("{m} is ready for the Freigabe."),
+        "webhook_pausiert" if de => format!("Der Webhook {} wurde nach wiederholten Fehlern pausiert.", s(d, "url")),
+        "webhook_pausiert" => format!("The webhook {} was paused after repeated failures.", s(d, "url")),
+        "uebermittlung_bestaetigt" if de => format!("{m} wurde übermittelt."),
+        "uebermittlung_bestaetigt" => format!("{m} was transmitted."),
+        "regel_zurueckgenommen" if de => format!(
+            "Eine Regel wurde zurückgenommen: {} Buchungen storniert, die Vorgänge liegen im Eingang.",
+            s(d, "anzahl")
+        ),
+        "regel_zurueckgenommen" => format!(
+            "A Regel was taken back: {} Buchungen reversed, the Vorgänge are in the Eingang.",
+            s(d, "anzahl")
+        ),
+        "automatik_pausiert" => pausiert_text(d, sp),
+        _ => String::new(),
+    }
 }
 
 fn anlass(e: &Event) -> Option<Anlass> {
@@ -61,52 +142,42 @@ fn anlass(e: &Event) -> Option<Anlass> {
         "rueckfrage.geoeffnet" => Anlass {
             anlass: "rueckfrage_offen",
             schluessel: s(p, "rueckfrage_id"),
-            text: "Eine Rückfrage ist offen.".into(),
+            daten: json!({}),
             link: Some(format!("#/eingang/{}", s(p, "vorgang_id"))),
             an: An::Alle,
         },
         "freigabe.angefragt" => Anlass {
             anlass: "freigabe_angefragt",
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "account_id")),
-            text: format!(
-                "{} bittet um die Freigabe: {}.",
-                p.get("name").and_then(Value::as_str).unwrap_or("Ein Teammitglied"),
-                meldung(p)
-            ),
+            daten: json!({ "meldung": s(p, "meldung"), "name": p.get("name") }),
             link: Some(format!("#/steuern/{}/freigabe", s(p, "meldung"))),
             an: An::Inhaber,
         },
         "frist.erinnerung" => Anlass {
             anlass: "frist_naht",
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "abgabe_bis")),
-            text: format!(
-                "{}: Die Frist endet am {}.",
-                meldung(p),
-                s(p, "abgabe_bis")
-                    .parse()
-                    .map_or_else(|_| s(p, "abgabe_bis"), |d| decuma_commands::Sprache::De.tag(d))
-            ),
+            daten: json!({ "meldung": s(p, "meldung"), "abgabe_bis": s(p, "abgabe_bis") }),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Einer(p.get("account_id")?.as_str()?.parse().ok()?),
         },
         "meldung.bereit" => Anlass {
             anlass: "freigabe_bereit",
             schluessel: s(p, "meldung"),
-            text: format!("{} ist bereit zur Freigabe.", meldung(p)),
+            daten: json!({ "meldung": s(p, "meldung") }),
             link: Some(format!("#/steuern/{}/freigabe", s(p, "meldung"))),
             an: An::Freigabe,
         },
         "webhook.pausiert" => Anlass {
             anlass: "webhook_pausiert",
             schluessel: e.id.to_string(),
-            text: format!("Der Webhook {} wurde nach wiederholten Fehlern pausiert.", s(p, "url")),
+            daten: json!({ "url": s(p, "url") }),
             link: Some("#/konto/automatisierung/schnittstellen/webhooks".into()),
             an: An::Inhaber,
         },
         "uebermittlung.ergebnis" if s(p, "ergebnis") == "angenommen" => Anlass {
             anlass: "uebermittlung_bestaetigt",
             schluessel: s(p, "uebermittlung_id"),
-            text: format!("{} wurde übermittelt.", meldung(p)),
+            daten: json!({ "meldung": s(p, "meldung") }),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Freigabe,
         },
@@ -114,15 +185,70 @@ fn anlass(e: &Event) -> Option<Anlass> {
         "regel.zurueckgenommen" => Anlass {
             anlass: "regel_zurueckgenommen",
             schluessel: s(p, "ruecknahme_id"),
-            text: format!(
-                "Eine Regel wurde zurückgenommen: {} Buchungen storniert, die Vorgänge liegen im Eingang.",
-                p.get("anzahl").map(|a| a.to_string()).unwrap_or_default()
-            ),
+            daten: json!({ "anzahl": p.get("anzahl").map(|a| a.to_string()).unwrap_or_default() }),
             link: Some(format!("#/konto/automatisierung/regeln/{}", s(p, "regel_id"))),
             an: An::Alle,
         },
+        // One message for the whole pause, listing what was paused (D-285).
+        "automatik.pausiert" => Anlass {
+            anlass: "automatik_pausiert",
+            schluessel: e.id.to_string(),
+            daten: p.clone(),
+            link: Some("#/konto/automatisierung/regeln".into()),
+            an: An::Inhaber,
+        },
         _ => return None,
     })
+}
+
+/// What a pause stopped, in one text; the reason `downgrade` is the change to Kostenlos.
+fn pausiert_text(p: &Value, sp: Sprache) -> String {
+    let de = sp == Sprache::De;
+    let namen = |k: &str| -> Vec<String> {
+        p.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n.as_str().map(String::from))
+            .collect()
+    };
+    let grund = if s(p, "grund") == "downgrade" {
+        if de {
+            "mit dem Wechsel zu Kostenlos"
+        } else {
+            "with the change to Kostenlos"
+        }
+        .to_string()
+    } else {
+        format!("({})", s(p, "grund"))
+    };
+    let mut teile = vec![];
+    let regeln = namen("regeln");
+    if !regeln.is_empty() {
+        teile.push(format!(
+            "{}: {}",
+            if de { "Regeln" } else { "Rules" },
+            regeln.join(", ")
+        ));
+    }
+    teile.extend(namen("serien"));
+    teile.extend(namen("fixkosten"));
+    if p.get("mahnwesen") == Some(&Value::Bool(true)) {
+        teile.push(
+            if de {
+                "Automatisches Mahnwesen"
+            } else {
+                "Automatic dunning"
+            }
+            .into(),
+        );
+    }
+    let teile = teile.join("; ");
+    if de {
+        format!("Pausiert {grund}: {teile}. Nichts wurde gelöscht oder geändert.")
+    } else {
+        format!("Paused {grund}: {teile}. Nothing was deleted or changed.")
+    }
 }
 
 /// The persons of the Mandant of the transaction: (Account, rights; None for the Inhaber).
@@ -199,20 +325,23 @@ impl Benachrichtiger {
             .collect();
         let post = self.exec.services.get::<Postausgang>().ok();
         let push = self.exec.services.get::<PushDienst>().ok();
+        // E-mail and push go out in German; the notification centre renders its own text in the reader's language.
+        let a_text = text(a.anlass, &a.daten, Sprache::De);
         for an in empfaenger {
             // Unique per recipient, occasion and key: a redelivered Event sends nothing.
             let neu: Option<Uuid> = sqlx::query_scalar(
-                "insert into benachrichtigung (mandant_id, id, empfaenger, anlass, schluessel, text, link, erstellt_am)
-                 values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing returning id",
+                "insert into benachrichtigung (mandant_id, id, empfaenger, anlass, schluessel, text, link, erstellt_am, daten)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict do nothing returning id",
             )
             .bind(e.target.id())
             .bind(Uuid::new_v4())
             .bind(an)
             .bind(a.anlass)
             .bind(&a.schluessel)
-            .bind(&a.text)
+            .bind(&a_text)
             .bind(&a.link)
             .bind(self.exec.clock.now())
+            .bind(&a.daten)
             .fetch_optional(&mut *tx)
             .await?;
             let Some(id) = neu else { continue };
@@ -222,10 +351,10 @@ impl Benachrichtiger {
             {
                 let n = Nachricht {
                     an: email,
-                    betreff: a.text.clone(),
+                    betreff: a_text.clone(),
                     text: format!(
                         "{}\n\nIn Decuma ansehen: {}\n",
-                        a.text,
+                        a_text,
                         a.link.clone().unwrap_or_default()
                     ),
                     link: a.link.clone(),
@@ -241,7 +370,7 @@ impl Benachrichtiger {
             if let Some(p) = &push
                 && !aus.contains(&format!("{}.push", a.anlass))
             {
-                let body = json!({ "text": a.text, "link": a.link }).to_string();
+                let body = json!({ "text": a_text, "link": a.link }).to_string();
                 let mut ok = false;
                 for abo in &abos {
                     ok |= p.0.senden(abo, body.as_bytes()).await.is_ok();
@@ -309,8 +438,8 @@ impl Command for BListe {
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Benachrichtigung>, Error> {
         let a = ich(ctx)?;
         #[allow(clippy::type_complexity)]
-        let r: Vec<(Uuid, String, String, Option<String>, DateTime<Utc>, bool)> = sqlx::query_as(
-            "select id, anlass, text, link, erstellt_am, gelesen_am is not null from benachrichtigung
+        let r: Vec<(Uuid, String, String, Option<String>, DateTime<Utc>, bool, Option<Value>)> = sqlx::query_as(
+            "select id, anlass, text, link, erstellt_am, gelesen_am is not null, daten from benachrichtigung
              where empfaenger = $1 order by erstellt_am desc",
         )
         .bind(a)
@@ -319,10 +448,11 @@ impl Command for BListe {
         let z = r
             .into_iter()
             .map(
-                |(benachrichtigung_id, anlass, text, link, erstellt_am, gelesen)| Benachrichtigung {
+                |(benachrichtigung_id, anlass, gespeichert, link, erstellt_am, gelesen, daten)| Benachrichtigung {
                     benachrichtigung_id,
+                    // Rows from before the data was kept stay in the German text they were written in.
+                    text: daten.map_or(gespeichert, |d| text(&anlass, &d, ctx.sprache)),
                     anlass,
-                    text,
                     link,
                     erstellt_am,
                     gelesen,
@@ -594,6 +724,28 @@ impl Command for Abbestellen {
 
 // ---------- Fristen reminders ----------
 
+/// The Meldung of a Frist by its name (`ustva-2026-Q3`, `zm-2026-Q3`, `est-2025`); none for a Frist
+/// that is no Meldung (an Einspruchsfrist), which gets no Meldung reminder.
+fn meldung_der_frist(art: &str, kennung: &str) -> Option<String> {
+    let vorsilbe = match art {
+        "umsatzsteuer_voranmeldung" => "ustva",
+        "zusammenfassende_meldung" => "zm",
+        "einkommensteuer" => "est",
+        _ => return None,
+    };
+    Some(format!("{vorsilbe}-{kennung}"))
+}
+
+#[test]
+fn a_zm_is_announced_as_a_zm() {
+    let n = meldung_der_frist("zusammenfassende_meldung", "2026-Q3").unwrap();
+    assert_eq!(
+        decuma_meldung::meldung_name(&n),
+        "Zusammenfassende Meldung 3. Quartal 2026"
+    );
+    assert_eq!(meldung_der_frist("einspruchsfrist", "x"), None);
+}
+
 /// The reminder Events that are due and not emitted yet: `frist.erinnerung` when a Frist lies
 /// within a person's lead time, `meldung.bereit` when a period ended and is not transmitted.
 async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
@@ -614,7 +766,9 @@ async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
     }
     let mut out = vec![];
     for f in fristen {
-        let meldung = format!("ustva-{}", f.zeitraum.kennung);
+        let Some(meldung) = meldung_der_frist(&f.meldungsart, &f.zeitraum.kennung) else {
+            continue;
+        };
         let uebermittelt: bool = sqlx::query_scalar("select exists(select 1 from uebermittelt where meldung = $1)")
             .bind(&meldung)
             .fetch_one(ctx.db())
@@ -750,4 +904,30 @@ pub async fn fristen_job(exec: Executor) {
         let _ = fristen_lauf(&exec).await;
         tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
     }
+}
+
+#[test]
+fn text_follows_the_language_of_the_reader() {
+    let d = json!({ "meldung": "ustva-2026-Q3", "abgabe_bis": "2026-10-12" });
+    assert_eq!(
+        text("freigabe_bereit", &d, Sprache::De),
+        "Voranmeldung 3. Quartal 2026 ist bereit zur Freigabe."
+    );
+    assert_eq!(
+        text("freigabe_bereit", &d, Sprache::En),
+        "Voranmeldung Q3 2026 is ready for the Freigabe."
+    );
+    assert_eq!(
+        text("frist_naht", &d, Sprache::En),
+        "Voranmeldung Q3 2026: the Frist ends on 12 Oct 2026."
+    );
+    let m = json!({ "meldung": "zm-2026-02" });
+    assert_eq!(
+        text("uebermittlung_bestaetigt", &m, Sprache::En),
+        "Zusammenfassende Meldung February 2026 was transmitted."
+    );
+    assert_eq!(
+        text("rueckfrage_offen", &json!({}), Sprache::En),
+        "A Rückfrage is open."
+    );
 }

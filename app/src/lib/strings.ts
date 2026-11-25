@@ -13,7 +13,12 @@ import { JE } from './strings/jahr.ts'
 import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
+import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
+import { SHELL } from './strings/shell.ts'
+import { BUECHER } from './strings/buecher.ts'
+import { STEUERN } from './strings/steuern.ts'
+import { BERICHTE } from './strings/berichte.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -587,8 +592,8 @@ export const S = {
   'nav.offen': { de: 'offen', en: 'open' },
   'nav.belege': { de: 'Belege', en: 'Belege' },
   'nav.belege.tip': { de: 'Alle Belege mit ihren Originaldateien', en: 'Belege (documents): every document with its original files' },
-  'nav.auswertungen': { de: 'Auswertungen', en: 'Auswertungen' },
-  'nav.auswertungen.tip': { de: 'Übersicht, SuSa, BWA, GuV, Bilanz, Liquidität, Journal', en: 'Auswertungen (reports): overview, SuSa, BWA, GuV, Bilanz, Liquidität, Journal' },
+  'nav.auswertungen': { de: 'Auswertungen', en: 'Reports' },
+  'nav.auswertungen.tip': { de: 'Übersicht, SuSa, BWA, GuV, Bilanz, Liquidität, Journal', en: 'Reports: overview, SuSa, BWA, GuV, Bilanz, Liquidität, Journal' },
   'nav.kamera': { de: 'Beleg scannen', en: 'Scan a Beleg' },
   'mehr.buecher': { de: 'Bücher', en: 'Books' },
   'mehr.ansicht': { de: 'Ansicht', en: 'View' },
@@ -1173,7 +1178,7 @@ export const S = {
   'ustva.kz83': { de: 'Zahllast', en: 'VAT payable' },
   // Books 2: bank import, Zahlungen, Abgleich, Offene Posten, Bank, profiles, Kleinunternehmer
   'eingang.tab.vorgaenge': { de: 'Vorgänge', en: 'Vorgänge' },
-  'zahlungen.titel': { de: 'Zahlungen', en: 'Zahlungen' },
+  'zahlungen.titel': { de: 'Zahlungen', en: 'Payments' },
   'zahlungen.tip': { de: 'Jeder Bankumsatz, ein- und ausgehend, mit seinem Abgleich', en: 'Zahlungen (payments): every Bankumsatz in and out with its Abgleich (reconciliation)' },
   'zahlungen.wer': { de: 'Wer', en: 'Who' },
   'zahlungen.datum': { de: 'Datum', en: 'Date' },
@@ -1727,6 +1732,8 @@ export const S = {
   'nt.anlass.frist_naht': { de: 'Frist', en: 'Frist' },
   'nt.anlass.frist_naht.tip': { de: 'Die Frist einer Meldung liegt innerhalb deiner Vorlaufzeit.', en: 'The Frist (deadline) of a Meldung lies within your lead time.' },
   'nt.anlass.webhook_pausiert': { de: 'Webhook pausiert', en: 'Webhook paused' },
+  'nt.anlass.automatik_pausiert': { de: 'Automatisches pausiert', en: 'Automations paused' },
+  'nt.anlass.automatik_pausiert.tip': { de: 'Regeln, wiederkehrende Rechnungen und Ausgaben und das automatische Mahnwesen wurden pausiert, zum Beispiel beim Wechsel zu Kostenlos.', en: 'Regeln, recurring Rechnungen and expenses and the automatic Mahnwesen were paused, for example on the change to Kostenlos.' },
   'nt.anlass.regel_zurueckgenommen': { de: 'Regel zurückgenommen', en: 'Regel taken back' },
   'nt.anlass.regel_zurueckgenommen.tip': { de: 'Jemand hat alles zurückgenommen, was eine Regel gebucht hat; die Vorgänge liegen im Eingang.', en: 'Someone took back everything a Regel booked; the Vorgänge are in the Eingang.' },
   'nt.anlass.webhook_pausiert.tip': { de: 'Ein Webhook ist mehrmals hintereinander fehlgeschlagen und wurde pausiert.', en: 'A webhook failed several times in a row and was paused.' },
@@ -1782,6 +1789,7 @@ export const S = {
   'regel.vorlage.nutzen': { de: 'Übernehmen', en: 'Use' },
   'regel.an.zeile': { de: 'Die Regel handelt, sobald ihr Ereignis eintritt.', en: 'The Regel acts as soon as its event happens.' },
   'regel.pausiert.zeile': { de: 'Pausiert: Die Regel führt nichts aus.', en: 'Paused: the Regel issues nothing.' },
+  'regel.downgrade.zeile': { de: 'Pausiert durch den Wechsel zu Kostenlos. Die Regel ist unverändert.', en: 'Paused by the change to Kostenlos. The Regel is unchanged.' },
   'regel.schleife.zeile': { de: 'Pausiert, weil die Regel sich selbst immer wieder ausgelöst hat. Ändere sie, bevor du sie wieder einschaltest.', en: 'Paused because the Regel kept triggering itself. Change it before you switch it on again.' },
   'regel.bausteine': { de: 'Bausteine', en: 'Building blocks' },
   'regel.wenn': { de: 'Wenn', en: 'When' },
@@ -1958,6 +1966,11 @@ export const S = {
   ...RECHTSFORM,
   ...ZM,
   ...VERWALTUNG,
+  ...RECHTSTEXTE,
+  ...SHELL,
+  ...BUECHER,
+  ...STEUERN,
+  ...BERICHTE,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

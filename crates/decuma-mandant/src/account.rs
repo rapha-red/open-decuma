@@ -110,6 +110,10 @@ pub struct RegistrierenPayload {
     /// registration is closed, with the address counted as confirmed.
     #[serde(default)]
     pub einrichtungscode: Option<String>,
+    /// The person accepts the terms and has read the privacy notice of the installation
+    /// (`installation.links`); required where the installation configures their versions.
+    #[serde(default)]
+    pub rechtstexte_angenommen: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -165,6 +169,10 @@ impl Command for Registrieren {
             .bind(id.0)
             .execute(ctx.db())
             .await?;
+        // The operator's first Account through an Einrichtungslink accepts at the first sign-in.
+        if p.einrichtungscode.is_none() {
+            crate::rechtstexte::bei_registrierung(ctx, id, p.rechtstexte_angenommen).await?;
+        }
         if bestaetigt {
             crate::email::bestaetigt_setzen(ctx, id).await?;
         } else {

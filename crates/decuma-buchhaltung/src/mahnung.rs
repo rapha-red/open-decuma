@@ -11,6 +11,7 @@ use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::automatik::{Ausgelassen, Posten};
 use crate::eingang::Leer;
 use crate::partner::Kundenart;
 use crate::pdf::{BREITE, Dokument, RAND};
@@ -133,10 +134,13 @@ pub struct Mahnwesen {
     pub beispiele: Beispiele,
     pub hinweise: Vec<HinweisNorm>,
     pub basiszins: Option<Basiszins>,
+    /// Why the automatic drafts are paused (`downgrade`), else null; the settings above stay.
+    pub pausiert_durch: Option<String>,
 }
 
 async fn mahnwesen(ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
     let einstellungen = einstellungen(ctx).await?;
+    let pausiert_durch = pause(ctx).await?.0;
     let heute = ctx.heute();
     let basiszins = zinsdaten(ctx, heute).await.ok().and_then(|z| {
         z.satz(heute).map(|(ab, satz)| Basiszins {
@@ -154,6 +158,7 @@ async fn mahnwesen(ctx: &mut Ctx) -> Result<Mahnwesen, Error> {
     // kb buchfuehrung/mahnung-und-verzug.md, "Ergebnis" and "Folgen für die Software".
     Ok(Mahnwesen {
         einstellungen,
+        pausiert_durch,
         platzhalter: PLATZHALTER.iter().map(|p| format!("{{{p}}}")).collect(),
         beispiele: Beispiele {
             gebuehr: "5.00".into(),
@@ -1565,15 +1570,10 @@ impl Command for Fortsetzen {
     }
 }
 
-/// The Rechnungen whose next level falls due today (for the automatic drafts of the clock), and
-/// whether the clock also sends them.
-pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<(Vec<Uuid>, bool), Error> {
-    let e = einstellungen(ctx).await?;
-    if !e.automatisch_erstellen {
-        return Ok((vec![], false));
-    }
+/// The Rechnungen whose next level has fallen due, with that day.
+async fn faellig_liste(ctx: &mut Ctx) -> Result<Vec<(Uuid, NaiveDate)>, Error> {
     let heute = ctx.heute();
-    let ids = faelle(ctx, None)
+    Ok(faelle(ctx, None)
         .await?
         .iter()
         .filter(|f| {
@@ -1582,8 +1582,91 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<(Vec<Uuid>, bool), Error> 
                 && f.rueckfrage.is_none()
                 && f.rechnung.zustand == "ueberfaellig"
         })
-        .filter(|f| f.naechste_stufe.as_ref().is_some_and(|n| n.faellig_ab <= heute))
-        .map(|f| f.rechnung.rechnung_id)
+        .filter_map(|f| {
+            f.naechste_stufe
+                .as_ref()
+                .map(|n| (f.rechnung.rechnung_id, n.faellig_ab))
+        })
+        .filter(|(_, tag)| *tag <= heute)
+        .collect())
+}
+
+/// Why the automatic Mahnwesen is paused (D-285) and from which day levels count again.
+async fn pause(ctx: &mut Ctx) -> Result<(Option<String>, Option<NaiveDate>), Error> {
+    Ok(sqlx::query_as("select pausiert_durch, ab from mahnwesen")
+        .fetch_optional(ctx.db())
+        .await?
+        .unwrap_or_default())
+}
+
+/// The Rechnungen whose next level falls due today (for the automatic drafts of the clock), and
+/// whether the clock also sends them. Paused: none; levels that fell due while paused are not
+/// caught up.
+pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<(Vec<Uuid>, bool), Error> {
+    let e = einstellungen(ctx).await?;
+    let (pausiert, ab) = pause(ctx).await?;
+    if !e.automatisch_erstellen || pausiert.is_some() {
+        return Ok((vec![], false));
+    }
+    let ids = faellig_liste(ctx)
+        .await?
+        .into_iter()
+        .filter(|(_, tag)| ab.is_none_or(|a| *tag >= a))
+        .map(|(id, _)| id)
         .collect();
     Ok((ids, !e.vor_dem_senden_bestaetigen))
+}
+
+const MAHNWESEN_NAME: &str = "Automatisches Mahnwesen";
+
+/// Pauses the automatic drafts with the reason; the settings stay as they are (D-285).
+pub async fn pausieren_alle(ctx: &mut Ctx, grund: &str) -> Result<Vec<Posten>, Error> {
+    if !einstellungen(ctx).await?.automatisch_erstellen || pause(ctx).await?.0.is_some() {
+        return Ok(vec![]);
+    }
+    sqlx::query("update mahnwesen set pausiert_durch = $1, pausiert_durch_am = $2")
+        .bind(grund)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    Ok(vec![Posten {
+        art: "mahnwesen".into(),
+        id: None,
+        name: MAHNWESEN_NAME.into(),
+        ausgelassen: vec![],
+    }])
+}
+
+/// The automatic Mahnwesen when paused with the reason, and the levels that fell due meanwhile.
+pub async fn pausierte(ctx: &mut Ctx, grund: Option<&str>) -> Result<Vec<Posten>, Error> {
+    let (durch, ab) = pause(ctx).await?;
+    if !durch.is_some_and(|g| grund.is_none_or(|x| x == g)) {
+        return Ok(vec![]);
+    }
+    let ctx_heute = ctx.heute();
+    Ok(vec![Posten {
+        art: "mahnwesen".into(),
+        id: None,
+        name: MAHNWESEN_NAME.into(),
+        ausgelassen: faellig_liste(ctx)
+            .await?
+            .into_iter()
+            .filter(|(_, tag)| *tag < ctx_heute && ab.is_none_or(|a| *tag >= a))
+            .map(|(id, datum)| Ausgelassen { datum, bezug: Some(id) })
+            .collect(),
+    }])
+}
+
+/// Drafts again from today on; levels that fell due meanwhile are not caught up.
+pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
+    let heute = ctx.heute();
+    sqlx::query(
+        "update mahnwesen set pausiert_durch = null, pausiert_durch_am = null, ab = greatest(coalesce(ab, $2), $2)
+         where pausiert_durch = $1",
+    )
+    .bind(grund)
+    .bind(heute)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
 }

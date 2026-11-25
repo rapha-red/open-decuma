@@ -10,6 +10,7 @@
   import type { Key } from '../lib/strings'
   import { est, laden, eur, ohneNorm, naechster, meldungenLesen, imDetail, setDetail, zwei, vorname, KB, type KbDok, type Rechnung, type EstMeldung } from '../lib/est.svelte'
   import Naechster from '../lib/Naechster.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import EstHinweise from '../lib/EstHinweise.svelte'
@@ -84,6 +85,11 @@
     ['erstattung', (r) => z(r.erstattung)],
   ]
   const summe = (f: (r: Rechnung) => number) => e!.ergebnis.einzeln.reduce((s, r) => s + f(r), 0)
+  /** the sentence around its amount, so the amount can stand large inside it */
+  const satzTeile = $derived.by(() => {
+    const m = e?.einfach.satz.match(/^(.*?)(\d[\d.]*,\d\d\s?€)(.*)$/s)
+    return e?.einfach.betrag != null && m ? { vor: m[1], betrag: m[2], nach: m[3] } : null
+  })
   const belegName = (id: string) => e?.belege.find((b) => b.angabe_id === id)
 </script>
 
@@ -105,6 +111,7 @@
 {/snippet}
 
 <section class="page ergebnis">
+  <Crumbs trail={[[t('nav.startseite'), '#/startseite']]} current={t('es.ergebnis.crumb')} />
   <header class="page-head">
     <div>
       <h1>{t('pv.title')}</h1>
@@ -119,7 +126,9 @@
 
   {#if e && n}
     {#if !detail}
-{#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />{:else}      <p class="satz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.betrag).replace('-', ''))}</strong><br />{e.einfach.satz}</p>{/if}
+      {#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />
+      {:else if satzTeile}<p class="hauptsatz" data-testid="satz">{satzTeile.vor}<strong class="hero">{satzTeile.betrag}</strong>{satzTeile.nach}</p>
+      {:else}<p class="hauptsatz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.betrag).replace('-', ''))}</strong> {e.einfach.satz}</p>{/if}
       <p class="small quiet">{e.schaetzung}{e.unvollstaendig ? ' · ' + t('es.unvollstaendig') : ''}</p>
       <ul class="baum kurz">
         {#each e.einfach.zeilen as x (x.label)}
@@ -162,6 +171,8 @@
         {:else}<p class="small quiet">{t('es.punkte.keine')}</p>{/if}
       </section>
     {/if}
+  {:else if !est.error}
+    <p class="quiet" role="status">{t('au.laedt')}</p>
   {/if}
 </section>
 
@@ -195,11 +206,16 @@
     background: var(--accent);
     color: var(--on-accent, #fff);
   }
-  .satz {
+  .hauptsatz {
     margin: var(--s5) 0 var(--s2);
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-semibold);
+    line-height: 1.4;
   }
   .hero {
-    font-size: var(--fs-xl, 1.75rem);
+    font-size: var(--fs-hero);
+    font-weight: var(--fw-bold);
+    white-space: nowrap;
   }
   .baum {
     list-style: none;

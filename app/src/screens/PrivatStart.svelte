@@ -30,7 +30,10 @@
       <p class="quiet" data-testid="est-frist"><span class:attn={e.frist.lage !== 'offen'} class="term" use:tip={e.frist.fall}>{e.frist.text}</span></p>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax={e.abschnitte.length} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: e.abschnitte.length })}><span style="width:{(fertig / e.abschnitte.length) * 100}%"></span></div>
       <p class="small">{t('es.fortschritt', { n: fertig, m: e.abschnitte.length })}</p>
-      <p class="actions"><a class="btn" href={ERGEBNIS}>{t('es.ergebnis.open')}</a></p>
+      <p class="actions">
+        {#if n.attn || n.href !== ERGEBNIS}<a class="btn primary" href={n.href}>{t('es.weiter.machen')}</a>{/if}
+        <a class="btn" class:primary={n.href === ERGEBNIS && !n.attn} href={ERGEBNIS}>{t('es.ergebnis.open')}</a>
+      </p>
     </div>
     <div class="schaetzung">
       <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.richtung === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
@@ -63,12 +66,14 @@
     <h2 class="label"><span>{t('anl.titel')}</span></h2>
     <ul class="plain liste"><li><span>{t('anl.kurz')}</span><a class="btn" href="#/privat/est/anlagen">{t('es.ansehen')}</a></li></ul>
   </section>
+{:else if !est.error}
+  <p class="quiet" role="status">{t('au.laedt')}</p>
 {/if}
 
 <style>
   .est {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: var(--s6);
     padding: var(--s4) 0;
     border-top: var(--hairline);
@@ -82,9 +87,17 @@
     text-align: right;
     max-width: 44ch;
   }
+  .est .actions {
+    justify-content: flex-start;
+  }
+  .est .actions .btn {
+    min-height: 48px;
+    padding-inline: var(--s5);
+  }
   .hero {
-    font-size: var(--fs-xl, 1.75rem);
-    font-weight: var(--fw-semibold);
+    font-size: var(--fs-hero);
+    font-weight: var(--fw-bold);
+    line-height: 1.2;
   }
   .attn {
     color: var(--attn, inherit);

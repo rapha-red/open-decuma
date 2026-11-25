@@ -244,6 +244,32 @@ async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
 }
 
 #[tokio::test]
+async fn health_shows_the_newest_migration_of_the_build() {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let clock = Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap()));
+    let app = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage(), true)
+        .unwrap()
+        .mit_version(decuma_server::Version::of(&decuma_store::migrator(&[])));
+    let base = spawn(decuma_server::router(app)).await;
+    let v: serde_json::Value = reqwest::get(format!("{base}/health"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let newest = decuma_store::migrator(&[])
+        .migrations
+        .iter()
+        .map(|m| m.version)
+        .max()
+        .unwrap();
+    assert_eq!(v["version"]["schema"], serde_json::json!(newest));
+    assert!(newest >= 50);
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
 async fn clock_moves_on_dev_and_serve_has_no_dev_routes() {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();

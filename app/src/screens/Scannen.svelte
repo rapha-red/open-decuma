@@ -13,6 +13,9 @@
   import { MediaQuery } from 'svelte/reactivity'
   import { t } from '../lib/i18n.svelte'
   import { privat } from '../lib/app.svelte'
+  import { query } from '../lib/api'
+  import { toast } from '../lib/toast.svelte'
+  import { ablage } from '../lib/startseite.svelte'
   import { liefern, neueKarte, ARTEN } from '../lib/belege.svelte'
   import Icon from '../lib/Icon.svelte'
   import Ergebnis from './Ergebnis.svelte'
@@ -79,6 +82,20 @@
     gewaehlt = null
   }
 
+  // Files dropped on the field of the Startseite arrive here once.
+  if (ablage.dateien.length) {
+    const d = ablage.dateien
+    ablage.dateien = []
+    hinzu(d)
+  }
+  // The address the Mandant receives Belege at, for "Forward from e-mail".
+  let adresse = $state<string | null | undefined>(undefined)
+  if (!privat()) query('email_empfang.lesen', {}).then((e) => (adresse = e.adresse ?? null), () => (adresse = null))
+  const kopieren = async () => {
+    await navigator.clipboard.writeText(adresse ?? '').catch(() => {})
+    toast(t('toast.kopiert'))
+  }
+
   const voll = $derived(belege.filter((b) => b.length))
   const seiten = $derived(voll.reduce((n, b) => n + b.length, 0))
 
@@ -99,6 +116,12 @@
 
 <div class="scannen">
   <h1 class="sr">{t('scan.titel')}</h1>
+  {#if !privat()}
+    <div class="art" role="group" aria-label={t('scan.art')}>
+      <button type="button" class="btn" aria-pressed="true">{t('scan.art.beleg')}</button>
+      <a class="btn" href="#/einnahmen/rechnungen/hochladen">{t('scan.art.rechnung')}</a>
+    </div>
+  {/if}
   {#if phone.current}
     <div class="sucher">
       <Icon name="kamera" size={40} />
@@ -177,4 +200,16 @@
   {/if}
 
   {#if phone.current && !privat()}<p class="center"><a href="#/eingang/neu">{t('scan.von_hand')}</a></p>{/if}
+
+  {#if !privat() && adresse !== undefined}
+    <section class="mail" aria-labelledby="scan-mail">
+      <h2 id="scan-mail" class="list-head">{t('scan.mail')}</h2>
+      {#if adresse}
+        <p class="quiet">{t('scan.mail.zeile')}</p>
+        <div class="secret"><code data-testid="scan-adresse">{adresse}</code><button type="button" class="btn" onclick={kopieren}>{t('aktion.kopieren')}</button></div>
+      {:else}
+        <p class="quiet">{t('scan.mail.ohne')} <a href="#/konto/unternehmen/email">{t('scan.mail.einrichten')}</a></p>
+      {/if}
+    </section>
+  {/if}
 </div>

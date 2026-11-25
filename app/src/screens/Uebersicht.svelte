@@ -58,7 +58,9 @@
 </script>
 
 <Refusal {error} />
+{#if !u && !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
 {#if u}
+  {#if !mon.some((m) => inZ(m.monat) && (n(m.ertrag) || n(m.aufwand)))}<p class="note hinweise" data-testid="uebersicht-leer">{t('ch.leer.zeitraum')}</p>{/if}
   {#if u.hinweise.length}<p class="note hinweise">{u.hinweise.map((h) => h.text).join(' ')}</p>{/if}
   <div class="keys">
     {#each zahlen as [id, k, ziel] (id)}
@@ -255,6 +257,9 @@
     gap: 2px;
     padding: 0 12%;
     opacity: 0.6;
+  }
+  .col.in {
+    background: var(--chrome);
   }
   .col.in,
   .col:hover,

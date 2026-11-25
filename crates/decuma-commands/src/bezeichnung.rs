@@ -54,6 +54,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Password reset",
         "Passwort zurückgesetzt",
     ),
+    (
+        "account.rechtstexte_annehmen",
+        "Legal texts accepted",
+        "Nutzungsbedingungen angenommen",
+    ),
     ("account.registrieren", "Registered", "Registriert"),
     (
         "account.wiederherstellungscodes_erzeugen",
@@ -568,6 +573,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
         "Number of employees confirmed",
         "Zahl der Arbeitnehmer bestätigt",
+    ),
+    (
+        "automatik.fortsetzen",
+        "Paused automations resumed",
+        "Pausierte Automatisierungen fortgesetzt",
+    ),
+    (
+        "automatik.pausieren",
+        "Automations paused",
+        "Automatisierungen pausiert",
     ),
     ("mahnfall.aussetzen", "Dunning paused", "Mahnung ausgesetzt"),
     ("mahnfall.fortsetzen", "Dunning resumed", "Mahnung fortgesetzt"),

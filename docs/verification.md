@@ -33,9 +33,13 @@ Everything runs on the developer's machine; there is no hosted CI and no schedul
 
 | Level | Command | When | Takes |
 |---|---|---|---|
+| L0 check | `scripts/test.sh check [base]` | after every edit: fmt, clippy of the changed crates, the app check if the app changed | seconds once built |
 | quick | `scripts/test.sh quick` | in the loop of every change to domain logic or rule data | seconds once built, no database |
-| full | `scripts/test.sh full` (the gate, `scripts/gate.sh`) | before every merge | minutes, needs PostgreSQL and Node |
-| oracles | `scripts/test.sh oracles` | when a format writer changed | the first file 15 to 30 s, cached pinned artefacts |
+| L1 affected | `scripts/test.sh affected [base]` | before a change is reported: the tests of the changed crates and every crate depending on them, the case runner, Regelwerk check and oracles where their inputs changed, the Playwright specs mapped to the changed paths (`scripts/affected.map`) | minutes |
+| L2 full | `scripts/test.sh full` (the gate, `scripts/gate.sh`) | once per merge: every check and every test | tens of minutes, needs PostgreSQL and Node |
+| L3 | `scripts/test.sh szenarien`, `scripts/test.sh oracles` | nightly and before a release; the oracles also when a format writer or rule data changed | minutes; the first oracle file 15 to 30 s, cached pinned artefacts |
+
+The selection of L0 and L1 comes from `git diff base...HEAD` (default `origin/main`) plus uncommitted files; `AFFECTED_PLAN=1` prints it without running. A path the map does not know selects every browser spec, so the selection can be slower than needed but not narrower than the map says; the full gate of the merge runs everything regardless. How to choose: skill `.claude/skills/testing`.
 
 quick runs the unit tests of the pure crates, the case files and catalogs, the coverage matrix, the invariants and the record check. The catalogs of the knowledge base are ported by `scripts/katalog-port.sh <commit>` (checkout in `DECUMA_KATALOG_REPO`); the commit is recorded in `tests/cases/katalog/QUELLE`, so a bump is one change whose diff shows the changed cases. Every recorded disagreement carries a verdict (`fix_engine`, `rueckfrage`, `produktentscheidung`, `nicht_gebaut`, `nicht_vergleichbar`) and a reason; quick fails on one without.
 

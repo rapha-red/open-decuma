@@ -23,6 +23,7 @@ use sqlx::PgPool;
 mod dateien;
 pub mod einmal;
 pub mod export;
+pub mod ratenbegrenzung;
 mod run;
 mod web;
 pub use run::run;
@@ -326,6 +327,7 @@ impl App {
             e.links = aus_umgebung.links;
             e.personen_max = aus_umgebung.personen_max;
             e.gehostet = aus_umgebung.gehostet;
+            e.rechtstexte = aus_umgebung.rechtstexte;
             e
         } else {
             aus_umgebung
@@ -337,15 +339,18 @@ impl App {
         if dev && email.domain.is_none() {
             email.domain = Some("example.net".into());
         }
-        let mut services = Services::default()
+        let services = Services::default()
             .with(zeitzone)
             .with(grenzen)
             .with(netz)
             .with(email)
             .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
-            .with_arc(ablage)
-            .with(einstellungen);
+            .with_arc(ablage);
+        let richtlinie = decuma_mandant::Richtlinie {
+            rechtstexte: einstellungen.rechtstexte.clone(),
+        };
+        let mut services = services.with(einstellungen);
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
@@ -413,14 +418,7 @@ impl App {
                 services.with(decuma_arbeit::webpush::PushDienst(Arc::new(w)))
             }
         };
-        Ok(Self::with(
-            db,
-            clock,
-            registry,
-            auth,
-            Arc::new(decuma_mandant::Richtlinie),
-            services,
-        ))
+        Ok(Self::with(db, clock, registry, auth, Arc::new(richtlinie), services))
     }
 
     /// The installation with the OCR fake as its reading port (tests; `decuma dev` with
@@ -466,6 +464,12 @@ impl App {
             .unwrap_or_default();
         wege.push(weg);
         self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
+        self
+    }
+
+    /// The installation with the version `/health` shows (unset: no schema).
+    pub fn mit_version(mut self, v: Version) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(v));
         self
     }
 
@@ -759,6 +763,22 @@ async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_port
     Json(sammler.liste())
 }
 
+/// The deployed version that `/health` shows (decuma #57): the commits a release script compiled
+/// in (`DECUMA_COMMIT` of the build's own repository, `DECUMA_OPEN_COMMIT` of open-decuma; absent in
+/// other builds) and the newest migration of the build, which `migrate` applied before `serve`.
+#[derive(Clone, Copy, Default)]
+pub struct Version {
+    pub schema: Option<i64>,
+}
+
+impl Version {
+    pub fn of(m: &decuma_store::Migrator) -> Self {
+        Version {
+            schema: m.migrations.iter().map(|m| m.version).max(),
+        }
+    }
+}
+
 async fn health(State(app): State<App>) -> Json<serde_json::Value> {
     let db = sqlx::query("select 1").execute(&app.exec.pool).await.is_ok();
     let time = app.exec.clock.now();
@@ -771,7 +791,9 @@ async fn health(State(app): State<App>) -> Json<serde_json::Value> {
         .map(|z| *z)
         .unwrap_or_default();
     Json(
-        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time) }),
+        serde_json::json!({ "status": if db { "ok" } else { "database unreachable" }, "time": time, "heute": zeitzone.tag(time),
+            "version": { "commit": option_env!("DECUMA_COMMIT"), "open_decuma": option_env!("DECUMA_OPEN_COMMIT"),
+                         "schema": app.exec.services.get::<Version>().map(|v| v.schema).unwrap_or_default() } }),
     )
 }
 
@@ -993,7 +1015,10 @@ pub async fn serve(
         tracing::info!(%addr, "e-mail receiver listening");
         jobs.push(tokio::spawn(decuma_arbeit::smtp::dienen(smtp, app.exec.clone())));
     }
-    let served = axum::serve(listener, router).with_graceful_shutdown(shutdown()).await;
+    // The peer address counts for the rate limits when no proxy names the caller.
+    let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown())
+        .await;
     worker.abort();
     jobs.iter().for_each(|j| j.abort());
     Ok(served?)

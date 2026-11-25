@@ -199,6 +199,7 @@
   </div>
 </div>
 <Refusal {error} />
+{#if !v && !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
 
 {#if v}
   <Naechster {...schritt} />

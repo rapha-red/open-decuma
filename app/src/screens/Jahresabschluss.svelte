@@ -7,7 +7,7 @@
   // (lock, Saldenvortrag, Berichtigung, Aufbewahrung). A locked year shows the same steps read-only.
   // Everything is computed by the instance (abschluss.arbeitsmappe and the Commands of ADR 0042).
   import { untrack } from 'svelte'
-  import { command, query, type QueryResult, type Warnung } from '../lib/api'
+  import { command, query, Problem, type QueryResult, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, href, go } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -24,6 +24,11 @@
   import Icon from '../lib/Icon.svelte'
   import Baum, { type Knoten } from '../lib/Baum.svelte'
   import Drill from './Drill.svelte'
+  import Crumbs from '../lib/Crumbs.svelte'
+  import type { Snippet } from 'svelte'
+
+  /** The tab bar of Steuern, which this page keeps (D-161). */
+  let { tabs }: { tabs?: Snippet } = $props()
 
   type AM = QueryResult<'abschluss.arbeitsmappe'>
   type VS = AM['vorschlaege'][number]
@@ -38,9 +43,15 @@
   const s = $derived(seg())
   const jahr = $derived(Number(s[2]) || Number(heute().slice(0, 4)) - 1)
   // Without a year in the route: the year before the instance's today (heute() is the instance's
-  // day, not the browser's), the latest year whose closing is due.
+  // day, not the browser's), the latest year whose closing is due; when Decuma keeps the books only
+  // from this year (a conflict: the year before is made outside Decuma), the first year with books.
   $effect(() => {
-    if (!s[2]) go(`/steuern/jahresabschluss/${jahr}`)
+    if (s[2]) return
+    const j = jahr
+    query('abschluss.arbeitsmappe', { jahr: j }).then(
+      () => go(`/steuern/jahresabschluss/${j}`),
+      (e) => go(`/steuern/jahresabschluss/${e instanceof Problem && e.code === 'conflict' ? j + 1 : j}`),
+    )
   })
   const base = $derived(`/steuern/jahresabschluss/${jahr}`)
   const schritt = $derived<Schritt>((SCHRITTE as readonly string[]).includes(s[3]) ? (s[3] as Schritt) : 'uebersicht')
@@ -221,6 +232,8 @@
 </script>
 
 <section class="page">
+  {#if tabs}{@render tabs()}{/if}
+  <Crumbs trail={[[t('nav.steuern'), '#/steuern/fristen'], [t('steuern.meldungen'), '#/steuern/meldungen']]} current={t('ja.titel', { jahr })} />
   <div class="page-head">
     <div>
       <h1>{t('ja.titel', { jahr })}</h1>
