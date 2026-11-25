@@ -16,6 +16,11 @@ const test = basis.extend<object, { instanz: string }>({
 })
 
 test('gehostet: Anmeldung ohne Einrichtungshinweis und Befehl, Registrierung geschlossen mit Kontakt', async ({ page }) => {
+  // The case of production: no Account yet (`eingerichtet: false`), which on a self-hosted installation shows the hint.
+  await page.route('**/v1/queries/installation.links', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), eingerichtet: false } })
+  })
   await page.goto('/#/anmelden')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
   await expect(page.getByText('Konten legen wir im Moment nur auf Anfrage an.')).toBeVisible()

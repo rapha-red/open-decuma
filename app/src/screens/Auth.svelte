@@ -329,7 +329,7 @@
   {:else if schritt === 'registrieren' && zu}
     <h1 tabindex="-1" bind:this={heading}>{t('sh.reg.zu.title')}</h1>
     {#if gehostet}
-      <p>{t('hg.reg.zu.line')}{#if app.links.impressum} <a href={app.links.impressum} target="_blank" rel="noopener">{t('hg.kontakt')}</a>{/if}</p>
+      <p>{t('hg.reg.zu.line')}{#if app.links.impressum}{' '}<a href={app.links.impressum} target="_blank" rel="noopener">{t('hg.kontakt')}</a>{/if}</p>
     {:else}
       <p>{t('sh.reg.zu.line')}</p>
     {/if}

@@ -54,3 +54,12 @@ test('Registrierung geschlossen: die Anmeldung nennt die Einladung, #/registrier
   await expect(page.getByRole('heading', { name: 'Registrierung ist geschlossen' })).toBeVisible()
   await a11y(page)
 })
+test('selbst gehostet ohne Account: die Anmeldung zeigt den Einrichtungsbefehl für den Server', async ({ page }) => {
+  await page.route('**/v1/queries/installation.links', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), eingerichtet: false } })
+  })
+  await page.goto('/#/anmelden')
+  await expect(page.getByRole('heading', { name: 'Diese Installation hat noch keinen Account' })).toBeVisible()
+  await expect(page.getByText('docker compose exec decuma decuma einrichtungslink')).toBeVisible()
+})
