@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic E-Bilanz instance for the format cases of the oracle (tests/cases/jahresabschluss/format.toml):
+     only the Bilanz total and two sub-totals of a Muster GmbH, no master data. Rejected: entry schemata of the taxonomy 6.8 instead of 6.9. -->
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2024-04-01">
+  <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gcd-2024-04-01/de-gcd-2024-04-01-shell.xsd"/>
+  <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gaap-ci-2024-04-01/de-gaap-ci-2024-04-01-shell-fiscal.xsd"/>
+  <xbrli:context id="I-AKTJAHR"><xbrli:entity><xbrli:identifier scheme="http://www.rzf-nrw.de/Steuernummer">STEUERNUMMER</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:instant>2026-12-31</xbrli:instant></xbrli:period></xbrli:context>
+  <xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>
+  <de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">1000.00</de-gaap-ci:bs.ass>
+  <de-gaap-ci:bs.ass.fixAss contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">600.00</de-gaap-ci:bs.ass.fixAss>
+  <de-gaap-ci:bs.ass.currAss contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">400.00</de-gaap-ci:bs.ass.currAss>
+</xbrli:xbrl>
