@@ -1648,11 +1648,14 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             out.push(p);
         }
     }
-    // Umsatzsteuer-Verprobung per Steuerschlüssel: the tax of the year against its base.
-    let ver: Vec<(String, Betrag, Betrag, i64)> = sqlx::query_as(
+    // Umsatzsteuer-Verprobung per Steuerschlüssel: the tax of the year against its base. The
+    // Umsatzsteuer of a key, or where it has none its Vorsteuer (deductible or not); compared by
+    // amount, since base and tax of an input key or of reverse charge sit on different sides.
+    let ver: Vec<(String, Betrag, Betrag, Betrag, i64)> = sqlx::query_as(
         "select l.steuerschluessel,
                 coalesce(sum(case when l.rolle = 'basis' then case when l.seite = 'haben' then l.betrag else -l.betrag end end), 0),
                 coalesce(sum(case when l.rolle = 'steuer' then case when l.seite = 'haben' then l.betrag else -l.betrag end end), 0),
+                coalesce(sum(case when l.rolle in ('vorsteuer', 'nicht_abziehbar') then case when l.seite = 'soll' then l.betrag else -l.betrag end end), 0),
                 count(distinct l.buchung_id)
          from buchungszeile l join buchung b on b.id = l.buchung_id
          where b.betrieb_id = $1 and b.datum between $2 and $3 and l.steuerschluessel is not null group by 1",
@@ -1662,9 +1665,10 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     .bind(j.stichtag)
     .fetch_all(ctx.db())
     .await?;
-    for (key, basis, steuer, n) in ver {
+    for (key, basis, steuer, vorsteuer, n) in ver {
         let Ok(r) = j.plan.regel(&key) else { continue };
         let Some(satz) = r.satz else { continue };
+        let (basis, steuer) = (basis.abs(), if steuer.is_zero() { vorsteuer } else { steuer }.abs());
         if steuer.is_zero() && satz.is_zero() {
             continue;
         }

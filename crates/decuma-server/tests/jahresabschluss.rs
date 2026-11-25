@@ -699,9 +699,11 @@ async fn no_buchung_before_the_opening_values() {
 }
 
 /// Found by the scenario runs: a Zusammenfassende Meldung in the year (an EU customer) made the
-/// workbook of the closing refuse, because the Umsatzsteuer check read it as a Voranmeldung.
+/// workbook of the closing refuse, because the Umsatzsteuer check read it as a Voranmeldung; and
+/// the Verprobung of an input key (Vorsteuer) or of reverse charge reported a difference of the
+/// whole tax, because it read only the Umsatzsteuer line and its sign.
 #[tokio::test]
-async fn the_workbook_opens_with_a_zusammenfassende_meldung_in_the_year() {
+async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_charge() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     i.ok(
@@ -735,7 +737,39 @@ async fn the_workbook_opens_with_a_zusammenfassende_meldung_in_the_year() {
         json!({ "rechnung_id": r["rechnung_id"] }),
     )
     .await;
+    for (nr, kat, satz) in [("ER-1", "buerobedarf", Some("19")), ("ER-2", "software_eu", None)] {
+        let d: Value = i
+            .http
+            .post(format!("{}/v1/dateien", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {nr}\n%%EOF\n").into_bytes())
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let b = i.ok(&t, &m, "beleg.einliefern", json!({ "seiten": [d["hash"]] })).await;
+        let mut zeile = json!({ "kategorie": kat, "netto": "1000.00" });
+        if let Some(s) = satz {
+            zeile["steuersatz"] = json!(s);
+        }
+        i.ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            json!({ "beleg_id": b["beleg_id"], "bezahlt": "bank", "belegdaten": { "belegart": "rechnung",
+                "aussteller": format!("Lieferant {nr}"), "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
+                "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-11-12", "zeilen": [zeile] } }),
+        )
+        .await;
+    }
     let l = i.q(&t, &m, "meldung.liste", json!({})).await;
     assert!(l.to_string().contains("zm-2026-Q4"), "{l}");
-    i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    let w = i.q(&t, &m, "abschluss.arbeitsmappe", json!({ "jahr": 2026 })).await;
+    let v = pruefung(&w, "verprobung");
+    assert_eq!(v.len(), 2, "VST_19 and RC_EU_19: {v:?}");
+    assert!(v.iter().all(|p| p["stand"] == "geprueft"), "{v:?}");
 }

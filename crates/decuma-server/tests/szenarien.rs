@@ -517,7 +517,7 @@ async fn abspielen(name: &str, text: &str) -> (Vec<String>, Vec<Value>, std::tim
                     let o = out.to_string();
                     l.fund(format!(
                         "anchor {p}: expected {w}, got {ist} in {}",
-                        &o[..o.len().min(1500)]
+                        &o[..o.len().min(15000)]
                     ));
                 }
             }
