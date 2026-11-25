@@ -27,5 +27,6 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<ertrag_befehle::ErtragsteuernLesen>(),
     ];
     v.extend(jahr_meldung::commands());
+    v.push(entry::<ebilanz_befehle::DateiLesen>());
     v
 }

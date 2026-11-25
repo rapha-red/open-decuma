@@ -2226,6 +2226,11 @@ pub struct Datei {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Datei2 {
+    pub inhalt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DateiImport {
     pub bankkonto_id: uuid::Uuid,
     /// For a CSV file without a balance column: the closing balance of the statement, which
@@ -2251,6 +2256,11 @@ pub struct DateiPayload {
     /// The content, base64. Not written to the Command-Log.
     pub inhalt: String,
     pub medientyp: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DateiPayload2 {
+    pub jahr: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13086,6 +13096,10 @@ impl crate::Client {
     /// The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release.
     pub async fn dauerfristverlaengerung_lesen(&self, payload: &JahrPayload2) -> Result<Dfv, crate::Error> {
         self.query("dauerfristverlaengerung.lesen", payload).await
+    }
+    /// The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.
+    pub async fn ebilanz_datei(&self, payload: &DateiPayload2) -> Result<Datei2, crate::Error> {
+        self.query("ebilanz.datei", payload).await
     }
     /// The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release.
     pub async fn ebilanz_lesen(&self, payload: &JahrPayload3) -> Result<Jahresmeldung, crate::Error> {

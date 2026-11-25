@@ -4731,6 +4731,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/ebilanz.datei": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen. */
+        post: operations["ebilanz.datei"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/ebilanz.lesen": {
         parameters: {
             query?: never;
@@ -8812,6 +8829,9 @@ export interface components {
             inhalt: string;
             medientyp: string;
         };
+        Datei2: {
+            inhalt: string;
+        };
         DateiImport: {
             /** Format: uuid */
             bankkonto_id: string;
@@ -8845,6 +8865,10 @@ export interface components {
             /** @description The content, base64. Not written to the Command-Log. */
             inhalt: string;
             medientyp: string;
+        };
+        DateiPayload2: {
+            /** Format: int32 */
+            jahr: number;
         };
         Dateien: {
             dateien: components["schemas"]["RechnungDatei"][];
@@ -28205,6 +28229,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dfv"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "ebilanz.datei": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["DateiPayload2"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Datei2"];
                 };
             };
             /** @description Problem */

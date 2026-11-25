@@ -1314,6 +1314,10 @@ class Datei(TypedDict):
     medientyp: str
 
 
+class Datei2(TypedDict):
+    inhalt: str
+
+
 class DateiImport(TypedDict):
     bankkonto_id: str
     endsaldo: NotRequired[Decimal | str | None]
@@ -1326,6 +1330,10 @@ class DateiImport(TypedDict):
 class DateiPayload(TypedDict):
     inhalt: str
     medientyp: str
+
+
+class DateiPayload2(TypedDict):
+    jahr: int
 
 
 class Dateien(TypedDict):
@@ -8046,6 +8054,10 @@ class Methods:
     def dauerfristverlaengerung_lesen(self, payload: JahrPayload2) -> Dfv:
         "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
         return self.query("dauerfristverlaengerung.lesen", payload)
+
+    def ebilanz_datei(self, payload: DateiPayload2) -> Datei2:
+        "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen."
+        return self.query("ebilanz.datei", payload)
 
     def ebilanz_lesen(self, payload: JahrPayload3) -> Jahresmeldung:
         "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release."

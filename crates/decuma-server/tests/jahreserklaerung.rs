@@ -541,6 +541,10 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     .await;
     let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
     assert_eq!(eb["zustand"], "uebermittelt");
+    // The data file is not offered on a real Mandant: neutral refusal with the next step.
+    let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("extern abgegeben"), "{r}");
 
     // 2025: refused like its Jahresabschluss; recorded as filed elsewhere with its values.
     let (s, r) = i

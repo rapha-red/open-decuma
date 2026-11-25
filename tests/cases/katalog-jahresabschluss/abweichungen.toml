@@ -231,19 +231,19 @@ herleitung = "Variante gewählt: Vorzeichen der Position. The sign of a Konto ba
 [[abweichung]]
 id = "ja-ebilanz-012"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the MicroBilG entry schema (nr 1); the writer references the GCD schema and the full fiscal schema, as nr 2 expects. A Jahresabschluss set up under MicroBilG gets no data file until the GuV positions of that schema are mapped."
+herleitung = "Not built (nicht gebaut): the product writes only the form of the kleine Kapitalgesellschaft with the full entry schema (de-gaap-ci-2025-04-01-shell-fiscal.xsd); the MicroBilG form is not offered (nr 1). Nr 2 passes: two schema references, GCD and the full fiscal entry schema."
 
 [[abweichung]]
 id = "ja-ebilanz-014"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the report components BVV (steuerlicher Betriebsvermögensvergleich) and BAL (Anlagenspiegel) are not derived (kb e-bilanz-xbrl-instanz.md, Anwendung Nr. 8); every other GCD value of the case is written as expected. The pre-check names the missing BVV, so the file is not complete."
+herleitung = "Not built: the steuerlicher Betriebsvermögensvergleich (BVV) is a required part; its derivation is pending in the kb. Every other GCD value of the case is written as expected; the pre-check names the missing BVV. Until it is built the product does not offer the E-Bilanz file (ebilanz.datei refuses neutrally); the writer, these cases and the oracle keep running."
 
 [[abweichung]]
 id = "ja-ebilanz-015"
-urteil = "produktentscheidung"
-herleitung = "Nr 1 to 3 are refused by the pre-check (hindernisse). Nr 4: the writer makes final data sets only; a status vorläufig is not offered, so no file that meets no filing duty is made."
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are refused by the pre-check (hindernisse); nr 4: the report status vorläufig is not offered, the writer makes final data sets only."
 
 [[abweichung]]
 id = "ja-ebilanz-017"
 urteil = "nicht_gebaut"
-herleitung = "Not built: nr 1 (facts of a not announced Anlagenspiegel) needs the dimensional table, which the writer does not write. Nr 2 to 4 are found by the pre-check."
+herleitung = "Not built: nr 1, the Anlagenspiegel is a required part; its derivation (dimensional table) is pending in the kb, so the writer does not write it and the product does not offer the file. Nr 2 to 4 are found by the pre-check."

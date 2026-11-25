@@ -243,3 +243,41 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     });
     Ok(b)
 }
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DateiPayload {
+    pub jahr: i32,
+}
+
+#[derive(serde::Serialize, schemars::JsonSchema)]
+pub struct Datei {
+    pub inhalt: String,
+}
+
+/// The data file of the E-Bilanz. Not offered yet: the Betriebsvermögensvergleich and the
+/// Anlagenspiegel, both required parts, are not derived, so a complete file cannot be written.
+/// The writer (`ebilanz_xbrl`) runs in the case catalog and the oracle only.
+pub struct DateiLesen;
+
+impl decuma_commands::Command for DateiLesen {
+    const NAME: &'static str = "ebilanz.datei";
+    const DESCRIPTION: &'static str = "The data file of the E-Bilanz for a program with the official interface. Refused in this version: the file is not offered yet; the E-Bilanz is handed in with another program and recorded with ebilanz.extern_erfassen.";
+    const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
+    type Payload = DateiPayload;
+    type Output = Datei;
+    async fn handle(p: DateiPayload, _ctx: &mut Ctx) -> Result<Datei, Error> {
+        Err(conflict(
+            format!(
+                "this version of Decuma does not offer the data file of the E-Bilanz {}",
+                p.jahr
+            ),
+            format!(
+                "Die Datei der E-Bilanz {} bietet diese Version von Decuma noch nicht an.",
+                p.jahr
+            ),
+            "Hand in the E-Bilanz with a program that has the official interface and record it as filed elsewhere.",
+            "E-Bilanz mit einem Programm mit amtlicher Schnittstelle abgeben und als extern abgegeben vermerken",
+        ))
+    }
+}
