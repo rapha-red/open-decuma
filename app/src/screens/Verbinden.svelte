@@ -1,0 +1,74 @@
+<script lang="ts">
+  // The consent screen of an app that connects over OAuth (ADR 0045): who asks, where the answer
+  // goes, which Mandant and which rights. Connecting is critical like creating an API-Schlüssel:
+  // it needs the second factor (set up here if missing, lib/StepUp.svelte).
+  import { command, query, type Schemas } from '../lib/api'
+  import { app, wechseln } from '../lib/app.svelte'
+  import { t } from '../lib/i18n.svelte'
+  import { route } from '../lib/router.svelte'
+  import type { Key } from '../lib/strings'
+  import Refusal from '../lib/Refusal.svelte'
+
+  const anfrage = { ...route.query } as unknown as Schemas['Anfrage']
+  let info = $state<Schemas['AnfrageInfo'] | null>(null)
+  let error = $state<unknown>(null)
+  let busy = $state(false)
+  let mandant = $state(app.mandant?.mandant_id ?? app.mandanten[0]?.mandant_id ?? '')
+  let schreiben = $state(false)
+  let klassen = $state<Schemas['Freigabeklasse'][]>([])
+  query('oauth.anfrage', anfrage).then((i) => (info = i), (e) => (error = e))
+
+  async function verbinden(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    error = null
+    try {
+      wechseln(mandant)
+      const r = await command('oauth.zustimmen', { anfrage, freigabeklassen: schreiben ? klassen : [] })
+      location.href = r.weiterleitung
+    } catch (err) {
+      error = err
+      busy = false
+    }
+  }
+</script>
+
+<header class="bare-top"><span class="wordmark"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</span></header>
+<main class="narrow" id="main">
+  {#if info}
+    <h1>{t('verbinden.titel', { app: info.client_name })}</h1>
+    <p>{t('verbinden.text', { app: info.client_name })}</p>
+    <p class="quiet">{t('verbinden.ziel', { host: info.redirect_host })}</p>
+    {#if info.nur_lokal}<p class="note attn" role="note">{t('verbinden.lokal')}</p>{/if}
+    <form id="verbinden-form" onsubmit={verbinden}>
+      <div class="field">
+        <label for="v-mandant">{t('verbinden.mandant')}</label>
+        <select id="v-mandant" bind:value={mandant} required>
+          {#each app.mandanten as m (m.mandant_id)}<option value={m.mandant_id}>{m.anzeigename}</option>{/each}
+        </select>
+      </div>
+      <fieldset>
+        <legend>{t('verbinden.rechte')}</legend>
+        <label class="check"><input type="radio" name="v-art" value={false} bind:group={schreiben} />{t('verbinden.lesen')}</label>
+        {#if info.angefragt.length}
+          <label class="check"><input type="radio" name="v-art" value={true} bind:group={schreiben} />{t('verbinden.schreiben')}</label>
+          {#if schreiben}
+            {#each info.angefragt as k (k)}
+              <label class="check"><input type="checkbox" value={k} bind:group={klassen} />{t(`klasse.${k}` as Key)}</label>
+            {/each}
+          {/if}
+        {/if}
+      </fieldset>
+      <p class="quiet">{t('verbinden.nie')}</p>
+      <Refusal {error} />
+      <div class="actions">
+        <a class="btn" href={info.ablehnen}>{t('verbinden.ablehnen')}</a>
+        <button class="btn primary" disabled={busy || !mandant}>{t('verbinden.erlauben')}</button>
+      </div>
+    </form>
+    <p class="quiet">{t('verbinden.widerruf')}</p>
+  {:else if error}
+    <h1>{t('verbinden.fehler')}</h1>
+    <Refusal {error} />
+  {/if}
+</main>

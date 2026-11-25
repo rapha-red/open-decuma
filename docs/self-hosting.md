@@ -128,6 +128,15 @@ export DECUMA_URL=http://127.0.0.1:8080 DECUMA_API_KEY=<token>
 
 `decuma <command> --help` lists every field with its allowed values, nested fields and which are required; the exit codes are at its end. An MCP client starts `decuma mcp` with `DECUMA_URL` and `DECUMA_API_KEY` in its environment.
 
+### Remote MCP over HTTPS (AI apps with custom connectors)
+
+With `DECUMA_MCP=an` the server answers MCP over Streamable HTTP at `<DECUMA_PUBLIC_URL>/mcp`: the same tools, the same Freigaberichtlinie and the same refusals as `decuma mcp`, without a local binary. Off by default. Protocol revision 2026-07-28 and, for older clients, 2025-11-25, 2025-06-18 and 2025-03-26 (no sessions, no stream on GET). Serve it behind TLS (see TLS); the server refuses a browser request from another origin.
+
+- **With an API-Schlüssel** (`DECUMA_MCP=an` or `oauth`): the client sends `Authorization: Bearer <API-Schlüssel>` on every request. Claude Code: `claude mcp add --transport http decuma https://decuma.example.com/mcp --header "Authorization: Bearer <API-Schlüssel>"`.
+- **With OAuth** (`DECUMA_MCP=oauth`): the installation is its own authorization server (OAuth 2.1, PKCE S256, Client ID Metadata Documents and dynamic client registration, refresh tokens rotated, revocation). An app needs only the address `https://decuma.example.com/mcp`; the person signs in to Decuma (with the second factor if on), picks one Mandant and what the app may do, and confirms with the second factor. The connection is an API-Schlüssel of that person for that Mandant: it shows under Konto > Automatisierung > Schnittstellen as "verbundene App" and is revoked there. `DECUMA_PUBLIC_URL` must be the https address the app reaches; it is the issuer and the resource of the tokens. Claude: Settings > Connectors > Add custom connector, address `https://decuma.example.com/mcp`. ChatGPT (developer mode): a connector with that address and authentication OAuth.
+
+Whichever way: every Command needs a `begruendung` and is logged with the key or the connected app as actor; Commands only a person may do (the Freigabe of a Meldung) and Commands that need the second factor are never executed over MCP and answer `needs_human`.
+
 ### Notes for some machines
 
 - Windows with WSL 2: the way in `heimnetz` needs mirrored networking (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`, then `wsl --shutdown`); with the default NAT networking other devices of the home network cannot reach the port, and the address the setup finds is WSL's own.
@@ -218,6 +227,7 @@ Everything comes from the environment.
 | `DECUMA_ZEITZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
 | `DECUMA_BELEG_TYPEN`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_SEITEN` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
+| `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default), `an` (API-Schlüssel), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
 
 ## Backups
 

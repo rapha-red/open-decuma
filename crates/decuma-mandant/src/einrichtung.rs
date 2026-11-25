@@ -319,6 +319,8 @@ pub struct Installation {
     /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
     /// commands of a self-hosted installation.
     pub gehostet: bool,
+    /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
+    pub mcp: crate::Mcp,
 }
 
 pub struct InstallationLesen;
@@ -341,12 +343,14 @@ impl Command for InstallationLesen {
             Zustellung::Protokoll
         };
         let gehostet = s.get::<Einstellungen>().is_ok_and(|e| e.gehostet);
+        let mcp = s.get::<crate::Mcp>().map_or(crate::Mcp::Aus, |m| *m);
         Ok(Installation {
             links: s.get::<Einstellungen>().map(|e| e.links.clone()).unwrap_or_default(),
             zustellung,
             registrierung: s.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r),
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
+            mcp,
         })
     }
 }

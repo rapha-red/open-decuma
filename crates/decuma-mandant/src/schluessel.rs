@@ -76,62 +76,70 @@ impl Command for Anlegen {
     type Payload = AnlegenPayload;
     type Output = Neu;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Neu, Error> {
-        let account = nur_menschen(ctx)?;
-        if let Some(r) = mitglied_rechte(ctx, account).await? {
-            // Keys are administration: a team member needs Verwalten (existing keys stay).
-            if !r.hat("verwalten") {
-                return Err(Error::new(
-                    Code::NotAllowed,
-                    "creating an API-Schlüssel needs the capability verwalten",
-                )
-                .de("Einen API-Schlüssel anzulegen braucht das Recht „Verwalten“.")
-                .next("Ask the Inhaber for the capability Verwalten.")
-                .next_de("Bitte den Inhaber um das Recht „Verwalten“."));
-            }
-            for k in &p.freigabeklassen {
-                let ok = match k {
-                    Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
-                    Freigabeklasse::ExternalCommunication | Freigabeklasse::Sammelkorrektur => r.hat("bearbeiten"),
-                    Freigabeklasse::Filing => false,
-                    Freigabeklasse::Einreichung => r.hat("freigabe"),
-                };
-                if !ok {
-                    return Err(Error::new(
-                        Code::NotAllowed,
-                        format!("the Freigabeklasse {} lies outside your capabilities", klasse_str(*k)),
-                    )
-                    .de(format!(
-                        "Die Freigabeklasse {} liegt außerhalb deiner Rechte.",
-                        klasse_str(*k)
-                    ))
-                    .next("Ask the Inhaber for the capability.")
-                    .next_de("Bitte den Inhaber um das Recht."));
-                }
-            }
-        }
-        let id = Uuid::new_v4();
-        let secret = random_secret();
-        let mandant = ctx.target.id();
-        let klassen: Vec<&str> = p.freigabeklassen.iter().map(|k| klasse_str(*k)).collect();
-        sqlx::query(
-            "insert into api_schluessel (mandant_id, id, bezeichnung, token_hash, freigabeklassen, gueltig_bis, erstellt_am, erstellt_von)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)",
-        )
-        .bind(mandant)
-        .bind(id)
-        .bind(&p.bezeichnung)
-        .bind(sha256(secret.as_bytes()))
-        .bind(&klassen)
-        .bind(p.gueltig_bis)
-        .bind(ctx.now)
-        .bind(account)
-        .execute(ctx.db())
-        .await?;
+        let (id, secret) = anlegen(&p, None, ctx).await?;
         Ok(Neu {
             id,
-            token: token("dk", mandant, id, &secret),
+            token: token("dk", ctx.target.id(), id, &secret),
         })
     }
+}
+
+/// Creates a key for the person who calls, within their capabilities; `app` is the client_id of
+/// an app connected over OAuth. Returns the id and the secret.
+pub async fn anlegen(p: &AnlegenPayload, app: Option<&str>, ctx: &mut Ctx) -> Result<(Uuid, String), Error> {
+    let account = nur_menschen(ctx)?;
+    if let Some(r) = mitglied_rechte(ctx, account).await? {
+        // Keys are administration: a team member needs Verwalten (existing keys stay).
+        if !r.hat("verwalten") {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "creating an API-Schlüssel needs the capability verwalten",
+            )
+            .de("Einen API-Schlüssel anzulegen braucht das Recht „Verwalten“.")
+            .next("Ask the Inhaber for the capability Verwalten.")
+            .next_de("Bitte den Inhaber um das Recht „Verwalten“."));
+        }
+        for k in &p.freigabeklassen {
+            let ok = match k {
+                Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
+                Freigabeklasse::ExternalCommunication | Freigabeklasse::Sammelkorrektur => r.hat("bearbeiten"),
+                Freigabeklasse::Filing => false,
+                Freigabeklasse::Einreichung => r.hat("freigabe"),
+            };
+            if !ok {
+                return Err(Error::new(
+                    Code::NotAllowed,
+                    format!("the Freigabeklasse {} lies outside your capabilities", klasse_str(*k)),
+                )
+                .de(format!(
+                    "Die Freigabeklasse {} liegt außerhalb deiner Rechte.",
+                    klasse_str(*k)
+                ))
+                .next("Ask the Inhaber for the capability.")
+                .next_de("Bitte den Inhaber um das Recht."));
+            }
+        }
+    }
+    let id = Uuid::new_v4();
+    let secret = random_secret();
+    let mandant = ctx.target.id();
+    let klassen: Vec<&str> = p.freigabeklassen.iter().map(|k| klasse_str(*k)).collect();
+    sqlx::query(
+        "insert into api_schluessel (mandant_id, id, bezeichnung, token_hash, freigabeklassen, gueltig_bis, erstellt_am, erstellt_von, oauth_client_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(mandant)
+    .bind(id)
+    .bind(&p.bezeichnung)
+    .bind(sha256(secret.as_bytes()))
+    .bind(&klassen)
+    .bind(p.gueltig_bis)
+    .bind(ctx.now)
+    .bind(account)
+    .bind(app)
+    .execute(ctx.db())
+    .await?;
+Ok((id, secret))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -148,6 +156,8 @@ pub struct Info {
     pub erstellt_am: DateTime<Utc>,
     /// aktiv, widerrufen or abgelaufen.
     pub status: String,
+    /// The app connected over OAuth (its client_id); none for a key created by hand.
+    pub app: Option<String>,
 }
 
 const SPALTEN: Spalten = Spalten {
@@ -165,6 +175,7 @@ type Row = (
     Option<DateTime<Utc>>,
     Option<DateTime<Utc>>,
     DateTime<Utc>,
+    Option<String>,
 );
 
 pub struct Liste;
@@ -194,7 +205,7 @@ impl Command for Liste {
             _ => None,
         };
         let rows: Vec<Row> = sqlx::query_as(
-            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am from api_schluessel
+            "select id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am, oauth_client_id from api_schluessel
              where $1::uuid is null or erstellt_von = $1 order by erstellt_am",
         )
         .bind(nur_von)
@@ -204,7 +215,8 @@ impl Command for Liste {
         let rows = rows
             .into_iter()
             .map(
-                |(id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am)| Info {
+                |(id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am, app)| Info {
+                    app,
                     status: if widerrufen_am.is_some() {
                         "widerrufen"
                     } else if gueltig_bis.is_some_and(|b| b <= now) {

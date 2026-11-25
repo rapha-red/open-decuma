@@ -21,11 +21,15 @@ use decuma_ports::{
 use sqlx::PgPool;
 
 mod dateien;
+mod mcp;
+pub mod oauth;
 pub mod einmal;
 pub mod export;
 mod run;
 mod web;
 pub use run::run;
+
+pub use decuma_mandant::Mcp;
 
 /// The flags the open layer declares.
 pub const ERIC: Flag = Flag {
@@ -56,6 +60,8 @@ pub fn entries() -> Vec<Entry> {
     entries.extend(decuma_arbeit::commands());
     entries.push(decuma_commands::entry::<export::Exportieren>());
     entries.push(decuma_commands::entry::<export::BelegeZip>());
+    entries.push(decuma_commands::entry::<oauth::Ansehen>());
+    entries.push(decuma_commands::entry::<oauth::Zustimmen>());
     entries
 }
 
@@ -345,7 +351,8 @@ impl App {
             .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
             .with_arc(ablage)
-            .with(einstellungen);
+            .with(einstellungen)
+            .with(Mcp::from_env().map_err(anyhow::Error::msg)?);
         if dev {
             // A frozen dev clock (`decuma dev --clock`) must not lock out an authenticator app.
             services = services.with(decuma_mandant::TotpEchtzeit(Arc::new(SystemClock)));
@@ -469,6 +476,12 @@ impl App {
         self
     }
 
+    /// The installation with the remote MCP endpoint switched as given.
+    pub fn mit_mcp(mut self, m: Mcp) -> Self {
+        self.exec.services = Arc::new((*self.exec.services).clone().with(m));
+        self
+    }
+
     /// The installation with its registration policy (unset: open).
     pub fn mit_registrierung(mut self, r: decuma_mandant::Registrierung) -> Self {
         self.exec.services = Arc::new((*self.exec.services).clone().with(r));
@@ -513,8 +526,12 @@ fn routes(app: App, secure_cookie: bool) -> Router {
             "/v1/eingang/{mandant}",
             post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
         )
-        .with_state(app)
+        .with_state(app.clone())
         .merge(api)
+        .merge(match app.exec.services.get::<Mcp>().map(|m| *m) {
+            Ok(m) if m != Mcp::Aus => mcp::routes(app, m),
+            _ => Router::new(),
+        })
         .fallback(web::datei)
 }
 

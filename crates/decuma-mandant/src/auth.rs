@@ -12,6 +12,28 @@ use sqlx::PgPool;
 
 use crate::{parse_token, sha256};
 
+/// The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
+/// `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Mcp {
+    #[default]
+    Aus,
+    An,
+    Oauth,
+}
+
+impl Mcp {
+    pub fn from_env() -> Result<Self, String> {
+        match std::env::var("DECUMA_MCP").unwrap_or_default().trim() {
+            "" | "aus" => Ok(Mcp::Aus),
+            "an" => Ok(Mcp::An),
+            "oauth" => Ok(Mcp::Oauth),
+            v => Err(format!("DECUMA_MCP: {v:?} is aus, an or oauth")),
+        }
+    }
+}
+
 pub struct Zugang {
     pub pool: PgPool,
     pub clock: Arc<dyn Clock>,
@@ -43,7 +65,70 @@ fn address(headers: &HeaderMap) -> Option<String> {
         .map(|v| v.trim().to_string())
 }
 
+/// A key `k` is valid at `$3`: not revoked, not expired, and its creator still has their Zugriff
+/// (read-only limits it through the policy).
+macro_rules! key_gilt {
+    () => {
+        "k.widerrufen_am is null and (k.gueltig_bis is null or k.gueltig_bis > $3)
+    and (k.erstellt_von is null
+         or exists(select 1 from mandant where inhaber_account_id = k.erstellt_von)
+         or exists(select 1 from zugriff z where z.mitglied = k.erstellt_von and z.zustand = 'erteilt'))"
+    };
+}
+
+fn app_token_refused() -> Error {
+    Error::new(Code::NotAuthenticated, "the token is unknown, expired or revoked")
+        .de("Das Token ist unbekannt, abgelaufen oder widerrufen.")
+        .next("Connect the app again.")
+        .next_de("Verbinde die App neu.")
+}
+
 impl Zugang {
+    /// The caller of the MCP endpoint: an API-Schlüssel (`dk.`) or the access token of an app
+    /// connected over OAuth (`do.`), which counts as the key of that connection. Never a session:
+    /// whoever acts through MCP is a program.
+    pub async fn mcp(&self, headers: &HeaderMap, scope: Scope) -> Result<Caller, Error> {
+        let bearer = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::trim)
+            .unwrap_or_default();
+        if bearer.starts_with("dk.") {
+            return self.authenticate(headers, scope, false).await;
+        }
+        let Some((mandant, id, secret)) = parse_token(bearer, "do") else {
+            return Err(Error::new(Code::NotAuthenticated, "give an API-Schlüssel or connect the app")
+                .de("Gib einen API-Schlüssel an oder verbinde die App."));
+        };
+        if scope != Scope::Mandant {
+            return Err(app_token_refused());
+        }
+        let mut tx = decuma_store::begin_mandant(&self.pool, MandantId(mandant))
+            .await
+            .map_err(crate::internal)?;
+        let row: Option<(bool, Uuid)> = sqlx::query_as(concat!(
+            "select t.token_hash = $2 and t.art = 'access' and t.laeuft_ab_am > $3 and ",
+            key_gilt!(),
+            ", k.id from oauth_token t join api_schluessel k on k.id = t.schluessel_id where t.id = $1"
+        ))
+        .bind(id)
+        .bind(sha256(secret.as_bytes()))
+        .bind(self.clock.now())
+        .fetch_optional(&mut *tx)
+        .await?;
+        match row {
+            Some((true, key)) => Ok(Caller {
+                actor: Actor::ApiSchluessel { id: key },
+                target: Target::Mandant(MandantId(mandant)),
+                session: None,
+                address: address(headers),
+                sprache: None,
+            }),
+            _ => Err(app_token_refused()),
+        }
+    }
+
     /// Checks the session; returns the Account's stored language.
     async fn session(&self, account: Uuid, id: Uuid, secret: &str) -> Result<Option<Sprache>, Error> {
         let mut tx = decuma_store::begin_account(&self.pool, AccountId(account))
@@ -71,13 +156,7 @@ impl Zugang {
             .map_err(crate::internal)?;
         let row: Option<(bool, Option<Uuid>)> = sqlx::query_as(
             // A key ends with its creator's Zugriff (read-only limits it through the policy).
-            "select token_hash = $2 and widerrufen_am is null and (gueltig_bis is null or gueltig_bis > $3)
-                    and (erstellt_von is null
-                         or exists(select 1 from mandant where inhaber_account_id = k.erstellt_von)
-                         or exists(select 1 from zugriff z where z.mitglied = k.erstellt_von
-                                   and z.zustand = 'erteilt')),
-                    erstellt_von
-             from api_schluessel k where id = $1",
+            concat!("select token_hash = $2 and ", key_gilt!(), ", erstellt_von from api_schluessel k where id = $1"),
         )
         .bind(id)
         .bind(sha256(secret.as_bytes()))

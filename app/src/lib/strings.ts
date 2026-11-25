@@ -14,6 +14,7 @@ import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
+import { VERBINDEN } from './strings/verbinden.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1951,6 +1952,7 @@ export const S = {
   ...JE,
   ...RECHTSFORM,
   ...ZM,
+  ...VERBINDEN,
   ...VERWALTUNG,
 } satisfies Record<string, Entry>
 
