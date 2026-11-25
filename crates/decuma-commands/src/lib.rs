@@ -217,6 +217,56 @@ impl Code {
         sprache.pick(en, de)
     }
 
+    /// What is wrong and what to do next, for a person in the web app: in place of a text of the
+    /// instance that names a header, a CLI command, a schema or a token ([`technisch`]).
+    pub fn fuer_menschen(self, sprache: Sprache) -> (&'static str, &'static str) {
+        let (en, de) = match self {
+            Code::Validation => (
+                ("Something in your input does not fit.", "Please check your input."),
+                ("Etwas an deiner Eingabe passt nicht.", "Bitte prüfe deine Eingaben."),
+            ),
+            Code::NotAuthenticated => (
+                ("You are not signed in.", "Please sign in again."),
+                ("Du bist nicht angemeldet.", "Bitte melde dich neu an."),
+            ),
+            Code::UnknownCommand => (
+                (
+                    "This is not available here.",
+                    "Reload the page; if it persists, contact support.",
+                ),
+                (
+                    "Das gibt es hier nicht.",
+                    "Lade die Seite neu; wenn es bleibt, melde dich beim Support.",
+                ),
+            ),
+            Code::IdempotencyConflict => (
+                (
+                    "This was already sent with other values.",
+                    "Reload the page and try again.",
+                ),
+                (
+                    "Das wurde schon mit anderen Werten gesendet.",
+                    "Lade die Seite neu und versuche es noch einmal.",
+                ),
+            ),
+            Code::Internal => (
+                ("Something went wrong on our side.", "Please try again later."),
+                (
+                    "Bei uns ist etwas schiefgelaufen.",
+                    "Bitte versuche es später noch einmal.",
+                ),
+            ),
+            _ => (
+                ("This did not work.", self.next_step(Sprache::En)),
+                ("Das hat nicht geklappt.", self.next_step(Sprache::De)),
+            ),
+        };
+        match sprache {
+            Sprache::De => de,
+            Sprache::En => en,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Code::Validation => "validation",
@@ -375,6 +425,47 @@ impl Error {
             Sprache::En => self.next_step.as_ref(),
         };
         given.map_or_else(|| self.code.next_step(sprache), String::as_str)
+    }
+}
+
+/// Words a person in the web app never reads: they are for API, CLI and MCP callers.
+pub const TECHNISCH: &[&str] = &[
+    "header",
+    "openapi",
+    "--help",
+    "bearer",
+    "decuma_",
+    "decuma login",
+    "payload",
+    "schema",
+    "json",
+    "idempotency",
+    "/v1/",
+    // the field names of a payload, as a serde refusal quotes them
+    "`",
+];
+
+/// Whether a text is meant for a program or a developer, not for a person ([`TECHNISCH`]).
+pub fn technisch(text: &str) -> bool {
+    let t = text.to_lowercase();
+    TECHNISCH.iter().any(|w| t.contains(w))
+}
+
+impl Error {
+    /// `detail` and `next_step` for the audience: API, CLI and MCP keep the precise technical
+    /// texts; a person in the web app (`web`) gets plain words where a text is technical, and the
+    /// precise text of an internal error never.
+    pub fn texte(&self, sprache: Sprache, web: bool) -> (&str, &str) {
+        let (detail, next) = (self.detail(sprache), self.next_step(sprache));
+        if !web {
+            return (detail, next);
+        }
+        let (d, n) = self.code.fuer_menschen(sprache);
+        let intern = self.code == Code::Internal;
+        (
+            if intern || technisch(detail) { d } else { detail },
+            if intern || technisch(next) { n } else { next },
+        )
     }
 }
 
@@ -1572,6 +1663,32 @@ fn truncate(t: DateTime<Utc>) -> DateTime<Utc> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A person in the web app never reads a header, a CLI command, a schema or a token; API,
+    /// CLI and MCP callers keep the technical texts.
+    #[test]
+    fn a_person_in_the_web_app_reads_no_technical_text() {
+        for code in Code::ALL {
+            for s in [Sprache::De, Sprache::En] {
+                let (d, n) = code.fuer_menschen(s);
+                assert!(!technisch(d) && !technisch(n), "{code:?} {s:?}: {d} {n}");
+                let e = Error::new(code, "name the Decuma-Mandant header").de("Header fehlt");
+                let (d, n) = e.texte(s, true);
+                assert!(!technisch(d) && !technisch(n), "{code:?} {s:?}: {d} {n}");
+                assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+            }
+        }
+        assert!(
+            technisch(Code::Validation.next_step(Sprache::De)),
+            "the API default stays precise"
+        );
+        let plain = Error::new(Code::Conflict, "taken").de("Schon vergeben.");
+        assert_eq!(
+            plain.texte(Sprache::De, true).0,
+            "Schon vergeben.",
+            "a plain detail stays"
+        );
+    }
 
     /// Every refusal names a next step in German and English: a code's default, or the
     /// Command's own, which wins; no em dash and no exclamation mark.

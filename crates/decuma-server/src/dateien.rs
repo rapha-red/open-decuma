@@ -25,7 +25,7 @@ fn sprache(headers: &HeaderMap) -> decuma_commands::Sprache {
 pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Response {
     let caller = match app.auth.authenticate(&headers, Scope::Mandant, false).await {
         Ok(c) => c,
-        Err(e) => return decuma_api::problem(&e, sprache(&headers)),
+        Err(e) => return decuma_api::problem(&e, sprache(&headers), decuma_api::is_web(&headers)),
     };
     let sprache = decuma_api::accept_language(&headers)
         .or(caller.sprache)
@@ -51,7 +51,7 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
     };
     match app.exec.execute(call).await {
         Ok(v) => Json(v).into_response(),
-        Err(e) => decuma_api::problem(&e, sprache),
+        Err(e) => decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
     }
 }
 
@@ -59,7 +59,7 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
 pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
     let caller = match app.auth.authenticate(headers, Scope::Mandant, false).await {
         Ok(c) => c,
-        Err(e) => return decuma_api::problem(&e, sprache(headers)),
+        Err(e) => return decuma_api::problem(&e, sprache(headers), decuma_api::is_web(headers)),
     };
     let sprache = decuma_api::accept_language(headers)
         .or(caller.sprache)
@@ -68,17 +68,19 @@ pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
         return decuma_api::problem(
             &Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."),
             sprache,
+            decuma_api::is_web(headers),
         );
     };
     let Some(h) = hex::decode(hash).ok().and_then(|b| <[u8; 32]>::try_from(b).ok()) else {
         return decuma_api::problem(
             &Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."),
             sprache,
+            decuma_api::is_web(headers),
         );
     };
     let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
         Ok(a) => a,
-        Err(e) => return decuma_api::problem(&e, sprache),
+        Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(headers)),
     };
     let gelesen = async {
         let mut db = decuma_store::begin_mandant(&app.exec.pool, mandant)
@@ -106,7 +108,7 @@ pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
             } else {
                 e
             };
-            decuma_api::problem(&e, sprache)
+            decuma_api::problem(&e, sprache, decuma_api::is_web(headers))
         }
     }
 }

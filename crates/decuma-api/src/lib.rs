@@ -131,16 +131,18 @@ pub fn status(code: Code) -> StatusCode {
     }
 }
 
-/// RFC 9457 problem details with the stable code, in the caller's language.
-pub fn problem(e: &Error, sprache: Sprache) -> Response {
+/// RFC 9457 problem details with the stable code, in the caller's language; plain words for a
+/// person in the web app (`web`, [`Error::texte`]).
+pub fn problem(e: &Error, sprache: Sprache, web: bool) -> Response {
     let s = status(e.code);
+    let (detail, next_step) = e.texte(sprache, web);
     let body = json!({
         "type": format!("urn:decuma:problem:{}", e.code.as_str()),
         "title": e.code.as_str().replace('_', " "),
         "status": s.as_u16(),
         "code": e.code.as_str(),
-        "detail": e.detail(sprache),
-        "next_step": e.next_step(sprache),
+        "detail": detail,
+        "next_step": next_step,
     });
     (
         s,
@@ -178,7 +180,7 @@ async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: By
     let (result, sprache) = call(&api, kind, &name, &headers, &body).await;
     let mut v = match result {
         Ok(v) => v,
-        Err(e) => return problem(&e, sprache),
+        Err(e) => return problem(&e, sprache, is_web(&headers)),
     };
     let mut set_cookie = None;
     if kind == Kind::Command && is_web(&headers) {
