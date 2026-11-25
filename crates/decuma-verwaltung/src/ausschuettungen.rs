@@ -634,3 +634,64 @@ pub async fn plan_zeilen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<(NaiveDate, Bet
         .map(|(d, t)| Ok((d, serde_json::from_value::<Tag>(t).map_err(internal)?.abfuehrung())))
         .collect()
 }
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BescheinigungPayload {
+    /// The Gesellschafterbeschluss of the distribution.
+    pub beschluss_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Bescheinigung {
+    pub gesellschafter: String,
+    pub daten: a::Bescheinigungsdaten,
+}
+
+pub struct Bescheinigungsdaten;
+
+impl Command for Bescheinigungsdaten {
+    const NAME: &'static str = "ausschuettung.bescheinigungsdaten";
+    const DESCRIPTION: &'static str = "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (ausschuettung.buchen). The document itself is not built.";
+    const KIND: Kind = Kind::Query;
+    type Payload = BescheinigungPayload;
+    type Output = Vec<Bescheinigung>;
+    async fn handle(p: BescheinigungPayload, ctx: &mut Ctx) -> Result<Vec<Bescheinigung>, Error> {
+        let jahr: Option<i32> = sqlx::query_scalar("select geschaeftsjahr from ausschuettung_beschluss where id = $1")
+            .bind(p.beschluss_id)
+            .fetch_optional(ctx.db())
+            .await?;
+        let jahr = jahr.ok_or_else(|| {
+            Error::new(Code::NotFound, "no such Gesellschafterbeschluss")
+                .de("Diesen Gesellschafterbeschluss gibt es nicht.")
+        })?;
+        // The payment to the Finanzamt is the fourth Buchung of ausschuettung.buchen.
+        let row: Option<(NaiveDate, NaiveDate, Value, Value, Option<NaiveDate>)> = sqlx::query_as(
+            "select a.beschluss_am, a.zufluss, a.angaben, a.tag, (select b.datum from buchung b where b.id = a.buchungen[4])
+               from ausschuettung a where a.beschluss_id = $1 order by a.erfasst_am limit 1",
+        )
+        .bind(p.beschluss_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let Some((beschluss, zufluss, angaben, tag, abgefuehrt)) = row else {
+            return Err(conflict(
+                "the Steuerbescheinigung follows the payout and the payment of the withheld tax",
+                "Die Steuerbescheinigung folgt erst auf die Auszahlung und die Zahlung der einbehaltenen Steuer.",
+                "Post the distribution first (ausschuettung.buchen).",
+                "erst buchen",
+            ));
+        };
+        let e: Eingaben = serde_json::from_value(angaben).map_err(internal)?;
+        let t: Tag = serde_json::from_value(tag).map_err(internal)?;
+        e.gesellschafter
+            .iter()
+            .zip(&t.je_gesellschafter)
+            .map(|(g, abzug)| {
+                Ok(Bescheinigung {
+                    gesellschafter: g.name.clone(),
+                    daten: a::bescheinigungsdaten(beschluss, zufluss, jahr, abzug, abgefuehrt)?,
+                })
+            })
+            .collect()
+    }
+}
