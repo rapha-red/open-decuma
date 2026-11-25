@@ -191,6 +191,10 @@
 </Confirm>
 
 <style>
+  .kasse .hero-betrag {
+    font-size: 2rem;
+    margin: 0;
+  }
   .kassenbuch {
     width: 100%;
     border-collapse: collapse;

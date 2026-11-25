@@ -293,8 +293,8 @@
   const antwortText = (r: Vorgang['rueckfragen'][number]) => r.antworten.find((a) => a.code === r.antwort)?.text ?? (r.antwort === 'datiert' ? t('vorgang.antwort.datiert') : r.antwort === 'kurs_erfasst' ? t('vorgang.antwort.kurs') : r.antwort === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
 </script>
 
-  {#snippet kopfFelder()}
-          {#each KOPF as k (k)}
+  {#snippet kopfFelder(keys: readonly (typeof KOPF)[number][])}
+          {#each keys as k (k)}
             {@const alt = korrigiert(k)}
             <div class="feldzeile">
               <label class="field" for={`vg-${k}`}>
@@ -311,7 +311,7 @@
           {/each}
   {/snippet}
 
-<Sheet title={titel} sub={[zustand, beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
+<Sheet title={titel} sub={[beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
   <Refusal {error} />
   <div class="vorgang" class:ohne-beleg={!beleg && !andere}>
     <div>
@@ -332,8 +332,8 @@
     </div>
 
     <div>
-      {#if v && betrag !== null}
-        <p class="kopf"><span class="status {dot}">{zustand}</span><span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span></p>
+      {#if v}
+        <p class="kopf"><span class="status {dot}">{zustand}</span>{#if betrag !== null}<span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span>{/if}</p>
       {/if}
       {#if v}
         {#if offen}
@@ -461,9 +461,8 @@
       {#if bd || (bearbeitbar && beleg)}
         <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
           <h3>{t('vorgang.belegdaten')}</h3>
-          {#if leer}
-            <!-- Zeilen first, the head fields behind "Weitere Angaben" -->
-          {:else}{@render kopfFelder()}{/if}
+          <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
+          {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bearbeitbar && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}
             <Zeilen bind:zeilen {liste} id="vg" waehrung={text(fe.waehrung) || undefined} />
@@ -487,7 +486,7 @@
           {#if bearbeitbar && !gebucht}
             <WieBezahlt bind:value={f.bezahlt} />
           {/if}
-          {#if leer}<details class="weitere"><summary>{t('vorgang.weitere')}</summary>{@render kopfFelder()}</details>{/if}
+          {#if leer}<details class="weitere"><summary>{t('vorgang.weitere')}</summary>{@render kopfFelder(['aussteller', 'rechnungsnummer'])}</details>{/if}
           {#if bearbeitbar && bd}
             <label class="field"><span>{t('vorgang.begruendung')}</span><input bind:value={f.begruendung} /></label>
           {/if}

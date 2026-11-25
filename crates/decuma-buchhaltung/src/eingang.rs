@@ -950,6 +950,7 @@ type VorgangRow = (
     Option<DateTime<Utc>>,
     bool,
     Option<Value>,
+    Option<String>,
 );
 
 impl Felder {
@@ -1001,7 +1002,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
              order by d.erfasst_am desc, d.id desc limit 1),
            (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
-           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1)
+           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
+           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1)
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
@@ -1011,7 +1013,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     let mut zeilen: Vec<Vorgangszeile> = rows
         .into_iter()
         .map(
-            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug)| {
+            |(id, zustand, erstellt_am, erstellt_von, belege, felder, eingang, offen, bezug, buchungstext)| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
                 let bz = bezug.unwrap_or(Value::Null);
@@ -1019,6 +1021,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 let zeile = match (&f.aussteller, &f.belegdatum) {
                     (Some(a), Some(d)) => format!("{}, {}", a.wert, s.tag(d.wert)),
                     (Some(a), None) => a.wert.clone(),
+                    _ if buchungstext.is_some() => buchungstext.clone().unwrap_or_default(),
                     _ if um.is_some() => um
                         .as_ref()
                         .map(|(w, b, d)| umsatz_zeile(s, w, *b, *d))
@@ -1439,9 +1442,16 @@ impl Command for VorgangLesen {
             None => None,
         };
         let kopf = belege.iter().find_map(|b| b.belegdaten.as_ref()).map(|d| &d.felder);
+        let buchungstext: Option<String> = sqlx::query_scalar(
+            "select text from buchung where vorgang_id = $1 and storno_von is null order by nummer limit 1",
+        )
+        .bind(p.vorgang_id)
+        .fetch_optional(ctx.db())
+        .await?;
         let titel = kopf
             .and_then(|f| f.aussteller.as_ref().map(|a| a.wert.clone()))
-            .or_else(|| um.as_ref().map(|u| u.0.clone()));
+            .or_else(|| um.as_ref().map(|u| u.0.clone()))
+            .or(buchungstext);
         let betrag = kopf
             .and_then(|f| f.brutto_gesamt())
             .or_else(|| um.as_ref().map(|u| u.1));

@@ -31,13 +31,14 @@ async function mandant(page: import('@playwright/test').Page) {
   return { mandant: mandant!, h, bankkonto: k.body.bankkonto_id as string }
 }
 
-/** One debit without a Beleg or a Posten: a Rückfrage. */
-async function umsatz(page: import('@playwright/test').Page, h: H, konto: string, tag: string, betrag: string, name: string) {
+/** Debits without a Beleg or a Posten: Rückfragen. */
+async function umsaetze(page: import('@playwright/test').Page, h: H, konto: string, zeilen: [string, string, string][]) {
+  const ende = zeilen.reduce((x, z) => x + Number(z[1]), 10000)
   const r = await api(page.request, 'commands', 'bankumsaetze.einliefern', {
     bankkonto_id: konto,
-    anfangssaldo: { betrag: '10000.00', datum: tag },
-    endsaldo: { betrag: (10000 + Number(betrag)).toFixed(2), datum: tag },
-    umsaetze: [{ buchungstag: tag, betrag, name, verwendungszweck: 'Kontoführung' }],
+    anfangssaldo: { betrag: '10000.00', datum: zeilen[0][0] },
+    endsaldo: { betrag: ende.toFixed(2), datum: zeilen.at(-1)![0] },
+    umsaetze: zeilen.map(([buchungstag, betrag, name]) => ({ buchungstag, betrag, name, verwendungszweck: 'Kontoführung' })),
   }, h)
   ok(r)
 }
@@ -49,7 +50,7 @@ test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und de
   const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
   ok(await api(page.request, 'commands', 'buchung.erfassen', { beleg_id: e.beleg_id, vorgang_id: e.vorgang_id, bezahlt: 'noch_offen', belegdaten: { belegart: 'rechnung', aussteller: 'Papier Muster KG', belegdatum: '2026-03-02', leistungsdatum: '2026-03-02', rechnungsnummer: 'PM-1', zeilen: [{ kategorie: kat.schluessel, netto: '100.00' }] } }, h))
   const neu = await einliefern(page.request, m, [pdf()], 'application/pdf')
-  await umsatz(page, h, bankkonto, '2026-03-10', '-50.00', 'Musterbank')
+  await umsaetze(page, h, bankkonto, [['2026-03-10', '-50.00', 'Musterbank']])
 
   await page.goto('/#/eingang')
   const zeilen = page.getByRole('table', { name: 'Eingang' }).locator('tbody tr')
@@ -72,6 +73,7 @@ test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und de
   await page.goto(`/#/eingang/${neu.vorgang_id}`)
   const s = page.getByRole('dialog')
   await expect(s.getByRole('button', { name: 'Buchen' })).toBeDisabled()
+  await s.getByLabel('Leistungsdatum').fill('2026-03-18')
   await s.getByLabel('Kategorie').first().selectOption({ label: kat.satz })
   await s.getByLabel('Betrag brutto').first().fill('11,90')
   await a11y(page)
@@ -84,8 +86,7 @@ test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und de
 
 test('Zahlungen: das Banner zählt die nicht abgeglichenen Bankumsätze und führt zum ältesten; die Liste beginnt mit dem neuesten', async ({ page, isMobile }) => {
   const { h, bankkonto } = await mandant(page)
-  await umsatz(page, h, bankkonto, '2026-02-27', '-10.00', 'Alte Bank')
-  await umsatz(page, h, bankkonto, '2026-03-12', '-20.00', 'Neue Bank')
+  await umsaetze(page, h, bankkonto, [['2026-02-27', '-10.00', 'Alte Bank'], ['2026-03-12', '-20.00', 'Neue Bank']])
   await page.goto('/#/ausgaben/zahlungen')
   const banner = page.getByTestId('offene')
   await expect(banner).toContainText('2 Bankumsätze sind noch nicht abgeglichen')
