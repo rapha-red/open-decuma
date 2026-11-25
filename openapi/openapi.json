@@ -1165,13 +1165,13 @@
           },
           "probleme": {
             "items": {
-              "$ref": "#/components/schemas/Problem"
+              "$ref": "#/components/schemas/UmstiegProblem"
             },
             "type": "array"
           },
           "rueckfragen": {
             "items": {
-              "$ref": "#/components/schemas/Rueckfrage2"
+              "$ref": "#/components/schemas/UmstiegRueckfrage"
             },
             "type": "array"
           },
@@ -23005,47 +23005,6 @@
         ],
         "type": "object"
       },
-      "Rueckfrage2": {
-        "properties": {
-          "art": {
-            "description": "bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax\nmeaning, used without a key: automatic function in the old program?), konto (an account the\nKontenrahmen does not know), zeile (a line: net account or tax).",
-            "type": "string"
-          },
-          "datei": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "schluessel": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "zeile": {
-            "format": "uint",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "zeilen": {
-            "description": "Lines it concerns.",
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "art",
-          "schluessel",
-          "text",
-          "zeilen"
-        ],
-        "type": "object"
-      },
       "RueckfrageId": {
         "additionalProperties": false,
         "properties": {
@@ -23206,7 +23165,7 @@
           },
           "salden": {
             "items": {
-              "$ref": "#/components/schemas/Saldo2"
+              "$ref": "#/components/schemas/UmstiegSaldo"
             },
             "type": "array"
           },
@@ -23240,27 +23199,6 @@
         "required": [
           "betrag",
           "datum"
-        ],
-        "type": "object"
-      },
-      "Saldo2": {
-        "additionalProperties": false,
-        "description": "One balance of a Summen- und Saldenliste: Soll minus Haben.",
-        "properties": {
-          "konto": {
-            "type": "string"
-          },
-          "saldo": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          }
-        },
-        "required": [
-          "konto",
-          "saldo"
         ],
         "type": "object"
       },
@@ -26263,6 +26201,95 @@
           "beginn",
           "zustand",
           "dateien"
+        ],
+        "type": "object"
+      },
+      "UmstiegProblem": {
+        "properties": {
+          "datei": {
+            "type": "string"
+          },
+          "naechster_schritt": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "zeile": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "datei",
+          "text",
+          "naechster_schritt"
+        ],
+        "type": "object"
+      },
+      "UmstiegRueckfrage": {
+        "properties": {
+          "art": {
+            "description": "bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax\nmeaning, used without a key: automatic function in the old program?), konto (an account the\nKontenrahmen does not know), zeile (a line: net account or tax).",
+            "type": "string"
+          },
+          "datei": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schluessel": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "zeile": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zeilen": {
+            "description": "Lines it concerns.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "art",
+          "schluessel",
+          "text",
+          "zeilen"
+        ],
+        "type": "object"
+      },
+      "UmstiegSaldo": {
+        "additionalProperties": false,
+        "description": "One balance of a Summen- und Saldenliste: Soll minus Haben.",
+        "properties": {
+          "konto": {
+            "type": "string"
+          },
+          "saldo": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "konto",
+          "saldo"
         ],
         "type": "object"
       },

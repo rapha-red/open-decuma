@@ -9,6 +9,7 @@ import { LOHN } from './strings/lohn.ts'
 import { BERATER } from './strings/berater.ts'
 import { FIXKOSTEN } from './strings/fixkosten.ts'
 import { JA } from './strings/jahresabschluss.ts'
+import { UMSTIEG } from './strings/umstieg.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1892,6 +1893,7 @@ export const S = {
   ...LOHN,
   ...BERATER,
   ...FIXKOSTEN,
+  ...UMSTIEG,
   ...JA,
 } satisfies Record<string, Entry>
 

@@ -71,6 +71,7 @@ pub struct KontoAntwort {
 /// One balance of a Summen- und Saldenliste: Soll minus Haben.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegSaldo")]
 pub struct Saldo {
     pub konto: String,
     pub saldo: Betrag,
@@ -742,19 +743,31 @@ const CHECKLISTE: [(&str, &str, &str); 6] = [
         "Anlagevermögen ins Anlagenverzeichnis übernehmen",
         "#/auswertungen/anlagen",
     ),
-    ("serien", "Wiederkehrende Rechnungen neu anlegen", "#/rechnungen"),
+    (
+        "serien",
+        "Wiederkehrende Rechnungen neu anlegen",
+        "#/einnahmen/wiederkehrend/neu",
+    ),
     (
         "rechnungsnummer",
         "Nächste Rechnungsnummer festlegen",
-        "#/einstellungen/rechnungen",
+        "#/einnahmen/rechnungen/angaben",
     ),
-    ("produkte", "Produkte und Leistungen anlegen", "#/rechnungen/produkte"),
+    (
+        "produkte",
+        "Produkte und Leistungen anlegen",
+        "#/einnahmen/produkte/neu",
+    ),
     (
         "dauerfrist",
         "Dauerfristverlängerung und Sondervorauszahlung des Jahres erfassen",
-        "#/steuern/dauerfrist",
+        "#/steuern/einstellungen",
     ),
-    ("kontoauszug", "Ersten Kontoauszug nach dem Stichtag einlesen", "#/bank"),
+    (
+        "kontoauszug",
+        "Ersten Kontoauszug nach dem Stichtag einlesen",
+        "#/konto/unternehmen/bank",
+    ),
 ];
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -810,6 +823,7 @@ pub struct DateiInfo {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegRueckfrage")]
 pub struct Rueckfrage {
     /// bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
     /// meaning, used without a key: automatic function in the old program?), konto (an account the
@@ -824,6 +838,8 @@ pub struct Rueckfrage {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+// The OpenAPI name: `Problem` is the refusal of RFC 9457.
+#[schemars(rename = "UmstiegProblem")]
 pub struct Problem {
     pub datei: String,
     pub zeile: Option<usize>,

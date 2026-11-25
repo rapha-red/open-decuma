@@ -6377,8 +6377,8 @@ export interface components {
             neue_konten: string[];
             /** Format: uint */
             offene_differenzen: number;
-            probleme: components["schemas"]["Problem"][];
-            rueckfragen: components["schemas"]["Rueckfrage2"][];
+            probleme: components["schemas"]["UmstiegProblem"][];
+            rueckfragen: components["schemas"]["UmstiegRueckfrage"][];
             salden: components["schemas"]["SaldoZeile"][];
             /** Format: date */
             stichtag: string;
@@ -13201,24 +13201,6 @@ export interface components {
             /** @description offen, beantwortet or zurueckgezogen. */
             zustand: string;
         };
-        Rueckfrage2: {
-            /**
-             * @description bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
-             *     meaning, used without a key: automatic function in the old program?), konto (an account the
-             *     Kontenrahmen does not know), zeile (a line: net account or tax).
-             */
-            art: string;
-            datei?: string | null;
-            schluessel: string;
-            text: string;
-            /** Format: uint */
-            zeile?: number | null;
-            /**
-             * Format: uint
-             * @description Lines it concerns.
-             */
-            zeilen: number;
-        };
         RueckfrageId: {
             /** Format: uuid */
             rueckfrage_id: string;
@@ -13270,7 +13252,7 @@ export interface components {
              *     Wirtschaftsjahr when the files carry none (one Buchung against the Vortragskonto).
              */
             art: string;
-            salden: components["schemas"]["Saldo2"][];
+            salden: components["schemas"]["UmstiegSaldo"][];
             /** Format: uuid */
             umstieg_id: string;
         };
@@ -13278,11 +13260,6 @@ export interface components {
             betrag: string | number;
             /** Format: date */
             datum: string;
-        };
-        /** @description One balance of a Summen- und Saldenliste: Soll minus Haben. */
-        Saldo2: {
-            konto: string;
-            saldo: string | number;
         };
         SaldoPruefung: {
             /** Format: uuid */
@@ -14226,6 +14203,36 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
             zustand: string;
+        };
+        UmstiegProblem: {
+            datei: string;
+            naechster_schritt: string;
+            text: string;
+            /** Format: uint */
+            zeile?: number | null;
+        };
+        UmstiegRueckfrage: {
+            /**
+             * @description bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
+             *     meaning, used without a key: automatic function in the old program?), konto (an account the
+             *     Kontenrahmen does not know), zeile (a line: net account or tax).
+             */
+            art: string;
+            datei?: string | null;
+            schluessel: string;
+            text: string;
+            /** Format: uint */
+            zeile?: number | null;
+            /**
+             * Format: uint
+             * @description Lines it concerns.
+             */
+            zeilen: number;
+        };
+        /** @description One balance of a Summen- und Saldenliste: Soll minus Haben. */
+        UmstiegSaldo: {
+            konto: string;
+            saldo: string | number;
         };
         UstIdErgebnis: {
             /**

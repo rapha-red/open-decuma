@@ -14,6 +14,7 @@
   import ThemaSheet from './Thema.svelte'
   import Mandanten from './Mandanten.svelte'
   import Daten from './Daten.svelte'
+  import Umstieg from './Umstieg.svelte'
   import Haushalt from './Haushalt.svelte'
   import Bank from './Bank.svelte'
   import Email from './Email.svelte'
@@ -174,6 +175,8 @@
   <Email geaendert={adresseLaden} />
 {:else if s[2] === 'daten' && info}
   <Daten {info} />
+{:else if s[2] === 'umstieg'}
+  <Umstieg schritt={s[3]} />
 {:else if s[2] === 'haushalt' && info}
   <Haushalt {info} />
 {:else if info && stand && isThema(s[2])}

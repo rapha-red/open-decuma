@@ -88,6 +88,8 @@ export const ROUTES = [
   '/konto/unternehmen',
   '/konto/unternehmen/:thema',
   '/konto/unternehmen/mandanten/neu',
+  '/konto/unternehmen/umstieg',
+  '/konto/unternehmen/umstieg/:schritt',
   '/konto/team',
   '/konto/team/:id',
   '/konto/automatisierung',
