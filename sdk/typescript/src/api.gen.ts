@@ -617,6 +617,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/automatik.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on. */
+        post: operations["automatik.fortsetzen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/automatik.pausieren": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused. */
+        post: operations["automatik.pausieren"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bankdatei.importieren": {
         parameters: {
             query?: never;
@@ -4901,6 +4935,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/automatik.liste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What is paused by a reason, with what would have run since (listed, not caught up). */
+        post: operations["automatik.liste"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bankkonto.liste": {
         parameters: {
             query?: never;
@@ -8571,6 +8622,13 @@ export interface components {
             /** Format: uuid */
             serie_id: string;
         };
+        /** @description What would have run while paused: the due day and what it concerns (an event, a Rechnung). */
+        Ausgelassen: {
+            /** Format: uuid */
+            bezug?: string | null;
+            /** Format: date */
+            datum: string;
+        };
         AusschuettungGesellschafter: {
             anteil_prozent: string | number;
             /**
@@ -8666,6 +8724,11 @@ export interface components {
             /** Format: date-time */
             geaendert_am: string;
             name: string;
+            /**
+             * @description Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
+             *     unchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.
+             */
+            pausiert_durch?: string | null;
             /** @description null, von_hand or schleife. */
             pausiert_grund?: string | null;
             pruefsumme: string;
@@ -11539,6 +11602,8 @@ export interface components {
             /** Format: date */
             naechster_termin?: string | null;
             netto?: string | number | null;
+            /** @description Why the series is paused (`downgrade`), else null. */
+            pausiert_durch?: string | null;
             steuer?: string | number | null;
             steuersatz?: string | number | null;
             /** Format: uuid */
@@ -11549,7 +11614,7 @@ export interface components {
             weitere_belege: string[];
             /** @description The answer whether the contract names the period of each rate; null while unanswered. */
             zeitraum_je_rate?: boolean | null;
-            /** @description aktiv or beendet. */
+            /** @description aktiv, pausiert or beendet. */
             zustand: string;
         };
         FixkostenEingabe: {
@@ -12237,6 +12302,10 @@ export interface components {
         Grund3: "entgelt_geaendert" | "steuer_zu_hoch" | "steuer_zu_niedrig" | "unberechtigter_steuerausweis" | "angaben_falsch" | "neu_ausstellen";
         /** @enum {string} */
         Grund4: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
+        GrundPayload: {
+            /** @description Why: a short key such as `downgrade`. */
+            grund: string;
+        };
         /** @description What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG). */
         Grundlage: {
             vorjahr: {
@@ -12506,6 +12575,11 @@ export interface components {
             datenschutz?: string | null;
             /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
             eingerichtet: boolean;
+            /**
+             * @description The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
+             *     commands of a self-hosted installation.
+             */
+            gehostet: boolean;
             impressum?: string | null;
             registrierung: components["schemas"]["Registrierung"];
             zustellung: components["schemas"]["Zustellung2"];
@@ -13717,6 +13791,13 @@ export interface components {
         };
         ListePayload: {
             /**
+             * @description Only what this reason paused; all reasons when left out.
+             * @default null
+             */
+            grund?: string | null;
+        };
+        ListePayload2: {
+            /**
              * Format: int32
              * @description Default: the year of today.
              * @default null
@@ -14178,6 +14259,8 @@ export interface components {
              * @default false
              */
             pauschale_fordern?: boolean;
+            /** @description Why the automatic drafts are paused (`downgrade`), else null; the settings above stay. */
+            pausiert_durch?: string | null;
             platzhalter: string[];
             stufen: components["schemas"]["Stufe"][];
             verzugszinsen: boolean;
@@ -14956,6 +15039,10 @@ export interface components {
             /** Format: uuid */
             webhook_id: string;
         };
+        Pausiert: {
+            grund: string;
+            posten: components["schemas"]["Posten"][];
+        };
         PersonInfo: {
             /** Format: uuid */
             id: string;
@@ -15055,6 +15142,15 @@ export interface components {
             produkt_id?: string | null;
             /** @default null */
             steuersatz?: string | number | null;
+        };
+        /** @description One paused function. */
+        Posten: {
+            /** @description regel, serie, fixkosten or mahnwesen. */
+            art: string;
+            ausgelassen: components["schemas"]["Ausgelassen"][];
+            /** Format: uuid */
+            id?: string | null;
+            name: string;
         };
         PostenBetrag: {
             /**
@@ -15898,6 +15994,11 @@ export interface components {
             letzter_tag?: string | null;
             naechste_termine: string[];
             naechster_lauf?: components["schemas"]["NaechsterLauf"] | null;
+            /**
+             * @description Why the series is paused when it is not the person: the reason of `automatik.pausieren`
+             *     (`downgrade`); null when running or paused by a person.
+             */
+            pausiert_durch?: string | null;
             positionen: components["schemas"]["PositionEingabe"][];
             senden: boolean;
             /** Format: uuid */
@@ -20041,6 +20142,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Beschluss"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "automatik.fortsetzen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GrundPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pausiert"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "automatik.pausieren": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["GrundPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pausiert"];
                 };
             };
             /** @description Problem */
@@ -30145,6 +30326,46 @@ export interface operations {
             };
         };
     };
+    "automatik.liste": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ListePayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Posten"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bankkonto.liste": {
         parameters: {
             query?: never;
@@ -32145,7 +32366,7 @@ export interface operations {
                 "application/json": {
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     begruendung?: string;
-                    payload?: components["schemas"]["ListePayload"];
+                    payload?: components["schemas"]["ListePayload2"];
                 };
             };
         };

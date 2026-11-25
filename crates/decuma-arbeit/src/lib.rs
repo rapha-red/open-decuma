@@ -7,6 +7,7 @@ use std::sync::Arc;
 use decuma_commands::outbox::Consumer;
 use decuma_commands::{Actor, Code, Ctx, Entry, Error, Executor, Freigabeklasse, entry};
 
+pub mod automatik;
 pub mod benachrichtigung;
 pub mod eingang;
 pub mod ereignisse;
@@ -19,6 +20,9 @@ pub mod webpush;
 
 pub fn commands() -> Vec<Entry> {
     vec![
+        entry::<automatik::Pausieren>(),
+        entry::<automatik::Fortsetzen>(),
+        entry::<automatik::Liste>(),
         entry::<ereignisse::Typen>(),
         entry::<ereignisse::EreignisListe>(),
         entry::<regel::Anlegen>(),

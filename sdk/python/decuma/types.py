@@ -779,6 +779,12 @@ class Ausgefuehrt(TypedDict):
     serie_id: str
 
 
+class Ausgelassen(TypedDict):
+    "What would have run while paused: the due day and what it concerns (an event, a Rechnung)."
+    bezug: NotRequired[str | None]
+    datum: str
+
+
 class AusschuettungGesellschafter(TypedDict):
     anteil_prozent: Decimal | str
     kapitalgesellschaft: NotRequired[bool]
@@ -826,6 +832,7 @@ class Automatisierungsregel(TypedDict):
     erstellt_am: str
     geaendert_am: str
     name: str
+    pausiert_durch: NotRequired[str | None]
     pausiert_grund: NotRequired[str | None]
     pruefsumme: str
     regel_id: str
@@ -2648,6 +2655,7 @@ class Fixkosten(TypedDict):
     naechste_termine: list[str]
     naechster_termin: NotRequired[str | None]
     netto: NotRequired[Decimal | str | None]
+    pausiert_durch: NotRequired[str | None]
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
     vertrag_beleg_id: str
@@ -3094,6 +3102,10 @@ class Grund(TypedDict):
     text: str
 
 
+class GrundPayload(TypedDict):
+    grund: str
+
+
 class GrundlagevorjahrVorjahr(TypedDict):
     lohnsteuer: Decimal | str
     monate: int
@@ -3303,6 +3315,7 @@ class Installation(TypedDict):
     agb: NotRequired[str | None]
     datenschutz: NotRequired[str | None]
     eingerichtet: bool
+    gehostet: bool
     impressum: NotRequired[str | None]
     registrierung: Registrierung
     zustellung: Zustellung2
@@ -4159,6 +4172,10 @@ class Liste9(TypedDict):
 
 
 class ListePayload(TypedDict):
+    grund: NotRequired[str | None]
+
+
+class ListePayload2(TypedDict):
     jahr: NotRequired[int | None]
 
 
@@ -4453,6 +4470,7 @@ class Mahnwesen(TypedDict):
     jahr_365: NotRequired[bool]
     pauschale_als_kosten: NotRequired[bool]
     pauschale_fordern: NotRequired[bool]
+    pausiert_durch: NotRequired[str | None]
     platzhalter: list[str]
     stufen: list[Stufe]
     verzugszinsen: bool
@@ -4971,6 +4989,11 @@ class PausierenPayload2(TypedDict):
     webhook_id: str
 
 
+class Pausiert(TypedDict):
+    grund: str
+    posten: list[Posten]
+
+
 class PersonInfo(TypedDict):
     id: str
     nachname: str
@@ -5034,6 +5057,14 @@ class PositionEingabe(TypedDict):
     preis_netto: NotRequired[Decimal | str | None]
     produkt_id: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
+
+
+class Posten(TypedDict):
+    "One paused function."
+    art: str
+    ausgelassen: list[Ausgelassen]
+    id: NotRequired[str | None]
+    name: str
 
 
 class PostenBetrag(TypedDict):
@@ -5602,6 +5633,7 @@ class Serie(TypedDict):
     letzter_tag: NotRequired[str | None]
     naechste_termine: list[str]
     naechster_lauf: NotRequired[NaechsterLauf | None]
+    pausiert_durch: NotRequired[str | None]
     positionen: list[PositionEingabe]
     senden: bool
     serie_id: str
@@ -7616,6 +7648,14 @@ class Methods:
         "\"Beschluss gefasst und unterschrieben\": records the day and the signed Gesellschafterbeschluss uploaded to the Belegablage; it becomes the Beleg of the Buchungen of the distribution."
         return self.command("ausschuettung.unterschrieben", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def automatik_fortsetzen(self, payload: GrundPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Pausiert:
+        "Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on."
+        return self.command("automatik.fortsetzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def automatik_pausieren(self, payload: GrundPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Pausiert:
+        "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused."
+        return self.command("automatik.pausieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def bankdatei_importieren(self, payload: DateiImport, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bankdatei.importieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -8616,6 +8656,10 @@ class Methods:
         "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital."
         return self.query("ausschuettung.rahmen", payload)
 
+    def automatik_liste(self, payload: ListePayload | None = None) -> list[Posten]:
+        "What is paused by a reason, with what would have run since (listed, not caught up)."
+        return self.query("automatik.liste", payload)
+
     def bankkonto_liste(self, payload: Leer4 | None = None) -> Bankkonten:
         "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API)."
         return self.query("bankkonto.liste", payload)
@@ -8816,7 +8860,7 @@ class Methods:
         "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel."
         return self.query("freigaberichtlinie.tabelle", payload)
 
-    def fristen_liste(self, payload: ListePayload | None = None) -> FristenListe:
+    def fristen_liste(self, payload: ListePayload2 | None = None) -> FristenListe:
         "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today."
         return self.query("fristen.liste", payload)
 

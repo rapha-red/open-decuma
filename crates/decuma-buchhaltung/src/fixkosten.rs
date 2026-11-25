@@ -124,6 +124,7 @@ use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 
+use crate::automatik::{Ausgelassen, Posten};
 use crate::journal::{self, Basis, Neu, Seite};
 use crate::regeln::{self, KategorieRegel, Tage};
 use crate::{betrieb, eingang, not_found, partner, validation};
@@ -265,11 +266,16 @@ pub struct Fixkosten {
     pub netto: Option<Betrag>,
     pub steuer: Option<Betrag>,
     pub steuersatz: Option<Betrag>,
-    /// aktiv or beendet.
+    /// aktiv, pausiert or beendet.
     pub zustand: String,
+    /// Why the series is paused (`downgrade`), else null.
+    pub pausiert_durch: Option<String>,
     pub naechster_termin: Option<NaiveDate>,
     pub naechste_termine: Vec<NaiveDate>,
     pub laeufe: Vec<FixLauf>,
+    /// Dates before this day are not caught up (set on resuming).
+    #[serde(skip)]
+    ab: Option<NaiveDate>,
     #[serde(skip)]
     betraege: Vec<Stand>,
     /// The Kategorie carries Vorsteuer.
@@ -314,7 +320,7 @@ impl Fixkosten {
     fn faellige(&self, bis: NaiveDate) -> impl Iterator<Item = NaiveDate> + '_ {
         termine(self.erster_termin, self.intervall, self.ende)
             .take_while(move |d| *d <= bis)
-            .filter(|d| !self.laeufe.iter().any(|l| l.termin == *d))
+            .filter(|d| self.ab.is_none_or(|a| *d >= a) && !self.laeufe.iter().any(|l| l.termin == *d))
     }
 }
 
@@ -364,6 +370,10 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
         sqlx::query_as("select id, fixkosten_id, termin, buchung_id from fixkosten_lauf order by termin")
             .fetch_all(ctx.db())
             .await?;
+    let pausen: Vec<(Uuid, Option<String>, Option<NaiveDate>)> =
+        sqlx::query_as("select id, pausiert_durch, ab from fixkosten")
+            .fetch_all(ctx.db())
+            .await?;
     let heute = ctx.heute();
     let mut out = vec![];
     for r in rows {
@@ -388,6 +398,8 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
             steuer: None,
             steuersatz: None,
             zustand: String::new(),
+            pausiert_durch: None,
+            ab: None,
             naechster_termin: None,
             naechste_termine: vec![],
             laeufe: vec![],
@@ -423,7 +435,12 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
             .take(3)
             .collect();
         f.naechster_termin = naechste.first().copied();
-        f.zustand = if f.naechster_termin.is_some() || f.faellige(heute).next().is_some() {
+        if let Some(p) = pausen.iter().find(|p| p.0 == r.0) {
+            (f.pausiert_durch, f.ab) = (p.1.clone(), p.2);
+        }
+        f.zustand = if f.pausiert_durch.is_some() {
+            "pausiert"
+        } else if f.naechster_termin.is_some() || f.faellige(heute).next().is_some() {
             "aktiv"
         } else {
             "beendet"
@@ -972,6 +989,7 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<Vec<FaelligerTermin>, Erro
     Ok(alle(ctx, None)
         .await?
         .iter()
+        .filter(|f| f.pausiert_durch.is_none())
         .flat_map(|f| {
             f.faellige(heute).map(|termin| FaelligerTermin {
                 fixkosten_id: f.fixkosten_id,
@@ -979,6 +997,64 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<Vec<FaelligerTermin>, Erro
             })
         })
         .collect())
+}
+
+/// Pauses every running series with the reason (D-285).
+pub async fn pausieren_alle(ctx: &mut Ctx, grund: &str) -> Result<Vec<Posten>, Error> {
+    let mut out = vec![];
+    for f in alle(ctx, None).await?.into_iter().filter(|f| f.zustand == "aktiv") {
+        sqlx::query("update fixkosten set pausiert_durch = $2, pausiert_durch_am = $3 where id = $1")
+            .bind(f.fixkosten_id)
+            .bind(grund)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        out.push(Posten {
+            art: "fixkosten".into(),
+            id: Some(f.fixkosten_id),
+            name: format!("Wiederkehrende Ausgabe an {}", f.lieferant),
+            ausgelassen: vec![],
+        });
+    }
+    Ok(out)
+}
+
+/// The series paused with the reason and the dates that fell due meanwhile.
+pub async fn pausierte(ctx: &mut Ctx, grund: Option<&str>) -> Result<Vec<Posten>, Error> {
+    let heute = ctx.heute();
+    Ok(alle(ctx, None)
+        .await?
+        .into_iter()
+        .filter(|f| {
+            f.pausiert_durch
+                .as_deref()
+                .is_some_and(|g| grund.is_none_or(|x| x == g))
+        })
+        .map(|f| Posten {
+            art: "fixkosten".into(),
+            id: Some(f.fixkosten_id),
+            name: format!("Wiederkehrende Ausgabe an {}", f.lieferant),
+            ausgelassen: f
+                .faellige(heute)
+                .filter(|d| *d < heute)
+                .map(|datum| Ausgelassen { datum, bezug: None })
+                .collect(),
+        })
+        .collect())
+}
+
+/// Runs again from today on: the dates that fell due meanwhile are not caught up.
+pub async fn fortsetzen_alle(ctx: &mut Ctx, grund: &str) -> Result<(), Error> {
+    let heute = ctx.heute();
+    sqlx::query(
+        "update fixkosten set pausiert_durch = null, pausiert_durch_am = null, ab = greatest(coalesce(ab, $2), $2)
+         where pausiert_durch = $1",
+    )
+    .bind(grund)
+    .bind(heute)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
 }
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]

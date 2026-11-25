@@ -569,6 +569,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Number of employees confirmed",
         "Zahl der Arbeitnehmer bestätigt",
     ),
+    (
+        "automatik.fortsetzen",
+        "Paused automations resumed",
+        "Pausierte Automatisierungen fortgesetzt",
+    ),
+    (
+        "automatik.pausieren",
+        "Automations paused",
+        "Automatisierungen pausiert",
+    ),
     ("mahnfall.aussetzen", "Dunning paused", "Mahnung ausgesetzt"),
     ("mahnfall.fortsetzen", "Dunning resumed", "Mahnung fortgesetzt"),
     (

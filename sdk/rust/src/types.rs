@@ -1305,6 +1305,14 @@ pub struct Ausgefuehrt {
     pub serie_id: uuid::Uuid,
 }
 
+/// What would have run while paused: the due day and what it concerns (an event, a Rechnung).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ausgelassen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bezug: Option<uuid::Uuid>,
+    pub datum: chrono::NaiveDate,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AusschuettungGesellschafter {
     pub anteil_prozent: rust_decimal::Decimal,
@@ -1382,6 +1390,10 @@ pub struct Automatisierungsregel {
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
     pub geaendert_am: chrono::DateTime<chrono::Utc>,
     pub name: String,
+    /// Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
+    /// unchanged and `aktiv` is false; `automatik.fortsetzen` switches it on again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pausiert_durch: Option<String>,
     /// null, von_hand or schleife.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pausiert_grund: Option<String>,
@@ -4327,6 +4339,9 @@ pub struct Fixkosten {
     pub naechster_termin: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netto: Option<rust_decimal::Decimal>,
+    /// Why the series is paused (`downgrade`), else null.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pausiert_durch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4338,7 +4353,7 @@ pub struct Fixkosten {
     /// The answer whether the contract names the period of each rate; null while unanswered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zeitraum_je_rate: Option<bool>,
-    /// aktiv or beendet.
+    /// aktiv, pausiert or beendet.
     pub zustand: String,
 }
 
@@ -5104,6 +5119,12 @@ pub enum Grund4 {
     Sonstiges,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GrundPayload {
+    /// Why: a short key such as `downgrade`.
+    pub grund: String,
+}
+
 /// What the Anmeldungszeitraum of a year is derived from (§ 41a Abs. 2 EStG).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Grundlage {
@@ -5418,6 +5439,9 @@ pub struct Installation {
     pub datenschutz: Option<String>,
     /// Whether any Account exists; false means the first one needs an Einrichtungslink.
     pub eingerichtet: bool,
+    /// The hosted edition (`DECUMA_EDITION=gehostet`): the app shows hosted texts and never the
+    /// commands of a self-hosted installation.
+    pub gehostet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impressum: Option<String>,
     pub registrierung: Registrierung,
@@ -6743,6 +6767,13 @@ pub struct Liste9 {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ListePayload {
+    /// Only what this reason paused; all reasons when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ListePayload2 {
     /// Default: the year of today.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jahr: Option<i32>,
@@ -7175,6 +7206,9 @@ pub struct Mahnwesen {
     /// Claim the lump sum in the Mahnung (debtor no consumer); never booked by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pauschale_fordern: Option<bool>,
+    /// Why the automatic drafts are paused (`downgrade`), else null; the settings above stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pausiert_durch: Option<String>,
     pub platzhalter: Vec<String>,
     pub stufen: Vec<Stufe>,
     pub verzugszinsen: bool,
@@ -8001,6 +8035,12 @@ pub struct PausierenPayload2 {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pausiert {
+    pub grund: String,
+    pub posten: Vec<Posten>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PersonInfo {
     pub id: uuid::Uuid,
     pub nachname: String,
@@ -8103,6 +8143,17 @@ pub struct PositionEingabe {
     pub produkt_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<rust_decimal::Decimal>,
+}
+
+/// One paused function.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Posten {
+    /// regel, serie, fixkosten or mahnwesen.
+    pub art: String,
+    pub ausgelassen: Vec<Ausgelassen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<uuid::Uuid>,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8998,6 +9049,10 @@ pub struct Serie {
     pub naechste_termine: Vec<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechster_lauf: Option<NaechsterLauf>,
+    /// Why the series is paused when it is not the person: the reason of `automatik.pausieren`
+    /// (`downgrade`); null when running or paused by a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pausiert_durch: Option<String>,
     pub positionen: Vec<PositionEingabe>,
     pub senden: bool,
     pub serie_id: uuid::Uuid,
@@ -12079,6 +12134,22 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Beschluss>, crate::Error> {
         self.command("ausschuettung.unterschrieben", payload, opts).await
     }
+    /// Switch on again exactly what a reason paused (automatik.pausieren), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.
+    pub async fn automatik_fortsetzen(
+        &self,
+        payload: &GrundPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Pausiert>, crate::Error> {
+        self.command("automatik.fortsetzen", payload, opts).await
+    }
+    /// Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.
+    pub async fn automatik_pausieren(
+        &self,
+        payload: &GrundPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Pausiert>, crate::Error> {
+        self.command("automatik.pausieren", payload, opts).await
+    }
     /// Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
     pub async fn bankdatei_importieren(
         &self,
@@ -14069,6 +14140,10 @@ impl crate::Client {
     pub async fn ausschuettung_rahmen(&self, payload: &RahmenPayload) -> Result<Rahmen, crate::Error> {
         self.query("ausschuettung.rahmen", payload).await
     }
+    /// What is paused by a reason, with what would have run since (listed, not caught up).
+    pub async fn automatik_liste(&self, payload: &ListePayload) -> Result<Vec<Posten>, crate::Error> {
+        self.query("automatik.liste", payload).await
+    }
     /// The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
     pub async fn bankkonto_liste(&self, payload: &Leer4) -> Result<Bankkonten, crate::Error> {
         self.query("bankkonto.liste", payload).await
@@ -14270,7 +14345,7 @@ impl crate::Client {
         self.query("freigaberichtlinie.tabelle", payload).await
     }
     /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today.
-    pub async fn fristen_liste(&self, payload: &ListePayload) -> Result<FristenListe, crate::Error> {
+    pub async fn fristen_liste(&self, payload: &ListePayload2) -> Result<FristenListe, crate::Error> {
         self.query("fristen.liste", payload).await
     }
     /// One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.
