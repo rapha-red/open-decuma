@@ -480,7 +480,7 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         &registry,
         &client,
         &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                 "params": { "name": "buchung_buchen", "arguments": { "payload": ohne } } }),
+                 "params": { "name": "buchung_buchen", "arguments": { "payload": ohne, "begruendung": "Test" } } }),
     )
     .await
     .unwrap();

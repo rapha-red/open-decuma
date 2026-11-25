@@ -557,3 +557,78 @@ async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
     assert_eq!(pending, 0);
     h.db.drop().await.unwrap();
 }
+
+#[tokio::test]
+async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let a = Target::Mandant(A);
+    let katalog = h
+        .exec
+        .query(call(agent.clone(), a, "zugang.werkzeuge", json!({})))
+        .await
+        .unwrap();
+    let buchen = katalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["name"] == "beispiel.buchen")
+        .unwrap();
+    assert_eq!(
+        (&buchen["freigabeklasse"], &buchen["nur_mensch"], &buchen["begruendung_pflicht"]),
+        (&json!("ledger_write"), &json!(false), &json!(true))
+    );
+    assert!(buchen["payload_schema"]["properties"]["betrag"].is_object(), "{buchen}");
+    assert!(
+        !katalog.to_string().contains("beispiel.vertraulich"),
+        "a human-only Command is no tool of an Agent"
+    );
+    let pruefen = |actor: Actor, payload: Value| {
+        call(
+            actor,
+            a,
+            "befehl.pruefen",
+            json!({ "befehl": "beispiel.buchen", "payload": payload, "begruendung": "Test" }),
+        )
+    };
+    let gut = json!({ "betrag": "100.00", "text": "Büromaterial" });
+    let cases = [
+        (human(), gut.clone(), "ausfuehrbar", None),
+        (agent.clone(), gut.clone(), "braucht_menschen", Some("needs_human")),
+        (human(), json!({ "betrag": "x" }), "abgelehnt", Some("validation")),
+    ];
+    for (actor, payload, ergebnis, code) in cases {
+        let r = h.exec.query(pruefen(actor.clone(), payload.clone())).await.unwrap();
+        assert_eq!(
+            (r["ergebnis"].as_str(), r["code"].as_str()),
+            (Some(ergebnis), code),
+            "{actor:?} {payload}: {r}"
+        );
+        // The dry run says what execution does.
+        let mut c = buchen(A, "1");
+        (c.actor, c.payload) = (actor, payload);
+        let echt = h.exec.execute(c).await.err().map(|e| e.code.as_str());
+        assert_eq!(echt, code);
+    }
+    // One execution by the human; the dry runs left nothing.
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
+    assert_eq!(count(&mut h, "select count(*) from command_log").await, 1);
+    h.db.drop().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_write_without_begruendung_is_refused() {
+    let mut h = setup(Arc::new(AllowAll)).await;
+    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let mut c = buchen(A, "100.00");
+    (c.actor, c.begruendung) = (agent, Some("  ".into()));
+    let e = h.exec.execute(c.clone()).await.unwrap_err();
+    assert_eq!(e.code, Code::Validation, "{e:?}");
+    c.begruendung = Some("Beleg 17 passt zur Regel Büromaterial".into());
+    h.exec.execute(c).await.unwrap();
+    assert_eq!(
+        count(&mut h, "select count(*) from command_log where begruendung like 'Beleg 17%'").await,
+        1
+    );
+    h.db.drop().await.unwrap();
+}

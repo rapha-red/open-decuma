@@ -311,7 +311,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
                         &registry,
                         &client,
                         &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                 "params": { "name": name.replace('.', "_"), "arguments": { "payload": payload } } }),
+                                 "params": { "name": name.replace('.', "_"), "arguments": { "payload": payload, "begruendung": "Test" } } }),
                     )
                     .await
                     .unwrap();
@@ -472,7 +472,7 @@ async fn freigabe_ohne_mensch(weg: &str) {
             &decuma_server::registry("").unwrap(),
             &Client::new(&i.url, Some(key), None),
             &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                     "params": { "name": "est_freigeben", "arguments": { "payload": payload } } }),
+                     "params": { "name": "est_freigeben", "arguments": { "payload": payload, "begruendung": "Test" } } }),
         )
         .await
         .unwrap();
