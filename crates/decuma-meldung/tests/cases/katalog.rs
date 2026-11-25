@@ -1045,23 +1045,82 @@ fn minderung_14c(k: &KFall) -> Option<Result<(NaiveDate, Betrag), decuma_command
     Some(decuma_buchhaltung::rechnung::zustimmung_pruefen(z))
 }
 
-/// Gesamtumsatz of a Kleinunternehmer (ustva-ku-012 to -015): the Entgelte received per year
+/// The status of the next year by the Gesamtumsatz of a year (§ 19 Abs. 1 Satz 1 UStG): over the
+/// limit of the previous year, Regelbesteuerung from 1 January.
+fn folgejahr_pruefen(r: &Regeln, e: &toml::Value, summe: Betrag) -> Result<(), String> {
+    let ueber = lage(summe, r.grenzen.vorjahr, None) == Some(Lage::Ueberschritten);
+    if let Some(x) = e.get("grenze_vorjahr_ueberschritten").and_then(|x| x.as_bool())
+        && x != ueber
+    {
+        return Err(format!("{summe}: over the limit {ueber}, expected {x}"));
+    }
+    if let Some(b) = e.get("status_folgejahr").and_then(|x| x.get("besteuerung")).and_then(|x| x.as_str())
+        && (b == "Regelbesteuerung") != ueber
+    {
+        return Err(format!("{summe}: next year expected {b}"));
+    }
+    Ok(())
+}
+
+/// Gesamtumsatz of a Kleinunternehmer (ustva-ku-012 to -019): the Entgelte received per year
 /// (§ 19 Abs. 2 Satz 1 UStG), as decuma_buchhaltung::kleinunternehmer::vereinnahmt computes them.
-fn gesamtumsatz_fall(k: &KFall) -> Result<Gedeckt, String> {
+/// The sale of an asset of the Anlagevermögen does not count (§ 19 Abs. 2 Satz 2 UStG): the product
+/// has no event of such a sale, the person excludes it in the Rückfrage of the limit
+/// (kleinunternehmer.beantworten, umsatz_ausnahme).
+fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let laufend = |e: &toml::Value| -> Result<(), String> {
+        let netto: Betrag = e.get("entgelt").and_then(|x| x.as_str()).map(betrag).ok_or("entgelt")?;
+        let vorher = k.gegeben.mandant.gesamtumsatz_laufendes_jahr_vor_dem_vorgang.as_deref().map_or(Betrag::ZERO, betrag);
+        let summe = vorher + netto;
+        let ueber = lage(summe, r.grenzen.laufendes_jahr, None) == Some(Lage::Ueberschritten);
+        let soll = |n: &str| e.get(n).and_then(|x| x.as_bool());
+        for n in ["grenze_laufendes_jahr_ueberschritten", "umsatz_steuerpflichtig", "voranmeldung"] {
+            if soll(n).is_some_and(|x| x != ueber) {
+                return Err(format!("{summe}: {n} {ueber}"));
+            }
+        }
+        if e.get("gesamtumsatz").and_then(|x| x.as_str()).is_some_and(|x| betrag(x) != summe) {
+            return Err(format!("Gesamtumsatz {summe}"));
+        }
+        // The day of the change is the day of the crossing payment, which the given facts of the
+        // catalog name only in prose: not compared.
+        if let Some(st) = e.get("steuer").and_then(|x| x.as_str())
+            && steuer_aus_netto(netto, Betrag::from(19)) != betrag(st)
+        {
+            return Err(format!("tax of {netto}"));
+        }
+        Ok(())
+    };
+    if !k.gegeben.eingaben.is_empty() {
+        let ergebnisse = k.erwartet.get("ergebnisse").and_then(|v| v.as_array()).ok_or("ergebnisse")?;
+        for (ein, e) in k.gegeben.eingaben.iter().zip(ergebnisse) {
+            if let Some(s) = ein.get("gesamtumsatz_2026").and_then(|x| x.as_str()) {
+                folgejahr_pruefen(r, e, betrag(s))?;
+            } else {
+                laufend(&toml::Value::Table(
+                    ein.as_table().into_iter().chain(e.as_table()).flatten().map(|(a, b)| (a.clone(), b.clone())).collect(),
+                ))?;
+            }
+        }
+        return Ok(Gedeckt::new());
+    }
     let zahlungen: Vec<(NaiveDate, Betrag)> = k
         .gegeben
         .vorgaenge
         .iter()
+        .filter(|v| !v.anlagevermoegen)
         .flat_map(|v| v.zahlungen.iter().map(|z| (z.datum, z.brutto)))
         .collect();
-    let r = decuma_buchhaltung::kleinunternehmer::vereinnahmt(&zahlungen);
-    if k.erwartet_status.as_deref() == Some("nicht_berechenbar") {
-        return match r {
-            Err(_) => Ok(Gedeckt::new()),
-            Ok(x) => Err(format!("computed {x:?}, expected nicht_berechenbar")),
+    let (jahre, offen) = decuma_buchhaltung::kleinunternehmer::vereinnahmt(&zahlungen);
+    for (n, v) in &k.erwartet {
+        let Some(jahr) = n.strip_prefix("gesamtumsatz_").and_then(|j| j.parse::<i32>().ok()) else {
+            continue;
         };
+        let soll_offen = v.get("status").and_then(|x| x.as_str()) == Some("nicht_berechenbar");
+        if soll_offen != offen.contains(&jahr) {
+            return Err(format!("{jahr}: open {}, expected open {soll_offen}", offen.contains(&jahr)));
+        }
     }
-    let r = r.map_err(|e| e.to_string())?;
     let erwartet = k
         .erwartet
         .get("gesamtumsatz")
@@ -1075,17 +1134,20 @@ fn gesamtumsatz_fall(k: &KFall) -> Result<Gedeckt, String> {
             .ok_or("betrag")?
             .parse()
             .map_err(|_| "betrag")?;
-        let ist = r.get(&jahr).copied().unwrap_or_default();
+        let ist = jahre.get(&jahr).copied().unwrap_or_default();
         if ist != betrag {
             return Err(format!("{jahr}: {ist}, expected {betrag}"));
+        }
+        if jahr == 2026 {
+            folgejahr_pruefen(r, &toml::Value::Table(k.erwartet.clone().into_iter().collect()), ist)?;
         }
     }
     Ok(Gedeckt::new())
 }
 
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
-    if k.erwartet.contains_key("gesamtumsatz") || k.id.starts_with("ustva-ku-015") {
-        return gesamtumsatz_fall(k);
+    if k.erwartet.contains_key("gesamtumsatz") || !k.gegeben.eingaben.is_empty() {
+        return gesamtumsatz_fall(r, k);
     }
     let g = match abbilden(r, k) {
         // A refusal of the product is what a case that expects one or a blocked period asks for.

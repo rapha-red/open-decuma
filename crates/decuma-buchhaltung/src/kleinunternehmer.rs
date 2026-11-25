@@ -151,21 +151,25 @@ async fn vorjahresumsatz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
 /// The Entgelte received per calendar year (§ 19 Abs. 2 Satz 1 UStG, kb
 /// umsatzsteuer/kleinunternehmer-19-ustg.md, "Gesamtumsatz: Skonto, Erstattung,
 /// Forderungsausfall"): a payment counts in the year it arrives, a refund in the same year
-/// reduces it. A refund in a later year than the payment it returns is open in the kb (which year
-/// it reduces): Err, the product asks.
-pub fn vereinnahmt(zahlungen: &[(NaiveDate, Betrag)]) -> Result<std::collections::BTreeMap<i32, Betrag>, &'static str> {
-    let mut jahre = std::collections::BTreeMap::new();
+/// reduces it. A refund in a later year than the payment it returns leaves the earlier year as it
+/// was (Abschnitt 19.7 Abs. 3 Satz 2 UStAE); whether it reduces the year of the refund the sources
+/// leave open: that year is returned as open, the product asks once a limit depends on it.
+pub fn vereinnahmt(
+    zahlungen: &[(NaiveDate, Betrag)],
+) -> (std::collections::BTreeMap<i32, Betrag>, std::collections::BTreeSet<i32>) {
+    let (mut jahre, mut offen) = (std::collections::BTreeMap::new(), std::collections::BTreeSet::new());
     for (d, b) in zahlungen {
         if *b < Betrag::ZERO
             && !zahlungen
                 .iter()
                 .any(|(d2, b2)| *b2 > Betrag::ZERO && d2.year() == d.year())
         {
-            return Err("a refund in a later year than the payment it returns");
+            offen.insert(d.year());
+            continue;
         }
         *jahre.entry(d.year()).or_insert(Betrag::ZERO) += *b;
     }
-    Ok(jahre)
+    (jahre, offen)
 }
 
 /// The limit of the running year: the lower one in the year of foundation (Abschnitt 19.1 Abs. 3 UStAE).
@@ -188,36 +192,28 @@ fn warnung_prozent(ctx: &Ctx) -> Betrag {
 /// The status of an own turnover performed while a Kleinunternehmer: after the change by the limit
 /// on `wechsel`, a turnover whose Entgelt is received on or after that day is taxable, the
 /// crossing one included (Abschnitt 19.1 Abs. 2 Satz 4 and 19.7 Abs. 1 UStAE, kb
-/// kleinunternehmer-19-ustg.md). Under Soll the period of such a turnover performed in an earlier
-/// Voranmeldungszeitraum than its receipt is open (supply or receipt): refused (ADR 0039).
-/// `quartal`: both days lie in quarters by the Voranmeldungszeitraum of the master data; without
-/// it the calendar month is the period.
+/// kleinunternehmer-19-ustg.md). Its tax belongs to the Voranmeldungszeitraum of the receipt, not of
+/// the earlier performance (Abschnitt 19.7 Abs. 1 Satz 6 UStAE, Abschnitt 19.1 Abs. 7 Satz 3 UStAE):
+/// the second value is that day, which decides the period in place of the Leistungsdatum.
 pub fn status_nach_grenze(
     st: regeln::Status,
     leistung: NaiveDate,
     wechsel: Option<NaiveDate>,
     erhalten: Option<NaiveDate>,
-    quartal: bool,
-) -> Result<regeln::Status, Error> {
+) -> (regeln::Status, Option<NaiveDate>) {
     let (Some(w), Some(e)) = (wechsel, erhalten) else {
-        return Ok(st);
+        return (st, None);
     };
     if !st.kleinunternehmer || e < w || leistung >= w {
-        return Ok(st);
+        return (st, None);
     }
-    let periode = |d: NaiveDate| (d.year(), if quartal { d.month0() / 3 } else { d.month0() });
-    if !st.ist && periode(leistung) != periode(e) {
-        return Err(validation(
-            format!("this turnover was performed on {leistung}, before the change to regular taxation, and its Entgelt was received on {e}; in which Voranmeldungszeitraum its tax is declared Decuma does not determine"),
-            format!("Dieser Umsatz wurde am {leistung} ausgeführt, vor dem Wechsel zur Regelbesteuerung, und sein Entgelt am {e} vereinnahmt; in welchem Voranmeldungszeitraum seine Steuer anzumelden ist, bestimmt Decuma nicht."),
-        )
-        .next("File the Voranmeldungen of these periods by hand in Mein ELSTER and record them here as filed elsewhere.")
-        .next_de("Gib die Voranmeldungen dieser Zeiträume von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."));
-    }
-    Ok(regeln::Status {
-        kleinunternehmer: false,
-        ..st
-    })
+    (
+        regeln::Status {
+            kleinunternehmer: false,
+            ..st
+        },
+        Some(e),
+    )
 }
 
 /// [`status_nach_grenze`] with the day of the change by the limit from the master data and the
@@ -228,9 +224,9 @@ pub(crate) async fn status_umsatz(
     leistung: NaiveDate,
     sofort: Option<NaiveDate>,
     korrektur_von: Option<Uuid>,
-) -> Result<regeln::Status, Error> {
+) -> Result<(regeln::Status, Option<NaiveDate>), Error> {
     if !st.kleinunternehmer {
-        return Ok(st);
+        return Ok((st, None));
     }
     let wechsel: Option<NaiveDate> = sqlx::query_scalar(
         "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
@@ -240,7 +236,7 @@ pub(crate) async fn status_umsatz(
     .bind(leistung.year())
     .fetch_one(ctx.db())
     .await?;
-    let Some(w) = wechsel else { return Ok(st) };
+    let Some(w) = wechsel else { return Ok((st, None)) };
     let erhalten = match (sofort, korrektur_von) {
         (Some(d), _) => Some(d),
         (None, Some(p)) => {
@@ -255,20 +251,7 @@ pub(crate) async fn status_umsatz(
         }
         _ => None,
     };
-    let quartal = quartal_am(ctx, leistung).await? && quartal_am(ctx, erhalten.unwrap_or(leistung)).await?;
-    status_nach_grenze(st, leistung, Some(w), erhalten, quartal)
-}
-
-/// The Voranmeldungszeitraum of the master data on a day is the quarter.
-async fn quartal_am(ctx: &mut Ctx, d: NaiveDate) -> Result<bool, Error> {
-    let v: Option<String> = sqlx::query_scalar(
-        "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
-         order by gueltig_ab desc limit 1",
-    )
-    .bind(d)
-    .fetch_optional(ctx.db())
-    .await?;
-    Ok(v.as_deref() == Some("quartal"))
+    Ok(status_nach_grenze(st, leistung, Some(w), erhalten))
 }
 
 /// The open Rückfrage of the threshold watch, if any: (rueckfrage_id, vorgang_id).

@@ -1191,9 +1191,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         tage.rechnung = None;
     }
     let status = regeln::status(ctx, tage.leistung.unwrap_or(p.datum)).await?;
-    let status_einnahme =
+    let (status_einnahme, meldetag_einnahme) =
         crate::kleinunternehmer::status_umsatz(ctx, status, tage.leistung.unwrap_or(p.datum), None, korrektur_von)
-            .await;
+            .await?;
     // Lines in order; a keyed line waits for the tax per invoice.
     let mut zeilen: Vec<Result<Zeile, usize>> = Vec::new();
     let mut teile: Vec<Teil> = Vec::new();
@@ -1214,7 +1214,7 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             Some(k) => {
                 let regel = plan.regel(k)?;
                 let status = if regel.richtung == "ausgang" {
-                    status_einnahme.clone()?
+                    status_einnahme.clone()
                 } else {
                     status
                 };
@@ -1231,7 +1231,12 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
                         vorsteuer_abziehbar: abziehbar && z.vorsteuer_abziehbar.unwrap_or(true),
                         kostenstelle_id: z.kostenstelle_id,
                     },
-                    &tage,
+                    &Tage {
+                        leistung: meldetag_einnahme
+                            .filter(|_| regel.richtung == "ausgang")
+                            .or(tage.leistung),
+                        ..tage
+                    },
                 )?;
                 zeilen.push(Err(teile.len()));
                 teile.push(Teil {
