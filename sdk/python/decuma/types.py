@@ -1193,6 +1193,7 @@ class EingabeblattAusgabe(TypedDict):
 
 class Eingaben(TypedDict):
     "What the person enters for a Meldung that cannot come from the books."
+    ab: NotRequired[str | None]
     erwartete_vorauszahlungen: NotRequired[Decimal | str | None]
     herabsetzung_auf: NotRequired[Decimal | str | None]
     monate: NotRequired[int | None]
@@ -1801,6 +1802,7 @@ class Extern(TypedDict):
 
 
 class ExternPayload(TypedDict):
+    ab: NotRequired[str | None]
     jahr: int
     kz38: NotRequired[Decimal | str | None]
     transferticket: str

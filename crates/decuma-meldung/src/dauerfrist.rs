@@ -82,6 +82,10 @@ pub struct Eingaben {
     /// A lower amount for one-time turnover of the previous year: refused, the Finanzamt decides.
     #[serde(default)]
     pub herabsetzung_auf: Option<Betrag>,
+    /// First day of the first Voranmeldungszeitraum it applies to. Default: the first period of
+    /// the year whose regular due day has not passed (§ 48 Abs. 1 Satz 1 UStDV).
+    #[serde(default)]
+    pub ab: Option<NaiveDate>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -122,6 +126,8 @@ struct Stand {
     monatlich: bool,
     bis: NaiveDate,
     laeuft_schon: bool,
+    /// The first period not yet due, when the chosen one is (its Bezeichnung and first day).
+    naechster: Option<(String, NaiveDate)>,
     svz: Option<Svz>,
     stand: Value,
     hash: Vec<u8>,
@@ -151,14 +157,46 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
     let v = Verlauf::laden(ctx).await?;
     let jan =
         NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
-    let zeitraum = *crate::zeitraeume(&v, jahr).first().ok_or_else(|| {
-        validation(
+    let perioden = crate::zeitraeume(&v, jahr);
+    if perioden.is_empty() {
+        return Err(validation(
             format!("no Voranmeldungszeitraum is set for {jahr}"),
             format!("Für {jahr} ist kein Voranmeldungszeitraum eingetragen."),
         )
         .next("Set it in Steuern > Einstellungen.")
-        .next_de("Voranmeldungszeitraum unter Steuern > Einstellungen eintragen")
-    })?;
+        .next_de("Voranmeldungszeitraum unter Steuern > Einstellungen eintragen"));
+    }
+    let land: Option<Land> = v.am("finanzamt_land", jan);
+    // The regular (unextended) due day of each period: the Antrag must be filed by it.
+    let heute = ctx.heute();
+    let mut faellig = vec![];
+    for z in perioden.iter().chain(crate::zeitraeume(&v, jahr + 1).iter()) {
+        let bis = fristen::frist_mit_land(ctx, crate::MELDUNGSART, *z, land)
+            .await?
+            .abgabe_bis;
+        faellig.push((*z, bis));
+    }
+    let offen = faellig.iter().find(|(_, bis)| *bis >= heute).copied();
+    let laeuft_schon = jan
+        .pred_opt()
+        .and_then(|d| v.am::<bool>("dauerfristverlaengerung", d))
+        .unwrap_or(false);
+    let (zeitraum, bis) = match eingaben.ab {
+        Some(ab) => *faellig
+            .iter()
+            .find(|(z, _)| z.von == ab && z.von.year() == jahr)
+            .ok_or_else(|| {
+                validation(
+                    "ab is the first day of a Voranmeldungszeitraum of the year",
+                    "„ab“ ist der erste Tag eines Voranmeldungszeitraums dieses Jahres.",
+                )
+            })?,
+        None if laeuft_schon => faellig[0],
+        None => offen.filter(|(z, _)| z.von.year() == jahr).unwrap_or(faellig[0]),
+    };
+    let naechster = offen
+        .filter(|_| !laeuft_schon && heute > bis)
+        .map(|(z, _)| (crate::bezeichnung(&z, ctx.sprache), z.von));
     let monatlich = match v.vaz(zeitraum.von) {
         Some(Voranmeldungszeitraum::Monat) => true,
         Some(Voranmeldungszeitraum::Quartal) => false,
@@ -169,14 +207,6 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
             ));
         }
     };
-    let laeuft_schon = jan
-        .pred_opt()
-        .and_then(|d| v.am::<bool>("dauerfristverlaengerung", d))
-        .unwrap_or(false);
-    let land: Option<Land> = v.am("finanzamt_land", zeitraum.von);
-    let bis = fristen::frist_mit_land(ctx, crate::MELDUNGSART, zeitraum, land)
-        .await?
-        .abgabe_bis;
     let svz = if mit_sondervorauszahlung(monatlich) {
         let (_, d) = match crate::definition(ctx, jan.pred_opt().unwrap_or(jan)).await {
             Ok(x) => x,
@@ -240,6 +270,7 @@ async fn stand(ctx: &mut Ctx, jahr: i32, eingaben: Eingaben) -> Result<Stand, Er
         monatlich,
         bis,
         laeuft_schon,
+        naechster,
         svz,
         stand,
         hash,
@@ -314,33 +345,35 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Dfv {
     }
 }
 
-/// The Antrag for a first period whose unextended due day has passed is late (§ 48 Abs. 1 Satz 1
-/// UStDV): it applies from a later period, the first of the next year here.
+/// The Antrag for a period whose regular due day has passed is late for that period (§ 48 Abs. 1
+/// Satz 1 UStDV): it holds from the first period not yet due.
 fn zu_spaet(s: &Stand, heute: NaiveDate) -> Result<(), Error> {
     if s.laeuft_schon || heute <= s.bis {
         return Ok(());
     }
-    Err(Error::new(
+    let von = s.zeitraum.von.format("%d.%m.%Y");
+    let e = Error::new(
         Code::Conflict,
         format!(
-            "the Antrag for {} had to be filed by {}; it can apply from {} on",
-            s.jahr,
-            s.bis,
-            s.jahr + 1
+            "the Antrag for the period from {} had to be filed by {}",
+            s.zeitraum.von, s.bis
         ),
     )
     .de(format!(
-        "Der Antrag für {} war bis {} zu stellen; er kann ab {} gelten.",
-        s.jahr,
-        s.bis.format("%d.%m.%Y"),
-        s.jahr + 1
-    ))
-    .next(format!(
-        "Prepare it for {} (dauerfristverlaengerung.lesen with jahr {}).",
-        s.jahr + 1,
-        s.jahr + 1
-    ))
-    .next_de(format!("Antrag für {} vorbereiten", s.jahr + 1)))
+        "Der Antrag für den Zeitraum ab {von} war bis {} zu stellen.",
+        s.bis.format("%d.%m.%Y")
+    ));
+    Err(match &s.naechster {
+        Some((name, ab)) => e
+            .next(format!(
+                "It applies from {name}: repeat with eingaben.ab {ab} (jahr {}).",
+                ab.year()
+            ))
+            .next_de(format!("gilt ab dem Zeitraum {name}")),
+        None => e
+            .next("No later period is set yet.")
+            .next_de("Noch kein späterer Zeitraum eingetragen"),
+    })
 }
 
 fn nicht_noetig() -> Error {
@@ -616,6 +649,9 @@ pub struct ExternPayload {
     /// Kennzahl 38 as filed (full euros); a monthly filer only.
     #[serde(default)]
     pub kz38: Option<Betrag>,
+    /// First day of the first Voranmeldungszeitraum it applies to; default the first of the year.
+    #[serde(default)]
+    pub ab: Option<NaiveDate>,
 }
 
 pub struct ExternErfassen;
@@ -642,12 +678,15 @@ impl Command for ExternErfassen {
             return Err(schon_uebermittelt());
         }
         let v = Verlauf::laden(ctx).await?;
-        let z = *crate::zeitraeume(&v, p.jahr).first().ok_or_else(|| {
-            validation(
-                "no Voranmeldungszeitraum is set",
-                "Kein Voranmeldungszeitraum eingetragen.",
-            )
-        })?;
+        let z = *crate::zeitraeume(&v, p.jahr)
+            .iter()
+            .find(|z| p.ab.is_none_or(|ab| z.von == ab))
+            .ok_or_else(|| {
+                validation(
+                    "no Voranmeldungszeitraum of the year begins on ab",
+                    "Kein Voranmeldungszeitraum des Jahres beginnt an diesem Tag.",
+                )
+            })?;
         let monatlich = v.vaz(z.von) == Some(Voranmeldungszeitraum::Monat);
         let kz38 = match (monatlich, p.kz38) {
             (true, Some(b)) if b >= Betrag::ZERO && b.fract().is_zero() => Some(b),
@@ -702,6 +741,7 @@ impl Command for ExternErfassen {
             monatlich,
             bis,
             laeuft_schon,
+            naechster: None,
             svz: None,
             stand,
             hash,

@@ -2055,6 +2055,10 @@ pub struct EingabeblattAusgabe {
 /// What the person enters for a Meldung that cannot come from the books.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Eingaben {
+    /// First day of the first Voranmeldungszeitraum it applies to. Default: the first period of
+    /// the year whose regular due day has not passed (§ 48 Abs. 1 Satz 1 UStDV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ab: Option<chrono::NaiveDate>,
     /// The expected Vorauszahlungen of the year, when the activity begins in it (§ 47 Abs. 3 UStDV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erwartete_vorauszahlungen: Option<rust_decimal::Decimal>,
@@ -2966,6 +2970,9 @@ pub struct Extern {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExternPayload {
+    /// First day of the first Voranmeldungszeitraum it applies to; default the first of the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ab: Option<chrono::NaiveDate>,
     pub jahr: i32,
     /// Kennzahl 38 as filed (full euros); a monthly filer only.
     #[serde(default, skip_serializing_if = "Option::is_none")]

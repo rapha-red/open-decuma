@@ -5989,6 +5989,15 @@
         "additionalProperties": false,
         "description": "What the person enters for a Meldung that cannot come from the books.",
         "properties": {
+          "ab": {
+            "default": null,
+            "description": "First day of the first Voranmeldungszeitraum it applies to. Default: the first period of\nthe year whose regular due day has not passed (§ 48 Abs. 1 Satz 1 UStDV).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "erwartete_vorauszahlungen": {
             "default": null,
             "description": "The expected Vorauszahlungen of the year, when the activity begins in it (§ 47 Abs. 3 UStDV).",
@@ -8886,6 +8895,15 @@
       "ExternPayload": {
         "additionalProperties": false,
         "properties": {
+          "ab": {
+            "default": null,
+            "description": "First day of the first Voranmeldungszeitraum it applies to; default the first of the year.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "jahr": {
             "format": "int32",
             "type": "integer"
@@ -9907,6 +9925,7 @@
           "eingaben": {
             "$ref": "#/components/schemas/Eingaben",
             "default": {
+              "ab": null,
               "erwartete_vorauszahlungen": null,
               "herabsetzung_auf": null,
               "monate": null
@@ -11675,6 +11694,7 @@
           "eingaben": {
             "$ref": "#/components/schemas/Eingaben",
             "default": {
+              "ab": null,
               "erwartete_vorauszahlungen": null,
               "herabsetzung_auf": null,
               "monate": null

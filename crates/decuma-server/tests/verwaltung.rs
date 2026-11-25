@@ -302,22 +302,67 @@ async fn dauerfristverlaengerung_als_meldung() {
         "{q}"
     );
 
-    // Late: after 10.02.2027 the Antrag for 2027 is refused, the next year named.
+    // During the year (kb: § 48 Abs. 1 Satz 1 UStDV): on 11.02.2027 January is due already, so
+    // the Antrag holds from February; one for January is refused naming February.
     i.clock.set("2027-02-11T09:00:00Z".parse().unwrap());
     let (t3, m3) = i.gmbh("spaet@example.com", "monat").await;
     voranmeldungen_2026(&i, &t3, &m3).await;
     let d = i
         .q(&t3, &m3, "dauerfristverlaengerung.lesen", json!({ "jahr": 2027 }))
         .await;
+    assert_eq!(
+        (
+            d["gilt_ab"].as_str(),
+            d["bis"].as_str(),
+            d["sondervorauszahlung"]["kz38"].as_str()
+        ),
+        (Some("2027-02-01"), Some("2027-03-10"), Some("3220")),
+        "{d}"
+    );
+    let jan = json!({ "jahr": 2027, "eingaben": { "ab": "2027-01-01" } });
+    let dj = i.q(&t3, &m3, "dauerfristverlaengerung.lesen", jan).await;
     let (s, r) = i
         .cmd(
             &t3,
             &m3,
             "dauerfristverlaengerung.freigeben",
-            json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true }),
+            json!({ "jahr": 2027, "eingaben": { "ab": "2027-01-01" }, "hash": dj["stand_hash"], "geprueft": true }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("2028"), "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("Februar 2027"), "{r}");
+    i.ok(
+        &t3,
+        &m3,
+        "dauerfristverlaengerung.freigeben",
+        json!({ "jahr": 2027, "hash": d["stand_hash"], "geprueft": true }),
+    )
+    .await;
+    i.ok(
+        &t3,
+        &m3,
+        "dauerfristverlaengerung.uebermitteln",
+        json!({ "jahr": 2027 }),
+    )
+    .await;
+    let v = i
+        .ok(
+            &t3,
+            &m3,
+            "dauerfristverlaengerung.als_uebermittelt_vermerken",
+            json!({ "jahr": 2027, "transferticket": "et-dfv-feb" }),
+        )
+        .await;
+    assert_eq!(v["gilt_ab"], "2027-02-01");
+    let f = i.q(&t3, &m3, "fristen.liste", json!({ "jahr": 2027 })).await;
+    let ab: Vec<&str> = f["fristen"].as_array().unwrap()[..2]
+        .iter()
+        .map(|f| f["abgabe_bis"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ab,
+        ["2027-02-10", "2027-04-12"],
+        "January unextended, February extended"
+    );
     i.ende().await;
 }

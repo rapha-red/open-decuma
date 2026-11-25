@@ -7258,6 +7258,13 @@ export interface components {
         /** @description What the person enters for a Meldung that cannot come from the books. */
         Eingaben: {
             /**
+             * Format: date
+             * @description First day of the first Voranmeldungszeitraum it applies to. Default: the first period of
+             *     the year whose regular due day has not passed (§ 48 Abs. 1 Satz 1 UStDV).
+             * @default null
+             */
+            ab?: string | null;
+            /**
              * @description The expected Vorauszahlungen of the year, when the activity begins in it (§ 47 Abs. 3 UStDV).
              * @default null
              */
@@ -8114,6 +8121,12 @@ export interface components {
             version: number;
         };
         ExternPayload: {
+            /**
+             * Format: date
+             * @description First day of the first Voranmeldungszeitraum it applies to; default the first of the year.
+             * @default null
+             */
+            ab?: string | null;
             /** Format: int32 */
             jahr: number;
             /**
@@ -8393,6 +8406,7 @@ export interface components {
         FreigebenPayload: {
             /**
              * @default {
+             *       "ab": null,
              *       "erwartete_vorauszahlungen": null,
              *       "herabsetzung_auf": null,
              *       "monate": null
@@ -8916,6 +8930,7 @@ export interface components {
         JahrPayload: {
             /**
              * @default {
+             *       "ab": null,
              *       "erwartete_vorauszahlungen": null,
              *       "herabsetzung_auf": null,
              *       "monate": null
