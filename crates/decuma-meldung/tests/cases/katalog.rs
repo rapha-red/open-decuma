@@ -55,6 +55,9 @@ struct KGegeben {
     vorgaenge: Vec<Vorgang>,
     #[serde(default)]
     nur_arithmetik: bool,
+    /// Several inputs of one rule, each with its own result (`erwartet.ergebnisse`).
+    #[serde(default)]
+    eingaben: Vec<toml::Value>,
     #[serde(default)]
     uebermittelt: Option<EinOderViele<Uebermittelt>>,
     /// A Buchung that was wrong from the start, reversed later (kb berichtigte-voranmeldung-und-153-ao.md,
@@ -113,6 +116,8 @@ struct Mandant {
     umrechnung: Option<String>,
     #[serde(default)]
     schwelle_3a_abs_5: Option<String>,
+    #[serde(default)]
+    taetigkeit_seit: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -141,8 +146,12 @@ struct Vorgang {
     leistung_bis: Option<NaiveDate>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
+    /// The day the Rechnung was received; `false`: no Rechnung is ever issued.
     #[serde(default)]
-    rechnung_erhalten: Option<NaiveDate>,
+    rechnung_erhalten: Option<Erhalten>,
+    /// The sale of an asset of the Anlagevermögen (§ 19 Abs. 2 Satz 2 UStG).
+    #[serde(default)]
+    anlagevermoegen: bool,
     #[serde(default)]
     zahlungen: Vec<KZahlung>,
     #[serde(default)]
@@ -306,6 +315,9 @@ struct Periode {
     /// The Meldung is computed and warns (no refusal).
     #[serde(default)]
     warnung: Option<String>,
+    /// false: the transmitted Voranmeldung of the period stays as it is (no corrected one).
+    #[serde(default)]
+    berichtigung: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -349,6 +361,22 @@ struct Abweichung {
     urteil: String,
     /// Our derivation of what the engine does and why.
     herleitung: String,
+}
+
+#[derive(Clone, Copy, Deserialize, serde::Serialize)]
+#[serde(untagged)]
+enum Erhalten {
+    Am(NaiveDate),
+    Nie(bool),
+}
+
+impl Vorgang {
+    fn erhalten(&self) -> Option<NaiveDate> {
+        match self.rechnung_erhalten {
+            Some(Erhalten::Am(d)) => Some(d),
+            _ => None,
+        }
+    }
 }
 
 /// A fact the product has no input for: the engine cannot be asked, so the case disagrees.
@@ -657,9 +685,9 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             steuer,
             leistung: v.leistungsdatum.or(v.eust_entstanden_am),
             rechnung: v.rechnungsdatum,
-            erhalten: v.rechnung_erhalten,
+            erhalten: v.erhalten(),
             eingang: v
-                .rechnung_erhalten
+                .erhalten()
                 .or(v.gebucht_am)
                 .or(v.rechnungsdatum)
                 .or(v.leistungsdatum),
@@ -703,7 +731,12 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             );
             continue;
         }
-        let (schluessel, netto, steuer) = if f.gebucht_als.starts_with("Vorsteuer aus Rechnung") {
+        // A revenue line booked with a wrong Leistungsdatum: the day it was booked with.
+        let mut leistung = v.leistungsdatum;
+        let (schluessel, netto, steuer) = if let Some(d) = f.gebucht_als.strip_prefix("Erlös mit Leistungsdatum ") {
+            leistung = Some(tag(d.split_whitespace().next().unwrap_or_default()));
+            (je_satz_ust(v.steuersatz.as_deref())?, f.netto, f.steuer)
+        } else if f.gebucht_als.starts_with("Vorsteuer aus Rechnung") {
             (
                 je_satz_ust(v.steuersatz.as_deref())?.replace("UST", "VST"),
                 v.netto,
@@ -723,9 +756,11 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             schluessel,
             netto,
             steuer,
-            leistung: v.leistungsdatum,
+            leistung,
             rechnung: v.rechnungsdatum,
-            erhalten: v.rechnung_erhalten,
+            // The Beleg of a wrong Buchung was received by the day it was booked at the latest
+            // (a second capture of the same Rechnung arrives with its copy).
+            erhalten: v.erhalten().max(Some(f.gebucht_am)),
             eingang: Some(f.gebucht_am),
             storniert: Some(f.storno_erfasst_am),
             ..Default::default()
@@ -1140,6 +1175,13 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             (None, Some(false)) => {}
             (None, _) => diff.push(format!("{}: no Meldung due", p.zeitraum)),
             (Some(_), Some(false)) => diff.push(format!("{}: a Meldung is due, expected none", p.zeitraum)),
+            (Some(l), _) if p.berichtigung == Some(false) => {
+                let jetzt = decuma_meldung::kennzahlwerte(&r.def, &l.werte);
+                let u = k.gegeben.uebermittelt.iter().flat_map(|u| u.alle()).find(|u| u.zeitraum == p.zeitraum);
+                if u.is_none_or(|u| u.kennzahlen != jetzt) {
+                    diff.push(format!("{}: expected no corrected Voranmeldung, the engine computes {jetzt:?}", p.zeitraum));
+                }
+            }
             (Some(l), _) => {
                 let d = vergleichen(r, p, &l);
                 if d.is_empty() {

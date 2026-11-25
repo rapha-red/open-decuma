@@ -55,7 +55,8 @@ formate = ["999999999"]
 
 [[eintrag]]
 schluessel = "ES"
-formate = ["X9999999X"]
+# Commission, note 4: first and last a letter or a digit, never both digits.
+formate = ["L9999999X", "X9999999L"]
 
 [[eintrag]]
 schluessel = "FI"
