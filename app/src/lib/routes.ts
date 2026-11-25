@@ -1,4 +1,3 @@
-import { seiteVon } from './app.svelte'
 // The route table of the app. A route that is not here says so and links to the Startseite.
 // `:x` matches one segment; the screen decides which values it knows.
 export const ROUTES = [
@@ -141,8 +140,8 @@ export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freiga
 /** Routes that need no session. */
 export const PUBLIC = ['anmelden', 'registrieren', 'einrichtung', 'einladung']
 
+// Pure on purpose: the Playwright specs import ROUTES, so no Svelte rune module may be reached from here.
 export function known(path: string) {
-  if (seiteVon(path)) return true
   const s = path.split('/')
   return ROUTES.some((r) => {
     const p = r.split('/')
