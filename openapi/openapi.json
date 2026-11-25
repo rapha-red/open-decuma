@@ -1843,7 +1843,7 @@
         "type": "object"
       },
       "Angabefrage": {
-        "description": "The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books\nof the previous year (`vorschlag`): shown to be confirmed, never used before it is given.",
+        "description": "The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's\nreturn computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given.",
         "properties": {
           "feld": {
             "type": "string"
@@ -31083,6 +31083,44 @@
         ],
         "type": "object"
       },
+      "UmbuchenPayload": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "UmbuchungEintrag": {
+        "properties": {
+          "betrag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "konto": {
+            "type": "string"
+          },
+          "nummer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "posten_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "posten_id",
+          "buchung_id",
+          "nummer",
+          "konto",
+          "betrag"
+        ],
+        "type": "object"
+      },
       "Umfang": {
         "oneOf": [
           {
@@ -31101,6 +31139,21 @@
             "type": "string"
           }
         ]
+      },
+      "Umgebucht": {
+        "properties": {
+          "buchungen": {
+            "description": "One Buchung per Forderung: its open tax from the Umsatzsteuer Konto to „nicht fällig“.",
+            "items": {
+              "$ref": "#/components/schemas/UmbuchungEintrag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "buchungen"
+        ],
+        "type": "object"
       },
       "Umsatz": {
         "properties": {
@@ -56734,6 +56787,95 @@
           "freigabeklasse": "filing",
           "humanInhaberOnly": false,
           "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/umsatzsteuer.nicht_faellig_umbuchen": {
+      "post": {
+        "operationId": "umsatzsteuer.nicht_faellig_umbuchen",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UmbuchenPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Umgebucht"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again.",
+        "tags": [
+          "umsatzsteuer"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": true,
           "kind": "command",
           "scope": "mandant",
           "secondFactor": false

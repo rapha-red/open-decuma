@@ -4169,6 +4169,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/umsatzsteuer.nicht_faellig_umbuchen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again. */
+        post: operations["umsatzsteuer.nicht_faellig_umbuchen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/umsatzsteuererklaerung.als_uebermittelt_vermerken": {
         parameters: {
             query?: never;
@@ -8227,8 +8244,8 @@ export interface components {
             zeile: string;
         };
         /**
-         * @description The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
-         *     of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+         * @description The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's
+         *     return computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given.
          */
         Angabefrage: {
             feld: string;
@@ -17507,7 +17524,22 @@ export interface components {
              */
             zugriff_id: string;
         };
+        UmbuchenPayload: Record<string, never>;
+        UmbuchungEintrag: {
+            betrag: string | number;
+            /** Format: uuid */
+            buchung_id: string;
+            konto: string;
+            /** Format: int64 */
+            nummer: number;
+            /** Format: uuid */
+            posten_id: string;
+        };
         Umfang: "ganz" | "umsatz" | "vorsteuer";
+        Umgebucht: {
+            /** @description One Buchung per Forderung: its open tax from the Umsatzsteuer Konto to „nicht fällig“. */
+            buchungen: components["schemas"]["UmbuchungEintrag"][];
+        };
         Umsatz: {
             betrag: string | number;
             grenze: string | number;
@@ -29260,6 +29292,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok_2"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "umsatzsteuer.nicht_faellig_umbuchen": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["UmbuchenPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Umgebucht"];
                 };
             };
             /** @description Problem */

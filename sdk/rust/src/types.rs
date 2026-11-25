@@ -601,8 +601,8 @@ pub struct AngabePayload3 {
     pub zeile: String,
 }
 
-/// The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books
-/// of the previous year (`vorschlag`): shown to be confirmed, never used before it is given.
+/// The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's
+/// return computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Angabefrage {
     pub feld: String,
@@ -10335,6 +10335,18 @@ pub struct Uebertragen {
     pub zugriff_id: uuid::Uuid,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct UmbuchenPayload {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UmbuchungEintrag {
+    pub betrag: rust_decimal::Decimal,
+    pub buchung_id: uuid::Uuid,
+    pub konto: String,
+    pub nummer: i64,
+    pub posten_id: uuid::Uuid,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Umfang {
     #[serde(rename = "ganz")]
@@ -10343,6 +10355,12 @@ pub enum Umfang {
     Umsatz,
     #[serde(rename = "vorsteuer")]
     Vorsteuer,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Umgebucht {
+    /// One Buchung per Forderung: its open tax from the Umsatzsteuer Konto to „nicht fällig“.
+    pub buchungen: Vec<UmbuchungEintrag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12858,6 +12876,8 @@ pub type SteuerzahlungVermerkenPayload = VermerkenPayload5;
 pub type SteuerzahlungVermerkenOutput = Vermerkt3;
 pub type SvMeldungVermerkenOutput = SvMeldungVermerkt;
 pub type SvMeldungZuruecknehmenOutput = Ok_2;
+pub type UmsatzsteuerNichtFaelligUmbuchenPayload = UmbuchenPayload;
+pub type UmsatzsteuerNichtFaelligUmbuchenOutput = Umgebucht;
 pub type UmsatzsteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload6;
 pub type UmsatzsteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt4;
 pub type UmsatzsteuererklaerungExternErfassenPayload = ExternPayload5;
@@ -15247,6 +15267,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Ergebnis<Ok_2>, crate::Error> {
         self.command("sv_meldung.zuruecknehmen", payload, opts).await
+    }
+    /// Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again.
+    pub async fn umsatzsteuer_nicht_faellig_umbuchen(
+        &self,
+        payload: &UmbuchenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<Umgebucht>, crate::Error> {
+        self.command("umsatzsteuer.nicht_faellig_umbuchen", payload, opts).await
     }
     /// Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent.
     pub async fn umsatzsteuererklaerung_als_uebermittelt_vermerken(

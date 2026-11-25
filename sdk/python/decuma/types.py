@@ -384,7 +384,7 @@ class AngabePayload3(TypedDict):
 
 
 class Angabefrage(TypedDict):
-    "The key and field of abschluss.angabe that answer an entry, and a proposal from Decuma's own books\nof the previous year (`vorschlag`): shown to be confirmed, never used before it is given."
+    "The key and field of abschluss.angabe that answer an entry, and a proposal from the previous year's\nreturn computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given."
     feld: str
     schluessel: str
     vorschlag: NotRequired[Decimal | str | None]
@@ -6389,6 +6389,22 @@ class Uebertragen(TypedDict):
     zugriff_id: str
 
 
+class UmbuchenPayload(TypedDict):
+    pass
+
+
+class UmbuchungEintrag(TypedDict):
+    betrag: Decimal | str
+    buchung_id: str
+    konto: str
+    nummer: int
+    posten_id: str
+
+
+class Umgebucht(TypedDict):
+    buchungen: list[UmbuchungEintrag]
+
+
 class Umsatz(TypedDict):
     betrag: Decimal | str
     grenze: Decimal | str
@@ -8276,6 +8292,8 @@ SteuerzahlungVermerkenPayload = VermerkenPayload5
 SteuerzahlungVermerkenOutput = Vermerkt3
 SvMeldungVermerkenOutput = SvMeldungVermerkt
 SvMeldungZuruecknehmenOutput = Ok_2
+UmsatzsteuerNichtFaelligUmbuchenPayload = UmbuchenPayload
+UmsatzsteuerNichtFaelligUmbuchenOutput = Umgebucht
 UmsatzsteuererklaerungAlsUebermitteltVermerkenPayload = VermerkenPayload6
 UmsatzsteuererklaerungAlsUebermitteltVermerkenOutput = Vermerkt4
 UmsatzsteuererklaerungExternErfassenPayload = ExternPayload5
@@ -9658,6 +9676,10 @@ class Methods:
     def sv_meldung_zuruecknehmen(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Ok_2:
         "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
         return self.command("sv_meldung.zuruecknehmen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def umsatzsteuer_nicht_faellig_umbuchen(self, payload: UmbuchenPayload | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Umgebucht:
+        "Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again."
+        return self.command("umsatzsteuer.nicht_faellig_umbuchen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def umsatzsteuererklaerung_als_uebermittelt_vermerken(self, payload: VermerkenPayload6, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Vermerkt4:
         "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent."
