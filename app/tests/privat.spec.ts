@@ -100,7 +100,8 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   await page.getByRole('button', { name: 'Alle aufklappen' }).click()
   const baum = page.getByTestId('schema')
   await expect(baum).toContainText('Zu versteuerndes Einkommen')
-  await expect(baum.getByRole('link', { name: /Überblick und Veranlagung/ }).first()).toHaveAttribute('href', /^https:\/\/decuma\.de\/wissen\/einkommensteuer\//)
+  // a source names its document; no link while the public knowledge base does not publish it
+  await expect(baum.getByText(/Überblick und Veranlagung/).first()).toBeVisible()
   await expect(page.locator('#vergleich')).toContainText('249,00 €')
   await a11y(page)
   await keinQuerscrollen(page)

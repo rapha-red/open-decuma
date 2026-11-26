@@ -37,7 +37,9 @@
   let laeuft = $state(false)
   const bad = $derived(fehler instanceof Problem ? (/^([a-z_]+):/.exec(fehler.detail)?.[1] ?? null) : null)
 
+  /** An amount of a record as typed text; `roh` for text, dates and whole numbers. */
   const txt = (w: unknown, k: string) => feld({ werte: w } as Angabe, k)
+  const roh = (w: unknown, k: string) => String((w as W | undefined)?.[k] ?? '')
   /** Typed amount to the API decimal; '' is absent. Negative only where the field allows it (pattern). */
   const opt = (s: string | undefined) => (s?.trim() ? dezimal(cent(s) ?? 0) : null)
   const amt = (s: string | undefined) => opt(s) ?? '0'
@@ -52,10 +54,11 @@
       const j = jahrVon('mietobjekt_jahr', id)?.werte as W | undefined
       const fa = (j?.fahrten ?? {}) as W
       f = Object.fromEntries([
-        ...['bezeichnung', 'lage', 'fertigstellung', 'uebergang', 'kaufvertrag_am', 'vermietung_ende', 'anschaffungskosten', 'gebaeudeanteil', 'anteil_a_prozent'].map((k) => [k, txt(s, k)]),
+        ...['bezeichnung', 'lage', 'fertigstellung', 'uebergang', 'kaufvertrag_am', 'vermietung_ende'].map((k) => [k, roh(s, k)]),
+        ...['anschaffungskosten', 'gebaeudeanteil', 'anteil_a_prozent'].map((k) => [k, txt(s, k)]),
         ...['miete', 'umlagen', 'nachzahlung', 'zinsen', 'umgelegte_kosten', 'nicht_umgelegte_kosten', 'sonstige_kosten'].map((k) => [k, txt(j, k)]),
-        ['anzahl', txt(fa, 'anzahl')],
-        ['einfache_km', txt(fa, 'einfache_km')],
+        ['anzahl', roh(fa, 'anzahl')],
+        ['einfache_km', roh(fa, 'einfache_km')],
       ])
       if (!zwei(e)) f.anteil_a_prozent = '100'
       erh = ((j?.erhaltung ?? []) as W[]).map((x) => ({ leistung: String(x.leistung ?? ''), netto: txt(x, 'netto'), bezahlt: String(x.bezahlt ?? ''), verteilung: String(x.verteilung_jahre ?? ''), rest: x }))
@@ -66,7 +69,10 @@
       f = {
         person: s?.bezug ?? e?.personen[0]?.id ?? '',
         art: String(w?.art ?? 'basis'),
-        ...Object.fromEntries(['traeger', 'beginn', 'steuerfreier_teil', 'jahresbetrag_folgejahr'].map((k) => [k, txt(w, k)])),
+        traeger: roh(w, 'traeger'),
+        beginn: roh(w, 'beginn'),
+        steuerfreier_teil: txt(w, 'steuerfreier_teil'),
+        jahresbetrag_folgejahr: txt(w, 'jahresbetrag_folgejahr'),
         jahresbetrag: txt(j, 'jahresbetrag'),
         anpassungsbetrag: txt(j, 'anpassungsbetrag'),
       }
