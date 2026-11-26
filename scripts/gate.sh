@@ -17,6 +17,8 @@ while [ "$(free -g | awk '/Mem:/{print $7}')" -lt "${GATE_MIN_FREE_GB:-5}" ]; do
 STEP_PREFIX=gate STEP_STOP=1 STEP_LOGS=target/gate-logs
 . scripts/step.sh
 step leakguard python3 scripts/leakguard.py --all
+# The scripts' own tests (leakguard, BMF rates); --history scans every commit (minutes): run it before a push.
+step script-tests python3 -m pytest -q tests
 step fmt cargo fmt --all --check
 # The app (Node only) in the background next to clippy and the tests; its step waits for it.
 (cd app && npm ci --silent && npm run check && npm run build) >"$STEP_LOGS/app-build.log" 2>&1 &
