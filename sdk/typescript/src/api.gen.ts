@@ -7991,7 +7991,6 @@ export interface components {
             zahlung_buchung_id?: string | null;
         };
         AbgleichenPayload: {
-            key: string;
             /** @default null */
             konto?: string | null;
             /**
@@ -8002,6 +8001,7 @@ export interface components {
             paid_on?: string | null;
             /** @default null */
             rationale?: string | null;
+            schluessel: string;
             /** Format: uuid */
             umsatz_id: string;
             /** Format: int32 */
@@ -8054,7 +8054,7 @@ export interface components {
              *     einzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later
              *     year takes the posted amount first, receivable.write_off).
              */
-            key: string;
+            schluessel: string;
             wert: unknown;
             /** Format: int32 */
             year: number;
@@ -8075,12 +8075,12 @@ export interface components {
             amount?: string | number | null;
             /** @description Where it is fixed (a route of the app). */
             city: string;
-            key: string;
             marker?: components["schemas"]["BuchungenMarkierung"] | null;
             /** @description What the person does next; none when the check passes. */
             next_step?: string | null;
             /** @description The differing items, one sentence each (tolerance zero; a check never books). */
             posten: string[];
+            schluessel: string;
             /** @description geprueft, hinweis or offen. */
             stand: string;
             text: string;
@@ -8105,7 +8105,6 @@ export interface components {
             /** @description What the person still has to give (none when the entry can be posted). */
             eingabe?: string | null;
             invoice: string[];
-            key: string;
             kind: components["schemas"]["BuchungenArt"];
             markers: components["schemas"]["BuchungenMarkierung"][];
             norm: string;
@@ -8114,6 +8113,7 @@ export interface components {
             /** @description The Angabe that answers `eingabe`, when it is one of closing.set_input. */
             question?: components["schemas"]["Angabefrage"] | null;
             rows: components["schemas"]["BuchungenZeile"][];
+            schluessel: string;
             /** @description vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage. */
             state: string;
             title: string;
@@ -8197,7 +8197,7 @@ export interface components {
         Abweichung: {
             berechnet?: string | null;
             kennzahl?: string | null;
-            key: string;
+            schluessel: string;
             transmitted?: string | null;
         };
         Abzug: {
@@ -8437,8 +8437,8 @@ export interface components {
          */
         Angabefrage: {
             feld: string;
-            key: string;
             proposal?: string | number | null;
+            schluessel: string;
         };
         AngabenPayload: {
             /** @default null */
@@ -8751,7 +8751,7 @@ export interface components {
             version: string;
         };
         AnpassenPayload: {
-            key: string;
+            schluessel: string;
             /** Format: int32 */
             year: number;
         };
@@ -8807,7 +8807,7 @@ export interface components {
             year: number;
         } | {
             /** Format: uuid */
-            bankkonto_id: string;
+            bank_account_id: string;
             /** @constant */
             formular: "bankverbindung";
         } | {
@@ -8819,9 +8819,9 @@ export interface components {
             /** @default false */
             sitzverlegung?: boolean;
         } | {
-            betreff: string;
             /** @constant */
             formular: "sonstige_nachricht";
+            subject: string;
             text: string;
         };
         /** @enum {string} */
@@ -9229,7 +9229,7 @@ export interface components {
             /** @description After the last Bankumsatz held (its booking day), else the opening balance. */
             saldo: components["schemas"]["Saldo"];
             /**
-             * @description Imports without a balance check (warning `balance_not_checked`) until their closing balance
+             * @description Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance
              *     is entered (bank_import.check_balance).
              */
             saldo_nicht_geprueft: components["schemas"]["OffeneSaldenpruefung"][];
@@ -9306,10 +9306,10 @@ export interface components {
             buchungstag: string;
             /** Format: uuid */
             delivery_id: string;
+            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
+            eintrag?: components["schemas"]["BankEintrag"] | null;
             /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
             ende_zu_ende_referenz?: string | null;
-            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
-            entry?: components["schemas"]["BankEintrag"] | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -9328,8 +9328,8 @@ export interface components {
         Basiszins: {
             /** Format: date */
             abgerufen_am: string;
+            quelle_url: string;
             satz: string | number;
-            source_url: string;
             /** Format: date */
             valid_from: string;
         };
@@ -9346,7 +9346,7 @@ export interface components {
             state: string;
         };
         Bedingung: {
-            alle: components["schemas"]["Bedingung"][];
+            all: components["schemas"]["Bedingung"][];
         } | {
             eines: components["schemas"]["Bedingung"][];
         } | {
@@ -9515,6 +9515,8 @@ export interface components {
             felder: components["schemas"]["Felder"];
             /** Format: uuid */
             id: string;
+            /** @description person, port or struktur. */
+            quelle: string;
             rationale?: string | null;
             /** Format: date-time */
             recorded_at: string;
@@ -9524,8 +9526,6 @@ export interface components {
              * @description The record this one corrects.
              */
             replaced?: string | null;
-            /** @description person, port or struktur. */
-            source: string;
         };
         /** @description The Belegdaten as a person or a caller types them. */
         BelegdatenEingabe: {
@@ -11060,7 +11060,7 @@ export interface components {
             /** Format: uuid */
             buchung_id: string;
             /** Format: uuid */
-            entry_id: string;
+            eintrag_id: string;
             /** Format: int64 */
             number: number;
         };
@@ -11322,7 +11322,7 @@ export interface components {
         };
         EintragId: {
             /** Format: uuid */
-            entry_id: string;
+            eintrag_id: string;
         };
         EintragNeu: {
             /**
@@ -11865,8 +11865,8 @@ export interface components {
          *     results of each reading.
          */
         ErtragsteuerMarkierung: {
-            key: string;
             norm: string;
+            schluessel: string;
             trigger: string[];
             /** @description (reading, amount of the line under it). */
             varianten: [
@@ -11881,13 +11881,12 @@ export interface components {
              * @description For a shareholding: its index in the input.
              */
             index?: number | null;
-            key: string;
             norm: string;
+            schluessel: string;
         };
         ErtragsteuerZeile: {
             /** @description None: the line does not apply ("entfällt"). */
             amount?: string | number | null;
-            key: string;
             norm: string;
             /**
              * Format: uint8
@@ -11895,6 +11894,7 @@ export interface components {
              */
             nr?: number | null;
             origin: components["schemas"]["ErtragsteuerHerkunft"];
+            schluessel: string;
         };
         Ertragsteuern: {
             gewerbesteuer?: components["schemas"]["GewErgebnis"] | null;
@@ -11922,7 +11922,7 @@ export interface components {
         };
         EstAbweichung: {
             berechnet?: string | null;
-            key: string;
+            schluessel: string;
             transmitted?: string | null;
         };
         EstBlattzeile: {
@@ -12003,7 +12003,7 @@ export interface components {
             id?: string | null;
             norm: string;
             /** @description regel, port, api. */
-            source: string;
+            quelle: string;
             state: string;
             text: string;
             title: string;
@@ -12552,8 +12552,8 @@ export interface components {
             /** Format: date */
             abgerufen_am: string;
             kennung: string;
+            quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            source_url: string;
             /** Format: date */
             valid_from: string;
         };
@@ -12563,8 +12563,8 @@ export interface components {
             kennung: string;
             kennzahlen: components["schemas"]["FormularKennzahl"][];
             nicht_unterstuetzt: components["schemas"]["NichtUnterstuetzt"][];
+            quelle_url: string;
             rundung: components["schemas"]["Rundungsparameter"][];
-            source_url: string;
             /** Format: date */
             valid_from: string;
             /** Format: date */
@@ -12573,12 +12573,12 @@ export interface components {
         FormularKennzahl: {
             einheit: string;
             kennzahl?: string | null;
-            key: string;
             kind: string;
             label: string;
             name: string;
             notice?: string | null;
-            source: components["schemas"]["Fundstelle"];
+            quelle: components["schemas"]["Fundstelle"];
+            schluessel: string;
             /** Format: uint32 */
             zeile: number;
         };
@@ -12605,8 +12605,6 @@ export interface components {
              *     Haushaltsnahe Aufwendungen, V, R, S, G.
              */
             anlage: string;
-            /** @description Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`. */
-            key: string;
             /** @description The official wording of the line, or the heading of the section where no line is documented. */
             name: string;
             /** Format: uint */
@@ -12617,7 +12615,9 @@ export interface components {
              */
             person?: number | null;
             /** @description kb document the line is read from. */
-            source: string;
+            quelle: string;
+            /** @description Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`. */
+            schluessel: string;
             /** @description As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text. */
             wert: string;
             /** Format: uint32 */
@@ -12636,9 +12636,9 @@ export interface components {
         };
         /** @description A required Angabe that is missing, with its question: it blocks the Freigabe. */
         Frage: {
-            key: string;
             norm: string;
             question: string;
+            schluessel: string;
         };
         Freigabe: {
             /** Format: date-time */
@@ -12695,6 +12695,7 @@ export interface components {
              */
             payment_until?: string | null;
             period: components["schemas"]["ZeitraumInfo"];
+            quelle_url: string;
             /**
              * Format: date
              * @description The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
@@ -12702,7 +12703,6 @@ export interface components {
              *     "Folgen für die Software"); none without a payment or for cash and cheque.
              */
             schonfrist_bis?: string | null;
-            source_url: string;
             /**
              * Format: int64
              * @description Days from today to `abgabe_bis`, negative when passed.
@@ -12950,7 +12950,7 @@ export interface components {
         GrenzenQuelle: {
             /** Format: date */
             abgerufen_am: string;
-            source_url: string;
+            quelle_url: string;
             /** Format: date */
             valid_from: string;
         };
@@ -13027,7 +13027,7 @@ export interface components {
             vorjahr: {
                 lohnsteuer: string | number;
                 /** Format: uint32 */
-                monate: number;
+                months: number;
             };
         } | {
             neu: {
@@ -13044,37 +13044,37 @@ export interface components {
             kind: string;
         };
         GueltigKategorie: {
-            entries: components["schemas"]["Kategorie"][];
+            eintraege: components["schemas"]["Kategorie"][];
             version: components["schemas"]["RegelnVersion"];
         };
         GueltigPayload: {
+            art: components["schemas"]["RegelwerkArt"];
             /** Format: date */
-            date: string;
+            datum: string;
             kennung: string;
-            kind: components["schemas"]["RegelwerkArt"];
         };
         GueltigSteuerschluessel: {
-            entries: components["schemas"]["Steuerschluessel"][];
+            eintraege: components["schemas"]["Steuerschluessel"][];
             version: components["schemas"]["RegelnVersion"];
         };
         /** @description A loaded version with its source; its Verifikationsstatus is internal (ADR 0039). */
         GueltigeVersion: {
             /** Format: date */
             abgerufen_am: string;
-            /** @description The entries, each with its `schluessel`; internal fields removed (ADR 0039). */
-            content: unknown;
-            kennung: string;
-            kind: components["schemas"]["RegelwerkArt"];
+            art: components["schemas"]["RegelwerkArt"];
             /** Format: date-time */
-            loaded_at: string;
-            source_url: string;
+            geladen_am: string;
             /** Format: date */
-            valid_from: string;
+            gueltig_ab: string;
             /**
              * Format: date
              * @description Inclusive; none means open-ended.
              */
-            valid_until?: string | null;
+            gueltig_bis?: string | null;
+            /** @description The entries, each with its `schluessel`; internal fields removed (ADR 0039). */
+            inhalt: unknown;
+            kennung: string;
+            quelle_url: string;
         };
         Guenstigerpruefung: {
             entlastung: string | number;
@@ -13119,7 +13119,7 @@ export interface components {
         };
         HinweisNorm: {
             norm: string;
-            source_url: string;
+            quelle_url: string;
             text: string;
         };
         HinweisOut: {
@@ -13149,7 +13149,7 @@ export interface components {
             ust_idnr?: string | null;
         };
         Import: {
-            /** @description As the file states it; none for a file without balances (Rückfrage `balance_not_checked`). */
+            /** @description As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`). */
             anfangssaldo?: components["schemas"]["Saldo"] | null;
             /** Format: uuid */
             bank_account_id: string;
@@ -13321,8 +13321,8 @@ export interface components {
         };
         /** @description A question of judgement the person confirms having seen before the Freigabe. */
         JahrMeldungMarkierung: {
-            key: string;
             norm: string;
+            schluessel: string;
             title: string;
             trigger: string[];
         };
@@ -13340,7 +13340,6 @@ export interface components {
         };
         /** @description One line of a scheme as shown and as entered. */
         JahrMeldungZeile: {
-            key: string;
             name: string;
             /**
              * Format: uint32
@@ -13350,6 +13349,7 @@ export interface components {
             nr?: number | null;
             /** @description berechnet, angabe, markierung or rechenschritt. */
             origin: string;
+            schluessel: string;
             /** @description None: the line does not apply ("entfällt"), or NIL in the E-Bilanz. */
             wert?: string | number | null;
         };
@@ -13484,7 +13484,7 @@ export interface components {
         Kalender: {
             /** @description The answers the calendar reads. */
             angaben: components["schemas"]["AngabenPayload"];
-            entries: components["schemas"]["KalenderEintrag"][];
+            eintraege: components["schemas"]["KalenderEintrag"][];
             /** Format: int32 */
             year: number;
         };
@@ -13576,7 +13576,7 @@ export interface components {
             /** Format: date */
             date: string;
             /** Format: uuid */
-            entry_id: string;
+            eintrag_id: string;
             kind: string;
             /** Format: int64 */
             number: number;
@@ -13607,14 +13607,14 @@ export interface components {
         };
         Kassenbuch: {
             anfangsbestand: string | number;
+            eintraege: components["schemas"]["KasseEintrag"][];
             endbestand: string | number;
-            entries: components["schemas"]["KasseEintrag"][];
             kasse: components["schemas"]["Kasse"];
         };
         Kassensturz: {
             /** @description Counted minus Soll: below zero a Fehlbetrag, above zero an Überschuss. */
             difference: string | number;
-            entry?: components["schemas"]["Eingetragen"] | null;
+            eintrag?: components["schemas"]["Eingetragen"] | null;
             gezaehlt: string | number;
             sollbestand: string | number;
         };
@@ -13628,9 +13628,6 @@ export interface components {
         Kategorie: {
             /** Format: date */
             abgerufen_am: string;
-            /** @description ausgabe or einnahme. */
-            direction: string;
-            key: string;
             konto: string;
             /**
              * @description A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
@@ -13646,18 +13643,21 @@ export interface components {
              * @default null
              */
             nachfrage?: string | null;
-            /**
-             * @description The rate a capture form preselects for such a Kategorie (never booked without the answer).
-             * @default null
-             */
-            proposal?: string | null;
+            quelle?: components["schemas"]["Quelle"] | null;
+            quelle_url: string;
+            /** @description ausgabe or einnahme. */
+            richtung: string;
             satz: string;
-            source?: components["schemas"]["Quelle"] | null;
-            source_url: string;
+            schluessel: string;
             /** @description Rate ("19", "7", "0" without tax) to Steuerschlüssel. */
             steuerschluessel: {
                 [key: string]: string;
             };
+            /**
+             * @description The rate a capture form preselects for such a Kategorie (never booked without the answer).
+             * @default null
+             */
+            vorschlag?: string | null;
         };
         KategorieVorschlagEntschieden: {
             /** Format: uuid */
@@ -13693,12 +13693,12 @@ export interface components {
             exakt: string | number;
             gemeldet: string | number;
             kennzahl?: string | null;
-            key: string;
             kind: string;
             label: string;
             name: string;
             notice?: string | null;
-            source: components["schemas"]["Fundstelle"];
+            quelle: components["schemas"]["Fundstelle"];
+            schluessel: string;
             /** Format: uint32 */
             zeile: number;
         };
@@ -13828,6 +13828,7 @@ export interface components {
             /** @description The position for a balance on the other side. */
             position_gegenseite?: string | null;
             posten?: string | null;
+            quelle_url?: string | null;
             /**
              * @description The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,
              *     gesellschafter, privateinlage.
@@ -13842,7 +13843,6 @@ export interface components {
              *     Kategorien name.
              */
             skr04?: string | null;
-            source_url?: string | null;
             /** @description Default Steuerschlüssel. */
             steuerschluessel?: string | null;
         };
@@ -14030,8 +14030,8 @@ export interface components {
             /** @description YYYY-MM. */
             month: string;
             /** @description regelwerk or person. */
-            source: string;
-            source_url?: string | null;
+            quelle: string;
+            quelle_url?: string | null;
             /** Format: date */
             veroeffentlicht_am?: string | null;
             waehrung: string;
@@ -14528,6 +14528,12 @@ export interface components {
         /** @description The parameters of a list query; every field is optional. */
         Listenabfrage: {
             /**
+             * Format: date
+             * @description Up to this day (inclusive).
+             * @default null
+             */
+            bis?: string | null;
+            /**
              * @description Categorical filters: column -> the values to keep.
              * @default {}
              */
@@ -14539,12 +14545,6 @@ export interface components {
              *     in `datei`.
              */
             format?: components["schemas"]["Format"];
-            /**
-             * Format: date
-             * @description From this day on (inclusive), over the list's date column.
-             * @default null
-             */
-            from_date?: string | null;
             /**
              * Format: uint32
              * @description The page, from 1.
@@ -14569,10 +14569,10 @@ export interface components {
             text?: string | null;
             /**
              * Format: date
-             * @description Up to this day (inclusive).
+             * @description From this day on (inclusive), over the list's date column.
              * @default null
              */
-            to_date?: string | null;
+            von?: string | null;
         };
         LohnBetriebPayload: {
             /**
@@ -14662,9 +14662,9 @@ export interface components {
             /** Format: date */
             due?: string | null;
             empfaenger: string;
-            key: string;
             /** @description Why, with the next step. */
             reason: string;
+            schluessel: string;
             verwendungszweck?: string | null;
         };
         LohnOk: {
@@ -14791,11 +14791,6 @@ export interface components {
             group: components["schemas"]["LohnZahlungsgruppe"];
             /** @description The account the transfer goes to, when known. */
             iban?: string | null;
-            /**
-             * @description Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
-             *     `beitraege-<Einzugsstelle>`.
-             */
-            key: string;
             /** @description Collected by mandate on the due day: no transfer; open until the debit is matched. */
             lastschrift: boolean;
             /** @description Why no transfer can be created for this item, with the next step. */
@@ -14803,6 +14798,11 @@ export interface components {
             paid?: components["schemas"]["LohnBezahlt"] | null;
             /** @description The rule behind the day, in words with its norm. */
             rule: string;
+            /**
+             * @description Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,
+             *     `beitraege-<Einzugsstelle>`.
+             */
+            schluessel: string;
             /** @description The proposed purpose; the transfer file takes another one per item. */
             verwendungszweck?: string | null;
         };
@@ -16583,6 +16583,7 @@ export interface components {
             positionen: components["schemas"]["Position"][];
             /** Format: uuid */
             posten_id?: string | null;
+            quelle?: string | null;
             /** Format: uuid */
             quote_id?: string | null;
             /** @description Storno, Korrektur, Berichtigung: the reason given (invoice.storno) and its day. */
@@ -16592,7 +16593,6 @@ export interface components {
             /** Format: uuid */
             recurring_invoice_id?: string | null;
             sender: components["schemas"]["Absender"];
-            source?: string | null;
             state: string;
             /** Format: uuid */
             storniert_durch?: string | null;
@@ -16694,13 +16694,13 @@ export interface components {
             pages?: string[] | null;
             /** @default null */
             positionen?: components["schemas"]["PositionEingabe"][] | null;
-            /** Format: date */
-            rechnungsdatum: string;
             /**
              * @description The source system ("Shop"); default hochgeladen (an own Rechnung uploaded).
              * @default null
              */
-            source?: string | null;
+            quelle?: string | null;
+            /** Format: date */
+            rechnungsdatum: string;
             /** @default null */
             steuersatz?: string | number | null;
             /** @default null */
@@ -16829,9 +16829,9 @@ export interface components {
             netto: string | number;
             number?: string | null;
             offen: string | number;
+            quelle?: string | null;
             /** Format: date */
             rechnungsdatum?: string | null;
-            source?: string | null;
             state: string;
         };
         /**
@@ -16975,7 +16975,7 @@ export interface components {
             abgerufen_am: string;
             kennung: string;
             kind: string;
-            source_url: string;
+            quelle_url: string;
             /** Format: date */
             valid_from: string;
         };
@@ -16994,10 +16994,10 @@ export interface components {
         RegelnVersion: {
             /** Format: date */
             abgerufen_am: string;
-            kennung: string;
-            source_url: string;
             /** Format: date */
-            valid_from: string;
+            gueltig_ab: string;
+            kennung: string;
+            quelle_url: string;
         };
         RegelwerkArt: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss" | "verwaltung" | "datev";
         Registriert: {
@@ -17140,7 +17140,7 @@ export interface components {
         };
         Rundungsparameter: {
             name: string;
-            source: components["schemas"]["Fundstelle"];
+            quelle: components["schemas"]["Fundstelle"];
             wert: string;
         };
         SaldenGesetzt: {
@@ -17170,7 +17170,7 @@ export interface components {
             bank_account_id: string;
             /**
              * Format: uuid
-             * @description The import without balances (`balance_not_checked` of the Bankkonto).
+             * @description The import without balances (`saldo_nicht_geprueft` of the Bankkonto).
              */
             delivery_id: string;
             /** @description The closing balance the bank statement states for the file's last booking day. */
@@ -17609,13 +17609,13 @@ export interface components {
              */
             anzahlung_offen?: boolean;
             behandlung: string;
-            /** @description ausgang or eingang. */
-            direction: string;
+            bezeichnung: string;
             /** @description Allowed on a Beleg without an invoice under §§ 14, 14a UStG (an Eigenbeleg). */
             eigenbeleg_zulaessig: boolean;
             /** @description The tax must be declared by a Kleinunternehmer too (§ 18 Abs. 4a UStG). */
             erklaerung_auch_kleinunternehmer: boolean;
-            key: string;
+            /** @default null */
+            hinweis?: string | null;
             /**
              * @description The Konto of the tax owed.
              * @default null
@@ -17632,17 +17632,17 @@ export interface components {
              *     (the period is not documented in the sources: no deciding day is stored, the Buchung warns).
              */
             meldezeitraum: string;
-            name: string;
             norm: string;
-            /** @default null */
-            notice?: string | null;
+            quelle?: components["schemas"]["Quelle"] | null;
+            quelle_url: string;
+            /** @description ausgang or eingang. */
+            richtung: string;
             /**
              * @description Percent; none: no tax.
              * @default null
              */
             satz?: string | number | null;
-            source?: components["schemas"]["Quelle"] | null;
-            source_url: string;
+            schluessel: string;
             /**
              * @description leistender or empfaenger; none: no tax.
              * @default null
@@ -17802,14 +17802,14 @@ export interface components {
             formular: string;
             /** Format: date */
             frist?: string | null;
+            kind: components["schemas"]["SvMeldungsart"];
+            /** @description What the person settles before typing: a proposed value to confirm, a value to enter. */
+            question?: string | null;
             /**
              * @description Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,
              *     `jm-<jahr>-<arbeitnehmer_id>`.
              */
-            key: string;
-            kind: components["schemas"]["SvMeldungsart"];
-            /** @description What the person settles before typing: a proposed value to confirm, a value to enter. */
-            question?: string | null;
+            schluessel: string;
             title: string;
             vermerk?: components["schemas"]["SvMeldungVermerk"] | null;
         };
@@ -17846,7 +17846,7 @@ export interface components {
              * @default null
              */
             betrieb_id?: string | null;
-            key: string;
+            schluessel: string;
             /** Format: int32 */
             year: number;
         };
@@ -17931,7 +17931,7 @@ export interface components {
             durchschnitt_je_monat?: string | number | null;
             kz38: string | number;
             /** Format: uint32 */
-            months?: number | null;
+            monate?: number | null;
             /** @description The amount rests on the person's estimate; the explanation to the Finanzamt is due. */
             schaetzung: boolean;
         };
@@ -18195,7 +18195,7 @@ export interface components {
              * @description One entry, or none for every computed one in order ("Alle übernehmen").
              * @default null
              */
-            key?: string | null;
+            schluessel?: string | null;
             /** Format: int32 */
             year: number;
         };
@@ -18339,10 +18339,10 @@ export interface components {
             case_id?: string | null;
             /** Format: uuid */
             delivery_id: string;
+            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
+            eintrag?: components["schemas"]["BankEintrag"] | null;
             /** @description The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+). */
             ende_zu_ende_referenz?: string | null;
-            /** @description For an item of a batch entry: the entry it belongs to (its items show as one entry). */
-            entry?: components["schemas"]["BankEintrag"] | null;
             /** @description Of the other side. */
             iban?: string | null;
             /** @description Of the other side. */
@@ -18388,7 +18388,7 @@ export interface components {
         UmstiegBestaetigung: {
             gemerkt: string;
             /** @description The BU-Schlüssel or the account. */
-            key: string;
+            schluessel: string;
             table: string;
         };
         UmstiegDateiPayload: {
@@ -18444,7 +18444,6 @@ export interface components {
         };
         UmstiegRueckfrage: {
             file?: string | null;
-            key: string;
             /**
              * @description bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax
              *     meaning, used without a key: automatic function in the old program?), konto (an account the
@@ -18456,6 +18455,7 @@ export interface components {
              * @description Lines it concerns.
              */
             rows: number;
+            schluessel: string;
             text: string;
             /** Format: uint */
             zeile?: number | null;
@@ -18557,13 +18557,13 @@ export interface components {
              * @default null
              */
             kind?: string | null;
-            /** @description bestaetigt, ungueltig or nicht_moeglich. */
-            result: string;
             /**
              * @description fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no
              *     own German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).
              */
-            source: string;
+            quelle: string;
+            /** @description bestaetigt, ungueltig or nicht_moeglich. */
+            result: string;
             /**
              * @description The service's status code (evatr-0000 ...) and its record id.
              * @default null
@@ -18678,24 +18678,24 @@ export interface components {
         VersionInfo: {
             /** Format: date */
             abgerufen_am: string;
-            kennung: string;
-            kind: components["schemas"]["RegelwerkArt"];
+            art: components["schemas"]["RegelwerkArt"];
             /** Format: date-time */
-            loaded_at: string;
-            source_url: string;
+            geladen_am: string;
             /** Format: date */
-            valid_from: string;
+            gueltig_ab: string;
             /**
              * Format: date
              * @description Inclusive; none means open-ended.
              */
-            valid_until?: string | null;
+            gueltig_bis?: string | null;
+            kennung: string;
+            quelle_url: string;
         };
         VersionenPayload: {
             /** @default null */
-            kennung?: string | null;
+            art?: components["schemas"]["RegelwerkArt"] | null;
             /** @default null */
-            kind?: components["schemas"]["RegelwerkArt"] | null;
+            kennung?: string | null;
         };
         Verzeichnis: {
             anlagen: components["schemas"]["AnlageZeile"][];
@@ -18844,9 +18844,9 @@ export interface components {
             created_at: string;
             created_by: unknown;
             next_step: components["schemas"]["EingangSchritt"];
-            question_open: boolean;
             /** @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook). */
-            source?: string | null;
+            quelle?: string | null;
+            question_open: boolean;
             state: string;
             /** @description ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency). */
             waehrung?: string | null;
@@ -19036,12 +19036,12 @@ export interface components {
             /** @constant */
             kind: "im_betrag";
         } | {
+            /** Format: uint */
+            column: number;
             haben: string;
             /** @constant */
             kind: "kennzeichen";
             soll: string;
-            /** Format: uint */
-            spalte: number;
         };
         /** @description A warning in the result of a successful Command: it never blocks (a refusal does). */
         Warnung: {
@@ -19317,8 +19317,6 @@ export interface components {
              * @default null
              */
             buchung_id?: string | null;
-            /** @description `schluessel` of the row. */
-            key: string;
             /**
              * @description The Konto of the tax instead of the rule data (a kind they do not name, SKR03, or an
              *     amount that differs from its Rückstellung); needs `begruendung`, never from a Regel.
@@ -19335,6 +19333,8 @@ export interface components {
              * @default null
              */
             rationale?: string | null;
+            /** @description `schluessel` of the row. */
+            schluessel: string;
             /** Format: int32 */
             year: number;
         };
@@ -19375,14 +19375,14 @@ export interface components {
             empfaenger: string;
             /** Format: date */
             gesetzlicher_tag?: string | null;
-            /** @description Stable key of the row, to record it as paid. */
-            key: string;
             /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
             kind: string;
             name: string;
             next_step?: string | null;
             /** Format: date */
             paid_on?: string | null;
+            /** @description Stable key of the row, to record it as paid. */
+            schluessel: string;
             /** @description The Solidaritätszuschlag in `betrag`, shown apart. */
             solidaritaetszuschlag?: string | number | null;
             /** @description offen or bezahlt. */

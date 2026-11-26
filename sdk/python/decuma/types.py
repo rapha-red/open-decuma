@@ -117,10 +117,10 @@ class AbgleichZuordnenPayload(TypedDict):
 
 
 class AbgleichenPayload(TypedDict):
-    key: str
     konto: NotRequired[str | None]
     paid_on: NotRequired[str | None]
     rationale: NotRequired[str | None]
+    schluessel: str
     umsatz_id: str
     year: int
 
@@ -156,7 +156,7 @@ class Abrechnung(TypedDict):
 
 
 class AbschlussAngabePayload(TypedDict):
-    key: str
+    schluessel: str
     wert: Any
     year: int
 
@@ -177,10 +177,10 @@ class AbschlussJahrPayload(TypedDict):
 class AbschlussPruefung(TypedDict):
     amount: NotRequired[Decimal | str | None]
     city: str
-    key: str
     marker: NotRequired[BuchungenMarkierung | None]
     next_step: NotRequired[str | None]
     posten: list[str]
+    schluessel: str
     stand: str
     text: str
 
@@ -200,13 +200,13 @@ class AbschlussVorschlag(TypedDict):
     difference: NotRequired[Decimal | str | None]
     eingabe: NotRequired[str | None]
     invoice: list[str]
-    key: str
     kind: BuchungenArt
     markers: list[BuchungenMarkierung]
     norm: str
     nr: int
     question: NotRequired[Angabefrage | None]
     rows: list[BuchungenZeile]
+    schluessel: str
     state: str
     title: str
     vorlaeufig: bool
@@ -267,7 +267,7 @@ class Abstimmung(TypedDict):
 class Abweichung(TypedDict):
     berechnet: NotRequired[str | None]
     kennzahl: NotRequired[str | None]
-    key: str
+    schluessel: str
     transmitted: NotRequired[str | None]
 
 
@@ -438,8 +438,8 @@ class AngabeOut(TypedDict):
 class Angabefrage(TypedDict):
     "The key and field of closing.set_input that answer an entry, and a proposal from the previous year's\nreturn computed in Decuma (`vorschlag`): shown to be confirmed, never used before it is given."
     feld: str
-    key: str
     proposal: NotRequired[Decimal | str | None]
+    schluessel: str
 
 
 class AngabenPayload(TypedDict):
@@ -616,7 +616,7 @@ class Annahme(TypedDict):
 
 
 class AnpassenPayload(TypedDict):
-    key: str
+    schluessel: str
     year: int
 
 
@@ -659,7 +659,7 @@ class AntragVorauszahlungAnpassen(TypedDict):
 
 class AntragBankverbindung(TypedDict):
     "Änderung der Bankverbindung: IBAN and account holder of a Bankkonto."
-    bankkonto_id: str
+    bank_account_id: str
     formular: Literal["bankverbindung"]
 
 
@@ -673,8 +673,8 @@ class AntragAdresse(TypedDict):
 
 class AntragSonstigeNachricht(TypedDict):
     "Sonstige Nachricht an das Finanzamt: subject and free text."
-    betreff: str
     formular: Literal["sonstige_nachricht"]
+    subject: str
     text: str
 
 
@@ -992,8 +992,8 @@ class Bankumsatz(TypedDict):
     beleg_id: str
     buchungstag: str
     delivery_id: str
+    eintrag: NotRequired[BankEintrag | None]
     ende_zu_ende_referenz: NotRequired[str | None]
-    entry: NotRequired[BankEintrag | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     position: int
@@ -1004,8 +1004,8 @@ class Bankumsatz(TypedDict):
 
 class Basiszins(TypedDict):
     abgerufen_am: str
+    quelle_url: str
     satz: Decimal | str
-    source_url: str
     valid_from: str
 
 
@@ -1016,8 +1016,8 @@ class Beantwortet(TypedDict):
     state: str
 
 
-class BedingungAlle(TypedDict):
-    alle: list[Bedingung]
+class BedingungAll(TypedDict):
+    all: list[Bedingung]
 
 
 class BedingungEines(TypedDict):
@@ -1131,11 +1131,11 @@ class Belegdaten(TypedDict):
     beleg_id: str
     felder: Felder
     id: str
+    quelle: str
     rationale: NotRequired[str | None]
     recorded_at: str
     recorded_by: Any
     replaced: NotRequired[str | None]
-    source: str
 
 
 class BelegdatenEingabe(TypedDict):
@@ -2048,7 +2048,7 @@ class Eingestellt(TypedDict):
 class Eingetragen(TypedDict):
     bestand: Decimal | str
     buchung_id: str
-    entry_id: str
+    eintrag_id: str
     number: int
 
 
@@ -2200,7 +2200,7 @@ class EinstellungenPayload(TypedDict):
 
 
 class EintragId(TypedDict):
-    entry_id: str
+    eintrag_id: str
 
 
 class EintragNeu(TypedDict):
@@ -2510,8 +2510,8 @@ class ErtragsteuerErgebnis(TypedDict):
 
 class ErtragsteuerMarkierung(TypedDict):
     "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading."
-    key: str
     norm: str
+    schluessel: str
     trigger: list[str]
     varianten: list[tuple[str, Decimal | str]]
 
@@ -2519,16 +2519,16 @@ class ErtragsteuerMarkierung(TypedDict):
 class ErtragsteuerRueckfrage(TypedDict):
     "A required Angabe that is missing: the line is a Rückfrage and blocks the Freigabe."
     index: NotRequired[int | None]
-    key: str
     norm: str
+    schluessel: str
 
 
 class ErtragsteuerZeile(TypedDict):
     amount: NotRequired[Decimal | str | None]
-    key: str
     norm: str
     nr: NotRequired[int | None]
     origin: ErtragsteuerHerkunft
+    schluessel: str
 
 
 class Ertragsteuern(TypedDict):
@@ -2544,7 +2544,7 @@ class Ertragsteuern(TypedDict):
 
 class EstAbweichung(TypedDict):
     berechnet: NotRequired[str | None]
-    key: str
+    schluessel: str
     transmitted: NotRequired[str | None]
 
 
@@ -2605,7 +2605,7 @@ class EstHinweis(TypedDict):
     code: NotRequired[str | None]
     id: NotRequired[str | None]
     norm: str
-    source: str
+    quelle: str
     state: str
     text: str
     title: str
@@ -2973,8 +2973,8 @@ class Folgeregel(TypedDict):
 class Formular(TypedDict):
     abgerufen_am: str
     kennung: str
+    quelle_url: str
     rundung: list[Rundungsparameter]
-    source_url: str
     valid_from: str
 
 
@@ -2983,8 +2983,8 @@ class FormularAusgabe(TypedDict):
     kennung: str
     kennzahlen: list[FormularKennzahl]
     nicht_unterstuetzt: list[NichtUnterstuetzt]
+    quelle_url: str
     rundung: list[Rundungsparameter]
-    source_url: str
     valid_from: str
     valid_until: NotRequired[str | None]
 
@@ -2992,12 +2992,12 @@ class FormularAusgabe(TypedDict):
 class FormularKennzahl(TypedDict):
     einheit: str
     kennzahl: NotRequired[str | None]
-    key: str
     kind: str
     label: str
     name: str
     notice: NotRequired[str | None]
-    source: Fundstelle
+    quelle: Fundstelle
+    schluessel: str
     zeile: int
 
 
@@ -3021,11 +3021,11 @@ class FormularPruefung(TypedDict):
 
 class Formularwert(TypedDict):
     anlage: str
-    key: str
     name: str
     objekt: NotRequired[int | None]
     person: NotRequired[int | None]
-    source: str
+    quelle: str
+    schluessel: str
     wert: str
     zeile: NotRequired[int | None]
 
@@ -3042,9 +3042,9 @@ class Formularzeile(TypedDict):
 
 class Frage(TypedDict):
     "A required Angabe that is missing, with its question: it blocks the Freigabe."
-    key: str
     norm: str
     question: str
+    schluessel: str
 
 
 class Freigabe(TypedDict):
@@ -3072,8 +3072,8 @@ class Frist(TypedDict):
     notice: str
     payment_until: NotRequired[str | None]
     period: ZeitraumInfo
+    quelle_url: str
     schonfrist_bis: NotRequired[str | None]
-    source_url: str
     tage: int
     verschoben: list[Verschiebung]
 
@@ -3237,7 +3237,7 @@ class Gewerbesteuer(TypedDict):
 
 class GrenzenQuelle(TypedDict):
     abgerufen_am: str
-    source_url: str
+    quelle_url: str
     valid_from: str
 
 
@@ -3290,7 +3290,7 @@ class GrundPayload(TypedDict):
 
 class GrundlagevorjahrVorjahr(TypedDict):
     lohnsteuer: Decimal | str
-    monate: int
+    months: int
 
 
 class GrundlageVorjahr(TypedDict):
@@ -3314,31 +3314,31 @@ class Gruppe(TypedDict):
 
 
 class GueltigKategorie(TypedDict):
-    entries: list[Kategorie]
+    eintraege: list[Kategorie]
     version: RegelnVersion
 
 
 class GueltigPayload(TypedDict):
-    date: str
+    art: RegelwerkArt
+    datum: str
     kennung: str
-    kind: RegelwerkArt
 
 
 class GueltigSteuerschluessel(TypedDict):
-    entries: list[Steuerschluessel]
+    eintraege: list[Steuerschluessel]
     version: RegelnVersion
 
 
 class GueltigeVersion(TypedDict):
     "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039)."
     abgerufen_am: str
-    content: Any
+    art: RegelwerkArt
+    geladen_am: str
+    gueltig_ab: str
+    gueltig_bis: NotRequired[str | None]
+    inhalt: Any
     kennung: str
-    kind: RegelwerkArt
-    loaded_at: str
-    source_url: str
-    valid_from: str
-    valid_until: NotRequired[str | None]
+    quelle_url: str
 
 
 class Guenstigerpruefung(TypedDict):
@@ -3373,7 +3373,7 @@ class HashPayload(TypedDict):
 
 class HinweisNorm(TypedDict):
     norm: str
-    source_url: str
+    quelle_url: str
     text: str
 
 
@@ -3509,8 +3509,8 @@ class JahrMeldungJahrPayload(TypedDict):
 
 class JahrMeldungMarkierung(TypedDict):
     "A question of judgement the person confirms having seen before the Freigabe."
-    key: str
     norm: str
+    schluessel: str
     title: str
     trigger: list[str]
 
@@ -3529,10 +3529,10 @@ class JahrMeldungVermerkt(TypedDict):
 
 class JahrMeldungZeile(TypedDict):
     "One line of a scheme as shown and as entered."
-    key: str
     name: str
     nr: NotRequired[int | None]
     origin: str
+    schluessel: str
     wert: NotRequired[Decimal | str | None]
 
 
@@ -3628,7 +3628,7 @@ class JournalZeile(TypedDict):
 
 class Kalender(TypedDict):
     angaben: AngabenPayload
-    entries: list[KalenderEintrag]
+    eintraege: list[KalenderEintrag]
     year: int
 
 
@@ -3693,7 +3693,7 @@ class KasseEintrag(TypedDict):
     bestand: Decimal | str
     buchung_id: str
     date: str
-    entry_id: str
+    eintrag_id: str
     kind: str
     number: int
     recorded_at: str
@@ -3712,14 +3712,14 @@ class KasseNeu(TypedDict):
 
 class Kassenbuch(TypedDict):
     anfangsbestand: Decimal | str
+    eintraege: list[KasseEintrag]
     endbestand: Decimal | str
-    entries: list[KasseEintrag]
     kasse: Kasse
 
 
 class Kassensturz(TypedDict):
     difference: Decimal | str
-    entry: NotRequired[Eingetragen | None]
+    eintrag: NotRequired[Eingetragen | None]
     gezaehlt: Decimal | str
     sollbestand: Decimal | str
 
@@ -3734,16 +3734,16 @@ class Katalogeintrag(TypedDict):
 class Kategorie(TypedDict):
     "A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate."
     abgerufen_am: str
-    direction: str
-    key: str
     konto: str
     konto_je_schluessel: NotRequired[dict[str, str]]
     nachfrage: NotRequired[str | None]
-    proposal: NotRequired[str | None]
+    quelle: NotRequired[Quelle | None]
+    quelle_url: str
+    richtung: str
     satz: str
-    source: NotRequired[Quelle | None]
-    source_url: str
+    schluessel: str
     steuerschluessel: dict[str, str]
+    vorschlag: NotRequired[str | None]
 
 
 class KategorieVorschlagEntschieden(TypedDict):
@@ -3772,12 +3772,12 @@ class Kennzahlwert(TypedDict):
     exakt: Decimal | str
     gemeldet: Decimal | str
     kennzahl: NotRequired[str | None]
-    key: str
     kind: str
     label: str
     name: str
     notice: NotRequired[str | None]
-    source: Fundstelle
+    quelle: Fundstelle
+    schluessel: str
     zeile: int
 
 
@@ -3862,11 +3862,11 @@ class Konto(TypedDict):
     position_bezeichnung: NotRequired[str | None]
     position_gegenseite: NotRequired[str | None]
     posten: NotRequired[str | None]
+    quelle_url: NotRequired[str | None]
     role: NotRequired[str | None]
     saldo: NotRequired[Decimal | str | None]
     seitenwechsel: NotRequired[str | None]
     skr04: NotRequired[str | None]
-    source_url: NotRequired[str | None]
     steuerschluessel: NotRequired[str | None]
 
 
@@ -4001,8 +4001,8 @@ class Kurs(TypedDict):
     exchange_rate: Decimal | str
     fundstelle: str
     month: str
-    source: str
-    source_url: NotRequired[str | None]
+    quelle: str
+    quelle_url: NotRequired[str | None]
     veroeffentlicht_am: NotRequired[str | None]
     waehrung: str
 
@@ -4276,14 +4276,14 @@ class ListeWebhookZustellung(TypedDict):
 
 class Listenabfrage(TypedDict):
     "The parameters of a list query; every field is optional."
+    bis: NotRequired[str | None]
     filter: NotRequired[dict[str, list[str]]]
     format: NotRequired[Format]
-    from_date: NotRequired[str | None]
     page: NotRequired[int | None]
     per_page: NotRequired[int | None]
     sorting: NotRequired[str | None]
     text: NotRequired[str | None]
-    to_date: NotRequired[str | None]
+    von: NotRequired[str | None]
 
 
 class LohnBetriebPayload(TypedDict):
@@ -4335,8 +4335,8 @@ class LohnNichtUeberwiesen(TypedDict):
     amount: Decimal | str
     due: NotRequired[str | None]
     empfaenger: str
-    key: str
     reason: str
+    schluessel: str
     verwendungszweck: NotRequired[str | None]
 
 
@@ -4412,11 +4412,11 @@ class LohnZahlungsposten(TypedDict):
     empfaenger: str
     group: LohnZahlungsgruppe
     iban: NotRequired[str | None]
-    key: str
     lastschrift: bool
     notice: NotRequired[str | None]
     paid: NotRequired[LohnBezahlt | None]
     rule: str
+    schluessel: str
     verwendungszweck: NotRequired[str | None]
 
 
@@ -5601,12 +5601,12 @@ class Rechnung(TypedDict):
     paid: Decimal | str
     positionen: list[Position]
     posten_id: NotRequired[str | None]
+    quelle: NotRequired[str | None]
     quote_id: NotRequired[str | None]
     reason: NotRequired[str | None]
     rechnungsdatum: NotRequired[str | None]
     recurring_invoice_id: NotRequired[str | None]
     sender: Absender
-    source: NotRequired[str | None]
     state: str
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
@@ -5650,8 +5650,8 @@ class RechnungEinliefern(TypedDict):
     number: str
     pages: NotRequired[list[str] | None]
     positionen: NotRequired[list[PositionEingabe] | None]
+    quelle: NotRequired[str | None]
     rechnungsdatum: str
-    source: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
     text: NotRequired[str | None]
 
@@ -5754,8 +5754,8 @@ class Rechnungszeile(TypedDict):
     netto: Decimal | str
     number: NotRequired[str | None]
     offen: Decimal | str
+    quelle: NotRequired[str | None]
     rechnungsdatum: NotRequired[str | None]
-    source: NotRequired[str | None]
     state: str
 
 
@@ -5857,7 +5857,7 @@ class RegelVersion(TypedDict):
     abgerufen_am: str
     kennung: str
     kind: str
-    source_url: str
+    quelle_url: str
     valid_from: str
 
 
@@ -5875,9 +5875,9 @@ class RegelVormerkenPayload(TypedDict):
 class RegelnVersion(TypedDict):
     "A loaded version: its range, source and Verifikationsstatus, and its entries."
     abgerufen_am: str
+    gueltig_ab: str
     kennung: str
-    source_url: str
-    valid_from: str
+    quelle_url: str
 
 
 class Registriert(TypedDict):
@@ -5969,7 +5969,7 @@ class RuecknahmeZeitraum(TypedDict):
 
 class Rundungsparameter(TypedDict):
     name: str
-    source: Fundstelle
+    quelle: Fundstelle
     wert: str
 
 
@@ -6261,19 +6261,19 @@ class Steuerschluessel(TypedDict):
     anzahlung_bei_zahlung: NotRequired[bool]
     anzahlung_offen: NotRequired[bool]
     behandlung: str
-    direction: str
+    bezeichnung: str
     eigenbeleg_zulaessig: bool
     erklaerung_auch_kleinunternehmer: bool
-    key: str
+    hinweis: NotRequired[str | None]
     konto_steuer: NotRequired[str | None]
     konto_vorsteuer: NotRequired[str | None]
     meldezeitraum: str
-    name: str
     norm: str
-    notice: NotRequired[str | None]
+    quelle: NotRequired[Quelle | None]
+    quelle_url: str
+    richtung: str
     satz: NotRequired[Decimal | str | None]
-    source: NotRequired[Quelle | None]
-    source_url: str
+    schluessel: str
     steuer_schuldet: NotRequired[str | None]
     vorsteuer: bool
     zeitraum_auch_bei_ist: NotRequired[bool]
@@ -6376,9 +6376,9 @@ class SvMeldung(TypedDict):
     felder: list[SvMeldungFeld]
     formular: str
     frist: NotRequired[str | None]
-    key: str
     kind: SvMeldungsart
     question: NotRequired[str | None]
+    schluessel: str
     title: str
     vermerk: NotRequired[SvMeldungVermerk | None]
 
@@ -6402,7 +6402,7 @@ class SvMeldungVermerk(TypedDict):
 class SvMeldungVermerkenPayload(TypedDict):
     am: str
     betrieb_id: NotRequired[str | None]
-    key: str
+    schluessel: str
     year: int
 
 
@@ -6449,7 +6449,7 @@ class Svz(TypedDict):
     bemessungsgrundlage: NotRequired[Decimal | str | None]
     durchschnitt_je_monat: NotRequired[Decimal | str | None]
     kz38: Decimal | str
-    months: NotRequired[int | None]
+    monate: NotRequired[int | None]
     schaetzung: bool
 
 
@@ -6624,7 +6624,7 @@ class Uebermittlung(TypedDict):
 
 
 class UebernehmenPayload(TypedDict):
-    key: NotRequired[str | None]
+    schluessel: NotRequired[str | None]
     year: int
 
 
@@ -6726,8 +6726,8 @@ class Umsatzzeile(TypedDict):
     buchungstag: str
     case_id: NotRequired[str | None]
     delivery_id: str
+    eintrag: NotRequired[BankEintrag | None]
     ende_zu_ende_referenz: NotRequired[str | None]
-    entry: NotRequired[BankEintrag | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     passt: bool
@@ -6751,7 +6751,7 @@ class UmstiegAnlegenPayload(TypedDict):
 
 class UmstiegBestaetigung(TypedDict):
     gemerkt: str
-    key: str
+    schluessel: str
     table: str
 
 
@@ -6791,9 +6791,9 @@ class UmstiegProblem(TypedDict):
 
 class UmstiegRueckfrage(TypedDict):
     file: NotRequired[str | None]
-    key: str
     kind: str
     rows: int
+    schluessel: str
     text: str
     zeile: NotRequired[int | None]
 
@@ -6855,8 +6855,8 @@ class UstIdErgebnis(TypedDict):
     format_gueltig: NotRequired[bool | None]
     id: NotRequired[str | None]
     kind: NotRequired[str | None]
+    quelle: str
     result: str
-    source: str
     status: NotRequired[str | None]
     ust_idnr: str
 
@@ -6946,17 +6946,17 @@ class Verschiebung(TypedDict):
 class VersionInfo(TypedDict):
     "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039)."
     abgerufen_am: str
+    art: RegelwerkArt
+    geladen_am: str
+    gueltig_ab: str
+    gueltig_bis: NotRequired[str | None]
     kennung: str
-    kind: RegelwerkArt
-    loaded_at: str
-    source_url: str
-    valid_from: str
-    valid_until: NotRequired[str | None]
+    quelle_url: str
 
 
 class VersionenPayload(TypedDict):
+    art: NotRequired[RegelwerkArt | None]
     kennung: NotRequired[str | None]
-    kind: NotRequired[RegelwerkArt | None]
 
 
 class Verzeichnis(TypedDict):
@@ -7046,8 +7046,8 @@ class Vorgangszeile(TypedDict):
     created_at: str
     created_by: Any
     next_step: EingangSchritt
+    quelle: NotRequired[str | None]
     question_open: bool
-    source: NotRequired[str | None]
     state: str
     waehrung: NotRequired[str | None]
     zeile: str
@@ -7164,10 +7164,10 @@ class VorzeichenImBetrag(TypedDict):
 
 class VorzeichenKennzeichen(TypedDict):
     "A column says debit or credit; the amount has no sign."
+    column: int
     haben: str
     kind: Literal["kennzeichen"]
     soll: str
-    spalte: int
 
 
 class Warnung(TypedDict):
@@ -7353,10 +7353,10 @@ class ZahlungsplanVermerkenPayload(TypedDict):
     bank_transaction_id: NotRequired[str | None]
     beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
-    key: str
     konto: NotRequired[str | None]
     paid_on: str
     rationale: NotRequired[str | None]
+    schluessel: str
     year: int
 
 
@@ -7374,11 +7374,11 @@ class ZahlungsplanZeile(TypedDict):
     due: NotRequired[str | None]
     empfaenger: str
     gesetzlicher_tag: NotRequired[str | None]
-    key: str
     kind: str
     name: str
     next_step: NotRequired[str | None]
     paid_on: NotRequired[str | None]
+    schluessel: str
     solidaritaetszuschlag: NotRequired[Decimal | str | None]
     state: str
     steuerart: str
@@ -7773,7 +7773,7 @@ Anmeldungszeitraum = Literal["monat", "vierteljahr", "jahr"]
 Antrag = AntragFristverlaengerung | AntragVorauszahlungAnpassen | AntragBankverbindung | AntragAdresse | AntragSonstigeNachricht
 Antwort = Literal["beleg_folgt", "kein_beleg", "privat"]
 AusfallGrund = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
-Bedingung = BedingungAlle | BedingungEines | BedingungNicht | BedingungFeld
+Bedingung = BedingungAll | BedingungEines | BedingungNicht | BedingungFeld
 BefehlPruefenErgebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
 Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug", "kassenfuehrung"]
 Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
