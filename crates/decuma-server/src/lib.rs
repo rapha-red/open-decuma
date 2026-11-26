@@ -983,7 +983,7 @@ pub fn seed_zugang(name: &str) -> Result<(String, String)> {
             .map(String::from)
             .with_context(|| format!("seed {name}: no {k}"))
     };
-    Ok((feld("email")?, feld("passwort")?))
+    Ok((feld("email")?, feld("password")?))
 }
 
 pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {

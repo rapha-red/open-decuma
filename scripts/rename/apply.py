@@ -255,7 +255,7 @@ def edit(path, text):
     if rel.endswith(('.rs', '.ts', '.svelte', '.py', '.md')):
         t = RE_WARN_Q.sub(lambda m: m.group(1) + WARN[m.group(2)] + m.group(1), t)
     data_reader = rel.endswith('.rs') and re.search(r'toml::|\.toml"', text) and not rel.startswith('crates/decuma-server/tests/')
-    if rel not in NO_KEYS and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
+    if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
     if rel.endswith('.rs') and rel not in NO_KEYS:
         t = quoted_all(t)
