@@ -277,7 +277,7 @@ mod tests {
             json!({ "name": "=Alpha, UG", "art": "ug", "am": "2026-01-01T09:00:00Z" }),
             json!({ "name": "Gamma GmbH", "art": "gmbh", "am": "2026-03-01T09:00:00Z" }),
         ];
-        let l = q(json!({ "filter": { "art": ["gmbh"] }, "sortierung": "-name", "pro_seite": 1, "format": "csv" }))
+        let l = q(json!({ "filter": { "kind": ["gmbh"] }, "sorting": "-name", "per_page": 1, "format": "csv" }))
             .anwenden(rows.clone(), &SPALTEN)
             .unwrap();
         assert_eq!(
@@ -294,7 +294,7 @@ mod tests {
             "quoted, and no formula"
         );
         assert!(
-            q(json!({ "sortierung": "kind" }))
+            q(json!({ "sorting": "kind" }))
                 .anwenden(rows.clone(), &SPALTEN)
                 .is_err()
         );

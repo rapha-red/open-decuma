@@ -2100,7 +2100,7 @@ impl Command for Liquiditaet {
         for seite in 1.. {
             let l = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
                 serde_json::from_value(serde_json::json!({
-                    "bis": heute, "filter": {"zustand": ["offen"]}, "pro_seite": 500, "seite": seite
+                    "bis": heute, "filter": {"state": ["offen"]}, "per_page": 500, "page": seite
                 }))
                 .map_err(internal)?,
                 ctx,
@@ -2297,7 +2297,7 @@ pub struct UebersichtAusgabe {
 
 pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
     <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
-        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"zustand": ["offen", "guthaben"]}}))
+        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"state": ["offen", "guthaben"]}}))
             .map_err(internal)?,
         ctx,
     )

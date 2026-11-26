@@ -1380,10 +1380,10 @@ mod tests {
     #[test]
     fn regel_sentence_in_both_languages_without_command_names() {
         let r: RegelDaten = serde_json::from_value(json!({
-            "name": "Telefon", "art": "kontierungsregel", "ausloeser": "case.ready",
-            "bedingung": { "alle": [{ "feld": "aussteller", "op": "enthaelt", "wert": "Muster" },
+            "name": "Telefon", "kind": "kontierungsregel", "trigger": "case.ready",
+            "condition": { "all": [{ "feld": "aussteller", "op": "enthaelt", "wert": "Muster" },
                                     { "feld": "brutto", "op": "kleiner_gleich", "wert": "119.00" }] },
-            "aktion": { "command": "buchung.record", "payload": {} }
+            "action": { "command": "buchung.record", "payload": {} }
         }))
         .unwrap();
         assert_eq!(

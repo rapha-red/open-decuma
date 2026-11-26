@@ -200,7 +200,6 @@ pub enum Zustand {
 #[serde(deny_unknown_fields)]
 pub struct Feld<T> {
     pub wert: T,
-    #[serde(rename = "state")]
     pub zustand: Zustand,
 }
 
