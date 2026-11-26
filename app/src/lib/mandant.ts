@@ -46,8 +46,8 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 let instanzHeute: string | null = null
 export const heute = () => instanzHeute ?? iso(new Date())
 export async function heuteLaden() {
-  const h: { heute?: string } = await fetch('/health').then((r) => r.json(), () => ({}))
-  if (h.heute) instanzHeute = h.heute
+  const h: { today?: string } = await fetch('/health').then((r) => r.json(), () => ({}))
+  if (h.today) instanzHeute = h.today
 }
 /** Per filing what is missing in the master data, and the one next step. */
 export const bereitschaft = (): Promise<Bereitschaft[]> => query('mandant.readiness', {})

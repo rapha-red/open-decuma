@@ -24,52 +24,52 @@
 
   const ARTEN = ['L', 'S', 'D'] as const
   const offen = $derived(route.query.zeile)
-  const schluessel = (l: Zm['zeilen'][number]) => `${l.ust_idnr}:${l.art}`
-  const auf = (l: Zm['zeilen'][number]) => href(`/steuern/${id}`, { zeile: offen === schluessel(l) ? undefined : schluessel(l) })
+  const schluessel = (l: Zm['rows'][number]) => `${l.ust_idnr}:${l.kind}`
+  const auf = (l: Zm['rows'][number]) => href(`/steuern/${id}`, { zeile: offen === schluessel(l) ? undefined : schluessel(l) })
   const zurueckZu = $derived(href(`/steuern/${id}`, { zeile: route.query.zeile }))
   const freigabe = $derived(`#/steuern/${z?.meldung ?? id}/freigabe`)
-  const cta = $derived(z?.zustand === 'uebermittelt' ? 'meldung.cta.protokoll' : z?.zustand === 'freigegeben' ? 'meldung.cta.ticket' : z?.zustand === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')
+  const cta = $derived(z?.state === 'uebermittelt' ? 'meldung.cta.protokoll' : z?.state === 'freigegeben' ? 'meldung.cta.ticket' : z?.state === 'berichtigung_noetig' ? 'meldung.cta.again' : 'meldung.cta')
 </script>
 
 <!-- the page frame of a Meldung: side padding like the Voranmeldung -->
 <section class="page">
-<Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen']]} current={z?.bezeichnung ?? id} />
+<Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen']]} current={z?.name ?? id} />
 <Refusal {error} />
 {#if z}
   <header class="kopf">
-    <span class="status {zustandKlasse(z.zustand as never, z.naechster_schritt.code)}" data-testid="zustand">{zustandText(z.zustand as never, z.naechster_schritt.code)}</span>
-    <h2>{z.bezeichnung}</h2>
+    <span class="status {zustandKlasse(z.state as never, z.next_step.code)}" data-testid="zustand">{zustandText(z.state as never, z.next_step.code)}</span>
+    <h2>{z.name}</h2>
     <p class="small quiet">{datum(z.von)} – {datum(z.bis)}{#if z.berichtigung_bis}{' · '}{t('zm.berichtigung.bis', { datum: datum(z.berichtigung_bis) })}{/if}</p>
     {#if z.frist}<FristZeile frist={z.frist} />{/if}
   </header>
 
-  <Naechster text={z.naechster_schritt.text} attn={!!z.freigabe_fehlt} />
+  <Naechster text={z.next_step.text} attn={!!z.freigabe_fehlt} />
 
   {#if z.ohne_ustid.length}
     <section class="note attn" data-testid="ohne-ustid">
       <p><strong>{t('zm.ohne.titel')}</strong></p>
       <p class="small">{t('zm.ohne.text')}</p>
       <ul class="plain small">
-        {#each z.ohne_ustid as p (p.buchung_id + p.betrag)}<li><a href={href(`/steuern/${id}/buchung/${p.buchung_id}`, { zeile: route.query.zeile })}>{p.nummer}</a> · {datum(p.datum)} · {p.text} · {geld(p.betrag)}</li>{/each}
+        {#each z.ohne_ustid as p (p.buchung_id + p.amount)}<li><a href={href(`/steuern/${id}/buchung/${p.buchung_id}`, { zeile: route.query.zeile })}>{p.number}</a> · {datum(p.date)} · {p.text} · {geld(p.amount)}</li>{/each}
       </ul>
     </section>
   {/if}
   {#each z.abgleich as a (a.voranmeldung + a.kennzahl)}
-    <p class="note attn" data-testid="abgleich">{t('zm.abgleich', { kz: a.kennzahl, va: a.voranmeldung, alt: a.uebermittelt ?? '0', neu: a.berechnet ?? '0' })}{#if a.buchungen.length}{' · '}{t('zm.buchungen', { n: a.buchungen.length })}: {a.buchungen.join(', ')}{/if}</p>
+    <p class="note attn" data-testid="abgleich">{t('zm.abgleich', { kz: a.kennzahl, va: a.voranmeldung, alt: a.transmitted ?? '0', neu: a.berechnet ?? '0' })}{#if a.buchungen.length}{' · '}{t('zm.buchungen', { n: a.buchungen.length })}: {a.buchungen.join(', ')}{/if}</p>
   {/each}
-  {#each z.uebermittelt as u (u.version)}<p class="note">{t('zm.gesendet', { n: u.version, datum: u.uebermittelt_am ? datum(u.uebermittelt_am) : '', ticket: u.transferticket ?? '' })}</p>{/each}
-  {#if z.version > 1 && z.zustand !== 'uebermittelt'}
+  {#each z.transmitted as u (u.version)}<p class="note">{t('zm.gesendet', { n: u.version, datum: u.transmitted_on ? datum(u.transmitted_on) : '', ticket: u.transferticket ?? '' })}</p>{/each}
+  {#if z.version > 1 && z.state !== 'uebermittelt'}
     <section class="note" data-testid="berichtigung">
       <p><strong use:tip={t('zm.berichtigung.tip')}>{t('zm.berichtigung')}</strong></p>
-      <ul class="plain small mono">{#each z.meldezeilen as m (m.ust_idnr + m.art)}<li>{m.ust_idnr} · {m.art} · {geld(m.betrag)}</li>{/each}</ul>
+      <ul class="plain small mono">{#each z.meldezeilen as m (m.ust_idnr + m.kind)}<li>{m.ust_idnr} · {m.kind} · {geld(m.amount)}</li>{/each}</ul>
     </section>
   {/if}
 
   <div class="table">
-    <table aria-label={z.bezeichnung}>
+    <table aria-label={z.name}>
       <thead><tr><th scope="col"><span use:tip={t('zm.id.tip')}>{t('zm.ust_idnr')}</span></th><th scope="col" class="num">{t('zm.betrag')}</th></tr></thead>
       {#each ARTEN as art (art)}
-        {@const zeilen = z.zeilen.filter((l) => l.art === art)}
+        {@const zeilen = z.rows.filter((l) => l.kind === art)}
         {#if zeilen.length}
           <tbody>
             <tr class="gruppe"><th colspan="2" scope="colgroup"><span use:tip={t('zm.art.tip')}>{t(`zm.art.${art}` as Key)}</span></th></tr>
@@ -80,11 +80,11 @@
                   {#if !l.bestaetigt}<button type="button" class="mark term" use:tip={t('zm.nicht_bestaetigt.tip')}>{t('zm.nicht_bestaetigt')}</button>{/if}
                   <a class="link-btn" href={auf(l)} aria-expanded={offen === schluessel(l)}>{l.posten.length === 1 ? t('zm.buchung') : t('zm.buchungen', { n: l.posten.length })}</a>
                 </td>
-                <td class="num amount">{geld(l.betrag)}</td>
+                <td class="num amount">{geld(l.amount)}</td>
               </tr>
               {#if offen === schluessel(l)}
                 {#each l.posten as p, i (i)}
-                  <tr class="unter"><td class="first quiet"><a href={href(`/steuern/${id}/buchung/${p.buchung_id}`, { zeile: route.query.zeile })}>{p.nummer}</a> · {datum(p.meldedatum)} · {p.text}</td><td class="num">{geld(p.betrag)}</td></tr>
+                  <tr class="unter"><td class="first quiet"><a href={href(`/steuern/${id}/buchung/${p.buchung_id}`, { zeile: route.query.zeile })}>{p.number}</a> · {datum(p.meldedatum)} · {p.text}</td><td class="num">{geld(p.amount)}</td></tr>
                 {/each}
               {/if}
             {/each}
@@ -92,14 +92,14 @@
         {/if}
       {/each}
       <tfoot>
-        <tr class="ergebnis"><td><span use:tip={t('zm.sum.tip')}>{t('zm.sum')}</span></td><td class="num amount" data-testid="summe">{geld(z.summe)}</td></tr>
+        <tr class="ergebnis"><td><span use:tip={t('zm.sum.tip')}>{t('zm.sum')}</span></td><td class="num amount" data-testid="summe">{geld(z.total)}</td></tr>
       </tfoot>
     </table>
-    {#if !z.zeilen.length}<p class="quiet">{t('zm.leer')}</p>{/if}
+    {#if !z.rows.length}<p class="quiet">{t('zm.leer')}</p>{/if}
   </div>
 
   <div class="actions left cta">
-    {#if z.freigabe_fehlt && z.zustand !== 'uebermittelt' && z.zustand !== 'freigegeben'}
+    {#if z.freigabe_fehlt && z.state !== 'uebermittelt' && z.state !== 'freigegeben'}
       <button type="button" class="btn primary" disabled>{t(cta as Key)}</button>
       <span class="small quiet" data-testid="fehlt">{z.freigabe_fehlt.text}</span>
     {:else}
@@ -110,7 +110,7 @@
 </section>
 
 {#if s[2] === 'buchung' && s[3]}
-  {#key s[3]}<Buchung buchungId={s[3]} close={zurueckZu} trail={[[z?.bezeichnung ?? t('nav.steuern'), zurueckZu]]} />{/key}
+  {#key s[3]}<Buchung buchungId={s[3]} close={zurueckZu} trail={[[z?.name ?? t('nav.steuern'), zurueckZu]]} />{/key}
 {/if}
 
 <style>

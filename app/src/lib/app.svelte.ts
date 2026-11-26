@@ -58,13 +58,13 @@ export const erweiterung: { modul: Erweiterung | null } = { modul: null }
 export const seiteVon = (path: string) => app.seiten.find((p) => path === '/' + p.pfad || path.startsWith('/' + p.pfad + '/'))
 
 /** A team member without "Verwalten" works in the books only; Konto keeps the tab Du. */
-export const verwaltet = () => !app.meiner || app.meiner.art === 'inhaber' || !!app.meiner.rechte.verwalten
-export const inhaber = () => !app.meiner || app.meiner.art === 'inhaber'
-export const berater = () => app.meiner?.art === 'berater'
+export const verwaltet = () => !app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.verwalten
+export const inhaber = () => !app.meiner || app.meiner.kind === 'inhaber'
+export const berater = () => app.meiner?.kind === 'berater'
 /** May give the Freigabe: the Inhaber, or a team member with the switch on; a Berater never (D-282). */
-export const darfFreigeben = () => !app.meiner || app.meiner.art === 'inhaber' || (app.meiner.art !== 'berater' && !!app.meiner.rechte.freigabe)
+export const darfFreigeben = () => !app.meiner || app.meiner.kind === 'inhaber' || (app.meiner.kind !== 'berater' && !!app.meiner.permissions.release)
 /** The Kanzlei exists for a person who is Berater of at least one Mandant (D-282). */
-export const kanzleiDa = () => app.kanzlei.some((z) => z.art === 'berater')
+export const kanzleiDa = () => app.kanzlei.some((z) => z.kind === 'berater')
 export async function kanzleiLaden() {
   app.kanzlei = await query('advisor_firm.list', {}).catch(() => [])
 }
@@ -117,7 +117,7 @@ export async function laden() {
     heuteLaden(),
   ])
   app.account = account
-  if (account.sprache) setLang(account.sprache)
+  if (account.language) setLang(account.language)
   try {
     app.profi = localStorage.getItem(`decuma.profi.${account.account_id}`) === '1'
   } catch {
@@ -171,7 +171,7 @@ export const zaehler = $state({ eingang: 0, erledigen: 0, rueckfrage: false, glo
 export async function glocke() {
   if (!app.mandant) return
   const z = await query('notification.count', {}).catch(() => null)
-  if (z) zaehler.glocke = z.ungelesen
+  if (z) zaehler.glocke = z.unread
 }
 
 export async function zaehlen() {
@@ -180,5 +180,5 @@ export async function zaehlen() {
   if (!z) return
   zaehler.eingang = z.offen
   zaehler.erledigen = z.offen
-  zaehler.rueckfrage = z.rueckfragen > 0
+  zaehler.rueckfrage = z.questions > 0
 }

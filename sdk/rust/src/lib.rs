@@ -9,11 +9,11 @@
 //! let anon = Client::new("http://127.0.0.1:8080");
 //! let s = anon
 //!     .session_sign_in(
-//!         &types::AnmeldenPayload { email: "erika.muster@example.com".into(), passwort: "...".into(), code: None },
+//!         &types::AnmeldenPayload { email: "erika.muster@example.com".into(), password: "...".into(), code: None },
 //!         &Default::default(),
 //!     )
 //!     .await?;
-//! let client = anon.token(s.wert.token);
+//! let client = anon.token(s.value.token);
 //! let mandanten = client.mandant_list(&Default::default()).await?;
 //! # Ok(()) }
 //! ```
@@ -36,7 +36,7 @@ pub struct Client {
     url: String,
     token: Option<String>,
     mandant: Option<uuid::Uuid>,
-    sprache: Option<String>,
+    language: Option<String>,
     http: reqwest::Client,
 }
 
@@ -46,20 +46,20 @@ pub struct Opts {
     /// A repeated key returns the first result without running the Command again.
     pub idempotency_key: Option<String>,
     /// Why the Actor issues this; stored in the Command-Log.
-    pub begruendung: Option<String>,
+    pub rationale: Option<String>,
 }
 
 /// The result of a Command with the warnings it carried.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Ergebnis<R> {
+pub struct Outcome<R> {
     #[serde(flatten)]
-    pub wert: R,
+    pub value: R,
     #[serde(default)]
-    pub warnungen: Vec<Warnung>,
+    pub warnings: Vec<Warning>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Warnung {
+pub struct Warning {
     pub code: String,
     pub text: String,
 }
@@ -85,10 +85,10 @@ impl Problem {
 
 /// A stored file: its SHA-256 (hex), size and media type.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Hochgeladen {
+pub struct Uploaded {
     pub hash: String,
-    pub groesse: u64,
-    pub medientyp: String,
+    pub size: u64,
+    pub media_type: String,
 }
 
 #[derive(Debug)]
@@ -146,7 +146,7 @@ impl Client {
             url: url.trim_end_matches('/').to_string(),
             token: None,
             mandant: None,
-            sprache: None,
+            language: None,
             http: http(std::time::Duration::from_secs(30)),
         }
     }
@@ -162,14 +162,14 @@ impl Client {
 
     /// Signs a person in (`session.sign_in`) and returns the client with the session token;
     /// `code` is the second factor.
-    pub async fn anmelden(self, email: &str, passwort: &str, code: Option<&str>) -> Result<Self, Error> {
+    pub async fn sign_in(self, email: &str, password: &str, code: Option<&str>) -> Result<Self, Error> {
         let payload = types::AnmeldenPayload {
             email: email.into(),
-            passwort: passwort.into(),
+            password: password.into(),
             code: code.map(Into::into),
         };
         let sitzung = self.session_sign_in(&payload, &Opts::default()).await?;
-        Ok(self.token(sitzung.wert.token))
+        Ok(self.token(sitzung.value.token))
     }
 
     /// How long a call may take before it is given up (default 30 seconds).
@@ -191,8 +191,8 @@ impl Client {
     }
 
     /// `de` or `en`: the language of `detail`, `next_step` and warnings.
-    pub fn sprache(mut self, sprache: impl Into<String>) -> Self {
-        self.sprache = Some(sprache.into());
+    pub fn language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(language.into());
         self
     }
 
@@ -204,7 +204,7 @@ impl Client {
         if let Some(m) = &self.mandant {
             r = r.header("Decuma-Mandant", m.to_string());
         }
-        if let Some(s) = &self.sprache {
+        if let Some(s) = &self.language {
             r = r.header("Accept-Language", s);
         }
         r
@@ -232,9 +232,9 @@ impl Client {
         name: &str,
         payload: &P,
         opts: &Opts,
-    ) -> Result<Ergebnis<R>, Error> {
+    ) -> Result<Outcome<R>, Error> {
         let mut body = json!({ "payload": payload });
-        if let Some(b) = &opts.begruendung {
+        if let Some(b) = &opts.rationale {
             body["rationale"] = json!(b);
         }
         let mut r = self
@@ -254,15 +254,15 @@ impl Client {
         Ok(Self::send(r).await?.json().await?)
     }
 
-    /// Every row of a list query, page after page. `abfrage` is the `Listenabfrage` (its `seite` is
+    /// Every row of a list query, page after page. `params` is the `Listenabfrage` (its `page` is
     /// ignored); `R` is the row type, for example `types::Buchung`.
-    pub async fn zeilen<P: Serialize, R: DeserializeOwned>(&self, name: &str, abfrage: &P) -> Result<Vec<R>, Error> {
+    pub async fn rows<P: Serialize, R: DeserializeOwned>(&self, name: &str, params: &P) -> Result<Vec<R>, Error> {
         #[derive(Deserialize)]
         struct Seite<R> {
-            zeilen: Vec<R>,
-            gesamt: usize,
+            rows: Vec<R>,
+            total: usize,
         }
-        let mut q = serde_json::to_value(abfrage).expect("a Listenabfrage is JSON");
+        let mut q = serde_json::to_value(params).expect("a Listenabfrage is JSON");
         q["per_page"] = q
             .get("per_page")
             .filter(|v| !v.is_null())
@@ -270,30 +270,30 @@ impl Client {
             .unwrap_or(json!(500));
         let mut alle = Vec::new();
         for seite in 1.. {
-            q["seite"] = json!(seite);
+            q["page"] = json!(seite);
             let s: Seite<R> = self.query(name, &q).await?;
-            let leer = s.zeilen.is_empty();
-            alle.extend(s.zeilen);
-            if leer || alle.len() >= s.gesamt {
+            let leer = s.rows.is_empty();
+            alle.extend(s.rows);
+            if leer || alle.len() >= s.total {
                 break;
             }
         }
         Ok(alle)
     }
 
-    /// `hochladen` for a file on disk; the media type follows the extension unless given.
-    pub async fn hochladen_pfad(
+    /// `upload` for a file on disk; the media type follows the extension unless given.
+    pub async fn upload_path(
         &self,
-        pfad: impl AsRef<std::path::Path>,
-        medientyp: Option<&str>,
-    ) -> Result<Hochgeladen, Error> {
-        let pfad = pfad.as_ref();
-        let ext = pfad
+        path: impl AsRef<std::path::Path>,
+        media_type: Option<&str>,
+    ) -> Result<Uploaded, Error> {
+        let path = path.as_ref();
+        let ext = path
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let typ = medientyp.or(match ext.as_str() {
+        let typ = media_type.or(match ext.as_str() {
             "pdf" => Some("application/pdf"),
             "jpg" | "jpeg" => Some("image/jpeg"),
             "png" => Some("image/png"),
@@ -303,27 +303,27 @@ impl Client {
             _ => None,
         });
         // ponytail: blocking read, a Beleg is at most 25 MB; tokio::fs when the SDK depends on tokio.
-        match (typ, std::fs::read(pfad)) {
-            (Some(typ), Ok(inhalt)) => self.hochladen(inhalt, typ).await,
+        match (typ, std::fs::read(path)) {
+            (Some(typ), Ok(content)) => self.upload(content, typ).await,
             (None, _) => Err(Error::Local(format!(
-                "{}: no media type known; pass medientyp",
-                pfad.display()
+                "{}: no media type known; pass media_type",
+                path.display()
             ))),
-            (_, Err(e)) => Err(Error::Local(format!("{}: {e}", pfad.display()))),
+            (_, Err(e)) => Err(Error::Local(format!("{}: {e}", path.display()))),
         }
     }
 
     /// Stores one file unchanged in the Belegablage; returns its SHA-256 (`hash`) for beleg.deliver.
-    pub async fn hochladen(&self, inhalt: Vec<u8>, medientyp: &str) -> Result<Hochgeladen, Error> {
+    pub async fn upload(&self, content: Vec<u8>, media_type: &str) -> Result<Uploaded, Error> {
         let r = self
             .request(reqwest::Method::POST, "/v1/files")
-            .header("Content-Type", medientyp)
-            .body(inhalt);
+            .header("Content-Type", media_type)
+            .body(content);
         Ok(Self::send(r).await?.json().await?)
     }
 
     /// A file of the instance (an export) by the reference a Command returned.
-    pub async fn datei(&self, reference: &str) -> Result<Vec<u8>, Error> {
+    pub async fn file(&self, reference: &str) -> Result<Vec<u8>, Error> {
         let r = self.request(reqwest::Method::GET, &format!("/v1/files/{reference}"));
         Ok(Self::send(r).await?.bytes().await?.to_vec())
     }
@@ -336,47 +336,48 @@ fn http(timeout: std::time::Duration) -> reqwest::Client {
         .expect("a client with a timeout")
 }
 
-/// One delivery to a webhook, as [`webhook_pruefen`] returns it. `typ` stays a string so that an
+/// One delivery to a webhook, as [`verify_webhook`] returns it. `typ` stays a string so that an
 /// Event type of a newer instance still arrives.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Ereignis {
+pub struct Event {
     pub id: uuid::Uuid,
-    pub typ: String,
+    #[serde(rename = "type")]
+    pub r#type: String,
     pub at: chrono::DateTime<chrono::Utc>,
-    pub daten: serde_json::Value,
+    pub data: serde_json::Value,
 }
 
 /// Why a delivery is not accepted.
 #[derive(Debug, PartialEq, Eq)]
-pub struct WebhookFehler(pub &'static str);
+pub struct WebhookError(pub &'static str);
 
-impl std::fmt::Display for WebhookFehler {
+impl std::fmt::Display for WebhookError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.0)
     }
 }
 
-impl std::error::Error for WebhookFehler {}
+impl std::error::Error for WebhookError {}
 
-/// Checks one webhook delivery. `signatur` is the header `Decuma-Signatur`
-/// (`t=<unix seconds>,v1=<hex HMAC-SHA256>`), `body` the raw bytes as received, `jetzt` the clock in
-/// unix seconds. A wrong signature or a delivery more than 5 minutes from `jetzt` (replay) is refused.
-pub fn webhook_pruefen(geheimnis: &str, signatur: &str, body: &[u8], jetzt: i64) -> Result<Ereignis, WebhookFehler> {
-    let teile: std::collections::HashMap<&str, &str> = signatur.split(',').filter_map(|p| p.split_once('=')).collect();
+/// Checks one webhook delivery. `signature` is the header `Decuma-Signatur`
+/// (`t=<unix seconds>,v1=<hex HMAC-SHA256>`), `body` the raw bytes as received, `now` the clock in
+/// unix seconds. A wrong signature or a delivery more than 5 minutes from `now` (replay) is refused.
+pub fn verify_webhook(secret: &str, signature: &str, body: &[u8], now: i64) -> Result<Event, WebhookError> {
+    let teile: std::collections::HashMap<&str, &str> = signature.split(',').filter_map(|p| p.split_once('=')).collect();
     let t: i64 = teile
         .get("t")
         .and_then(|t| t.parse().ok())
-        .ok_or(WebhookFehler("signature header unreadable"))?;
+        .ok_or(WebhookError("signature header unreadable"))?;
     let v1 = teile
         .get("v1")
         .and_then(|v| hex::decode(v).ok())
-        .ok_or(WebhookFehler("signature header unreadable"))?;
-    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(geheimnis.as_bytes()).expect("any key length");
+        .ok_or(WebhookError("signature header unreadable"))?;
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("any key length");
     mac.update(format!("{t}.").as_bytes());
     mac.update(body);
-    mac.verify_slice(&v1).map_err(|_| WebhookFehler("signature mismatch"))?;
-    if (jetzt - t).abs() > 300 {
-        return Err(WebhookFehler("delivery outside the time tolerance"));
+    mac.verify_slice(&v1).map_err(|_| WebhookError("signature mismatch"))?;
+    if (now - t).abs() > 300 {
+        return Err(WebhookError("delivery outside the time tolerance"));
     }
-    serde_json::from_slice(body).map_err(|_| WebhookFehler("body is no Event"))
+    serde_json::from_slice(body).map_err(|_| WebhookError("body is no Event"))
 }

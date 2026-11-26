@@ -29,23 +29,23 @@
     error = null
     ohneEinstellungen = false
     try {
-      const [a, l] = await Promise.all([query('employee.list', {}), query('payroll_run.get', { monat })])
-      personen = a.arbeitnehmer
-      lauf = l.find((x) => !x.ersetzt) ?? null
-      vorschau = lauf ? null : (await query('payroll_run.preview', { monat })).ergebnis
+      const [a, l] = await Promise.all([query('employee.list', {}), query('payroll_run.get', { month: monat })])
+      personen = a.employee
+      lauf = l.find((x) => !x.replaced) ?? null
+      vorschau = lauf ? null : (await query('payroll_run.preview', { month: monat })).result
     } catch (e) {
       error = e
       vorschau = null
       // Is it the missing settings? Then the refusal's step links to them.
-      ohneEinstellungen = await query('payroll.settings', {}).then((x) => !x.staende.some((st) => st.gueltig_ab <= monatsende(monat)), () => false)
+      ohneEinstellungen = await query('payroll.settings', {}).then((x) => !x.staende.some((st) => st.valid_from <= monatsende(monat)), () => false)
     } finally {
       geladen = true
     }
   }
   laden()
-  const ergebnis = $derived(lauf ? (lauf.ergebnis as Schemas['Monat']) : vorschau)
+  const ergebnis = $derived(lauf ? (lauf.result as Schemas['Monat']) : vorschau)
   const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
-  const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.arbeitnehmer_id
+  const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.employee_id
   const summe = (k: 'brutto' | 'lohnsteuer' | 'solidaritaetszuschlag' | 'kirchensteuer' | 'arbeitnehmeranteil' | 'nettolohn' | 'gesamtkosten') =>
     (ergebnis?.abrechnungen ?? []).reduce((s, a) => s + Math.round(Number(a[k]) * 100), 0)
 
@@ -58,8 +58,8 @@
     e.preventDefault()
     busy = true
     try {
-      const r = await command('payroll_run.finalize', { monat, lohnzahlung })
-      warnungen = r.warnungen ?? []
+      const r = await command('payroll_run.finalize', { month: monat, lohnzahlung })
+      warnungen = r.warnings ?? []
       toast(t('lohn.lauf.ok', { monat: monatName(monat) }))
       await laden()
     } catch (x) {
@@ -70,8 +70,8 @@
   }
   let frage = $state(false)
   async function korrigieren() {
-    const r = await command('payroll_run.correct', { monat })
-    warnungen = r.warnungen ?? []
+    const r = await command('payroll_run.correct', { month: monat })
+    warnungen = r.warnings ?? []
     frage = false
     toast(t('lohn.lauf.korrigiert'))
     await laden()
@@ -85,7 +85,7 @@
   $effect(() => {
     if (!kontoId) return
     konto = null
-    query('lohnkonto.get', { arbeitnehmer_id: kontoId, jahr }).then(
+    query('lohnkonto.get', { employee_id: kontoId, year: jahr }).then(
       (k) => (konto = k),
       (e) => (kontoFehler = e),
     )
@@ -185,7 +185,7 @@
   <Sheet title={konto ? t('lohn.konto.titel', { name: konto.name, jahr }) : t('lohn.konto')} sub={konto ? t('lohn.p.nr', { nr: konto.personalnummer }) : undefined} close={ZU.slice(1)} trail={[[t('nav.lohn'), ZU]]} wide>
     <Refusal error={kontoFehler} />
     {#if konto}
-      {#if konto.zeilen.length}
+      {#if konto.rows.length}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region is reached by keyboard) -->
         <div class="scroll" tabindex="0" role="region" aria-label={t("lohn.konto")}>
           <table class="lk" aria-label={t('lohn.konto.titel', { name: konto.name, jahr })}>
@@ -193,12 +193,12 @@
               <tr><th scope="col">{t('lohn.k.monat')}</th><th scope="col">{t('lohn.k.tag')}</th>{#each SPALTEN as k (k)}<th scope="col" class="num">{t(`lohn.k.${k}`)}</th>{/each}</tr>
             </thead>
             <tbody>
-              {#each konto.zeilen as z (z.monat)}
-                <tr><td>{monatName(z.monat)}</td><td>{datum(z.lohnzahlung)}</td>{#each SPALTEN as k (k)}<td class="num">{geld(z[k])}</td>{/each}</tr>
+              {#each konto.rows as z (z.month)}
+                <tr><td>{monatName(z.month)}</td><td>{datum(z.lohnzahlung)}</td>{#each SPALTEN as k (k)}<td class="num">{geld(z[k])}</td>{/each}</tr>
               {/each}
             </tbody>
             <tfoot>
-              <tr class="sum"><td>{jahr}</td><td></td>{#each SPALTEN as k (k)}<td class="num" data-testid={'konto-summe-' + k}>{geld(konto.summe[k])}</td>{/each}</tr>
+              <tr class="sum"><td>{jahr}</td><td></td>{#each SPALTEN as k (k)}<td class="num" data-testid={'konto-summe-' + k}>{geld(konto.total[k])}</td>{/each}</tr>
             </tfoot>
           </table>
         </div>

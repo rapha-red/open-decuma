@@ -17,12 +17,12 @@
 
   type Fix = Schemas['Fixkosten']
   const INTERVALLE = ['monat', 'quartal', 'jahr'] as const
-  const offen = (f: Fix) => f.laeufe.filter((l) => l.zustand === 'erwartet').length
+  const offen = (f: Fix) => f.laeufe.filter((l) => l.state === 'erwartet').length
   const cols = $derived<Col<Fix>[]>([
-    { key: 'lieferant', label: t('fx.lieferant'), value: (f) => f.lieferant },
-    { key: 'kategorie', label: t('fx.kategorie'), value: (f) => kats.find((k) => k.schluessel === f.kategorie)?.satz ?? f.kategorie },
+    { key: 'lieferant', label: t('fx.lieferant'), value: (f) => f.supplier },
+    { key: 'kategorie', label: t('fx.kategorie'), value: (f) => kats.find((k) => k.schluessel === f.category)?.satz ?? f.category },
     { key: 'intervall', label: t('fx.intervall'), tip: t('fx.intervall.tip'), options: INTERVALLE.map((i) => [i, t(`se.i.${i}` as Key)]), value: (f) => t(`se.i.${f.intervall}` as Key) },
-    { key: 'naechster_termin', label: t('fx.next'), tip: t('fx.next.tip'), sort: true, date: true, value: (f) => (f.naechster_termin ? datum(f.naechster_termin) : t(`fx.z.${f.zustand}` as Key)) },
+    { key: 'naechster_termin', label: t('fx.next'), tip: t('fx.next.tip'), sort: true, date: true, value: (f) => (f.naechster_termin ? datum(f.naechster_termin) : t(`fx.z.${f.state}` as Key)) },
     { key: 'offen', label: t('fx.offen'), tip: t('fx.offen.tip'), value: (f) => String(offen(f)) },
     { key: 'brutto', label: t('fx.betrag'), sort: true, value: (f) => geld(f.brutto) },
   ])
@@ -41,9 +41,9 @@
   const ANGABEN = [['aussteller_anschrift', 'fx.a.anschrift'], ['aussteller_steuernummer', 'fx.a.steuernummer'], ['empfaenger', 'fx.a.empfaenger'], ['empfaenger_anschrift', 'fx.a.empfaenger_anschrift'], ['rechnungsnummer', 'fx.a.nummer'], ['leistung', 'fx.a.leistung']] as const
   // The Lieferant's address and numbers as master data know them, to be checked against the contract.
   $effect(() => {
-    const l = lieferanten.find((x) => x.geschaeftspartner_id === f.lieferant_id)
+    const l = lieferanten.find((x) => x.business_partner_id === f.lieferant_id)
     if (!l) return
-    a.aussteller_anschrift = [l.strasse, [l.plz, l.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+    a.aussteller_anschrift = [l.street, [l.postal_code, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
     a.aussteller_steuernummer = l.ust_idnr ?? l.steuernummer ?? ''
   })
   let vertrag = $state<FileList | null>(null)
@@ -59,23 +59,23 @@
       const datei = vertrag?.[0]
       if (!datei) throw new Error(t('fx.vertrag'))
       const { hash } = await hochladen(datei)
-      const b = await command('beleg.deliver', { seiten: [hash], kanal: 'app' } as never)
+      const b = await command('beleg.deliver', { pages: [hash], channel: 'app' })
       const r = await command('recurring_expense.create', {
-        lieferant_id: f.lieferant_id,
-        kategorie: f.kategorie,
-        brutto: zahl(f.brutto),
+        supplier_id: f.lieferant_id,
+        category: f.kategorie,
+        brutto: zahl(f.brutto) as string,
         netto: zahl(f.netto),
         steuer: zahl(f.steuer),
         steuersatz: zahl(f.steuersatz),
         angaben: Object.fromEntries(Object.entries(a).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
         intervall: f.intervall,
         erster_termin: f.erster_termin,
-        ende: f.ende || undefined,
-        vertrag_beleg_id: (b as { beleg_id: string }).beleg_id,
+        end: f.ende || undefined,
+        vertrag_beleg_id: b.beleg_id,
         vertragsdatum: f.vertragsdatum,
         zeitraum_je_rate: f.zeitraum === 'ja',
-      } as never)
-      warnungen = r.warnungen ?? []
+      })
+      warnungen = r.warnings ?? []
       toast(t('fx.added'))
       f.brutto = f.netto = f.steuer = f.ende = ''
       vertrag = null
@@ -94,7 +94,7 @@
 
 <form class="add" onsubmit={anlegen} aria-label={t('fx.add')}>
   <label class="field grow"><span>{t('fx.lieferant')}</span>
-    <select bind:value={f.lieferant_id} required aria-label={t('fx.lieferant')}><option value="" disabled>{lieferanten.length ? t('fx.lieferant.waehlen') : t('fx.lieferant.keiner')}</option>{#each lieferanten as l (l.geschaeftspartner_id)}<option value={l.geschaeftspartner_id}>{l.name}</option>{/each}</select>
+    <select bind:value={f.lieferant_id} required aria-label={t('fx.lieferant')}><option value="" disabled>{lieferanten.length ? t('fx.lieferant.waehlen') : t('fx.lieferant.keiner')}</option>{#each lieferanten as l (l.business_partner_id)}<option value={l.business_partner_id}>{l.name}</option>{/each}</select>
   </label>
   <label class="field grow"><span>{t('fx.kategorie')}</span>
     <select bind:value={f.kategorie} required aria-label={t('fx.kategorie')}><option value="" disabled>{t('fx.kategorie.waehlen')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>

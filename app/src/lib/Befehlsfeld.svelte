@@ -44,7 +44,7 @@
     const n = frage.toLowerCase()
     if (n.length < 1) return []
     const befehle = BEFEHLE.map(([k, href]) => ({ label: t(`cmd.c.${k}` as never), hinweis: t('cmd.befehl'), href })).filter((c) => c.label.toLowerCase().includes(n))
-    const funde = (gefunden?.gruppen ?? []).flatMap((g) => g.treffer.map((x) => ({ label: x.zeile, hinweis: t(`su.g.${g.art}` as never), href: sucheZiel(x.href) })))
+    const funde = (gefunden?.groups ?? []).flatMap((g) => g.hits.map((x) => ({ label: x.zeile, hinweis: t(`su.g.${g.kind}` as never), href: sucheZiel(x.href) })))
     return [...befehle, ...funde].slice(0, 6)
   })
 

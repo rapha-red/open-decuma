@@ -23,7 +23,7 @@
   let pw = $state('')
   let neuesPw = $state('')
   let code = $state('')
-  let faktor = $state<{ geheimnis: string; otpauth_url: string } | null>(null)
+  let faktor = $state<{ secret: string; otpauth_url: string } | null>(null)
   let codes = $state<string[]>([])
   let gesichert = $state(false)
   let error = $state<unknown>(null)
@@ -38,7 +38,7 @@
     offen = 'einrichten'
     pw = start
     if (start)
-      command('account.second_factor.set_up', { passwort: start }).then(
+      command('account.second_factor.set_up', { password: start }).then(
         (f) => ((faktor = f), (offen = 'scannen')),
         (e) => (error = e),
       )
@@ -73,7 +73,7 @@
   })
 
   const neueCodes = async () => {
-    codes = (await command('account.generate_recovery_codes', { passwort: pw })).codes
+    codes = (await command('account.generate_recovery_codes', { password: pw })).codes
     offen = 'codes'
   }
 
@@ -90,7 +90,7 @@
   }
 
   async function beenden(s: Schemas['SitzungInfo']) {
-    await command('session.end', { sitzung_id: s.sitzung_id })
+    await command('session.end', { session_id: s.session_id })
     if (s.diese) {
       abgemeldet()
       return go('/anmelden')
@@ -108,7 +108,7 @@
     <h3 id="pw-h">{t('feld.passwort')}</h3>
     {#if offen === 'passwort'}
       <form onsubmit={(e) => run(e, async () => {
-        await command('account.update_password', { passwort: pw, neues_passwort: neuesPw })
+        await command('account.update_password', { password: pw, new_password: neuesPw })
         toast(t('passwort.geaendert'))
         offen = null
       })}>
@@ -127,11 +127,11 @@
   <section aria-labelledby="sitzungen-h" class="part">
     <h3 id="sitzungen-h">{t('sitzungen.titel')}</h3>
     <ul class="rows">
-      {#each sitzungen as s (s.sitzung_id)}
-        <li class="row static" data-sitzung={s.sitzung_id}>
-          <span class="row-label">{s.diese ? t('sitzungen.dieses') : (s.adresse ?? t('sitzungen.anderes'))}</span>
-          <span class="row-value quiet">{t('sitzungen.seit', { datum: datum(s.erstellt_am, true) })}</span>
-          <button type="button" class="btn" onclick={() => beenden(s)}>{t('sitzungen.abmelden')}<span class="sr"> {datum(s.erstellt_am, true)}</span></button>
+      {#each sitzungen as s (s.session_id)}
+        <li class="row static" data-sitzung={s.session_id}>
+          <span class="row-label">{s.diese ? t('sitzungen.dieses') : (s.address ?? t('sitzungen.anderes'))}</span>
+          <span class="row-value quiet">{t('sitzungen.seit', { datum: datum(s.created_at, true) })}</span>
+          <button type="button" class="btn" onclick={() => beenden(s)}>{t('sitzungen.abmelden')}<span class="sr"> {datum(s.created_at, true)}</span></button>
         </li>
       {/each}
     </ul>
@@ -147,11 +147,11 @@
     {#if offen === 'einrichten' || offen === 'neue_codes' || offen === 'aus'}
       <form onsubmit={(e) => run(e, async () => {
         if (offen === 'einrichten') {
-          faktor = await command('account.second_factor.set_up', { passwort: pw })
+          faktor = await command('account.second_factor.set_up', { password: pw })
           offen = 'scannen'
         } else if (offen === 'neue_codes') await neueCodes()
         else {
-          await command('account.second_factor.disable', { passwort: pw })
+          await command('account.second_factor.disable', { password: pw })
           if (app.account) app.account.zweiter_faktor_aktiv = false
           toast(t('faktor.aus.ok'))
           offen = null
@@ -168,8 +168,8 @@
         <div class="qr" role="img" aria-label={t('faktor.qr.alt')}>{@html qr}</div>
         <div>
           <p class="quiet">{t('faktor.schluessel')}</p>
-          <p><code data-testid="totp-geheimnis">{faktor.geheimnis}</code></p>
-          <button type="button" class="btn" onclick={() => kopieren(faktor!.geheimnis)}>{t('aktion.kopieren')}</button>
+          <p><code data-testid="totp-geheimnis">{faktor.secret}</code></p>
+          <button type="button" class="btn" onclick={() => kopieren(faktor!.secret)}>{t('aktion.kopieren')}</button>
         </div>
       </div>
       <form onsubmit={(e) => run(e, async () => {

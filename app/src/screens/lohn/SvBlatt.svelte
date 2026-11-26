@@ -27,8 +27,8 @@
     e.preventDefault()
     fehler = null
     try {
-      const r = await command('sv_meldung.record', { jahr, schluessel: m.schluessel, am })
-      warnungen = r.warnungen ?? []
+      const r = await command('sv_meldung.record', { year: jahr, schluessel: m.schluessel, am })
+      warnungen = r.warnings ?? []
       toast(t('lohn.sv.vermerkt'))
       geaendert()
     } catch (x) {
@@ -46,12 +46,12 @@
   }
 </script>
 
-<Sheet title={m.titel} sub={m.frist ? t('lohn.sv.frist', { datum: datum(m.frist) }) : undefined} {close} {trail}>
+<Sheet title={m.title} sub={m.frist ? t('lohn.sv.frist', { datum: datum(m.frist) }) : undefined} {close} {trail}>
   <p>{t('lohn.sv.tippe', { formular: m.formular })} <span class="status">{t('lohn.wer.hand')}</span></p>
   <ol class="blatt" data-testid="sv-blatt">
     {#each m.felder as f (f.feld)}
       <li>
-        <span class="lbl">{f.feld}{#if f.vorschlag}<br /><span class="status attn">{t('lohn.sv.vorschlag')}</span>{/if}</span>
+        <span class="lbl">{f.feld}{#if f.proposal}<br /><span class="status attn">{t('lohn.sv.vorschlag')}</span>{/if}</span>
         {#if f.wert}
           <span class="num wert">{f.wert}</span>
           <button type="button" class="btn kopieren" onclick={() => kopieren(f.wert!)} aria-label={t('hand.kopieren.wert', { wert: f.feld })}>{t('hand.kopieren')}</button>
@@ -61,7 +61,7 @@
       </li>
     {/each}
   </ol>
-  {#if m.rueckfrage}<p class="note attn" data-testid="sv-rueckfrage">{m.rueckfrage}</p>{/if}
+  {#if m.question}<p class="note attn" data-testid="sv-rueckfrage">{m.question}</p>{/if}
   <p class="small quiet">{t('lohn.sv.portal')}</p>
   <Warnungen {warnungen} />
   <Refusal error={fehler} />

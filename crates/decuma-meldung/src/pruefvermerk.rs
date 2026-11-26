@@ -256,7 +256,7 @@ pub use decuma_commands::chain::Leer;
 async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
     let q = Listenabfrage {
         filter: [(
-            "zustand".to_string(),
+            "state".to_string(),
             vec!["entwurf".into(), "freigegeben".into(), "berichtigung_noetig".into()],
         )]
         .into(),

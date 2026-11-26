@@ -1040,7 +1040,7 @@ pub struct MahnListe {
     pub summe_offen: Betrag,
     pub summe_gebuehren: Betrag,
     pub summe_zinsen: Betrag,
-    #[serde(rename = "total")]
+    #[serde(rename = "summe")]
     pub summe: Betrag,
 }
 

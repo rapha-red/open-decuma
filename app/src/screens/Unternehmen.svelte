@@ -31,14 +31,14 @@
   let fehler = $state<unknown>(null)
   function laden() {
     if (!app.mandant) return
-    Promise.all([query('master_data.valid', { datum: heute() }), bereitschaft()]).then(
+    Promise.all([query('master_data.valid', { date: heute() }), bereitschaft()]).then(
       ([st, b]) => ((stand = st), (bereit = b)),
       (e) => (fehler = e),
     )
   }
   laden()
   let adresse = $state<string | null>(null)
-  const adresseLaden = () => app.mandant && query('email_inbound.get', {}).then((e) => (adresse = e.adresse ?? null), () => {})
+  const adresseLaden = () => app.mandant && query('email_inbound.get', {}).then((e) => (adresse = e.address ?? null), () => {})
   adresseLaden()
   const kopieren = async () => {
     await navigator.clipboard.writeText(adresse ?? '').catch(() => {})
@@ -46,14 +46,14 @@
   }
 
   const g = $derived(info ? gruppe(info) : 'firma')
-  const fehlt = (feld: string) => bereit.flatMap((b) => b.fehlend).find((f) => f.feld === feld)?.text
-  const erstes = $derived(bereit.find((b) => !b.bereit && b.fehlend.length))
+  const fehlt = (feld: string) => bereit.flatMap((b) => b.missing).find((f) => f.feld === feld)?.text
+  const erstes = $derived(bereit.find((b) => !b.ready && b.missing.length))
 
   const wj = (m: number | null | undefined) => (m == null ? null : m === 1 ? t('wert.kalenderjahr') : t('wert.wj_ab', { monat: monat(m) }))
   const vaz = (st: Stand | null) => (st?.kleinunternehmer ? t('wert.kleinunternehmer') : st?.voranmeldungszeitraum ? t(`wert.vaz.${st.voranmeldungszeitraum}` as Key) : null)
   const art = (st: Stand | null) => (st?.kleinunternehmer ? t('wert.kleinunternehmer') : st?.besteuerungsart ? t(`wert.besteuerung.${st.besteuerungsart}` as Key) : null)
   const register = $derived(info?.registernummer ? [info.registergericht, info.registernummer].filter(Boolean).join(', ') : null)
-  const personen = $derived(info?.personen.map((p) => `${p.vorname} ${p.nachname}`).join(', ') || null)
+  const personen = $derived(info?.persons.map((p) => `${p.first_name} ${p.last_name}`).join(', ') || null)
 
   /** label key, value, field for the explanation when missing, topic */
   const facts = $derived.by((): [Key, string | null | undefined, string, Thema][] => {
@@ -61,10 +61,10 @@
     if (g === 'privat')
       return [
         ['fakt.personen', personen, 'personen', 'personen'],
-        ['fakt.veranlagung', info.personen.length === 2 ? t('wert.zusammen') : info.personen.length ? t('wert.einzeln') : null, 'personen', 'personen'],
+        ['fakt.veranlagung', info.persons.length === 2 ? t('wert.zusammen') : info.persons.length ? t('wert.einzeln') : null, 'personen', 'personen'],
         ['fakt.steuernummer', info.steuernummer, 'steuernummer', 'personen'],
         ['fakt.finanzamt', info.finanzamt, 'finanzamt', 'personen'],
-        ['fakt.betriebe', info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine'), 'betriebe', 'betriebe'],
+        ['fakt.betriebe', info.betriebe.map((b) => b.name).join(', ') || t('wert.keine'), 'betriebe', 'betriebe'],
       ]
     const f: [Key, string | null | undefined, string, Thema][] = []
     if (g !== 'selbst') f.push(['fakt.rechtsform', info.rechtsform && t(`rf.${info.rechtsform}` as Key), 'rechtsform', 'rechtsform'])
@@ -86,11 +86,11 @@
     if (th === 'rechtsform') return info.rechtsform ? t(`rf.${info.rechtsform}` as Key) : t('wert.offen')
     if (th === 'ust') return [art(stand), vaz(stand)].filter(Boolean).join(', ') || t('wert.offen')
     if (th === 'wirtschaftsjahr') return wj(stand?.wirtschaftsjahr_beginn_monat) ?? t('wert.offen')
-    if (th === 'firma') return [info.anzeigename, info.steuernummer].filter(Boolean).join(', ')
+    if (th === 'firma') return [info.display_name, info.steuernummer].filter(Boolean).join(', ')
     if (th === 'register') return register ?? t('wert.offen')
     if (th === 'personen') return personen ?? t('wert.offen')
     if (th === 'gesellschafter') return t('gs.wert')
-    return info.betriebe.map((b) => b.bezeichnung).join(', ') || t('wert.keine')
+    return info.betriebe.map((b) => b.name).join(', ') || t('wert.keine')
   }
   const isThema = (x: string | undefined): x is Thema => !!x && THEMEN[g].includes(x as Thema)
   const geaendert = () => (neu(), laden())
@@ -104,7 +104,7 @@
     <div class="konto-grid">
       <div>
         <article class="card" aria-labelledby="card-name">
-          <h2 id="card-name" class="card-name">{info.anzeigename}</h2>
+          <h2 id="card-name" class="card-name">{info.display_name}</h2>
           <p class="quiet">{t(info.rechtsform ? (`rf.${info.rechtsform}` as Key) : (`gruppe.${g}` as Key))}</p>
           <dl class="facts">
             {#each facts as [label, value, feld, thema] (label)}
@@ -119,10 +119,10 @@
             <ul class="bereit">
               {#each bereit as b (b.meldung)}
                 {@const ja = b.meldung === 'jahresabschluss'}
-                {@const was = b.fehlend.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ')}
+                {@const was = b.missing.map((f) => (/[.!?]$/.test(f.text) ? f.text : `${f.text}.`)).join(' ')}
                 {@const meldung = ja ? '' : t(`meldung.${b.meldung}` as Key)}
-                <li class:attn={!b.bereit} data-testid={'bereit-' + b.meldung}>
-                  <Glosse text={b.bereit ? t(ja ? 'bereit.ja.jahresabschluss' : 'bereit.ja', { meldung }) : b.fehlend.length ? t(ja ? 'bereit.fehlt.jahresabschluss' : 'bereit.fehlt', { meldung, was }) : b.grund || b.naechster_schritt} />
+                <li class:attn={!b.ready} data-testid={'bereit-' + b.meldung}>
+                  <Glosse text={b.ready ? t(ja ? 'bereit.ja.jahresabschluss' : 'bereit.ja', { meldung }) : b.missing.length ? t(ja ? 'bereit.fehlt.jahresabschluss' : 'bereit.fehlt', { meldung, was }) : b.reason || b.next_step} />
                 </li>
               {/each}
             </ul>
@@ -131,9 +131,9 @@
           {#if g !== 'privat'}<Klein />{/if}
         </article>
         {#if erstes}
-          <Naechster text={erstes.naechster_schritt ?? erstes.fehlend[0].text} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erstes.fehlend[0].feld, g)}`} attn />
-        {:else if bereit[0]?.naechster_schritt && bereit[0].naechster_schritt !== bereit[0].grund}
-          <Naechster text={bereit[0].naechster_schritt} />
+          <Naechster text={erstes.next_step ?? erstes.missing[0].text} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erstes.missing[0].feld, g)}`} attn />
+        {:else if bereit[0]?.next_step && bereit[0].next_step !== bereit[0].reason}
+          <Naechster text={bereit[0].next_step} />
         {/if}
       </div>
       <div>
@@ -149,7 +149,7 @@
             </li>
           {/each}
           {#if info.mandantenart === 'natuerliche_person'}
-            <li><a class="row" href="#/konto/unternehmen/haushalt"><span class="row-label">{t('hh.titel')}</span><span class="row-value">{t('hh.wert', { p: info.personen.length, b: info.betriebe.length })}</span><Icon name="right" size={16} /></a></li>
+            <li><a class="row" href="#/konto/unternehmen/haushalt"><span class="row-label">{t('hh.titel')}</span><span class="row-value">{t('hh.wert', { p: info.persons.length, b: info.betriebe.length })}</span><Icon name="right" size={16} /></a></li>
           {/if}
           {#if flag('eric')}
             <li data-flag="eric">

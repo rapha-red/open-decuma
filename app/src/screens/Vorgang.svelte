@@ -38,13 +38,13 @@
   async function laden() {
     try {
       if (vorgangId) {
-        v = await query('case.get', { vorgang_id: vorgangId })
+        v = await query('case.get', { case_id: vorgangId })
         beleg = v.belege[0] ?? null
       } else if (belegId) {
         beleg = await query('beleg.get', { beleg_id: belegId })
-        v = beleg.vorgang_id && !privat() ? await query('case.get', { vorgang_id: beleg.vorgang_id }) : null
+        v = beleg.case_id && !privat() ? await query('case.get', { case_id: beleg.case_id }) : null
       }
-      const r = v?.rueckfragen.find((x) => x.zustand === 'offen' && x.andere_beleg_id)
+      const r = v?.questions.find((x) => x.state === 'offen' && x.andere_beleg_id)
       andere = r ? await query('beleg.get', { beleg_id: r.andere_beleg_id! }) : null
       fuellen()
     } catch (e) {
@@ -70,34 +70,34 @@
     f.belegdatum = text(fd?.belegdatum)
     f.leistungsdatum = text(fd?.leistungsdatum)
     f.rechnungsnummer = text(fd?.rechnungsnummer)
-    f.erhalten = v?.vorschlag?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
-    f.bezahlt = (v?.vorschlag?.erfassung.bezahlt as Bezahlt) ?? 'noch_offen'
+    f.erhalten = v?.proposal?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
+    f.bezahlt = (v?.proposal?.erfassung.paid as Bezahlt) ?? 'noch_offen'
     zeilen = zeilenAus(fd)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
-    if (v?.zustand === 'neu' && beleg && !fd && !privat()) {
+    if (v?.state === 'neu' && beleg && !fd && !privat()) {
       f.belegdatum ||= heute()
       if (!zeilen.length) zeilen = [leereZeile()]
     }
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), () => {})
   }
 
-  const gebucht = $derived(v?.zustand === 'gebucht')
+  const gebucht = $derived(v?.state === 'gebucht')
 
   // "Immer so behandeln": after a person booked it, the Kontierungsregel this Vorgang suggests; a
   // Regel that booked it is named with its link.
-  const von = $derived((v?.gebucht_von ?? null) as { kind: string; id?: string } | null)
+  const von = $derived((v?.posted_by ?? null) as { kind: string; id?: string } | null)
   let durchRegel = $state<{ id: string; name: string } | null>(null)
-  let vorschlagRegel = $state<{ regel: Schemas['RegelDaten']; satz: string } | null>(null)
+  let vorschlagRegel = $state<{ rule: Schemas['RegelDaten']; satz: string } | null>(null)
   let regelNeu = $state<string | null>(null)
   const weg = (id: string) => `decuma.immer_so.${id}`
   $effect(() => {
     durchRegel = null
     vorschlagRegel = null
     if (!gebucht || !v || privat()) return
-    const vid = v.vorgang_id
+    const vid = v.case_id
     if (von?.kind === 'regel' && von.id) {
       const rid = von.id
-      query('rule.get', { regel_id: rid }).then((r) => (durchRegel = { id: rid, name: r.name }), () => (durchRegel = { id: rid, name: '' }))
+      query('rule.get', { rule_id: rid }).then((r) => (durchRegel = { id: rid, name: r.name }), () => (durchRegel = { id: rid, name: '' }))
     } else if (von?.kind === 'human') {
       let aus = false
       try {
@@ -105,12 +105,12 @@
       } catch {
         /* shown */
       }
-      if (!aus) query('rule.draft_from_case', { vorgang_id: vid }).then((x) => (vorschlagRegel = x), () => {})
+      if (!aus) query('rule.draft_from_case', { case_id: vid }).then((x) => (vorschlagRegel = x), () => {})
     }
   })
   function nurDiesesMal() {
     try {
-      localStorage.setItem(weg(v!.vorgang_id), '1')
+      localStorage.setItem(weg(v!.case_id), '1')
     } catch {
       /* for this page only */
     }
@@ -118,23 +118,23 @@
   }
   const immerSo = () =>
     tun(async () => {
-      const regel = vorschlagRegel!.regel
-      const probe = await query('rule.test', { regel })
-      const r = await command('rule.create', { regel })
-      await command('rule.activate', { regel_id: r.regel_id, pruefsumme: probe.pruefsumme })
-      regelNeu = r.regel_id
+      const regel = vorschlagRegel!.rule
+      const probe = await query('rule.test', { rule: regel })
+      const r = await command('rule.create', { rule: regel })
+      await command('rule.activate', { rule_id: r.rule_id, pruefsumme: probe.pruefsumme })
+      regelNeu = r.rule_id
       nurDiesesMal()
       toast(t('regel.immer_so.ok'))
     })
-  const offen = $derived(v?.rueckfragen.find((r) => r.zustand === 'offen') ?? null)
-  const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.zustand !== 'erledigt_ohne_buchung')
+  const offen = $derived(v?.questions.find((r) => r.state === 'offen') ?? null)
+  const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.state !== 'erledigt_ohne_buchung')
   // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
   const KOPF = ['aussteller', 'belegdatum', 'leistungsdatum', 'rechnungsnummer'] as const
   const pruefen = $derived(KOPF.filter((k) => fe[k]?.zustand === 'bitte_pruefen' && !bestaetigt[k] && f[k] === text(fe[k])))
   const zeilenPruefen = $derived((bd?.felder.zeilen ?? []).some((z) => Object.values(z).some((x) => (x as Feld<unknown> | undefined)?.zustand === 'bitte_pruefen')) && !bestaetigt.zeilen)
 
   /** The record before the current one, for "korrigiert" and the earlier value. */
-  const vorher = $derived<Belegdaten | null>(bd?.ersetzt ? (beleg?.verlauf.find((x) => x.id === bd.ersetzt) ?? null) : null)
+  const vorher = $derived<Belegdaten | null>(bd?.replaced ? (beleg?.history.find((x) => x.id === bd.replaced) ?? null) : null)
   function korrigiert(k: string): string | null {
     if (!vorher || !bd) return null
     const alt = text((vorher.felder as Record<string, Feld<unknown> | undefined>)[k])
@@ -151,7 +151,7 @@
       // The currency as read: a foreign amount is converted at the official monthly rate.
       waehrung: text(fe.waehrung) || undefined,
       rechnung_erhalten_am: f.erhalten || undefined,
-      zeilen: zeilen.map(zeileEingabe),
+      rows: zeilen.map(zeileEingabe),
     }
   }
 
@@ -181,8 +181,8 @@
 
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.record', { vorgang_id: v!.vorgang_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), bezahlt: f.bezahlt })
-      warnungen = r.warnungen ?? []
+      const r = await command('buchung.record', { case_id: v!.case_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt })
+      warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
       zaehlen()
@@ -192,12 +192,12 @@
   // The Rückfragen about the Kleinunternehmer limit take a reason; the one of a Bankumsatz
   // without Beleg is answered in its Abgleich (`bank_transaction.clarify`).
   let grund = $state('')
-  const mitGrund = $derived(!!offen?.art.startsWith('kleinunternehmer_'))
-  const umsatz = $derived(offen?.art === 'bankumsatz_ohne_beleg' ? (v?.umsatz_id ?? null) : null)
+  const mitGrund = $derived(!!offen?.kind.startsWith('kleinunternehmer_'))
+  const umsatz = $derived(offen?.kind === 'bankumsatz_ohne_beleg' ? (v?.umsatz_id ?? null) : null)
   // "Der Beleg folgt" needs no further data: answered right here; the rest is the Abgleich.
   const folgt = () =>
     tun(async () => {
-      await command('bank_transaction.clarify', { umsatz_id: umsatz!, antwort: 'beleg_folgt' })
+      await command('bank_transaction.clarify', { umsatz_id: umsatz!, answer: 'beleg_folgt' })
       toast(t('toast.beantwortet'))
       zaehlen()
       await laden()
@@ -208,26 +208,26 @@
   let tage = $state<Record<number, string>>({})
   const entscheiden = () =>
     tun(async () => {
-      await command('bank_transaction.decide_held_back', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, uebernehmen: wahl[z.nr] })) })
+      await command('bank_transaction.decide_held_back', { question_id: offen!.question_id, rows: (offen!.rows ?? []).map((z) => ({ nr: z.nr, uebernehmen: wahl[z.nr] })) })
       zaehlen()
       await laden()
     })
   let anfangsdatum = $state('')
   const anfangDatieren = () =>
     tun(async () => {
-      await command('bank_import.set_start_date', { rueckfrage_id: offen!.rueckfrage_id, datum: anfangsdatum })
+      await command('bank_import.set_start_date', { question_id: offen!.question_id, date: anfangsdatum })
       zaehlen()
       await laden()
     })
   const datieren = () =>
     tun(async () => {
-      await command('bank_transaction.set_posting_date', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
+      await command('bank_transaction.set_posting_date', { question_id: offen!.question_id, rows: (offen!.rows ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
       zaehlen()
       await laden()
     })
   const antworten = (code: string) =>
     tun(async () => {
-      const r = await command('question.answer', { rueckfrage_id: offen!.rueckfrage_id, antwort: code }, { begruendung: grund.trim() || undefined })
+      const r = await command('question.answer', { question_id: offen!.question_id, answer: code }, { begruendung: grund.trim() || undefined })
       zaehlen()
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       await laden()
@@ -243,12 +243,12 @@
       let nachtrag
       if (antwort === 'nachtrag') {
         const { hash } = await hochladen(nachtragDatei![0])
-        const b = await command('beleg.deliver', { seiten: [hash], kanal: 'app' } as never)
+        const b = await command('beleg.deliver', { pages: [hash], channel: 'app' })
         const netto = dez(nt.netto)
         const steuer = dez(nt.steuer)
-        nachtrag = { beleg_id: (b as { beleg_id: string }).beleg_id, belegdatum: nt.belegdatum, netto, steuer, steuersatz: netto ? dez(nt.steuersatz) : undefined }
+        nachtrag = { beleg_id: b.beleg_id, belegdatum: nt.belegdatum, netto, steuer, steuersatz: netto ? dez(nt.steuersatz) : undefined }
       }
-      const r = await command('recurring_expense.clarify_deviation', { rueckfrage_id: offen!.rueckfrage_id, antwort, nachtrag } as never)
+      const r = await command('recurring_expense.clarify_deviation', { question_id: offen!.question_id, answer: antwort, nachtrag })
       zaehlen()
       if ((r as { buchung_id?: string }).buchung_id) toast(t('toast.gebucht'), rueckgaengig((r as { buchung_id: string }).buchung_id))
       await laden()
@@ -259,7 +259,7 @@
   const kursEintragen = (e: SubmitEvent) => (
     e.preventDefault(),
     tun(async () => {
-      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, monat: offen!.monat!, kurs: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), rueckfrage_id: offen!.rueckfrage_id })
+      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, month: offen!.month!, exchange_rate: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), question_id: offen!.question_id })
       zaehlen()
       if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
       await laden()
@@ -270,7 +270,7 @@
   const speichern = (buchenAuch = false) =>
     tun(async () => {
       const r = await command('beleg_data.correct', { beleg_id: beleg!.beleg_id, belegdaten: eingabeDaten(), korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
-      warnungen = r.warnungen ?? []
+      warnungen = r.warnings ?? []
       toast(t(r.buchung_id ? 'toast.korrektur_gebucht' : 'toast.korrektur'))
       korrigieren = false
       f.begruendung = ''
@@ -289,24 +289,24 @@
     tun(async () => {
       const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
       const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
-      warnungen = r.warnungen ?? []
-      toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.zeitraum ?? '') }), r.naechster_schritt ?? ''].join(' ').trim())
+      warnungen = r.warnings ?? []
+      toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.period ?? '') }), r.next_step ?? ''].join(' ').trim())
       zaehlen()
       await laden()
     })
 
   // Named by what it is about (Aussteller, payer or payee), else by its Beleg number.
-  const titel = $derived(v?.titel || f.aussteller || (beleg ? t('beleg.nummer', { n: beleg.nummer }) : t('vorgang.titel')))
-  const betrag = $derived(v?.betrag ?? bd?.felder.brutto?.wert ?? null)
-  const dot = $derived(v?.zustand === 'rueckfrage' ? 'attn' : v?.zustand === 'gelesen' || v?.zustand === 'vorgeschlagen' ? 'an' : '')
+  const titel = $derived(v?.title || f.aussteller || (beleg ? t('beleg.nummer', { n: beleg.number }) : t('vorgang.titel')))
+  const betrag = $derived(v?.amount ?? bd?.felder.brutto?.wert ?? null)
+  const dot = $derived(v?.state === 'rueckfrage' ? 'attn' : v?.state === 'gelesen' || v?.state === 'vorgeschlagen' ? 'an' : '')
   /** Nothing was read from the Beleg: the amounts are typed here, the other fields are optional. */
-  const leer = $derived(v?.zustand === 'neu' && !bd)
+  const leer = $derived(v?.state === 'neu' && !bd)
   // A Vorgang a Rückfrage closed is "Rückfrage beantwortet", not "Ohne Buchung erledigt".
-  const nachRueckfrage = $derived(v?.zustand === 'erledigt_ohne_buchung' && v.erledigt?.grund === 'rueckfrage_beantwortet')
-  const zustand = $derived(v ? (nachRueckfrage ? t('grund.rueckfrage_beantwortet') : t(`zustand.${v.zustand}` as Key)) : '')
-  const beantwortet = $derived(v?.rueckfragen.filter((r) => r.zustand === 'beantwortet') ?? [])
+  const nachRueckfrage = $derived(v?.state === 'erledigt_ohne_buchung' && v.done?.reason === 'rueckfrage_beantwortet')
+  const zustand = $derived(v ? (nachRueckfrage ? t('grund.rueckfrage_beantwortet') : t(`zustand.${v.state}` as Key)) : '')
+  const beantwortet = $derived(v?.questions.filter((r) => r.state === 'beantwortet') ?? [])
   /** The answer as the person chose it. */
-  const antwortText = (r: Vorgang['rueckfragen'][number]) => r.antworten.find((a) => a.code === r.antwort)?.text ?? (r.antwort === 'datiert' ? t('vorgang.antwort.datiert') : r.antwort === 'kurs_erfasst' ? t('vorgang.antwort.kurs') : r.antwort === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
+  const antwortText = (r: Vorgang['questions'][number]) => r.antworten.find((a) => a.code === r.answer)?.text ?? (r.answer === 'datiert' ? t('vorgang.antwort.datiert') : r.answer === 'kurs_erfasst' ? t('vorgang.antwort.kurs') : r.answer === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
 </script>
 
   {#snippet kopfFelder(keys: readonly (typeof KOPF)[number][])}
@@ -316,8 +316,8 @@
               <label class="field" for={`vg-${k}`}>
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
-                  {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.erfasst_von) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
+                  {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}</span>
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.zustand}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>
@@ -327,11 +327,11 @@
           {/each}
   {/snippet}
 
-<Sheet title={titel} sub={[beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.erstellt_von as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.erstellt_von) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
+<Sheet title={titel} sub={[beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.created_by as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.created_by) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
   <Refusal {error} />
   <div class="vorgang" class:ohne-beleg={!beleg && !andere}>
     <div>
-      {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{/if}
+      {#if beleg}<Dokument seiten={beleg.pages} name={`beleg-${beleg.number}`} />{/if}
       {#if beleg?.eigenbeleg}
         {@const eb = beleg.eigenbeleg as { nummer: string; empfaenger: string; zweck: string; begruendung: string }}
         <dl class="facts eigen">
@@ -342,8 +342,8 @@
         </dl>
       {/if}
       {#if andere}
-        <h3>{t('vorgang.anderer_beleg', { n: andere.nummer })}</h3>
-        <Dokument seiten={andere.seiten} name={`beleg-${andere.nummer}`} />
+        <h3>{t('vorgang.anderer_beleg', { n: andere.number })}</h3>
+        <Dokument seiten={andere.pages} name={`beleg-${andere.number}`} />
       {/if}
     </div>
 
@@ -365,49 +365,49 @@
       {#if v}
         {#if offen}
           <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
-            <p><span class="label">{t('naechster.label')}</span> {offen.frage}</p>
-            {#if offen.vorschlag}{@const vs = offen.vorschlag}
-              <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.antwort === 'beleg_folgt' ? null : vs.kategorie_text) ?? offen.antworten.find((x) => x.code === vs.antwort)?.text ?? vs.antwort, grund: vs.grund })}</p>
+            <p><span class="label">{t('naechster.label')}</span> {offen.question}</p>
+            {#if offen.proposal}{@const vs = offen.proposal}
+              <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.answer === 'beleg_folgt' ? null : vs.kategorie_text) ?? offen.antworten.find((x) => x.code === vs.answer)?.text ?? vs.answer, grund: vs.reason })}</p>
             {/if}
-            {#if offen.art === 'bankumsatz_ohne_beleg'}
+            {#if offen.kind === 'bankumsatz_ohne_beleg'}
               {#if umsatz}
                 <span class="actions left">
-                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class={offen.vorschlag?.antwort === 'beleg_folgt' ? 'btn primary' : 'btn'} disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
+                  {#if offen.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class={offen.proposal?.answer === 'beleg_folgt' ? 'btn primary' : 'btn'} disabled={busy} onclick={folgt}>{offen.antworten.find((x) => x.code === 'beleg_folgt')?.text}</button>{/if}
                   <a class="btn" href={dorthin(`/ausgaben/zahlungen/${umsatz}`)}>{t('vorgang.im_abgleich')}</a>
                 </span>
               {/if}
-            {:else if offen.art === 'bankumsaetze_vorgelegt'}
+            {:else if offen.kind === 'bankumsaetze_vorgelegt'}
               <ul class="plain" data-testid="vorgelegt">
-                {#each offen.zeilen ?? [] as z (z.nr)}
+                {#each offen.rows ?? [] as z (z.nr)}
                   <li>
                     <fieldset>
-                      <legend>{datum(z.buchungstag ?? '')} · {z.name ?? ''} · {z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span></legend>
+                      <legend>{datum(z.buchungstag ?? '')} · {z.name ?? ''} · {z.verwendungszweck} · <span class="betrag">{geld(String(z.amount))}</span></legend>
                       <label class="check"><input type="radio" name={`vl-${z.nr}`} checked={wahl[z.nr] === true} onchange={() => (wahl[z.nr] = true)} /><span>{t('vorgang.vorgelegt.neu')}</span></label>
                       <label class="check"><input type="radio" name={`vl-${z.nr}`} checked={wahl[z.nr] === false} onchange={() => (wahl[z.nr] = false)} /><span>{t('vorgang.vorgelegt.doppelt')}</span></label>
                     </fieldset>
                   </li>
                 {/each}
               </ul>
-              <button type="button" class="btn primary" disabled={busy || (offen.zeilen ?? []).some((z) => wahl[z.nr] === undefined)} onclick={entscheiden}>{t('vorgang.entscheiden')}</button>
-            {:else if offen.art === 'anfangsdatum_fehlt'}
+              <button type="button" class="btn primary" disabled={busy || (offen.rows ?? []).some((z) => wahl[z.nr] === undefined)} onclick={entscheiden}>{t('vorgang.entscheiden')}</button>
+            {:else if offen.kind === 'anfangsdatum_fehlt'}
               <form class="actions left" onsubmit={(e) => (e.preventDefault(), anfangDatieren())}>
                 <label class="field"><span>{t('vorgang.anfangsdatum')}</span><input type="date" bind:value={anfangsdatum} required /></label>
                 <button class="btn primary" disabled={busy}>{t('vorgang.anfangsdatum.aktion')}</button>
               </form>
-            {:else if offen.art === 'buchungstag_fehlt'}
+            {:else if offen.kind === 'buchungstag_fehlt'}
               <form onsubmit={(e) => (e.preventDefault(), datieren())}>
                 <ul class="plain" data-testid="ohne-buchungstag">
-                  {#each offen.zeilen ?? [] as z (z.nr)}
+                  {#each offen.rows ?? [] as z (z.nr)}
                     <li>
-                      <label class="field"><span>{z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.betrag))}</span> · {t('vorgang.valuta', { datum: datum(z.valuta ?? '') })}</span><input type="date" bind:value={tage[z.nr]} required /></label>
+                      <label class="field"><span>{z.name ?? z.verwendungszweck} · <span class="betrag">{geld(String(z.amount))}</span> · {t('vorgang.valuta', { datum: datum(z.valuta ?? '') })}</span><input type="date" bind:value={tage[z.nr]} required /></label>
                     </li>
                   {/each}
                 </ul>
                 <button class="btn primary" disabled={busy}>{t('vorgang.datieren')}</button>
               </form>
-            {:else if offen.art === 'fixkosten_angabe_fehlt'}
+            {:else if offen.kind === 'fixkosten_angabe_fehlt'}
               <a class="btn" href="#/ausgaben/wiederkehrend">{t('fx.zur_serie')}</a>
-            {:else if offen.art === 'fixkosten_betrag_weicht_ab'}
+            {:else if offen.kind === 'fixkosten_betrag_weicht_ab'}
               <div class="actions left">
                 <button type="button" class="btn" aria-pressed={mitNachtrag} disabled={busy} onclick={() => (mitNachtrag = !mitNachtrag)}>{t('fx.a.nachtrag')}</button>
                 <button type="button" class="btn" disabled={busy} onclick={() => abweichung('einmalig')}>{t('fx.a.einmalig')}</button>
@@ -426,7 +426,7 @@
                   <div class="actions left"><button class="btn primary" disabled={busy}>{t('fx.nachtrag.do')}</button></div>
                 </form>
               {/if}
-            {:else if offen.art === 'kurs_fehlt'}
+            {:else if offen.kind === 'kurs_fehlt'}
               <!-- R3 (D-280): no euros without the official monthly rate; the person types it with its source. -->
               <form class="kurs" onsubmit={kursEintragen}>
                 <p class="quiet small">{t('fxq.line')}</p>
@@ -440,21 +440,21 @@
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
-                {#each offen.antworten as a (a.code)}<button type="button" class={offen.vorschlag?.antwort === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.vorschlag?.antwort === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+                {#each offen.antworten as a (a.code)}<button type="button" class={offen.proposal?.answer === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.proposal?.answer === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
               </div>
             {/if}
           </div>
-        {:else if v.naechster_schritt.code === 'erfassen'}
-          <Naechster text={leer ? t('vorgang.neu.schritt') : v.naechster_schritt.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.vorgang_id, von: location.hash.slice(1) })} attn />
-        {:else if v.naechster_schritt.code !== 'keiner'}
-          <Naechster text={v.naechster_schritt.text} attn={v.naechster_schritt.code !== 'korrigieren'} />
+        {:else if v.next_step.code === 'erfassen'}
+          <Naechster text={leer ? t('vorgang.neu.schritt') : v.next_step.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.case_id, von: location.hash.slice(1) })} attn />
+        {:else if v.next_step.code !== 'keiner'}
+          <Naechster text={v.next_step.text} attn={v.next_step.code !== 'korrigieren'} />
         {/if}
 
-        {#if v.vorschlag && !gebucht}
-          <p class="lead">{v.vorschlag.satz}</p>
-          {#if v.vorschlag.grund}<p class="note" data-testid="vorschlag-grund">{v.vorschlag.grund}</p>{/if}
+        {#if v.proposal && !gebucht}
+          <p class="lead">{v.proposal.satz}</p>
+          {#if v.proposal.reason}<p class="note" data-testid="vorschlag-grund">{v.proposal.reason}</p>{/if}
           {#if app.profi}
-            <ul class="plain mono">{#each v.vorschlag.erfassung.belegdaten.zeilen ?? [] as z, i (i)}{@const k = liste.find((x) => x.schluessel === z.kategorie)}<li>{k?.konto ?? ''} · {(z.steuerschluessel ?? k?.steuerschluessel[String(z.steuersatz ?? '')]) || ''} · {geld(String(z.brutto ?? z.netto ?? ''))}</li>{/each}</ul>
+            <ul class="plain mono">{#each v.proposal.erfassung.belegdaten.rows ?? [] as z, i (i)}{@const k = liste.find((x) => x.schluessel === z.category)}<li>{k?.konto ?? ''} · {(z.steuerschluessel ?? k?.steuerschluessel[String(z.steuersatz ?? '')]) || ''} · {geld(String(z.brutto ?? z.netto ?? ''))}</li>{/each}</ul>
           {/if}
         {/if}
 
@@ -470,23 +470,23 @@
         {/if}
         {#if regelNeu}<p class="note" role="status">{t('regel.immer_so.ok')} <a href={`#/konto/automatisierung/regeln/${regelNeu}`}>{t('regel.zur_regel')}</a></p>{/if}
         {#if gebucht}
-          <p>{t('vorgang.gebucht_von', { wer: v.gebucht_von ? vonWem(v.gebucht_von) : '', datum: datum(v.gebucht_am ?? '', true) })}</p>
+          <p>{t('vorgang.gebucht_von', { wer: v.posted_by ? vonWem(v.posted_by) : '', datum: datum(v.posted_at ?? '', true) })}</p>
           <ul class="plain">
             {#each v.buchungen as b (b.buchung_id)}
-              <li><a href={dorthin(`/auswertungen/journal/${b.buchung_id}`)}>{t('buchung.nummer', { n: b.nummer })}</a>{#if b.storno_id}{' · '}{t('buchung.storniert')}{/if}</li>
+              <li><a href={dorthin(`/auswertungen/journal/${b.buchung_id}`)}>{t('buchung.nummer', { n: b.number })}</a>{#if b.storno_id}{' · '}{t('buchung.storniert')}{/if}</li>
             {/each}
           </ul>
         {/if}
-        {#each beantwortet as r (r.rueckfrage_id)}
+        {#each beantwortet as r (r.question_id)}
           <div class="naechster beantwortet" role="group" aria-label={t('vorgang.rueckfrage')} data-testid="beantwortet">
-            <p><span class="label"><Glosse text={t('vorgang.rueckfrage')} /></span> {r.frage}</p>
+            <p><span class="label"><Glosse text={t('vorgang.rueckfrage')} /></span> {r.question}</p>
             <p>{t('vorgang.deine_antwort', { antwort: antwortText(r) })}</p>
-            {#if (r.zeilen ?? []).some((z) => z.uebernommen != null)}
-              <ul class="plain">{#each r.zeilen ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · {geld(String(z.betrag))} · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
+            {#if (r.rows ?? []).some((z) => z.uebernommen != null)}
+              <ul class="plain">{#each r.rows ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · {geld(String(z.amount))} · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
             {:else if !v.buchungen.length}<p class="quiet">{t('vorgang.antwort.ohne_buchung')}</p>{/if}
           </div>
         {/each}
-        {#if v.erledigt && !nachRueckfrage}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.erledigt.grund}` as Key) })}{v.erledigt.notiz ? ` · ${v.erledigt.notiz}` : ''}</p>{/if}
+        {#if v.done && !nachRueckfrage}<p>{t('vorgang.erledigt', { grund: t(`grund.${v.done.reason}` as Key) })}{v.done.note ? ` · ${v.done.note}` : ''}</p>{/if}
       {/if}
 
       {#if bd || (bearbeitbar && beleg)}
@@ -512,7 +512,7 @@
             </div>
           {/if}
           {#if zeilenAlt}
-            <p class="quiet">{t('mark.korrigiert', { wer: vonWem(bd!.erfasst_von), datum: datum(bd!.erfasst_am, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
+            <p class="quiet">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
           {/if}
           {#if bearbeitbar && !gebucht}
             <WieBezahlt bind:value={f.bezahlt} />
@@ -533,7 +533,7 @@
       {#if gebucht && !korrigieren}
         <button type="button" class="btn" onclick={() => (korrigieren = true)}>{t('vorgang.korrigieren')}</button>
       {/if}
-      {#if !gebucht && v.zustand !== 'erledigt_ohne_buchung'}
+      {#if !gebucht && v.state !== 'erledigt_ohne_buchung'}
         <button type="button" class="btn" onclick={() => (erledigenFrage = true)}>{t('vorgang.ohne_buchung')}</button>
       {/if}
       {#if bearbeitbar && (bd || gebucht)}
@@ -551,7 +551,7 @@
   <p>{t('korrektur.was')}</p>
 </Confirm>
 
-<NichtRelevant bind:open={erledigenFrage} vorgangId={v?.vorgang_id ?? ''} titel={t('erledigen.frage')} ondone={() => (toast(t('toast.erledigt')), zaehlen(), go(close.slice(1)))} />
+<NichtRelevant bind:open={erledigenFrage} vorgangId={v?.case_id ?? ''} titel={t('erledigen.frage')} ondone={() => (toast(t('toast.erledigt')), zaehlen(), go(close.slice(1)))} />
 
 <style>
   .kopf {

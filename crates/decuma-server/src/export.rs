@@ -115,7 +115,9 @@ impl Command for BelegeZip {
 fn unbekannt() -> Error {
     Error::new(Code::NotFound, "no such file, or the reference has expired")
         .de("Diese Datei gibt es nicht, oder der Verweis ist abgelaufen.")
-        .next("Create the export again (mandant.export) and download it within 10 minutes with the same session or key.")
+        .next(
+            "Create the export again (mandant.export) and download it within 10 minutes with the same session or key.",
+        )
         .next_de("Erstelle den Export noch einmal und lade ihn innerhalb von 10 Minuten herunter.")
 }
 

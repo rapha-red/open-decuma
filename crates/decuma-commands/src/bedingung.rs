@@ -36,10 +36,21 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Bedingung {
-    Alle { #[serde(rename = "all")] alle: Vec<Bedingung> },
-    Eines { eines: Vec<Bedingung> },
-    Nicht { nicht: Box<Bedingung> },
-    Vergleich { feld: String, op: Op, wert: Value },
+    Alle {
+        #[serde(rename = "all")]
+        alle: Vec<Bedingung>,
+    },
+    Eines {
+        eines: Vec<Bedingung>,
+    },
+    Nicht {
+        nicht: Box<Bedingung>,
+    },
+    Vergleich {
+        feld: String,
+        op: Op,
+        wert: Value,
+    },
 }
 
 fn invalid(en: String, de: String) -> Error {
@@ -221,7 +232,7 @@ mod tests {
             ("aussteller", Feldtyp::Text),
             ("datum", Feldtyp::Datum),
         ];
-        let b: Bedingung = serde_json::from_value(json!({"alle": [
+        let b: Bedingung = serde_json::from_value(json!({"all": [
             {"feld": "betrag", "op": "kleiner_gleich", "wert": "100.00"},
             {"feld": "aussteller", "op": "enthaelt", "wert": "energie"},
             {"nicht": {"feld": "datum", "op": "kleiner", "wert": "2026-01-01"}}

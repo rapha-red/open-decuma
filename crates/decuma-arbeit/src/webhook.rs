@@ -588,6 +588,7 @@ impl Command for Zustellungen {
 pub struct SendenPayload {
     pub webhook_id: Uuid,
     /// The body's `daten`.
+    #[serde(rename = "data")]
     pub daten: Value,
 }
 
@@ -604,7 +605,7 @@ impl Command for Senden {
         lesen(ctx, p.webhook_id).await?;
         ctx.emit(
             "webhook.message",
-            json!({ "webhook_id": p.webhook_id, "daten": p.daten }),
+            json!({ "webhook_id": p.webhook_id, "data": p.daten }),
         );
         Ok(WebhookId {
             webhook_id: p.webhook_id,
@@ -628,7 +629,7 @@ impl Zusteller {
         daten: &Value,
     ) -> (Option<i32>, i64, Result<(), String>) {
         let body =
-            serde_json::to_vec(&json!({ "id": event.id, "typ": event.event_type, "at": event.at, "daten": daten }))
+            serde_json::to_vec(&json!({ "id": event.id, "type": event.event_type, "at": event.at, "data": daten }))
                 .expect("serialises");
         let (u, addr) = match ziel(&self.netz, url).await {
             Ok(x) => x,
@@ -785,7 +786,7 @@ impl Zusteller {
                         sprache: Sprache::De,
                         target: event.target,
                         name: "webhook.pause".into(),
-                        payload: json!({ "webhook_id": id, "fehler": true }),
+                        payload: json!({ "webhook_id": id, "error": true }),
                         idempotency_key: None,
                         begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
                     })

@@ -345,7 +345,7 @@ impl Command for EreignisListe {
 /// message the Regel composed.
 pub fn daten(typ: &str, payload: &Value) -> Value {
     if typ == "webhook.message" {
-        payload.get("daten").cloned().unwrap_or(Value::Null)
+        payload.get("data").cloned().unwrap_or(Value::Null)
     } else {
         payload.clone()
     }
@@ -386,6 +386,7 @@ pub struct Ereignis {
     #[serde(rename = "type")]
     pub typ: String,
     pub at: DateTime<Utc>,
+    #[serde(rename = "data")]
     pub daten: Value,
 }
 

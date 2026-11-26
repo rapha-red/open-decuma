@@ -33,7 +33,7 @@
     {#each treffer as b (b.buchung_id)}
       <label class="option" class:on={gewaehlt === b.buchung_id}>
         <input type="radio" name="zuordnen" value={b.buchung_id} bind:group={gewaehlt} />
-        <span><span class="option-label">{t('buchung.nummer', { n: b.nummer })} · {b.text}</span><span class="quiet">{datum(b.datum)} · {geld(b.soll)}</span></span>
+        <span><span class="option-label">{t('buchung.nummer', { n: b.number })} · {b.text}</span><span class="quiet">{datum(b.date)} · {geld(b.soll)}</span></span>
       </label>
     {:else}
       <p class="quiet">{t('zuordnen.keine')}</p>

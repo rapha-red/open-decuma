@@ -291,7 +291,25 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 #[serde(default)]
                 abgelehnt: Option<String>,
             }
-            let g: G = gegeben(f)?;
+            // The case file keeps the German keys; the API's Absender is English (ADR 0048).
+            let mut v = f.gegeben.clone();
+            if let Some(a) = v
+                .get_mut("beleg")
+                .and_then(|b| b.get_mut("absender"))
+                .and_then(|a| a.as_table_mut())
+            {
+                for (de, en) in [
+                    ("strasse", "street"),
+                    ("plz", "postal_code"),
+                    ("ort", "city"),
+                    ("telefon", "phone"),
+                ] {
+                    if let Some(x) = a.remove(de) {
+                        a.insert(en.into(), x);
+                    }
+                }
+            }
+            let g: G = v.try_into().map_err(|e| format!("gegeben: {e}"))?;
             let e: E = erwartet(f)?;
             if g.syntax == "zugferd_pdf" {
                 // The PDF/A-3 with the XML embedded; its notes as the Rechnung prints them.

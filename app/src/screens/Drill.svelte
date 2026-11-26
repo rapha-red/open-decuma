@@ -35,14 +35,14 @@
     const p = abfrage()
     query('konto.ledger_sheet', { konto, von: p.von, bis: p.bis }).then((b) => (blatt = b), (e) => (error = e))
   })
-  const buchungId = $derived(buNr && blatt ? blatt.zeilen.find((z) => z.nummer === buNr)?.buchung_id : undefined)
+  const buchungId = $derived(buNr && blatt ? blatt.rows.find((z) => z.number === buNr)?.buchung_id : undefined)
   $effect(() => {
     if (buchungId && !istKonto(last) && !last.startsWith('bu-')) query('buchung.get', { buchung_id: buchungId }).then((b) => (buchung = b), (e) => (error = e))
   })
   const belegId = $derived(last.startsWith('beleg-') ? last.slice(6) : last === 'beleg' ? buchung?.belege[0]?.beleg_id : undefined)
 
   /** Breadcrumbs: the report, then every step of the chain before the last. */
-  const label = (x: string) => (istKonto(x) ? (blatt && x === konto ? `${app.profi ? x + ' ' : ''}${blatt.konto.bezeichnung}` : x) : x.startsWith('bu-') ? t('buchung.nummer', { n: x.slice(3) }) : x.startsWith('beleg') ? t('dr.beleg') : '')
+  const label = (x: string) => (istKonto(x) ? (blatt && x === konto ? `${app.profi ? x + ' ' : ''}${blatt.konto.name}` : x) : x.startsWith('bu-') ? t('buchung.nummer', { n: x.slice(3) }) : x.startsWith('beleg') ? t('dr.beleg') : '')
   const trail = $derived<[string, string][]>([[titel, close], ...chain.slice(0, -1).flatMap((x, i): [string, string][] => (label(x) ? [[label(x), zu(i)]] : []))])
   const here = $derived(zu(chain.length - 1).slice(1).split('?')[0])
 </script>
@@ -64,11 +64,11 @@
         </thead>
         <tbody>
           <tr class="unterzeile"><td colspan="5">{t('kontoblatt.anfang')}</td><td class="betrag">{geld(blatt.anfangssaldo)}</td></tr>
-          {#each blatt.zeilen as z, i (i)}
+          {#each blatt.rows as z, i (i)}
             <tr>
-              <td>{datum(z.datum)}</td>
-              <td class="mono">{z.nummer}</td>
-              <td><a href={href(`${here}/bu-${z.nummer}`, q)}>{z.text}</a></td>
+              <td>{datum(z.date)}</td>
+              <td class="mono">{z.number}</td>
+              <td><a href={href(`${here}/bu-${z.number}`, q)}>{z.text}</a></td>
               <td class="betrag">{Number(z.soll) ? geld(z.soll) : ''}</td>
               <td class="betrag">{Number(z.haben) ? geld(z.haben) : ''}</td>
               <td class="betrag">{geld(z.saldo)}</td>

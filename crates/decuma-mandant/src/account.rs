@@ -55,9 +55,7 @@ fn wrong() -> Error {
     Error::new(Code::NotAuthenticated, "e-mail or password wrong")
         .de("E-Mail oder Passwort stimmt nicht.")
         .next("Check both and try again, or set a new password (account.forgot_password).")
-        .next_de(
-            "Prüfe beides und versuche es noch einmal, oder setze ein neues Passwort (account.forgot_password).",
-        )
+        .next_de("Prüfe beides und versuche es noch einmal, oder setze ein neues Passwort (account.forgot_password).")
 }
 
 fn code_wrong() -> Error {
@@ -109,7 +107,7 @@ pub struct RegistrierenPayload {
     #[serde(default)]
     #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
-    /// The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
+    /// The code of an Einrichtungslink (`decuma setup-link`): creates the Account while
     /// registration is closed, with the address counted as confirmed.
     #[serde(default)]
     pub einrichtungscode: Option<String>,
@@ -618,9 +616,7 @@ impl Command for ZweiterFaktorEinrichten {
             return Err(Error::new(Code::Conflict, "the second factor is on already")
                 .de("Der zweite Faktor ist schon an.")
                 .next("To replace it, switch it off first (account.second_factor.disable), then set it up again.")
-                .next_de(
-                    "Zum Ersetzen zuerst ausschalten (account.second_factor.disable), dann neu einrichten.",
-                ));
+                .next_de("Zum Ersetzen zuerst ausschalten (account.second_factor.disable), dann neu einrichten."));
         }
         let raw: Vec<u8> = Uuid::new_v4()
             .as_bytes()
