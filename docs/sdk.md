@@ -41,13 +41,15 @@ Options of a Command call: `begruendung` (why; stored in the Command-Log) and `i
 
 ## Tools: what may I call, would this call work
 
-- `zugang.werkzeuge` (query): the Commands and queries this credential can use on its Mandant, filtered like `zugang.befehle`. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
+- `zugang.werkzeuge` (query): the Commands and queries this credential can use on its Mandant, filtered like `zugang.befehle`, and the installation's reference queries (`kategorie.liste`, `steuerschluessel.gueltig`, `ereignis.typen`, `formulardefinition.lesen`, ...), which MCP offers as tools too. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
 - `befehl.pruefen` (query): a dry run of one Command with a payload and Begründung. It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
   - `ausfuehrbar`: it would execute now, without anyone's confirmation.
   - `braucht_menschen`: a human must give or confirm it (`code` `needs_human`).
   - `abgelehnt`: refused, with `code`, `detail` and `next_step`.
 
   Nothing changes, nothing is logged. The handler's own refusals (a closed period, a missing Beleg) show only on execution, so execute with the same error handling.
+
+Parity: everything the web app does is a tool for a key with the Freigabeklasse it needs, except what is a person's by design (the person's own Account and sessions, credentials and rights, the Freigabe of a filing bound to its hash). The guard test `every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design` (crates/decuma-server/tests/surfaces.rs) holds that list with a reason per entry and fails when the app uses anything else a key cannot. `scripts/agent-month.py` works one month of a GmbH over MCP only against `decuma dev`.
 
 ## Errors
 

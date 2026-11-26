@@ -256,8 +256,14 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
     let all = names(r.iter().map(|e| e.name.to_string()));
     let mandant = names(
         r.iter()
-            // MCP never offers what only a person may do (ADR 0046).
-            .filter(|e| e.scope == Scope::Mandant && !e.human_inhaber_only && !e.zweiter_faktor)
+            // MCP never offers what only a person may do (ADR 0046); it offers the installation's
+            // reference queries.
+            .filter(|e| {
+                (e.scope == Scope::Mandant || (e.scope == Scope::Installation && e.kind == Kind::Query))
+                    && !e.human_inhaber_only
+                    && !e.zweiter_faktor
+                    && !e.fuer_team
+            })
             .map(|e| e.name.to_string()),
     );
     let [openapi, rest, cli, mcp] = surfaces(&off, &r).await;
@@ -556,4 +562,232 @@ fn every_write_command_has_a_label() {
         .filter(|n| decuma_commands::bezeichnung::bezeichnung(n, decuma_commands::Sprache::De).is_none())
         .collect();
     assert!(fehlt.is_empty(), "write Commands without a label: {fehlt:?}");
+}
+
+/// What only a person does, by design, among the operations of the web app: never a tool of a
+/// program (ADR 0046, 0047). Every other operation of the app is open to an API-Schlüssel with
+/// the Freigabeklasse it needs, over REST, the CLI and MCP alike. A name ending in `.` covers every
+/// operation with that prefix.
+const HUMAN_ONLY: &[(&str, &str)] = &[
+    // A program acts for one Mandant, never as a person.
+    (
+        "account.",
+        "the person's own Account: registration, sign-in data, password, second factor, legal texts, deletion",
+    ),
+    ("sitzung.", "sessions are a person's sign-in; a program holds a key"),
+    ("einladung.annehmen", "the invited person accepts for themselves"),
+    ("einladung.lesen", "the invited person reads their invitation"),
+    ("einladung.registrieren", "the invited person registers"),
+    ("benachrichtigung.einstellungen", "a person's own notification channels"),
+    (
+        "benachrichtigung.einstellungen_setzen",
+        "a person's own notification channels",
+    ),
+    ("benachrichtigung.gelesen", "a person's own inbox"),
+    ("push.abonnieren", "a person's browser or device"),
+    (
+        "oauth.anfrage",
+        "the consent screen of a connecting app is the person's",
+    ),
+    (
+        "oauth.zustimmen",
+        "a person grants an app access, with the second factor",
+    ),
+    (
+        "mandant.anlegen",
+        "a key belongs to one existing Mandant; a person creates Mandanten",
+    ),
+    (
+        "mandant.liste",
+        "the Mandanten of a person's Account; a key sees its own (mandant.lesen)",
+    ),
+    // Credentials, rights and ownership: a program never widens its own access.
+    (
+        "api_schluessel.anlegen",
+        "a person creates keys, with the second factor; the secret is shown to them once",
+    ),
+    ("api_schluessel.widerrufen", "a person manages the keys"),
+    (
+        "freigaberichtlinie.zelle_setzen",
+        "the Freigaberichtlinie decides what a program may do alone",
+    ),
+    (
+        "zugriff.einladen",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    (
+        "zugriff.entziehen",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    (
+        "zugriff.nur_lesen",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    (
+        "zugriff.rechte_setzen",
+        "who may see and change the books is the Inhaber's decision",
+    ),
+    ("einladung.erneut_senden", "team invitations are the Inhaber's"),
+    ("einladung.link", "team invitations are the Inhaber's"),
+    ("einladung.zurueckziehen", "team invitations are the Inhaber's"),
+    (
+        "inhaberschaft.uebertragen",
+        "transferring the Mandant, with the second factor",
+    ),
+    ("freigabe.anfragen", "a team member asks the Inhaber for a Freigabe"),
+    (
+        "bestaetigung.annehmen",
+        "the confirmation the Freigaberichtlinie asks of a person",
+    ),
+    (
+        "bestaetigung.ablehnen",
+        "the confirmation the Freigaberichtlinie asks of a person",
+    ),
+    ("mandant.loeschen", "irreversible; password and second factor"),
+    // The Freigabe of a filing: a person releases exactly the values shown, bound to their hash.
+    ("meldung.freigeben", "Freigabe of a Meldung, bound to its hash"),
+    (
+        "zusammenfassende_meldung.freigeben",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "lohnsteuer_anmeldung.freigeben",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "dauerfristverlaengerung.freigeben",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "umsatzsteuererklaerung.freigeben",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "koerperschaftsteuererklaerung.freigeben",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    (
+        "gewerbesteuererklaerung.freigeben",
+        "Freigabe of a Meldung, bound to its hash",
+    ),
+    ("euer.freigeben", "Freigabe of a Meldung, bound to its hash"),
+    ("ebilanz.freigeben", "Freigabe of a Meldung, bound to its hash"),
+    ("est.freigeben", "Freigabe of a Meldung, bound to its hash"),
+    (
+        "umstieg.anwenden",
+        "a person applies the takeover of earlier books, bound to the hash of its analysis",
+    ),
+    (
+        "sv_meldung.vermerken",
+        "the SV-Meldeportal is filled by a person by hand only",
+    ),
+];
+
+/// The Commands and queries the web app calls: every quoted registry name in `app/src` (the
+/// strings files aside), names built as `${prefix}.verb` from a quoted prefix of the same file, and
+/// `datei.lesen` for the file route `GET /v1/dateien/{hash}`. Other `/v1/` paths are refused.
+fn app_operations(known: &BTreeSet<&str>) -> BTreeSet<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
+            let (p, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+            if p.is_dir() && name != "strings" {
+                walk(&p, out);
+            } else if (name.ends_with(".ts") || name.ends_with(".svelte"))
+                && name != "api.gen.ts"
+                && !name.starts_with("strings")
+            {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = vec![];
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src"),
+        &mut files,
+    );
+    let mut used = BTreeSet::new();
+    for f in files {
+        let s = std::fs::read_to_string(&f).unwrap();
+        let b = s.as_bytes();
+        let (mut quoted, mut suffixes) = (vec![], vec![]);
+        let mut i = 0;
+        while i < b.len() {
+            let j = i + b[i..]
+                .iter()
+                .take_while(|c| c.is_ascii_lowercase() || **c == b'_' || **c == b'.')
+                .count();
+            if j == i {
+                i += 1;
+                continue;
+            }
+            let (vor, nach) = (i.checked_sub(1).map(|k| b[k]), b.get(j).copied());
+            if vor.is_some_and(|q| matches!(q, b'\'' | b'"' | b'`')) && nach == vor {
+                quoted.push(&s[i..j]);
+            } else if vor == Some(b'}') && nach == Some(b'`') && b[i] == b'.' {
+                suffixes.push(&s[i..j]);
+            }
+            i = j;
+        }
+        for t in &quoted {
+            if known.contains(t) {
+                used.insert(t.to_string());
+            }
+        }
+        for v in suffixes {
+            for p in &quoted {
+                if known.contains(format!("{p}{v}").as_str()) {
+                    used.insert(format!("{p}{v}"));
+                }
+            }
+        }
+        for (k, _) in s.match_indices("/v1/") {
+            let rest = &s[k + 4..];
+            assert!(
+                ["commands/", "queries/", "dateien", "openapi.json", "${kind}/", "${K}/"]
+                    .iter()
+                    .any(|p| rest.starts_with(p)),
+                "{}: the app calls a route outside the registry: {}",
+                f.display(),
+                &rest[..rest.len().min(40)]
+            );
+            if rest.starts_with("dateien/") {
+                used.insert("datei.lesen".into());
+            }
+        }
+    }
+    used
+}
+
+/// Parity guard (owner 2026-11-26): an agent runs all administration and bookkeeping over the API.
+/// Every Command and query the web app uses is a tool for a program (an API-Schlüssel with every
+/// Freigabeklasse: MCP `tools/list`, and so REST and the CLI), unless it is on [`HUMAN_ONLY`] with
+/// its reason; nothing on that list is offered to programs.
+#[test]
+fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() {
+    let entries = decuma_server::entries();
+    let known: BTreeSet<&str> = entries.iter().map(|e| e.name).collect();
+    let used = app_operations(&known);
+    assert!(
+        used.len() > 300 && used.contains("datei.ablegen") && used.contains("umsatzsteuererklaerung.lesen"),
+        "{used:?}"
+    );
+    let covers = |h: &str, n: &str| if h.ends_with('.') { n.starts_with(h) } else { n == h };
+    let human = |n: &str| HUMAN_ONLY.iter().any(|(h, _)| covers(h, n));
+    let offered = |n: &str| entries.iter().any(|e| e.name == n && decuma_mcp::offered(e));
+    let gaps: Vec<&String> = used.iter().filter(|n| !human(n) && !offered(n)).collect();
+    assert!(
+        gaps.is_empty(),
+        "the app uses these, but no API-Schlüssel can: make them programmatic or add them to HUMAN_ONLY with the reason: {gaps:?}"
+    );
+    for (h, reason) in HUMAN_ONLY {
+        let covered: Vec<&str> = known.iter().copied().filter(|n| covers(h, n)).collect();
+        assert!(
+            !reason.is_empty() && covered.iter().any(|n| used.contains(*n)),
+            "{h}: no reason, or the app does not use it"
+        );
+        assert!(
+            !covered.iter().any(|n| offered(n)),
+            "{h} is on HUMAN_ONLY but offered to programs"
+        );
+    }
 }
