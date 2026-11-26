@@ -1045,6 +1045,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistungsdatum: None,
                 mitbenutzung: None,
                 wirtschaftsgut: None,
+                ..Default::default()
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1087,6 +1088,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 zeilen,
             },
             erstattung: false,
+            refunded_on: None,
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,

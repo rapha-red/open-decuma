@@ -487,10 +487,18 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
 fn ust2a() -> Definition {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let (_, k, ab, inhalt) = alle
+        .clone()
         .into_iter()
         .find(|v| v.0 == Art::Formulardefinition && v.1 == "ust2a")
         .expect("ust2a");
-    Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap()
+    let mut d = Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap();
+    // As the Command reads it: the rounding of the Voranmeldung (Definition::rundung_von).
+    let (_, k, ab, inhalt) = alle
+        .into_iter()
+        .find(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
+        .expect("ustva");
+    d.rundung_von(&Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap());
+    d
 }
 
 fn jahr26() -> Zeitraum {
@@ -806,6 +814,7 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     zeitraum: s(&m, "monat").unwrap().into(),
                     buecher: werte.clone(),
                     gemeldet: Some(werte),
+                    exakt: ust::exakt(&erg),
                 });
                 alle.extend(bu);
             }
@@ -949,6 +958,17 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 gleich(&mut diff, &e[v], "kz177_bemessungsgrundlage", wert(&j, "177"));
                 gleich(&mut diff, &e[v], "steuer", wert(&j, "z24.steuer"));
             }
+            // The shipped setting is the product default of the catalog (that of the Voranmeldung).
+            let j = jahr_rechnen(
+                r,
+                &d,
+                &gegeben(&[("UST_19", n, None, "2026-05-05".into())], false, None),
+                Betrag::ZERO,
+                false,
+            );
+            let v = "variante_summe_centgenau_abgeschnitten";
+            gleich(&mut diff, &e[v], "kz177_bemessungsgrundlage", wert(&j, "177"));
+            gleich(&mut diff, &e[v], "steuer", wert(&j, "z24.steuer"));
         }
         // A doubtful receivable written down without a key changes no line of the form.
         "ja-ust-013" => {
@@ -2608,7 +2628,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             let mut sa = muster_nach_abschluss();
             sa.push(saldo(s(k, "nummer").unwrap(), b(k, "saldo").unwrap(), None));
             return match eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang), eb::Vorzeichen::Position) {
-                Err(Fehler::OhneZuordnung(k)) if k == ["7395"] => Ok(()),
+                Err(Fehler::OhneZuordnung(x)) if x == [s(k, "nummer").unwrap()] => Ok(()),
                 x => Err(format!("engine {:?}", x.err())),
             };
         }
@@ -2833,7 +2853,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         }
         // One Konto per rule of the mapping, in both Kontenrahmen; and every Konto of the rule data
         // but the Vortragskonten has a row (kb, Folgen für die Software).
-        "ja-ebilanz-032" | "ja-ebilanz-042" => {
+        "ja-ebilanz-032" | "ja-ebilanz-037" | "ja-ebilanz-042" => {
             let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
             let flat: Vec<eb::Position> = taxonomie()
                 .ok_or("positions")?

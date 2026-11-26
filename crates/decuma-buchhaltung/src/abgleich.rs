@@ -1851,6 +1851,7 @@ impl Command for Klaeren {
                         ..Default::default()
                     },
                     erstattung: false,
+                    refunded_on: None,
                     bezahlt: Some(Bezahlt::Bank),
                     text: None,
                     geschaeftspartner_id: None,

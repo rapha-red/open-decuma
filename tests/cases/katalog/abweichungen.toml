@@ -14,77 +14,11 @@ urteil = "fix_engine"
 herleitung = "Not expressible: the product records the credit to its own Bankkonto as the receipt; the customer's payment to the payment provider is no input, so the engine cannot ask which day decides."
 
 [[abweichung]]
-id = "ustva-rc-auslandssteuer-001"
-urteil = "fix_engine"
-herleitung = "Not expressible: the product has no input for a foreign VAT on the invoice, so it cannot ask whether the base is the net amount or the amount paid."
-
-[[abweichung]]
 id = "ustva-rc-zahlungsgebuehr-001"
 urteil = "fix_engine"
 herleitung = "Gate needs a new input: the fee carries no treatment and the product does not recognise a foreign payment provider's fee, so 46/47/67 cannot carry a Rückfrage; Kz 81 and 83 match."
 
 [[abweichung]]
-id = "ustva-svz-006"
-urteil = "fix_engine"
-herleitung = "Gate needs a new input: a recorded Sondervorauszahlung has no payment state, so the December deduction cannot be held until the person states whether it was paid (§ 48 Abs. 4 Satz 1 UStDV names the festgesetzte amount)."
-
-[[abweichung]]
-id = "ustva-vst-011"
-urteil = "fix_engine"
-herleitung = "Gate needs a new input: the product has no fact for whose vehicle the fuel is, so it cannot ask before deducting."
-
-[[abweichung]]
-id = "ustva-kor-uneinbringlich-002"
-urteil = "nicht_vergleichbar"
-herleitung = "Passes by its written criterion (no Meldung contains a reduction; the product never reduces a Forderung automatically), but the runner has no check for an action that must not happen automatically; the expectation is a refusal of an event the product does not offer."
-
-[[abweichung]]
 id = "ustva-soll-schlussrechnung-001"
 urteil = "nicht_vergleichbar"
-herleitung = "The product writes no invoices; the event (issuing a final invoice) has no input, so there is nothing to refuse and the sale is booked."
-
-# Not expressible: the product has no input for the event.
-
-[[abweichung]]
-id = "ustva-ber-001"
-urteil = "nicht_vergleichbar"
-herleitung = "Arithmetic-only case: the other Buchungen of September are not in the given events; and the late invoice without its day of receipt (rechnung_erhalten) is refused because invoice date (28.09.) and Eingang (20.10.) lie in different months."
-
-[[abweichung]]
-id = "ustva-kor-rueckzahlung-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-kor-gutschrift-eu-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-kor-rueckzahlung-frei-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a change of the base (§ 17 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-vst-007"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: a prepayment invoice (Vorsteuer at payment, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG) is no event of the product."
-
-[[abweichung]]
-id = "ustva-rc-anteilig-001"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: the product has no input for a partly deductible Vorsteuer (only full or none)."
-
-[[abweichung]]
-id = "ustva-vst-009"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: the product has no input for a share of business use."
-
-[[abweichung]]
-id = "ustva-vst-010"
-urteil = "nicht_gebaut"
-herleitung = "Not expressible: the product has no input for a partly deductible Vorsteuer."
-[[abweichung]]
-id = "ustva-vst-013"
-urteil = "nicht_gebaut"
-herleitung = "Mixed use of an asset (Zuordnung, unentgeltliche Wertabgabe in the Kennzahl of its rate in every period of use) is no input of the product yet; Books 4 block 3 builds it (verdict 5c of decuma-plugin e1384eb)."
+herleitung = "Not expressible without the database runner: invoice.issue refuses a Rechnung to a Kunde with an Anzahlung received and not settled (Rückfrage whether it belongs to the supply; a Schlussrechnung naming it deducts it, § 14 Abs. 5 Satz 2 UStG); checked by crates/decuma-server/tests/books3.rs (anzahlungsrechnung_und_schlussrechnung, op-anzahlung-005). The pure runner books the events and has no invoice to issue."

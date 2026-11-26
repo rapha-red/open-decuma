@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/steuern.toml` of the knowledge base at commit 9ad3684 (single file; the
-# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/steuern.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -274,3 +274,10 @@ quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „
 norm = "Anleitungen 2026 zur Körperschaft- und Gewerbesteuererklärung (am 26.11.2026 ohne Inhalt)"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2026" }, werte = { jahresueberschuss = "40000.00", solidaritaetszuschlag = "450.00" } }
 erwartet = { zeilen = [] }
+
+[[fall]]
+id = "ja-steuer-040"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (Zeile 82 und Kapitalertragsteuer) und Offene Punkte"
+norm = "Anleitung zur Körperschaftsteuererklärung 2025, Anlage GK Zeilen 11 und 82; § 10 Nr. 2 KStG; § 36 Abs. 2 Nr. 2 EStG"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "300000.00", solidaritaetszuschlag = "2200.00" }, beteiligung = { dividende = "100000.00", quote_zu_jahresbeginn_prozent = "100", kapitalertragsteuer = "25000.00", solidaritaetszuschlag_darauf = "1375.00", steuerbescheinigung = true, buchung_der_abzugsteuern = "Forderung" } }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "300000.00" }], ohne_zeile = ["solidaritaetszuschlag"] }

@@ -2253,6 +2253,7 @@ async fn buchen_mit_beleg(
             ..Default::default()
         },
         erstattung: false,
+        refunded_on: None,
         bezahlt: Some(Bezahlt::NochOffen),
         text: Some(format!("Rechnung {nummer} an {}", kunde.name)),
         geschaeftspartner_id: Some(kunde.geschaeftspartner_id),

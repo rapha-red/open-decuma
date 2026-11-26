@@ -162,6 +162,21 @@ pub struct Definition {
 }
 
 impl Definition {
+    /// The rounding parameters of the yearly form are those of the Voranmeldung, one named
+    /// setting, none of its own (kb jahresabschluss/umsatzsteuererklaerung-jahr.md, "Vordruck USt 2 A
+    /// 2026", product decision of 2026-11-26): the yearly values are formed from the cent-exact
+    /// yearly sum with the setting of the Voranmeldung. The yearly form's own entries of a loaded
+    /// version stay as they are (ADR 0016) and are superseded here.
+    pub fn rundung_von(&mut self, voranmeldung: &Definition) {
+        for p in &mut self.parameter {
+            if let Some(v) = voranmeldung.parameter.iter().find(|v| {
+                v.schluessel == p.schluessel && matches!(p.schluessel.as_str(), "bemessungsgrundlage" | "steuer_basis")
+            }) {
+                *p = v.clone();
+            }
+        }
+    }
+
     /// From the entries of a loaded version; checks the references between fields.
     pub fn aus_eintraegen(kennung: &str, gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
         let (mut parameter, mut felder, mut pruefungen, mut vordruck, mut datei) = (vec![], vec![], vec![], None, None);
@@ -381,6 +396,28 @@ pub fn kz61_ohne_erwerb(e: &Ergebnis) -> bool {
 /// Software"). The amount is stored when recorded; Kennzahl 39 deducts the stored amount.
 pub fn sondervorauszahlung(d: &Definition, bemessungsgrundlage: Betrag) -> Betrag {
     volle_euro(d, bemessungsgrundlage / Betrag::from(11))
+}
+
+/// The warning of a Sondervorauszahlung deducted in Kennzahl 39 of `zeitraum` (its first day) that
+/// is declared but not paid: Kennzahl 39 takes the festgesetzte amount all the same (§ 48 Abs. 4
+/// Satz 1 UStDV, Abschnitt 18.4 Abs. 5 Satz 1 UStAE; kb umsatzsteuer/dauerfristverlaengerung.md,
+/// "Folgen für die Software"), and the unpaid amount stays due beside the Vorauszahlung of that
+/// period. None when it is paid. (en, de)
+pub fn sondervorauszahlung_unbezahlt(betrag: Betrag, gezahlt: bool, zeitraum: NaiveDate) -> Option<(String, String)> {
+    (!gezahlt && !betrag.is_zero()).then(|| {
+        (
+            format!(
+                "The Sondervorauszahlung of {} is declared but not paid; it stays due beside the Vorauszahlung for {}.",
+                Sprache::En.eur(betrag),
+                Sprache::En.monat(zeitraum)
+            ),
+            format!(
+                "Die Sondervorauszahlung von {} ist angemeldet, aber nicht gezahlt; sie bleibt neben der Vorauszahlung für {} fällig.",
+                Sprache::De.eur(betrag),
+                Sprache::De.monat(zeitraum).split(' ').next().unwrap_or_default()
+            ),
+        )
+    })
 }
 
 /// Full euros by `sondervorauszahlung_rundung`, 0 for a surplus.

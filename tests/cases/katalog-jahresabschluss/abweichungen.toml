@@ -224,6 +224,26 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: ebilanz.get with the answer steuerbilanz_abweichend true is refused with the next step (no reconciliation values); checked by crates/decuma-server/tests/jahreserklaerung.rs (the E-Bilanz test of 2026)."
 
 [[abweichung]]
-id = "ja-anlage-050"
-urteil = "rueckfrage"
-herleitung = "The catalog places purchased Software (0135, SKR03 0027) in A.I.1. § 266 Abs. 2 A. I. HGB: 1. selbst geschaffene gewerbliche Schutzrechte, 2. entgeltlich erworbene Konzessionen ... sowie Lizenzen; the Gliederung of the rule data puts 0100-0142 (SKR03 0010-0030) in A.I.2 and the E-Bilanz row is concessionBrands.software. The engine reports A.I.2; settled at the source (kb table of the kinds)."
+id = "ja-ebilanz-038"
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut): the E-Bilanz writer makes the Jahresabschluss (statementType E) only; an Eröffnungsbilanz (Bilanzart EB, Technischer Leitfaden 6.9 B.14.3.1.6 and B.14.3.1.7) is not offered."
+
+[[abweichung]]
+id = "ja-ebilanz-039"
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut): no Eröffnungsbilanz (Bilanzart EB) is written, so the mutations of its data set (GuV or BVV announced, begin of the year before the Bilanzstichtag, Bilanzgewinn) have no writer to refuse them."
+
+[[abweichung]]
+id = "ja-ebilanz-040"
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut): no Eröffnungsbilanz (Bilanzart EB); without a Steuernummer the Jahresabschluss is refused by the pre-check already (nr 2), the EB with the Bundesfinanzamtsnummer only (nr 1) does not exist."
+
+[[abweichung]]
+id = "ja-ebilanz-041"
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut): no Eröffnungsbilanz (Bilanzart EB), so the refusal of an Anlagenspiegel in it (Fehlercode 170405017) has no writer."
+
+[[abweichung]]
+id = "ja-steuer-040"
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut): the transfer lines of the Körperschaftsteuer return (Anlage GK Zeile 11 and 82, Kapitalertragsteuer on a dividend received) belong to Year-end 2 (#132)."

@@ -837,6 +837,16 @@ pub async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
         status.ist = g.ist;
     }
     let abzug = abzug(ctx, meldung).await?;
+    if let Some(b) = abzug {
+        // The payment state of the Sondervorauszahlung: recorded as paid in the payment plan.
+        let gezahlt: bool = sqlx::query_scalar("select exists(select 1 from steuerzahlung where schluessel = $1)")
+            .bind(format!("svz-{}", z.von.year()))
+            .fetch_one(ctx.db())
+            .await?;
+        if let Some((en, de)) = formular::sondervorauszahlung_unbezahlt(b, gezahlt, z.von) {
+            ctx.warn("special_prepayment_unpaid", &en, &de);
+        }
+    }
     let letzte = gesendet.last().map_or(0, |g| g.version);
     let mut nummer = letzte + 1;
     let fest = gesendet.last().map(|g| g.ist);

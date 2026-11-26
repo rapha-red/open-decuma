@@ -3128,3 +3128,107 @@ async fn books7_fahrausweis_vorab_bezahlt() {
     assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await["gemeldet"], json!("19.00"));
     i.ende().await;
 }
+
+/// What the capture does not decide on its own (ustva8; catalog ustva-vst-027, -011, -010,
+/// ustva-kor-rueckzahlung-001): a ticket paid with the business card before the journey counts in
+/// the month of the card payment; fuel of a GmbH for someone else's car, a partly deductible
+/// Vorsteuer, a credit card with a monthly statement and a refund without its day are refused with
+/// the next step; a refund books on the day the money went back.
+#[tokio::test(flavor = "multi_thread")]
+async fn card_vehicle_partly_deductible_and_refund() {
+    let i = start("2026-04-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ustva8@example.org", "juristische_person", "soll", false)
+        .await;
+    let erfassung = |b: &Value, paid: &str, tag: &str, leistung: &str, row: Value, mehr: Value| {
+        let mut e = json!({ "beleg_id": b["beleg_id"], "paid": paid, "belegdaten": {
+            "belegart": "kleinbetragsrechnung", "aussteller": "Muster Bus", "belegdatum": tag, "leistungsdatum": leistung,
+            "rechnung_erhalten_am": tag, "rows": [row] } });
+        e.as_object_mut().unwrap().extend(mehr.as_object().unwrap().clone());
+        e
+    };
+    let zeile = |brutto: &str, mehr: Value| {
+        let mut z = json!({ "category": "buerobedarf", "brutto": brutto, "steuersatz": "19" });
+        z.as_object_mut().unwrap().extend(mehr.as_object().unwrap().clone());
+        z
+    };
+    let b1 = i.beleg(&t, &m, "U8-1").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        erfassung(
+            &b1,
+            "card",
+            "2026-03-31",
+            "2026-04-10",
+            zeile("238.00", json!({})),
+            json!({}),
+        ),
+    )
+    .await;
+    let kz66 = |meldung: &'static str| {
+        let (i, t, m) = (&i, &t, &m);
+        async move {
+            let l = i.q(t, m, "filing.get", json!({ "meldung": meldung })).await;
+            l["kennzahlen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|w| w["schluessel"] == "66")
+                .map_or(Betrag::ZERO, |w| dec(&w["gemeldet"]))
+        }
+    };
+    assert_eq!(kz66("ustva-2026-03").await, b("38.00"));
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-04", "66").await);
+    for (n, paid, row, mehr, text) in [
+        (
+            "U8-2",
+            "bank",
+            json!({ "vehicle": "other", "trip_documented": true }),
+            json!({}),
+            "Kraftstoff",
+        ),
+        (
+            "U8-3",
+            "bank",
+            json!({ "partly_deductible": true }),
+            json!({}),
+            "teilweise",
+        ),
+        ("U8-4", "credit_card", json!({}), json!({}), "Kreditkarte"),
+        ("U8-5", "bank", json!({}), json!({ "erstattung": true }), "Rückzahlung"),
+    ] {
+        let b = i.beleg(&t, &m, n).await;
+        let (s, f) = i
+            .cmd(
+                &t,
+                &m,
+                "buchung.record",
+                erfassung(&b, paid, "2026-04-02", "2026-04-02", zeile("11.90", row), mehr),
+            )
+            .await;
+        assert_eq!(s, 422, "{n}: {f}");
+        assert!(
+            f["detail"].as_str().is_some_and(|d| d.contains(text)) && f["next_step"].is_string(),
+            "{n}: {f}"
+        );
+    }
+    let b6 = i.beleg(&t, &m, "U8-6").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        erfassung(
+            &b6,
+            "bank",
+            "2026-03-30",
+            "2026-03-30",
+            zeile("11.90", json!({})),
+            json!({ "erstattung": true, "refunded_on": "2026-04-02" }),
+        ),
+    )
+    .await;
+    assert_eq!(kz66("ustva-2026-04").await, b("-1.90"));
+    i.ende().await;
+}

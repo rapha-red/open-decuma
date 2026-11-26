@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base at commit 7258d7f (single file; the
-# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -60,10 +60,10 @@ erwartet = { zeitraum = [{ zeitraum = "2026-02", vorgaenge = [1], kennzahlen = [
 
 [[fall]]
 id = "ustva-vst-009"
-quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitte „Ergebnis“ (Mobilfunk) und „Anwendung“"
-norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2c Abs. 2 Nr. 1 Satz 2 UStAE"
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", unternehmerischer_anteil_prozent = "60", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", gegenpartei = "Unternehmer, Inland" }] }
-erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "11.40" }, { kz = "83", zeile = 50, gemeldet = "-11.40" }], ergebnis = "Überschuss" }] }
+quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitte „Ergebnis“ (Mobilfunk) und „Offene Punkte“ (private Nutzung eines GmbH-Telefons durch den GF); kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", unternehmerischer_anteil_prozent = "60", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", gegenpartei = "Unternehmer, Inland" }] }
 
 [[fall]]
 id = "ustva-vst-010"
@@ -77,7 +77,7 @@ id = "ustva-vst-011"
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitte „Ergebnis“ (Tankstelle ohne Firmenwagen) und „Offene Punkte“"
 norm = "Abschnitt 15.2c Abs. 3 Satz 3 UStAE"
 erwartet_status = "nicht_berechenbar"
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "59.50", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15", gegenpartei = "Unternehmer, Inland" }] }
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", fahrzeug = "privates Fahrzeug des Geschäftsführers", fahrt_nachgewiesen = true, behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "59.50", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15", gegenpartei = "Unternehmer, Inland" }] }
 
 [[fall]]
 id = "ustva-vst-012"
@@ -183,3 +183,10 @@ quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
 norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 13 Abs. 1 Nr. 2 UStG; Vordruck USt 1 A 2026 Zeile 14; Kontenrahmenlisten 2026 SKR04 Seite 15 (`4630-4635`), SKR03 Seite 29 (`8930`, `8931`)"
 gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", zuordnung = "ganz zum Unternehmen", unternehmerischer_anteil_prozent = "70", steuersatz = "7", netto = "1000.00", steuer = "70.00", leistungsdatum = "2026-01-02", rechnungsdatum = "2026-01-02", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)", zu_vorgang = 1, steuersatz = "7", netto = "5.00", leistungsdatum = "2026-01-31" }], buchung_erwartet = { soll = "Unentgeltliche Wertabgaben 2131 / 1881: 5.35", haben = ["Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 7 Prozent 4630 / 8930: 5.00", "Umsatzsteuer 7 Prozent 3801 / 1771: 0.35"] } }
 erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1, 2], kennzahlen = [{ kz = "86", zeile = 14, gemeldet = "5", exakt = "5.00" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "0.35" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.35" }, { kz = "66", zeile = 38, gemeldet = "70.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-69.65" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-69.65" }, { kz = "83", zeile = 50, gemeldet = "-69.65" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-vst-027"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummer 7, Beispiel Kartenzahlung)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; § 34 Abs. 1, § 35 Abs. 2 UStDV; § 675p Abs. 2 Satz 1 BGB; H 11 „Überweisung“ EStH 2025; Vordruck USt 1 A 2026 Zeile 38"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "238.00", rechnungsdatum = "2026-03-31", rechnung_erhalten = "2026-03-31", zahlungen = [{ datum = "2026-03-31", brutto = "238.00", weg = "Betriebskarte", kontoumsatz_buchungstag = "2026-04-01" }], leistungsdatum = "2026-04-10", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "66", zeile = 38, gemeldet = "38.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-38.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-38.00" }, { kz = "83", zeile = 50, gemeldet = "-38.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-04", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
