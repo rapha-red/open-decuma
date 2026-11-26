@@ -78,6 +78,7 @@ export const ROUTES = [
   '/steuern/verwaltung/zahlungen',
   '/steuern/verwaltung/ausschuettung',
   '/steuern/verwaltung/gruendung',
+  '/steuern/verwaltung/abschluss',
   '/steuern/verwaltung/ausschuettung/:id',
   '/steuern/verwaltung/antraege',
   '/steuern/verwaltung/antraege/dfv',

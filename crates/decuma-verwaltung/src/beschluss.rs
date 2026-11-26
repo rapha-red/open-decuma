@@ -699,7 +699,7 @@ impl Command for FeststellungsbeschlussLesen {
                 .sprache
                 .pick(
                     "Sign it, upload it and record the Feststellung with its day in the Jahresabschluss.",
-                    "Unterschreiben, hochladen und die Feststellung mit Datum im Jahresabschluss festhalten",
+                    "Unterschreiben, hochladen und die Feststellung mit Datum im Jahresabschluss festhalten.",
                 )
                 .into(),
         })

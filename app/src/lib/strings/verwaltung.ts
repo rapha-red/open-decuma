@@ -84,7 +84,7 @@ export const VERWALTUNG = {
   'vw.dfv.berechnen': { de: 'Berechnen', en: 'Compute' },
   'vw.dfv.erlaeuterung': { de: 'Erläuterung für das Finanzamt („Sonstige Nachricht“)', en: 'Explanation for the Finanzamt ("Sonstige Nachricht")' },
   'vw.gr.abschluss': { de: 'Rund um den Jahresabschluss', en: 'Around the Jahresabschluss' },
-  'vw.ab.lead': { de: 'Feststellen und offenlegen: im Jahresabschluss.', en: 'Adopt and disclose: in the Jahresabschluss.' },
+  'vw.ab.lead': { de: 'Gesellschafter, Feststellungsbeschluss, Transparenzregister und Post vom Bundesamt für Justiz.', en: 'Gesellschafter, Feststellungsbeschluss, Transparenzregister and post from the Bundesamt für Justiz.' },
   'vw.kal': { de: 'Weitere Pflichten {jahr}', en: 'Further duties {jahr}' },
   'vw.kal.was': { de: 'Was ist das?', en: 'What is this?' },
   'vw.kal.nicht': { de: 'Betrifft mich nicht', en: 'Does not concern me' },

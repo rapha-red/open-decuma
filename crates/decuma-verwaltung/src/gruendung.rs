@@ -482,7 +482,6 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
         &katalog.abgerufen(FRAGEBOGEN).unwrap_or_default(),
     );
     let sp = ctx.sprache;
-    let fall = sp.pick("That depends on your case.", "Das hängt von deinem Fall ab.");
     let wahlen = vec![
         Wahl {
             frage: "Kleinunternehmerregelung oder Regelbesteuerung".into(),
@@ -559,7 +558,6 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
                 "Die hier nicht aufgeführten Angaben findest du im Portal.",
             )
             .into(),
-            fall.into(),
         ],
     })
 }

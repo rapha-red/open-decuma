@@ -213,7 +213,7 @@
     ev.preventDefault()
     tun(() => command('androhung.erfassen', { geschaeftsjahr: Number(andro.geschaeftsjahr), zugang_am: andro.zugang_am, betrag: andro.betrag.replace(/\./g, '').replace(',', '.') }), t('toast.gespeichert'))
   }
-  const trMitteilen = () => tun(async () => { const e = await command('einreichung.vorbereiten', { art: 'registermitteilung', formular: 'transparenzregister', inhalt: { felder: (stand?.gesellschafter ?? []).filter((g) => g.art === 'natuerliche_person').map((g) => [g.name, `${g.prozent} %`] as [string, string]), text: '', anlagen: [] } }); trEinr = e }, t('toast.gespeichert'))
+  const trMitteilen = () => tun(async () => { const e = await command('einreichung.vorbereiten', { art: 'registermitteilung', formular: 'transparenzregister', inhalt: { felder: (stand?.gesellschafter ?? []).filter((g) => g.art === 'natuerliche_person').map((g) => [g.name, [`${g.prozent} %`, g.geburtsdatum ? datum(g.geburtsdatum) : '', g.wohnort ?? '', (g.staatsangehoerigkeiten ?? []).join(', ')].filter(Boolean).join(' · ')] as [string, string]), text: '', anlagen: [] } }); trEinr = e }, t('toast.gespeichert'))
   let trEinr = $state<Schemas['Einreichung'] | null>(null)
 
   // ---------- Gründung ----------
@@ -258,9 +258,9 @@
   })
 </script>
 
-{#snippet einreichungAnsicht(e: Schemas['Einreichung'], name: string)}
+{#snippet einreichungAnsicht(e: Schemas['Einreichung'], name: string, felder = true)}
     <Naechster text={e.naechster_schritt} />
-    <ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>
+    {#if felder}<ul class="rows" data-testid="antrag-felder">{#each e.inhalt.felder as [l, v] (l)}<li><span>{l}</span><span>{v}</span></li>{/each}</ul>{/if}
     {#if e.inhalt.text}<blockquote class="beschluss">{e.inhalt.text}</blockquote>
       <p class="actions left"><button type="button" class="btn" onclick={() => navigator.clipboard?.writeText(e.inhalt.text ?? '').then(() => toast(t('vw.aus.kopieren')))}>{t('vw.aus.kopieren')}</button></p>{/if}
     {#each hinweise as h}<p class="note">{h}</p>{/each}
@@ -346,7 +346,7 @@
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
               <span class="strong">{e.pflicht}</span>
-              <p class="quiet">{[e.datum ? datum(e.datum) : e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
+              <p class="quiet">{[e.datum ? datum(e.datum) : '', e.hinweis, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
@@ -553,7 +553,7 @@
             </details>
           {/each}
           {#each f.hinweise as h}<p class="quiet">{h}</p>{/each}
-          {@render einreichungAnsicht(f.einreichung, f.formularname)}
+          {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('gruendung.abschliessen', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
       {/if}
