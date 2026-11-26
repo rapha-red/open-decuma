@@ -1757,7 +1757,7 @@ async fn ug_ruecklage_und_ausschuettung() {
         let r = i
             .q(&t, &m, "distribution.available", json!({ "geschaeftsjahr": 2026 }))
             .await;
-        let b = |k: &str| r[k].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+        let b = |k: &str| r[k].as_str().unwrap_or_else(|| panic!("{k}: {r}")).parse::<decuma_core::Betrag>().unwrap();
         let (jue, ruecklage) = (b("jahresueberschuss"), b("einstellung_gesetzliche_ruecklage"));
         let viertel = jue / decuma_core::Betrag::from(4);
         assert!(
@@ -1825,11 +1825,11 @@ async fn ug_ruecklage_und_ausschuettung() {
             .await;
         assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
         let ok = i
-            .ok(&t, &m, "distribution.resolve", beschluss(b("verfuegbar").to_string()))
+            .ok(&t, &m, "distribution.resolve", beschluss(b("available").to_string()))
             .await;
         assert_eq!(
             ok["amount"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap(),
-            b("verfuegbar")
+            b("available")
         );
         // The Bilanz: Bilanzgewinn in place of A.IV and A.V, the reserve in A.III.1.
         let bil = i
@@ -1859,7 +1859,7 @@ async fn ug_ruecklage_und_ausschuettung() {
         };
         assert_eq!(
             (saldo(vor), saldo(rueck), saldo(einst), saldo(nach)),
-            (Some(-b("verfuegbar")), Some(-ruecklage), None, None),
+            (Some(-b("available")), Some(-ruecklage), None, None),
             "{sv}"
         );
         assert_eq!(sv["summe_soll"], sv["summe_haben"]);
