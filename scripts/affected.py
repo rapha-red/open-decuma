@@ -36,7 +36,7 @@ def say(s=""):
 # Self-check (scripts/affected.sh check runs it when the selection changed): path -> selection.
 SELFTEST = [
     ("app/tests/zm.spec.ts", dict(specs={"zm"})),
-    ("app/src/screens/Lohn.svelte", dict(specs={"lohn"})),
+    ("app/src/screens/Lohn.svelte", dict(specs={"bereiche", "lohn"})),
     ("app/src/lib/Refusal.svelte", dict(specs={"shell", "mandant", "screens"})),
     ("app/src/App.svelte", dict(specs={"shell", "mandant"})),
     ("docs/verification.md", dict(specs=set(), nextest="")),
