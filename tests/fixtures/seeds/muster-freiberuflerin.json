@@ -36,7 +36,7 @@
       },
       "merke": {
         "freib": "mandant_id",
-        "mia": "personen.0"
+        "mia": "persons.0"
       },
       "time": "2026-01-02T09:00:00Z"
     },

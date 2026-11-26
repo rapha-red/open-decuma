@@ -1371,7 +1371,7 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
     )
     .await
     .unwrap();
-    assert_eq!(fremd["reason"], "sender_not_allowed");
+    assert_eq!(fremd["reason"], "absender_nicht_erlaubt");
     let liste = i.q(&t, &m, "email_inbound.get", json!({})).await;
     let gruende: Vec<_> = liste["messages"]
         .as_array()
@@ -1379,7 +1379,7 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         .iter()
         .filter_map(|n| n["reason"].as_str())
         .collect();
-    for g in ["ohne_anhang", "zu_gross", "sender_not_allowed"] {
+    for g in ["ohne_anhang", "zu_gross", "absender_nicht_erlaubt"] {
         assert!(gruende.contains(&g), "{liste}");
     }
     let rueck = i.q(&t, &m, "inbox.count", json!({})).await;
@@ -1435,7 +1435,7 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         .as_array()
         .unwrap()
         .iter()
-        .filter(|n| n["reason"] == "sender_not_allowed")
+        .filter(|n| n["reason"] == "absender_nicht_erlaubt")
         .count();
     assert_eq!(fremd_n, 1, "{liste}");
     // A Beleg from an unauthenticated mail is never booked by a Regel alone.

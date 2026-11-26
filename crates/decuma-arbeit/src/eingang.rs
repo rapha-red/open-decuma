@@ -465,9 +465,9 @@ fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
         beleg_ids,
         rueckfrage_id,
     ) = r;
-    let warnungen = if grund.as_deref() == Some("sender_not_allowed") {
+    let warnungen = if grund.as_deref() == Some("absender_nicht_erlaubt") {
         vec![decuma_commands::Warnung {
-            code: "sender_not_allowed".into(),
+            code: "absender_nicht_erlaubt".into(),
             text: s
                 .pick(
                     &format!("{von} is not on the list of accepted senders."),
@@ -760,7 +760,7 @@ impl Command for EmailEmpfangen {
             .collect();
         let link = anhaenge.is_empty() && mime::hat_link(&m.text);
         let grund = if !erlaubt(&absender, &von) {
-            Some("sender_not_allowed")
+            Some("absender_nicht_erlaubt")
         } else if p.zu_gross {
             Some("zu_gross")
         } else if anhaenge.is_empty() && !link {
@@ -784,9 +784,9 @@ impl Command for EmailEmpfangen {
             .bind(g)
             .execute(ctx.db())
             .await?;
-            if g == "sender_not_allowed" {
+            if g == "absender_nicht_erlaubt" {
                 ctx.warn(
-                    "sender_not_allowed",
+                    "absender_nicht_erlaubt",
                     &format!("{von} is not on the list of accepted senders."),
                     &format!("{von} steht nicht in der Liste der erlaubten Absender."),
                 );

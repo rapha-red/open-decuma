@@ -38,8 +38,8 @@
       },
       "merke": {
         "haushalt": "mandant_id",
-        "max": "personen.0",
-        "erika": "personen.1"
+        "max": "persons.0",
+        "erika": "persons.1"
       }
     },
     {
@@ -382,7 +382,7 @@
       },
       "merke": {
         "rentnerin": "mandant_id",
-        "erna": "personen.0"
+        "erna": "persons.0"
       }
     },
     {
