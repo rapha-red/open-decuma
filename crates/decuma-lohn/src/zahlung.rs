@@ -118,18 +118,18 @@ pub fn weg(
             Err(Error::new(
                 Code::Validation,
                 format!(
-                    "For {} neither a bank account nor a direct debit mandate is recorded: no transfer to it is created (amount {betrag}, due {}, purpose {}).",
+                    "For {} neither a bank account nor a direct debit mandate is recorded: no transfer to it is created (amount {betrag}, due {}{}).",
                     e.name,
                     faellig.map(|f| f.to_string()).unwrap_or("-".into()),
-                    zweck.unwrap_or("-")
+                    zweck.map(|z| format!(", purpose {z}")).unwrap_or_default()
                 ),
             )
             .de(format!(
-                "Für {} ist weder eine Bankverbindung noch ein Lastschriftmandat eingetragen. Die Überweisung an diese Kasse wird nicht erzeugt; Betrag {}, fällig {}, Verwendungszweck „{}“.",
+                "Für {} ist weder eine Bankverbindung noch ein Lastschriftmandat eingetragen. Die Überweisung an diese Kasse wird nicht erzeugt; Betrag {}, fällig {}{}.",
                 e.name,
                 Sprache::De.eur(betrag),
                 tag.as_deref().unwrap_or("laut Veröffentlichung der Kasse"),
-                zweck.unwrap_or("-")
+                zweck.map(|z| format!(", Verwendungszweck „{z}“")).unwrap_or_default()
             ))
             .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.anlegen).")
             .next_de("Bankverbindung aus der Veröffentlichung der Kasse eintragen oder das Lastschriftmandat vermerken"))
@@ -936,6 +936,10 @@ impl Command for DateiLesen {
         }
         if ue.is_empty() {
             return Err(match nicht_erzeugt.first() {
+                Some(n) if p.gruppe == Gruppe::Beitraege => Error::new(Code::Validation, n.grund.clone())
+                    .de(n.grund.clone())
+                    .next("Enter the bank account the Kasse publishes for contributions, or record its direct debit mandate (krankenkasse.anlegen).")
+                    .next_de("Bankverbindung aus der Veröffentlichung der Kasse eintragen oder das Lastschriftmandat vermerken"),
                 Some(n) => Error::new(Code::Validation, n.grund.clone()).de(n.grund.clone()),
                 None if lastschrift > 0 => Error::new(
                     Code::Validation,
