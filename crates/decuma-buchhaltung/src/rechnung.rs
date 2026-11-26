@@ -198,6 +198,13 @@ pub struct RechnungSchritt {
     pub text: String,
 }
 
+/// The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct RechnungBezug {
+    pub nummer: String,
+    pub rechnungsdatum: NaiveDate,
+}
+
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Rechnung {
     #[serde(rename = "invoice_id")]
@@ -262,6 +269,9 @@ pub struct Rechnung {
     pub wirksam_am: Option<NaiveDate>,
     /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
     pub empfaenger_unternehmer: Option<bool>,
+    /// Storno, Korrektur, Berichtigung: number and date of the original, as the document names it
+    /// (in an e-invoice BT-25 and BT-26).
+    pub bezug: Option<RechnungBezug>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -987,12 +997,12 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
     } else {
         vec![]
     };
+    // A Storno or Korrektur names the Rechnung it corrects (BG-3) from its original.
+    let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
     // What the e-invoice of the Entwurf would still need (refused on issuing otherwise).
     if r.ausgestellt_am.is_none() && format != EFormat::Pdf {
         let heute = ctx.heute();
-        // A Storno or Korrektur names the Rechnung it corrects (BG-3) from its original.
-        let bezug = bezug_von(ctx, r.storno_von.or(r.korrektur_von)).await?;
-        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, bezug);
+        let beleg = beleg_aus(&r, &kunde, &absender, "ENTWURF", heute, heute, bezug.clone());
         let syntax = if format == EFormat::Zugferd {
             crate::erechnung::Syntax::Zugferd
         } else {
@@ -1074,6 +1084,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Rechnung, Error> {
         grund: r.grund.clone(),
         wirksam_am: r.wirksam_am,
         empfaenger_unternehmer: r.empfaenger_unternehmer,
+        bezug: bezug.map(|(nummer, rechnungsdatum)| RechnungBezug { nummer, rechnungsdatum }),
         offen: s.offen,
         gezahlt: s.gezahlt,
         dateien,
@@ -1857,7 +1868,7 @@ async fn zeitraum_pruefen(ctx: &mut Ctx, r: &Roh) -> Result<(), Error> {
     let mut vaz = vec![];
     for tag in [z.von, z.bis] {
         let v: Option<String> = sqlx::query_scalar(
-            "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+            "select wert #>> '{}' from stammdaten_stand where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
              order by gueltig_ab desc limit 1",
         )
         .bind(tag)
@@ -1934,6 +1945,7 @@ async fn buchen_mit_beleg(
     let e = Erfassung {
         auf_berichtigung_warten: false,
         berichtigung_zugang: None,
+        e_rechnung_weg: None,
         beleg_id: Some(beleg),
         eigenbeleg: None,
         vorgang_id: None,
@@ -2084,7 +2096,7 @@ impl Uebergang {
     }
 }
 
-async fn uebergang(ctx: &mut Ctx, tag: NaiveDate) -> Result<Uebergang, Error> {
+pub(crate) async fn uebergang(ctx: &mut Ctx, tag: NaiveDate) -> Result<Uebergang, Error> {
     let v = regeln::version(ctx, "e_rechnung", "uebergang", tag).await?;
     Uebergang::aus(&v.eintraege::<Value>()?)
 }
@@ -2766,7 +2778,7 @@ async fn steuer_zu_hoch_buchen(
 /// The expense Konto for tax shown without right, asked once and kept (stammdaten_verlauf).
 async fn aufwandskonto_14c(ctx: &mut Ctx) -> Result<Option<String>, Error> {
     Ok(sqlx::query_scalar(
-        "select wert #>> '{}' from stammdaten_verlauf where feld = 'aufwandskonto_14c' order by gueltig_ab desc, erfasst_am desc limit 1",
+        "select wert #>> '{}' from stammdaten_stand where feld = 'aufwandskonto_14c' order by gueltig_ab desc, erfasst_am desc limit 1",
     )
     .fetch_optional(ctx.db())
     .await?)
@@ -2804,8 +2816,8 @@ async fn aufwandskonto_festlegen(ctx: &mut Ctx, gewaehlt: Option<&str>) -> Resul
         ));
     }
     sqlx::query(
-        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) values ($1, 'aufwandskonto_14c', $2, $3, $4)
-         on conflict (mandant_id, feld, gueltig_ab) do nothing",
+        "insert into stammdaten_verlauf (mandant_id, feld, gueltig_ab, wert, erfasst_am) select $1, 'aufwandskonto_14c', $2, $3, $4
+         where not exists (select 1 from stammdaten_stand where feld = 'aufwandskonto_14c' and gueltig_ab = $2)",
     )
     .bind(ctx.target.id())
     .bind(ctx.heute())

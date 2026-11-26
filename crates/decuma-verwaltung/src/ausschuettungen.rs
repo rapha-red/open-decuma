@@ -106,7 +106,7 @@ fn konten(plan: &journal::Plan) -> Konten {
     }
 }
 
-fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> JZeile {
+pub(crate) fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> JZeile {
     JZeile {
         konto: konto.into(),
         seite,

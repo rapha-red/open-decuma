@@ -1,0 +1,34 @@
+# Line numbers of the official forms of the Körperschaftsteuer- and Gewerbesteuererklärung that
+# the input sheet shows beside the lines of its scheme (#132; crate decuma-erklaerung,
+# ertrag_befehle). Only the lines the kb names from the ELSTER instructions of the year 2025 (kb
+# jahresabschluss/koerperschaftsteuer-erklaerung.md, "Ausgangsgröße und § 60 EStDV", "Nicht
+# abziehbare Aufwendungen" and "Vordrucke"; jahresabschluss/gewerbesteuer-erklaerung.md,
+# "Vordrucke 2025"): every other line of the scheme has none, and no other year has a version (the
+# kb read the forms of 2025 only). The lines the kb names that are no line of the scheme (Anlage
+# GK 150 to 195, Anlage Verluste 20, Anlage Z 7, KSt 1 F 91 and 95, GewSt 1 A 21, 39 and 48) stay
+# unused: the scheme has no single value for them. `schluessel` is <kst|gewst>.<line of the scheme>.
+art = "abschluss"
+kennung = "formularzeilen"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_kst_2025"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true # read in the ELSTER instructions through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kst.jahresueberschuss"
+vordruck = "Anlage GK"
+zeile = 11
+norm = "Anleitung zur Anlage GK 2025, Zeile 11 (Jahresüberschuss/-fehlbetrag); § 60 Abs. 2 EStDV"
+
+[[eintrag]]
+schluessel = "kst.solidaritaetszuschlag"
+vordruck = "Anlage GK"
+zeile = 82
+norm = "Anleitung zur Anlage GK 2025, Zeile 82 (Solidaritätszuschlag); § 10 Nr. 2 KStG"

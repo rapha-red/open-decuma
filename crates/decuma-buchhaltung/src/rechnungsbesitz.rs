@@ -28,7 +28,7 @@ pub(crate) async fn bestaetigt(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Naiv
 /// The Voranmeldungszeitraum of a day (`monat`, `quartal`, `befreit`) from the master data.
 async fn vaz(ctx: &mut Ctx, tag: NaiveDate) -> Result<String, Error> {
     let v: Option<Option<String>> = sqlx::query_scalar(
-        "select wert #>> '{}' from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+        "select wert #>> '{}' from stammdaten_stand where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
          order by gueltig_ab desc limit 1",
     )
     .bind(tag)

@@ -4,7 +4,7 @@
 //! person's matter.
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use decuma_commands::{Code, Error};
+use decuma_commands::{Code, Error, Sprache};
 use decuma_core::Betrag;
 use serde::Serialize;
 
@@ -64,14 +64,18 @@ pub fn intrastat(w: &Werte, versendungen: Betrag, eingaenge: Betrag) -> bool {
     versendungen > w.betrag("intrastat_versendung") || eingaenge > w.betrag("intrastat_eingang")
 }
 
-/// The calendar of `jahr` (duties of the year before fall into it).
-pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
+/// The calendar of `jahr` (duties of the year before fall into it), its texts in `sp`.
+pub fn kalender(w: &Werte, jahr: i32, f: &Fakten, sp: Sprache) -> Vec<Eintrag> {
     let vor = jahr - 1;
     let fenster = w.tage("rundfunkbeitrag_meldefenster");
     let mut v = vec![
         e(
             "rundfunkbeitrag",
-            "Rundfunkbeitrag, Beschäftigtenzahl prüfen".into(),
+            sp.pick(
+                "Rundfunkbeitrag, check the number of employees",
+                "Rundfunkbeitrag, Beschäftigtenzahl prüfen",
+            )
+            .into(),
             fenster.first().and_then(|t| tag(jahr, t)),
             fenster.get(1).and_then(|t| tag(jahr, t)),
             f.betriebsstaette,
@@ -107,7 +111,10 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
             intrastat(w, f.versendungen_eu, f.eingaenge_eu),
         ),
         Eintrag {
-            hinweis: Some("laut Bescheid, bei Zugang".into()),
+            hinweis: Some(
+                sp.pick("as the Bescheid says, when it arrives", "laut Bescheid, bei Zugang")
+                    .into(),
+            ),
             ..e("ihk", "IHK-Beitrag".into(), None, None, f.kapitalgesellschaft)
         },
     ];
@@ -123,6 +130,29 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
                 true,
             ));
         }
+        // The details of the wirtschaftlich Berechtigten are checked once a year with the
+        // Feststellung (§ 20 Abs. 1 GwG); the yearly fee comes by Bescheid.
+        v.push(Eintrag {
+            hinweis: Some({
+                let g = w.betrag("transparenzregister_gebuehr");
+                match sp {
+                    Sprache::De => format!(
+                        "Mit der Feststellung prüfen, ob Name, Wohnort, Staatsangehörigkeiten und Beteiligung noch stimmen; Jahresgebühr laut Bescheid, {} Euro",
+                        g.to_string().replace('.', ",")
+                    ),
+                    Sprache::En => format!(
+                        "With the Feststellung, check that name, place of residence, nationalities and share are still right; yearly fee as the Bescheid says, {g} euro"
+                    ),
+                }
+            }),
+            ..e(
+                "transparenzregister",
+                sp.pick("Check the Transparenzregister", "Transparenzregister prüfen").into(),
+                None,
+                if f.klein { ende("feststellung_monate_klein") } else { None },
+                true,
+            )
+        });
         v.push(e(
             "offenlegung",
             format!("Hinterlegung oder Offenlegung {vor}"),
@@ -191,62 +221,127 @@ pub struct Gruendung {
     pub eintragung: Option<NaiveDate>,
     pub beginn: Option<NaiveDate>,
     pub personal: bool,
+    /// The day the Gewerbeanzeige was made ("angezeigt am").
+    pub gewerbeanzeige: Option<NaiveDate>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "GruendungSchritt")]
 pub struct Schritt {
+    /// Stable key: elster, anzeige, transparenzregister, gewerbeanzeige, unfallversicherung,
+    /// voranmeldung, betriebsnummer.
+    pub id: String,
     pub aufgabe: String,
     #[serde(rename = "date")]
     pub datum: Option<NaiveDate>,
     pub spaetestens: Option<NaiveDate>,
     #[serde(rename = "kind")]
     pub art: Option<String>,
+    /// The day it was done, where recorded.
+    pub erledigt_am: Option<NaiveDate>,
+    /// One plain line: how it was done or what to do.
+    pub hinweis: Option<String>,
 }
 
 /// The checklist of a founding with its dates. The month for the notification and the Fragebogen
 /// runs from the earliest event (named as the method); the first Voranmeldung is the one of the
-/// month the activity began in, due on the tenth after it, moved by `verschieben`.
-pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> NaiveDate) -> Vec<Schritt> {
-    let s = |aufgabe: &str, datum, spaetestens, art: Option<&str>| Schritt {
+/// month the activity began in, due on the tenth after it, moved by `verschieben`. Texts in `sp`.
+pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> NaiveDate, sp: Sprache) -> Vec<Schritt> {
+    let s = |id: &str, aufgabe: &str, datum, spaetestens, art: Option<&str>| Schritt {
+        id: id.into(),
         aufgabe: aufgabe.into(),
         datum,
         spaetestens,
         art: art.map(String::from),
+        erledigt_am: None,
+        hinweis: None,
     };
     let fruehestes = [g.beurkundung, g.eintragung, g.beginn].into_iter().flatten().min();
     let mut v = vec![
         s(
-            "ELSTER-Organisationskonto beantragen",
+            "elster",
+            sp.pick(
+                "Apply for the ELSTER-Organisationskonto",
+                "ELSTER-Organisationskonto beantragen",
+            ),
             g.beurkundung,
             None,
-            Some("sofort"),
+            Some(sp.pick("at once", "sofort")),
         ),
         s(
-            "Anzeige der Gründung und Fragebogen zur steuerlichen Erfassung, darin USt-IdNr. beantragen",
+            "anzeige",
+            sp.pick(
+                "Notify the founding with the Fragebogen zur steuerlichen Erfassung, applying for the USt-IdNr. in it",
+                "Anzeige der Gründung und Fragebogen zur steuerlichen Erfassung, darin USt-IdNr. beantragen",
+            ),
             None,
             fruehestes.map(|d| d + Months::new(w.ganz("gruendung_anzeige_monate"))),
             None,
         ),
         s(
-            "Mitteilung an das Transparenzregister",
+            "transparenzregister",
+            sp.pick(
+                "Notify the Transparenzregister",
+                "Mitteilung an das Transparenzregister",
+            ),
             g.eintragung,
             None,
-            Some("unverzüglich nach der Eintragung"),
+            Some(sp.pick("without delay after the entry", "unverzüglich nach der Eintragung")),
         ),
-        s("Gewerbeanzeige", g.beginn, None, Some("gleichzeitig mit dem Beginn")),
+        Schritt {
+            erledigt_am: g.gewerbeanzeige,
+            hinweis: Some(
+                sp.pick(
+                    "Ask your Gemeinde what it needs for the notification.",
+                    "Was die Gemeinde für die Anzeige braucht, erfragst du bei deiner Gemeinde.",
+                )
+                .into(),
+            ),
+            ..s(
+                "gewerbeanzeige",
+                "Gewerbeanzeige",
+                g.beginn,
+                None,
+                Some(sp.pick("together with the start", "gleichzeitig mit dem Beginn")),
+            )
+        },
         s(
-            "Anzeige an die Berufsgenossenschaft, falls die Gewerbeanzeige nicht bis dahin erstattet ist",
+            "unfallversicherung",
+            sp.pick(
+                "Notify the Berufsgenossenschaft if the Gewerbeanzeige is not made by then",
+                "Anzeige an die Berufsgenossenschaft, falls die Gewerbeanzeige nicht bis dahin erstattet ist",
+            ),
             None,
             g.beginn
                 .map(|d| d + Days::new(w.ganz("unfallversicherung_tage").into())),
             None,
         ),
     ];
+    // § 192 Abs. 1 Satz 2 SGB VII: a Gewerbeanzeige within the week fulfils the notification.
+    let woche = g
+        .beginn
+        .map(|d| d + Days::new(w.ganz("unfallversicherung_tage").into()));
+    if let (Some(a), Some(bis)) = (g.gewerbeanzeige, woche)
+        && a <= bis
+        && let Some(u) = v.iter_mut().find(|x| x.id == "unfallversicherung")
+    {
+        u.erledigt_am = Some(a);
+        u.hinweis = Some(
+            sp.pick(
+                "Fulfilled by the Gewerbeanzeige in the week after the start (§ 192 Abs. 1 SGB VII).",
+                "Durch die Gewerbeanzeige in der Woche nach dem Beginn erfüllt (§ 192 Abs. 1 SGB VII).",
+            )
+            .into(),
+        );
+    }
     if let Some(b) = g.beginn {
         let monat = NaiveDate::from_ymd_opt(b.year(), b.month(), 10).map(|d| d + Months::new(1));
         v.push(s(
-            &format!("erste Voranmeldung für {} {}", MONATE[b.month0() as usize], b.year()),
+            "voranmeldung",
+            &match sp {
+                Sprache::De => format!("erste Voranmeldung für {} {}", MONATE[b.month0() as usize], b.year()),
+                Sprache::En => format!("first Voranmeldung for {}", b.format("%B %Y")),
+            },
             None,
             monat.map(verschieben),
             None,
@@ -257,12 +352,26 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
 
 /// Tasks that are due only on an event: the Betriebsnummer before the first notice to social
 /// security (§ 18i SGB IV).
-pub fn betriebsnummer(erste_einstellung: Option<NaiveDate>) -> Option<Schritt> {
+pub fn betriebsnummer(erste_einstellung: Option<NaiveDate>, sp: Sprache) -> Option<Schritt> {
     erste_einstellung.map(|d| Schritt {
-        aufgabe: "Betriebsnummer bei der Bundesagentur für Arbeit beantragen".into(),
+        id: "betriebsnummer".into(),
+        erledigt_am: None,
+        hinweis: None,
+        aufgabe: sp
+            .pick(
+                "Apply for the Betriebsnummer at the Bundesagentur für Arbeit",
+                "Betriebsnummer bei der Bundesagentur für Arbeit beantragen",
+            )
+            .into(),
         datum: Some(d),
         spaetestens: None,
-        art: Some("vor der ersten Meldung zur Sozialversicherung".into()),
+        art: Some(
+            sp.pick(
+                "before the first notification to social security",
+                "vor der ersten Meldung zur Sozialversicherung",
+            )
+            .into(),
+        ),
     })
 }
 
@@ -280,3 +389,34 @@ const MONATE: [&str; 12] = [
     "November",
     "Dezember",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// kb verwaltung/gruendung-steuerliche-erfassung.md, step 7 (§ 192 Abs. 1 SGB VII): a
+    /// Gewerbeanzeige within the week after the start fulfils the notification to the
+    /// Unfallversicherung; one a day later does not.
+    #[test]
+    fn gewerbeanzeige_in_der_woche_erfuellt_unfallversicherung() {
+        let w = Werte::aus(
+            &serde_json::json!([{ "schluessel": "unfallversicherung_tage", "wert": "7" },
+            { "schluessel": "gruendung_anzeige_monate", "wert": "1" }]),
+        );
+        let beginn = NaiveDate::from_ymd_opt(2027, 2, 1);
+        for (tag, erfuellt) in [(8, true), (9, false)] {
+            let g = Gruendung {
+                beurkundung: None,
+                eintragung: None,
+                beginn,
+                personal: false,
+                gewerbeanzeige: NaiveDate::from_ymd_opt(2027, 2, tag),
+            };
+            let c = checkliste(&w, &g, |d| d, Sprache::De);
+            let u = c.iter().find(|s| s.id == "unfallversicherung").unwrap();
+            assert_eq!(u.erledigt_am.is_some(), erfuellt, "Gewerbeanzeige am {tag}.02.");
+            let a = c.iter().find(|s| s.id == "gewerbeanzeige").unwrap();
+            assert_eq!(a.erledigt_am, g.gewerbeanzeige);
+        }
+    }
+}

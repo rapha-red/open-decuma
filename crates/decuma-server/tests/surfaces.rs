@@ -365,9 +365,11 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
     i.db.drop().await.unwrap();
 }
 
+/// The same key runs a Command once; a key that cannot work is refused before anything runs, and
+/// the refusal says what is wrong with it and names the header (docs/sdk.md, Idempotency).
 #[tokio::test]
 async fn idempotency_key_over_rest_runs_once() {
-    let i = start(None, &[]).await;
+    let i = start(None, &["beispiel"]).await;
     let body = json!({ "payload": { "amount": "100.00", "text": "Miete" }, "rationale": "Monatsmiete" });
     let a = post(
         &i.url,
@@ -391,6 +393,24 @@ async fn idempotency_key_over_rest_runs_once() {
         .unwrap();
     assert_eq!(n, 1);
     drop(tx);
+    let lang = "k".repeat(256);
+    for (path, key, detail) in [
+        ("/v1/commands/beispiel.buchen", "", "is empty"),
+        ("/v1/commands/beispiel.buchen", lang.as_str(), "256 characters"),
+        (
+            "/v1/commands/beispiel.markiert",
+            "k-2",
+            "beispiel.markiert takes no Idempotency-Key",
+        ),
+    ] {
+        let (s, r) = post(&i.url, path, &human(), json!({ "payload": {} }), Some(key)).await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+        assert!(
+            r["detail"].as_str().unwrap().contains(detail)
+                && r["next_step"].as_str().unwrap().contains("Idempotency-Key"),
+            "{r}"
+        );
+    }
     i.db.drop().await.unwrap();
 }
 

@@ -58,7 +58,10 @@ export function fristTitel(f: Frist) {
 }
 
 /** How a state reads, on the Meldung, in the list, in the Fristen and on the Startseite. */
-export const zustandText = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? t('zustand.bereit') : z ? t(`zustand.${z}` as Key) : t('zustand.offen'))
+export const zustandText = (z: Zustand | undefined, schritt?: string) => standText(standKey(z, schritt))
+/** The state a row shows, as a key: `bereit` for an Entwurf whose step is the Freigabe. */
+export const standKey = (z: string | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'bereit' : (z ?? 'offen'))
+export const standText = (k: string) => t(k === 'wartet_auf_jahresabschluss' ? 'je.zustand.wartet' : (`zustand.${k}` as Key))
 /** The colour class of a state: accent when ready for the Freigabe, attention while work waits, none when done. */
 export const zustandKlasse = (z: Zustand | undefined, schritt?: string) => (z === 'entwurf' && schritt === 'freigeben' ? 'an' : z === 'entwurf' || z === 'freigegeben' || z === 'berichtigung_noetig' ? 'attn' : z === 'entfaellt' ? 'hollow' : '')
 

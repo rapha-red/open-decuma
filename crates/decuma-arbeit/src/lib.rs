@@ -97,10 +97,14 @@ pub(crate) async fn schluessel_klasse(ctx: &mut Ctx, klasse: Option<Freigabeklas
     }
     Err(Error::new(
         Code::NotAllowed,
-        format!("this sets up {name} work, outside the Freigabeklassen of this API-Schlüssel"),
+        format!(
+            "this sets up work of \"{}\", outside the Freigabeklassen of this API-Schlüssel",
+            k.bezeichnung(decuma_commands::Sprache::En)
+        ),
     )
     .de(format!(
-        "Das richtet Arbeit der Freigabeklasse {name} ein, außerhalb der Freigabeklassen dieses API-Schlüssels."
+        "Das richtet Arbeit für „{}“ ein, außerhalb der Freigabeklassen dieses API-Schlüssels.",
+        k.bezeichnung(decuma_commands::Sprache::De)
     ))
     .next("Use a key with this Freigabeklasse, or set it up as the Inhaber.")
     .next_de("einen Schlüssel mit dieser Freigabeklasse nehmen oder es als Inhaber einrichten"))

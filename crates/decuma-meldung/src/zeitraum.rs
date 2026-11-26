@@ -41,7 +41,7 @@ impl Command for Pruefen {
             return Ok(Geprueft { rueckfrage_id: None });
         }
         let verlauf: Vec<(String, NaiveDate, Value)> =
-            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_verlauf order by gueltig_ab desc")
+            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
                 .fetch_all(ctx.db())
                 .await?;
         let am = |feld: &str, d: NaiveDate| {
@@ -62,7 +62,8 @@ impl Command for Pruefen {
             let steuer = am("steuer_vorjahr", ende)
                 .filter(|(ab, _)| ab.year() == jahr)
                 .and_then(|(_, w)| serde_json::from_value::<Betrag>(w).ok());
-            let Some((en, de)) = abweichung(jahr, angegeben, beginn, steuer) else {
+            let bis = decuma_mandant::voranmeldungszeitraum::aussetzung_bis(ctx, ende).await?;
+            let Some((en, de)) = abweichung(jahr, angegeben, beginn, steuer, bis) else {
                 continue;
             };
             let schon: bool = sqlx::query_scalar(

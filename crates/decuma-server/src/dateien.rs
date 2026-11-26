@@ -123,6 +123,16 @@ pub async fn lesung_setzen(
     Json(serde_json::json!({ "hash": hash }))
 }
 
+/// `PUT /dev/entscheidung`: the answer of the decision fake to the next question, queued
+/// (`{wahrscheinlichkeiten: {option: p}, gruende: [code]}`).
+pub async fn entscheidung_setzen(
+    State(fake): State<Arc<decuma_ports::EntscheidungFake>>,
+    Json(body): Json<decuma_ports::Antwort>,
+) -> Json<serde_json::Value> {
+    fake.danach(body);
+    Json(serde_json::json!({}))
+}
+
 /// `GET /dev/lesung`: the readings the fake gave.
 pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
     Json(fake.gelesen())

@@ -149,6 +149,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Bankumsätze decided",
         "Über Bankumsätze entschieden",
     ),
+    (
+        "bankumsatz.kategorie_vorschlagen",
+        "Kategorie proposed",
+        "Kategorie vorgeschlagen",
+    ),
     ("bank_transaction.clarify", "Bankumsatz clarified", "Bankumsatz geklärt"),
     (
         "bank_transaction.unassign",
@@ -849,6 +854,32 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("antrag.prepare", "Application prepared", "Antrag vorbereitet"),
     ("formation.complete", "Founding completed", "Gründung abgeschlossen"),
+    ("gruendung.fragebogen", "Fragebogen prepared", "Fragebogen vorbereitet"),
+    (
+        "eroeffnungsbilanz.buchen",
+        "Eröffnungsbilanz booked",
+        "Eröffnungsbilanz gebucht",
+    ),
+    (
+        "gesellschafter.erfassen",
+        "Gesellschafter recorded",
+        "Gesellschafter festgehalten",
+    ),
+    (
+        "steuerzahlung.empfaenger_setzen",
+        "Recipient of a tax recorded",
+        "Empfänger einer Steuer festgehalten",
+    ),
+    (
+        "androhung.erfassen",
+        "Androhung of an Ordnungsgeld recorded",
+        "Androhung eines Ordnungsgelds festgehalten",
+    ),
+    (
+        "geschaeftspartner.kuenstler_markieren",
+        "Künstler mark of a Geschäftspartner changed",
+        "Künstler-Markierung eines Geschäftspartners geändert",
+    ),
     (
         "formation.start",
         "Founding days recorded",

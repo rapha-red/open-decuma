@@ -675,6 +675,7 @@ fn zeilen(z: &[est::Zeile], sp: decuma_commands::Sprache) -> Vec<crate::jahr_mel
         .map(|z| crate::jahr_meldung::Zeile {
             schluessel: z.schluessel.into(),
             nr: z.nr.map(u32::from),
+            formularzeile: None,
             bezeichnung: crate::jahr_meldung::bezeichnung(z.schluessel, sp),
             herkunft: serde_json::to_value(z.herkunft)
                 .ok()
@@ -689,6 +690,7 @@ fn rechenzeile(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_
     crate::jahr_meldung::Zeile {
         schluessel: k.into(),
         nr: None,
+        formularzeile: None,
         bezeichnung: crate::jahr_meldung::bezeichnung(k, sp),
         herkunft: "rechenschritt".into(),
         wert: Some(crate::jahr_meldung::zwei(b)),
@@ -762,6 +764,24 @@ pub async fn als_meldung(
             }
         }
     }
+    // The lines of the official form of the year, where the rule data name them (none for a year
+    // without a version).
+    if let Some(tag) = NaiveDate::from_ymd_opt(jahr, 12, 31)
+        && let Ok(v) = decuma_buchhaltung::regeln::version(ctx, "abschluss", "formularzeilen", tag).await
+    {
+        for z in &mut b.zeilen {
+            z.formularzeile = formularzeile(&v.inhalt, art.kurz(), &z.schluessel);
+        }
+    }
     b.zusatz = json!({ "vordrucke": e.vordrucke });
     Ok(b)
+}
+
+/// The line of the official form of scheme line `schluessel` of the return `art` (kst, gewst) in
+/// the entries of the rule data `abschluss` `formularzeilen`, as "<Vordruck>, Zeile <n>".
+pub fn formularzeile(eintraege: &[Value], art: &str, schluessel: &str) -> Option<String> {
+    let e = eintraege
+        .iter()
+        .find(|e| e["schluessel"] == format!("{art}.{schluessel}"))?;
+    Some(format!("{}, Zeile {}", e["vordruck"].as_str()?, e["zeile"].as_i64()?))
 }

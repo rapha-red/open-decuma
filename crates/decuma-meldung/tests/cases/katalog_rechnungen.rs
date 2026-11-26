@@ -1160,10 +1160,171 @@ fn idnr_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
     }
 }
 
-fn eingang_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand};
     use decuma_buchhaltung::rechnungspruefung::{self as rp, EmpfaengerAntwort, EmpfaengerWirkung};
     use decuma_buchhaltung::regeln::{steuer_aus_brutto, steuer_aus_netto};
+    let grenze = || -> Result<Betrag, String> {
+        let (_, _, v) = r
+            .roh
+            .iter()
+            .find(|(a, k, _)| *a == Art::Grenze && k == "kleinbetragsrechnung")
+            .ok_or("grenze kleinbetragsrechnung")?;
+        Ok(betrag(v[0]["betrag"].as_str().ok_or("betrag")?))
+    };
+    let txt = |x: &str| {
+        Some(Feld {
+            wert: x.to_string(),
+            zustand: Zustand::Gelesen,
+        })
+    };
+    let geld = |x: &str| {
+        Some(Feld {
+            wert: betrag(x),
+            zustand: Zustand::Gelesen,
+        })
+    };
+    let datum = |x: &str| {
+        x.parse::<NaiveDate>().ok().map(|wert| Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        })
+    };
+    // A complete invoice of 1,200.00 net at 19 percent (re-eingang-001 and the base of -002).
+    let voll = || Felder {
+        aussteller: txt("Muster Lieferant GmbH"),
+        aussteller_anschrift: txt("Musterweg 1, 12345 Musterstadt"),
+        aussteller_steuernummer: txt("DE999999999"), // leakguard: allow
+        empfaenger: txt("Muster GmbH"),
+        empfaenger_anschrift: txt("Musterstraße 1, 12345 Musterstadt"),
+        belegdatum: datum("2026-05-10"),
+        leistungsdatum: datum("2026-05-10"),
+        rechnungsnummer: txt("R-1"),
+        leistung: txt("Beratung"),
+        zeilen: vec![ZeileFelder {
+            netto: geld("1200.00"),
+            steuersatz: geld("19"),
+            steuer: geld("228.00"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // A till receipt with only the data of § 33 UStDV (re-eingang-003 and -004).
+    let bon = |brutto: &str| Felder {
+        aussteller: txt("Muster Markt"),
+        aussteller_anschrift: txt("Marktplatz 1, 12345 Musterstadt"),
+        belegdatum: datum("2026-05-10"),
+        leistung: txt("Büromaterial"),
+        zeilen: vec![ZeileFelder {
+            brutto: geld(brutto),
+            steuersatz: geld("19"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
     match id {
+        "re-eingang-001" => {
+            let x = rp::pruefen(&voll(), betrag("1428.00"), grenze()?);
+            soll(
+                "complete, Vorsteuer",
+                (
+                    x.fehlend().is_empty(),
+                    steuer_aus_netto(betrag("1200.00"), Betrag::from(19)),
+                ),
+                (true, betrag(s(e, "vorsteuer").unwrap_or_default())),
+            )
+        }
+        "re-eingang-002" => {
+            // Each invoice lacks one datum: the warning names its number of § 14 Abs. 4 Satz 1 UStG.
+            let faelle: [(i64, Felder); 4] = [
+                (
+                    1,
+                    Felder {
+                        empfaenger: None,
+                        empfaenger_anschrift: None,
+                        ..voll()
+                    },
+                ),
+                (
+                    2,
+                    Felder {
+                        aussteller_steuernummer: None,
+                        ..voll()
+                    },
+                ),
+                (
+                    3,
+                    Felder {
+                        leistungsdatum: None,
+                        ..voll()
+                    },
+                ),
+                (4, {
+                    let mut f = voll();
+                    f.zeilen[0].steuer = None;
+                    f
+                }),
+            ];
+            for (n, f) in faelle {
+                let x = rp::pruefen(&f, betrag("1428.00"), grenze()?);
+                let norm = x.fehlend().first().map(|p| p.norm).unwrap_or_default();
+                let w = s(nr(e, n)?, "warnung").unwrap_or_default();
+                soll(&format!("nr {n}"), w.starts_with(norm), true)?;
+            }
+            Ok(())
+        }
+        "re-eingang-003" => {
+            let x = rp::pruefen(&bon("250.00"), betrag("250.00"), grenze()?);
+            soll(
+                "Kleinbetragsrechnung",
+                (x.kleinbetrag, x.fehlend().is_empty()),
+                (true, true),
+            )?;
+            soll(
+                "Vorsteuer",
+                steuer_aus_brutto(betrag("250.00"), Betrag::from(19)),
+                betrag(s(e, "vorsteuer").unwrap_or_default()),
+            )
+        }
+        "re-eingang-004" => {
+            let x = rp::pruefen(&bon("250.01"), betrag("250.01"), grenze()?);
+            let fehlt: Vec<&str> = x.fehlend().iter().map(|p| p.code).collect();
+            soll(
+                "every datum of § 14 Abs. 4 UStG",
+                (
+                    x.kleinbetrag,
+                    [
+                        "name_anschrift_empfaenger",
+                        "steuernummer_leistender",
+                        "rechnungsnummer",
+                        "leistungszeitpunkt",
+                        "entgelt",
+                        "steuersatz_und_betrag",
+                    ]
+                    .iter()
+                    .all(|c| fehlt.contains(c)),
+                ),
+                (false, true),
+            )
+        }
+        "re-eingang-013" | "re-eingang-014" => {
+            let x = g.get("rechnung").ok_or("rechnung")?;
+            let leistung: NaiveDate = s(x, "leistung_ausgefuehrt")
+                .and_then(|d| d.parse().ok())
+                .ok_or("leistung")?;
+            let am = s(x, "uebermittelt").and_then(|d| d.parse().ok()).unwrap_or(leistung);
+            let b = rp::format_befund(
+                &crate::einnahmen::uebergang(r),
+                true,
+                None,
+                false,
+                leistung,
+                am,
+                betrag(s(x, "brutto").unwrap_or_default()),
+            );
+            // -013: the format does not hinder the Vorsteuer; -014: refused (no deduction on its own).
+            soll("format", b == rp::Formbefund::Pflicht, id == "re-eingang-014")
+        }
         "re-eingang-005" => {
             for x in liste(g, "belege") {
                 let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
@@ -1444,7 +1605,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "summe" if f.get("erwartet").is_some() => summen_fall(r, &g, e),
         "code" | "typ" | "nummer" => code_fall(r, id, &g, e),
         "idnr" => idnr_fall(r, id, &g, e),
-        "eingang" => eingang_fall(id, &g, e),
+        "eingang" => eingang_fall(r, id, &g, e),
         "format" => format_fall(id, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }

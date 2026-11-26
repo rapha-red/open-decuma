@@ -137,7 +137,7 @@ test('Jahreserklärungen: Abstimmung, Wartezustand, Angabe, Freigabe mit zweitem
   await page.goto('/#/steuern/einstellungen')
   await expect(page.getByTestId('berater')).toContainText('Nicht eingestellt')
   await page.getByLabel('Gilt ab Steuerjahr').fill('2026')
-  await page.getByRole('button', { name: 'Speichern' }).click()
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click()
   await expect(page.getByTestId('berater')).toContainText('Gilt ab Steuerjahr 2026')
   await shot(page, 'einstellungen', info.project.name)
   await page.goto('/#/steuern/gewst-2026')

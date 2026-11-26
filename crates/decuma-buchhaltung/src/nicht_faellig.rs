@@ -53,7 +53,7 @@ fn haben(seite: &str, b: Betrag) -> Betrag {
 /// of the Rechnung less the shares moved up to the day).
 pub async fn offen(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<Vec<OffeneSteuer>, Error> {
     let ist: bool = sqlx::query_scalar(
-        "select exists(select 1 from stammdaten_verlauf where feld = 'besteuerungsart' and wert = '\"ist\"'::jsonb)",
+        "select exists(select 1 from stammdaten_stand where feld = 'besteuerungsart' and wert = '\"ist\"'::jsonb)",
     )
     .fetch_one(ctx.db())
     .await?;

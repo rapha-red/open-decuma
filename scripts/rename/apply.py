@@ -78,7 +78,7 @@ def protected_ranges(text):
     out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*"(?:zustand|state)"[^{}]*\}|\{[^{}]*"(?:zustand|state)"[^{}]*"wert"[^{}]*\}', text)]
     # stored Angabe values (`werte`) keep their German keys
     out += [(m.start(), m.end()) for m in re.finditer(r'\("[a-z_]+", json!\(\{[^{}]*\}\)\)', text)]
-    for m in re.finditer(r'"(?:werte?|bezug)":\s*\{', text):
+    for m in re.finditer(r'"(?:werte?|bezug|felder)":\s*\{', text):
         depth, j = 0, m.end() - 1
         while j < len(text):
             depth += {'{': 1, '}': -1}.get(text[j], 0)
@@ -298,6 +298,7 @@ def edit(path, text):
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
         t = re.sub(r'(\["felder"\]\["[a-z_]+"\])\["state"\]', r'\1["zustand"]', t)
+        t = t.replace('["felder"]["rows"]', '["felder"]["zeilen"]')
         # a read into stored Angabe values keeps the German key
         t = re.sub(r'(\["(?:werte?|eigenbeleg)"\])\["([a-z_]+)"\]', lambda m: m.group(1) + '["' + (RF.get(m.group(2)) or m.group(2)) + '"]', t)
         # the context sent to a decision port is the port's own format (German keys)

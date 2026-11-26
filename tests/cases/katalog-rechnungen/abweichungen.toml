@@ -23,26 +23,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: no e-invoice for turnovers tax-free under § 4 Nr. 8 ff. UStG; the writer refuses and the person issues a PDF (ADR 0029). The catalog expects category E with a text naming the provision; the Kategorie erloes_steuerfrei does not know the provision."
 
 [[abweichung]]
-id = "re-eingang-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
-
-[[abweichung]]
-id = "re-eingang-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
-
-[[abweichung]]
-id = "re-eingang-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
-
-[[abweichung]]
-id = "re-eingang-004"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
-
-[[abweichung]]
 id = "re-eingang-006"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
@@ -69,16 +49,6 @@ herleitung = "Not built: the product does not check an incoming invoice against 
 
 [[abweichung]]
 id = "re-eingang-012"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
-
-[[abweichung]]
-id = "re-eingang-013"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
-
-[[abweichung]]
-id = "re-eingang-014"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
 

@@ -73,8 +73,8 @@ pub(crate) async fn zeilen(
             "a Skonto on own revenue under Istversteuerung is not booked by this product",
             "Ein Skonto auf eigene Umsätze bei Istversteuerung bucht dieses Produkt nicht.",
         )
-        .next("That depends on your case. Decuma does not decide it. Record the payment received without differenz and leave the rest open.")
-        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die erhaltene Zahlung ohne differenz und lass den Rest offen."));
+        .next("That depends on your case. Decuma does not decide it. Record the payment received without a deduction; the rest stays open.")
+        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die erhaltene Zahlung ohne Abzug; der Rest bleibt offen."));
     }
     let art = p.art;
     korrektur(
@@ -153,8 +153,8 @@ pub(crate) async fn korrektur(
                     r.bezeichnung
                 ),
             )
-            .next("That depends on your case. Decuma does not decide it. Record the payment without differenz and leave the rest open.")
-            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Zahlung ohne differenz und lass den Rest offen."));
+            .next("That depends on your case. Decuma does not decide it. The open amount stays; record a payment without a deduction.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Der offene Betrag bleibt stehen; eine Zahlung erfasst du ohne Abzug."));
         }
         anteile.push(Anteil {
             brutto: *brutto,

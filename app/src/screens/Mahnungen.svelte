@@ -22,6 +22,7 @@
   import Naechster from '../lib/Naechster.svelte'
   import Icon from '../lib/Icon.svelte'
   import MahnEinstellungen from './MahnEinstellungen.svelte'
+  import Forderungsausfall from '../lib/Forderungsausfall.svelte'
 
   let { id }: { id?: string } = $props()
   const basis = '#/einnahmen/mahnungen'
@@ -98,6 +99,7 @@
   const aussetzen = (e: SubmitEvent) => (e.preventDefault(), tun(() => command('dunning_case.suspend', { invoice_id: fall!, reason: grund.trim() }), t('ma.ausgesetzt')).then(() => (grund = '')))
   const fortsetzen = () => tun(() => command('dunning_case.resume', { invoice_id: fall! }), t('ma.fortgesetzt'))
 
+  let ausfall = $state(false)
   let senden = $state(false)
   let zweite = $state(false)
   async function sendenJetzt(bestaetigt = false) {
@@ -191,6 +193,10 @@
         <div class="actions left"><button type="button" class="btn primary" onclick={erstellen}>{t('ma.erstellen', { n: m.next_level.level })}</button></div>
       {:else if m.state === 'alle_stufen_gesendet'}
         <p class="note">{t('ma.alle')}</p>
+      {/if}
+      {#if posten && ['offen', 'ausgesetzt', 'alle_stufen_gesendet'].includes(m.zustand)}
+        <div class="actions left"><button type="button" class="btn" data-testid="ausfall" onclick={() => (ausfall = true)}>{t('opd.aus.do')}</button></div>
+        <Forderungsausfall bind:open={ausfall} postenId={posten} betrag={m.offen} ondone={laden} />
       {/if}
 
       {#if m.state === 'offen' || m.state === 'ausgesetzt'}

@@ -73,6 +73,14 @@ fn check_fails_on_an_entry_without_source() {
     );
     assert!(f.iter().any(|x| x.ends_with("role bank names 0110 and 0120")), "{f:?}");
 
+    // Data from the E-Bilanz taxonomy keep the notice of XBRL Deutschland e.V.
+    let mut files = fixtures("beispiel");
+    let url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip";
+    files[0].text = files[0].text.replacen("url = \"", &format!("url = \"{url}#"), 1);
+    assert!(pruefen(&files).iter().any(|x| x.contains("without the notice")));
+    files[0].text = format!("# {}\n{}", decuma_regelwerk::XBRL_VERMERK, files[0].text);
+    assert_eq!(pruefen(&files), Vec::<String>::new());
+
     // Without a valid-from date, and with overlapping ranges of the same rule set.
     let mut files = fixtures("beispiel");
     files[0].text = files[0]
@@ -131,8 +139,16 @@ async fn changed_file_of_a_loaded_version_stops_the_start() {
     let (db, exec) = instance().await;
     let mut files = fixtures("beispiel");
     assert_eq!(laden(&exec.pool, &files, now()).await.unwrap(), 2);
-    // A restart with the same files loads nothing new.
+    // A restart with the same files loads nothing new; a comment (a notice in the header) is no change.
     assert_eq!(laden(&exec.pool, &files, now()).await.unwrap(), 0);
+    let mit_vermerk: Vec<Datei> = files
+        .iter()
+        .map(|d| Datei {
+            name: d.name.clone(),
+            text: format!("# {}\n{}", decuma_regelwerk::XBRL_VERMERK, d.text),
+        })
+        .collect();
+    assert_eq!(laden(&exec.pool, &mit_vermerk, now()).await.unwrap(), 0);
 
     files[0].text = files[0].text.replace("tage_nach_ende = 10", "tage_nach_ende = 11");
     let err = laden(&exec.pool, &files, now()).await.unwrap_err().to_string();

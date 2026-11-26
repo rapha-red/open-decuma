@@ -90,7 +90,7 @@
     </ul>
   {/if}
   {#if frage.length >= 2}<p class="small"><a href={'#/suche/' + encodeURIComponent(frage)}>{t('cmd.alle', { q: frage })}</a></p>{/if}
-  {#if app.links.gehostet}<ErweiterungEinschub ort="startseite.befehlsfeld" daten={{}} />{:else}<p class="quiet small" data-testid="cmd-quiet">{t('cmd.quiet')}</p>{/if}
+  {#if app.links.gehostet}<ErweiterungEinschub ort="startseite.befehlsfeld" daten={{}} />{:else if !app.links.lesung}<p class="quiet small" data-testid="cmd-quiet">{t('cmd.quiet')}</p>{/if}
 </div>
 
 <style>

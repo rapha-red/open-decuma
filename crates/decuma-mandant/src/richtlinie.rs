@@ -9,7 +9,7 @@
 use decuma_commands::bedingung::{Bedingung, Feldtyp, Op};
 use decuma_commands::{
     Access, Actor, BoxFuture, Code, Command, Ctx, Decision, Entry, Error, Freigabeklasse, KONTO_MIT_SCHLUESSEL, Kind,
-    Policy, Target,
+    Policy, Sprache, Target,
 };
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
@@ -66,10 +66,16 @@ fn nur_lesen(app: bool, entry: &Entry) -> Error {
             .next("Connect the app again with the rights it needs.")
             .next_de("Verbinde die App neu mit den Rechten, die sie braucht.");
     }
-    let (next, next_de) = match entry.freigabeklasse.map(klasse_str) {
+    let (next, next_de) = match entry.freigabeklasse {
         Some(k) => (
-            format!("Create an API-Schlüssel with the Freigabeklasse {k} for this."),
-            format!("Leg dafür einen API-Schlüssel mit der Freigabeklasse {k} an."),
+            format!(
+                "Create an API-Schlüssel that may \"{}\" for this.",
+                k.bezeichnung(Sprache::En)
+            ),
+            format!(
+                "Leg dafür einen API-Schlüssel an, der „{}“ darf.",
+                k.bezeichnung(Sprache::De)
+            ),
         ),
         None => (
             "Create an API-Schlüssel with a Freigabeklasse for this.".to_string(),
@@ -542,7 +548,15 @@ impl Policy for Richtlinie {
             if kind == "api_schluessel" && !in_klassen(&klassen, klasse) {
                 return Err(
                     Error::new(Code::NotAllowed, "outside the Freigabeklassen of this API-Schlüssel")
-                        .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels."),
+                        .de("Das liegt außerhalb der Freigabeklassen dieses API-Schlüssels.")
+                        .next(format!(
+                            "Use an API-Schlüssel that may \"{}\".",
+                            klasse.bezeichnung(Sprache::En)
+                        ))
+                        .next_de(format!(
+                            "Nimm einen API-Schlüssel, der „{}“ darf.",
+                            klasse.bezeichnung(Sprache::De)
+                        )),
                 );
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {

@@ -1470,6 +1470,16 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
 mod tests {
     use super::*;
 
+    /// An account kept in another currency is refused neutrally (kb umsatzsteuer/waehrungsumrechnung.md,
+    /// "Bankkonto in fremder Währung": no rule for the euro amount of each line, the import is refused).
+    #[test]
+    fn foreign_currency_account_refused() {
+        let e = mt_saldo("C260131USD100,00", "60F").unwrap_err();
+        assert_eq!(e.code, decuma_commands::Code::Validation);
+        assert!(e.message.contains("USD") && e.next_step.is_some(), "{e:?}");
+        assert!(mt_saldo("C260131EUR100,00", "60F").is_ok());
+    }
+
     #[test]
     fn csv_quotes_and_mt940_dates() {
         assert_eq!(

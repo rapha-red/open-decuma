@@ -47,6 +47,22 @@ pub enum Freigabeklasse {
     Einreichung,
 }
 
+impl Freigabeklasse {
+    /// The name a person or an agent reads in a text, never the code: the same words as the app's
+    /// one list of classes (`klasse.*` in app/src/lib/strings.ts; a test keeps them equal).
+    pub fn bezeichnung(self, sp: Sprache) -> &'static str {
+        let (en, de) = match self {
+            Freigabeklasse::LedgerWrite => ("Book", "Buchen"),
+            Freigabeklasse::Filing => ("Transmit Meldungen", "Meldungen übermitteln"),
+            Freigabeklasse::Money => ("Payment", "Zahlung"),
+            Freigabeklasse::ExternalCommunication => ("External communication", "Kommunikation nach außen"),
+            Freigabeklasse::Sammelkorrektur => ("Sammelkorrektur", "Sammelkorrektur"),
+            Freigabeklasse::Einreichung => ("Einreichung", "Einreichung"),
+        };
+        sp.pick(en, de)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
@@ -294,6 +310,11 @@ pub enum Sprache {
     En,
 }
 
+/// The singular or plural form for a count: `plural(n, "Bankumsatz ist", "Bankumsätze sind")`.
+pub fn plural<'a>(n: usize, eins: &'a str, mehr: &'a str) -> &'a str {
+    if n == 1 { eins } else { mehr }
+}
+
 impl Sprache {
     /// An amount as text: "3.492,00 €" in German, "EUR 3,492.00" in English.
     pub fn eur(self, b: Betrag) -> String {
@@ -466,16 +487,25 @@ impl Error {
     /// `detail` and `next_step` for the audience: API, CLI and MCP keep the precise technical
     /// texts; a person in the web app (`web`) gets plain words where a text is technical, and the
     /// precise text of an internal error never.
+    ///
+    /// The one way an error leaves the server (REST problem, MCP tool error): the text of an
+    /// internal error (a database message naming relations and constraints, a stack of causes)
+    /// reaches no caller; it goes to the server log here.
     pub fn texte(&self, sprache: Sprache, web: bool) -> (&str, &str) {
+        if self.code == Code::Internal {
+            tracing::error!(error = %self.message, "internal error");
+            let (d, n) = self.code.fuer_menschen(sprache);
+            // A program's caller is told to report it to the operator, who has the log.
+            return (d, if web { n } else { self.code.next_step(sprache) });
+        }
         let (detail, next) = (self.detail(sprache), self.next_step(sprache));
         if !web {
             return (detail, next);
         }
         let (d, n) = self.code.fuer_menschen(sprache);
-        let intern = self.code == Code::Internal;
         (
-            if intern || technisch(detail) { d } else { detail },
-            if intern || technisch(next) { n } else { next },
+            if technisch(detail) { d } else { detail },
+            if technisch(next) { n } else { next },
         )
     }
 }
@@ -501,12 +531,16 @@ impl From<sqlx::Error> for Error {
             return Error::new(Code::Conflict, "a value that must be unique is already in use")
                 .de("Ein Wert, der eindeutig sein muss, wird schon verwendet.");
         }
-        // A check constraint or a rule trigger of the schema: the message is the schema's own.
+        // A check constraint: the database's text names relations and constraints, so it stays
+        // in the server log and the caller gets a neutral refusal with a next step.
         if let sqlx::Error::Database(d) = &e
             && d.code().as_deref() == Some("23514")
         {
-            return Error::new(Code::Validation, d.message().to_string())
-                .de(format!("Diese Angabe verletzt eine Regel: {}", d.message()));
+            tracing::warn!(error = %e, "check constraint");
+            return Error::new(Code::Validation, "this entry does not fit the stored data")
+                .de("Diese Angabe passt nicht zu den gespeicherten Daten.")
+                .next("Check the values and try again; if it persists, contact support.")
+                .next_de("Prüfe deine Angaben und versuche es noch einmal; wenn es bleibt, melde dich beim Support.");
         }
         Error::new(Code::Internal, e.to_string())
     }
@@ -1023,7 +1057,8 @@ pub trait Policy: Send + Sync {
         actor: &'a Actor,
         target: Target,
     ) -> BoxFuture<'a, Result<Access, Error>>;
-    /// `payload` is the validated payload (conditions of the Freigaberichtlinie read it).
+    /// `payload` is the payload as sent (conditions of the Freigaberichtlinie read it; a refusal
+    /// comes before validation, a decision counts only for a valid payload).
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -1251,10 +1286,13 @@ impl Executor {
         let payload = redact(&call.payload, entry.secret);
         if let Some(key) = &call.idempotency_key {
             if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
-                return Err(
-                    Error::new(Code::Validation, format!("{} takes no idempotency key", entry.name))
-                        .de("Dieser Aufruf nimmt keinen Idempotency-Key."),
-                );
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("{} takes no Idempotency-Key: only Commands that are safe to repeat by key take one", entry.name),
+                )
+                .de(format!("{} nimmt keinen Idempotency-Key: nur Commands, die sich per Schlüssel sicher wiederholen lassen, nehmen einen.", entry.name))
+                .next("Send the call without the Idempotency-Key header; the Commands that take one list it as a parameter in the OpenAPI document (/v1/openapi.json).")
+                .next_de("Sende den Aufruf ohne den Header Idempotency-Key; welche Commands einen nehmen, steht als Parameter im OpenAPI-Dokument (/v1/openapi.json)."));
             }
             let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "select payload, result from {prefix}command_log
@@ -1499,8 +1537,8 @@ async fn datei_anfuegen(
     Ok(v)
 }
 
-/// Steps 3 and 4 of execution for a Command: validate, the mark "human Inhaber only", the second
-/// factor, the Freigaberichtlinie, and the Begründung an Agent owes for every write. Shared by
+/// Steps 3 and 4 of execution for a Command: the mark "human Inhaber only", the second factor,
+/// the Freigaberichtlinie's refusal, then validate, then its decision, and the Begründung an Agent owes for every write. Shared by
 /// [`Executor::execute`] and the dry run `command.check`, so both always answer alike.
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
@@ -1510,7 +1548,6 @@ pub(crate) async fn pruefen(
     call: &Call,
     entry: &Entry,
 ) -> Result<(), Error> {
-    (entry.validate)(&call.payload)?;
     let durch_richtlinie = entry.human_inhaber_only
         && entry.freigabeklasse == Some(Freigabeklasse::Filing)
         && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
@@ -1529,11 +1566,13 @@ pub(crate) async fn pruefen(
     {
         return Err(zweiter_faktor_fehlt(entry));
     }
-    if policy
+    // Who may not run this Command hears so before anything about its payload, on every surface;
+    // the decision reads the payload only once it is valid (validation leaves it unchanged).
+    let entscheidung = policy
         .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
-        .await?
-        == Decision::AskHuman
-    {
+        .await?;
+    (entry.validate)(&call.payload)?;
+    if entscheidung == Decision::AskHuman {
         return Err(needs_confirmation(entry, &call.payload));
     }
     if matches!(call.actor, Actor::Agent { .. }) && call.begruendung.as_deref().is_none_or(|b| b.trim().is_empty()) {
@@ -1713,7 +1752,12 @@ mod tests {
                 let e = Error::new(code, "name the Decuma-Mandant header").de("Header fehlt");
                 let (d, n) = e.texte(s, true);
                 assert!(!technisch(d) && !technisch(n), "{code:?} {s:?}: {d} {n}");
-                assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+                if code == Code::Internal {
+                    // An internal error passes its text to no caller (it may quote the database).
+                    assert_eq!(e.texte(s, false), (code.fuer_menschen(s).0, code.next_step(s)));
+                } else {
+                    assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+                }
             }
         }
         assert!(
@@ -1762,5 +1806,32 @@ mod tests {
             Some(Sprache::De)
         );
         assert_eq!(Sprache::from_tag("de_DE.UTF-8"), Some(Sprache::De));
+    }
+}
+
+#[cfg(test)]
+mod klassen_tests {
+    use super::{Freigabeklasse, Sprache};
+
+    #[test]
+    fn class_names_are_the_words_of_the_app() {
+        let strings = include_str!("../../../app/src/lib/strings.ts");
+        for k in [
+            Freigabeklasse::LedgerWrite,
+            Freigabeklasse::Filing,
+            Freigabeklasse::Money,
+            Freigabeklasse::ExternalCommunication,
+            Freigabeklasse::Sammelkorrektur,
+            Freigabeklasse::Einreichung,
+        ] {
+            let code = serde_json::to_value(k).unwrap();
+            let zeile = format!(
+                "'klasse.{}': {{ de: '{}', en: '{}' }}",
+                code.as_str().unwrap(),
+                k.bezeichnung(Sprache::De),
+                k.bezeichnung(Sprache::En)
+            );
+            assert!(strings.contains(&zeile), "{zeile}");
+        }
     }
 }

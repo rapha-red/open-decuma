@@ -734,16 +734,20 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
     );
 }
 
-/// A Mandant without a balance sheet has no Bilanz and no GuV: refused with not_allowed and a
-/// next step; a juristische Person cannot choose the Einnahmenüberschussrechnung.
+/// A Mandant without a balance sheet has no Bilanz and no GuV: an unset Gewinnermittlung is the
+/// Rückfrage with the proposal (never read as "no Bilanz"), a stated EÜR refused with not_allowed;
+/// a juristische Person cannot choose the Einnahmenüberschussrechnung.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_balance_sheet_bilanz_and_guv_are_refused() {
     let i = start("2026-06-15T09:00:00Z").await;
     let (t, m) = i.neu("ek@example.com", "natuerliche_person").await;
     for name in ["report.balance_sheet", "report.profit_and_loss"] {
         let (s, r) = i.qs(&t, &m, name, json!({})).await;
-        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-        assert!(r["next_step"].as_str().unwrap().contains("Gewinnermittlung"));
+        assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+        assert!(
+            r["next_step"].as_str().unwrap().contains("Einnahmenüberschussrechnung"),
+            "{r}"
+        );
     }
     i.ok(
         &t,

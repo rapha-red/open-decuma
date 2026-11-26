@@ -71,6 +71,8 @@ A network failure is not a `Problem`: it is the language's own error (`URLError`
 
 `idempotency_key` makes a Command safe to repeat. The same key with the same payload returns the first result unchanged and runs nothing; the result then carries the warning `dublette`. The same key with another payload is `idempotency_conflict`. Derive the key from the work (a Beleg hash, a bank transaction id), not from the attempt, so that a restarted harness repeats the key.
 
+Over plain REST the key is the header `Idempotency-Key`: 1 to 255 visible ASCII characters, for example a UUID. Only the Commands that are safe to repeat by key take one; their entry in the OpenAPI document lists the parameter `Idempotency-Key`. A key on any other Command or on a call without sign-in, and an empty, too long or non-ASCII key, is refused with `validation` (422) before anything runs; `detail` says which of these it is. Queries ignore the header. A key is scoped to the Mandant, the Command and the caller.
+
 ## Begründung
 
 Every Command an Agent issues needs a non-empty Begründung (`validation` otherwise); the MCP server requires it of every tool. With an API-Schlüssel over REST it is optional, but send it: it is stored with the Command in the Command-Log (GoBD evidence of who did what and why) and shows in `history.list`.

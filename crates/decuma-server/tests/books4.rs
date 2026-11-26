@@ -641,6 +641,37 @@ async fn forderungsausfall_and_a_later_quota() {
         kz_leer(&i, &t, &m, "ustva-2026-11", "50").await,
         "none at the later quota"
     );
+    // A key this product does not correct is refused with a next step in plain words, no field name.
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-101",
+            "2026-06-15",
+            "erloes_eu_unternehmer",
+            "500.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/forderung.ausbuchen", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("accept-language", "de")
+        .json(&json!({ "payload": { "posten_id": r["buchung_id"], "datum": "2026-09-12", "grund": "insolvenz" }, "begruendung": "Insolvenz" }))
+        .send()
+        .await
+        .unwrap();
+    let e: Value = r.json().await.unwrap();
+    assert_eq!(
+        e["next_step"].as_str(),
+        Some(
+            "Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Der offene Betrag bleibt stehen; eine Zahlung erfasst du ohne Abzug."
+        ),
+        "{e}"
+    );
     i.ende().await;
 }
 
@@ -2161,5 +2192,165 @@ async fn warten_auf_berichtigte_rechnung() {
         )
         .await;
     assert_eq!(s, 409, "received once");
+    i.ende().await;
+}
+
+fn zeile_auf(bu: &Value, konto: &str) -> Option<Betrag> {
+    bu["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["konto"] == konto)
+        .map(|z| dec(&z["betrag"]))
+        .reduce(|a, b| a + b)
+}
+
+/// The checks and inputs of the capture of #124 (cases tests/cases/ausgaben/eingangsrechnung.toml,
+/// mitbenutzung.toml): an invoice with German tax and a foreign USt-IdNr. asks for the issuer's
+/// seat (abroad: not booked, at home: booked); a PDF invoice of an issuer at home for a service of
+/// 2028 is refused with `validation` unless the person names a way; an asset of 600.00 asks for
+/// the choice of the year and is booked on 0670 after "sofortabzug", one of 1,200.00 on 0690;
+/// mixed use of an Einzelunternehmer books the business share and the rest on 2101, a GmbH is
+/// refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn eingangsrechnung_checks_and_inputs_at_capture() {
+    let i = start("2028-03-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("eingang5@example.org", "natuerliche_person", "soll", false)
+        .await;
+    let zeile = |netto: &str| json!({ "kategorie": "buerobedarf", "netto": netto, "steuersatz": "19" });
+    let erfasse = |nr: &str, beleg: &Value, zeilen: Value, extra: Value| {
+        let mut p = json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": "2028-03-02",
+            "leistungsdatum": "2028-03-01", "rechnungsnummer": nr, "rechnung_erhalten_am": "2028-03-02",
+            "zeilen": zeilen } });
+        for (k, v) in extra.as_object().unwrap() {
+            if k == "aussteller_steuernummer" {
+                p["belegdaten"][k] = v.clone();
+            } else {
+                p[k] = v.clone();
+            }
+        }
+        p
+    };
+    // The seat: a USt-IdNr. of another member state asks; "eu" books nothing, "inland" books.
+    for (nr, antwort, gebucht) in [("S-1", "eu", false), ("S-2", "inland", true)] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "buchung.erfassen",
+                erfasse(
+                    nr,
+                    &bel,
+                    json!([zeile("100.00")]),
+                    json!({ "aussteller_steuernummer": "IE9999999XX", "e_rechnung_weg": "objektiver_nachweis" }), // leakguard: allow
+                ),
+            )
+            .await;
+        assert!(r["buchung_id"].is_null() && r["rueckfrage_id"].is_string(), "{nr}: {r}");
+        let a = i
+            .ok(
+                &t,
+                &m,
+                "rueckfrage.beantworten",
+                json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": antwort }),
+            )
+            .await;
+        assert_eq!(a["buchung_id"].is_string(), gebucht, "{nr}: {a}");
+    }
+    // The format: a PDF of an issuer at home for a service of 2028.
+    let bel = i.beleg(&t, &m, "F-1").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse("F-1", &bel, json!([zeile("1000.00")]), json!({})),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("E-Rechnung"), "{r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse(
+                "F-1",
+                &bel,
+                json!([zeile("1000.00")]),
+                json!({ "e_rechnung_weg": "uebergangsregel_angenommen" }),
+            ),
+        )
+        .await;
+    assert!(codes(&r).contains(&"e_rechnung_fehlt".to_string()), "{r}");
+    let weg = json!({ "e_rechnung_weg": "objektiver_nachweis" });
+    // An asset of 600.00: the choice of the year first, then 0670; 1,200.00 on 0690; 200.00 an expense.
+    let mut gut = zeile("600.00");
+    gut["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true });
+    let bel = i.beleg(&t, &m, "A-1").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse("A-1", &bel, json!([gut]), weg.clone()),
+        )
+        .await;
+    assert!(r["rueckfrage_id"].is_string(), "{r}");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "rueckfrage.beantworten",
+            json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": "sofortabzug" }),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": a["buchung_id"] }))
+        .await;
+    assert_eq!(zeile_auf(&bu, "0670"), Some(b("600.00")), "{bu}");
+    for (nr, netto, konto) in [("A-2", "1200.00", "0690"), ("A-3", "200.00", "6815")] {
+        let mut gut = zeile(netto);
+        gut["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true });
+        let bel = i.beleg(&t, &m, nr).await;
+        let r = i
+            .ok(&t, &m, "buchung.erfassen", erfasse(nr, &bel, json!([gut]), weg.clone()))
+            .await;
+        let bu = i
+            .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+            .await;
+        assert_eq!(zeile_auf(&bu, konto), Some(b(netto)), "{nr}: {bu}");
+    }
+    // Mixed use: 60 percent of a telephone contract; the rest is a withdrawal.
+    let mut tel = zeile("100.00");
+    tel["mitbenutzung"] = json!({ "art": "laufend", "unternehmensanteil": "60" });
+    let bel = i.beleg(&t, &m, "M-1").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            erfasse("M-1", &bel, json!([tel.clone()]), weg.clone()),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_eq!(
+        (zeile_auf(&bu, "6815"), zeile_auf(&bu, "1406"), zeile_auf(&bu, "2101")),
+        (Some(b("60.00")), Some(b("11.40")), Some(b("47.60"))),
+        "{bu}"
+    );
+    let (tg, mg) = i
+        .mandant("eingang5-gmbh@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&tg, &mg, "M-2").await;
+    let (s, r) = i
+        .cmd(&tg, &mg, "buchung.erfassen", erfasse("M-2", &bel, json!([tel]), weg))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     i.ende().await;
 }

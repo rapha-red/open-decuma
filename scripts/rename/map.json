@@ -816,6 +816,8 @@
   "crates/decuma-buchhaltung/src/datev.rs::Satz",
   "crates/decuma-buchhaltung/src/datev.rs::Steuer",
   "crates/decuma-buchhaltung/src/eingang.rs::Feld",
+  "crates/decuma-buchhaltung/src/eingang.rs::Felder",
+  "crates/decuma-buchhaltung/src/eingang.rs::ZeileFelder",
   "crates/decuma-buchhaltung/src/regeln.rs::Gueltig",
   "crates/decuma-buchhaltung/src/regeln.rs::Kategorie",
   "crates/decuma-buchhaltung/src/regeln.rs::KategorieRegel",

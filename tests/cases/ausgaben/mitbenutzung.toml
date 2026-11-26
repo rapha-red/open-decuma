@@ -1,0 +1,102 @@
+# Mixed private and business use at capture (#124): the kb's examples of an Einzelunternehmerin and
+# the refusals for a company and for an object wholly assigned (its Wertabgabe per period is not
+# booked by the capture).
+
+[[fall]]
+id = "ausgaben.mitbenutzung.gegenstand_anteilig"
+titel = "Notebook 1.000,00 netto, 190,00 Vorsteuer, 70 Prozent unternehmerisch, anteilig zugeordnet"
+klasse = "object assigned to the extent of business use: Vorsteuer of the share, no Wertabgabe (kb Beispiel 2)"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Anwendung"
+norm = "Abschnitt 15.2c Abs. 2 Satz 1 Nr. 2 Buchst. b UStAE"
+norm_url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/umsatzsteuer-anwendungserlass.html"
+[fall.gegeben]
+art = "gegenstand"
+zuordnung = "anteilig"
+unternehmensanteil = "70"
+netto = "1000.00"
+vorsteuer = "190.00"
+[fall.erwartet]
+netto = "700.00"
+vorsteuer = "133.00"
+entnahme = "357.00"
+
+[[fall]]
+id = "ausgaben.mitbenutzung.laufend"
+titel = "Mobilfunkvertrag 100,00 netto, 19,00 Vorsteuer, 60 Prozent unternehmerisch"
+klasse = "service or consumable: only the business share, no Wertabgabe (kb Beispiel 3)"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Anwendung"
+norm = "Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE"
+norm_url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/umsatzsteuer-anwendungserlass.html"
+[fall.gegeben]
+art = "laufend"
+unternehmensanteil = "60"
+netto = "100.00"
+vorsteuer = "19.00"
+[fall.erwartet]
+netto = "60.00"
+vorsteuer = "11.40"
+entnahme = "47.60"
+
+[[fall]]
+id = "ausgaben.mitbenutzung.unter_zehn_prozent"
+titel = "Notebook, 8 Prozent unternehmerisch"
+klasse = "object used under 10 percent for the business: no Vorsteuer, no choice (kb Beispiel 4)"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Anwendung"
+norm = "§ 15 Abs. 1 Satz 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+art = "gegenstand"
+zuordnung = "ganz"
+unternehmensanteil = "8"
+netto = "1000.00"
+vorsteuer = "190.00"
+[fall.erwartet]
+behandlung = "ohne_vorsteuer"
+
+[[fall]]
+id = "ausgaben.mitbenutzung.nicht_zugeordnet"
+titel = "Notebook, 50 Prozent unternehmerisch, dem Unternehmen nicht zugeordnet"
+klasse = "object not assigned: no Vorsteuer, nothing for the business"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Folgen für die Software"
+norm = "Abschnitt 15.2c Abs. 2 Satz 1 Nr. 2 Buchst. b UStAE"
+norm_url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/umsatzsteuer-anwendungserlass.html"
+[fall.gegeben]
+art = "gegenstand"
+zuordnung = "keine"
+unternehmensanteil = "50"
+netto = "1000.00"
+vorsteuer = "190.00"
+[fall.erwartet]
+behandlung = "privat"
+
+[[fall]]
+id = "ausgaben.mitbenutzung.ganz_zugeordnet"
+titel = "Notebook, 70 Prozent unternehmerisch, ganz zugeordnet"
+klasse = "object wholly assigned: the Wertabgabe of every period is not booked by the capture, so refused"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Folgen für die Software"
+norm = "§ 3 Abs. 9a Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3.html"
+[fall.gegeben]
+art = "gegenstand"
+zuordnung = "ganz"
+unternehmensanteil = "70"
+netto = "1000.00"
+vorsteuer = "190.00"
+[fall.erwartet]
+abgelehnt = "ganz"
+
+[[fall]]
+id = "ausgaben.mitbenutzung.gesellschaft"
+titel = "GmbH: Mobilfunkvertrag, 60 Prozent unternehmerisch"
+klasse = "a company: no booking without a person's decision on Entgelt, Arbeitslohn or verdeckte Gewinnausschüttung"
+quelle_kb = "umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md#Folgen für die Software"
+norm = "§ 3 Abs. 9a, § 10 Abs. 5 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__10.html"
+[fall.gegeben]
+gesellschaft = true
+art = "laufend"
+unternehmensanteil = "60"
+netto = "100.00"
+vorsteuer = "19.00"
+[fall.erwartet]
+abgelehnt = "gesellschaft"

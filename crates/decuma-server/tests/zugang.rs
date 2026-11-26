@@ -960,7 +960,9 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
     for name in ["beispiel.verwalten", "beispiel.zahlen"] {
         let (s, r) = i.cmd(name, Some(&lesen), None, json!({})).await;
         assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
-        assert!(r["next_step"].as_str().unwrap().contains("Freigabeklasse"), "{r}");
+        // The next step names the class as people read it ("Payment"), never its code.
+        let next = r["next_step"].as_str().unwrap();
+        assert!(next.contains("API-Schlüssel") && !next.contains("money"), "{r}");
     }
     assert_eq!(i.query("mandant.get", Some(&lesen), None, json!({})).await.0, 200);
     // Exports are reading: the export of the Mandant runs and its download works with the key.
@@ -1706,7 +1708,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         (s, r),
         (
             200,
-            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
+            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
         )
     );
     // The hosted edition says so; the app then shows no command of a self-hosted installation.

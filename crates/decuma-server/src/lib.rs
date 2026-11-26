@@ -404,7 +404,7 @@ impl App {
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
         // The model ports (ADR 0045), off by default: `http` is the generic chat-completions
         // provider configured by DECUMA_LESUNG_* / DECUMA_ENTSCHEIDUNG_*; `decuma dev` offers the
-        // OCR fake with DECUMA_READING=fake. Without a provider a Beleg is stored unread.
+        // OCR fake with DECUMA_READING=fake and the decision fake with DECUMA_DECISION=fake. Without a provider a Beleg is stored unread.
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let chat = |p: &str| decuma_ports::chat::ChatCompletions::from_vars(p, env).map(Arc::new);
         let lesung = std::env::var("DECUMA_READING").unwrap_or_default();
@@ -428,7 +428,25 @@ impl App {
                     port: p,
                 })
             }
-            other => bail!("DECUMA_DECISION={other:?}: this build has no such decision provider (http)"),
+            // The fake under `decuma dev` answers what PUT /dev/entscheidung queued, else nothing.
+            "fake" if dev => {
+                let schwelle = env("DECUMA_DECISION_THRESHOLD")
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| (0.0..=1.0).contains(v))
+                    .ok_or_else(|| {
+                        anyhow::anyhow!("DECUMA_DECISION=fake needs DECUMA_DECISION_THRESHOLD (0 to 1)")
+                    })?;
+                let fake = Arc::new(decuma_ports::EntscheidungFake::default());
+                services
+                    .with(decuma_ports::Entscheidung {
+                        port: fake.clone(),
+                        schwelle,
+                    })
+                    .with_arc(fake)
+            }
+            other => bail!(
+                "DECUMA_DECISION={other:?}: this build has no such decision provider (http, or fake under decuma dev)"
+            ),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_NOTICE_SOURCE=fake. Without one only rule Hinweise exist.
@@ -612,6 +630,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
             Router::new()
                 .route("/dev/lesung", get(dateien::lesung_liste))
                 .route("/dev/lesung/{hash}", put(dateien::lesung_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::EntscheidungFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/entscheidung", put(dateien::entscheidung_setzen))
                 .with_state(fake),
         );
     }
@@ -956,17 +981,19 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-haushalt" => include_str!("../../../tests/fixtures/seeds/muster-haushalt.json"),
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
         "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
+        "muster-gmbh-verwaltung" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-verwaltung.json"),
         other => bail!("unknown seed {other}; known: {}", SEEDS.join(", ")),
     })
 }
 
 /// The names of every seed `seed` loads; each is loaded by at least one integration test
 /// (`decuma_server::seed` in crates/decuma-server/tests).
-pub const SEEDS: [&str; 4] = [
+pub const SEEDS: [&str; 5] = [
     "muster-gmbh",
     "muster-haushalt",
     "muster-gmbh-jahresabschluss",
     "muster-freiberuflerin",
+    "muster-gmbh-verwaltung",
 ];
 
 /// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
@@ -1292,6 +1319,7 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::bescheide::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
         Ok(v)
     })
 }

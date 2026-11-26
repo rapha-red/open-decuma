@@ -1,0 +1,1647 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# The German labels of the E-Bilanz positions (taxonomy 6.9, label linkbase de-gaap-ci-2025-04-01-label-de.xml,
+# role label) for the screens: the E-Bilanz, its Freigabe and the refusals name a position by its label;
+# the data file keeps the identifier. One entry per position of abschluss-ebilanz-2025-01-01.toml and per
+# fact of the Betriebsvermögensvergleich, written by scripts/ebilanz-taxonomie.py bezeichnungen.
+# kb jahresabschluss/e-bilanz-taxonomie.md, kb legal/oeffentliche-daten-und-nutzungsrechte.md.
+art = "abschluss"
+kennung = "ebilanz_bezeichnung"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "bs.ass"
+typ = "bezeichnung"
+bezeichnung = "Bilanzsumme, Summe Aktiva"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss"
+typ = "bezeichnung"
+bezeichnung = "Umlaufvermögen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.cashEquiv"
+typ = "bezeichnung"
+bezeichnung = "Kassenbestand, Bundesbankguthaben, Guthaben bei Kreditinstituten und Schecks"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.cashEquiv.bank"
+typ = "bezeichnung"
+bezeichnung = "Kassenbestand, Bundesbankguthaben, Guthaben bei Kreditinstituten und Schecks; Guthaben bei Kreditinstituten"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.cashEquiv.cash"
+typ = "bezeichnung"
+bezeichnung = "Kassenbestand, Bundesbankguthaben, Guthaben bei Kreditinstituten und Schecks; Kasse"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.affil"
+typ = "bezeichnung"
+bezeichnung = "Forderungen gegen verbundene Unternehmen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.colEntity"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, Forderungen gegen Gesellschaft/Gesamthand"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.assetManaging"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, Anteile an vermögensverwaltenden Personengesellschaften"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.corpTaxOverpayment"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, Körperschaftsteuerüberzahlungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.other"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, übrige sonstige Vermögensgegenstände"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.otherTaxRec"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, andere Forderungen gegen Finanzbehörden"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.reInsurClaim"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, Rückdeckungsansprüche aus Lebensversicherungen (kurzfristiger Verbleib)"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.shareholders"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, davon gegen Gesellschafter"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.socInsur"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, Forderungen gegen Sozialversicherungsträger"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.tradeTaxOverpayment"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, Gewerbesteuerüberzahlungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.unpaidCapital"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, eingeforderte noch ausstehende Kapitaleinlagen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.unpaidCapitalLimitedLiablePartner"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, eingeforderte noch ausstehende Kapitaleinlagen Kommanditisten"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.unpaidCapitalUnlimitedLiablePartner"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, eingeforderte noch ausstehende Kapitaleinlagen persönlich haftender Gesellschafter"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.vat"
+typ = "bezeichnung"
+bezeichnung = "Forderungen und sonstige Vermögensgegenstände, sonstige Vermögensgegenstände, Umsatzsteuerforderungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.particip"
+typ = "bezeichnung"
+bezeichnung = "Forderungen gegen Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.trade"
+typ = "bezeichnung"
+bezeichnung = "Forderungen aus Lieferungen und Leistungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.trade.other"
+typ = "bezeichnung"
+bezeichnung = "Forderungen aus Lieferungen und Leistungen, übrige Forderungen"
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.trade.shareholders"
+typ = "bezeichnung"
+bezeichnung = "Forderungen aus Lieferungen und Leistungen, davon gegen Gesellschafter"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss"
+typ = "bezeichnung"
+bezeichnung = "Anlagevermögen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin"
+typ = "bezeichnung"
+bezeichnung = "Finanzanlagen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToAffil"
+typ = "bezeichnung"
+bezeichnung = "Ausleihungen an verbundene Unternehmen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToAffil.corporations"
+typ = "bezeichnung"
+bezeichnung = "Ausleihungen an verbundene Unternehmen, Ausleihungen an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToAffil.other"
+typ = "bezeichnung"
+bezeichnung = "Ausleihungen an verbundene Unternehmen, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.securities"
+typ = "bezeichnung"
+bezeichnung = "Wertpapiere des Anlagevermögens"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil"
+typ = "bezeichnung"
+bezeichnung = "Anteile an verbundenen Unternehmen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.corporations"
+typ = "bezeichnung"
+bezeichnung = "Anteile an verbundenen Unternehmen, Anteile an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.other"
+typ = "bezeichnung"
+bezeichnung = "Anteile an verbundenen Unternehmen, nach Rechtsform nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.intan"
+typ = "bezeichnung"
+bezeichnung = "Immaterielle Vermögensgegenstände"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.intan.advPaym"
+typ = "bezeichnung"
+bezeichnung = "Immaterielle Vermögensgegenstände, geleistete Anzahlungen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.intan.concessionBrands"
+typ = "bezeichnung"
+bezeichnung = "entgeltlich erworbene Konzessionen, gewerbliche Schutzrechte und ähnliche Rechte und Werte sowie Lizenzen an solchen Rechten und Werten"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.intan.concessionBrands.software"
+typ = "bezeichnung"
+bezeichnung = "entgeltlich erworbene Konzessionen, gewerbliche Schutzrechte und ähnliche Rechte und Werte sowie Lizenzen an solchen Rechten und Werten, EDV-Software"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.intan.goodwill"
+typ = "bezeichnung"
+bezeichnung = "Geschäfts- oder Firmenwert"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan"
+typ = "bezeichnung"
+bezeichnung = "Sachanlagen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.inConstrAdvPaym"
+typ = "bezeichnung"
+bezeichnung = "geleistete Anzahlungen und Anlagen im Bau"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.machinery"
+typ = "bezeichnung"
+bezeichnung = "technische Anlagen und Maschinen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.other"
+typ = "bezeichnung"
+bezeichnung = "Sonstige Sachanlagen"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.gwg"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung, GWG"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.gwgsammelposten"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung, Sammelposten GWG"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.office"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung, Geschäftsausstattung"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.otherbga"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung, Sonstige Betriebs- und Geschäftsausstattung"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.passengerCars"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung, PKW"
+
+[[eintrag]]
+schluessel = "bs.ass.prepaidExp"
+typ = "bezeichnung"
+bezeichnung = "Aktive Rechnungsabgrenzungsposten"
+
+[[eintrag]]
+schluessel = "bs.ass.prepaidExp.other"
+typ = "bezeichnung"
+bezeichnung = "Aktive Rechnungsabgrenzungsposten, sonstige aktive Rechnungsabgrenzung"
+
+[[eintrag]]
+schluessel = "bs.eqLiab"
+typ = "bezeichnung"
+bezeichnung = "Bilanzsumme, Summe Passiva"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals"
+typ = "bezeichnung"
+bezeichnung = "Rückstellungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige Rückstellungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.other.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige Rückstellungen, übrige sonstige Rückstellungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.tax"
+typ = "bezeichnung"
+bezeichnung = "Steuerrückstellungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.tax.gewst"
+typ = "bezeichnung"
+bezeichnung = "Steuerrückstellungen, Gewerbesteuerrückstellung"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.tax.kst"
+typ = "bezeichnung"
+bezeichnung = "Steuerrückstellungen, Körperschaftsteuerrückstellung"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.tax.misc"
+typ = "bezeichnung"
+bezeichnung = "Steuerrückstellungen, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.tax.other"
+typ = "bezeichnung"
+bezeichnung = "Steuerrückstellungen, Rückstellung für sonstige Steuern (außer für latente Steuern)"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.defIncome"
+typ = "bezeichnung"
+bezeichnung = "Passive Rechnungsabgrenzungsposten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity"
+typ = "bezeichnung"
+bezeichnung = "Eigenkapital"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes"
+typ = "bezeichnung"
+bezeichnung = "Kapitalrücklage"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.netIncome"
+typ = "bezeichnung"
+bezeichnung = "Eigenkapital, Jahresüberschuss/-fehlbetrag (Bilanz) - bei Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.profitLoss"
+typ = "bezeichnung"
+bezeichnung = "Eigenkapital, Bilanzgewinn / Bilanzverlust (Bilanz) - bei Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.reservesPartnership"
+typ = "bezeichnung"
+bezeichnung = "Eigenkapital, Rücklagen (gesamthänderisch gebunden)"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.retainedEarnings"
+typ = "bezeichnung"
+bezeichnung = "Eigenkapital, Gewinn-/Verlustvortrag - bei Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.revenueRes"
+typ = "bezeichnung"
+bezeichnung = "Gewinnrücklagen/Ergebnisrücklagen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.revenueRes.legal"
+typ = "bezeichnung"
+bezeichnung = "gesetzliche Rücklage"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.revenueRes.other"
+typ = "bezeichnung"
+bezeichnung = "andere Gewinnrücklagen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.revenueRes.special"
+typ = "bezeichnung"
+bezeichnung = "Gewinnrücklagen/Ergebnisrücklagen, Sonderrücklage"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.revenueRes.statutory"
+typ = "bezeichnung"
+bezeichnung = "satzungsmäßige Rücklagen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto / Kapitalanteile"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.corp"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto / Kapitalanteile, gezeichnetes Kapital (Kapitalgesellschaften)"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.limitedLiablePartners"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Kapitalanteile der Kommanditisten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Privatkonto (Einzelunternehmen)"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.beginYear"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto / Kapitalanteile, Privatkonto (Einzelunternehmen), Anfangskapital [Privatkonto, Passivseite]"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.capAdjust"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Privatkonto (Einzelunternehmen), Kapitalanpassungen, [Privatkonto, Passivseite]"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.capAdjust6bRes"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Privatkonto (Einzelunternehmen), Kapitaländerung durch Übertragung einer § 6b EStG Rücklage"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.incomeUseDeposits"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Privatkonto (Einzelunternehmen), Einlagen [Privatkonto, Passivseite]"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.incomeUseWithdrawals"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Privatkonto (Einzelunternehmen), Entnahmen [Privatkonto, Passivseite]"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.netIncome"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Privatkonto (Einzelunternehmen), Jahresüberschuss/-fehlbetrag [Privatkonto, Passivseite]"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.unlimitedLiablePartners"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Kapitalanteile der persönlich haftenden Gesellschafter"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.unlimitedLiablePartners.incomeUseDeposits"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Kapitalanteile der persönlich haftenden Gesellschafter, Summe Einlagen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.unlimitedLiablePartners.incomeUseWithdrawals"
+typ = "bezeichnung"
+bezeichnung = "Gezeichnetes Kapital / Kapitalkonto/ Kapitalanteile, Kapitalanteile der persönlich haftenden Gesellschafter, Summe Entnahmen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.advPaym"
+typ = "bezeichnung"
+bezeichnung = "erhaltene Anzahlungen auf Bestellungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.assocComp"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber verbundenen Unternehmen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.assocComp.SilentPartner"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber verbundenen Unternehmen, davon gegenüber stillen Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.assocComp.other"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber verbundenen Unternehmen, davon übrige"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.bank"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Kreditinstituten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.bank.other"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Kreditinstituten, davon übrige"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.bank.silentPartner"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Kreditinstituten, davon gegenüber stillen Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.colEntity"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaft/Gesamthand"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.notes"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten aus der Annahme gezogener Wechsel und der Ausstellung eigener Wechsel"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.employees"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, sonstige Verbindlichkeiten gegenüber Mitarbeitern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, übrige sonstige Verbindlichkeiten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.shareholders"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, davon gegenüber Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.thereoffSocSec"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, davon im Rahmen der sozialen Sicherheit"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.theroffTax"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, davon aus Steuern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.theroffTax.otherTaxes"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, davon aus Steuern, Verbindlichkeiten aus sonstigen Steuern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.other.theroffTax.vat"
+typ = "bezeichnung"
+bezeichnung = "sonstige Verbindlichkeiten, davon aus Steuern, Umsatzsteuerverbindlichkeiten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.regulatory"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten aus dem Zentralregulierungs- und Delkrederegeschäft"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.securities"
+typ = "bezeichnung"
+bezeichnung = "Anleihen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.gmbh"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaftern, Verbindlichkeiten gegenüber GmbH-Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.gmbh.other"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaftern, Verbindlichkeiten gegenüber GmbH-Gesellschaftern, übrige"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.limitedPartner"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaftern, Verbindlichkeiten gegenüber Kommanditisten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.silentPart"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaftern, Verbindlichkeiten gegenüber stillen Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.unlimitedPartner"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten, Verbindlichkeiten gegenüber Gesellschaftern, Verbindlichkeiten gegenüber persönlich haftenden Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.trade"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.trade.genOther"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen, übrige Verbindlichkeiten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.trade.shareholders"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen, davon gegenüber Gesellschaftern"
+
+[[eintrag]]
+schluessel = "incomeUse.accumLoss"
+typ = "bezeichnung"
+bezeichnung = "Verlustvortrag auf neue Rechnung (Aktiengesellschaften)"
+
+[[eintrag]]
+schluessel = "incomeUse.additionalDividends"
+typ = "bezeichnung"
+bezeichnung = "zusätzliche Ergebnisverrechnung nach HV-Beschluss"
+
+[[eintrag]]
+schluessel = "incomeUse.capitalRelease"
+typ = "bezeichnung"
+bezeichnung = "Kapitalherabsetzung im Berichtsjahr"
+
+[[eintrag]]
+schluessel = "incomeUse.deposits"
+typ = "bezeichnung"
+bezeichnung = "Einlagen im Berichtsjahr"
+
+[[eintrag]]
+schluessel = "incomeUse.dividends"
+typ = "bezeichnung"
+bezeichnung = "Ausschüttungsbetrag für das Berichtsjahr (Aktiengesellschaften)"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV)"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.accumLossPrevYear"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Verlustvortrag aus dem Vorjahr"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.additionCummLoss"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Verlustvortrag auf neue Rechnung (soweit nicht Aktiengesellschaft)"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.additionOtherRes"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Einstellungen in Gewinnrücklagen, Einstellungen in andere Gewinnrücklagen"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.additionRetainedEarnings"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Gewinnvortrag auf neue Rechnung (soweit nicht Aktiengesellschaft)"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.additionRevenReserves"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Einstellungen in Gewinnrücklagen"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.additionRevenReserves.legalRes"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Einstellungen in Gewinnrücklagen, Einstellungen in die gesetzliche Rücklage"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.additionRevenReserves.statRes"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Einstellungen in Gewinnrücklagen, Einstellungen in die satzungsmäßigen Rücklagen"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.dividensPlanned"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Vorabausschüttung / beschlossene Ausschüttung für das Geschäftsjahr"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.netIncome"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV); Jahresüberschuss/-fehlbetrag, Ergebnisverwendung"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseCapReserves"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Entnahmen aus der Kapitalrücklage"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseCapital"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Ertrag aus der Kapitalherabsetzung"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseCapitalReserve"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Einstellung in die Kapitalrücklage nach den Vorschriften über die vereinfachte Kapitalherabsetzung"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseOtherRes"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Entnahmen aus Gewinnrücklagen, Entnahmen aus anderen Gewinnrücklagen"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseRevenReserves"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Entnahmen aus Gewinnrücklagen"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseRevenReserves.legalRes"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Entnahmen aus Gewinnrücklagen, Entnahmen aus der gesetzlichen Rücklage"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.releaseRevenReserves.statRes"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Entnahmen aus Gewinnrücklagen, Entnahmen aus satzungsmäßigen Rücklagen"
+
+[[eintrag]]
+schluessel = "incomeUse.gainLoss.retainedEarningsPrevYear"
+typ = "bezeichnung"
+bezeichnung = "Bilanzgewinn / Bilanzverlust (GuV), Gewinnvortrag aus dem Vorjahr"
+
+[[eintrag]]
+schluessel = "incomeUse.paidInCapital"
+typ = "bezeichnung"
+bezeichnung = "Kapitalerhöhung im Berichtsjahr"
+
+[[eintrag]]
+schluessel = "incomeUse.retainedEarnings"
+typ = "bezeichnung"
+bezeichnung = "Gewinnvortrag auf neue Rechnung (Aktiengesellschaften)"
+
+[[eintrag]]
+schluessel = "incomeUse.withdrawals"
+typ = "bezeichnung"
+bezeichnung = "Entnahmen im Berichtsjahr"
+
+[[eintrag]]
+schluessel = "is.netIncome"
+typ = "bezeichnung"
+bezeichnung = "Jahresüberschuss/-fehlbetrag"
+
+[[eintrag]]
+schluessel = "is.netIncome.eat"
+typ = "bezeichnung"
+bezeichnung = "Ergebnis nach Steuern"
+
+[[eintrag]]
+schluessel = "is.netIncome.extraord.income.merger"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge durch Verschmelzung und andere Umwandlungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.otherTaxes"
+typ = "bezeichnung"
+bezeichnung = "sonstige Steuern"
+
+[[eintrag]]
+schluessel = "is.netIncome.otherTaxes.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige Steuern, übrige sonstige Steuern"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin"
+typ = "bezeichnung"
+bezeichnung = "Finanz- und Beteiligungsergebnis"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.commPart"
+typ = "bezeichnung"
+bezeichnung = "Gewinnanteil aus Beteiligungen an Mitunternehmerschaften"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.lossCommPart"
+typ = "bezeichnung"
+bezeichnung = "Verlustanteil aus Beteiligungen an Mitunternehmerschaften"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen nach § 233a AO"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.EStG4_4aFixedAssets"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsaufwendungen zur Finanzierung des Anlagevermögens i.S.d. § 4 Abs. 4a EStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen für Gesellschafterdarlehen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans.other"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen für Gesellschafterdarlehen, Übrige Zinsen für Gesellschafterdarlehen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans.participationOver25pt"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen für Gesellschafterdarlehen, Zinsen an Gesellschafter mit einer Beteiligung von mehr als 25 % bzw. diesen nahe stehenden Personen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.other"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Übrige Zinsaufwendungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.partners"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen an Mitunternehmer"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.valueDiscount"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, davon sonstige Zinsen und ähnliche Aufwendungen aus Abzinsung"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.discount"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge, Diskonterträge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge, übrige sonstige Zinsen und ähnliche Erträge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.valueDiscount"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge, davon Erträge aus Abzinsung"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningProfSharing"
+typ = "bezeichnung"
+bezeichnung = "Aufgrund einer Gewinngemeinschaft, eines Gewinnabführungs- oder Teilgewinnabführungsvertrags erhaltene Gewinne (Mutter)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earnings"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus Beteiligungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earnings.corporations"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus Beteiligungen, an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earnings.other"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus Beteiligungen, nach Rechtsform der Beteiligung nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earnings.silentPart"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus Beteiligungen, Erträge aus stillen Beteiligungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.expenseTaxAllocSubsidiary"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen aus der Organgesellschaft gewährten Gutschriften aus Steuerumlagen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.incomeTaxAlloc"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus von Organgesellschaften abgeführten Steuerumlagen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC"
+typ = "bezeichnung"
+bezeichnung = "Betriebsergebnis (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.cooperative.Refunds"
+typ = "bezeichnung"
+bezeichnung = "Genossenschaftliche Rückvergütung (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV), auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.goodwill"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf Geschäfts- oder Firmenwert"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.otherIntan"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf andere immaterielle Vermögensgegenstände"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf Sachanlagen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf Sachanlagen, Abschreibungen auf Gebäude"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.lowValueAs"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf Sachanlagen, Sofortabschreibung GWG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.lowValueAsCollItem"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf Sachanlagen, Auflösung GWG-Sammelposten"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.other"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, auf Sachanlagen, übrige Abschreibungen auf Sachanlagen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit"
+typ = "bezeichnung"
+bezeichnung = "Rohergebnis (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices"
+typ = "bezeichnung"
+bezeichnung = "Materialaufwand (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren, Wareneinkauf zum Regelsteuersatz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren, Innergemeinschaftliche Erwerbe"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.inventoryChange"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren, Bestandsveränderungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren, Wareneinkauf zum ermäßigten Steuersatz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.unknownVAT"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren, übriger Wareneinkauf ohne Zuordnung nach Umsatzsteuertatbeständen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.withoutVAT"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), Aufwendungen für bezogene Waren, Wareneinkauf ohne Vorsteuerabzug"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für bezogene Leistungen (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.OtherDedInputTax"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für bezogene Leistungen (GKV), Übrige Leistungen mit Vorsteuerabzug"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.OtherNonDedInputTax"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für bezogene Leistungen (GKV), Übrige Leistungen ohne Vorsteuerabzug"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.UStG13bDedInputTax"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für bezogene Leistungen (GKV), Leistungen nach § 13b UStG mit Vorsteuerabzug"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.UStG13bNonDedInputTax"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für bezogene Leistungen (GKV), Leistungen nach § 13b UStG ohne Vorsteuerabzug"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.unknownVAT"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für bezogene Leistungen (GKV), Übrige Leistungen ohne Zuordnung nach Umsatzsteuertatbeständen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput"
+typ = "bezeichnung"
+bezeichnung = "Gesamtleistung (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.inventoryChange"
+typ = "bezeichnung"
+bezeichnung = "Erhöhung oder Verminderung des Bestandes an fertigen und unfertigen Erzeugnissen (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.0VATrateUStG12_3"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, Steuersatz mit 0 % nach § 12 Abs. 3 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG13b"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, Erlöse aus Leistungen nach § 13b UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG24"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, nach Durchschnittssätzen gem. § 24 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.UStG25_25a"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, Umsatzerlöse nach § 25 und § 25a UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.generalRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, Regelsteuersatz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.otherRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, sonstige Umsatzsteuersätze"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.reducedRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, ermäßigter Steuersatz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptOther"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, sonstige umsatzsteuerfreie Umsätze"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG19_1"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie Umsätze nach § 19 Abs. 1 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_1a"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie Umsätze nach § 4 Nr. 1 a) UStG (Ausfuhr Drittland)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_1b"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie innergemeinschaftliche Lieferungen nach § 4 Nr. 1 b) UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_1b.VIES_ID"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie innergemeinschaftliche Lieferungen nach § 4 Nr. 1 b) UStG, mit USt-IdNr."
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_2til7"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie Umsätze nach § 4 Nr. 2-7 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie Umsätze nach § 4 Nr. 8 ff UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8.UStG4_12"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie Umsätze nach § 4 Nr. 8 ff UStG, steuerfreie Umsätze aus Vermietung und Verpachtung § 4 Nr. 12 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8.other"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, steuerfreie Umsätze nach § 4 Nr. 8 ff UStG, übrige nach § 4 Nr. 8 ff UStG steuerfreie Umsätze"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, ohne Zuordnung nach Umsatzsteuertatbeständen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.untaxable"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse enthaltener Bruttowert, nicht steuerbare Umsatzerlöse"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.0VATrateUStG12_3"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, Steuersatz mit 0 % nach § 12 Abs. 3 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.UStGss25and25a"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, Umsatzerlöse nach § 25 und § 25a UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.averageRateUStGs24"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, nach Durchschnittssätzen gem. § 24 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.generalRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, Regelsteuersatz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.otherRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, übrige Steuersätze"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.reducedRateVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, ermäßigter Steuersatz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptOther"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, für sonstige steuerfreie Umsätze"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUSt19_1"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, steuerfreie Umsätze nach § 19 Abs. 1 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_1a"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, für steuerfreie Umsätze nach § 4 Nr. 1 a) UStG (Ausfuhr, Drittland)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_1b"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, für steuerfreie innergemeinschaftliche Lieferungen nach § 4 Nr. 1 b) UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_2til7"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, für steuerfreie Umsätze nach § 4 Nr. 2-7 UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_8"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, für steuerfreie Umsätze nach § 4 Nr. 8 ff. UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.unknownVAT"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, ohne Zuordnung nach Umsatzsteuertatbeständen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.untaxable"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, sonstige Umsatzerlöse nicht steuerbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.untaxed"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, aus Leistungen nach § 13b UStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.taxFromGrossSales"
+typ = "bezeichnung"
+bezeichnung = "Umsatzerlöse (GKV), in Umsatzerlöse verrechnete Erlösschmälerungen und sonstige direkt mit dem Umsatz verbundene Steuern, sonstige direkt mit dem Umsatz verbundene Steuern"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.ownWork"
+typ = "bezeichnung"
+bezeichnung = "andere aktivierte Eigenleistungen (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.businessTravelOwner"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Reisekosten Unternehmer"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.communication"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwendungen für Kommunikation"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.concessLicenses"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwendungen für Konzessionen und Lizenzen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.concessLicenses.nonallocable"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwendungen für Konzessionen und Lizenzen, nicht zuordenbare Vergütungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.currLoss"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Kurs- / Währungsverluste"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposalCorp"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Veräußerungskosten bei Anteilen an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.energyCost"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwendungen für Energie"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.fees"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Provisionen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.freight"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Frachten / Verpackung"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.insurance"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Versicherungsprämien, Gebühren und Beiträge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseFix"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Miet- und Pachtaufwendungen für unbewegliche Wirtschaftsgüter"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseFix.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Miet- und Pachtaufwendungen für unbewegliche Wirtschaftsgüter, übrige Miete und Pacht für unbewegliche Wirtschaftsgüter"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseFix.partners"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Miet- und Pachtaufwendungen für unbewegliche Wirtschaftsgüter, an Mitunternehmer"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseFix.shareholders"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Miet- und Pachtaufwendungen für unbewegliche Wirtschaftsgüter, an Gesellschafter"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.legalConsulting"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Rechts- und Beratungskosten"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.liabilityRemunerationPartners"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Haftungsvergütung an Mitunternehmer § 15 EStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, Bewirtungsaufwendungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment.deductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, Bewirtungsaufwendungen, steuerlich abziehbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment.nonDeductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, Bewirtungsaufwendungen, steuerlich nicht abziehbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, sonstige steuerlich beschränkt abziehbare Betriebsausgaben"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.marketing"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Werbeaufwand"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.merger"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Verluste durch Verschmelzung und andere Umwandlungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.miscellaneous"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), andere sonstige betriebliche Aufwendungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.otherRemunerationPartners"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), sonstige Vergütungen an Mitunternehmer § 15 EStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.otherTaxes"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), sonstige Steuern, soweit in den sonstigen Aufwendungen ausgewiesen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.provisions"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Zuführungen zu Aufwandsrückstellungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.regAllowance"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), übliche Abschreibungen auf Forderungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.training"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Fortbildungskosten"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwand aus Wertberichtigungen des lfd. Jahres"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear.global"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwand aus Wertberichtigungen des lfd. Jahres, Pauschalwertberichtigungen des lfd. Jahres"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear.specific"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwand aus Wertberichtigungen des lfd. Jahres, Einzelwertberichtigungen des lfd. Jahres"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.vehicles"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), Aufwendungen für den Fuhrpark"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.currGains"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Kurs-/Währungsgewinne"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.insuranceRefunds"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Versicherungsentschädigungen und Schadensersatzleistungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.miscellaneous"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), andere sonstige betriebliche Erträge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Eigenverbrauch und Sachbezügen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.merchandiseWithdrawals"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Eigenverbrauch und Sachbezügen, Warenentnahmen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.nonCashBenefitsCompCar"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Eigenverbrauch und Sachbezügen, Sachbezüge Kfz"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.nonCashBenefitsOther"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Eigenverbrauch und Sachbezügen, sonstige Sachbezüge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Eigenverbrauch und Sachbezügen, sonstige Sach-, Nutzungs- und Leistungsentnahmen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Eigenverbrauch und Sachbezügen, private Kfz-Nutzung (nicht Kapitalgesellschaften)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.recoveryWriteoffs"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Zahlungseingänge auf in früheren Perioden abgeschriebene Forderungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasLiab"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus der Herabsetzung von Verbindlichkeiten"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus der Herabsetzung / Auflösung von Einzel- und Pauschalwertberichtigungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv.globalValuation"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus der Herabsetzung / Auflösung von Einzel- und Pauschalwertberichtigungen, Pauschalwertberichtigungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv.specificValuation"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus der Herabsetzung / Auflösung von Einzel- und Pauschalwertberichtigungen, Einzelwertberichtigungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releaseProv"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus der Auflösung von Rückstellungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.revalCurrAss"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Zuschreibungen des Umlaufvermögens"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.revalFixAss"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Erträge aus Zuschreibungen des Anlagevermögens"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.subsidies"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Erträge (GKV), Zuschüsse und Zulagen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff"
+typ = "bezeichnung"
+bezeichnung = "Personalaufwand (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.inKind"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), Sachbezüge"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.managerPartner"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), Vergütungen an Gesellschafter-Geschäftsführer"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.minijobs"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), Löhne für Minijobs"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.misc"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), übrige Löhne und Gehälter"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.salariedPartnersEStG15"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), Vergütungen an angestellte Mitunternehmer § 15 EStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.voluntayBenefits"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), freiwillige Zuwendungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social"
+typ = "bezeichnung"
+bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung (GKV)"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.socExp"
+typ = "bezeichnung"
+bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung (GKV), soziale Abgaben"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.socExp.other"
+typ = "bezeichnung"
+bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung (GKV), soziale Abgaben, für übrige Arbeitnehmer"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.socExp.partnersEStG15"
+typ = "bezeichnung"
+bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung (GKV), soziale Abgaben, für angestellte Mitunternehmer § 15 EStG"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.welfare"
+typ = "bezeichnung"
+bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung (GKV), Aufwendungen für Unterstützung"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.gewst"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Gewerbesteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.kst"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Körperschaftsteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodPaid"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuernachzahlungen für Vorjahre"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodPaid.gewst"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuernachzahlungen für Vorjahre, Gewerbesteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodPaid.kst"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuernachzahlungen für Vorjahre, Körperschaftsteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodPaid.soli"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuernachzahlungen für Vorjahre, Solidaritätszuschlag"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodReceived"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuererstattungen für Vorjahre"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodReceived.gewst"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuererstattungen für Vorjahre, Gewerbesteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodReceived.kst"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuererstattungen für Vorjahre, Körperschaftsteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.prevPeriodReceived.soli"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Steuererstattungen für Vorjahre, Solidaritätszuschlag"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.releaseTaxProv"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Erträge aus der Auflösung von Steuerrückstellungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.releaseTaxProv.Gew"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Erträge aus der Auflösung von Steuerrückstellungen, Gewerbesteuer"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.soli"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Solidaritätszuschlag"
+
+[[eintrag]]
+schluessel = "is.netIncome.tax.soli.other"
+typ = "bezeichnung"
+bezeichnung = "Steuern vom Einkommen und vom Ertrag, Solidaritätszuschlag, sonstiger Solidaritätszuschlag"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss"
+typ = "bezeichnung"
+bezeichnung = "Jahresüberschuss/-fehlbetrag (BVV)"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss.assetsCurrentYear"
+typ = "bezeichnung"
+bezeichnung = "Betriebsvermögen zum Ende des Wirtschaftsjahres"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss.assetsPreviousYear"
+typ = "bezeichnung"
+bezeichnung = "Betriebsvermögen zum Ende des vorangegangenen Wirtschaftsjahres (nach möglicher Kapitalanpassung)"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss.assetsPreviousYear.assets"
+typ = "bezeichnung"
+bezeichnung = "Betriebsvermögen zum Ende des vorangegangenen Wirtschaftsjahres"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss.assetsPreviousYear.capAdjustments"
+typ = "bezeichnung"
+bezeichnung = "Kapitalanpassung"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss.withdrawalDistrib"
+typ = "bezeichnung"
+bezeichnung = "Entnahmen / Ausschüttungen im laufenden Wirtschaftsjahr"
+
+[[eintrag]]
+schluessel = "BVV.profitLoss.contribution"
+typ = "bezeichnung"
+bezeichnung = "Einlagen / Kapitalzuführungen im laufenden Wirtschaftsjahr"

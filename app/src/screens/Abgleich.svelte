@@ -36,11 +36,22 @@
   async function laden() {
     try {
       a = await query('bank_transaction.get', { umsatz_id: umsatzId })
+      // The Eigenbeleg starts from the bank line: the payee of an outgoing payment and the purpose.
+      if (!eb.empfaenger && Number(a.umsatz.betrag) < 0) eb.empfaenger = a.umsatz.name ?? ''
+      if (!eb.zweck) eb.zweck = a.umsatz.verwendungszweck ?? ''
       // The one candidate that fits is preselected; the person still confirms it.
-      wahl = a.passt ? a.candidates.filter((k) => k.passt).map(schluessel) : []
-      if (Number(a.offen) !== 0 && !a.question) {
-        const art = Number(a.umsatz.amount) > 0 ? 'forderung' : 'verbindlichkeit'
-        liste<Posten>('open_item.list', { filter: { kind: art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.candidates.some((k) => k.posten_id === x.posten_id))), () => {})
+      wahl = a.passt ? a.kandidaten.filter((k) => k.passt).map(schluessel) : []
+      // A proposed answer of the decision port is preselected; the person still confirms it.
+      const vs = a.rueckfrage?.zustand === 'offen' ? a.rueckfrage.vorschlag : null
+      if (vs?.antwort === 'kein_beleg' && !antwort) {
+        antwort = 'kein_beleg'
+        kats = (await kategorien(a.umsatz.buchungstag)).filter((x) => x.richtung === 'ausgabe')
+        eb.kategorie = vs.kategorie
+        eb.satz = saetze.length === 1 ? saetze[0] : ''
+      }
+      if (Number(a.offen) !== 0 && !a.rueckfrage) {
+        const art = Number(a.umsatz.betrag) > 0 ? 'forderung' : 'verbindlichkeit'
+        liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.kandidaten.some((k) => k.posten_id === x.posten_id))), () => {})
         liste<Schemas['Belegzeile']>('beleg.list', { filter: { status: 'ohne_buchung' }, sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
       }
     } catch (e) {
@@ -163,9 +174,12 @@
 
     {#if a.question && a.question.state === 'offen'}
       <div class="naechster attn" role="group" aria-label={t('naechster.label')}>
-        <p><span class="label">{t('naechster.label')}</span> {a.question.question}</p>
+        <p><span class="label">{t('naechster.label')}</span> {a.rueckfrage.frage}</p>
+        {#if a.rueckfrage.vorschlag}{@const vs = a.rueckfrage.vorschlag}
+          <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.antwort === 'beleg_folgt' ? null : vs.kategorie_text) ?? a.rueckfrage.antworten.find((x) => x.code === vs.antwort)?.text ?? vs.antwort, grund: vs.grund })}</p>
+        {/if}
         <div class="actions left">
-          {#each a.question.antworten as x (x.code)}<button type="button" class="btn" aria-pressed={antwort === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
+          {#each a.rueckfrage.antworten as x (x.code)}<button type="button" class={a.rueckfrage.vorschlag?.antwort === x.code ? 'btn primary' : 'btn'} aria-pressed={antwort === x.code || a.rueckfrage.vorschlag?.antwort === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
         </div>
       </div>
       {#if antwort}

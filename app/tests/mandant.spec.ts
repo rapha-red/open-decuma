@@ -63,6 +63,58 @@ test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei M
   await expect(page.getByRole('combobox', { name: 'Mandant' })).toBeVisible()
 })
 
+// The shell's navigation follows what the onboarding created: a natürliche Person with a Betrieb
+// (Freiberufler, Gewerbe) keeps books like a company; only a household without one gets the private part.
+// A Selbstständige confirms the proposed Einnahmenüberschussrechnung; a GmbH or UG is not asked (Bilanz).
+const BUECHER = ['Startseite', 'Eingang', 'Einnahmen', 'Ausgaben', 'Steuern', 'Belege', 'Auswertungen', 'Lohn']
+for (const [pfad, art, form, desktop, phone] of [
+  ['GmbH', /^Unternehmen/, 'GmbH', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['UG', /^Unternehmen/, 'UG (haftungsbeschränkt)', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['Freiberufler', /^Selbstständig/, 'Freiberuflich', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['Gewerbe-Einzelunternehmen', /^Selbstständig/, 'Gewerbe', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
+  ['Haushalt', null, null, ['Startseite', 'Steuererklärung', 'Belege'], ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr']],
+] as const) {
+  test(`Onboarding ${pfad}: die Navigation zeigt, was zu dieser Art gehört`, async ({ page, isMobile }) => {
+    await konto(page)
+    await page.goto('/#/start')
+    await page.getByRole('button', { name: art ? 'Für mein Unternehmen' : 'Für meinen Privathaushalt' }).click()
+    if (art) {
+      await page.getByRole('button', { name: art }).click()
+      await page.getByRole('button', { name: form!, exact: true }).click()
+    }
+    await page.getByLabel('Vorname', { exact: true }).fill('Erika')
+    await page.getByLabel('Nachname', { exact: true }).fill('Muster')
+    await page.getByRole('button', { name: 'Weiter' }).click()
+    const selbst = art?.source === '^Selbstständig'
+    if (art) {
+      await page.getByLabel(/^Name (des Unternehmens|deines Betriebs)$/).fill('Muster ' + pfad)
+      await page.getByRole('button', { name: 'Weiter' }).click()
+      if (selbst) await page.getByRole('button', { name: /^Einnahmenüberschussrechnung · Vorschlag/ }).click()
+      await page.getByRole('button', { name: 'Ja', exact: true }).click()
+      await page.getByRole('button', { name: /^Jedes Quartal/ }).click()
+    }
+    await page.getByRole('button', { name: art ? 'Unternehmen anlegen' : 'Haushalt anlegen' }).click()
+    await page.getByRole('link', { name: 'In die App' }).click()
+    const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
+    await expect(links).toHaveCount((isMobile ? phone : desktop).length)
+    expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? phone : desktop)
+    const m = (await api(page.request, 'queries', 'mandant.liste')).body.zeilen[0].mandant_id
+    const e = (await api(page.request, 'queries', 'steuern.einstellungen', {}, { 'Decuma-Mandant': m })).body
+    if (art) expect(e.gewinnermittlung).toBe(selbst ? 'einnahmenueberschuss' : 'bilanz')
+  })
+}
+
+test('Haushalt mit Betrieb: bleibt bei der privaten Navigation und nennt den Betrieb auf der Startseite', async ({ page, isMobile }) => {
+  await konto(page)
+  const r = page.request
+  const m = (await api(r, 'commands', 'mandant.anlegen', { anzeigename: 'Erika Muster', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Erika', nachname: 'Muster' }], haushalt: true })).body
+  expect((await api(r, 'commands', 'betrieb.anlegen', { bezeichnung: 'Muster Fotografie', person_id: m.personen[0], taetigkeitsart: 'freiberuflich' }, { 'Decuma-Mandant': m.mandant_id })).status).toBe(200)
+  await page.goto('/#/startseite')
+  await expect(page.getByTestId('hh-betriebe')).toContainText('Muster Fotografie')
+  const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
+  expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr'] : ['Startseite', 'Steuererklärung', 'Belege'])
+})
+
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Muster GmbH' })
   await page.goto('/#/konto/unternehmen/ust')

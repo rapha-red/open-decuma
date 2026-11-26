@@ -71,7 +71,37 @@ impl I {
         self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p).await
     }
     async fn gmbh(&self) -> (String, String) {
-        let email = "inhaberin@example.org";
+        let t = self.konto("inhaberin@example.org").await;
+        let (s, r) = self
+            .post(
+                "/v1/commands/mandant.create",
+                Some(&t),
+                None,
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        self.ok(
+            &t,
+            &m,
+            "master_data.set",
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
+        self.ok(
+            &t,
+            &m,
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
+        )
+        .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
+            .await;
+        (t, m)
+    }
+    /// A confirmed Account with the second factor, signed in: its token.
+    async fn konto(&self, email: &str) -> String {
         self.post(
             "/v1/commands/account.register",
             None,
@@ -100,32 +130,7 @@ impl I {
         decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        let (s, r) = self
-            .post(
-                "/v1/commands/mandant.create",
-                Some(&t),
-                None,
-                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
-            )
-            .await;
-        assert_eq!(s, 200, "{r}");
-        let m = r["mandant_id"].as_str().unwrap().to_string();
-        self.ok(
-            &t,
-            &m,
-            "master_data.set",
-            json!({ "steuernummer": "Muster-Steuernummer" }),
-        )
-        .await;
-        self.ok(
-            &t,
-            &m,
-            "master_data.set_from",
-            json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
-        )
-        .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
-        (t, m)
+        t
     }
 }
 
@@ -596,6 +601,20 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     };
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
+    // A person reads the German label of the taxonomy, never its identifier (that stays in the file).
+    for z in eb["rows"].as_array().unwrap() {
+        let b = z["name"].as_str().unwrap();
+        assert!(!b.contains('.') || b.contains(' '), "{z}");
+    }
+    let zeile = |k: &str| {
+        eb["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .cloned()
+    };
+    assert_eq!(zeile("bs.ass").unwrap()["name"], "Bilanzsumme, Summe Aktiva");
     // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
     // figure of the previous year (first year in Decuma), the Kapitalanpassung.
     let fragen: Vec<&str> = eb["questions"]
@@ -617,8 +636,13 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // A Mandant with a missing answer gets the question, not a file.
     let (s, r) = i.query(&t, &m, "ebilanz.file", jahr.clone()).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("kapitalanpassung"), "{r}");
-    assert!(r["next_step"].as_str().unwrap().contains("filing.set_input"), "{r}");
+    // Named by the question, not by its key.
+    let d = r["detail"].as_str().unwrap();
+    assert!(d.contains("Kapitalanpassung") && !d.contains("kapitalanpassung"), "{r}");
+    assert!(
+        r["next_step"].as_str().unwrap().contains("filing.set_input"),
+        "{r}"
+    );
     for (zeile, wert, grund) in [
         (
             "betriebsvermoegen_vorjahr",
@@ -684,6 +708,10 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // finding of the own pre-check; with the oracle also Arelle accepts it.
     let (s, r) = i.query(&t, &m, "ebilanz.file", jahr.clone()).await;
     assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        (r["file_name"].as_str(), r["media_type"].as_str()),
+        (Some("ebilanz-2026.xml"), Some("application/xml"))
+    );
     let xml = r["content"].as_str().unwrap();
     assert!(
         xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),
@@ -831,6 +859,76 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     let (tg, mg) = i.gmbh().await;
     let (s, r) = i.query(&tg, &mg, "euer.get", json!({ "year": 2026 })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+}
+
+/// An unset Gewinnermittlung is asked with the proposal, never read as a balance sheet (kb
+/// jahresabschluss/euer-und-anlage-aveuer.md, "Wer die Einnahmenüberschussrechnung nutzen darf"):
+/// a Freiberufler gets the Rückfrage with the Einnahmenüberschussrechnung as proposal. The first
+/// answer holds from the first Wirtschaftsjahr in Decuma: not for a year before it, but for a
+/// year whose Buchungen are kept here.
+#[tokio::test]
+async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
+    let i = start("2027-03-01T09:00:00Z").await;
+    let t = i.konto("freiberufler@example.org").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.create",
+            json!({ "name": "Muster Design", "person_id": r["persons"][0], "taetigkeitsart": "freiberuflich" }),
+        )
+        .await["id"]
+        .clone();
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert!(!r.to_string().contains("bilanziert"), "{r}");
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("Vorschlag Einnahmenüberschussrechnung"),
+        "{r}"
+    );
+    let e = i.query(&t, &m, "tax.settings", json!({})).await.1;
+    assert_eq!(
+        (&e["gewinnermittlung"], &e["gewinnermittlung_vorschlag"]),
+        (&Value::Null, &json!("einnahmenueberschuss")),
+        "{e}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2027-03-01", "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    assert_eq!(
+        i.query(&t, &m, "tax.settings", json!({})).await.1["gewinnermittlung"],
+        "einnahmenueberschuss"
+    );
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    assert_eq!(s, 409, "2026 lies before Decuma: still asked {r}");
+    i.ok(
+        &t,
+        &m,
+        "buchung.post",
+        json!({ "betrieb_id": b, "date": "2026-06-01", "text": "Rechnung", "rows": [
+            { "konto": "1200", "seite": "soll", "amount": "100.00" }, { "konto": "9000", "seite": "haben", "amount": "100.00" }],
+            "eigenbeleg": { "rationale": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
+    )
+    .await;
+    let (s, r) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    assert_eq!(s, 200, "2026 is kept in Decuma now: {r}");
 }
 
 /// The warning buchfuehrungsgrenze_ueberschritten (catalog ja-euer-018 to -020; kb

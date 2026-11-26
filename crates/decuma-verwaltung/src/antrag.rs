@@ -150,7 +150,7 @@ pub fn anpassung(w: &Werte, jahressteuer: Betrag, gezahlt: Betrag, offen: &[Naiv
     }
 }
 
-async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
+pub(crate) async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     let v: Option<Value> = sqlx::query_scalar(
@@ -389,6 +389,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
     };
     bezug["antrag"] = serde_json::to_value(&a).map_err(internal)?;
     let id = einreichung::anlegen(ctx, "antrag", formular, bezug, &inhalt).await?;
+    crate::formularname_alt(ctx, &formularname, &quelle_tag(&katalog, formular));
     Ok(Vorbereitet {
         einreichung: einreichung::laden(ctx, id).await?,
         formularname,
@@ -445,6 +446,53 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
     .await?;
     let mut out = vec![];
     let heute = ctx.heute();
+    // A move recorded in the master data raises the Frist until its Antrag is prepared (which then
+    // carries it) and filed.
+    let verlegt: Vec<Option<Value>> =
+        sqlx::query_scalar("select wert from pflicht_angabe where schluessel = 'sitzverlegung' order by nr")
+            .fetch_all(ctx.db())
+            .await?;
+    for v in verlegt.into_iter().flatten() {
+        let Some(ereignis) = v["am"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
+            continue;
+        };
+        if ids.iter().any(|(_, b)| b["ereignis_am"].as_str() == v["am"].as_str()) {
+            continue;
+        }
+        let bis = fristen::verschieben(ereignis + Months::new(1), None).0;
+        if bis.year() != jahr {
+            continue;
+        }
+        out.push(fristen::Frist {
+            meldungsart: "adresse".into(),
+            zeitraum: fristen::ZeitraumInfo {
+                von: ereignis,
+                bis,
+                kennung: "Anzeige der Verlegung von Sitz oder Geschäftsleitung".into(),
+            },
+            dauerfristverlaengerung: false,
+            abgabe_bis: bis,
+            zahlung_bis: None,
+            schonfrist_bis: None,
+            verschoben: vec![],
+            feiertagspruefung: fristen::Feiertagspruefung::OhneFeiertagspruefung,
+            hinweis: ctx
+                .sprache
+                .pick(
+                    "Prepare the Änderung der Adresse (antrag.vorbereiten, formular adresse).",
+                    "Änderung der Adresse vorbereiten",
+                )
+                .into(),
+            lage: fristen::lage_am(heute, bis),
+            tage: (bis - heute).num_days(),
+            folge: None,
+            folge_ohne_zahllast: None,
+            norm: "§ 137 AO".into(),
+            quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
+            antrag_id: None,
+            bescheid_id: None,
+        });
+    }
     for (id, b) in ids {
         let e = einreichung::laden(ctx, id).await?;
         let Some(ereignis) = b["ereignis_am"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {

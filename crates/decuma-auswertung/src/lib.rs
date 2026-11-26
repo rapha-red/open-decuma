@@ -197,7 +197,7 @@ fn ein_jahr_frueher(d: NaiveDate) -> NaiveDate {
 
 async fn stammwert(ctx: &mut Ctx, feld: &str, tag: NaiveDate) -> Result<Option<Value>, Error> {
     Ok(sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+        "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
     )
     .bind(feld)
     .bind(tag)
@@ -621,21 +621,15 @@ pub async fn mit_bilanz(ctx: &mut Ctx, tag: NaiveDate) -> Result<(), Error> {
     decuma_mandant::mandant::rechtsform(ctx).await?;
     match decuma_mandant::mandant::gewinnermittlung(ctx, tag).await? {
         Some(Gewinnermittlung::Bilanz) => Ok(()),
-        g => Err(Error::new(
+        // Unset is asked with the proposal, never read as either way.
+        None => Err(decuma_mandant::mandant::gewinnermittlung_fehlt(ctx).await?),
+        Some(Gewinnermittlung::Einnahmenueberschuss) => Err(Error::new(
             Code::NotAllowed,
             "this Mandant determines its profit without a balance sheet: there is no Bilanz and no GuV",
         )
         .de("Hier wird der Gewinn ohne Bilanz ermittelt: Bilanz und GuV gibt es hier nicht.")
-        .next(if g.is_none() {
-            "Set the Gewinnermittlung in the master data (master_data.set_from, gewinnermittlung); the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität work without it."
-        } else {
-            "Use the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität."
-        })
-        .next_de(if g.is_none() {
-            "Gewinnermittlung in den Stammdaten angeben (master_data.set_from, gewinnermittlung); Übersicht, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität gehen auch ohne."
-        } else {
-            "Nutze Übersicht, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität."
-        })),
+        .next("Use the Übersicht, SuSa, BWA, Offene Posten, Kostenstellen and Liquidität.")
+        .next_de("Nutze Übersicht, SuSa, BWA, Offene Posten, Kostenstellen und Liquidität.")),
     }
 }
 

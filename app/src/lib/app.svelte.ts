@@ -4,7 +4,7 @@ import { query, mandantHeader, Problem, type Schemas } from './api'
 import { liste } from './liste'
 import { setLang, type Lang } from './i18n.svelte'
 import { go, route } from './router.svelte'
-import { heuteLaden } from './mandant'
+import { heuteLaden, gruppe } from './mandant'
 
 export type Account = Schemas['AccountInfo']
 export type MandantKurz = Schemas['MandantKurz']
@@ -69,9 +69,10 @@ export async function kanzleiLaden() {
   app.kanzlei = await query('advisor_firm.list', {}).catch(() => [])
 }
 
-/** A Mandant "Privat" (a household, natürliche Person) collects Belege, prepares its
- * Einkommensteuererklärung and has no Journal; the books of its Betriebe are the year-end ticket. */
-export const privat = () => !!app.info && app.info.mandantenart === 'natuerliche_person'
+/** A Mandant "Privat" (a household) collects Belege and prepares its Einkommensteuererklärung; a
+ * Betrieb it adds shows on its Startseite. A Selbstständige (Freiberufler, Gewerbe) keeps books and
+ * gets the shell of a business. */
+export const privat = () => !!app.info && gruppe(app.info) === 'privat'
 
 export function setProfi(on: boolean) {
   app.profi = on

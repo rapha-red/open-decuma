@@ -3,7 +3,7 @@ each block with the same block of the base version: the k-th block of a file in 
 import json, os, re, subprocess, sys
 base = sys.argv[1]
 F = json.load(open('scripts/rename/map.json'))['fields']
-RX = re.compile(r'"(?:werte?|bezug)":\s*\{|\("[a-z_]+", json!\(\{')
+RX = re.compile(r'"(?:werte?|bezug|felder)":\s*\{|\("[a-z_]+", json!\(\{')
 def blocks(t):
     out = []
     for m in RX.finditer(t):

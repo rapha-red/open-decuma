@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Steuern > Einstellungen as sentences: Umsatzsteuer, Besteuerungsart, Finanzamt and
+  // Steuern > Einstellungen as sentences: Umsatzsteuer, Besteuerungsart, Gewinnermittlung, Finanzamt and
   // Steuernummer (on the company card), the Land of the Finanzamt and the Dauerfristverlängerung
   // (master data with a valid-from date), the way, the Sondervorauszahlung of a monthly filer with
   // Dauerfristverlängerung, and the Meldungen transmitted under a value that changed since.
@@ -23,18 +23,33 @@
   let beraterAb = $state(String(Number(heute().slice(0, 4)) - 1))
   /** The first day the Mandant files a Voranmeldung: a Land entered for the first time applies from then. */
   let erstesVaz = $state<string | null>(null)
+  /** The year the GWG setting applies from (null: the default, no Abgang) and the Bundesfinanzamtsnummer. */
+  let gwgSeit = $state<string | null>(null)
+  /** The year a later "no Abgang" applies from (after an earlier "as Abgang"). */
+  let gwgAusSeit = $state<string | null>(null)
+  let gwgAb = $state(String(Number(heute().slice(0, 4)) - 1))
+  let bufa = $state('')
+  let bufaGespeichert = $state<string | null>(null)
   let error = $state<unknown>(null)
   async function laden() {
     try {
       const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('tax.settings', {}), query('master_data.valid', { date: heute() }), query('master_data.history', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
-      const alle = (verlauf ?? []) as { feld: string; wert: unknown; valid_from: string }[]
-      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.valid_from).sort()[0] ?? null
-      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.valid_from <= heute()).sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)
-      beraterSeit = b && b.wert === true ? b.valid_from.slice(0, 4) : null
-      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.valid_from <= heute())
-      dfvSeit = eintraege.sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)?.valid_from.slice(0, 4) ?? null
+      const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string; erfasst_am: string }[]
+      erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.gueltig_ab).sort()[0] ?? null
+      const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.gueltig_ab <= heute()).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)
+      beraterSeit = b && b.wert === true ? b.gueltig_ab.slice(0, 4) : null
+      const letzter = (feld: string) => alle.filter((v) => v.feld === feld).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab) || a.erfasst_am.localeCompare(b.erfasst_am)).at(-1)
+      const g = letzter('gwg_als_abgang')
+      gwgSeit = g && g.wert === true ? g.gueltig_ab.slice(0, 4) : null
+      gwgAusSeit = g && g.wert === false ? g.gueltig_ab.slice(0, 4) : null
+      // A change for the same year corrects it (the newest entry wins).
+      if (g) gwgAb = g.gueltig_ab.slice(0, 4)
+      bufaGespeichert = (letzter('bundesfinanzamtsnummer')?.wert as string | undefined) ?? null
+      bufa = bufaGespeichert ?? ''
+      const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
+      dfvSeit = eintraege.sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)?.gueltig_ab.slice(0, 4) ?? null
     } catch (x) {
       error = x
     }
@@ -61,7 +76,13 @@
       busy = false
     }
   }
-  const land = (v: string) => setzen({ valid_from: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
+  const land = (v: string) => setzen({ gueltig_ab: stand?.finanzamt_land ? heute() : (erstesVaz ?? heute()), finanzamt_land: v })
+  // The Bundesfinanzamtsnummer completes the Steuernummer of every year: entered for the first time, it applies from the first Voranmeldung on.
+  function bufaSpeichern(ev: SubmitEvent) {
+    ev.preventDefault()
+    setzen({ gueltig_ab: bufaGespeichert ? heute() : (erstesVaz ?? heute()), bundesfinanzamtsnummer: bufa.trim() })
+  }
+  const gwg = (an: boolean) => setzen({ gueltig_ab: `${gwgAb}-01-01`, gwg_als_abgang: an })
 
   let svzAuf = $state(false)
   let svz = $state({ jahr: heute().slice(0, 4), betrag: '', angemeldet_am: heute() })
@@ -77,7 +98,9 @@
       error = x
     }
   }
-  const berater = (an: boolean) => setzen({ valid_from: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
+  type Gewinn = NonNullable<Einstellungen['gewinnermittlung']>
+  const gewinn = (v: Gewinn) => setzen({ gueltig_ab: heute(), gewinnermittlung: v })
+  const berater = (an: boolean) => setzen({ gueltig_ab: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
   const monatlichMitDfv = $derived(e?.voranmeldungszeitraum === 'monat' && stand?.dauerfristverlaengerung === true)
 </script>
 
@@ -95,6 +118,26 @@
       <a class="link-btn" href="#/konto/unternehmen/ust">{t('aktion.aendern')}</a>
     </li>
     <li class="row">
+      <span class="row-label"><span class="term" use:tip={t('einst.gewinn.tip')}>{t('einst.gewinn')}</span></span>
+      {#if e.gewinnermittlung_vorschlag === 'bilanz'}
+        <span class="row-value">{t('einst.gewinn.fest')}</span>
+        <span></span>
+      {:else}
+        <label class="row-value">
+          <span class="sr">{t('einst.gewinn')}</span>
+          <select value={e.gewinnermittlung ?? ''} disabled={busy} onchange={(x) => gewinn(x.currentTarget.value as Gewinn)}>
+            {#if !e.gewinnermittlung}<option value="">{t('einst.gewinn.offen')}</option>{/if}
+            {#each ['einnahmenueberschuss', 'bilanz'] as const as g (g)}<option value={g}>{t(`wert.gewinn.${g}`)}</option>{/each}
+          </select>
+        </label>
+        {#if !e.gewinnermittlung && e.gewinnermittlung_vorschlag}
+          <button type="button" class="link-btn" disabled={busy} onclick={() => gewinn(e!.gewinnermittlung_vorschlag!)}>{t('einst.gewinn.vorschlag', { wert: t(`wert.gewinn.${e.gewinnermittlung_vorschlag}`) })}</button>
+        {:else}
+          <span></span>
+        {/if}
+      {/if}
+    </li>
+    <li class="row">
       <span class="row-label">{t('einst.fa')}</span>
       <span class="row-value">{fa}</span>
       <a class="link-btn" href="#/konto/unternehmen">{t('aktion.aendern')}</a>
@@ -109,6 +152,13 @@
         </select>
       </label>
       <span></span>
+    </li>
+    <li class="row">
+      <span class="row-label"><span class="term" use:tip={t('einst.bufa.tip')}>{t('einst.bufa')}</span></span>
+      <form id="bufa-form" class="row-value" onsubmit={bufaSpeichern}>
+        <label><span class="sr">{t('einst.bufa')}</span><input class="mono bufa" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" placeholder={t('einst.bufa.ph')} aria-label={t('einst.bufa')} bind:value={bufa} required /></label>
+      </form>
+      <button form="bufa-form" class="link-btn" aria-label={t('einst.bufa.speichern')} disabled={busy || bufa.trim() === (bufaGespeichert ?? '')}>{t('aktion.speichern')}</button>
     </li>
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.dfv.tip')}>{t('einst.dfv')}</span></span>
@@ -147,6 +197,14 @@
       {/if}
     </li>
     <li class="row">
+      <span class="row-label"><span class="term" use:tip={t('einst.gwg.tip')}>{t('einst.gwg')}</span></span>
+      <span class="row-value" data-testid="gwg">{gwgSeit ? t('einst.gwg.ja', { jahr: gwgSeit }) : gwgAusSeit ? t('einst.gwg.nein.ab', { jahr: gwgAusSeit }) : t('einst.gwg.nein')}</span>
+      <span class="inline">
+        <label class="field"><span class="sr">{t('einst.gwg.ab')}</span><input type="number" min="2020" max="2100" aria-label={t('einst.gwg.ab')} bind:value={gwgAb} /></label>
+        <button type="button" class="link-btn" disabled={busy} onclick={() => gwg(!gwgSeit)}>{t(gwgSeit ? 'einst.gwg.aus' : 'einst.gwg.an')}</button>
+      </span>
+    </li>
+    <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.weg.tip')}>{t('einst.weg')}</span></span>
       <span class="row-value">{t('einst.weg.v')}</span>
       <span></span>
@@ -183,6 +241,9 @@
   }
   .block {
     display: block;
+  }
+  .bufa {
+    width: 12ch;
   }
   .inline-form {
     display: flex;

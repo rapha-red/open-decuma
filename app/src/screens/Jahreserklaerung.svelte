@@ -13,8 +13,10 @@
   import Refusal from '../lib/Refusal.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import Icon from '../lib/Icon.svelte'
   import { command, query } from '../lib/api'
   import { toast } from '../lib/toast.svelte'
+  import { speichern } from '../lib/liste'
 
   let { id }: { id: string } = $props()
   const j = $derived(jahrMeldung(id))
@@ -48,6 +50,17 @@
   const sichtbar = $derived(!m ? [] : j?.art === 'ebilanz' && !alle ? m.zeilen.filter((z) => z.wert !== null) : m.zeilen)
   const ohneWert = $derived(m ? m.zeilen.length - m.zeilen.filter((z) => z.wert !== null).length : 0)
   const blockiert = $derived(wartet || !!m?.nichtUnterstuetzt)
+  /** The data file of the E-Bilanz for a program with the official interface: once no question is open. */
+  const mitDatei = $derived(j?.art === 'ebilanz' && !!m && !blockiert && !m.rueckfragen.length)
+  async function datei() {
+    error = null
+    try {
+      const d = await query('ebilanz.datei', { jahr: j!.jahr })
+      speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
+    } catch (e) {
+      error = e
+    }
+  }
 
   // § 141 AO: the day the Finanzamt announced its notice; from the following year no EÜR.
   let mitteilung = $state('')
@@ -199,7 +212,7 @@
           {#each sichtbar as z (z.schluessel)}
             <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
               <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
-              <td class="first" class:mono={j.art === 'ebilanz'}>{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
+              <td class="first">{z.text}{#if z.formularzeile}{' '}<span class="quiet small" data-testid="formularzeile">{z.formularzeile}</span>{/if}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
               <td class="num amount">{zahl(z)}</td>
             </tr>
           {/each}
@@ -218,15 +231,12 @@
       {:else}
         <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(cta as Key)}</a>
       {/if}
+      {#if mitDatei}<button type="button" class="btn" data-testid="ebilanz-datei" title={t('je.eb.datei.tip')} onclick={datei}><Icon name="runterladen" size={16} />{t('je.eb.datei')}</button>{/if}
     </div>
   {/if}
 </section>
 
 <style>
-  /* E-Bilanz positions are long taxonomy names without spaces: they wrap at 390 px. */
-  td.mono {
-    overflow-wrap: anywhere;
-  }
   .kopf {
     margin: var(--s3) 0 var(--s4);
   }

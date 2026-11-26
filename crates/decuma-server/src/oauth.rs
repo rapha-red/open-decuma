@@ -14,7 +14,7 @@ use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use base64::Engine;
 use chrono::{DateTime, Duration, Utc};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Sprache};
 use decuma_core::{MandantId, Uuid};
 use decuma_mandant::{parse_token, random_secret, sha256, token};
 use serde::{Deserialize, Serialize};
@@ -42,13 +42,6 @@ fn klasse(s: &str) -> Option<Freigabeklasse> {
     serde_json::from_value(json!(s))
         .ok()
         .filter(|k| *k != Freigabeklasse::Filing)
-}
-
-fn klasse_name(k: Freigabeklasse) -> String {
-    serde_json::to_value(k)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default()
 }
 
 pub(crate) fn basis(app: &App) -> String {
@@ -402,10 +395,11 @@ impl Command for Zustimmen {
         let k = pruefen(ctx.db(), &netz, &basis, &a, now).await?;
         let erlaubt = angefragt(&a);
         if let Some(x) = p.freigabeklassen.iter().find(|k| !erlaubt.contains(k)) {
-            return Err(
-                Error::new(Code::Validation, format!("the app did not ask for {}", klasse_name(*x)))
-                    .de(format!("Die App hat {} nicht angefragt.", klasse_name(*x))),
-            );
+            return Err(Error::new(
+                Code::Validation,
+                format!("the app did not ask for \"{}\"", x.bezeichnung(Sprache::En)),
+            )
+            .de(format!("Die App hat „{}“ nicht angefragt.", x.bezeichnung(Sprache::De))));
         }
         let (schluessel, _) = decuma_mandant::schluessel::anlegen(
             &decuma_mandant::schluessel::AnlegenPayload {
@@ -522,7 +516,7 @@ async fn authorize(State(app): State<App>, Query(q): Query<HashMap<String, Strin
         }
     };
     if let Err(e) = pruefen(&mut db, &netz_app(&app), &b, &a, app.exec.clock.now()).await {
-        return text(StatusCode::BAD_REQUEST, &e.message);
+        return text(StatusCode::BAD_REQUEST, e.texte(decuma_commands::Sprache::En, false).0);
     }
     let query = serde_urlencoded(&a);
     (

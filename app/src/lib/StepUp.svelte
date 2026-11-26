@@ -22,6 +22,9 @@
   }
 </script>
 
+<!-- Leaving the place (another screen) ends the step-up: the Command waits for nothing any more. -->
+<svelte:window onhashchange={() => fertig && ende(false)} />
+
 <dialog class="sheet" bind:this={dialog} aria-labelledby="stepup-title" oncancel={(e) => (e.preventDefault(), ende(false))}>
   {#if fertig}
     <div class="sheet-body">

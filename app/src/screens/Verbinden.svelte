@@ -6,9 +6,9 @@
   import { app, wechseln } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { route } from '../lib/router.svelte'
-  import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import { begriff } from '../lib/begriff'
+  import Freigabeklassen from '../lib/Freigabeklassen.svelte'
 
   const anfrage = { ...route.query } as unknown as Schemas['Anfrage']
   let info = $state<Schemas['AnfrageInfo'] | null>(null)
@@ -61,9 +61,7 @@
         {#if info.requested.length}
           <label class="check"><input type="radio" name="v-art" value={true} bind:group={schreiben} />{t('verbinden.schreiben')}</label>
           {#if schreiben}
-            {#each info.requested as k (k)}
-              <label class="check"><input type="checkbox" value={k} bind:group={klassen} />{t(`klasse.${k}` as Key)}</label>
-            {/each}
+            <Freigabeklassen bind:gewaehlt={klassen} angeboten={info.angefragt} nie={{ filing: t('klasse.filing.nie_app') }} />
           {/if}
         {/if}
       </fieldset>

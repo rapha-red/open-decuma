@@ -33,7 +33,8 @@
         {#if k.ust_idnr}<div><dt>{t('seite.ustid_kunde')}</dt><dd>{k.ust_idnr}</dd></div>{/if}
       </dl>
     </div>
-    <p class="a4-titel">{titel} {r.number ?? ''}</p>
+    <p class="a4-titel">{titel} {r.nummer ?? ''}</p>
+    {#if r.bezug}<p class="a4-bezug" data-testid="bezug">{t(r.art === 'storno' ? 'seite.bezug.storno' : r.art === 'berichtigung' ? 'seite.bezug.berichtigung' : 'seite.bezug.korrektur', { nr: r.bezug.nummer, datum: datum(r.bezug.rechnungsdatum) })}</p>{/if}
     <table>
       <tbody>
         {#each r.positionen as p (p.pos)}<tr><td>{p.menge} {p.einheit} × {p.name}</td><td>{geld(p.netto)}</td></tr>{/each}

@@ -1184,7 +1184,7 @@ fn bescheid(f: &Value) -> Result<(), String> {
 fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
     use decuma_mandant::fristen::{self, Land};
     use decuma_verwaltung::pflichten as p;
-    let w = werte(r, "pflichten");
+    let w = werte(r, "pflichten").mit(werte(r, "transparenzregister"));
     let leer = Value::Table(Default::default());
     let g = &f["gegeben"];
     let e = f.get("erwartet").unwrap_or(&leer);
@@ -1201,7 +1201,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 betriebsstaette: m.get("betriebsstaetten").and_then(Value::as_integer).unwrap_or(0) > 0,
                 ..Default::default()
             };
-            let k = p::kalender(&w, 2027, &fakten);
+            let k = p::kalender(&w, 2027, &fakten, decuma_commands::Sprache::De);
             for soll_ in e["eintraege"].as_array().ok_or("eintraege")? {
                 let name = s(soll_, &["pflicht"]).unwrap_or_default();
                 let Some(x) = k.iter().find(|x| x.pflicht == name) else {
@@ -1250,7 +1250,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 kuenstler_entgelte_vorjahr: Betrag::from(2000),
                 ..Default::default()
             };
-            let k = p::kalender(&w, 2027, &fakten);
+            let k = p::kalender(&w, 2027, &fakten, decuma_commands::Sprache::De);
             for (pf, key) in [
                 ("Lohnnachweis 2026", "lohnnachweis_2026"),
                 (
@@ -1303,8 +1303,14 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 eintragung: d(g, "eintragung_im_handelsregister"),
                 beginn: d(g, "beginn_der_taetigkeit"),
                 personal: g.get("personal").and_then(Value::as_bool).unwrap_or(false),
+                gewerbeanzeige: None,
             };
-            let k = p::checkliste(&w, &gr, |x| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0);
+            let k = p::checkliste(
+                &w,
+                &gr,
+                |x| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0,
+                decuma_commands::Sprache::De,
+            );
             for soll_ in e.get("termine").and_then(Value::as_array).into_iter().flatten() {
                 let name = s(soll_, &["aufgabe"]).unwrap_or_default();
                 match k.iter().find(|x| x.aufgabe == name) {
@@ -1315,11 +1321,14 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                     x => diff.push(format!("{name}: {x:?}")),
                 }
             }
-            if !gr.personal && e.get("nicht_faellig").is_some() && p::betriebsnummer(None).is_some() {
+            if !gr.personal
+                && e.get("nicht_faellig").is_some()
+                && p::betriebsnummer(None, decuma_commands::Sprache::De).is_some()
+            {
                 diff.push("Betriebsnummer".into());
             }
         }
-        "vw-gruend-004" => match p::betriebsnummer(d(g, "erste_einstellung")) {
+        "vw-gruend-004" => match p::betriebsnummer(d(g, "erste_einstellung"), decuma_commands::Sprache::De) {
             Some(x)
                 if s(e, &["aufgabe"]) == Some(x.aufgabe.as_str())
                     && s(e, &["vor"]).map(|v| format!("vor {v}")) == x.art => {}
@@ -1330,7 +1339,8 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
-fn gruendung(f: &Value) -> Result<(), String> {
+fn gruendung(r: &Regeln, f: &Value) -> Result<(), String> {
+    let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
     let g = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
     let e = f["erwartet"]["voranmeldungszeitraum"]
         .as_array()
@@ -1346,7 +1356,7 @@ fn gruendung(f: &Value) -> Result<(), String> {
         .iter()
         .find_map(|k| s(x, &[k]))
         .map_or(Ok(Betrag::ZERO), |v| v.parse().map_err(|_| "steuer"))?;
-        let (vaz, _, _) = vorschlag(jahr, chrono::NaiveDate::from_ymd_opt(start, 1, 1), steuer);
+        let (vaz, _, _) = vorschlag(jahr, chrono::NaiveDate::from_ymd_opt(start, 1, 1), steuer, bis);
         let ist = match vaz {
             Voranmeldungszeitraum::Monat => "Kalendermonat",
             Voranmeldungszeitraum::Quartal => "Kalendervierteljahr",
@@ -1466,7 +1476,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             g.insert("vorjahr".into(), toml::toml! { summe_kz83 = "33000.00" }.into());
             svz_im_jahr(r, &f)
         }
-        "vw-gruend-002" => gruendung(f),
+        "vw-gruend-002" => gruendung(r, f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }
