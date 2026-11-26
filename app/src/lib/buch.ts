@@ -33,6 +33,13 @@ export function cent(v: string | null | undefined): number | null {
   const c = Number(g) * 100 + Number((f + '00').slice(0, 2))
   return neg ? -c : c
 }
+/** A typed number as the instance reads it: every Command and query reads "1,5", "1.5" and "1.234,56"
+ *  itself (decuma-commands betrag.rs), so screens never strip separators. Only "1.000" (a lone dot
+ *  before three digits) is a decimal point there; in German it groups thousands. */
+export function typedNumber(x: string): string {
+  const s = x.trim()
+  return lang() === 'de' && /^-?\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s
+}
 /** Cents as the decimal string of the API. */
 export const dezimal = (c: number) => (c < 0 ? '-' : '') + `${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`
 /** Tax of a net amount at a rate in percent, to the cent, half away from zero (kaufmännisch). */

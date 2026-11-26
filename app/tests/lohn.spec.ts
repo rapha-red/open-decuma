@@ -100,7 +100,7 @@ test('Lohn: Sätze der Krankenkasse mit Punkt oder Komma', async ({ page }) => {
   await d.getByLabel('Umlagesatz U1 in Prozent').fill('1,5')
   await d.getByLabel('Umlagesatz U2 in Prozent').fill('0.25')
   await d.getByRole('button', { name: 'Krankenkasse anlegen' }).click()
-  await expect(page.locator('li.kk', { hasText: 'Zweite Kasse' })).toContainText(/Zusatzbeitrag 1,50? % · U1 1,50? % · U2 0,25 %/)
+  await expect(page.locator('li.kk', { hasText: 'Zweite Kasse' })).toContainText('Zusatzbeitrag 1,50 % · U1 1,50 % · U2 0,25 %')
 })
 
 test('Lohn: wechselt die Belegschaft im Quartal, wartet die Freigabe auf die Zahl der Arbeitnehmer', async ({ page }) => {

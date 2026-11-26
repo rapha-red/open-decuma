@@ -7,7 +7,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import { lesen, ausfuehren, type Einstellungen } from '../lib/steuern'
@@ -69,7 +69,7 @@
     ev.preventDefault()
     error = null
     try {
-      await ausfuehren('sondervorauszahlung.erfassen', { jahr: Number(svz.jahr), betrag: svz.betrag.trim().replace(/\./g, ''), angemeldet_am: svz.angemeldet_am })
+      await ausfuehren('sondervorauszahlung.erfassen', { jahr: Number(svz.jahr), betrag: typedNumber(svz.betrag), angemeldet_am: svz.angemeldet_am })
       toast(t('toast.gespeichert'))
       svzAuf = false
       await laden()
