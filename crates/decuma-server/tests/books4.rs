@@ -1897,7 +1897,7 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
         &t,
         &m,
         "closing.set_input",
-        json!({ "year": 2026, "schluessel": "einzelwertberichtigung", "wert": { "amount": "600.00", "posten_id": posten } }),
+        json!({ "year": 2026, "schluessel": "einzelwertberichtigung", "wert": { "betrag": "600.00", "posten_id": posten } }),
     )
     .await;
     i.ok(

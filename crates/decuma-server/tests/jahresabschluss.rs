@@ -224,10 +224,10 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
 
     // The questions of the closing.
     for (s, w) in [
-        ("arbeitnehmer", json!({ "count": "1" })),
+        ("arbeitnehmer", json!({ "anzahl": "1" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
-        ("rueckstellung_abschlusskosten", json!({ "amount": "1500.00" })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
     ] {
         i.ok(
             &t,
@@ -242,7 +242,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
             &t,
             &m,
             "closing.set_input",
-            json!({ "year": 2026, "schluessel": "hebesatz", "wert": { "percent": "150" } }),
+            json!({ "year": 2026, "schluessel": "hebesatz", "wert": { "prozent": "150" } }),
         )
         .await;
     assert_eq!(s, 422, "below the minimum Hebesatz of 2026: {r}");
@@ -250,7 +250,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         &t,
         &m,
         "closing.set_input",
-        json!({ "year": 2026, "schluessel": "hebesatz", "wert": { "percent": "400" } }),
+        json!({ "year": 2026, "schluessel": "hebesatz", "wert": { "prozent": "400" } }),
     )
     .await;
     let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
@@ -470,12 +470,12 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
         assert_eq!(i.buchen(&t, &m, "2026-12-15", "1800", "3760", "0.40").await.0, 200);
     }
     for (s, w) in [
-        ("arbeitnehmer", json!({ "count": "0" })),
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
-        ("hebesatz", json!({ "percent": "400" })),
-        ("rueckstellung_abschlusskosten", json!({ "amount": "1000.00" })),
-        ("rueckstellung_abschlusskosten", json!({ "amount": "1500.00" })),
+        ("hebesatz", json!({ "prozent": "400" })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1000.00" })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
     ] {
         i.ok(
             &t,
@@ -706,11 +706,11 @@ async fn gesperrt_2026(i: &I) -> (String, String) {
     )
     .await;
     for (s, w) in [
-        ("arbeitnehmer", json!({ "count": "1" })),
+        ("arbeitnehmer", json!({ "anzahl": "1" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
-        ("rueckstellung_abschlusskosten", json!({ "amount": "1500.00" })),
-        ("hebesatz", json!({ "percent": "400" })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
+        ("hebesatz", json!({ "prozent": "400" })),
     ] {
         i.ok(
             &t,
@@ -1030,10 +1030,10 @@ async fn a_loss_year_declines_the_tax_provisions() {
     assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
     assert_eq!(i.buchen(&t, &m, "2026-06-30", "6310", "1800", "12000.00").await.0, 200);
     for (s, w) in [
-        ("arbeitnehmer", json!({ "count": "0" })),
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
-        ("hebesatz", json!({ "percent": "400" })),
+        ("hebesatz", json!({ "prozent": "400" })),
     ] {
         i.ok(
             &t,
@@ -1048,7 +1048,7 @@ async fn a_loss_year_declines_the_tax_provisions() {
         &t,
         &m,
         "closing.set_input",
-        json!({ "year": 2026, "schluessel": "verzicht_rueckstellung_abschlusskosten", "wert": { "reason": "keine" } }),
+        json!({ "year": 2026, "schluessel": "verzicht_rueckstellung_abschlusskosten", "wert": { "grund": "keine" } }),
     )
     .await;
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
@@ -1070,8 +1070,8 @@ async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
     let angabe = |s: &'static str, w: Value| json!({ "year": 2026, "schluessel": s, "wert": w });
     for (s, w) in [
         ("vorjahr", json!({ "neugruendung": false })),
-        ("hebesatz", json!({ "percent": "400" })),
-        ("verzicht_rueckstellung_abschlusskosten", json!({ "reason": "keine" })),
+        ("hebesatz", json!({ "prozent": "400" })),
+        ("verzicht_rueckstellung_abschlusskosten", json!({ "grund": "keine" })),
     ] {
         i.ok(&t, &m, "closing.set_input", angabe(s, w)).await;
     }
@@ -1097,7 +1097,7 @@ async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
             &t,
             &m,
             "closing.set_input",
-            angabe("verlustvortrag_gewerbesteuer", json!({ "amount": "-1.00" })),
+            angabe("verlustvortrag_gewerbesteuer", json!({ "betrag": "-1.00" })),
         )
         .await;
     assert_eq!(st, 422);
@@ -1105,14 +1105,14 @@ async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
         &t,
         &m,
         "closing.set_input",
-        angabe("verlustvortrag_koerperschaftsteuer", json!({ "amount": "5000.00" })),
+        angabe("verlustvortrag_koerperschaftsteuer", json!({ "betrag": "5000.00" })),
     )
     .await;
     i.ok(
         &t,
         &m,
         "closing.set_input",
-        angabe("verlustvortrag_gewerbesteuer", json!({ "amount": "8000.00" })),
+        angabe("verlustvortrag_gewerbesteuer", json!({ "betrag": "8000.00" })),
     )
     .await;
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;

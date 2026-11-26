@@ -404,7 +404,7 @@ def ug():
                 "vorschlaege[schluessel=gewerbesteuer]/frage/schluessel": "verlustvortrag_gewerbesteuer",
                 "vorschlaege[schluessel=gewerbesteuer]/frage/vorschlag": "16895.00"})
             for k in ["verlustvortrag_koerperschaftsteuer", "verlustvortrag_gewerbesteuer"]:
-                s("closing.set_input", {"year": jahr, "schluessel": k, "wert": {"amount": "16895.00"}}, zeit=zeit)
+                s("closing.set_input", {"year": jahr, "schluessel": k, "wert": {"betrag": "16895.00"}}, zeit=zeit)
         s("abschlussbuchung.adopt", {"year": jahr})
         s("abschlussbuchung.adopt", {"year": jahr, "schluessel": "rueckstellung_abschlusskosten"})
         # A loss year has no tax to book (no entry); then the entries of the UG reserve.

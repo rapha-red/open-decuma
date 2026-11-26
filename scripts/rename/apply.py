@@ -77,7 +77,8 @@ def protected_ranges(text):
     # a Belegfeld `{wert, zustand}` of read Belegdaten keeps its keys
     out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*\}', text)]
     # stored Angabe values (`werte`) keep their German keys
-    for m in re.finditer(r'"werte":\s*\{', text):
+    out += [(m.start(), m.end()) for m in re.finditer(r'\("[a-z_]+", json!\(\{[^{}]*\}\)\)', text)]
+    for m in re.finditer(r'"werte?":\s*\{', text):
         depth, j = 0, m.end() - 1
         while j < len(text):
             depth += {'{': 1, '}': -1}.get(text[j], 0)

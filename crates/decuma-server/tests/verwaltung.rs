@@ -1484,7 +1484,7 @@ async fn ausschuettung_rahmen_und_beschluss() {
         .await;
     assert_eq!(r["frist_des_beschlusses"], "2027-08-31", "{r}");
     for (k, w) in [
-        ("arbeitnehmer", json!({ "count": "0" })),
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
     ] {
@@ -1628,10 +1628,10 @@ async fn ug_ruecklage_und_ausschuettung() {
             .await;
         }
         for (s, w) in [
-            ("arbeitnehmer", json!({ "count": "0" })),
+            ("arbeitnehmer", json!({ "anzahl": "0" })),
             ("vorjahr", json!({ "neugruendung": true })),
             ("holding", json!({ "nur_beteiligungen": false })),
-            ("hebesatz", json!({ "percent": "400" })),
+            ("hebesatz", json!({ "prozent": "400" })),
         ] {
             i.ok(
                 &t,
@@ -1868,7 +1868,7 @@ async fn ug_ruecklage_und_ausschuettung() {
     let (t, m) = i.gesellschaft("ug0@example.com", "monat", "skr04", "ug").await;
     buecher(&i, &t, &m, "10000.00", "0.01").await;
     for (s, w) in [
-        ("arbeitnehmer", json!({ "count": "0" })),
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
     ] {
@@ -1913,10 +1913,10 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
     let (t, m) = i.gesellschaft("ugsv@example.com", "monat", "skr04", "ug").await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
     for (s, w) in [
-        ("arbeitnehmer", json!({ "count": "0" })),
+        ("arbeitnehmer", json!({ "anzahl": "0" })),
         ("vorjahr", json!({ "neugruendung": true })),
         ("holding", json!({ "nur_beteiligungen": false })),
-        ("hebesatz", json!({ "percent": "400" })),
+        ("hebesatz", json!({ "prozent": "400" })),
     ] {
         i.ok(
             &t,

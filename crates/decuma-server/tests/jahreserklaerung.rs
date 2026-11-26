@@ -377,8 +377,8 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         .await;
     }
     for (s, w) in [
-        ("rueckstellung_abschlusskosten", json!({ "amount": "1500.00" })),
-        ("hebesatz", json!({ "percent": "400" })),
+        ("rueckstellung_abschlusskosten", json!({ "betrag": "1500.00" })),
+        ("hebesatz", json!({ "prozent": "400" })),
         ("haftungsverhaeltnisse", json!({ "keine": true })),
         ("vorschuesse_geschaeftsfuehrer", json!({ "keine": true })),
     ] {
