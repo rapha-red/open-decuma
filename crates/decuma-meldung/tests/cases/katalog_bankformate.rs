@@ -62,9 +62,9 @@ fn profil(p: &Value) -> Result<Profil, String> {
         "datumsformat": s(p, "datumsformat"),
         "dezimaltrenner": s(p, "dezimalzeichen"),
         "tausendertrenner": zeichen(p, "tausenderzeichen"),
-        "spalten": { "buchungstag": spalte("Buchungstag"), "valuta": spalte("Valuta"), "betrag": spalte("Betrag"),
+        "columns": { "buchungstag": spalte("Buchungstag"), "valuta": spalte("Valuta"), "amount": spalte("Betrag"),
                      "saldo": spalte("Saldo"), "name": spalte("Gegenpartei"), "verwendungszweck": spalte("Verwendungszweck") },
-        "vorzeichen": { "art": "im_betrag" },
+        "vorzeichen": { "kind": "im_betrag" },
     });
     serde_json::from_value(j).map_err(|e| format!("profile: {e}"))
 }

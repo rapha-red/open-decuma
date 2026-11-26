@@ -829,6 +829,7 @@
   "crates/decuma-buchhaltung/src/regeln.rs::Steuerschluessel",
   "crates/decuma-buchhaltung/src/regeln.rs::Tage",
   "crates/decuma-buchhaltung/src/regeln.rs::Version",
+  "crates/decuma-lohn/src/monat.rs::Person",
   "crates/decuma-meldung/src/formular.rs::Auswahl",
   "crates/decuma-meldung/src/formular.rs::Datei",
   "crates/decuma-meldung/src/formular.rs::Definition",

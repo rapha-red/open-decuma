@@ -693,7 +693,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             // Rechnung is complete; 7: an empty description is refused.
             let ohne_anschrift = serde_json::from_value::<Geschaeftspartner>({
                 let mut k = serde_json::to_value(&inland).unwrap();
-                k["strasse"] = json!(null);
+                k["street"] = json!(null);
                 k
             })
             .unwrap();

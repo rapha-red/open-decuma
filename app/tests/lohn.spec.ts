@@ -14,7 +14,7 @@ async function mandant(page: Page) {
 }
 
 const stand = (kk: string, beginn: string, lohn: string) => ({
-  art: 'angestellte', beginn, arbeitslohn: lohn, elstam_abgerufen_am: beginn,
+  kind: 'angestellte', start: beginn, arbeitslohn: lohn, elstam_abgerufen_am: beginn,
   lohnsteuer: { steuerklasse: 1, kinderfreibetraege: '0', private_basisbeitraege_monat: '0' },
   sv: { krankenversicherung: 'pflicht', rentenversicherung: true, arbeitslosenversicherung: true, kinderlos_ueber_23: true },
   krankenkasse_id: kk,
