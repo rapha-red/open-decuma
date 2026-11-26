@@ -28,6 +28,7 @@ export const STEUERN = {
   'einst.gwg': { de: 'GWG im Anlagenspiegel', en: 'GWG in the Anlagenspiegel' },
   'einst.gwg.tip': { de: 'Ob ein geringwertiges Wirtschaftsgut, das du im Jahr der Anschaffung voll abschreibst, im Anlagenspiegel dieses Jahres auch als Abgang erscheint. Buchwert und Ergebnis bleiben gleich. Gilt für den Anlagenspiegel des Jahresabschlusses und der E-Bilanz.', en: 'Whether a low-value asset written off in full in its year of purchase also shows as a disposal in the Anlagenspiegel of that year. Book value and result stay the same. Applies to the Anlagenspiegel of the Jahresabschluss and of the E-Bilanz.' },
   'einst.gwg.nein': { de: 'Kein Abgang im Jahr des Sofortabzugs', en: 'No disposal in the year of the write-off' },
+  'einst.gwg.nein.ab': { de: 'Kein Abgang im Jahr des Sofortabzugs, ab {jahr}', en: 'No disposal in the year of the write-off, from {jahr}' },
   'einst.gwg.ja': { de: 'Als Abgang im Jahr des Sofortabzugs, ab {jahr}', en: 'As a disposal in the year of the write-off, from {jahr}' },
   'einst.gwg.an': { de: 'Als Abgang zeigen', en: 'Show as a disposal' },
   'einst.gwg.aus': { de: 'Kein Abgang mehr', en: 'No disposal from then' },

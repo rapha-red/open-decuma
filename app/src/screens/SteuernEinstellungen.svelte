@@ -25,6 +25,8 @@
   let erstesVaz = $state<string | null>(null)
   /** The year the GWG setting applies from (null: the default, no Abgang) and the Bundesfinanzamtsnummer. */
   let gwgSeit = $state<string | null>(null)
+  /** The year a later "no Abgang" applies from (after an earlier "as Abgang"). */
+  let gwgAusSeit = $state<string | null>(null)
   let gwgAb = $state(String(Number(heute().slice(0, 4)) - 1))
   let bufa = $state('')
   let bufaGespeichert = $state<string | null>(null)
@@ -34,13 +36,16 @@
       const [x, st, verlauf] = await Promise.all([lesen<Einstellungen>('steuern.einstellungen', {}), query('stammdaten.gueltig', { datum: heute() }), query('stammdaten.verlauf', {}).catch(() => null)])
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
-      const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string }[]
+      const alle = (verlauf ?? []) as { feld: string; wert: unknown; gueltig_ab: string; erfasst_am: string }[]
       erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.gueltig_ab).sort()[0] ?? null
       const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.gueltig_ab <= heute()).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)
       beraterSeit = b && b.wert === true ? b.gueltig_ab.slice(0, 4) : null
-      const letzter = (feld: string) => alle.filter((v) => v.feld === feld).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab)).at(-1)
+      const letzter = (feld: string) => alle.filter((v) => v.feld === feld).sort((a, b) => a.gueltig_ab.localeCompare(b.gueltig_ab) || a.erfasst_am.localeCompare(b.erfasst_am)).at(-1)
       const g = letzter('gwg_als_abgang')
       gwgSeit = g && g.wert === true ? g.gueltig_ab.slice(0, 4) : null
+      gwgAusSeit = g && g.wert === false ? g.gueltig_ab.slice(0, 4) : null
+      // A value applies from a year on and is never replaced for that year: a change starts the year after.
+      if (g) gwgAb = String(Number(g.gueltig_ab.slice(0, 4)) + 1)
       bufaGespeichert = (letzter('bundesfinanzamtsnummer')?.wert as string | undefined) ?? null
       bufa = bufaGespeichert ?? ''
       const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.gueltig_ab <= heute())
@@ -128,11 +133,10 @@
     </li>
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.bufa.tip')}>{t('einst.bufa')}</span></span>
-      <form class="row-value inline" onsubmit={bufaSpeichern}>
-        <label class="field"><span class="sr">{t('einst.bufa')}</span><input class="mono bufa" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" placeholder={t('einst.bufa.ph')} aria-label={t('einst.bufa')} bind:value={bufa} required /></label>
-        <button class="link-btn" disabled={busy || bufa.trim() === (bufaGespeichert ?? '')}>{t('aktion.speichern')}</button>
+      <form id="bufa-form" class="row-value" onsubmit={bufaSpeichern}>
+        <label><span class="sr">{t('einst.bufa')}</span><input class="mono bufa" inputmode="numeric" pattern={'[0-9]{4}'} maxlength="4" placeholder={t('einst.bufa.ph')} aria-label={t('einst.bufa')} bind:value={bufa} required /></label>
       </form>
-      <span></span>
+      <button form="bufa-form" class="link-btn" disabled={busy || bufa.trim() === (bufaGespeichert ?? '')}>{t('aktion.speichern')}</button>
     </li>
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.dfv.tip')}>{t('einst.dfv')}</span></span>
@@ -172,7 +176,7 @@
     </li>
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.gwg.tip')}>{t('einst.gwg')}</span></span>
-      <span class="row-value" data-testid="gwg">{gwgSeit ? t('einst.gwg.ja', { jahr: gwgSeit }) : t('einst.gwg.nein')}</span>
+      <span class="row-value" data-testid="gwg">{gwgSeit ? t('einst.gwg.ja', { jahr: gwgSeit }) : gwgAusSeit ? t('einst.gwg.nein.ab', { jahr: gwgAusSeit }) : t('einst.gwg.nein')}</span>
       <span class="inline">
         <label class="field"><span class="sr">{t('je.berater.ab')}</span><input type="number" min="2020" max="2100" aria-label={t('je.berater.ab')} bind:value={gwgAb} /></label>
         <button type="button" class="link-btn" disabled={busy} onclick={() => gwg(!gwgSeit)}>{t(gwgSeit ? 'einst.gwg.aus' : 'einst.gwg.an')}</button>
