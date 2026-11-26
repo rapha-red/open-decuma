@@ -1074,7 +1074,7 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
     let mut a = antwort(&[("buerobedarf", 0.95)]);
     a.gruende = vec!["gegenpartei".into(), "betrag".into()];
     i.entscheidung.danach(a);
-    i.entscheidung.danach(antwort(&[("buerobedarf", 0.5)]));
+    i.entscheidung.danach(antwort(&[("fachliteratur", 0.5)]));
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
     let zeilen = json!([
         { "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") },
@@ -1089,6 +1089,12 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
         !gefragt[1].optionen.iter().any(|o| o == "telefon_internet"),
         "no 7 percent key"
     );
+    // The rate read from the Beleg answers what a Kategorie asks about its tax (nachfrage).
+    assert!(
+        gefragt[1].optionen.iter().any(|o| o == "fachliteratur") && gefragt[1].optionen.len() > 1,
+        "{:?}",
+        gefragt[1].optionen
+    );
     let v = i.vorgang(&t, &m, &b).await;
     let r = v["rueckfragen"].as_array().unwrap();
     assert_eq!((v["zustand"].as_str(), r.len()), (Some("rueckfrage"), 1), "{v}");
@@ -1102,14 +1108,15 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
             r[0]["vorschlag"]["antwort"].as_str(),
             r[0]["vorschlag"]["grund"].as_str()
         ),
-        (Some("buerobedarf"), Some("vorgeschlagen anhand der Angaben des Belegs"))
+        (Some("fachliteratur"), Some("vorgeschlagen anhand der Angaben des Belegs"))
     );
+    assert!(r[0]["antworten"].as_array().unwrap().len() > 1, "{r:?}");
     let a = i
         .ok(
             &t,
             &m,
             "rueckfrage.beantworten",
-            json!({ "rueckfrage_id": r[0]["rueckfrage_id"], "antwort": "buerobedarf" }),
+            json!({ "rueckfrage_id": r[0]["rueckfrage_id"], "antwort": "fachliteratur" }),
         )
         .await;
     assert_eq!(
@@ -1121,7 +1128,7 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
     let z = &v["vorschlag"]["erfassung"]["belegdaten"]["zeilen"];
     assert_eq!(
         (z[0]["kategorie"].as_str(), z[1]["kategorie"].as_str()),
-        (Some("buerobedarf"), Some("buerobedarf"))
+        (Some("buerobedarf"), Some("fachliteratur"))
     );
     assert_eq!(
         v["vorschlag"]["grund"],
@@ -1151,6 +1158,10 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
         .unwrap();
     assert_eq!(n, 2, "one usage Event per decision");
     assert!(v["buchungen"].as_array().unwrap().is_empty());
+    let gebucht = i
+        .ok(&t, &m, "buchung.erfassen", v["vorschlag"]["erfassung"].clone())
+        .await;
+    assert!(gebucht["buchung_id"].is_string(), "the split Vorschlag books: {gebucht}");
     i.ende().await;
 }
 

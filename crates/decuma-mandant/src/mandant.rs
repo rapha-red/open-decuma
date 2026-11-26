@@ -635,7 +635,8 @@ impl Command for StammdatenSetzen {
                     .unwrap_or_default(),
             );
             let z: String = n.chars().filter(char::is_ascii_digit).collect();
-            if let Err(f) = crate::steuernummer::pruefen(&z, &regeln) {
+            let fa = crate::steuernummer::finanzaemter(ctx).await?;
+            if let Err(f) = crate::steuernummer::pruefen(&z, &regeln, &fa) {
                 return Err(Error::new(
                     Code::Validation,
                     format!("the Steuernummer is not valid in the ELSTER format ({f:?})"),
@@ -916,6 +917,18 @@ impl Command for StammdatenAbSetzen {
                 Error::new(Code::Validation, "the Bundesfinanzamtsnummer has four digits")
                     .de("Die Bundesfinanzamtsnummer hat vier Ziffern."),
             );
+        }
+        if let Some(b) = &p.bundesfinanzamtsnummer {
+            let fa = crate::steuernummer::finanzaemter(ctx).await?;
+            if !fa.is_empty() && !fa.iter().any(|f| &f.bufa == b) {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("{b} is no Finanzamt supported by ELSTER"),
+                )
+                .de(format!("{b} ist kein Finanzamt, das ELSTER kennt."))
+                .next("Choose the Finanzamt from tax_office.list.")
+                .next_de("Wähle das Finanzamt aus der Liste."));
+            }
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(

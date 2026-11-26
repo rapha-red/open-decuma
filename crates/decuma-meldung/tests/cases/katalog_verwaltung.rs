@@ -1402,6 +1402,12 @@ fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
         .find(|(a, k, _)| *a == decuma_regelwerk::Art::Verwaltung && k == "steuernummer")
         .ok_or("rule data verwaltung steuernummer")?;
     let laender = st::regeln(roh.2.as_array().ok_or("entries")?);
+    let fa: Vec<st::Finanzamt> = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Verwaltung && k == "finanzaemter")
+        .and_then(|x| serde_json::from_value(x.2.clone()).ok())
+        .ok_or("rule data verwaltung finanzaemter")?;
     let id = s(f, &["id"]).unwrap_or_default();
     let eingaben = f["gegeben"]["eingaben"].as_array().ok_or("eingaben")?;
     let mut diff = vec![];
@@ -1413,7 +1419,7 @@ fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
     for x in eingaben {
         let nr = x["nr"].as_integer().unwrap_or_default();
         if let Some(n) = s(x, &["elster"]) {
-            let ok = st::pruefen(n, &laender).is_ok();
+            let ok = st::pruefen(n, &laender, &fa).is_ok();
             if Some(ok) != ergebnis(nr).and_then(|e| e["angenommen"].as_bool()) {
                 diff.push(format!("nr {nr}: accepted {ok}"));
             }
@@ -1424,6 +1430,7 @@ fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
             s(x, &["land"]).and_then(land_code),
             s(x, &["finanzamt_aus_der_liste"]),
             &laender,
+            &fa,
         );
         let soll = match (id, nr) {
             // The refusals of vw-stnr-003: the Land, then the Finanzamt is asked; with it, converted.

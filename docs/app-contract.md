@@ -295,6 +295,7 @@ The Fristen of the Umsatzsteuer-Voranmeldung (issue #114, ADR 0026). Computed on
 
 - `dauerfristverlaengerung`: `true` or `false`. Steuern > Einstellungen shows it as one yes or no with a year and sends `gueltig_ab` = 1 January of that year; any other first day of a Voranmeldungszeitraum is accepted (a Verzicht during the year). A period uses the value valid on its first day.
 - `finanzamt_land`: the Land of the Finanzamt, one of `BW`, `BY`, `BE`, `BB`, `HB`, `HH`, `HE`, `MV`, `NI`, `NW`, `RP`, `SL`, `SN`, `ST`, `SH`, `TH`. Its public holidays move the Frist (§ 108 Abs. 3 AO). Shown beside the Finanzamt on Steuern > Einstellungen and on the company card. Without it every Frist is marked `ohne_feiertagspruefung`.
+- `bundesfinanzamtsnummer`: four digits of a Finanzamt in `tax_office.list` (query, `{}` -> `{tax_offices: [{bufa_number, name, test}]}`: the Finanzämter supported by ELSTER in the exact wording, test Finanzämter marked; rule data `verwaltung finanzaemter`); another number is refused. Steuern > Einstellungen offers the list (test Finanzämter left out) and shows the name. A 13-digit Steuernummer whose first four digits are not in the list is refused too.
 
 The Voranmeldungszeitraum of a period is the value valid on its first day; a change with a valid-from date changes only the periods from that date.
 
