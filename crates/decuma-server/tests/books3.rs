@@ -1900,6 +1900,12 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
         (Some("berichtigung"), Some("xrechnung"), r["rechnung_id"].as_str()),
         "{b}"
     );
+    // The draft names the original by number and date, as its preview shows.
+    assert_eq!(
+        (b["bezug"]["nummer"].as_str(), b["bezug"]["rechnungsdatum"].as_str()),
+        (Some(nr.as_str()), Some("2026-12-20")),
+        "{b}"
+    );
     let a = i
         .ok(
             &t,
@@ -1927,5 +1933,18 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
             && bezug.contains("<cbc:IssueDate>2026-12-20</cbc:IssueDate>"),
         "{xml}"
     );
+    if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let f = root.join("target/orakel/berichtigung-384-command.xml");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, &xml).unwrap();
+        let o = std::process::Command::new(root.join("scripts/orakel/e-rechnung-pruefen.sh"))
+            .arg(&f)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&o.stdout);
+        println!("e-rechnung oracle (command): {text}");
+        assert!(text.lines().any(|l| l.starts_with("OK ")), "{text}");
+    }
     i.ende().await;
 }

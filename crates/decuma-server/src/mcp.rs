@@ -172,10 +172,13 @@ impl decuma_mcp::Ruf for InProzess<'_> {
     ) -> BoxFuture<'a, Result<Value, Problem>> {
         Box::pin(async move {
             let s = self.sprache;
-            let problem = |e: Error| Problem {
-                code: e.code.as_str().into(),
-                detail: e.detail(s).into(),
-                body: json!({ "code": e.code.as_str(), "detail": e.detail(s), "next_step": e.next_step(s) }),
+            let problem = |e: Error| {
+                let (detail, next_step) = e.texte(s, false);
+                Problem {
+                    code: e.code.as_str().into(),
+                    detail: detail.into(),
+                    body: json!({ "code": e.code.as_str(), "detail": detail, "next_step": next_step }),
+                }
             };
             let scope = self
                 .app

@@ -112,7 +112,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
     let w = werte(ctx, "zahlungen", jan).await?;
     let land: Option<Land> = sqlx::query_scalar::<_, Value>(
-        "select wert from stammdaten_verlauf where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+        "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
     )
     .bind(jan)
     .fetch_optional(ctx.db())

@@ -71,6 +71,8 @@ export const JE = {
   'je.eb.nil.an': { de: 'Auch die {n} Positionen ohne Wert zeigen', en: 'Also show the {n} positions without a value' },
   'je.eb.nil.aus': { de: 'Positionen ohne Wert ausblenden', en: 'Hide the positions without a value' },
   'je.eb.abgeben': { de: 'Die E-Bilanz lässt sich nicht in Mein ELSTER eintragen. Gib sie mit einem Programm mit amtlicher Schnittstelle ab und trag hier den Tag und das Transferticket ein.', en: 'The E-Bilanz cannot be entered in Mein ELSTER. Hand it in with a program that has the official interface and enter the day and the Transferticket here.' },
+  'je.eb.datei': { de: 'XBRL-Datei laden', en: 'Load the XBRL file' },
+  'je.eb.datei.tip': { de: 'Die E-Bilanz als XBRL-Datei, zum Abgeben mit einem Programm mit amtlicher Schnittstelle.', en: 'The E-Bilanz as an XBRL file, to hand in with a program that has the official interface.' },
   'je.eb.tag': { de: 'Abgegeben am', en: 'Handed in on' },
   'je.eb.vermerken': { de: 'Als abgegeben vermerken', en: 'Record as handed in' },
   'je.eb.knopf': { de: 'Freigeben', en: 'Release' },

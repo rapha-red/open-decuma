@@ -152,7 +152,7 @@ pub struct Verlauf(Vec<(String, NaiveDate, Value)>);
 impl Verlauf {
     pub async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
         Ok(Self(
-            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_verlauf order by gueltig_ab desc")
+            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
                 .fetch_all(ctx.db())
                 .await?,
         ))
@@ -436,7 +436,7 @@ pub(crate) async fn berechnen(
     // of the year up to this period (Anleitung USt 1 E 2026 zu Zeile 12; none when the previous
     // year decided); a later period of the year by the setting kz70_folgemeldungen.
     let wechsel: Option<NaiveDate> = sqlx::query_scalar(
-        "select min(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer_wechsel'
+        "select min(gueltig_ab) from stammdaten_stand where feld = 'kleinunternehmer_wechsel'
            and wert in ('\"grenze\"'::jsonb, '\"verzicht\"'::jsonb) and gueltig_ab between $1 and $2",
     )
     .bind(NaiveDate::from_ymd_opt(z.von.year(), 1, 1).ok_or_else(|| internal("year"))?)

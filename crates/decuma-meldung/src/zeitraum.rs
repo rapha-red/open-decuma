@@ -40,7 +40,7 @@ impl Command for Pruefen {
             return Ok(Geprueft { rueckfrage_id: None });
         }
         let verlauf: Vec<(String, NaiveDate, Value)> =
-            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_verlauf order by gueltig_ab desc")
+            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
                 .fetch_all(ctx.db())
                 .await?;
         let am = |feld: &str, d: NaiveDate| {

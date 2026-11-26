@@ -1,3 +1,9 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+# The versions and the mapping of the Konten to the positions are this repository's own.
+#
 # The E-Bilanz (Year-end 2, crate decuma-erklaerung, module ebilanz): the taxonomy versions per
 # Wirtschaftsjahr and the mapping of SKR04 and SKR03 Konten to positions. Identifiers of the official
 # taxonomy, version 6.9. kb jahresabschluss/e-bilanz-taxonomie.md ("Welche Taxonomieversion", "Was ein

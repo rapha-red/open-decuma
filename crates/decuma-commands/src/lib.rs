@@ -464,16 +464,25 @@ impl Error {
     /// `detail` and `next_step` for the audience: API, CLI and MCP keep the precise technical
     /// texts; a person in the web app (`web`) gets plain words where a text is technical, and the
     /// precise text of an internal error never.
+    ///
+    /// The one way an error leaves the server (REST problem, MCP tool error): the text of an
+    /// internal error (a database message naming relations and constraints, a stack of causes)
+    /// reaches no caller; it goes to the server log here.
     pub fn texte(&self, sprache: Sprache, web: bool) -> (&str, &str) {
+        if self.code == Code::Internal {
+            tracing::error!(error = %self.message, "internal error");
+            let (d, n) = self.code.fuer_menschen(sprache);
+            // A program's caller is told to report it to the operator, who has the log.
+            return (d, if web { n } else { self.code.next_step(sprache) });
+        }
         let (detail, next) = (self.detail(sprache), self.next_step(sprache));
         if !web {
             return (detail, next);
         }
         let (d, n) = self.code.fuer_menschen(sprache);
-        let intern = self.code == Code::Internal;
         (
-            if intern || technisch(detail) { d } else { detail },
-            if intern || technisch(next) { n } else { next },
+            if technisch(detail) { d } else { detail },
+            if technisch(next) { n } else { next },
         )
     }
 }
@@ -499,12 +508,16 @@ impl From<sqlx::Error> for Error {
             return Error::new(Code::Conflict, "a value that must be unique is already in use")
                 .de("Ein Wert, der eindeutig sein muss, wird schon verwendet.");
         }
-        // A check constraint or a rule trigger of the schema: the message is the schema's own.
+        // A check constraint: the database's text names relations and constraints, so it stays
+        // in the server log and the caller gets a neutral refusal with a next step.
         if let sqlx::Error::Database(d) = &e
             && d.code().as_deref() == Some("23514")
         {
-            return Error::new(Code::Validation, d.message().to_string())
-                .de(format!("Diese Angabe verletzt eine Regel: {}", d.message()));
+            tracing::warn!(error = %e, "check constraint");
+            return Error::new(Code::Validation, "this entry does not fit the stored data")
+                .de("Diese Angabe passt nicht zu den gespeicherten Daten.")
+                .next("Check the values and try again; if it persists, contact support.")
+                .next_de("Prüfe deine Angaben und versuche es noch einmal; wenn es bleibt, melde dich beim Support.");
         }
         Error::new(Code::Internal, e.to_string())
     }
@@ -1711,7 +1724,12 @@ mod tests {
                 let e = Error::new(code, "name the Decuma-Mandant header").de("Header fehlt");
                 let (d, n) = e.texte(s, true);
                 assert!(!technisch(d) && !technisch(n), "{code:?} {s:?}: {d} {n}");
-                assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+                if code == Code::Internal {
+                    // An internal error passes its text to no caller (it may quote the database).
+                    assert_eq!(e.texte(s, false), (code.fuer_menschen(s).0, code.next_step(s)));
+                } else {
+                    assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+                }
             }
         }
         assert!(

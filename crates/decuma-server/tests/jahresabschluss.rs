@@ -1218,4 +1218,21 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
         json!({ "gueltig_ab": "2026-01-01", "gwg_als_abgang": true, "bundesfinanzamtsnummer": "9198" }),
     )
     .await;
+    // Set again for the same day, the value is corrected: the newest entry wins, once in the history.
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.ab_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "bundesfinanzamtsnummer": "9199" }),
+    )
+    .await;
+    let v = i.q(&t, &m, "stammdaten.verlauf", json!({})).await;
+    let bufa: Vec<&Value> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["feld"] == "bundesfinanzamtsnummer")
+        .map(|e| &e["wert"])
+        .collect();
+    assert_eq!(bufa, [&json!("9199")], "{v}");
 }

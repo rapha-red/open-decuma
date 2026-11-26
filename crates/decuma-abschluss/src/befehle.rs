@@ -334,7 +334,7 @@ async fn wahl(ctx: &mut Ctx, j: &Jahr) -> Result<Option<Wahl>, Error> {
 /// one of § 284 Abs. 3 HGB and the one of the E-Bilanz; default no (kb anlagenverzeichnis-und-afa.md).
 pub async fn gwg_als_abgang(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<bool, Error> {
     let v: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'gwg_als_abgang' and gueltig_ab <= $1 order by gueltig_ab desc, erfasst_am desc limit 1",
+        "select wert from stammdaten_stand where feld = 'gwg_als_abgang' and gueltig_ab <= $1 order by gueltig_ab desc, erfasst_am desc limit 1",
     )
     .bind(stichtag)
     .fetch_optional(ctx.db())

@@ -176,6 +176,9 @@
   font-size: 3.2cqw;
   font-weight: var(--fw-bold);
 }
+.a4-bezug {
+  margin: 1cqw 0 0;
+}
 .a4 table {
   width: 100%;
   border-collapse: collapse;

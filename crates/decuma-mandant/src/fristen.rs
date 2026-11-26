@@ -714,7 +714,7 @@ struct Verlauf(Vec<(String, NaiveDate, Value)>);
 impl Verlauf {
     async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
         Ok(Self(
-            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_verlauf order by gueltig_ab desc")
+            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
                 .fetch_all(ctx.db())
                 .await?,
         ))

@@ -612,6 +612,20 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     };
     assert_eq!(wert("bs.ass"), Some(ja["werte"]["bilanzsumme"].clone()), "{eb}");
     assert_eq!(wert("is.netIncome"), Some(ja["werte"]["jahresergebnis"].clone()));
+    // A person reads the German label of the taxonomy, never its identifier (that stays in the file).
+    for z in eb["zeilen"].as_array().unwrap() {
+        let b = z["bezeichnung"].as_str().unwrap();
+        assert!(!b.contains('.') || b.contains(' '), "{z}");
+    }
+    let zeile = |k: &str| {
+        eb["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .cloned()
+    };
+    assert_eq!(zeile("bs.ass").unwrap()["bezeichnung"], "Bilanzsumme, Summe Aktiva");
     // One question on the tax balance sheet first, then those of the Betriebsvermögensvergleich: the
     // figure of the previous year (first year in Decuma), the Kapitalanpassung.
     let fragen: Vec<&str> = eb["rueckfragen"]
@@ -633,7 +647,9 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // A Mandant with a missing answer gets the question, not a file.
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("kapitalanpassung"), "{r}");
+    // Named by the question, not by its key.
+    let d = r["detail"].as_str().unwrap();
+    assert!(d.contains("Kapitalanpassung") && !d.contains("kapitalanpassung"), "{r}");
     assert!(
         r["next_step"].as_str().unwrap().contains("meldung.angabe_setzen"),
         "{r}"
@@ -703,6 +719,10 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // finding of the own pre-check; with the oracle also Arelle accepts it.
     let (s, r) = i.query(&t, &m, "ebilanz.datei", jahr.clone()).await;
     assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        (r["dateiname"].as_str(), r["medientyp"].as_str()),
+        (Some("ebilanz-2026.xml"), Some("application/xml"))
+    );
     let xml = r["inhalt"].as_str().unwrap();
     assert!(
         xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),
