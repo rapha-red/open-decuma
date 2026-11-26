@@ -133,6 +133,7 @@ def serde_rename(path, text):
             derived = False
             name = m.group(2)
             scoped = M['scoped_fields'].get(name, {})
+            schema = (schema or name in M['public_structs']) and not path.startswith(tuple(M['keep_paths']))
             # rename an internally tagged enum's tag
             j = len(out) - 1
             while j >= 0 and out[j].strip().startswith(('#[', '///', '//')):
@@ -185,6 +186,15 @@ def serde_rename(path, text):
                     attrs = []
                 if m.group(1) == 'enum' and depth == 1 and re.match(r'^\s*[A-Z][A-Za-z0-9]*\s*\{', ln):
                     seen = {}
+                    one = re.match(r'^(\s*[A-Z][A-Za-z0-9]*\s*\{)(.*)(\}\s*,?\s*)$', ln)
+                    if one and schema:
+                        def inline(q):
+                            f = q.group(2)
+                            new = F.get(f)
+                            return q.group(1) + (f'#[serde(rename = "{new}")] ' if new else '') + f + q.group(3)
+                        inner = re.sub(r'(^|,\s*)(?!#)([a-z_][a-z0-9_]*)(\s*:(?!:))', inline, one.group(2).strip())
+                        if '#[serde(rename' not in one.group(2):
+                            ln = one.group(1) + ' ' + inner + ' ' + one.group(3).lstrip()
                 body.append(ln)
                 depth += ln.count('{') - ln.count('}')
                 i += 1

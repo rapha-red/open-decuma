@@ -363,10 +363,7 @@ async fn mcp_over_http_with_an_api_schluessel() {
     // Human-only and second factor: needs_human, nothing executed.
     for (tool, payload) in [
         ("beispiel_freigeben", json!({})),
-        (
-            "api_key_create",
-            json!({ "name": "x", "approval_classes": [] }),
-        ),
+        ("api_key_create", json!({ "name": "x", "approval_classes": [] })),
     ] {
         let r = i
             .tool(&ka, tool, json!({ "payload": payload, "rationale": "Versuch" }))
@@ -653,9 +650,7 @@ async fn oauth_connects_an_app_for_one_mandant() {
         401
     );
     // The connection is a key of the person, visible and revocable under Schnittstellen.
-    let (_, keys) = i
-        .cmd("queries", "api_key.list", &sa, Some(&ma), json!({}))
-        .await;
+    let (_, keys) = i.cmd("queries", "api_key.list", &sa, Some(&ma), json!({})).await;
     assert_eq!(keys["rows"][0]["app"].as_str(), Some(client.as_str()), "{keys}");
 
     // Refresh rotates; a refresh token used twice ends the connection.

@@ -479,13 +479,7 @@ async fn cli_path_from_registration_to_a_key_query() {
     let jetzt = health["time"].as_str().unwrap().parse().unwrap();
     let code = decuma_mandant::totp_code(f["secret"].as_str().unwrap(), jetzt).unwrap();
     run(
-        &[
-            "account.second_factor.confirm",
-            "--code",
-            &code,
-            "--output",
-            "json",
-        ],
+        &["account.second_factor.confirm", "--code", &code, "--output", "json"],
         None,
         None,
     );
@@ -783,9 +777,7 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
     assert_eq!(r["vorher"]["display_name"], "Muster GmbH", "{r}");
     let (_, v) = i.query("history.list", Some(&t), Some(&m), json!({})).await;
     let seq = v["rows"][0]["seq"].clone();
-    let (_, d) = i
-        .query("history.get", Some(&t), Some(&m), json!({ "seq": seq }))
-        .await;
+    let (_, d) = i.query("history.get", Some(&t), Some(&m), json!({ "seq": seq })).await;
     assert_eq!(
         (d["rationale"].as_str(), d["change"][0]["alt"].as_str()),
         (Some("Umfirmierung"), Some("Muster GmbH")),
@@ -935,9 +927,7 @@ async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocat
     assert_eq!(i.cmd("beispiel.buchen", Some(&kurz), None, json!({})).await.0, 200);
     assert_eq!(i.cmd("beispiel.buchen", Some(&widerruf), None, json!({})).await.0, 200);
     assert_eq!(
-        i.cmd("api_key.revoke", Some(&t), Some(&m), json!({ "id": id }))
-            .await
-            .0,
+        i.cmd("api_key.revoke", Some(&t), Some(&m), json!({ "id": id })).await.0,
         200
     );
     assert_eq!(i.cmd("beispiel.buchen", Some(&widerruf), None, json!({})).await.0, 401);
@@ -1166,12 +1156,7 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
                     regeln.push(json!({ "actor_kind": actor.kind(), "actor_id": id, "approval_class": klasse, "entscheidung": entscheidung }));
                 }
                 let (s, r) = i
-                    .cmd(
-                        "approval_policy.set",
-                        Some(&t),
-                        Some(&m),
-                        json!({ "rules": regeln }),
-                    )
+                    .cmd("approval_policy.set", Some(&t), Some(&m), json!({ "rules": regeln }))
                     .await;
                 assert_eq!(s, 200, "{r}");
                 let e = exec(&i, actor.clone(), mid, "beispiel.freigeben").await.unwrap_err();
@@ -1286,12 +1271,7 @@ async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
         "without the re-confirmed password"
     );
     let (s, r) = i
-        .cmd(
-            "mandant.delete",
-            Some(&t),
-            Some(&weg),
-            json!({ "password": PASSWORT }),
-        )
+        .cmd("mandant.delete", Some(&t), Some(&weg), json!({ "password": PASSWORT }))
         .await;
     assert_eq!(s, 200, "{r}");
 
@@ -1381,13 +1361,7 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         (s, de["detail"].as_str()),
         (401, Some("E-Mail oder Passwort stimmt nicht."))
     );
-    let (_, _, en) = raw(
-        &i,
-        "/v1/commands/session.sign_in",
-        &[("accept-language", "en")],
-        falsch,
-    )
-    .await;
+    let (_, _, en) = raw(&i, "/v1/commands/session.sign_in", &[("accept-language", "en")], falsch).await;
     assert_eq!(en["detail"], "e-mail or password wrong");
     assert!(en["next_step"].as_str().unwrap().contains("passwort_vergessen"));
     // The password rule names what is missing.
@@ -1442,12 +1416,7 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
     let (_, r) = i.query("account.get", Some(&t), None, json!({})).await;
     assert!(r["usage"].is_null(), "{r}");
     let (s, r) = i
-        .cmd(
-            "account.set_usage",
-            Some(&t),
-            None,
-            json!({ "usage": "haushalt" }),
-        )
+        .cmd("account.set_usage", Some(&t), None, json!({ "usage": "haushalt" }))
         .await;
     assert_eq!((s, r["usage"].as_str()), (200, Some("haushalt")));
     let (s, _) = i
@@ -1527,9 +1496,7 @@ async fn confirmation_and_reset_links_work_once_answer_alike_and_expire() {
     assert!(reset.link.as_ref().unwrap().contains("/#/anmelden/passwort/neu?token="));
     let neu = "Neues-Passwort-0815";
     let einloesen = json!({ "token": token_of(reset), "new_password": neu });
-    let (s, r) = i
-        .cmd("account.reset_password", None, None, einloesen.clone())
-        .await;
+    let (s, r) = i.cmd("account.reset_password", None, None, einloesen.clone()).await;
     assert_eq!(s, 200, "{r}");
     let (s, _) = i.query("account.get", Some(&t), None, json!({})).await;
     assert_eq!(s, 401, "the reset ended every session");
@@ -1879,10 +1846,7 @@ async fn readiness_names_what_the_voranmeldung_needs_until_nothing_is_missing() 
         (r["ready"].as_bool(), r["missing"].as_array().unwrap().len()),
         (Some(true), 0)
     );
-    assert_eq!(
-        r["next_step"],
-        "Für die Umsatzsteuer-Voranmeldung fehlt nichts."
-    );
+    assert_eq!(r["next_step"], "Für die Umsatzsteuer-Voranmeldung fehlt nichts.");
     i.db.drop().await.unwrap();
 }
 
@@ -1897,8 +1861,7 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
         json!({ "display_name": "Gamma Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
     )
     .await;
-    let q =
-        json!({ "filter": { "mandantenart": ["juristische_person"] }, "sorting": "-display_name", "per_page": 1 });
+    let q = json!({ "filter": { "mandantenart": ["juristische_person"] }, "sorting": "-display_name", "per_page": 1 });
     let (s, r) = i.query("mandant.list", Some(&t), None, q).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(
@@ -2218,8 +2181,7 @@ async fn dates_are_days_of_the_installation_and_flip_at_local_midnight() {
         ab("2026-04-01", "voranmeldungszeitraum", "monat"),
     )
     .await;
-    let bereit =
-        || async { i.query("mandant.readiness", Some(&t), Some(&m), json!({})).await.1[0]["ready"].clone() };
+    let bereit = || async { i.query("mandant.readiness", Some(&t), Some(&m), json!({})).await.1[0]["ready"].clone() };
     assert_eq!(
         bereit().await,
         false,
@@ -2290,14 +2252,9 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     )
     .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
-    assert!(
-        r["next_step"].as_str().unwrap().contains("decuma setup-link"),
-        "{r}"
-    );
+    assert!(r["next_step"].as_str().unwrap().contains("decuma setup-link"), "{r}");
     // Nobody but the installation makes a code.
-    let (s, _) = i
-        .cmd("installation.generate_setup_code", None, None, json!({}))
-        .await;
+    let (s, _) = i.cmd("installation.generate_setup_code", None, None, json!({})).await;
     assert_eq!(s, 401);
     let l = als_server(&i, "installation.generate_setup_code", json!({}))
         .await
@@ -2314,21 +2271,11 @@ async fn closed_registration_takes_the_first_account_only_with_a_one_time_einric
     // Typed in lower case with spaces: one use.
     let getippt = code.to_lowercase().replace('-', " ");
     let (s, r) = i
-        .cmd(
-            "account.register",
-            None,
-            None,
-            reg("erika@example.com", Some(&getippt)),
-        )
+        .cmd("account.register", None, None, reg("erika@example.com", Some(&getippt)))
         .await;
     assert_eq!(s, 200, "{r}");
     let (s, r) = i
-        .cmd(
-            "account.register",
-            None,
-            None,
-            reg("zweite@example.com", Some(&code)),
-        )
+        .cmd("account.register", None, None, reg("zweite@example.com", Some(&code)))
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "single use");
     assert_eq!(stand(&code).await.1["state"], "benutzt");
@@ -2423,13 +2370,9 @@ async fn the_operator_gets_a_reset_link_on_the_server_and_the_second_factor_stay
         .await;
     assert_eq!(s, 401, "not over REST");
     let before = post(&i).len();
-    let l = als_server(
-        &i,
-        "account.reset_access",
-        json!({ "email": "Vergessen@example.com" }),
-    )
-    .await
-    .unwrap();
+    let l = als_server(&i, "account.reset_access", json!({ "email": "Vergessen@example.com" }))
+        .await
+        .unwrap();
     assert_eq!(post(&i).len(), before, "returned, not mailed");
     let token = l["link"].as_str().unwrap().split("token=").nth(1).unwrap();
     let (s, r) = i
@@ -2441,13 +2384,9 @@ async fn the_operator_gets_a_reset_link_on_the_server_and_the_second_factor_stay
         )
         .await;
     assert_eq!(s, 200, "{r}");
-    let e = als_server(
-        &i,
-        "account.reset_access",
-        json!({ "email": "unbekannt@example.com" }),
-    )
-    .await
-    .unwrap_err();
+    let e = als_server(&i, "account.reset_access", json!({ "email": "unbekannt@example.com" }))
+        .await
+        .unwrap_err();
     assert_eq!(e.code, Code::NotFound);
     i.db.drop().await.unwrap();
 }
@@ -2503,9 +2442,7 @@ async fn critical_commands_need_the_second_factor_and_pass_once_it_is_on() {
         .cmd("account.update_password", Some(&t), None, faelle[1].2.clone())
         .await;
     assert_eq!(s, 200, "{r}");
-    let (s, r) = i
-        .cmd("api_key.create", Some(&t), Some(&m), faelle[2].2.clone())
-        .await;
+    let (s, r) = i.cmd("api_key.create", Some(&t), Some(&m), faelle[2].2.clone()).await;
     assert_eq!(s, 200, "{r}");
     i.db.drop().await.unwrap();
 }
@@ -2527,14 +2464,9 @@ async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenti
     let geheimnis = f["secret"].as_str().unwrap().to_string();
     let code = decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap();
     assert_eq!(
-        i.cmd(
-            "account.second_factor.confirm",
-            Some(&t),
-            None,
-            json!({ "code": code })
-        )
-        .await
-        .0,
+        i.cmd("account.second_factor.confirm", Some(&t), None, json!({ "code": code }))
+            .await
+            .0,
         200
     );
     let (s, r) = i
@@ -2733,13 +2665,9 @@ async fn legal_texts_are_accepted_at_registration_and_again_after_a_new_version(
     let (s, r) = i.cmd("mandant.export", Some(&t), Some(&m), json!({})).await;
     assert_eq!(s, 200, "export stays open: {r}");
     let annehmen = |v: &str| json!({ "texts": [{ "kind": "agb", "version": v }] });
-    let (s, r) = i
-        .cmd("account.accept_legal_texts", Some(&t), None, annehmen("1"))
-        .await;
+    let (s, r) = i.cmd("account.accept_legal_texts", Some(&t), None, annehmen("1")).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
-    let (s, r) = i
-        .cmd("account.accept_legal_texts", Some(&t), None, annehmen("2"))
-        .await;
+    let (s, r) = i.cmd("account.accept_legal_texts", Some(&t), None, annehmen("2")).await;
     assert_eq!(s, 200, "{r}");
     let (s, r) = i
         .cmd(

@@ -257,12 +257,7 @@ pub struct Grenzen141 {
 
 impl Grenzen141 {
     pub fn aus(e: &[serde_json::Value]) -> Option<Self> {
-        let b = |k: &str| {
-            e.iter().find(|x| x["key"] == k)?["betrag"]
-                .as_str()?
-                .parse()
-                .ok()
-        };
+        let b = |k: &str| e.iter().find(|x| x["key"] == k)?["betrag"].as_str()?.parse().ok();
         Some(Grenzen141 {
             gesamtumsatz: b("gesamtumsatz")?,
             gewinn: b("gewinn")?,

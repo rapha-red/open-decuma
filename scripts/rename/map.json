@@ -808,11 +808,18 @@
   "zustellung_id": "dispatch_id",
   "zustellungen": "deliveries"
  },
+ "keep_paths": [
+  "crates/decuma-regelwerk/"
+ ],
  "literal": {
   "/v1/dateien": "/v1/files",
   "/v1/eingang/": "/v1/inbox/",
   "decuma-signatur": "decuma-signature"
  },
+ "public_structs": [
+  "Seed",
+  "Schritt"
+ ],
  "scoped_fields": {
   "Listenabfrage": {
    "bis": "to_date",

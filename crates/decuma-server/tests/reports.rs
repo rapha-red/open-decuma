@@ -379,7 +379,8 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
     // The export holds the rows of the screen, the totals under each side included.
     let mut q = bil("kleinst");
     q["format"] = json!("csv");
-    let rows = decuma_commands::export::csv_lesen(i.q(&t, &m, "report.balance_sheet", q).await["csv"].as_str().unwrap());
+    let rows =
+        decuma_commands::export::csv_lesen(i.q(&t, &m, "report.balance_sheet", q).await["csv"].as_str().unwrap());
     for (label, wert) in [("Summe Aktiva", "116950.32"), ("Summe Passiva", "116950.32")] {
         assert!(rows.iter().any(|r| r[2] == label && r[4] == wert), "{label} in the CSV");
     }
@@ -453,14 +454,7 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
     // Sum checks by the test: Soll = Haben in the SuSa, opening values add up to zero; the result
     // of the GuV is the change in equity; Aktiva = Passiva on every month end.
     let s = i.q(&t, &m, "report.trial_balance", jahr.clone()).await;
-    let sum = |f: &str| {
-        s["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|z| dec(&z[f]))
-            .sum::<Betrag>()
-    };
+    let sum = |f: &str| s["rows"].as_array().unwrap().iter().map(|z| dec(&z[f])).sum::<Betrag>();
     assert_eq!(sum("soll"), sum("haben"));
     assert_eq!(sum("anfangswert"), Betrag::ZERO);
     let ek = |v: &Value| baum(&v["passiva"]).get("passiva.A").copied().unwrap_or_default();
@@ -581,14 +575,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         assert!(ms < 3000, "{name} took {ms} ms");
     }
     let s = i.q(&t, &m, "report.trial_balance", jahr.clone()).await;
-    let sum = |f: &str| {
-        s["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|z| dec(&z[f]))
-            .sum::<Betrag>()
-    };
+    let sum = |f: &str| s["rows"].as_array().unwrap().iter().map(|z| dec(&z[f])).sum::<Betrag>();
     assert_eq!(sum("soll"), sum("haben"), "Soll = Haben");
     let bil = i.q(&t, &m, "report.balance_sheet", jahr.clone()).await;
     assert!(bil["checked"].as_bool().unwrap(), "{}", bil["difference"]);
@@ -843,7 +830,12 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
         .await;
     assert_eq!(s, 422);
     let (s, _) = i
-        .qs(&t, &m, "report.profit_and_loss", json!({ "cost_center_id": Uuid::new_v4() }))
+        .qs(
+            &t,
+            &m,
+            "report.profit_and_loss",
+            json!({ "cost_center_id": Uuid::new_v4() }),
+        )
         .await;
     assert_eq!(s, 404);
     let (s, _) = i.qs(&t, &m, "konto.ledger_sheet", json!({ "konto": "0001" })).await;
@@ -1124,12 +1116,11 @@ async fn verlauf_and_search() {
         .q(&t, &m, "search", json!({ "text": &name[..name.len().min(8)] }))
         .await;
     assert!(
-        r["groups"].as_array().unwrap().iter().any(|g| g["kind"] == "vorgang"
-            && g["hits"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|x| x["id"] == mit["case_id"])),
+        r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["kind"] == "vorgang" && g["hits"].as_array().unwrap().iter().any(|x| x["id"] == mit["case_id"])),
         "{r}"
     );
     let brutto = dec(&mit["brutto"]);

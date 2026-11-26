@@ -487,7 +487,11 @@ pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: De
 pub enum Grundlage {
     /// The Betriebsstätte existed in the previous year: its Lohnsteuer and the number of months it
     /// existed then (12 for the whole year; fewer: converted to a year, Satz 3).
-    Vorjahr { lohnsteuer: Decimal, monate: u32 },
+    Vorjahr {
+        lohnsteuer: Decimal,
+        #[serde(rename = "months")]
+        monate: u32,
+    },
     /// Opened in the current year: the Lohnsteuer of the first full calendar month times twelve
     /// (Satz 4); None while that month is not settled yet.
     Neu {

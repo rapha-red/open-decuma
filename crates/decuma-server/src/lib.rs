@@ -734,7 +734,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
             let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
             let Ok(r) = app
                 .exec
-                .execute(call(system(&format!("serie:{serie}")), m, "recurring_invoice.execute", p))
+                .execute(call(
+                    system(&format!("serie:{serie}")),
+                    m,
+                    "recurring_invoice.execute",
+                    p,
+                ))
                 .await
             else {
                 continue;
@@ -773,7 +778,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
             let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
             if app
                 .exec
-                .execute(call(system(&format!("fixkosten:{id}")), m, "recurring_expense.execute", p))
+                .execute(call(
+                    system(&format!("fixkosten:{id}")),
+                    m,
+                    "recurring_expense.execute",
+                    p,
+                ))
                 .await
                 .is_ok()
             {
@@ -871,7 +881,9 @@ async fn set_clock(State(clock): State<Arc<SettableClock>>, Json(body): Json<Clo
 
 #[derive(serde::Deserialize)]
 struct Seed {
+    #[serde(rename = "time")]
     zeit: DateTime<Utc>,
+    #[serde(rename = "steps")]
     schritte: Vec<Schritt>,
 }
 
@@ -881,6 +893,7 @@ struct Schritt {
     payload: serde_json::Value,
     /// The instance time from this step on.
     #[serde(default)]
+    #[serde(rename = "time")]
     zeit: Option<DateTime<Utc>>,
     /// Variable holding the Account the step acts as; none means anonymous, `system` the
     /// installation itself.
@@ -897,6 +910,7 @@ struct Schritt {
     #[serde(default)]
     merke: std::collections::BTreeMap<String, String>,
     #[serde(default)]
+    #[serde(rename = "rationale")]
     begruendung: Option<String>,
     /// The step is a query (its result only feeds `merke`).
     #[serde(default)]

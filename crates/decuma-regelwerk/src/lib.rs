@@ -91,7 +91,6 @@ impl TryFrom<String> for Art {
 #[serde(deny_unknown_fields)]
 pub struct Verifikation {
     /// The primary source was checked against the content.
-    #[serde(rename = "source")]
     pub quelle: bool,
     /// A second, independent derivation agrees.
     pub zweite_ableitung: bool,
@@ -543,15 +542,11 @@ pub async fn ersetzen(owner: &PgPool, files: &[Datei], now: DateTime<Utc>) -> an
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
 pub struct VersionInfo {
     #[sqlx(try_from = "String")]
-    #[serde(rename = "kind")]
     pub art: Art,
     pub kennung: String,
-    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     /// Inclusive; none means open-ended.
-    #[serde(rename = "valid_until")]
     pub gueltig_bis: Option<NaiveDate>,
-    #[serde(rename = "source_url")]
     pub quelle_url: String,
     pub abgerufen_am: NaiveDate,
     #[sqlx(json)]
@@ -559,7 +554,6 @@ pub struct VersionInfo {
     #[serde(skip_serializing)]
     #[schemars(skip)]
     pub verifikation: Verifikation,
-    #[serde(rename = "loaded_at")]
     pub geladen_am: DateTime<Utc>,
 }
 
@@ -570,7 +564,6 @@ pub struct GueltigeVersion {
     pub version: VersionInfo,
     /// The entries, each with its `schluessel`; internal fields removed (ADR 0039).
     #[serde(serialize_with = "ohne_interne")]
-    #[serde(rename = "content")]
     pub inhalt: Value,
 }
 
@@ -596,10 +589,8 @@ const SPALTEN: &str =
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GueltigPayload {
-    #[serde(rename = "kind")]
     pub art: Art,
     pub kennung: String,
-    #[serde(rename = "date")]
     pub datum: NaiveDate,
 }
 
@@ -643,7 +634,6 @@ impl Command for Gueltig {
 #[serde(deny_unknown_fields)]
 pub struct VersionenPayload {
     #[serde(default)]
-    #[serde(rename = "kind")]
     pub art: Option<Art>,
     #[serde(default)]
     pub kennung: Option<String>,

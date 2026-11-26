@@ -73,7 +73,10 @@ pub enum Antrag {
         begruendung: String,
     },
     /// Änderung der Bankverbindung: IBAN and account holder of a Bankkonto.
-    Bankverbindung { bankkonto_id: Uuid },
+    Bankverbindung {
+        #[serde(rename = "bank_account_id")]
+        bankkonto_id: Uuid,
+    },
     /// Änderung der Adresse, with the day of the event (a change of seat or management, § 137 AO).
     Adresse {
         #[serde(rename = "postal_address")]
@@ -84,7 +87,11 @@ pub enum Antrag {
         sitzverlegung: bool,
     },
     /// Sonstige Nachricht an das Finanzamt: subject and free text.
-    SonstigeNachricht { betreff: String, text: String },
+    SonstigeNachricht {
+        #[serde(rename = "subject")]
+        betreff: String,
+        text: String,
+    },
 }
 
 impl Antrag {

@@ -206,7 +206,11 @@ pub struct Vorsorge {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Rente {
     Basis(an::Basisrente),
-    Privat { beginn: NaiveDate, jahresbetrag: Decimal },
+    Privat {
+        #[serde(rename = "start")]
+        beginn: NaiveDate,
+        jahresbetrag: Decimal,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, schemars::JsonSchema)]

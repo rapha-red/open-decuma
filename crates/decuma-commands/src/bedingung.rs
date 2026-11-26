@@ -36,10 +36,21 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Bedingung {
-    Alle { alle: Vec<Bedingung> },
-    Eines { eines: Vec<Bedingung> },
-    Nicht { nicht: Box<Bedingung> },
-    Vergleich { feld: String, op: Op, wert: Value },
+    Alle {
+        #[serde(rename = "all")]
+        alle: Vec<Bedingung>,
+    },
+    Eines {
+        eines: Vec<Bedingung>,
+    },
+    Nicht {
+        nicht: Box<Bedingung>,
+    },
+    Vergleich {
+        feld: String,
+        op: Op,
+        wert: Value,
+    },
 }
 
 fn invalid(en: String, de: String) -> Error {

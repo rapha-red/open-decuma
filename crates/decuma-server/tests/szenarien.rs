@@ -157,10 +157,7 @@ impl Lauf {
         // 1. Every Buchung balances; the Journal's sums agree.
         let mut buchungen: Vec<Value> = vec![];
         for seite in 1.. {
-            let Some(j) = self
-                .q("journal.list", json!({ "page": seite, "per_page": 500 }))
-                .await
-            else {
+            let Some(j) = self.q("journal.list", json!({ "page": seite, "per_page": 500 })).await else {
                 return;
             };
             let z = j["rows"].as_array().cloned().unwrap_or_default();
@@ -222,7 +219,10 @@ impl Lauf {
         // 2. Balances on day d: SuSa = Kontoblatt = Kontenplan = Journal; SuSa adds up.
         let wj = NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap();
         if let Some(susa) = self
-            .q("report.trial_balance", json!({ "von": wj, "bis": d, "ohne_vergleich": true }))
+            .q(
+                "report.trial_balance",
+                json!({ "von": wj, "bis": d, "ohne_vergleich": true }),
+            )
             .await
         {
             let sum = &susa["total"];
@@ -313,7 +313,10 @@ impl Lauf {
                     }
                 }
                 let von = if erfolg(&art) { json!(wj) } else { Value::Null };
-                if let Some(bl) = self.q("konto.ledger_sheet", json!({ "konto": k, "von": von, "bis": d })).await {
+                if let Some(bl) = self
+                    .q("konto.ledger_sheet", json!({ "konto": k, "von": von, "bis": d }))
+                    .await
+                {
                     // An Erfolgskonto counts from the start of the Wirtschaftsjahr.
                     let blatt = b(&bl["endsaldo"])
                         - if erfolg(&art) {

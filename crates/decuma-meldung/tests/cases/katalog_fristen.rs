@@ -894,11 +894,7 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .and_then(|m| s(m, "besteuerung"))
         .is_some_and(|b| b.contains("Istversteuerung (genehmigt"));
     let posten = g.get("posten").and_then(Value::as_array).cloned().unwrap_or_default();
-    let ereignisse = g
-        .get("events")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let ereignisse = g.get("events").and_then(Value::as_array).cloned().unwrap_or_default();
     let nach = f
         .get("erwartet")
         .and_then(|e| e.get("nach_ereignis"))

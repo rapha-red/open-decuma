@@ -888,8 +888,7 @@ impl Command for EntwurfAusVorgang {
         if !d["leistungsdatum"].is_null() {
             belegdaten["leistungsdatum"] = "{{leistungsdatum}}".into();
         }
-        let mut payload =
-            json!({ "case_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "belegdaten": belegdaten });
+        let mut payload = json!({ "case_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "belegdaten": belegdaten });
         if !e["paid"].is_null() {
             payload["paid"] = e["paid"].clone();
         }

@@ -315,8 +315,7 @@ impl I {
         let d = self
             .ok(t, m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
             .await;
-        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
-            .await
+        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
     }
     async fn admin(&self) -> PgConnection {
         PgConnection::connect_with(&self.db.admin).await.unwrap()
@@ -424,8 +423,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
         json!({ "access_id": z, "nur_lesen": true }),
     )
     .await;
-    let ablegen =
-        json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("U")) });
+    let ablegen = json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("U")) });
     assert_eq!(i.cmd(&tm, &m, "file.store", ablegen.clone()).await.0, 403);
     assert_eq!(i.cmd(&key, &m, "file.store", ablegen.clone()).await.0, 403);
     let zr = i
@@ -610,12 +608,7 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
     i.ok(&t, &m, "buchung.record", erfassung(&b1, "E-1", "119.00")).await;
     i.zustellen().await;
     let e = i
-        .q(
-            &t,
-            &m,
-            "rule.draft_from_case",
-            json!({ "case_id": b1["case_id"] }),
-        )
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b1["case_id"] }))
         .await;
     assert!(e["satz"].as_str().unwrap().contains("Energie Muster AG"), "{e}");
     let r = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await;
@@ -633,11 +626,7 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
         .await
         .unwrap();
     let tl = i.q(&t, &m, "rule.test", json!({ "rule": e["rule"] })).await;
-    assert_eq!(
-        (tl["events"].as_u64(), tl["hits"].as_u64()),
-        (Some(1), Some(1)),
-        "{tl}"
-    );
+    assert_eq!((tl["events"].as_u64(), tl["hits"].as_u64()), (Some(1), Some(1)), "{tl}");
     assert_eq!(
         tl["faelle"][0]["action"]["payload"]["belegdaten"]["rechnungsnummer"],
         "E-1"
@@ -659,9 +648,7 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
     // The second identical Beleg is booked by the Regel.
     let b2 = i.beleg(&t, &m, "E-2", "121.00").await;
     i.zustellen().await;
-    let v = i
-        .q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] }))
-        .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] })).await;
     assert_eq!(
         (v["state"].as_str(), v["posted_by"]["kind"].as_str()),
         (Some("gebucht"), Some("regel")),
@@ -715,9 +702,7 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
         .unwrap();
     assert_eq!(n, 1);
     // One Buchung of the list is corrected by the normal Storno; the Vorgang returns.
-    let s = i
-        .ok(&t, &m, "buchung.storno", json!({ "buchung_id": buchung }))
-        .await;
+    let s = i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": buchung })).await;
     assert!(s["storno_id"].is_string());
     // Paused: the trigger fires, nothing is issued.
     i.ok(&t, &m, "rule.pause", json!({ "rule_id": id })).await;
@@ -736,26 +721,15 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
     i.zustellen().await;
     let zustand = |v: &Value| v["state"].as_str().unwrap().to_string();
     assert_eq!(
-        zustand(
-            &i.q(&t, &m, "case.get", json!({ "case_id": klein["case_id"] }))
-                .await
-        ),
+        zustand(&i.q(&t, &m, "case.get", json!({ "case_id": klein["case_id"] })).await),
         "gebucht"
     );
     assert_ne!(
-        zustand(
-            &i.q(&t, &m, "case.get", json!({ "case_id": gross["case_id"] }))
-                .await
-        ),
+        zustand(&i.q(&t, &m, "case.get", json!({ "case_id": gross["case_id"] })).await),
         "gebucht"
     );
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     assert_eq!(offen["total"], 1, "{offen}");
     let ang = i
@@ -768,10 +742,7 @@ async fn a_kontierungsregel_books_the_next_beleg_and_lists_what_it_did() {
         .await;
     assert!(ang["result"]["buchung_id"].is_string(), "{ang}");
     assert_eq!(
-        zustand(
-            &i.q(&t, &m, "case.get", json!({ "case_id": gross["case_id"] }))
-                .await
-        ),
+        zustand(&i.q(&t, &m, "case.get", json!({ "case_id": gross["case_id"] })).await),
         "gebucht"
     );
     i.ende().await;
@@ -841,12 +812,7 @@ async fn a_loop_pauses_the_regel_and_a_refused_command_waits_for_a_person() {
     .await;
     i.zustellen().await;
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     assert_eq!(offen["total"], 1, "{offen}");
     let mut db = i.admin().await;
@@ -924,15 +890,12 @@ impl I {
         let d = self
             .ok(t, m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
             .await;
-        let b = self
-            .ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
-            .await;
+        let b = self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
         self.zustellen().await;
         b
     }
     async fn vorgang(&self, t: &str, m: &str, b: &Value) -> Value {
-        self.q(t, m, "case.get", json!({ "case_id": b["case_id"] }))
-            .await
+        self.q(t, m, "case.get", json!({ "case_id": b["case_id"] })).await
     }
 }
 
@@ -976,9 +939,7 @@ async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats
         verbrauch,
         [json!({ "beleg_id": b1["beleg_id"], "einheiten": 321, "kosten": "0.0007", "modell": "beispiel-1" })]
     );
-    let gebucht = i
-        .ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone())
-        .await;
+    let gebucht = i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
     assert!(gebucht["buchung_id"].is_string(), "{gebucht}");
     // Unsure: one Rückfrage with the closed set; the person's tap becomes the Vorschlag.
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
@@ -1031,16 +992,10 @@ async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats
     );
     // A Regel decides: the Beleg is booked by it and the port is not asked.
     let e = i
-        .q(
-            &t,
-            &m,
-            "rule.draft_from_case",
-            json!({ "case_id": b1["case_id"] }),
-        )
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b1["case_id"] }))
         .await;
     let r = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] }))
-        .await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     let fragen_vorher = i.entscheidung.gefragt().len();
     let b4 = i.beleg_ohne_kategorie(&t, &m, "K-4").await;
     let v = i.vorgang(&t, &m, &b4).await;
@@ -1124,7 +1079,14 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
             .await;
         assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{url}: {r}");
     }
-    let w = i.ok(&t, &m, "webhook.create", json!({ "url": format!("http://sink.test:{port}/h"), "events": ["rule.paused", "webhook.paused"] })).await;
+    let w = i
+        .ok(
+            &t,
+            &m,
+            "webhook.create",
+            json!({ "url": format!("http://sink.test:{port}/h"), "events": ["rule.paused", "webhook.paused"] }),
+        )
+        .await;
     let geheimnis = w["secret"].as_str().unwrap().to_string();
     let wid = w["webhook_id"].as_str().unwrap().to_string();
     let ein = i.ok(&t, &m, "inbox_webhook.create", json!({})).await;
@@ -1481,8 +1443,7 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         .ok(&t, &m, "rule.create", json!({ "rule": { "name": "Alles buchen", "kind": "kontierungsregel", "trigger": "case.ready",
             "action": { "command": "buchung.record", "payload": { "beleg_id": "{{beleg_id}}", "belegdaten": { "belegdatum": "2026-04-01" } } } } }))
         .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] }))
-        .await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     let beleg: Uuid = r1["beleg_ids"][0].as_str().unwrap().parse().unwrap();
     let event = decuma_commands::outbox::Event {
         target: Target::Mandant(MandantId(m.parse().unwrap())),
@@ -1499,12 +1460,7 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         .await
         .unwrap();
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     assert_eq!(offen["total"], 1, "{offen}");
     let mut db = i.admin().await;
@@ -1673,7 +1629,10 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
                 "access.set_permissions",
                 json!({ "access_id": eigene, "permissions": { "verwalten": true } }),
             ),
-            ("access.set_read_only", json!({ "access_id": eigene, "nur_lesen": true })),
+            (
+                "access.set_read_only",
+                json!({ "access_id": eigene, "nur_lesen": true }),
+            ),
             ("access.revoke", json!({ "access_id": eigene })),
             ("invitation.link", json!({ "invitation_id": offen })),
             ("invitation.withdraw", json!({ "invitation_id": offen })),
@@ -1916,18 +1875,12 @@ async fn a_confirmed_command_keeps_its_secret_out_of_the_log() {
                 "action": { "command": "inbox_webhook.create", "payload": {} } } }),
         )
         .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] }))
-        .await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     i.ok(&t, &m, "master_data.set", json!({ "display_name": "Muster AG" }))
         .await;
     i.zustellen().await;
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     assert_eq!(offen["total"], 1, "{offen}");
     let a = i
@@ -1969,8 +1922,7 @@ async fn a_condition_on_the_amount_asks_for_a_command_without_one() {
         json!({ "rules": [{ "actor_kind": "api_schluessel", "approval_class": "ledger_write",
             "entscheidung": "allow", "condition": bedingung }] })
     };
-    let ablegen =
-        json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("B")) });
+    let ablegen = json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("B")) });
     i.ok(
         &t,
         &m,
@@ -1993,12 +1945,7 @@ async fn kontierungsregel(i: &I, t: &str, m: &str) -> String {
     i.ok(t, m, "buchung.record", erfassung(&b, "K-0", "119.00")).await;
     i.zustellen().await;
     let e = i
-        .q(
-            t,
-            m,
-            "rule.draft_from_case",
-            json!({ "case_id": b["case_id"] }),
-        )
+        .q(t, m, "rule.draft_from_case", json!({ "case_id": b["case_id"] }))
         .await;
     let r = i.ok(t, m, "rule.create", json!({ "rule": e["rule"] })).await;
     let id = r["rule_id"].as_str().unwrap().to_string();
@@ -2022,13 +1969,8 @@ impl I {
         (r.status().as_u16(), r.json().await.unwrap())
     }
     async fn vorschau(&self, t: &str, m: &str, id: &str, a: Value) -> Value {
-        self.q(
-            t,
-            m,
-            "rule.rollback_preview",
-            json!({ "rule_id": id, "selection": a }),
-        )
-        .await
+        self.q(t, m, "rule.rollback_preview", json!({ "rule_id": id, "selection": a }))
+            .await
     }
 }
 
@@ -2069,8 +2011,13 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
     i.zustellen().await;
     // Another active Regel reacts to every Buchung (it asks, so it leaves a confirmation).
     let folge = i
-        .ok(&t, &m, "rule.create", json!({ "rule": { "name": "Jede Buchung", "kind": "automatisierung",
-            "trigger": "buchung.posted", "action": { "command": "rule.pause", "payload": { "rule_id": id } } } }))
+        .ok(
+            &t,
+            &m,
+            "rule.create",
+            json!({ "rule": { "name": "Jede Buchung", "kind": "automatisierung",
+            "trigger": "buchung.posted", "action": { "command": "rule.pause", "payload": { "rule_id": id } } } }),
+        )
         .await;
     i.ok(&t, &m, "rule.activate", json!({ "rule_id": folge["rule_id"] }))
         .await;
@@ -2107,12 +2054,7 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
     assert_eq!(v["versions"], json!([{ "version": 1, "buchungen": 3 }]));
     // rn-04: no hash, no Begründung.
     let (s, r) = i
-        .cmd(
-            &t,
-            &m,
-            "rule.roll_back",
-            json!({ "rule_id": id, "rationale": "x" }),
-        )
+        .cmd(&t, &m, "rule.roll_back", json!({ "rule_id": id, "rationale": "x" }))
         .await;
     assert_eq!((s, r["next_step"].as_str()), (422, Some("Vorschau abrufen")), "{r}");
     let (s, r) = i
@@ -2233,24 +2175,17 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
     // rn-45: applying again needs the Regel on; rn-44: resumed unchanged warns.
     let rid = r["rollback_id"].clone();
     let (s, r5) = i
-        .cmd(
-            &t,
-            &m,
-            "rule.apply_again",
-            json!({ "rule_id": id, "rollback_id": rid }),
-        )
+        .cmd(&t, &m, "rule.apply_again", json!({ "rule_id": id, "rollback_id": rid }))
         .await;
     assert_eq!((s, r5["next_step"].as_str()), (409, Some("Regel fortsetzen")), "{r5}");
-    i.ok(&t, &m, "rule.pause", json!({ "rule_id": folge["rule_id"] }))
-        .await;
+    i.ok(&t, &m, "rule.pause", json!({ "rule_id": folge["rule_id"] })).await;
     let a = i.ok(&t, &m, "rule.activate", json!({ "rule_id": id })).await;
     assert!(codes(&a).contains(&"rule_unchanged_after_rollback".into()), "{a}");
     // rn-45: the corrected Regel (up to 140.00) books the 130.00 Vorgang and leaves the 150.00 one.
     let mut regel = i.q(&t, &m, "rule.get", json!({ "rule_id": id })).await;
     regel["condition"]["all"][2]["wert"] = json!("140.00");
     let neu = json!({ "name": regel["name"], "kind": regel["kind"], "trigger": regel["trigger"], "condition": regel["condition"], "action": regel["action"] });
-    i.ok(&t, &m, "rule.update", json!({ "rule_id": id, "rule": neu }))
-        .await;
+    i.ok(&t, &m, "rule.update", json!({ "rule_id": id, "rule": neu })).await;
     let rn = i.q(&t, &m, "rule.rollbacks", json!({ "rule_id": id })).await;
     let passt: Vec<bool> = rn[0]["cases"]
         .as_array()
@@ -2260,12 +2195,7 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
         .collect();
     assert_eq!(passt.iter().filter(|p| **p).count(), 1, "{rn}");
     let e = i
-        .ok(
-            &t,
-            &m,
-            "rule.apply_again",
-            json!({ "rule_id": id, "rollback_id": rid }),
-        )
+        .ok(&t, &m, "rule.apply_again", json!({ "rule_id": id, "rollback_id": rid }))
         .await;
     assert_eq!(
         (
@@ -2294,12 +2224,7 @@ async fn a_paused_regel_is_taken_back_in_one_command() {
     let (t2, m2) = i.gmbh("andere@example.com").await;
     let fremd = |rid: String| json!({ "payload": { "rule_id": rid } });
     let (s1, a1) = i
-        .post(
-            "/v1/queries/rule.rollback_preview",
-            &t2,
-            Some(&m2),
-            fremd(id.clone()),
-        )
+        .post("/v1/queries/rule.rollback_preview", &t2, Some(&m2), fremd(id.clone()))
         .await;
     let (s2, a2) = i
         .post(
@@ -2343,8 +2268,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     )
     .await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
-    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-        .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
     // The Regel books Eingangsrechnungen as open (Verbindlichkeit).
     let b0 = i.beleg(&t, &m, "K-0", "119.00").await;
     let mut e0 = erfassung(&b0, "K-0", "119.00");
@@ -2352,12 +2276,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     i.ok(&t, &m, "buchung.record", e0).await;
     i.zustellen().await;
     let e = i
-        .q(
-            &t,
-            &m,
-            "rule.draft_from_case",
-            json!({ "case_id": b0["case_id"] }),
-        )
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b0["case_id"] }))
         .await;
     let id = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await["rule_id"]
         .as_str()
@@ -2387,12 +2306,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     let best = i.beleg_am(&t, &m, "M-best", "121.00", "2026-05-06").await;
     i.zustellen().await;
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     i.ok(
         &t,
@@ -2450,9 +2364,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     .await;
     // rn-15, rn-16: April is transmitted; rn-21: June is freigegeben, not transmitted.
     i.ok(&t, &m, "filing.record_external", json!({ "meldung": "ustva-2026-04", "transmitted_on": "2026-05-08", "transferticket": "et-april", "werte": { "83": "0.00" } })).await;
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
     i.ok(
         &t,
         &m,
@@ -2502,10 +2414,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
             .map(|x| x["text"].as_str().unwrap().to_string())
             .unwrap_or_default()
     };
-    assert!(
-        text("festgeschrieben_untouched").contains("unverzüglich"),
-        "rn-16: {v}"
-    );
+    assert!(text("festgeschrieben_untouched").contains("unverzüglich"), "rn-16: {v}");
     assert!(text("festgeschrieben_untouched").contains("§ 153 Abs. 1 AO"));
     assert!(!text("release_expires").is_empty(), "rn-21 in the preview");
     let april_z = v["periods"]
@@ -2548,9 +2457,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .await;
     assert_eq!(r["count"], 2, "{r}");
     assert!(codes(&r).contains(&"release_expires".into()), "rn-21: {r}");
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
     assert_eq!(l["state"], "entwurf", "rn-21");
     let n: i64 = sqlx::query_scalar(
         "select count(*) from buchung s join buchung b on b.id = s.storno_von where b.actor->>'kind' = 'regel'",
@@ -2569,9 +2476,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         .unwrap();
     let r = i.ok(&t, &m, "rule.roll_back", json!({ "rule_id": id, "selection": inkl, "preview_hash": vi["preview_hash"], "rationale": "falsche Kategorie" })).await;
     assert!(codes(&r).contains(&"amendment_needed".into()), "{r}");
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     assert_eq!(l["state"], "amendment_needed");
     // The berichtigte Voranmeldung of April itself: Kennzahl 10 and the full values of the period.
     assert_eq!(
@@ -2610,8 +2515,7 @@ async fn zwei_uebermittelte(i: &I, email: &str) -> (String, String, String, [Val
     )
     .await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
-    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-        .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
     let id = kontierungsregel(i, &t, &m).await;
     let april = i.beleg_am(&t, &m, "A-1", "119.00", "2026-04-01").await;
     i.zustellen().await;
@@ -2684,17 +2588,13 @@ async fn transmitted_periods_are_included_one_by_one() {
     let vi = i.vorschau(&t, &m, &id, inkl.clone()).await;
     assert_eq!(vi["count"], 1, "{vi}");
     let r = i.ok(&t, &m, "rule.roll_back", json!({ "rule_id": id, "selection": inkl, "preview_hash": vi["preview_hash"], "rationale": "falsche Kategorie" })).await;
-    let a = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" }))
-        .await;
+    let a = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
     assert_eq!(
         (a["state"].as_str(), a["stand"]["werte"]["10"].as_str()),
         (Some("amendment_needed"), Some("1")),
         "{a}"
     );
-    let b = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-05" }))
-        .await;
+    let b = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-05" })).await;
     assert_eq!(b["state"], "uebermittelt", "May untouched: {b}");
     let skip = r["uebersprungen"].as_array().unwrap();
     assert!(
@@ -2835,9 +2735,7 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
     i.zustellen().await;
     // rn-10: the shipped Regel matches the bank payment of the open Posten.
     let vorlage = i.q(&t, &m, "rule.templates", json!({})).await;
-    let bank = i
-        .ok(&t, &m, "rule.create", json!({ "rule": vorlage[0]["rule"] }))
-        .await["rule_id"]
+    let bank = i.ok(&t, &m, "rule.create", json!({ "rule": vorlage[0]["rule"] })).await["rule_id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -2850,8 +2748,7 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
     let mut db = i.admin().await;
     let posten = regel_buchung(&mut db, &b0["case_id"]).await;
     assert_eq!(
-        i.q(&t, &m, "open_item.get", json!({ "posten_id": posten }))
-            .await["state"],
+        i.q(&t, &m, "open_item.get", json!({ "posten_id": posten })).await["state"],
         "ausgeglichen"
     );
     i.ok(&t, &m, "rule.pause", json!({ "rule_id": bank })).await;
@@ -2875,8 +2772,7 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
         .await;
     assert!(codes(&r).contains(&"posten_wieder_offen".into()), "{r}");
     assert_eq!(
-        i.q(&t, &m, "open_item.get", json!({ "posten_id": posten }))
-            .await["state"],
+        i.q(&t, &m, "open_item.get", json!({ "posten_id": posten })).await["state"],
         "offen"
     );
     let lebend: i64 = sqlx::query_scalar("select count(*) from zuordnung o where o.umsatz_id::text = $1 and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)")
@@ -2884,12 +2780,7 @@ async fn a_matched_payment_is_released_and_the_chain_is_chosen() {
     assert_eq!(lebend, 0, "the Bankumsatz is open again");
     // rn-27: a Folgeregel pays every Posten the Kontierungsregel books.
     let e = i
-        .q(
-            &t,
-            &m,
-            "rule.draft_from_case",
-            json!({ "case_id": b0["case_id"] }),
-        )
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b0["case_id"] }))
         .await;
     let id = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await["rule_id"]
         .as_str()
@@ -3039,12 +2930,7 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
     let (_, r) = i.cmd(&key, &m, "rule.roll_back", p.clone()).await;
     assert_eq!(r["code"], "needs_human", "{r}");
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     assert_eq!(
         (offen["total"].as_u64(), offen["rows"][0]["command"].as_str()),
@@ -3056,8 +2942,7 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
         r["next_step"].as_str().unwrap().contains(alt.as_str().unwrap()),
         "names the pending confirmation"
     );
-    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": zweite }))
-        .await;
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": zweite })).await;
     let (s, r) = i
         .cmd(&t, &m, "confirmation.accept", json!({ "bestaetigung_id": alt }))
         .await;
@@ -3077,12 +2962,7 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
         .await;
     assert_eq!(r["code"], "needs_human");
     let offen = i
-        .q(
-            &t,
-            &m,
-            "confirmation.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     let neu = offen["rows"]
         .as_array()
@@ -3339,15 +3219,12 @@ async fn a_confirmation_does_not_pass_a_second_factor_command_without_the_factor
             ),
         )
         .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": a["rule_id"] }))
-        .await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": a["rule_id"] })).await;
     let b = i
         .ok(&t, &m, "rule.create", regel("Anstoß", "webhook.send", json!({})))
         .await;
-    i.ok(&t, &m, "rule.activate", json!({ "rule_id": b["rule_id"] }))
-        .await;
-    i.ok(&t, &m, "rule.pause", json!({ "rule_id": b["rule_id"] }))
-        .await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": b["rule_id"] })).await;
+    i.ok(&t, &m, "rule.pause", json!({ "rule_id": b["rule_id"] })).await;
     i.zustellen().await;
     let offen = i
         .q(
@@ -3499,9 +3376,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
         .execute(&mut db)
         .await;
     assert!(r.is_err(), "a Berater's Zugriff stored the Freigabe");
-    let l = i
-        .q(&bt, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-        .await;
+    let l = i.q(&bt, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     let freigabe =
         json!({ "meldung": "ustva-2026-03", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true });
     let (s, r) = i.cmd(&bt, &m, "filing.release", freigabe.clone()).await;
@@ -3631,8 +3506,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     // Never a precondition: the Inhaber releases a Meldung without any Prüfvermerk.
-    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-        .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
     i.ok(
         &t,
         &m,
@@ -3640,9 +3514,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
         json!({ "steuernummer": "Muster-Steuernummer" }),
     )
     .await;
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
     i.ok(
         &t,
         &m,
@@ -3731,18 +3603,11 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
         .ok(&ta, &a, "invoice.create_draft", json!({ "customer_id": kunde["business_partner_id"], "leistungsdatum": "2026-02-10",
             "positionen": [{ "name": "Leistung", "menge": "1", "einheit": "Stunde", "preis_netto": "100.00", "category": "erloes_eu_unternehmer" }] }))
         .await;
-    i.ok(
-        &ta,
-        &a,
-        "invoice.issue",
-        json!({ "invoice_id": e["invoice_id"] }),
-    )
-    .await;
+    i.ok(&ta, &a, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
+        .await;
     let zeilen = i.q(&ta, &a, "filing.list", json!({})).await;
     assert!(zeilen.to_string().contains("zm-2026-Q1"), "{zeilen}");
-    let l = i
-        .q(&bt, &a, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-        .await;
+    let l = i.q(&bt, &a, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     i.ok(
         &bt,
         &a,
@@ -3952,15 +3817,10 @@ async fn ownership_goes_to_an_accepted_team_member_only_and_the_former_inhaber_k
     assert_eq!(s, 403, "{r}");
     // A revoked Zugriff is no team member either.
     i.ok(&t, &m, "access.revoke", json!({ "access_id": z2 })).await;
-    let (s, r) = i
-        .cmd(&t, &m, "ownership.transfer", json!({ "access_id": z2 }))
-        .await;
+    let (s, r) = i.cmd(&t, &m, "ownership.transfer", json!({ "access_id": z2 })).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
     // Transferred at once; the new Inhaber is the team list's Inhaber.
-    let alt_id = i
-        .ok(&t, &m, "ownership.transfer", json!({ "access_id": z }))
-        .await["access_id"]
-        .clone();
+    let alt_id = i.ok(&t, &m, "ownership.transfer", json!({ "access_id": z })).await["access_id"].clone();
     let team = i.q(&neu, &m, "team.list", json!({})).await;
     let zeilen = team["rows"].as_array().unwrap();
     assert_eq!(zeilen[0]["kind"], "inhaber");
@@ -3980,13 +3840,8 @@ async fn ownership_goes_to_an_accepted_team_member_only_and_the_former_inhaber_k
             .any(|x| x["email"] == "neu@example.com" && x["kind"] == "teammitglied")
     );
     // The former Inhaber: Verwalten works, the Freigabe does not, the transfer neither.
-    i.ok(
-        &t,
-        &m,
-        "master_data.set",
-        json!({ "display_name": "Muster Zwei GmbH" }),
-    )
-    .await;
+    i.ok(&t, &m, "master_data.set", json!({ "display_name": "Muster Zwei GmbH" }))
+        .await;
     let (s, r) = i
         .cmd(
             &t,
@@ -4033,9 +3888,7 @@ async fn ownership_transfer_needs_the_second_factor() {
     assert_eq!(s, 200, "{r}");
     let m = r["mandant_id"].as_str().unwrap().to_string();
     let (_, z) = i.mitglied(&t, &m, "neu@example.com", Value::Null).await;
-    let (s, r) = i
-        .cmd(&t, &m, "ownership.transfer", json!({ "access_id": z }))
-        .await;
+    let (s, r) = i.cmd(&t, &m, "ownership.transfer", json!({ "access_id": z })).await;
     assert_eq!(r["code"].as_str(), Some("second_factor_required"), "{s} {r}");
     let team = i.q(&t, &m, "team.list", json!({})).await;
     assert_eq!(team["rows"][0]["email"], "ohne@example.com", "nothing changed");
@@ -4058,12 +3911,7 @@ async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
         if n == "a" {
             for tk in [&tok, &td] {
                 let (s, r) = i
-                    .cmd(
-                        tk,
-                        &m,
-                        "api_key.create",
-                        json!({ "name": "x", "approval_classes": [] }),
-                    )
+                    .cmd(tk, &m, "api_key.create", json!({ "name": "x", "approval_classes": [] }))
                     .await;
                 assert_eq!(r["code"], "second_factor_required", "{s} {r}");
             }
@@ -4079,8 +3927,7 @@ async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
             .await;
         keys.push((tok, zugriff, k["id"].clone(), k["token"].as_str().unwrap().to_string()));
     }
-    let ablegen =
-        json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("K")) });
+    let ablegen = json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("K")) });
     let (ta, _, ka_id, ka) = &keys[0];
     let (_, zb, kb_id, kb) = &keys[1];
     let (_, zc, _, kc) = &keys[2];
@@ -4145,9 +3992,7 @@ async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() 
 
     let (mut cursor, mut gelesen) = (0, vec![]);
     loop {
-        let a = i
-            .q(&t, &m, "event.poll", json!({ "nach": cursor, "count": 1 }))
-            .await;
+        let a = i.q(&t, &m, "event.poll", json!({ "nach": cursor, "count": 1 })).await;
         gelesen.extend(a["events"].as_array().unwrap().iter().map(ohne_at));
         cursor = a["cursor"].as_i64().unwrap();
         if a["more"] == false {
@@ -4164,9 +4009,7 @@ async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() 
         (0, &json!(cursor))
     );
 
-    let nur = i
-        .q(&t, &m, "event.poll", json!({ "types": ["webhook.paused"] }))
-        .await;
+    let nur = i.q(&t, &m, "event.poll", json!({ "types": ["webhook.paused"] })).await;
     assert_eq!(nur["events"].as_array().unwrap().len(), 0, "{nur}");
     assert_eq!(
         nur["cursor"], cursor,
@@ -4174,12 +4017,7 @@ async fn ereignis_holen_pages_the_webhook_bodies_of_the_own_mandant_by_cursor() 
     );
 
     let fremd = i.q(&t2, &m2, "event.poll", json!({})).await;
-    let fremde_ids: Vec<&Value> = fremd["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| &e["id"])
-        .collect();
+    let fremde_ids: Vec<&Value> = fremd["events"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
     assert!(!fremde_ids.is_empty() && erwartet.iter().all(|e| !fremde_ids.contains(&&e["id"])));
 
     let (s, r) = i
@@ -4237,9 +4075,7 @@ async fn a_team_members_key_lists_only_commands_its_creator_may_still_run() {
         json!({ "access_id": z, "permissions": { "verwalten": false } }),
     )
     .await;
-    let (s, r) = i
-        .cmd(&key, &m, "master_data.set", json!({ "display_name": "X" }))
-        .await;
+    let (s, r) = i.cmd(&key, &m, "master_data.set", json!({ "display_name": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let b = befehle().await;
     assert!(!b.contains(&"master_data.set".to_string()), "{b:?}");
@@ -4251,8 +4087,7 @@ async fn a_team_members_key_lists_only_commands_its_creator_may_still_run() {
         json!({ "access_id": z, "nur_lesen": true }),
     )
     .await;
-    let ablegen =
-        json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("R")) });
+    let ablegen = json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("R")) });
     assert_eq!(i.cmd(&key, &m, "file.store", ablegen).await.0, 403);
     let b = befehle().await;
     assert!(b.is_empty(), "{b:?}");

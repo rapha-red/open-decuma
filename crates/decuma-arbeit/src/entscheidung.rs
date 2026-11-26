@@ -18,10 +18,7 @@ impl Entscheider {
         let (Target::Mandant(_), "case.ready") = (event.target, event.event_type.as_str()) else {
             return Ok(());
         };
-        let Some(vorgang) = event.payload["case_id"]
-            .as_str()
-            .and_then(|s| s.parse::<Uuid>().ok())
-        else {
+        let Some(vorgang) = event.payload["case_id"].as_str().and_then(|s| s.parse::<Uuid>().ok()) else {
             return Ok(());
         };
         // The Regel engine writes "Regel {id}: Event {event}, Tiefe {n}" on everything it issues.

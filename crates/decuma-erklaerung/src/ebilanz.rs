@@ -125,11 +125,10 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             stichtag: x["stichtag"].as_bool() == Some(true),
         });
     }
-    let vorzeichen =
-        match typ("parameter").find(|x| x["key"] == "vorzeichen_kontennachweis")?["wert"].as_str()? {
-            "buchfuehrung" => Vorzeichen::Buchfuehrung,
-            _ => Vorzeichen::Position,
-        };
+    let vorzeichen = match typ("parameter").find(|x| x["key"] == "vorzeichen_kontennachweis")?["wert"].as_str()? {
+        "buchfuehrung" => Vorzeichen::Buchfuehrung,
+        _ => Vorzeichen::Position,
+    };
     let param = |k: &str| {
         typ("parameter").find(|x| x["key"] == k)?["wert"]
             .as_str()

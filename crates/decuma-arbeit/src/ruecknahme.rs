@@ -357,11 +357,10 @@ async fn eintraege(ctx: &mut Ctx) -> Result<Vec<Eintrag>, Error> {
 
 /// The version of a Regel when the entry `seq` ran: 1 plus the rule.update entries before it.
 async fn aenderungen(ctx: &mut Ctx) -> Result<HashMap<Uuid, Vec<i64>>, Error> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(
-        "select payload->>'rule_id', seq from command_log where command = 'rule.update' order by seq",
-    )
-    .fetch_all(ctx.db())
-    .await?;
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("select payload->>'rule_id', seq from command_log where command = 'rule.update' order by seq")
+            .fetch_all(ctx.db())
+            .await?;
     let mut m: HashMap<Uuid, Vec<i64>> = HashMap::new();
     for (r, s) in rows {
         if let Ok(r) = r.parse() {
@@ -1226,11 +1225,7 @@ impl Command for Zuruecknehmen {
                 continue;
             }
             let r = ctx
-                .ausfuehren(
-                    "buchung.storno",
-                    json!({ "buchung_id": f.buchung_id }),
-                    Some(&origin),
-                )
+                .ausfuehren("buchung.storno", json!({ "buchung_id": f.buchung_id }), Some(&origin))
                 .await?;
             stornos.push(StornoPaar {
                 buchung_id: f.buchung_id,

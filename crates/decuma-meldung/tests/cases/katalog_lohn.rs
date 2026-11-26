@@ -509,10 +509,7 @@ fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
     }
     let a = g.get("abrechnung").ok_or("abrechnung")?;
     let ae = dz(a, "arbeitsentgelt").ok_or("arbeitsentgelt")?;
-    let an = g
-        .get("employee")
-        .cloned()
-        .unwrap_or(Value::Table(Default::default()));
+    let an = g.get("employee").cloned().unwrap_or(Value::Table(Default::default()));
     let azubi = b(&an, "zur_berufsausbildung_beschaeftigt");
     let (be, be_an, anzuwenden) = minijob::uebergangsbereich(w, ae, azubi).map_err(|x| x.message)?;
     vergleich(&mut diff, e, "einnahme_gesamtbeitrag", be);
@@ -820,10 +817,7 @@ pub fn lsta_frist(r: &Regeln, zeitraum: &str) -> Result<NaiveDate, String> {
 /// product rule that a test elsewhere proves.
 fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let w = &r.lohn;
-    let an = g
-        .get("employee")
-        .cloned()
-        .unwrap_or(Value::Table(Default::default()));
+    let an = g.get("employee").cloned().unwrap_or(Value::Table(Default::default()));
     let abgelehnt = |res: Result<(), decuma_commands::Error>| match res {
         Err(_) => Ok(()),
         Ok(()) => Err("the product computes it instead of refusing".to_string()),
