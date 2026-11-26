@@ -490,7 +490,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung. */
+        /** Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs (a building at its rate of § 7 Abs. 4 EStG); the Anlagenspiegel shows it as Umbuchung. */
         post: operations["anlage.fertigstellen"];
         delete?: never;
         options?: never;
@@ -3830,6 +3830,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/reference_rate.record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the exchange rate of a currency for a day from a document (the ECB's publication, the bank's notice): a Bankkonto in that currency converts its lines of that day with it, and of the following days until a newer rate; the conversion at the Stichtag reads it. */
+        post: operations["reference_rate.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/regel.aendern": {
         parameters: {
             query?: never;
@@ -7122,6 +7139,23 @@ export interface paths {
         put?: never;
         /** The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing. */
         post: operations["rechnungspruefung.lesen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/reference_rate.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The exchange rates per day a Bankkonto in another currency converts with: the ECB's reference rates the installation fetched and the rates a person recorded, newest first. */
+        post: operations["reference_rate.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12321,6 +12355,17 @@ export interface components {
              * @description The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.
              */
             datum: string;
+            /**
+             * @description A building: how its first year is counted, volle_monate_mit_anschaffungsmonat (the
+             *     person's answer to the proposal).
+             * @default null
+             */
+            erstes_jahr?: string | null;
+            /**
+             * @description Completed into a building (Bauten im Bau): what decides its rate (§ 7 Abs. 4 Satz 1 EStG);
+             *     the day of completion is `datum`.
+             */
+            gebaeude?: components["schemas"]["GebaeudeAngabe"] | null;
             /** @default null */
             herkunft?: components["schemas"]["Herkunft"] | null;
             /**
@@ -16487,6 +16532,11 @@ export interface components {
          *     the text encoding. Columns count from 1.
          */
         Profil: {
+            /**
+             * @description The currency the account of the file is kept in (ISO 4217); none: EUR. A file read with
+             *     this profile is imported only into a Bankkonto of that currency.
+             */
+            currency?: string | null;
             datumsformat: components["schemas"]["Datumsformat"];
             dezimaltrenner: string;
             /**
@@ -16975,6 +17025,38 @@ export interface components {
             art: components["schemas"]["Art2"];
             link: string;
             version: string;
+        };
+        ReferenceRate: {
+            currency: string;
+            /** Format: date */
+            day: string;
+            evidence?: string | null;
+            rate: string | number;
+            /** @description ecb (the feed of the installation) or recorded (by a person, with its evidence). */
+            source: string;
+        };
+        ReferenceRateInput: {
+            /** @description ISO 4217, not EUR. */
+            currency: string;
+            /**
+             * Format: date
+             * @description The day the rate is for.
+             */
+            day: string;
+            /** @description What documents it: the ECB's publication of the day, the bank's notice. */
+            evidence: string;
+            /** @description Units of the currency per euro, as the document states it. */
+            rate: string | number;
+        };
+        ReferenceRateListPayload: {
+            /** @default null */
+            currency?: string | null;
+            /**
+             * Format: date
+             * @description The first day listed; default 31 days before today.
+             * @default null
+             */
+            since?: string | null;
         };
         Regel: {
             /**
@@ -29201,6 +29283,46 @@ export interface operations {
             };
         };
     };
+    "reference_rate.record": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ReferenceRateInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceRate"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "regel.aendern": {
         parameters: {
             query?: never;
@@ -36892,6 +37014,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ergebnis5"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "reference_rate.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    begruendung?: string;
+                    payload?: components["schemas"]["ReferenceRateListPayload"];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceRate"][];
                 };
             };
             /** @description Problem */

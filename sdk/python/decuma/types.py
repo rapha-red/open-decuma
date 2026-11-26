@@ -2773,6 +2773,8 @@ class FertigstellenPayload(TypedDict):
     art: str
     begruendung: NotRequired[str | None]
     datum: str
+    erstes_jahr: NotRequired[str | None]
+    gebaeude: NotRequired[GebaeudeAngabe | None]
     herkunft: NotRequired[Herkunft | None]
     jahre: NotRequired[int | None]
 
@@ -5496,6 +5498,7 @@ class ProduktId(TypedDict):
 
 class Profil(TypedDict):
     "Which column holds which field, date and number format, sign convention, lines to skip and\nthe text encoding. Columns count from 1."
+    currency: NotRequired[str | None]
     datumsformat: Datumsformat
     dezimaltrenner: str
     fusszeilen: NotRequired[int]
@@ -5818,6 +5821,26 @@ class Rechtstext(TypedDict):
     art: Art2
     link: str
     version: str
+
+
+class ReferenceRate(TypedDict):
+    currency: str
+    day: str
+    evidence: NotRequired[str | None]
+    rate: Decimal | str
+    source: str
+
+
+class ReferenceRateInput(TypedDict):
+    currency: str
+    day: str
+    evidence: str
+    rate: Decimal | str
+
+
+class ReferenceRateListPayload(TypedDict):
+    currency: NotRequired[str | None]
+    since: NotRequired[str | None]
 
 
 class Regel(TypedDict):
@@ -8458,6 +8481,8 @@ RechnungsbesitzBestaetigenPayload = BestaetigenPayload
 RechnungsbesitzBestaetigenOutput = Bestaetigt
 RechtsformSetzenPayload = RechtsformPayload
 RechtsformSetzenOutput = RechtsformGesetzt
+ReferenceRateRecordPayload = ReferenceRateInput
+ReferenceRateRecordOutput = ReferenceRate
 RegelAendernPayload = AendernPayload3
 RegelAendernOutput = Automatisierungsregel
 RegelAktivierenPayload = AktivierenPayload
@@ -8835,6 +8860,7 @@ RechnungsbesitzOffenPayload = Leer4
 RechnungsbesitzOffenOutput = OffeneListe
 RechnungspruefungLesenPayload = BelegPayload2
 RechnungspruefungLesenOutput = Ergebnis5
+ReferenceRateListOutput = list[ReferenceRate]
 RegelEntwurfAusVorgangPayload = VorgangId
 RegelEntwurfAusVorgangOutput = Entwurf
 RegelLesenPayload = RegelId
@@ -9032,7 +9058,7 @@ class Methods:
         return self.command("anlage.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def anlage_fertigstellen(self, payload: FertigstellenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AnlageZeile:
-        "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung."
+        "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs (a building at its rate of § 7 Abs. 4 EStG); the Anlagenspiegel shows it as Umbuchung."
         return self.command("anlage.fertigstellen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def anlage_nutzungsdauer_aendern(self, payload: NutzungsdauerAendern, *, idempotency_key: str | None = None, begruendung: str | None = None) -> AnlageZeile:
@@ -9819,6 +9845,10 @@ class Methods:
         "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
         return self.command("rechtsform.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def reference_rate_record(self, payload: ReferenceRateInput, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ReferenceRate:
+        "Record the exchange rate of a currency for a day from a document (the ECB's publication, the bank's notice): a Bankkonto in that currency converts its lines of that day with it, and of the following days until a newer rate; the conversion at the Stichtag reads it."
+        return self.command("reference_rate.record", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def regel_aendern(self, payload: AendernPayload3, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Automatisierungsregel:
         "Change a Regel; one paused by the loop limit may be switched on again afterwards."
         return self.command("regel.aendern", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -10586,6 +10616,10 @@ class Methods:
     def rechnungspruefung_lesen(self, payload: BelegPayload2) -> Ergebnis5:
         "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing."
         return self.query("rechnungspruefung.lesen", payload)
+
+    def reference_rate_list(self, payload: ReferenceRateListPayload | None = None) -> list[ReferenceRate]:
+        "The exchange rates per day a Bankkonto in another currency converts with: the ECB's reference rates the installation fetched and the rates a person recorded, newest first."
+        return self.query("reference_rate.list", payload)
 
     def regel_entwurf_aus_vorgang(self, payload: VorgangId) -> Entwurf:
         "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen."

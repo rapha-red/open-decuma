@@ -26,6 +26,7 @@ pub mod export;
 mod mcp;
 pub mod oauth;
 pub mod ratenbegrenzung;
+pub mod referenzkurse;
 mod run;
 mod web;
 pub use run::run;

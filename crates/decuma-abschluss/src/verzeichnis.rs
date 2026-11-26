@@ -216,7 +216,7 @@ impl Anlage {
                 match self.abgang.filter(|a| afa::wj_jahr(*a, wj_monat) == jahr) {
                     // Without the person's answer nothing is computed for the year of the Abgang.
                     Some(a) => match self.zeitanteil {
-                        Some(z) => afa::bis_abgang(&l, wj_monat, r.rundung, a, z).0,
+                        Some(z) => afa::bis_abgang(&l, self.satz, &self.nachtraege, wj_monat, r.rundung, a, z).0,
                         None => Betrag::ZERO,
                     },
                     None => afa::im_jahr(
@@ -248,11 +248,23 @@ pub struct Abgang {
 }
 
 /// No product default (verdict 6 of 2026-11-25): a share of a year is computed only with the
-/// person's own setting `z`; without it the Abgang asks and nothing is booked.
-pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Betrag, z: Option<Zeitanteil>) -> Abgang {
+/// person's own setting `z`; without it the Abgang asks and nothing is booked. `satz` and
+/// `nachtraege` as in the plan (a building, nachträgliche Anschaffungskosten).
+#[allow(clippy::too_many_arguments)]
+pub fn abgang(
+    a: &Linear,
+    satz: Option<Betrag>,
+    nachtraege: &[afa::Nachtrag],
+    wj_monat: u32,
+    r: &Regeln,
+    tag: NaiveDate,
+    erloes: Betrag,
+    z: Option<Zeitanteil>,
+) -> Abgang {
+    let bis = |z| afa::bis_abgang(a, satz, nachtraege, wj_monat, r.rundung, tag, z);
     // Whatever the unit, nothing is left to share when the year starts at book value zero.
-    let (null, rest0) = afa::bis_abgang(a, wj_monat, r.rundung, tag, Zeitanteil::MonateOhneAbgangsmonat);
-    let (mit, _) = afa::bis_abgang(a, wj_monat, r.rundung, tag, Zeitanteil::MonateMitAbgangsmonat);
+    let (null, rest0) = bis(Zeitanteil::MonateOhneAbgangsmonat);
+    let (mit, _) = bis(Zeitanteil::MonateMitAbgangsmonat);
     if null.is_zero() && mit.is_zero() {
         return Abgang {
             afa: Some(Betrag::ZERO),
@@ -263,7 +275,7 @@ pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Bet
     }
     match z {
         Some(z) => {
-            let (afa, rest) = afa::bis_abgang(a, wj_monat, r.rundung, tag, z);
+            let (afa, rest) = bis(z);
             Abgang {
                 afa: Some(afa),
                 restbuchwert: Some(rest),
@@ -281,14 +293,21 @@ pub fn abgang(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate, erloes: Bet
 }
 
 /// The candidates of every unit of the share, for the Rückfrage.
-pub fn abgang_kandidaten(a: &Linear, wj_monat: u32, r: &Regeln, tag: NaiveDate) -> Vec<(Zeitanteil, Betrag)> {
+pub fn abgang_kandidaten(
+    a: &Linear,
+    satz: Option<Betrag>,
+    nachtraege: &[afa::Nachtrag],
+    wj_monat: u32,
+    r: &Regeln,
+    tag: NaiveDate,
+) -> Vec<(Zeitanteil, Betrag)> {
     [
         Zeitanteil::MonateOhneAbgangsmonat,
         Zeitanteil::MonateMitAbgangsmonat,
         Zeitanteil::Tage,
     ]
     .into_iter()
-    .map(|z| (z, afa::bis_abgang(a, wj_monat, r.rundung, tag, z).0))
+    .map(|z| (z, afa::bis_abgang(a, satz, nachtraege, wj_monat, r.rundung, tag, z).0))
     .collect()
 }
 

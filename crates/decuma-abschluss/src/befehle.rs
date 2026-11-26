@@ -204,9 +204,9 @@ pub async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, E
         .ok();
     for (id, buchung, konto, bez, beh, ak, lief, kat, jahre, herkunft, grund, voll, art, satz) in rows {
         #[allow(clippy::type_complexity)]
-        let aend: Vec<(String, Option<i32>, Option<String>, Option<String>, Option<NaiveDate>, Option<Betrag>, Option<String>)> =
+        let aend: Vec<(String, Option<i32>, Option<String>, Option<String>, Option<NaiveDate>, Option<Betrag>, Option<String>, Option<Betrag>, Option<String>)> =
             sqlx::query_as(
-                "select art, jahre, herkunft, begruendung, coalesce(abgang, fertig_am), erloes, coalesce(zeitanteil, konto) from anlage_aenderung where anlage_id = $1 order by erfasst_am, nr",
+                "select art, jahre, herkunft, begruendung, coalesce(abgang, fertig_am), erloes, coalesce(zeitanteil, konto), satz, art_neu from anlage_aenderung where anlage_id = $1 order by erfasst_am, nr",
             )
             .bind(id)
             .fetch_all(ctx.db())
@@ -239,7 +239,7 @@ pub async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, E
             erloes: None,
             plan: vec![],
         };
-        for (art, j, h, g, ab, erl, z) in aend {
+        for (art, j, h, g, ab, erl, z, satz_neu, art_neu) in aend {
             if art == "nutzungsdauer" {
                 a.anlage.jahre = j.map(|j| j as u32);
                 a.herkunft = h.and_then(|h| serde_json::from_value(Value::String(h)).ok());
@@ -253,6 +253,16 @@ pub async fn anlagen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Vec<AnlageZeile>, E
                 });
                 a.anlage.lieferung = fertig;
                 a.anlage.jahre = j.map(|j| j as u32);
+                a.anlage.satz = satz_neu;
+                // The Abschreibung of the kind completed into (a building's own Konto).
+                if let Some(k) = art_neu
+                    .as_deref()
+                    .and_then(|n| arten.iter().find(|x| x.schluessel == n))
+                    .and_then(|x| x.afa_konto.as_deref())
+                    .and_then(|k| plan.as_ref()?.konto_der_regel(k).ok())
+                {
+                    a.anlage.afa_konto = Some(k);
+                }
                 a.herkunft = h.and_then(|h| serde_json::from_value(Value::String(h)).ok());
                 a.begruendung = g;
             } else {
@@ -886,33 +896,55 @@ fn gebaeude_pruefen(
         .next(format!("Book the cost including Nebenkosten split onto Grund und Boden (Konto {}) and the building, then create both entries; or say that the purchase holds no Grund und Boden (gebaeude.ohne_grund_und_boden).", land.clone().unwrap_or_default()))
         .next_de(format!("Buche die Anschaffungskosten einschließlich Nebenkosten aufgeteilt auf Grund und Boden (Konto {}) und Gebäude und lege dann beide Einträge an, oder gib an, dass der Kauf keinen Grund und Boden enthält.", land.unwrap_or_default())));
     }
-    let wohnen = a.schluessel == "wohnbau" || g.is_some_and(|g| g.wohnzwecke);
-    let satz = decuma_buchhaltung::anlage::gebaeude_satz(
+    let (satz, erstes) = gebaeude_satz(
+        j,
         eintraege,
-        wohnen,
-        g.and_then(|g| g.bauantrag),
+        a,
+        g,
         g.and_then(|g| g.fertigstellung),
-    )
-    .map_err(|was| {
-        let (en, de) = match was {
-            "bauantrag" => ("the day the Bauantrag was filed", "den Tag des Bauantrags"),
-            _ => (
-                "the day the building was completed",
-                "den Tag der Fertigstellung des Gebäudes",
-            ),
-        };
-        err(
-            Code::Validation,
-            format!("the rate of the building's Abschreibung depends on {en} (§ 7 Abs. 4 Satz 1 EStG)"),
-            format!("Der Satz der Gebäude-Abschreibung hängt von {de} ab (§ 7 Abs. 4 Satz 1 EStG)."),
-        )
-        .next(format!("Give gebaeude with {en}."))
-        .next_de(format!("Gib {de} an."))
-    })?;
+        p.lieferung,
+        p.erstes_jahr.as_deref(),
+        ak,
+    )?;
+    Ok((Some(satz), erstes))
+}
+
+/// The rate of a building (§ 7 Abs. 4 Satz 1 EStG) by the person's answers and the counting of its
+/// first year, confirmed by the person (full months with the month of acquisition or completion).
+#[allow(clippy::too_many_arguments)]
+fn gebaeude_satz(
+    j: &Jahr,
+    eintraege: &[Value],
+    a: &Anlageart,
+    g: Option<&GebaeudeAngabe>,
+    fertigstellung: Option<NaiveDate>,
+    lieferung: NaiveDate,
+    erstes_jahr: Option<&str>,
+    ak: Betrag,
+) -> Result<(Betrag, Option<String>), Error> {
+    let wohnen = a.schluessel == "wohnbau" || g.is_some_and(|g| g.wohnzwecke);
+    let satz =
+        decuma_buchhaltung::anlage::gebaeude_satz(eintraege, wohnen, g.and_then(|g| g.bauantrag), fertigstellung)
+            .map_err(|was| {
+                let (en, de) = match was {
+                    "bauantrag" => ("the day the Bauantrag was filed", "den Tag des Bauantrags"),
+                    _ => (
+                        "the day the building was completed",
+                        "den Tag der Fertigstellung des Gebäudes",
+                    ),
+                };
+                err(
+                    Code::Validation,
+                    format!("the rate of the building's Abschreibung depends on {en} (§ 7 Abs. 4 Satz 1 EStG)"),
+                    format!("Der Satz der Gebäude-Abschreibung hängt von {de} ab (§ 7 Abs. 4 Satz 1 EStG)."),
+                )
+                .next(format!("Give gebaeude with {en}."))
+                .next_de(format!("Gib {de} an."))
+            })?;
     // The year of acquisition: full months with the month of acquisition, the person confirms.
     // Acquired in the first month of the Wirtschaftsjahr: the whole year counts, nothing to ask.
-    let voll = (p.lieferung.month() + 12 - j.wj_monat).is_multiple_of(12);
-    let erstes = match p.erstes_jahr.as_deref() {
+    let voll = (lieferung.month() + 12 - j.wj_monat).is_multiple_of(12);
+    let erstes = match erstes_jahr {
         Some("volle_monate_mit_anschaffungsmonat") => Some("volle_monate_mit_anschaffungsmonat".to_string()),
         Some(x) => {
             return Err(err(
@@ -926,7 +958,7 @@ fn gebaeude_pruefen(
             let plan = afa::plan_voll(
                 &Linear {
                     anschaffungskosten: ak,
-                    lieferung: p.lieferung,
+                    lieferung,
                     jahre: 0,
                     voll_im_ersten_jahr: false,
                 },
@@ -945,7 +977,7 @@ fn gebaeude_pruefen(
             .next_de("Bestätige den Vorschlag: volle Monate mit dem Monat der Anschaffung"));
         }
     };
-    Ok((Some(satz), erstes))
+    Ok((satz, erstes))
 }
 
 /// A Bankkonto in another currency at the Stichtag: its balance in that currency, and its euro
@@ -1108,15 +1140,6 @@ impl Command for AnlageAbgangErfassen {
                 "Der Abgang dieser Anlage ist erfasst.",
             ));
         }
-        if a.anlage.satz.is_some() || !a.anlage.nachtraege.is_empty() || a.anlage.im_bau.is_some() {
-            return Err(err(
-                Code::Validation,
-                "the Abgang of a building, of an asset with nachträgliche Anschaffungskosten or of a completed Anlage im Bau is not computed here",
-                "Den Abgang eines Gebäudes, einer Anlage mit nachträglichen Anschaffungskosten oder einer fertiggestellten Anlage im Bau rechnet Decuma nicht.",
-            )
-            .next("Book the Abgang by hand with the Abschreibung up to its day.")
-            .next_de("Buche den Abgang von Hand mit der Abschreibung bis zu seinem Tag."));
-        }
         if p.datum < a.anlage.lieferung || p.erloes < Betrag::ZERO {
             return Err(err(
                 Code::Validation,
@@ -1124,10 +1147,19 @@ impl Command for AnlageAbgangErfassen {
                 "Der Abgang liegt vor der Lieferung oder der Erlös ist negativ.",
             ));
         }
+        let (satz, n) = (a.anlage.satz, &a.anlage.nachtraege);
         let x = match a.anlage.linear() {
             Some(l) if a.anlage.behandlung == "anlage" => {
-                verzeichnis::abgang(&l, j.wj_monat, &j.r, p.datum, p.erloes, p.zeitanteil)
+                verzeichnis::abgang(&l, satz, n, j.wj_monat, &j.r, p.datum, p.erloes, p.zeitanteil)
             }
+            // Without planned Abschreibung (Grund und Boden, Finanzanlagen, Anlagen im Bau) the
+            // book value is the cost (kb anlagenverzeichnis-und-afa.md, "Abgang eines Anlageguts").
+            None if a.anlage.behandlung == "anlage" => verzeichnis::Abgang {
+                afa: Some(Betrag::ZERO),
+                restbuchwert: Some(a.anlage.ak_bis(afa::wj_jahr(p.datum, j.wj_monat), j.wj_monat)),
+                ertrag: p.erloes,
+                frage: false,
+            },
             _ => verzeichnis::Abgang {
                 afa: Some(Betrag::ZERO),
                 restbuchwert: Some(Betrag::ZERO),
@@ -1139,7 +1171,7 @@ impl Command for AnlageAbgangErfassen {
             let k: Vec<String> = a
                 .anlage
                 .linear()
-                .map(|l| verzeichnis::abgang_kandidaten(&l, j.wj_monat, &j.r, p.datum))
+                .map(|l| verzeichnis::abgang_kandidaten(&l, satz, n, j.wj_monat, &j.r, p.datum))
                 .unwrap_or_default()
                 .iter()
                 .map(|(z, b)| {
@@ -1240,13 +1272,21 @@ pub struct FertigstellenPayload {
     pub herkunft: Option<Herkunft>,
     #[serde(default)]
     pub begruendung: Option<String>,
+    /// Completed into a building (Bauten im Bau): what decides its rate (§ 7 Abs. 4 Satz 1 EStG);
+    /// the day of completion is `datum`.
+    #[serde(default)]
+    pub gebaeude: Option<GebaeudeAngabe>,
+    /// A building: how its first year is counted, volle_monate_mit_anschaffungsmonat (the
+    /// person's answer to the proposal).
+    #[serde(default)]
+    pub erstes_jahr: Option<String>,
 }
 
 pub struct AnlageFertigstellen;
 
 impl Command for AnlageFertigstellen {
     const NAME: &'static str = "anlage.fertigstellen";
-    const DESCRIPTION: &'static str = "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung.";
+    const DESCRIPTION: &'static str = "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs (a building at its rate of § 7 Abs. 4 EStG); the Anlagenspiegel shows it as Umbuchung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FertigstellenPayload;
     type Output = AnlageZeile;
@@ -1274,50 +1314,73 @@ impl Command for AnlageFertigstellen {
         }
         let ziel = arten
             .iter()
-            .find(|x| x.schluessel == p.art && x.afa == "linear")
+            .find(|x| x.schluessel == p.art && matches!(x.afa.as_str(), "linear" | "gebaeude"))
             .cloned()
             .ok_or_else(|| {
                 let liste: Vec<&str> = arten
                     .iter()
-                    .filter(|x| x.afa == "linear")
+                    .filter(|x| matches!(x.afa.as_str(), "linear" | "gebaeude"))
                     .map(|x| x.schluessel.as_str())
                     .collect();
                 err(
                     Code::Validation,
-                    format!(
-                        "{} is no kind written off linearly; a building completed from Bauten im Bau is booked by hand",
-                        p.art
-                    ),
-                    format!(
-                        "{} ist keine linear abgeschriebene Art; ein fertiggestelltes Gebäude buchst du von Hand um.",
-                        p.art
-                    ),
+                    format!("{} is no kind that is written off", p.art),
+                    format!("{} ist keine Art, die abgeschrieben wird.", p.art),
                 )
                 .next(format!("Use one of: {}", liste.join(", ")))
                 .next_de(format!("Nimm eine von: {}", liste.join(", ")))
             })?;
         let jahr = sperre::wj_jahr(p.datum, sperre::wj_monat(ctx, p.datum).await?);
         let j = jahr_laden(ctx, jahr, false).await?;
-        let vorschlag = ziel
-            .jahre
-            .zip(ziel.herkunft.clone())
-            .map(|(jahre, herkunft)| afa::Vorschlag {
-                schluessel: ziel.schluessel.clone(),
-                bezeichnung: Some(ziel.bezeichnung.clone()),
-                jahre,
-                herkunft,
-                fundstelle: ziel.fundstelle.clone().unwrap_or_default(),
-                voll_im_ersten_jahr_zulaessig: ziel.voll_im_ersten_jahr_zulaessig,
+        // A building (kb anlagenverzeichnis-und-afa.md, "Anlagen im Bau"): its rate by the person's
+        // answers with the day of completion, the first year as on acquisition; no useful life.
+        let (jahre, herkunft, satz, erstes) = if ziel.afa == "gebaeude" {
+            let roh = anlagearten_roh(ctx).await?;
+            let (satz, erstes) = gebaeude_satz(
+                &j,
+                &roh,
+                &ziel,
+                p.gebaeude.as_ref(),
+                Some(p.datum),
+                p.datum,
+                p.erstes_jahr.as_deref(),
+                a.anlage.anschaffungskosten,
+            )?;
+            (None, None, Some(satz), erstes)
+        } else {
+            let vorschlag = ziel
+                .jahre
+                .zip(ziel.herkunft.clone())
+                .map(|(jahre, herkunft)| afa::Vorschlag {
+                    schluessel: ziel.schluessel.clone(),
+                    bezeichnung: Some(ziel.bezeichnung.clone()),
+                    jahre,
+                    herkunft,
+                    fundstelle: ziel.fundstelle.clone().unwrap_or_default(),
+                    voll_im_ersten_jahr_zulaessig: ziel.voll_im_ersten_jahr_zulaessig,
+                });
+            let eingabe = p.jahre.map(|n| {
+                (
+                    n,
+                    p.herkunft.unwrap_or(Herkunft::EigeneSchaetzung),
+                    p.begruendung.as_deref().unwrap_or(""),
+                )
             });
-        let eingabe = p.jahre.map(|n| {
+            let (jahre, herkunft, _) =
+                verzeichnis::nutzungsdauer(vorschlag.as_ref(), eingabe).map_err(|f| frage_fehler(ctx, f, &j))?;
             (
-                n,
-                p.herkunft.unwrap_or(Herkunft::EigeneSchaetzung),
-                p.begruendung.as_deref().unwrap_or(""),
+                Some(jahre as i32),
+                Some(
+                    serde_json::to_value(herkunft)
+                        .map_err(internal)?
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                ),
+                None,
+                None,
             )
-        });
-        let (jahre, herkunft, _) =
-            verzeichnis::nutzungsdauer(vorschlag.as_ref(), eingabe).map_err(|f| frage_fehler(ctx, f, &j))?;
+        };
         let neu = j.k(&ziel.konto)?;
         let alt = a.anlage.konto.clone();
         let betrag = a.anlage.anschaffungskosten;
@@ -1370,20 +1433,22 @@ impl Command for AnlageFertigstellen {
         )
         .await?;
         sqlx::query(
-            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, jahre, herkunft, begruendung, fertig_am, konto, art_neu, buchung_id, erfasst_am, nr)
-             values ($1, $2, $3, 'fertigstellung', $4, $5, $6, $7, $8, $9, $10, $11, (select coalesce(max(nr), 0) + 1 from anlage_aenderung where anlage_id = $3))",
+            "insert into anlage_aenderung (mandant_id, id, anlage_id, art, jahre, herkunft, begruendung, fertig_am, konto, art_neu, buchung_id, erfasst_am, satz, erstes_jahr, nr)
+             values ($1, $2, $3, 'fertigstellung', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, (select coalesce(max(nr), 0) + 1 from anlage_aenderung where anlage_id = $3))",
         )
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
         .bind(p.anlage_id)
-        .bind(jahre as i32)
-        .bind(serde_json::to_value(herkunft).map_err(internal)?.as_str().unwrap_or_default().to_string())
+        .bind(jahre)
+        .bind(herkunft)
         .bind(p.begruendung.as_deref().map(str::trim))
         .bind(p.datum)
         .bind(&neu)
         .bind(&ziel.schluessel)
         .bind(buchung)
         .bind(ctx.now)
+        .bind(satz)
+        .bind(erstes)
         .execute(ctx.db())
         .await?;
         let (mut a, j) = eine_anlage(ctx, p.anlage_id).await?;
@@ -2691,9 +2756,8 @@ pub async fn vorschlaege(
             ),
             "§ 256a HGB; § 277 Abs. 5 Satz 2 HGB",
         );
-        let (tage, bis) = decuma_buchhaltung::waehrung::ezb_tage(ctx, j.stichtag).await?;
-        match decuma_buchhaltung::waehrung::ezb_kurs(&tage, &w, j.stichtag, bis) {
-            Some((tag, kurs)) => {
+        match decuma_buchhaltung::waehrung::referenzkurs(ctx, &w, j.stichtag).await? {
+            Some((tag, kurs, _)) => {
                 let (wert, zeilen, gewinn) =
                     buchungen::waehrung_bewertung(bestand, kurs, saldo_eur, &konto, &j.k("4840")?, &j.k("6880")?);
                 if zeilen.is_empty() && !gebucht.contains_key(&schluessel) {
@@ -2712,8 +2776,12 @@ pub async fn vorschlaege(
                 x.art = Art::Gefragt;
                 x.eingabe = Some(tx(
                     ctx,
-                    "the reference rate of the Stichtag is not available yet",
-                    "Der Referenzkurs des Stichtags liegt noch nicht vor.",
+                    format!(
+                        "the reference rate of {w} on the Stichtag is not available yet: record it from the ECB's publication or the bank's notice (reference_rate.record)"
+                    ),
+                    format!(
+                        "Der Tageskurs für {w} zum Abschlussstichtag liegt noch nicht vor: Erfasse ihn aus der Veröffentlichung der EZB oder der Mitteilung der Bank."
+                    ),
                 ));
             }
         }

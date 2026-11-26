@@ -555,6 +555,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("kostenstelle.loeschen", "Kostenstelle deleted", "Kostenstelle gelöscht"),
     ("krankenkasse.anlegen", "Krankenkasse added", "Krankenkasse angelegt"),
     ("kurs.erfassen", "Exchange rate recorded", "Umrechnungskurs erfasst"),
+    ("reference_rate.record", "Reference rate recorded", "Tageskurs erfasst"),
     (
         "lohn.einstellungen_setzen",
         "Payroll settings changed",

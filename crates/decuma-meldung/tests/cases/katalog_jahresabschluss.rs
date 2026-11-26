@@ -616,19 +616,21 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let ab = &g["abgang"];
             let x = verzeichnis::abgang(
                 &a,
+                None,
+                &[],
                 1,
                 j,
                 tag(ab, "datum").unwrap(),
                 b(ab, "erloes_netto").unwrap(),
                 None,
             );
-            let k = verzeichnis::abgang_kandidaten(&a, 1, j, tag(ab, "datum").unwrap());
+            let k = verzeichnis::abgang_kandidaten(&a, None, &[], 1, j, tag(ab, "datum").unwrap());
             if !x.frage || x.afa.is_some() || !offen {
                 diff.push("the share is not asked without a preselected answer".into());
             }
             let dt = tag(ab, "datum").unwrap();
             if k.iter().any(|(z, _)| {
-                let (x, rest) = afa::bis_abgang(&a, 1, j.rundung, dt, *z);
+                let (x, rest) = afa::bis_abgang(&a, None, &[], 1, j.rundung, dt, *z);
                 x + rest != b(w, "buchwert_zum_2026_12_31").unwrap()
             }) {
                 diff.push("afa + book value".into());
@@ -654,7 +656,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             };
             let ab = &g["abgang"];
             let (t, erl) = (tag(ab, "datum").unwrap(), b(ab, "erloes_netto").unwrap());
-            if !verzeichnis::abgang(&a, 1, j, t, erl, None).frage || s(e, "art") != Some("gefragt") {
+            if !verzeichnis::abgang(&a, None, &[], 1, j, t, erl, None).frage || s(e, "art") != Some("gefragt") {
                 diff.push("not asked".into());
             }
             for x in arr(e, "ergebnis") {
@@ -663,7 +665,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 } else {
                     Zeitanteil::MonateOhneAbgangsmonat
                 };
-                let y = verzeichnis::abgang(&a, 1, j, t, erl, Some(z));
+                let y = verzeichnis::abgang(&a, None, &[], 1, j, t, erl, Some(z));
                 if (y.afa, y.restbuchwert, Some(y.ertrag))
                     != (b(x, "afa_2027"), b(x, "restbuchwert_aufwand"), b(x, "ertrag"))
                     || y.afa.unwrap() + y.restbuchwert.unwrap() != b(e, "summe_afa_und_restbuchwert").unwrap()
@@ -683,7 +685,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             };
             let ab = &g["abgang"];
             let t = tag(ab, "datum").unwrap();
-            let x = verzeichnis::abgang(&a, 1, j, t, b(ab, "erloes_netto").unwrap(), None);
+            let x = verzeichnis::abgang(&a, None, &[], 1, j, t, b(ab, "erloes_netto").unwrap(), None);
             let anl = Anlage {
                 bezeichnung: "Notebook".into(),
                 konto: "0690".into(),

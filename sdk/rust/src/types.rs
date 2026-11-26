@@ -4608,6 +4608,14 @@ pub struct FertigstellenPayload {
     pub begruendung: Option<String>,
     /// The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.
     pub datum: chrono::NaiveDate,
+    /// A building: how its first year is counted, volle_monate_mit_anschaffungsmonat (the
+    /// person's answer to the proposal).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erstes_jahr: Option<String>,
+    /// Completed into a building (Bauten im Bau): what decides its rate (§ 7 Abs. 4 Satz 1 EStG);
+    /// the day of completion is `datum`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gebaeude: Option<GebaeudeAngabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub herkunft: Option<Herkunft>,
     /// The useful life when it deviates from the proposal of the kind or none exists.
@@ -9002,6 +9010,10 @@ pub struct ProduktId {
 /// the text encoding. Columns count from 1.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Profil {
+    /// The currency the account of the file is kept in (ISO 4217); none: EUR. A file read with
+    /// this profile is imported only into a Bankkonto of that currency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
     pub datumsformat: Datumsformat,
     pub dezimaltrenner: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9512,6 +9524,38 @@ pub struct Rechtstext {
     pub art: Art2,
     pub link: String,
     pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReferenceRate {
+    pub currency: String,
+    pub day: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+    pub rate: rust_decimal::Decimal,
+    /// ecb (the feed of the installation) or recorded (by a person, with its evidence).
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReferenceRateInput {
+    /// ISO 4217, not EUR.
+    pub currency: String,
+    /// The day the rate is for.
+    pub day: chrono::NaiveDate,
+    /// What documents it: the ECB's publication of the day, the bank's notice.
+    pub evidence: String,
+    /// Units of the currency per euro, as the document states it.
+    pub rate: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ReferenceRateListPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// The first day listed; default 31 days before today.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13286,6 +13330,8 @@ pub type RechnungsbesitzBestaetigenPayload = BestaetigenPayload;
 pub type RechnungsbesitzBestaetigenOutput = Bestaetigt;
 pub type RechtsformSetzenPayload = RechtsformPayload;
 pub type RechtsformSetzenOutput = RechtsformGesetzt;
+pub type ReferenceRateRecordPayload = ReferenceRateInput;
+pub type ReferenceRateRecordOutput = ReferenceRate;
 pub type RegelAendernPayload = AendernPayload3;
 pub type RegelAendernOutput = Automatisierungsregel;
 pub type RegelAktivierenPayload = AktivierenPayload;
@@ -13663,6 +13709,7 @@ pub type RechnungsbesitzOffenPayload = Leer4;
 pub type RechnungsbesitzOffenOutput = OffeneListe;
 pub type RechnungspruefungLesenPayload = BelegPayload2;
 pub type RechnungspruefungLesenOutput = Ergebnis5;
+pub type ReferenceRateListOutput = Vec<ReferenceRate>;
 pub type RegelEntwurfAusVorgangPayload = VorgangId;
 pub type RegelEntwurfAusVorgangOutput = Entwurf;
 pub type RegelLesenPayload = RegelId;
@@ -13968,7 +14015,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<AnlageAngelegt>, crate::Error> {
         self.command("anlage.anlegen", payload, opts).await
     }
-    /// Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung.
+    /// Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs (a building at its rate of § 7 Abs. 4 EStG); the Anlagenspiegel shows it as Umbuchung.
     pub async fn anlage_fertigstellen(
         &self,
         payload: &FertigstellenPayload,
@@ -15576,6 +15623,14 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<RechtsformGesetzt>, crate::Error> {
         self.command("rechtsform.setzen", payload, opts).await
     }
+    /// Record the exchange rate of a currency for a day from a document (the ECB's publication, the bank's notice): a Bankkonto in that currency converts its lines of that day with it, and of the following days until a newer rate; the conversion at the Stichtag reads it.
+    pub async fn reference_rate_record(
+        &self,
+        payload: &ReferenceRateInput,
+        opts: &crate::Opts,
+    ) -> Result<crate::Ergebnis<ReferenceRate>, crate::Error> {
+        self.command("reference_rate.record", payload, opts).await
+    }
     /// Change a Regel; one paused by the loop limit may be switched on again afterwards.
     pub async fn regel_aendern(
         &self,
@@ -16635,6 +16690,13 @@ impl crate::Client {
     /// The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.
     pub async fn rechnungspruefung_lesen(&self, payload: &BelegPayload2) -> Result<Ergebnis5, crate::Error> {
         self.query("rechnungspruefung.lesen", payload).await
+    }
+    /// The exchange rates per day a Bankkonto in another currency converts with: the ECB's reference rates the installation fetched and the rates a person recorded, newest first.
+    pub async fn reference_rate_list(
+        &self,
+        payload: &ReferenceRateListPayload,
+    ) -> Result<Vec<ReferenceRate>, crate::Error> {
+        self.query("reference_rate.list", payload).await
     }
     /// The Kontierungsregel a booked Vorgang suggests ("Immer so behandeln"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to regel.anlegen.
     pub async fn regel_entwurf_aus_vorgang(&self, payload: &VorgangId) -> Result<Entwurf, crate::Error> {

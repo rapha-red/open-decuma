@@ -2482,6 +2482,56 @@ async fn books6_anlagearten_im_bau_und_teil() {
     i.ende().await;
 }
 
+/// Books 7: Bauten im Bau completed into a Geschäftsbau (kb anlagenverzeichnis-und-afa.md, "Anlagen im
+/// Bau"): the rate asks for the day of the Bauantrag, the first year for its counting, then 3 percent
+/// from the month of completion on 0240; its Abgang takes the share of the year the person chose.
+#[tokio::test(flavor = "multi_thread")]
+async fn books7_bauten_im_bau_bis_zum_abgang() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("bau7@example.org", "juristische_person", "soll", false).await;
+    let bel = i.beleg(&t, &m, "BB-1").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Bau GmbH", "belegdatum": "2026-03-02", "leistungsdatum": "2026-03-02",
+            "rechnungsnummer": "BB-1", "rechnung_erhalten_am": "2026-03-02",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "200000.00", "steuersatz": "19", "wirtschaftsgut": { "selbstaendig_nutzbar": true, "art": "bauten_im_bau" } }] } }))
+        .await;
+    let ib = i
+        .ok(
+            &t,
+            &m,
+            "anlage.anlegen",
+            json!({ "buchung_id": r["buchung_id"], "bezeichnung": "Lagerhalle", "lieferung": "2026-03-02" }),
+        )
+        .await;
+    let fertig = json!({ "anlage_id": ib["anlage_id"], "datum": "2026-07-15", "art": "geschaeftsbau" });
+    let (s, r) = i.cmd(&t, &m, "anlage.fertigstellen", fertig.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Bauantrag"), "{r}");
+    let mut mit = fertig;
+    mit["gebaeude"] = json!({ "wohnzwecke": false, "bauantrag": "2025-01-10" });
+    let (s, r) = i.cmd(&t, &m, "anlage.fertigstellen", mit.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("3.000,00"), "{r}");
+    mit["erstes_jahr"] = json!("volle_monate_mit_anschaffungsmonat");
+    let f = i.ok(&t, &m, "anlage.fertigstellen", mit).await;
+    assert_eq!((f["konto"].as_str(), dec(&f["satz"])), (Some("0240"), b("3")), "{f}");
+    assert_eq!(dec(&f["plan"][0]["afa"]), b("3000.00"), "{f}");
+    // The Abgang on 10 November: the share is asked, then five twelfths of 6000.00.
+    let ab = json!({ "anlage_id": ib["anlage_id"], "datum": "2026-11-10", "erloes": "0.00" });
+    let (s, r) = i.cmd(&t, &m, "anlage.abgang_erfassen", ab.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    let mut ab = ab;
+    ab["zeitanteil"] = json!("monate_mit_abgangsmonat");
+    let x = i.ok(&t, &m, "anlage.abgang_erfassen", ab).await;
+    assert_eq!(
+        (dec(&x["afa"]), dec(&x["restbuchwert"])),
+        (b("2500.00"), b("197500.00")),
+        "{x}"
+    );
+    i.ende().await;
+}
+
 /// Books 6, Mitbenutzung "ganz" (catalog ustva-vst-018, -022): an Einzelunternehmerin's camera
 /// wholly assigned with 30 percent private use, first used on 20 March: the months are asked, then
 /// the Wertabgabe of 6.00 a month from April; the Voranmeldung of April is not complete until it is
@@ -2570,15 +2620,38 @@ async fn books6_bankkonto_in_usd() {
     };
     use base64::Engine;
     let datei = base64::engine::general_purpose::STANDARD.encode(datei_fuer(&iban));
-    let imp = i
-        .ok(
-            &t,
-            &m,
-            "bankdatei.importieren",
-            json!({ "bankkonto_id": k["bankkonto_id"], "inhalt": datei,
-            "kurse": [{ "position": 1, "betrag_eur": "10000.00", "nachweis": "Auszug des Euro-Kontos" }] }),
+    let import = json!({ "bankkonto_id": k["bankkonto_id"], "inhalt": datei,
+        "kurse": [{ "position": 1, "betrag_eur": "10000.00", "nachweis": "Auszug des Euro-Kontos" }] });
+    // Books 7: without a rate of the day (no feed, an installation offline) the line waits for one.
+    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", import.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    assert_eq!(r["next_command"], "reference_rate.record", "{r}");
+    // The feed: the ECB's XML from a local server (no outside call); Sunday 4 October takes Friday's rate.
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><gesmes:subject>Reference rates</gesmes:subject><Cube><Cube time="2026-10-05"><Cube currency="USD" rate="1.1720"/></Cube><Cube time="2026-10-02"><Cube currency="USD" rate="1.1700"/><Cube currency="JPY" rate="172.05"/></Cube></Cube></gesmes:Envelope>"#;
+    let feed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let feed_url = format!("http://{}/eurofxref.xml", feed.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(
+            feed,
+            axum::Router::new().route("/eurofxref.xml", axum::routing::get(move || async move { xml })),
         )
-        .await;
+        .await
+        .unwrap()
+    });
+    let jetzt = "2027-01-20T10:00:00Z".parse().unwrap();
+    assert_eq!(
+        decuma_server::referenzkurse::abrufen(&i.app.exec.pool, &feed_url, jetzt)
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        decuma_server::referenzkurse::abrufen(&i.app.exec.pool, &feed_url, jetzt)
+            .await
+            .unwrap(),
+        0
+    );
+    let imp = i.ok(&t, &m, "bankdatei.importieren", import).await;
     assert_eq!(imp["zeilen_neu"], 2, "{imp}");
     let l = i.q(&t, &m, "bankkonto.liste", json!({})).await;
     let dk = l["bankkonten"]
@@ -2588,7 +2661,7 @@ async fn books6_bankkonto_in_usd() {
         .find(|x| x["bankkonto_id"] == k["bankkonto_id"])
         .unwrap()
         .clone();
-    // 10.00 USD on Sunday 4 October at the rate of Friday 2 October 2026 (ECB file).
+    // 10.00 USD on Sunday 4 October at the rate of Friday 2 October 2026 (ECB): 10.00 / 1.1700 = 8.55.
     let fr = i.q(&t, &m, "bankumsatz.liste", json!({})).await;
     let gebuehr = fr["zeilen"]
         .as_array()
@@ -2605,6 +2678,7 @@ async fn books6_bankkonto_in_usd() {
         (Some("ezb"), Some("2026-10-02")),
         "{gebuehr}"
     );
+    assert_eq!(dec(&gebuehr["betrag"]), b("-8.55"), "{gebuehr}");
     assert_eq!(dec(&dk["saldo"]["betrag"]), b("11490.00"), "{dk}");
     assert_eq!(dec(&dk["euro_saldo"]), b("10000.00") + dec(&gebuehr["betrag"]), "{dk}");
     // A file in USD for a euro account is refused.
@@ -2628,6 +2702,53 @@ async fn books6_bankkonto_in_usd() {
         .await;
     assert_eq!(s, 422, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("USD"), "{r}");
+    // Books 7: a CSV file of the Dollarkonto is read with a mapping profile in USD; the example
+    // profile (no currency, so EUR) is refused. 5.00 USD on 2 November at the recorded 1.1800 = 4.24.
+    let csv = "Buchungstag;Valuta;Name;IBAN;Verwendungszweck;Betrag;Saldo;Bankreferenz\n02.11.2026;02.11.2026;Bank;;Entgelt;-5,00;11.485,00;R1\n";
+    let csv_import = |profil: &Value| json!({ "bankkonto_id": k["bankkonto_id"], "inhalt": base64::engine::general_purpose::STANDARD.encode(csv), "profil_id": profil });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            csv_import(&json!("00000000-0000-4000-8000-00000000b001")),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Zuordnungsprofil"), "{r}");
+    let mut profil: Value =
+        serde_json::from_str(include_str!("../../decuma-buchhaltung/src/beispielprofil.json")).unwrap();
+    profil["currency"] = json!("USD");
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "bankprofil.anlegen",
+            json!({ "name": "Dollar-CSV", "profil": profil }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "reference_rate.record",
+        json!({ "currency": "USD", "day": "2026-11-02", "rate": "1.1800", "evidence": "Mitteilung der Bank" }),
+    )
+    .await;
+    let imp = i.ok(&t, &m, "bankdatei.importieren", csv_import(&p["profil_id"])).await;
+    assert_eq!(imp["zeilen_neu"], 1, "{imp}");
+    let fr = i.q(&t, &m, "bankumsatz.liste", json!({})).await;
+    let csv_zeile = fr["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["fremd"]["betrag"] == "-5.00")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (dec(&csv_zeile["betrag"]), csv_zeile["fremd"]["kursquelle"].as_str()),
+        (b("-4.24"), Some("angabe")),
+        "{csv_zeile}"
+    );
     // The conversion at the Stichtag: the rate of 31 December 2026 is not in the data yet, so it is asked.
     let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
     let x = v["vorschlaege"]
@@ -2638,5 +2759,50 @@ async fn books6_bankkonto_in_usd() {
         .cloned()
         .unwrap();
     assert_eq!(x["zustand"], "frage", "{x}");
+    // The rate of the Stichtag recorded from a document: the conversion is proposed with it
+    // (11485.00 / 1.2000 = 9570.83 against the euro balance 9987.21: 416.38 expense, 6880).
+    i.ok(&t, &m, "reference_rate.record", json!({ "currency": "USD", "day": "2026-12-31", "rate": "1.2000", "evidence": "Veröffentlichung der EZB vom 31.12.2026" })).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "reference_rate.record",
+            json!({ "currency": "USD", "day": "2026-12-31", "rate": "1.2100", "evidence": "x" }),
+        )
+        .await;
+    assert_eq!(s, 409, "{r}");
+    let l = i
+        .q(
+            &t,
+            &m,
+            "reference_rate.list",
+            json!({ "currency": "USD", "since": "2026-10-01" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            l[0]["source"].as_str(),
+            l[0]["day"].as_str(),
+            l.as_array().unwrap().len()
+        ),
+        (Some("recorded"), Some("2026-12-31"), 4),
+        "{l}"
+    );
+    let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    let x = v["vorschlaege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["schluessel"].as_str().unwrap().starts_with("waehrung_"))
+        .cloned()
+        .unwrap();
+    assert_eq!(x["zustand"], "vorgeschlagen", "{x}");
+    assert!(
+        x["rechnung"][0]
+            .as_str()
+            .unwrap()
+            .contains("/ 1.2 (2026-12-31) = 9.570,83"),
+        "{x}"
+    );
     i.ende().await;
 }

@@ -13816,6 +13816,25 @@
             "format": "date",
             "type": "string"
           },
+          "erstes_jahr": {
+            "default": null,
+            "description": "A building: how its first year is counted, volle_monate_mit_anschaffungsmonat (the\nperson's answer to the proposal).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gebaeude": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GebaeudeAngabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Completed into a building (Bauten im Bau): what decides its rate (§ 7 Abs. 4 Satz 1 EStG);\nthe day of completion is `datum`."
+          },
           "herkunft": {
             "anyOf": [
               {
@@ -26886,6 +26905,13 @@
         "additionalProperties": false,
         "description": "Which column holds which field, date and number format, sign convention, lines to skip and\nthe text encoding. Columns count from 1.",
         "properties": {
+          "currency": {
+            "description": "The currency the account of the file is kept in (ISO 4217); none: EUR. A file read with\nthis profile is imported only into a Bankkonto of that currency.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "datumsformat": {
             "$ref": "#/components/schemas/Datumsformat"
           },
@@ -28438,6 +28464,96 @@
           "version",
           "link"
         ],
+        "type": "object"
+      },
+      "ReferenceRate": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "type": "string"
+          },
+          "evidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rate": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "source": {
+            "description": "ecb (the feed of the installation) or recorded (by a person, with its evidence).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "day",
+          "rate",
+          "source"
+        ],
+        "type": "object"
+      },
+      "ReferenceRateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "description": "ISO 4217, not EUR.",
+            "type": "string"
+          },
+          "day": {
+            "description": "The day the rate is for.",
+            "format": "date",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "What documents it: the ECB's publication of the day, the bank's notice.",
+            "type": "string"
+          },
+          "rate": {
+            "description": "Units of the currency per euro, as the document states it.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "currency",
+          "day",
+          "rate",
+          "evidence"
+        ],
+        "type": "object"
+      },
+      "ReferenceRateListPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "default": null,
+            "description": "The first day listed; default 31 days before today.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Regel": {
@@ -40535,7 +40651,7 @@
             "cookie": []
           }
         ],
-        "summary": "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs; the Anlagenspiegel shows it as Umbuchung.",
+        "summary": "Complete an Anlage im Bau or an Anzahlung: an Umbuchung of its cost to the Konto of its kind on the day of completion, from which the Abschreibung runs (a building at its rate of § 7 Abs. 4 EStG); the Anlagenspiegel shows it as Umbuchung.",
         "tags": [
           "anlage"
         ],
@@ -56371,6 +56487,86 @@
         }
       }
     },
+    "/v1/commands/reference_rate.record": {
+      "post": {
+        "operationId": "reference_rate.record",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ReferenceRateInput"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceRate"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the exchange rate of a currency for a day from a document (the ECB's publication, the bank's notice): a Bankkonto in that currency converts its lines of that day with it, and of the following days until a newer rate; the conversion at the Stichtag reads it.",
+        "tags": [
+          "reference_rate"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": "ledger_write",
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/regel.aendern": {
       "post": {
         "operationId": "regel.aendern",
@@ -71744,6 +71940,89 @@
         "summary": "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.",
         "tags": [
           "rechnungspruefung"
+        ],
+        "x-decuma": {
+          "flag": null,
+          "freigabeklasse": null,
+          "humanInhaberOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/reference_rate.list": {
+      "post": {
+        "operationId": "reference_rate.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "begruendung": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ReferenceRateListPayload"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReferenceRate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The exchange rates per day a Bankkonto in another currency converts with: the ECB's reference rates the installation fetched and the rates a person recorded, newest first.",
+        "tags": [
+          "reference_rate"
         ],
         "x-decuma": {
           "flag": null,
