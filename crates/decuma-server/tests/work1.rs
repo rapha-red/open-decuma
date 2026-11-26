@@ -2860,8 +2860,8 @@ async fn a_key_asks_a_person_and_a_fault_leaves_nothing() {
         .clone();
     assert_eq!(
         (
-            zeile["cells"]["rule"]["fest"].as_bool(),
-            zeile["cells"]["rule"]["text"].as_str()
+            zeile["cells"]["regel"]["fest"].as_bool(),
+            zeile["cells"]["regel"]["text"].as_str()
         ),
         (Some(true), Some("nie"))
     );

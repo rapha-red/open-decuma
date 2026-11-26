@@ -136,11 +136,11 @@ impl Command for LsbLesen {
                 continue;
             }
             monate.push(m);
-            stand = ein["persons"]
+            stand = ein["personen"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|q| q["employee_id"] == p.arbeitnehmer_id.to_string())
+                .find(|q| q["arbeitnehmer_id"] == p.arbeitnehmer_id.to_string())
                 .and_then(|q| serde_json::from_value(q["stand"].clone()).ok())
                 .or(stand);
             jahr.push(x.clone());

@@ -22752,6 +22752,13 @@
             },
             "type": "array"
           },
+          "summe": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "summe_gebuehren": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -22767,11 +22774,10 @@
             ]
           },
           "total": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
           },
           "total_open": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -22790,7 +22796,7 @@
           "total_open",
           "summe_gebuehren",
           "summe_zinsen",
-          "total"
+          "summe"
         ],
         "type": "object"
       },

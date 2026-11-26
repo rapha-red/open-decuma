@@ -488,7 +488,7 @@ async fn einreichung_braucht_freigabe() {
     assert_eq!(
         (
             zeile["cells"]["api_schluessel"]["entscheidung"].as_str(),
-            zeile["cells"]["rule"]["fest"].as_bool()
+            zeile["cells"]["regel"]["fest"].as_bool()
         ),
         (Some("darf_allein"), Some(true))
     );
@@ -620,7 +620,7 @@ async fn bescheid_vergleich_und_einspruch() {
         .collect();
     assert_eq!(leer, ["Umfang", "Begründung", "Beweismittel"]);
     assert!(e["notice"].as_str().unwrap().contains("schiebt die Zahlung nicht auf"));
-    let k = i.schluessel(&t, &m, json!(["einreichung"])).await;
+    let k = i.schluessel(&t, &m, json!(["submission"])).await;
     let mut felder = ein["content"]["felder"].clone();
     felder[3][1] = json!("Die Aufwendungen sind Betriebsausgaben.");
     let e2 = i
@@ -1295,7 +1295,7 @@ async fn antraege_als_einreichungen() {
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
 
-    let k = i.schluessel(&t, &m, json!(["einreichung"])).await;
+    let k = i.schluessel(&t, &m, json!(["submission"])).await;
     let n = i
         .ok(
             &k,
@@ -1769,7 +1769,7 @@ async fn ug_ruecklage_und_ausschuettung() {
             (decuma_core::Betrag::from(10000), decuma_core::Betrag::ZERO),
             "{r}"
         );
-        assert_eq!(b("verfuegbar"), jue + b("gewinnvortrag") - ruecklage, "{r}");
+        assert_eq!(b("available"), jue + b("gewinnvortrag") - ruecklage, "{r}");
         assert_eq!(
             b("eigenkapital"),
             b("stammkapital") + b("gewinnvortrag") + jue,

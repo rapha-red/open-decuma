@@ -144,6 +144,9 @@ RE_FIELD = re.compile(r'^(\s*)(pub(?:\([^)]*\))?\s+)?(r#)?([a-z_][a-z0-9_]*)\s*:
 RE_ITEM = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(struct|enum)\s+([A-Za-z0-9_]+)')
 report = []
 R_F = {'type': 'typ', 'kind': 'art'}
+RF = {}
+for _k, _v in M['fields'].items():
+    RF[_v] = None if _v in RF else _k
 
 
 def serde_rename(path, text):
@@ -295,6 +298,10 @@ def edit(path, text):
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
         t = re.sub(r'(\["felder"\]\["[a-z_]+"\])\["state"\]', r'\1["zustand"]', t)
+        # a read into stored Angabe values keeps the German key
+        t = re.sub(r'(\["werte?"\])\["([a-z_]+)"\]', lambda m: m.group(1) + '["' + (RF.get(m.group(2)) or m.group(2)) + '"]', t)
+        # policy cells are keyed by actor kind, which stays German
+        t = t.replace('["cells"]["rule"]', '["cells"]["regel"]')
         # an enum variant is a value, not a field: `grundlage: { vorjahr: ... }`
         t = re.sub(r'("grundlage":\s*\{\s*)"prior_year"', r'\1"vorjahr"', t)
     if rel.endswith('.rs') and rel not in NO_KEYS:

@@ -144,8 +144,8 @@ fn absender(ust_idnr: bool, steuernummer: bool) -> rechnung::Absender {
 
 fn position(kat: &str, schluessel: &str, satz: &str) -> rechnung::Position {
     serde_json::from_value(json!({
-        "pos": 1, "produkt_id": null, "bezeichnung": "Beratung", "menge": "10", "einheit": "Stunde",
-        "preis_netto": "100.00", "netto": "1000.00", "kategorie": kat, "steuersatz": satz,
+        "pos": 1, "produkt_id": null, "name": "Beratung", "menge": "10", "einheit": "Stunde",
+        "preis_netto": "100.00", "netto": "1000.00", "category": kat, "steuersatz": satz,
         "steuerschluessel": schluessel, "behandlung": ""
     }))
     .expect("Position")

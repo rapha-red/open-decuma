@@ -306,7 +306,7 @@
       "payload": {
         "kind": "mietobjekt",
         "werte": {
-          "name": "Eigentumswohnung Beispielstadt",
+          "bezeichnung": "Eigentumswohnung Beispielstadt",
           "lage": "Musterweg 1, Beispielstadt",
           "fertigstellung": 1995,
           "kaufvertrag_am": "2021-05-14",

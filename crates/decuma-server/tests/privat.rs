@@ -403,7 +403,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|a| a["werte"]["kind"] == "spende")
+        .find(|a| a["werte"]["art"] == "spende")
         .unwrap()["id"]
         .clone();
     i.ok(
@@ -423,8 +423,8 @@ async fn the_base_household_through_rest_cli_and_mcp() {
             .unwrap_or_default();
     let betraege: Vec<String> = log
         .iter()
-        .filter(|p| p["werte"]["kind"] == "spende")
-        .map(|p| p["werte"]["amount"].as_str().unwrap_or("").to_string())
+        .filter(|p| p["werte"]["art"] == "spende")
+        .map(|p| p["werte"]["betrag"].as_str().unwrap_or("").to_string())
         .collect();
     assert!(
         betraege.contains(&"500.00".to_string()) && betraege.contains(&"600.00".to_string()),
@@ -1236,7 +1236,7 @@ async fn readings_through_the_ports() {
                 g["feld"].as_str().unwrap().into(),
                 g["number"].as_str().unwrap().into(),
                 n(&g["wert"]),
-                g["zustand"].as_str().unwrap().into(),
+                g["state"].as_str().unwrap().into(),
                 g["uebernommen"].as_bool().unwrap(),
             )
         })
