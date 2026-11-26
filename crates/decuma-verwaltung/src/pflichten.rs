@@ -4,9 +4,9 @@
 //! person's matter.
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use decuma_commands::{Code, Error};
+use decuma_commands::{Code, Error, Sprache};
 use decuma_core::Betrag;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::zahlung::Werte;
 
@@ -14,17 +14,102 @@ fn tag(jahr: i32, mmdd: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(&format!("{jahr}-{mmdd}"), "%Y-%m-%d").ok()
 }
 
+/// One trigger from the books and the answers (kb verwaltung/weitere-pflichten-kalender.md, "Regel
+/// jedes Auslösers aus den Büchern"): the year before, the running year by month (1 to 12), and the
+/// person's answer (the larger of the two years). The larger value counts.
+#[derive(Clone, Debug, Default)]
+pub struct Verlauf {
+    pub vorjahr: Betrag,
+    pub monate: Vec<(u32, Betrag)>,
+    pub antwort: Option<Betrag>,
+}
+
+impl Verlauf {
+    pub fn laufend(&self) -> Betrag {
+        self.monate.iter().map(|x| x.1).sum()
+    }
+    pub fn massgeblich(&self) -> Betrag {
+        self.vorjahr.max(self.laufend()).max(self.antwort.unwrap_or_default())
+    }
+}
+
+/// Which rule of § 24 KSVG makes a business liable: Abs. 1 (publishers, agencies, advertising for
+/// others) without a limit, Abs. 2 (own advertising, use for the own business) only above the limit
+/// of Satz 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KsaGrundlage {
+    Abs1,
+    Abs2,
+}
+
+/// The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,
+/// an OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,
+/// Bemessungsgrundlage); to a natural person or a GbR they do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KuenstlerArt {
+    NatuerlichePerson,
+    Gbr,
+    JuristischePerson,
+    Ohg,
+    Kg,
+    Verwertungsgesellschaft,
+}
+
+impl KuenstlerArt {
+    pub fn zaehlt(self) -> bool {
+        matches!(self, KuenstlerArt::NatuerlichePerson | KuenstlerArt::Gbr)
+    }
+}
+
+/// A payment to a marked partner: its net amount (the invoice without the Umsatzsteuer shown, with the
+/// costs it charges) and the day paid.
+pub struct KsaZahlung {
+    pub art: KuenstlerArt,
+    pub netto: Betrag,
+    pub gezahlt_am: NaiveDate,
+}
+
+/// The Entgelte of `jahr` (§ 25 Abs. 1 KSVG): by the day of payment, only to recipients that count.
+pub fn ksa_entgelte(z: &[KsaZahlung], jahr: i32) -> Betrag {
+    z.iter()
+        .filter(|x| x.gezahlt_am.year() == jahr && x.art.zaehlt())
+        .map(|x| x.netto)
+        .sum()
+}
+
 /// The facts the calendar of a year asks or reads from the books.
 #[derive(Default)]
 pub struct Fakten {
     pub versicherte_beschaeftigte_vorjahr: bool,
     pub kuenstler_entgelte_vorjahr: Betrag,
-    pub erloese_nichtunternehmer_eu: Betrag,
-    pub versendungen_eu: Betrag,
-    pub eingaenge_eu: Betrag,
+    pub ksa_grundlage: Option<KsaGrundlage>,
+    pub oss: Verlauf,
+    pub versendung: Verlauf,
+    pub eingang: Verlauf,
     pub kapitalgesellschaft: bool,
     pub klein: bool,
     pub betriebsstaette: bool,
+}
+
+/// The question each trigger from the books asks: what the books cannot tell.
+pub fn frage(sp: Sprache, id: &str) -> Option<&'static str> {
+    Some(match id {
+        "oss" => sp.pick(
+            "Which of the revenues from non-business customers in other member states are distance sales or services under § 3a Abs. 5 Satz 2 UStG (telecommunications, broadcasting, electronically supplied)? Only these count, net.",
+            "Welche der Erlöse an Nichtunternehmer in anderen Mitgliedstaaten sind Fernverkäufe oder Leistungen nach § 3a Abs. 5 Satz 2 UStG (Telekommunikation, Rundfunk und Fernsehen, auf elektronischem Weg erbracht)? Nur sie zählen, netto.",
+        ),
+        "intrastat" => sp.pick(
+            "Did goods move to or from other member states without a sale, for example into your own warehouse or for processing? They count with their statistical value; give the value per direction.",
+            "Gab es Warenbewegungen in andere Mitgliedstaaten oder aus ihnen ohne Verkauf, etwa in ein eigenes Lager oder zur Bearbeitung? Sie zählen mit ihrem Statistischen Wert; gib dann den Wert je Richtung an.",
+        ),
+        "kuenstlersozialabgabe" => sp.pick(
+            "Do you commission artists or publicists for your own advertising or use in your business (§ 24 Abs. 2 KSVG, limit 1.000 Euro a year) or as a publisher, agency or for advertising for others (§ 24 Abs. 1 KSVG, no limit)? Payments to a GmbH, OHG, KG or a Verwertungsgesellschaft do not count.",
+            "Beauftragst du Künstler oder Publizisten für eigene Werbung oder die Nutzung im eigenen Unternehmen (§ 24 Abs. 2 KSVG, Grenze 1.000 Euro im Jahr) oder als Verlag, Agentur oder für Werbung für Dritte (§ 24 Abs. 1 KSVG, ohne Grenze)? Zahlungen an eine GmbH, OHG, KG oder Verwertungsgesellschaft zählen nicht.",
+        ),
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -51,15 +136,48 @@ fn e(id: &str, pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>
     }
 }
 
-/// Which trigger from the books speaks: above its threshold.
-pub fn oss(w: &Werte, erloese: Betrag) -> bool {
-    erloese > w.betrag("oss_schwelle")
+/// Which trigger from the books speaks. OSS (§ 3c Abs. 4, § 3a Abs. 5 UStG): above the threshold
+/// in the year before or the running year; exactly on it, not.
+pub fn oss(w: &Werte, v: &Verlauf) -> bool {
+    v.massgeblich() > w.betrag("oss_schwelle")
 }
-pub fn kuenstlersozialabgabe(w: &Werte, entgelte: Betrag) -> bool {
-    entgelte > w.betrag("kuenstlersozialabgabe_grenze")
+
+/// The threshold of § 3c Abs. 4 UStG applies in the running year only when the year before stayed
+/// at or below it.
+pub fn oss_schwelle_gilt(w: &Werte, vorjahr: Betrag) -> bool {
+    vorjahr <= w.betrag("oss_schwelle")
 }
-pub fn intrastat(w: &Werte, versendungen: Betrag, eingaenge: Betrag) -> bool {
-    versendungen > w.betrag("intrastat_versendung") || eingaenge > w.betrag("intrastat_eingang")
+
+/// Künstlersozialabgabe: under § 24 Abs. 2 KSVG only above the limit; under Abs. 1, or while the
+/// rule is not answered, any Entgelt.
+pub fn kuenstlersozialabgabe(w: &Werte, grundlage: Option<KsaGrundlage>, entgelte: Betrag) -> bool {
+    match grundlage {
+        Some(KsaGrundlage::Abs2) => entgelte > w.betrag("kuenstlersozialabgabe_grenze"),
+        _ => entgelte > Betrag::ZERO,
+    }
+}
+
+/// Intrastat for one direction (§ 14 Abs. 4 and 5 AHStatG): above the threshold in the year before,
+/// from January; else from the month the running sum exceeds it; from the answer alone, with no
+/// month. None: no duty (exactly on the threshold none).
+pub fn intrastat_ab(schwelle: Betrag, v: &Verlauf) -> Option<Option<u32>> {
+    if v.vorjahr > schwelle {
+        return Some(Some(1));
+    }
+    let mut m = v.monate.clone();
+    m.sort_by_key(|x| x.0);
+    let mut summe = Betrag::ZERO;
+    for (monat, wert) in m {
+        summe += wert;
+        if summe > schwelle {
+            return Some(Some(monat));
+        }
+    }
+    (v.massgeblich() > schwelle).then_some(None)
+}
+
+pub fn intrastat_schwellen(w: &Werte) -> (Betrag, Betrag) {
+    (w.betrag("intrastat_versendung"), w.betrag("intrastat_eingang"))
 }
 
 /// The calendar of `jahr` (duties of the year before fall into it).
@@ -88,22 +206,27 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten) -> Vec<Eintrag> {
             w.tage("kuenstlersozialabgabe_meldung")
                 .first()
                 .and_then(|t| tag(jahr, t)),
-            kuenstlersozialabgabe(w, f.kuenstler_entgelte_vorjahr),
+            kuenstlersozialabgabe(w, f.ksa_grundlage, f.kuenstler_entgelte_vorjahr),
         ),
-        e(
-            "oss",
-            "One-Stop-Shop".into(),
-            None,
-            None,
-            oss(w, f.erloese_nichtunternehmer_eu),
-        ),
-        e(
-            "intrastat",
-            "Intrastat".into(),
-            None,
-            None,
-            intrastat(w, f.versendungen_eu, f.eingaenge_eu),
-        ),
+        e("oss", "One-Stop-Shop".into(), None, None, oss(w, &f.oss)),
+        {
+            let (sv, se) = intrastat_schwellen(w);
+            let ab = [intrastat_ab(sv, &f.versendung), intrastat_ab(se, &f.eingang)];
+            // From the first day of the earliest month a direction is due, where the books tell it.
+            let von = ab
+                .iter()
+                .flatten()
+                .flatten()
+                .min()
+                .and_then(|m| NaiveDate::from_ymd_opt(jahr, *m, 1));
+            e(
+                "intrastat",
+                "Intrastat".into(),
+                von,
+                None,
+                ab.iter().any(Option::is_some),
+            )
+        },
         Eintrag {
             hinweis: Some("laut Bescheid, bei Zugang".into()),
             ..e("ihk", "IHK-Beitrag".into(), None, None, f.kapitalgesellschaft)
@@ -160,11 +283,13 @@ pub fn oss_termine(w: &Werte, jahr: i32) -> Vec<NaiveDate> {
 pub struct Ksa {
     pub abgabe: Betrag,
     pub meldung_bis: Option<NaiveDate>,
-    pub vorauszahlung_je_monat: Betrag,
+    /// None while the rate of the year after is not set yet.
+    pub vorauszahlung_je_monat: Option<Betrag>,
 }
 
 /// The Künstlersozialabgabe of `jahr` and the monthly prepayment of the year after (§§ 25, 27
-/// KSVG). A year whose rate is not in the rule data is refused.
+/// KSVG). A year whose rate is not in the rule data is refused; the prepayment waits for the rate
+/// of the year after.
 pub fn ksa(w: &Werte, jahr: i32, entgelte: Betrag) -> Result<Ksa, Error> {
     let satz = |j: i32| -> Result<Betrag, Error> {
         w.text_opt(&format!("kuenstlersozialabgabe_satz_{j}"))
@@ -183,18 +308,22 @@ pub fn ksa(w: &Werte, jahr: i32, entgelte: Betrag) -> Result<Ksa, Error> {
     };
     let pct = Betrag::from(100);
     let abgabe = (entgelte * satz(jahr)? / pct).round_dp(2);
-    let vz = (entgelte / Betrag::from(12) * satz(jahr + 1)? / pct).round_dp(2);
+    let vz = satz(jahr + 1)
+        .ok()
+        .map(|s| (entgelte / Betrag::from(12) * s / pct).round_dp(2));
     Ok(Ksa {
         abgabe,
         meldung_bis: w
             .tage("kuenstlersozialabgabe_meldung")
             .first()
             .and_then(|t| tag(jahr + 1, t)),
-        vorauszahlung_je_monat: if vz <= w.betrag("kuenstlersozialabgabe_vorauszahlung_bis") {
-            Betrag::ZERO
-        } else {
-            vz
-        },
+        vorauszahlung_je_monat: vz.map(|vz| {
+            if vz <= w.betrag("kuenstlersozialabgabe_vorauszahlung_bis") {
+                Betrag::ZERO
+            } else {
+                vz
+            }
+        }),
     })
 }
 

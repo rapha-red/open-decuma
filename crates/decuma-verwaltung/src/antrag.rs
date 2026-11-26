@@ -6,10 +6,11 @@
 //! "bewilligt": a granted Fristverlängerung moves exactly the Frist it names in `fristen.liste`;
 //! an Anpassung changes nothing until the new Vorauszahlungsbescheid is confirmed.
 
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::{Command, Ctx, Error, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen;
+use decuma_mandant::sitzverlegung::{self as sv, Sitzverlegung};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -70,10 +71,13 @@ pub enum Antrag {
     },
     /// Änderung der Bankverbindung: IBAN and account holder of a Bankkonto.
     Bankverbindung { bankkonto_id: Uuid },
-    /// Änderung der Adresse, with the day of the event (a change of seat or management, § 137 AO).
+    /// Änderung der Adresse with the day it applies from. With `sitzverlegung` the notice of § 137 AO
+    /// drafted from the move recorded in the master data (stammdaten.setzen, sitzverlegung); its days
+    /// replace `ereignis_am`.
     Adresse {
         anschrift: String,
-        ereignis_am: NaiveDate,
+        #[serde(default)]
+        ereignis_am: Option<NaiveDate>,
         #[serde(default)]
         sitzverlegung: bool,
     },
@@ -337,24 +341,64 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
         Antrag::Adresse {
             anschrift,
             ereignis_am,
-            sitzverlegung,
+            sitzverlegung: false,
         } => {
+            let ab = ereignis_am.ok_or_else(|| {
+                validation(
+                    "give the day the Anschrift applies from (ereignis_am)",
+                    "Gib an, ab wann die Anschrift gilt.",
+                )
+            })?;
             felder.push(("Neue Anschrift".into(), anschrift.clone()));
-            felder.push(("Gültig ab".into(), Sprache::De.tag(*ereignis_am)));
-            text = format!(
-                "Unsere Anschrift lautet ab dem {}: {anschrift}.",
-                Sprache::De.tag(*ereignis_am)
-            );
-            bezug = json!({ "ereignis_am": ereignis_am, "sitzverlegung": sitzverlegung });
-            if *sitzverlegung {
-                hinweise.push(
-                    sp.pick(
-                        "A move of the seat or the management is notified within one month (§ 137 AO).",
-                        "Die Verlegung von Sitz oder Geschäftsleitung zeigst du binnen eines Monats an (§ 137 AO).",
-                    )
-                    .to_string(),
-                );
+            felder.push(("Gültig ab".into(), Sprache::De.tag(ab)));
+            text = format!("Unsere Anschrift lautet ab dem {}: {anschrift}.", Sprache::De.tag(ab));
+            bezug = json!({ "ereignis_am": ab, "sitzverlegung": false });
+        }
+        Antrag::Adresse { anschrift, .. } => {
+            let (v, fr) = verlegung(ctx).await?.ok_or_else(|| {
+                validation(
+                    "record the days of the move first (stammdaten.setzen, sitzverlegung)",
+                    "Gib zuerst die Tage der Verlegung an.",
+                )
+                .next("Give the day the management moved or the day the new seat was entered (stammdaten.setzen, sitzverlegung).")
+                .next_de("Tag der Verlegung der Geschäftsleitung oder der Eintragung des Sitzes angeben")
+            })?;
+            let a = Anzeige::aus(&v, &firma, anschrift);
+            // What has happened by today is reported; a later day is announced and reported on its own.
+            let gemeldet: Vec<&str> = fr
+                .iter()
+                .filter(|f| f.am <= heute)
+                .flat_map(|f| f.ereignis.teile().iter().copied())
+                .collect();
+            felder = vec![
+                ("Steuernummer".into(), a.steuernummer.clone()),
+                ("Name".into(), firma.clone()),
+                ("Neue Anschrift".into(), anschrift.clone()),
+            ];
+            if let Some(f) = fr.first() {
+                felder.push(("Gültig ab".into(), Sprache::De.tag(f.am)));
             }
+            felder.push(("Empfänger".into(), a.empfaenger()));
+            felder.push(("Zuständig danach".into(), a.zustaendig_danach()));
+            text = a.text();
+            bezug = json!({ "sitzverlegung": true, "gemeldet": gemeldet });
+            for f in &fr {
+                hinweise.push(format!(
+                    "{}: {} {}, {} {}.",
+                    f.ereignis.name(),
+                    sp.pick("notice by", "Anzeige bis"),
+                    sp.tag(f.bis),
+                    sp.pick("one month after", "einen Monat nach dem"),
+                    sp.tag(f.am)
+                ));
+            }
+            hinweise.push(
+                sp.pick(
+                    "The Gemeinde: register the move of the business with the authority of the new place (§ 14 Abs. 1 GewO); it informs the former one.",
+                    "Gemeinde: Die Verlegung des Betriebs meldest du bei der Gewerbebehörde des neuen Orts an (§ 14 Abs. 1 GewO); sie unterrichtet die bisherige.",
+                )
+                .to_string(),
+            );
         }
         Antrag::SonstigeNachricht { betreff, text: t } => {
             if betreff.trim().is_empty() || t.trim().is_empty() {
@@ -423,94 +467,185 @@ pub async fn fristanpassungen(ctx: &mut Ctx) -> Result<Vec<fristen::Fristanpassu
         .collect())
 }
 
-/// The one-month Frist of § 137 AO for a move of seat or management, until the Antrag is filed.
+/// The move recorded in the master data (the newest record, completed per call) and its Fristen,
+/// moved past weekends only: never later than the day with the holidays.
+async fn verlegung(ctx: &mut Ctx) -> Result<Option<(Value, Vec<sv::Frist>)>, Error> {
+    let v: Option<Value> = sqlx::query_scalar(
+        "select wert from pflicht_angabe where schluessel = 'sitzverlegung' order by nr desc limit 1",
+    )
+    .fetch_optional(ctx.db())
+    .await?
+    .flatten();
+    let Some(mut v) = v else { return Ok(None) };
+    let tage: Sitzverlegung = serde_json::from_value(json!({
+        "beschlossen_am": v.get("beschlossen_am"),
+        "geschaeftsleitung_verlegt_am": v.get("geschaeftsleitung_verlegt_am"),
+        "sitz_eingetragen_am": v.get("sitz_eingetragen_am"),
+    }))
+    .map_err(internal)?;
+    let Ok(fr) = sv::fristen(&tage, |d| fristen::verschieben(d, None).0) else {
+        return Ok(None);
+    };
+    let (gericht, nummer): (Option<String>, Option<String>) =
+        sqlx::query_as("select registergericht, registernummer from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+    v["registergericht"] = json!(gericht);
+    v["registernummer"] = json!(nummer);
+    v["zustaendigkeitswechsel"] = json!(sv::zustaendigkeitswechsel(&tage));
+    Ok(Some((v, fr)))
+}
+
+/// The notice of § 137 AO (kb verwaltung/antraege-ueber-elster.md, "Inhalt": our template): company,
+/// former Steuernummer, former and new Anschrift of the management with the day it moved, former and
+/// new seat with the day of the entry, a pending entry with the day of the resolution.
+pub struct Anzeige {
+    firma: String,
+    pub steuernummer: String,
+    v: Value,
+    neue_anschrift: String,
+}
+
+impl Anzeige {
+    pub fn aus(v: &Value, firma: &str, neue_anschrift: &str) -> Anzeige {
+        Anzeige {
+            firma: firma.into(),
+            steuernummer: v["bisherige_steuernummer"].as_str().unwrap_or_default().into(),
+            v: v.clone(),
+            neue_anschrift: neue_anschrift.into(),
+        }
+    }
+    fn s(&self, k: &str) -> Option<&str> {
+        self.v[k].as_str().filter(|x| !x.trim().is_empty())
+    }
+    fn tag(&self, k: &str) -> Option<String> {
+        self.s(k)?.parse::<NaiveDate>().ok().map(|d| Sprache::De.tag(d))
+    }
+    pub fn empfaenger(&self) -> String {
+        format!(
+            "{}, bisher zuständig, unter der bisherigen Steuernummer {}",
+            self.s("bisheriges_finanzamt")
+                .unwrap_or("Das bisher zuständige Finanzamt"),
+            self.steuernummer
+        )
+    }
+    pub fn zustaendig_danach(&self) -> String {
+        if self.v["zustaendigkeitswechsel"] == true {
+            format!(
+                "{}, sobald eines der beiden Finanzämter von der Verlegung erfährt (§ 26 Satz 1, § 20 Abs. 1 AO); es teilt die neue Steuernummer mit.",
+                self.s("neues_finanzamt")
+                    .unwrap_or("Das Finanzamt am Ort der neuen Geschäftsleitung")
+            )
+        } else {
+            "Das bisherige Finanzamt bleibt zuständig: Die Geschäftsleitung bleibt am bisherigen Ort (§ 20 Abs. 1 AO)."
+                .into()
+        }
+    }
+    pub fn text(&self) -> String {
+        let mut t = format!(
+            "Anzeige nach § 137 AO der {}, Steuernummer {}.",
+            self.firma, self.steuernummer
+        );
+        if let Some(am) = self.tag("geschaeftsleitung_verlegt_am") {
+            t += &match self.s("bisherige_anschrift") {
+                Some(alt) => format!(
+                    " Die Geschäftsleitung ist am {am} von {alt} nach {} verlegt worden.",
+                    self.neue_anschrift
+                ),
+                None => format!(
+                    " Die Geschäftsleitung ist am {am} nach {} verlegt worden.",
+                    self.neue_anschrift
+                ),
+            };
+        }
+        let nach = self.s("neuer_sitz").map(|x| format!(" nach {x}")).unwrap_or_default();
+        let von = self
+            .s("bisheriger_sitz")
+            .map(|x| format!(" von {x}"))
+            .unwrap_or_default();
+        if let Some(am) = self.tag("sitz_eingetragen_am") {
+            let register = [self.s("registergericht"), self.s("registernummer")]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ");
+            let register = if register.is_empty() {
+                String::new()
+            } else {
+                format!(" ({register})")
+            };
+            t += &format!(
+                " Der Sitz der Gesellschaft ist{von}{nach} verlegt worden; die Eintragung im Handelsregister{register} erfolgte am {am}."
+            );
+        } else if let Some(am) = self.tag("beschlossen_am") {
+            t += &format!(
+                " Die Gesellschafter haben am {am} die Verlegung des Sitzes{von}{nach} beschlossen; die Eintragung im Handelsregister folgt, ihr Tag wird nachgemeldet."
+            );
+        }
+        t
+    }
+}
+
+/// The one-month Fristen of § 137 AO for a move of seat or management, one per event day, until a
+/// filed Änderung der Adresse reports the event; a prepared one carries it. The earlier Frist says
+/// that one notice may name both moves.
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
-    let ids: Vec<(Uuid, Value)> = sqlx::query_as(
-        "select id, bezug from einreichung where formular = 'adresse' and (bezug->>'sitzverlegung')::boolean",
+    let Some((_, fr)) = verlegung(ctx).await? else {
+        return Ok(vec![]);
+    };
+    let antraege: Vec<(Uuid, Value)> = sqlx::query_as(
+        "select id, bezug from einreichung where formular = 'adresse' and (bezug->>'sitzverlegung')::boolean order by erstellt_am",
     )
     .fetch_all(ctx.db())
     .await?;
-    let mut out = vec![];
-    let heute = ctx.heute();
-    // A move recorded in the master data raises the Frist until its Antrag is prepared (which then
-    // carries it) and filed.
-    let verlegt: Vec<Option<Value>> =
-        sqlx::query_scalar("select wert from pflicht_angabe where schluessel = 'sitzverlegung' order by nr")
-            .fetch_all(ctx.db())
-            .await?;
-    for v in verlegt.into_iter().flatten() {
-        let Some(ereignis) = v["am"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
-            continue;
-        };
-        if ids.iter().any(|(_, b)| b["ereignis_am"].as_str() == v["am"].as_str()) {
-            continue;
-        }
-        let bis = fristen::verschieben(ereignis + Months::new(1), None).0;
-        if bis.year() != jahr {
-            continue;
-        }
-        out.push(fristen::Frist {
-            meldungsart: "adresse".into(),
-            zeitraum: fristen::ZeitraumInfo {
-                von: ereignis,
-                bis,
-                kennung: "Anzeige der Verlegung von Sitz oder Geschäftsleitung".into(),
-            },
-            dauerfristverlaengerung: false,
-            abgabe_bis: bis,
-            zahlung_bis: None,
-            schonfrist_bis: None,
-            verschoben: vec![],
-            feiertagspruefung: fristen::Feiertagspruefung::OhneFeiertagspruefung,
-            hinweis: ctx
-                .sprache
-                .pick(
-                    "Prepare the Änderung der Adresse (antrag.vorbereiten, formular adresse).",
-                    "Änderung der Adresse vorbereiten",
-                )
-                .into(),
-            lage: fristen::lage_am(heute, bis),
-            tage: (bis - heute).num_days(),
-            folge: None,
-            folge_ohne_zahllast: None,
-            norm: "§ 137 AO".into(),
-            quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
-            antrag_id: None,
-            bescheid_id: None,
-        });
-    }
-    for (id, b) in ids {
+    let mut je = vec![];
+    for (id, b) in antraege {
         let e = einreichung::laden(ctx, id).await?;
-        let Some(ereignis) = b["ereignis_am"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
-            continue;
-        };
-        // Shifted past weekends only: never later than the day with the holidays.
-        let bis = fristen::verschieben(ereignis + Months::new(1), None).0;
-        if e.eingereicht_am.is_some() || bis.year() != jahr {
+        je.push((id, e.eingereicht_am.is_some(), b));
+    }
+    let meldet = |b: &Value, f: &sv::Frist| {
+        f.ereignis
+            .teile()
+            .iter()
+            .all(|t| b["gemeldet"].as_array().is_some_and(|a| a.iter().any(|x| x == t)))
+    };
+    let heute = ctx.heute();
+    let sp = ctx.sprache;
+    let mut out = vec![];
+    for (n, f) in fr.iter().enumerate() {
+        if f.bis.year() != jahr || je.iter().any(|(_, eingereicht, b)| *eingereicht && meldet(b, f)) {
             continue;
         }
-        let lage = fristen::lage_am(heute, bis);
+        let antrag_id = je.iter().find(|(_, _, b)| meldet(b, f)).map(|x| x.0);
+        let hinweis = if n == 0 && fr.len() > 1 {
+            sp.pick(
+                "One notice by this day may name both moves (a pending entry as announced); the entry is then reported with its day.",
+                "Eine Anzeige bis zu diesem Tag kann beide Verlegungen nennen, die Eintragung als bevorstehend; die Eintragung meldest du dann mit ihrem Tag nach.",
+            )
+        } else {
+            sp.pick("Prepare the Änderung der Adresse.", "Änderung der Adresse vorbereiten")
+        };
         out.push(fristen::Frist {
             meldungsart: "adresse".into(),
             zeitraum: fristen::ZeitraumInfo {
-                von: ereignis,
-                bis,
-                kennung: "Anzeige der Verlegung von Sitz oder Geschäftsleitung".into(),
+                von: f.am,
+                bis: f.bis,
+                kennung: format!("Anzeige der {}", f.ereignis.name()),
             },
             dauerfristverlaengerung: false,
-            abgabe_bis: bis,
+            abgabe_bis: f.bis,
             zahlung_bis: None,
             schonfrist_bis: None,
             verschoben: vec![],
             feiertagspruefung: fristen::Feiertagspruefung::OhneFeiertagspruefung,
-            hinweis: String::new(),
-            lage,
-            tage: (bis - heute).num_days(),
+            hinweis: hinweis.into(),
+            lage: fristen::lage_am(heute, f.bis),
+            tage: (f.bis - heute).num_days(),
             folge: None,
             folge_ohne_zahllast: None,
             norm: "§ 137 AO".into(),
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
-            antrag_id: Some(id),
+            antrag_id,
             bescheid_id: None,
         });
     }

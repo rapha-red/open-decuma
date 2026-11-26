@@ -1312,20 +1312,53 @@ async fn antraege_als_einreichungen() {
             .contains("kein SEPA-Lastschriftmandat")
     );
 
-    let ad = i
-        .ok(
+    // § 137 AO (vw-sitz-001 to -003): the resolution alone starts no Frist and is asked back; each event
+    // day its own Frist; the notice goes to the Finanzamt competent so far and names the pending entry;
+    // after it is filed the entry raises its own Frist.
+    let (s, r) = i
+        .cmd(
             &t,
             &m,
-            "antrag.vorbereiten",
-            json!({ "formular": "adresse", "anschrift": "Musterweg 1, 12345 Musterstadt", "ereignis_am": "2027-07-01", "sitzverlegung": true }),
+            "stammdaten.setzen",
+            json!({ "sitzverlegung": { "beschlossen_am": "2027-06-20" } }),
         )
         .await;
+    assert_eq!(s, 422, "{r}");
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "strasse": "Musterweg 1", "plz": "12345", "ort": "Musterstadt",
+        "sitzverlegung": { "beschlossen_am": "2027-06-20", "geschaeftsleitung_verlegt_am": "2027-07-01",
+            "neuer_sitz": "Musterstadt", "neues_finanzamt": "Finanzamt Musterstadt" } }),
+    )
+    .await;
     // 01.08.2027 is a Sunday.
     assert!(
         fristen_ohne_va(&i, &t, &m)
             .await
             .contains(&("adresse".into(), "2027-08-02".into()))
     );
+    let ad = i
+        .ok(
+            &t,
+            &m,
+            "antrag.vorbereiten",
+            json!({ "formular": "adresse", "anschrift": "Musterweg 1, 12345 Musterstadt", "sitzverlegung": true }),
+        )
+        .await;
+    assert!(feld(&ad, "Empfänger").contains("bisher zuständig"), "{ad}");
+    assert!(
+        feld(&ad, "Zuständig danach").starts_with("Finanzamt Musterstadt, sobald"),
+        "{ad}"
+    );
+    let text = ad["einreichung"]["inhalt"]["text"].as_str().unwrap();
+    for teil in [
+        "Die Geschäftsleitung ist am 01.07.2027",
+        "am 20.06.2027 die Verlegung des Sitzes nach Musterstadt beschlossen; die Eintragung im Handelsregister folgt",
+    ] {
+        assert!(text.contains(teil), "{teil} in {text}");
+    }
     let id = ad["einreichung"]["id"].clone();
     let e = i.q(&t, &m, "einreichung.lesen", json!({ "id": id })).await;
     i.ok(
@@ -1343,6 +1376,19 @@ async fn antraege_als_einreichungen() {
     )
     .await;
     assert!(!fristen_ohne_va(&i, &t, &m).await.iter().any(|x| x.0 == "adresse"));
+    i.ok(
+        &t,
+        &m,
+        "stammdaten.setzen",
+        json!({ "sitzverlegung": { "sitz_eingetragen_am": "2027-07-12" } }),
+    )
+    .await;
+    let l = fristen_ohne_va(&i, &t, &m).await;
+    assert_eq!(
+        l.iter().filter(|x| x.0 == "adresse").collect::<Vec<_>>(),
+        [&("adresse".to_string(), "2027-08-12".to_string())],
+        "{l:?}"
+    );
 
     let (s, r) = i
         .cmd(
@@ -1932,7 +1978,7 @@ async fn rund_um_den_abschluss() {
         &t,
         &m,
         "stammdaten.setzen",
-        json!({ "strasse": "Neue Straße 2", "plz": "54321", "ort": "Neustadt", "sitzverlegung_am": "2027-06-01" }),
+        json!({ "strasse": "Neue Straße 2", "plz": "54321", "ort": "Neustadt", "sitzverlegung": { "geschaeftsleitung_verlegt_am": "2027-06-01" } }),
     )
     .await;
     let arten = |l: &Value| -> Vec<(String, String)> {
@@ -2004,7 +2050,10 @@ async fn rund_um_den_abschluss() {
         .find(|e| e["id"] == "intrastat")
         .unwrap();
     assert_eq!(intra["trifft_zu"], true, "{intra}");
-    assert!(intra["hinweis"].as_str().unwrap().contains("In den Büchern"), "{intra}");
+    let h = intra["hinweis"].as_str().unwrap();
+    assert!(h.contains("Versendung") && h.contains("Pflicht ab April"), "{intra}");
+    assert_eq!(intra["von"], "2027-04-01", "{intra}");
+    assert!(intra["frage"].as_str().unwrap().contains("ohne Verkauf"), "{intra}");
     let tr = k["eintraege"]
         .as_array()
         .unwrap()
@@ -2797,5 +2846,152 @@ async fn ausschuettung_buchen_und_anmelden() {
         (Some("2027-06-30"), Some("22324.61")),
         "{z}"
     );
+    i.ende().await;
+}
+
+/// A year with a Jahresfehlbetrag (kb verwaltung/offenlegung-feststellung-transparenzregister.md, "Feststellung" and
+/// "Anwendung"; vw-offen-007 to -009): the Feststellungsbeschluss carries the loss forward with the Vortrag after it
+/// and no distribution; a distribution wished in that year is asked back, never computed; equity below half the
+/// Stammkapital brings the warning of § 49 Abs. 3 GmbHG.
+#[tokio::test]
+async fn feststellung_mit_jahresfehlbetrag() {
+    let i = start("2027-06-14T09:00:00Z").await;
+    let (t, m) = i.gmbh("fehlbetrag@example.com", "monat").await;
+    buecher(&i, &t, &m, "10000.00", "0.01").await;
+    let aufwand = |betrag: &'static str| {
+        json!({ "datum": "2026-09-30", "text": "Aufwand", "zeilen": [
+            { "konto": "6300", "seite": "soll", "betrag": betrag }, { "konto": "1800", "seite": "haben", "betrag": betrag } ],
+            "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Aufwand" } })
+    };
+    i.ok(&t, &m, "buchung.buchen", aufwand("15000.01")).await;
+    i.ok(&t, &m, "gesellschafter.erfassen",
+        json!({ "gueltig_ab": "2026-01-01", "name": "Martin Muster", "art": "natuerliche_person", "geschaeftsanteil": "25000.00" }))
+        .await;
+    let f = i
+        .q(
+            &t,
+            &m,
+            "abschluss.feststellungsbeschluss",
+            json!({ "geschaeftsjahr": 2026 }),
+        )
+        .await;
+    let text = f["text"].as_str().unwrap();
+    for teil in [
+        "einem Jahresfehlbetrag von 15.000,00 Euro wird festgestellt",
+        "2. Der Jahresfehlbetrag von 15.000,00 Euro wird auf neue Rechnung vorgetragen. Zusammen mit dem Gewinnvortrag von 10.000,00 Euro ergibt sich ein Verlustvortrag von 5.000,00 Euro. Eine Ausschüttung erfolgt nicht.",
+    ] {
+        assert!(text.contains(teil), "{teil} in {text}");
+    }
+    assert_eq!(f["gewinnvortrag_danach"], "-5000.00", "{f}");
+    assert!(f["einberufung"].is_null(), "{f}");
+    let (s, r) = i
+        .post(
+            "/v1/queries/ausschuettung.rahmen",
+            Some(&t),
+            Some(&m),
+            json!({ "geschaeftsjahr": 2026, "betrag": "1000.00" }),
+        )
+        .await;
+    assert_eq!(s, 409, "{r}");
+    // Equity 25.000 + 10.000 - 25.000 = 10.000, below 12.500.
+    i.ok(&t, &m, "buchung.buchen", aufwand("10000.00")).await;
+    let f = i
+        .q(
+            &t,
+            &m,
+            "abschluss.feststellungsbeschluss",
+            json!({ "geschaeftsjahr": 2026 }),
+        )
+        .await;
+    assert!(f["einberufung"].as_str().unwrap().contains("§ 49 Abs. 3 GmbHG"), "{f}");
+    i.ende().await;
+}
+
+/// Triggers from the books (kb verwaltung/weitere-pflichten-kalender.md, "Folgen für die Software"; vw-kal-006 to
+/// -008): the Künstlersozialabgabe counts the net Entgelte by the day of payment, not payments to a GmbH, and asks
+/// which rule of § 24 KSVG applies; under Abs. 2 the limit of 1.000 Euro holds. Intrastat names the month a
+/// direction becomes due.
+#[tokio::test]
+async fn ausloeser_aus_den_buechern() {
+    let i = start("2027-06-14T09:00:00Z").await;
+    let (t, m) = i.gmbh("ausloeser@example.com", "monat").await;
+    let partner = |name: &str| json!({ "rollen": ["lieferant"], "name": name, "land": "DE", "sitz": "inland" });
+    let mut ids = vec![];
+    for (name, art) in [
+        ("Grafikerin Muster", "natuerliche_person"),
+        ("Text Muster GmbH", "juristische_person"),
+    ] {
+        let g = i.ok(&t, &m, "geschaeftspartner.anlegen", partner(name)).await["geschaeftspartner_id"].clone();
+        i.ok(
+            &t,
+            &m,
+            "geschaeftspartner.kuenstler_markieren",
+            json!({ "geschaeftspartner_id": g, "kuenstler": true, "art": art }),
+        )
+        .await;
+        ids.push(g);
+    }
+    // Invoices of 2026 without Vorsteuer (Eigenbelege): 952,00 to the designer, open until paid; 3.570,00 to the GmbH.
+    let mut posten = vec![];
+    for (g, brutto, tag) in [
+        (&ids[0], "952.00", "2026-05-04"),
+        (&ids[0], "476.00", "2026-12-20"),
+        (&ids[1], "3570.00", "2026-05-04"),
+    ] {
+        let e = i
+            .ok(
+                &t,
+                &m,
+                "buchung.erfassen",
+                json!({ "geschaeftspartner_id": g, "bezahlt": "noch_offen", "text": "Gestaltung",
+                "eigenbeleg": { "begruendung": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Gestaltung" },
+                "belegdaten": { "belegdatum": tag, "zeilen": [
+                    { "kategorie": "buerobedarf", "brutto": brutto, "steuersatz": "19", "steuerschluessel": "VST_KEINE" } ] } }),
+            )
+            .await;
+        posten.push(e["buchung_id"].clone());
+    }
+    // Paid in 2026, except the December invoice of 400,00 net, paid in 2027.
+    for (p, tag) in [
+        (&posten[0], "2026-05-20"),
+        (&posten[1], "2027-01-12"),
+        (&posten[2], "2026-05-20"),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "zahlung.erfassen",
+            json!({ "posten": [{ "posten_id": p }], "datum": tag, "weg": "privat_ausgelegt" }),
+        )
+        .await;
+    }
+    let ksa = |k: &Value| {
+        k["eintraege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "kuenstlersozialabgabe")
+            .unwrap()
+            .clone()
+    };
+    let k = ksa(&i.q(&t, &m, "pflichten.kalender", json!({ "jahr": 2027 })).await);
+    assert_eq!(
+        k["trifft_zu"], true,
+        "rule of § 24 not answered: any Entgelt counts. {k}"
+    );
+    assert!(
+        k["hinweis"].as_str().unwrap().contains("952,00"),
+        "paid in 2026, not to the GmbH: {k}"
+    );
+    assert!(k["frage"].as_str().unwrap().contains("§ 24 Abs. 2 KSVG"), "{k}");
+    let k = ksa(&i
+        .ok(
+            &t,
+            &m,
+            "pflichten.angaben_setzen",
+            json!({ "kuenstlersozialabgabe_grundlage": "abs2" }),
+        )
+        .await);
+    assert_eq!(k["trifft_zu"], false, "952,00 under the limit of Abs. 2: {k}");
     i.ende().await;
 }
