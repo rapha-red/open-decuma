@@ -51,7 +51,7 @@ id = "ja-ebilanz-007"
 quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Was ein Mapping von Konten auf Taxonomiepositionen enthalten muss“ (Regel 1)"
 norm = "§ 5b Abs. 1 Satz 1 EStG"
 erwartet_ablehnung = true
-gegeben = { konto = { nummer = "6999", beschreibung = "eigenes Konto des Nutzers", saldo = "120.00", zielposition = "keine" } }
+gegeben = { konto = { nummer = "7395", beschreibung = "eigenes Konto des Nutzers", saldo = "120.00", zielposition = "keine" } }
 
 [[fall]]
 id = "ja-ebilanz-008"

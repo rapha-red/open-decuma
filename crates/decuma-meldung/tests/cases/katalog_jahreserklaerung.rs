@@ -2608,7 +2608,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             let mut sa = muster_nach_abschluss();
             sa.push(saldo(s(k, "nummer").unwrap(), b(k, "saldo").unwrap(), None));
             return match eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang), eb::Vorzeichen::Position) {
-                Err(Fehler::OhneZuordnung(k)) if k == ["6999"] => Ok(()),
+                Err(Fehler::OhneZuordnung(k)) if k == ["7395"] => Ok(()),
                 x => Err(format!("engine {:?}", x.err())),
             };
         }

@@ -3466,6 +3466,42 @@ norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, R
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
 
 [[eintrag]]
+schluessel = "skr04.4833"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4833"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.1)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
+
+[[eintrag]]
+schluessel = "skr04.4860-4869"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4860-4869"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.1)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
+
+[[eintrag]]
+schluessel = "skr04.4992"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4992"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.unknownVAT"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.1)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
+
+[[eintrag]]
 schluessel = "skr03.2750-2752"
 typ = "zuordnung"
 kontenrahmen = "skr03"
@@ -3550,10 +3586,46 @@ norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, R
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
 
 [[eintrag]]
-schluessel = "skr04.4830-4999"
+schluessel = "skr04.4830-4832"
 typ = "zuordnung"
 kontenrahmen = "skr04"
-konto = "4830-4999"
+konto = "4830-4832"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
+
+[[eintrag]]
+schluessel = "skr04.4834-4859"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4834-4859"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
+
+[[eintrag]]
+schluessel = "skr04.4870-4991"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4870-4991"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-25 }
+
+[[eintrag]]
+schluessel = "skr04.4993-4999"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4993-4999"
 soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
 haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
 auffang = true
