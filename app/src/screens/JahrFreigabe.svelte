@@ -103,7 +103,7 @@
     {#each blatt as z, i (i)}
       <li>
         <span class="mono quiet">{z.nr ?? ''}</span>
-        <span>{z.bezeichnung}</span>
+        <span>{z.bezeichnung}{#if z.formularzeile}{' '}<span class="quiet small">{z.formularzeile}</span>{/if}</span>
         <span class="num mono">{z.wert}</span>
         {#if !druck}<button type="button" class="btn" onclick={() => kopieren(z.wert)} aria-label={t('hand.kopieren.wert', { wert: z.bezeichnung })}>{t('hand.kopieren')}</button>{/if}
       </li>

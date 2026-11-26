@@ -1,0 +1,28 @@
+# Limit of a Kleinbetragsrechnung (rule data grenze-kleinbetragsrechnung): up to the limit the check
+# of an incoming invoice asks for the data of § 33 UStDV, above it for every datum of § 14 Abs. 4 UStG.
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.an_der_grenze"
+titel = "Bon über 250,00 brutto: Kleinbetragsrechnung, nur die Angaben des § 33 UStDV"
+klasse = "at the limit (included)"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+deckt = ["grenze.kleinbetragsrechnung.gesamtbetrag"]
+[fall.gegeben]
+brutto = "250.00"
+[fall.erwartet]
+kleinbetrag = true
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.ueber_der_grenze"
+titel = "Rechnung über 250,01 brutto: alle Angaben des § 14 Abs. 4 UStG"
+klasse = "above the limit"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV; § 14 Abs. 4 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+deckt = ["grenze.kleinbetragsrechnung.gesamtbetrag"]
+[fall.gegeben]
+brutto = "250.01"
+[fall.erwartet]
+kleinbetrag = false

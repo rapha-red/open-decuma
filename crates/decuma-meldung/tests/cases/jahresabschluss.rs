@@ -17,7 +17,35 @@ fn wert(g: &Value, k: &str) -> Result<Option<Betrag>, String> {
     }
 }
 
-pub fn fall(f: &crate::Fall, _: &Regeln) -> Result<crate::Gedeckt, String> {
+/// The line of the official form beside a line of a scheme (rule data abschluss formularzeilen).
+fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
+    let g = &f.gegeben;
+    let s = |k: &str| g.get(k).and_then(Value::as_str).ok_or(k.to_string());
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Abschluss && k == "formularzeilen")
+        .ok_or("abschluss formularzeilen")?;
+    let ist =
+        decuma_erklaerung::ertrag_befehle::formularzeile(v.as_array().ok_or("eintraege")?, s("art")?, s("zeile")?)
+            .unwrap_or_default();
+    let soll = f
+        .erwartet
+        .as_ref()
+        .and_then(|e| e.get("formularzeile"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if ist == soll {
+        Ok(crate::Gedeckt::new())
+    } else {
+        Err(format!("{ist:?}, expected {soll:?}"))
+    }
+}
+
+pub fn fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
+    if f.id.starts_with("jahresabschluss.formularzeile.") {
+        return formularzeile(f, r);
+    }
     let g = &f.gegeben;
     let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
     let r = crate::katalog_jahresabschluss::jahr(jahr);

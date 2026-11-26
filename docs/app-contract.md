@@ -1142,7 +1142,13 @@ Every capture with a line whose Vorsteuer comes from an invoice (`VST_19`, `VST_
 
 | Name | Payload | Result |
 |---|---|---|
-| `rechnungspruefung.lesen` (query) | `{beleg_id}` | `{kleinbetrag, pruefungen: [{code, ok, norm, angabe}]}` on the current Belegdaten |
+| `rechnungspruefung.lesen` (query) | `{beleg_id}` | `{kleinbetrag, pruefungen: [{code, ok, norm, angabe}]}` on the current Belegdaten; the limit is rule data `grenze kleinbetragsrechnung`; `steuer_nicht_zu_hoch` fails for a line whose tax exceeds its rate on its Entgelt (§ 14c Abs. 1 UStG) |
+
+Before German tax from an invoice becomes Vorsteuer (`buchung.erfassen`, Books 5):
+- Seat of the issuer: the Geschäftspartner's `sitz`; without one, signs of an issuer abroad (a USt-IdNr. of another state, a currency other than EUR) raise the Rückfrage `lieferant_sitz` (`inland`, `eu`, `drittland`; the capture waits as its Vorschlag). `eu` or `drittland` is `validation` (German tax shown by an issuer abroad is no Vorsteuer; `next_step` the Kategorie of a service from abroad).
+- E-invoice format: an invoice of an issuer at home that had to be an e-invoice and is none (no Belegdaten from structure, no transition of § 27 Abs. 38 UStG) is `validation` unless `auf_berichtigung_warten` or `e_rechnung_weg` (`objektiver_nachweis` | `uebergangsregel_angenommen`, then warning `e_rechnung_fehlt`); a service of 2027 warns `e_rechnung_umsatzgrenze`.
+- Per line `mitbenutzung: {art: laufend|gegenstand, unternehmensanteil, zuordnung?: ganz|anteilig|keine}` (natürliche Person only, else `validation`; `ganz` is `validation`): the business share of net and Vorsteuer stays, the rest is booked on Privatentnahmen (2101); a Gegenstand under 10 percent gets no Vorsteuer.
+- Per line `wirtschaftsgut: {selbstaendig_nutzbar}`: cost up to the expense limit stays on the Kategorie's Konto, else GWG (0670), Sammelposten (0675) or Andere Betriebs- und Geschäftsausstattung (0690) by the choice of the Wirtschaftsjahr; without it the Rückfrage `gwg_wahl_des_jahres` (`sofortabzug`, `sammelposten`), whose answer is stored for the year.
 
 ### Skonto
 

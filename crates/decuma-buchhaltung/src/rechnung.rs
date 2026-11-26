@@ -1886,6 +1886,7 @@ async fn buchen_mit_beleg(
     let e = Erfassung {
         auf_berichtigung_warten: false,
         berichtigung_zugang: None,
+        e_rechnung_weg: None,
         beleg_id: Some(beleg),
         eigenbeleg: None,
         vorgang_id: None,
@@ -2036,7 +2037,7 @@ impl Uebergang {
     }
 }
 
-async fn uebergang(ctx: &mut Ctx, tag: NaiveDate) -> Result<Uebergang, Error> {
+pub(crate) async fn uebergang(ctx: &mut Ctx, tag: NaiveDate) -> Result<Uebergang, Error> {
     let v = regeln::version(ctx, "e_rechnung", "uebergang", tag).await?;
     Uebergang::aus(&v.eintraege::<Value>()?)
 }

@@ -796,6 +796,8 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 steuerschluessel: None,
                 kostenstelle_id: None,
                 leistungsdatum: None,
+                mitbenutzung: None,
+                wirtschaftsgut: None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -810,6 +812,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
         erfassung: Erfassung {
             auf_berichtigung_warten: false,
             berichtigung_zugang: None,
+            e_rechnung_weg: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,
@@ -1308,6 +1311,23 @@ fn antwort_text(code: &str, s: Sprache) -> String {
             "The previous year did not exceed the limit",
             "Der Vorjahresumsatz lag nicht über der Grenze",
         ),
+        "wir_sind_gemeint" => s.pick(
+            "We are meant; only spelling or address differ",
+            "Wir sind gemeint, nur Schreibweise oder Anschrift weichen ab",
+        ),
+        "fuer_uns_anderer_empfaenger" => s.pick(
+            "The service was for us; the invoice names someone else",
+            "Die Leistung war für uns, die Rechnung nennt jemand anderen",
+        ),
+        "nicht_fuer_uns" => s.pick("The service was not for us", "Die Leistung war nicht für uns"),
+        "inland" => s.pick(
+            "In Germany, or through a German establishment with German tax",
+            "Im Inland, oder über eine inländische Niederlassung mit deutscher Steuer",
+        ),
+        "eu" => s.pick("In another EU member state", "In einem anderen EU-Staat"),
+        "drittland" => s.pick("Outside the EU", "Außerhalb der EU"),
+        "sofortabzug" => s.pick("Immediate write-off", "Sofortabzug"),
+        "sammelposten" => s.pick("Sammelposten (pool)", "Sammelposten"),
         other => other,
     }
     .into()
@@ -2101,6 +2121,22 @@ impl Command for RueckfrageBeantworten {
             .execute(ctx.db())
             .await?;
         let mut buchung_id = None;
+        if art == crate::erfassung::GWG_RUECKFRAGE {
+            // The choice holds for every asset of the year (§ 6 Abs. 2a Satz 5 EStG); a choice made
+            // meanwhile stays.
+            sqlx::query(
+                "insert into gwg_wahl (mandant_id, betrieb_id, jahr, wahl, erfasst_am)
+                 select $1, (r.bezug->>'betrieb_id')::uuid, (r.bezug->>'jahr')::int, $3, $4 from rueckfrage r
+                 where r.id = $2 and not exists (select 1 from gwg_wahl w
+                   where w.betrieb_id = (r.bezug->>'betrieb_id')::uuid and w.jahr = (r.bezug->>'jahr')::int)",
+            )
+            .bind(ctx.target.id())
+            .bind(p.rueckfrage_id)
+            .bind(&p.antwort)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
@@ -2128,6 +2164,16 @@ impl Command for RueckfrageBeantworten {
         } else if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && p.antwort == "nicht_fuer_uns" {
             // No Beleg of the business (verdict 7a): closed without a Buchung.
             erledigen(ctx, vorgang, "kein_beleg_des_betriebs", None).await?;
+        } else if art == crate::rechnungspruefung::SITZ_RUECKFRAGE && p.antwort != "inland" {
+            // An issuer abroad: the capture with German Vorsteuer is not booked; the person books
+            // again with the Kategorie of a service from abroad (§ 13b UStG).
+            let z = ruhezustand(ctx, vorgang).await?;
+            zustand_setzen(ctx, vorgang, z).await?;
+            ctx.warn(
+                "aussteller_im_ausland",
+                "The issuer sits abroad: book the invoice again with the Kategorie for a service from abroad; German tax on it is no Vorsteuer.",
+                "Der Aussteller sitzt im Ausland: Erfasse die Rechnung neu mit der Kategorie für eine Leistung aus dem Ausland; deutsche Steuer darauf ist keine Vorsteuer.",
+            );
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
             crate::kategorie_vorschlag::beantworten(ctx, vorgang, &p.antwort).await?;

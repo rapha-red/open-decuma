@@ -484,6 +484,7 @@ impl Command for Eintragen {
                 let e = Erfassung {
                     auf_berichtigung_warten: false,
                     berichtigung_zugang: None,
+                    e_rechnung_weg: None,
                     beleg_id: Some(t.beleg_id),
                     eigenbeleg: None,
                     vorgang_id: None,

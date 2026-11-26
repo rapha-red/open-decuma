@@ -1,7 +1,8 @@
 <script lang="ts">
   // One Offener Posten: its Buchung, Belege and payments, and "Zahlung erfassen" by hand (date,
   // amount, way), also for further open Posten of the same kind in one payment. This is the whole
-  // manual way: no bank file is needed. No controls for Anzahlung or Forderungsausfall.
+  // manual way: no bank file is needed. An open Forderung can be written off (Forderungsausfall)
+  // behind the confirmation dialog.
   import { command, query, type Warnung } from '../lib/api'
   import { zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
@@ -15,6 +16,7 @@
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import Forderungsausfall from '../lib/Forderungsausfall.svelte'
 
   let { postenId, close, trail }: { postenId: string; close: string; trail: [string, string][] } = $props()
 
@@ -26,6 +28,7 @@
   let mit = $state<string[]>([])
   const f = $state({ datum: heute(), betrag: '', weg: 'bank' as 'bank' | 'bar' | 'privat_ausgelegt', konto: '' })
   let erfassen = $state(false)
+  let ausfall = $state(false)
   let busy = $state(false)
 
   async function laden() {
@@ -123,6 +126,14 @@
           </fieldset>
         {/if}
       </form>
+    {/if}
+    {#if p.art === 'forderung' && p.zustand === 'offen' && !erfassen}
+      <section class="note" data-testid="ausfall">
+        <p><strong>{t('opd.aus')}</strong>: {t('opd.aus.when')}</p>
+        <p class="small quiet">{t('opd.aus.tip')}</p>
+        <div><button type="button" class="btn" onclick={() => (ausfall = true)}>{t('opd.aus.do')}</button></div>
+      </section>
+      <Forderungsausfall bind:open={ausfall} postenId={postenId} betrag={p.rest} ondone={() => (zaehlen(), laden())} />
     {/if}
     <Warnungen {warnungen} />
     <Refusal {error} />

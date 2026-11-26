@@ -1,0 +1,46 @@
+# Lines of the official forms on the input sheet of the Körperschaftsteuererklärung (rule data
+# abschluss-formularzeilen): only the lines the kb names from the ELSTER instructions of 2025.
+
+[[fall]]
+id = "jahresabschluss.formularzeile.jahresueberschuss"
+titel = "Körperschaftsteuer 2025: der Jahresüberschuss steht in Anlage GK, Zeile 11"
+klasse = "line of the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Ausgangsgröße und § 60 EStDV"
+norm = "§ 60 Abs. 2 EStDV; Anleitung zur Anlage GK 2025, Zeile 11"
+norm_url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_kst_2025"
+deckt = ["abschluss.formularzeilen.kst.jahresueberschuss"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "jahresueberschuss"
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 11"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.solidaritaetszuschlag"
+titel = "Körperschaftsteuer 2025: der Solidaritätszuschlag steht in Anlage GK, Zeile 82"
+klasse = "line of the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Nicht abziehbare Aufwendungen"
+norm = "§ 10 Nr. 2 KStG; Anleitung zur Anlage GK 2025, Zeile 82"
+norm_url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_kst_2025"
+deckt = ["abschluss.formularzeilen.kst.solidaritaetszuschlag"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "solidaritaetszuschlag"
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 82"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.ohne"
+titel = "Körperschaftsteuer 2025: die Zeile Zuwendungen hat keine Zeile des Formulars"
+klasse = "line of the scheme the kb names no line of the form for: none is shown"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Offene Punkte"
+norm = "§ 9 Abs. 1 Nr. 2 KStG"
+norm_url = "https://www.gesetze-im-internet.de/kstg_1977/__9.html"
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "zuwendungen"
+[fall.erwartet]
+formularzeile = ""

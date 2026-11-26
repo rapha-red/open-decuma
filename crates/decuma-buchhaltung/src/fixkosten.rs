@@ -202,6 +202,7 @@ fn fehlende(
     datum: NaiveDate,
     r: &Rate,
     satz: Option<Betrag>,
+    kleinbetrag: Betrag,
 ) -> Vec<crate::rechnungspruefung::Pruefung> {
     use crate::erfassung::{BelegdatenEingabe, ZeileErfassung};
     let e = BelegdatenEingabe {
@@ -224,7 +225,7 @@ fn fehlende(
         }],
         ..Default::default()
     };
-    crate::rechnungspruefung::pruefen(&e.felder(), r.brutto)
+    crate::rechnungspruefung::pruefen(&e.felder(), r.brutto, kleinbetrag)
         .pruefungen
         .into_iter()
         .filter(|p| !p.ok && p.code != "leistungszeitpunkt")
@@ -281,6 +282,9 @@ pub struct Fixkosten {
     /// The Kategorie carries Vorsteuer.
     #[serde(skip)]
     vorsteuer: bool,
+    /// The limit of a small-amount invoice on the day of the contract.
+    #[serde(skip)]
+    kleinbetrag: Betrag,
 }
 
 /// One row of fixkosten_betrag.
@@ -307,7 +311,14 @@ impl Fixkosten {
         if !self.vorsteuer {
             return vec![];
         }
-        fehlende(&self.lieferant, &self.angaben, self.vertragsdatum, &s.rate, s.satz)
+        fehlende(
+            &self.lieferant,
+            &self.angaben,
+            self.vertragsdatum,
+            &s.rate,
+            s.satz,
+            self.kleinbetrag,
+        )
     }
     /// The treatment of a rate: while a statement is missing, nothing is booked on its own.
     fn behandeln(&self, s: &Stand) -> Behandlung {
@@ -393,6 +404,7 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
             weitere_belege: r.11,
             angaben: serde_json::from_value(r.12).map_err(crate::internal)?,
             vorsteuer: false,
+            kleinbetrag: Betrag::ZERO,
             brutto: Betrag::ZERO,
             netto: None,
             steuer: None,
@@ -449,6 +461,7 @@ async fn alle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Fixkosten>, Error>
         let s = f.stand(f.naechster_termin.unwrap_or(NaiveDate::MAX)).clone();
         (f.brutto, f.netto, f.steuer, f.steuersatz) = (s.rate.brutto, s.rate.netto, s.rate.steuer, s.satz);
         f.vorsteuer = kategorie(ctx, &f.kategorie, f.erster_termin).await?.1;
+        f.kleinbetrag = crate::rechnungspruefung::kleinbetrag_grenze(ctx, f.vertragsdatum).await?;
         f.fehlende_angaben = f.fehlt(&s).into_iter().map(|p| p.code.to_string()).collect();
         f.naechste_termine = naechste;
         out.push(f);
