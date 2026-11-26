@@ -36,6 +36,9 @@
   async function laden() {
     try {
       a = await query('bankumsatz.lesen', { umsatz_id: umsatzId })
+      // The Eigenbeleg starts from the bank line: the payee of an outgoing payment and the purpose.
+      if (!eb.empfaenger && Number(a.umsatz.betrag) < 0) eb.empfaenger = a.umsatz.name ?? ''
+      if (!eb.zweck) eb.zweck = a.umsatz.verwendungszweck ?? ''
       // The one candidate that fits is preselected; the person still confirms it.
       wahl = a.passt ? a.kandidaten.filter((k) => k.passt).map(schluessel) : []
       // A proposed answer of the decision port is preselected; the person still confirms it.

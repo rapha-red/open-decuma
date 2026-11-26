@@ -401,8 +401,10 @@ test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab un
   await sheet.getByRole('button', { name: 'Kein Beleg (Eigenbeleg mit Begründung)' }).click()
   await sheet.getByLabel('Kategorie').selectOption('telefon_internet')
   if (await sheet.getByLabel('Steuersatz').count()) await sheet.getByLabel('Steuersatz').selectOption('19')
-  await sheet.getByLabel('Wer hat das Geld erhalten?').fill('Musterbank')
-  await sheet.getByLabel('Wofür?').fill('Kontoführung')
+  // prefilled from the bank line; the reason stays the person's
+  await expect(sheet.getByLabel('Wer hat das Geld erhalten?')).toHaveValue('Musterbank')
+  await expect(sheet.getByLabel('Wofür?')).toHaveValue('Kontoführung Februar')
+  await expect(sheet.getByLabel('Warum gibt es keinen Beleg?')).toHaveValue('')
   await sheet.getByLabel('Warum gibt es keinen Beleg?').fill('Die Bank stellt keine Rechnung aus')
   await a11y(page)
   await sheet.getByRole('button', { name: 'Speichern' }).click()
