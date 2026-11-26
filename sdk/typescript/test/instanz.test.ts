@@ -14,25 +14,25 @@ if (!url) throw new Error('DECUMA_URL of an instance started with decuma dev --s
 test('sign in, read, and a refusal as Problem', async () => {
   const d = new Decuma(url)
   await assert.rejects(d.query('mandant.list', {}), (e: unknown) => e instanceof Problem && e.code === 'not_authenticated' && e.status === 401)
-  const s = await d.command('session.sign_in', { email: 'erika.muster@example.com', password: 'muster-password-2026' }) // leakguard: allow (password of the synthetic seed)
+  const s = await d.command('session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' }) // leakguard: allow (password of the synthetic seed)
   d.token = s.token
-  const muster = (await d.query('mandant.list', {})).rows.find((m) => m.anzeigename === 'Muster GmbH')
+  const muster = (await d.query('mandant.list', {})).rows.find((m) => m.display_name === 'Muster GmbH')
   assert.ok(muster)
   d.mandant = muster.mandant_id
   const journal = await d.query('journal.list', {})
-  assert.ok(journal.gesamt > 0)
+  assert.ok(journal.total > 0)
   assert.equal(journal.soll, journal.haben)
 })
 
 test('paging, a file by its path', async () => {
-  const d = await new Decuma(url).signIn('erika.muster@example.com', 'muster-password-2026') // leakguard: allow (password of the synthetic seed)
+  const d = await new Decuma(url).signIn('erika.sample@example.com', 'muster-passwort-2026') // leakguard: allow (password of the synthetic seed)
   d.mandant = (await d.query('mandant.list', {})).rows[0].mandant_id
   // Small pages give every row once, in the order of one big page.
-  const alle = await d.query('journal.list', { pro_seite: 500 })
+  const alle = await d.query('journal.list', { per_page: 500 })
   const nummern: number[] = []
-  for await (const b of d.rows('journal.list', { pro_seite: 7 })) nummern.push(b.nummer)
-  assert.deepEqual(nummern, alle.rows.map((b) => b.nummer))
-  assert.equal(nummern.length, alle.gesamt)
+  for await (const b of d.rows('journal.list', { per_page: 7 })) nummern.push(b.number)
+  assert.deepEqual(nummern, alle.rows.map((b) => b.number))
+  assert.equal(nummern.length, alle.total)
   // A file by its path: stored unchanged, the media type from the extension.
   const path = join(mkdtempSync(join(tmpdir(), 'decuma-')), 'beleg.pdf')
   writeFileSync(path, '%PDF-1.4\nsynthetic\n')

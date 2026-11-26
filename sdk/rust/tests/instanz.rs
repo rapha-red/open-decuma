@@ -16,7 +16,7 @@ async fn anmelden_lesen_und_problem() {
     }
     let anmeldung = types::AnmeldenPayload {
         email: "erika.muster@example.com".into(),
-        password: "muster-password-2026".into(), // leakguard: allow (password of the synthetic seed)
+        password: "muster-passwort-2026".into(), // leakguard: allow (password of the synthetic seed)
         code: None,
     };
     let sitzung = anon.session_sign_in(&anmeldung, &Default::default()).await.unwrap();
@@ -42,7 +42,7 @@ async fn anmelden_lesen_und_problem() {
 async fn seiten_und_datei_per_pfad() {
     let url = std::env::var("DECUMA_URL").expect("DECUMA_URL");
     let client = Client::new(&url)
-        .sign_in("erika.muster@example.com", "muster-password-2026", None) // leakguard: allow (password of the synthetic seed)
+        .sign_in("erika.muster@example.com", "muster-passwort-2026", None) // leakguard: allow (password of the synthetic seed)
         .await
         .unwrap();
     let mandant = client.mandant_list(&Default::default()).await.unwrap().rows[0].mandant_id;

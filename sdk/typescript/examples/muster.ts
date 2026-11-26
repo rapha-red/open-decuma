@@ -4,9 +4,9 @@
 import { Decuma } from '../src/index.ts'
 
 const d = new Decuma(process.env.DECUMA_URL ?? 'http://127.0.0.1:8080')
-d.token = (await d.command('session.sign_in', { email: 'erika.muster@example.com', password: 'muster-password-2026' })).token // leakguard: allow (password of the synthetic seed)
+d.token = (await d.command('session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' })).token // leakguard: allow (password of the synthetic seed)
 for (const m of (await d.query('mandant.list', {})).rows) {
   d.mandant = m.mandant_id
   const j = await d.query('journal.list', {})
-  console.log(`${m.anzeigename}: ${j.gesamt} Buchungen, Soll ${j.soll} Haben ${j.haben}`)
+  console.log(`${m.display_name}: ${j.total} Buchungen, Soll ${j.soll} Haben ${j.haben}`)
 }

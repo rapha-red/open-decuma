@@ -11,7 +11,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
     let url = std::env::var("DECUMA_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
     let anmeldung = types::AnmeldenPayload {
         email: "erika.muster@example.com".into(),
-        password: "muster-password-2026".into(), // leakguard: allow (password of the synthetic seed)
+        password: "muster-passwort-2026".into(), // leakguard: allow (password of the synthetic seed)
         code: None,
     };
     let sitzung = Client::new(&url)

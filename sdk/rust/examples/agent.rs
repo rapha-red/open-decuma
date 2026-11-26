@@ -33,7 +33,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
 
     // The Inhaber (a person, signed in) decides what the key may do alone: bookings up to 1000.00.
     let inhaber = Client::new(&url)
-        .sign_in("erika.muster@example.com", "muster-password-2026", None) // leakguard: allow (password of the synthetic seed)
+        .sign_in("erika.muster@example.com", "muster-passwort-2026", None) // leakguard: allow (password of the synthetic seed)
         .await?;
     let mandant = inhaber.mandant_list(&Default::default()).await?.rows[0].mandant_id;
     inhaber

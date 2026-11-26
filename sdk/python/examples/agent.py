@@ -21,7 +21,7 @@ if not os.environ.get("DECUMA_API_KEY"):
     sys.exit("DECUMA_API_KEY: the api-key line of `decuma dev --seed muster-gmbh`")
 
 # The Inhaber (a person, signed in) decides what the key may do alone: bookings up to 1000.00.
-inhaber = Decuma(url).sign_in("erika.muster@example.com", "muster-password-2026")  # leakguard: allow (password of the synthetic seed)
+inhaber = Decuma(url).sign_in("erika.muster@example.com", "muster-passwort-2026")  # leakguard: allow (password of the synthetic seed)
 inhaber.mandant = inhaber.mandant_list()["rows"][0]["mandant_id"]
 inhaber.approval_policy_set_cell(
     {"approval_class": "ledger_write", "column": "api_schluessel", "entscheidung": "darf_allein", "until_amount": "1000.00"}

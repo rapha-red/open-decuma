@@ -18,7 +18,7 @@ class Instanz(unittest.TestCase):
         with self.assertRaises(Problem) as p:
             d.mandant_list()
         self.assertEqual((p.exception.code, p.exception.status), ("not_authenticated", 401))
-        d.token = d.session_sign_in({"email": "erika.muster@example.com", "password": "muster-password-2026"})["token"]
+        d.token = d.session_sign_in({"email": "erika.muster@example.com", "password": "muster-passwort-2026"})["token"]
         muster = next(m for m in d.mandant_list()["rows"] if m["display_name"] == "Muster GmbH")
         d.mandant = muster["mandant_id"]
         journal = d.journal_list()
@@ -26,7 +26,7 @@ class Instanz(unittest.TestCase):
         self.assertEqual(journal["soll"], journal["haben"])
 
     def test_hilfen_der_kerne(self):
-        d = Decuma(os.environ["DECUMA_URL"]).sign_in("erika.muster@example.com", "muster-password-2026")
+        d = Decuma(os.environ["DECUMA_URL"]).sign_in("erika.muster@example.com", "muster-passwort-2026")
         d.mandant = d.mandant_list()["rows"][0]["mandant_id"]
         # Paging: small pages give every row once, in the order of one big page.
         alle = d.journal_list({"per_page": 500})
