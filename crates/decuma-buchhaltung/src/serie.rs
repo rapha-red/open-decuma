@@ -285,6 +285,9 @@ impl Command for InRechnungUmwandeln {
             angebot_id: Some(a.angebot_id),
             teilleistungen: false,
             zahlungstermin_vereinbart: false,
+            art: None,
+            anzahlungen: vec![],
+            leistung_nicht_vereinbart: false,
         };
         let id = rechnung::entwurf_schreiben(ctx, e, "rechnung", (None, None, None)).await?;
         rechnung::lesen(ctx, id).await
@@ -820,6 +823,9 @@ impl Command for SerieAusfuehren {
             angebot_id: None,
             teilleistungen: false,
             zahlungstermin_vereinbart: false,
+            art: None,
+            anzahlungen: vec![],
+            leistung_nicht_vereinbart: false,
         };
         let (rechnung_id, rueckfrage_id) = match rechnung::entwurf_schreiben(
             ctx,

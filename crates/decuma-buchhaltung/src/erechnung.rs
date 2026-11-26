@@ -61,10 +61,37 @@ pub struct Zeile {
     pub steuersatz: Betrag,
 }
 
+/// An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):
+/// the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
+#[derive(Clone, Debug, Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct Abzug {
+    pub nummer: String,
+    pub vereinnahmt_am: NaiveDate,
+    pub netto: Betrag,
+    pub steuer: Betrag,
+}
+
+impl Abzug {
+    /// The text of BT-22 and of the page: the gross deducted with the tax it contains (Abschnitt
+    /// 14.8 Abs. 7 Satz 4 UStAE; BMF vom 15.10.2026, Rn. 3: the sum in BT-113, the details in BT-22).
+    pub fn text(&self) -> String {
+        let d = |b: Betrag| crate::rechnung::betrag_text(b);
+        format!(
+            "Abzüglich Anzahlung gemäß Anzahlungsrechnung {}, vereinnahmt bis {}: {} EUR, darin Entgelt {} EUR und Umsatzsteuer {} EUR.",
+            self.nummer,
+            self.vereinnahmt_am.format("%d.%m.%Y"),
+            d(self.netto + self.steuer),
+            d(self.netto),
+            d(self.steuer)
+        )
+    }
+}
+
 /// The issued document as the writers need it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Beleg {
-    /// BT-3: 380 Rechnung, 384 Storno or Korrektur (kb 4.4), 381 Gutschrift.
+    /// BT-3: 380 Rechnung (also the Schlussrechnung), 384 Storno or Korrektur (kb 4.4), 381
+    /// Gutschrift, 386 Anzahlungsrechnung (kb 4.4: a warning of BR-DE-17 in an XRechnung).
     pub typ: String,
     pub nummer: String,
     pub rechnungsdatum: NaiveDate,
@@ -79,6 +106,19 @@ pub struct Beleg {
     /// BG-3: the Rechnung a 384 refers to (number, date).
     #[serde(default)]
     pub bezug: Option<(String, NaiveDate)>,
+    /// Notes of the document in BT-22 (a 386: the expected time of the supply, § 31 Abs. 4 UStDV).
+    #[serde(default)]
+    pub notizen: Vec<String>,
+    /// A Schlussrechnung (380): the Anzahlungen deducted, in BT-113 and BT-22.
+    #[serde(default)]
+    pub abzuege: Vec<Abzug>,
+}
+
+impl Beleg {
+    /// BT-113: the gross of the Anzahlungen deducted.
+    pub fn vorausbezahlt(&self) -> Betrag {
+        self.abzuege.iter().map(|a| a.netto + a.steuer).sum()
+    }
 }
 
 /// VAT category of the EN 16931 (kb 3.1, 3.2): code, exemption text, VATEX code.
@@ -227,6 +267,16 @@ fn gruppen(b: &Beleg, x: bool) -> Result<Vec<Gruppe>, Error> {
     if b.typ == "384" && b.bezug.is_none() {
         f.push("Bezug auf die ursprüngliche Rechnung (Nummer und Datum)");
     }
+    // BR-CO-16: BT-115 = BT-112 - BT-113; only a 380 deducts, and never more than its total.
+    let brutto: Betrag = g.iter().map(|x| x.basis + x.steuer).sum();
+    if !b.abzuege.is_empty() && (b.typ != "380" || b.vorausbezahlt() > brutto) {
+        return Err(validation(
+            "the Anzahlungen deducted exceed the total of the Schlussrechnung",
+            "Die abgezogenen Anzahlungen übersteigen den Gesamtbetrag der Schlussrechnung.",
+        )
+        .next("Check the positions and the Anzahlungsrechnungen named.")
+        .next_de("Positionen und genannte Anzahlungsrechnungen prüfen"));
+    }
     if x {
         // XRechnung: BR-DE-15, BR-DE-2 to 9, BR-DE-1, PEPPOL R010 and R020 (kb 2.2).
         if leer(&k.referenz) {
@@ -318,6 +368,8 @@ fn notizen(b: &Beleg) -> Vec<String> {
     if let Some((nr, d)) = &b.bezug {
         n.push(format!("Bezug auf die Rechnung {nr} vom {}.", d.format("%d.%m.%Y")));
     }
+    n.extend(b.notizen.iter().cloned());
+    n.extend(b.abzuege.iter().map(Abzug::text));
     n
 }
 
@@ -545,7 +597,15 @@ pub fn ubl(b: &Beleg, f: &Format) -> Result<String, Error> {
     w.attr("cbc:LineExtensionAmount", "currencyID", "EUR", &betrag(s.netto));
     w.attr("cbc:TaxExclusiveAmount", "currencyID", "EUR", &betrag(s.netto));
     w.attr("cbc:TaxInclusiveAmount", "currencyID", "EUR", &betrag(s.brutto));
-    w.attr("cbc:PayableAmount", "currencyID", "EUR", &betrag(s.brutto));
+    if !b.abzuege.is_empty() {
+        w.attr("cbc:PrepaidAmount", "currencyID", "EUR", &betrag(b.vorausbezahlt()));
+    }
+    w.attr(
+        "cbc:PayableAmount",
+        "currencyID",
+        "EUR",
+        &betrag(s.brutto - b.vorausbezahlt()),
+    );
     w.zu("cac:LegalMonetaryTotal");
     let (zeile, menge) = if gut {
         ("cac:CreditNoteLine", "cbc:CreditedQuantity")
@@ -793,7 +853,10 @@ pub fn cii(b: &Beleg, f: &Format, syntax: Syntax) -> Result<String, Error> {
     w.el("ram:TaxBasisTotalAmount", &betrag(s.netto));
     w.attr("ram:TaxTotalAmount", "currencyID", "EUR", &betrag(s.steuer));
     w.el("ram:GrandTotalAmount", &betrag(s.brutto));
-    w.el("ram:DuePayableAmount", &betrag(s.brutto));
+    if !b.abzuege.is_empty() {
+        w.el("ram:TotalPrepaidAmount", &betrag(b.vorausbezahlt()));
+    }
+    w.el("ram:DuePayableAmount", &betrag(s.brutto - b.vorausbezahlt()));
     w.zu("ram:SpecifiedTradeSettlementHeaderMonetarySummation");
     if let Some((nr, d)) = &b.bezug {
         w.auf("ram:InvoiceReferencedDocument");

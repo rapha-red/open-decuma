@@ -2183,3 +2183,33 @@ async fn warten_auf_berichtigte_rechnung() {
     assert_eq!(s, 409, "received once");
     i.ende().await;
 }
+
+/// Own Anzahlung to a supplier (catalog op-anzahlung-007; § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG,
+/// Abschnitt 15.3 Abs. 1 Satz 2 UStAE): paid in March before the invoice arrived in April and
+/// before the supply in May, the Vorsteuer counts in April, when invoice and payment both exist.
+#[tokio::test(flavor = "multi_thread")]
+async fn vorsteuer_aus_einer_anzahlung() {
+    let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("vst-anzahlung@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "AR-L-0001").await;
+    let r = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Software GmbH", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
+            "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "AR-L-0001",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "2000.00", "steuersatz": "19" }] } }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "zahlung.erfassen",
+        json!({ "posten": [{ "posten_id": r["buchung_id"] }], "datum": "2026-03-22", "weg": "bank" }),
+    )
+    .await;
+    let kz = |x: Value| dec(&x["exakt"]);
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-03", "66").await);
+    assert_eq!(kz(i.kz(&t, &m, "ustva-2026-04", "66").await), b("380.00"));
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await);
+    i.ende().await;
+}

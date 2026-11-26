@@ -234,6 +234,19 @@ abgerufen_am = 2026-11-23
 # ---------- Klasse 3: Fremdkapital ----------
 
 [[eintrag]]
+schluessel = "3250"
+bezeichnung = "Erhaltene Anzahlungen auf Bestellungen"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 3."
+position = "passiva.C.3"
+norm = "§ 266 Abs. 3 C. 3. HGB; § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
 schluessel = "3300"
 bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen"
 klasse = 3

@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 pub mod abgleich;
 pub mod anlage;
+pub mod anzahlung;
 pub mod ausfall;
 pub mod ausgaben;
 pub mod automatik;

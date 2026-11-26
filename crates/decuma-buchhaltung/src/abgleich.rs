@@ -288,12 +288,12 @@ impl Lage {
             }
             g
         };
-        let art = if u.betrag > Betrag::ZERO {
-            Art::Forderung
-        } else {
-            Art::Verbindlichkeit
-        };
-        for p in self.posten.iter().filter(|p| p.art == art && p.rest > Betrag::ZERO) {
+        let eingang = u.betrag > Betrag::ZERO;
+        for p in self
+            .posten
+            .iter()
+            .filter(|p| p.art.eingang() == eingang && p.rest > Betrag::ZERO)
+        {
             let g = gruende(p, p.rest);
             if !g.is_empty() {
                 out.push(Kandidat {
@@ -310,8 +310,13 @@ impl Lage {
                 });
             }
         }
-        // A returned payment: opposite to the Posten, the amount of a payment of it.
-        for p in self.posten.iter().filter(|p| p.art != art) {
+        // A returned payment: opposite to the Posten, the amount of a payment of it (not of an
+        // Anzahlung: its payment Buchung is reversed instead).
+        for p in self
+            .posten
+            .iter()
+            .filter(|p| p.art.eingang() != eingang && p.art != Art::Anzahlung)
+        {
             if p.zahlungen.iter().any(|z| !z.storniert && z.betrag == betrag) {
                 let mut g = gruende(p, betrag);
                 g.retain(|x| x.code != "betrag");
@@ -933,7 +938,16 @@ async fn an_posten(
         ));
     }
     let betrag = u.betrag.abs();
-    let passend = (art == Art::Forderung) == (u.betrag > Betrag::ZERO);
+    let passend = art.eingang() == (u.betrag > Betrag::ZERO);
+    // An Anzahlung is received alone, within what was requested (crate::anzahlung).
+    if art == Art::Anzahlung && (posten.len() > 1 || !passend || betrag > posten[0].rest) {
+        return Err(validation(
+            "a Bankumsatz pays one Anzahlungsrechnung, at most its remainder",
+            "Ein Bankumsatz begleicht eine Anzahlungsrechnung, höchstens ihren Rest.",
+        )
+        .next("Link the excess to the Schlussrechnung once issued, or record the payment by hand.")
+        .next_de("Den Mehrbetrag nach dem Ausstellen der Schlussrechnung dieser zuordnen, oder die Zahlung von Hand erfassen."));
+    }
     let (konto, _) = l.konto(u.bankkonto_id);
     // A Posten booked from a foreign currency settled at another euro amount: the difference is an
     // exchange difference of the payment and is booked (kb umsatzsteuer/waehrungsumrechnung.md,

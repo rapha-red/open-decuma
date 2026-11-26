@@ -440,6 +440,9 @@ impl Command for RestErlassen {
         if op.ausfall.is_some() || op.rest <= Betrag::ZERO {
             return Err(zahlung::schon_ausgeglichen(&op));
         }
+        if op.art == Art::Anzahlung {
+            return Err(crate::skonto::nicht_fuer_anzahlung());
+        }
         // A Regel waives only the Mandant's own Forderung, and only within the Kleindifferenz
         // parameter; the supplier's waiver needs a person.
         if matches!(ctx.actor, decuma_commands::Actor::Regel { .. })
@@ -506,7 +509,7 @@ impl Command for RestErlassen {
                     (Art::Verbindlichkeit, "VST_7") => "5710".into(),
                     (Art::Verbindlichkeit, _) => "5720".into(),
                     (Art::Forderung, "UST_7") => "4710".into(),
-                    (Art::Forderung, _) => "4720".into(),
+                    _ => "4720".into(),
                 }
             },
         )

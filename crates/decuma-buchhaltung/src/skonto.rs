@@ -67,6 +67,9 @@ pub(crate) async fn zeilen(
     abzug: Betrag,
     tag: NaiveDate,
 ) -> Result<Vec<Zeile>, Error> {
+    if p.art == Art::Anzahlung {
+        return Err(nicht_fuer_anzahlung());
+    }
     if p.art == Art::Forderung && crate::regeln::status(ctx, tag).await?.ist {
         return Err(validation(
             "a Skonto on own revenue under Istversteuerung is not booked by this product",
@@ -95,7 +98,7 @@ pub(crate) async fn zeilen(
                 (Art::Verbindlichkeit, _) => "5736".into(),
                 (Art::Forderung, "UST_7") => "4731".into(),
                 (Art::Forderung, "KLEINUNTERNEHMER") => "4730".into(),
-                (Art::Forderung, _) => "4736".into(),
+                _ => "4736".into(),
             }
         },
     )
@@ -233,4 +236,15 @@ pub(crate) async fn ausserhalb(
         return Ok(true);
     }
     Ok(false)
+}
+
+/// A difference on an Anzahlungsrechnung changes no base: only what is received is taxed
+/// (Abschnitt 14.8 Abs. 5 UStAE); the rest is settled by the Schlussrechnung.
+pub(crate) fn nicht_fuer_anzahlung() -> Error {
+    validation(
+        "an Anzahlungsrechnung takes no Skonto or waiver: only what is received is taxed, the Schlussrechnung settles the rest",
+        "Eine Anzahlungsrechnung kennt kein Skonto und keinen Erlass: versteuert wird nur, was eingeht; den Rest rechnet die Schlussrechnung ab.",
+    )
+    .next("Record the payment received without differenz; the Schlussrechnung deducts what was received.")
+    .next_de("Erfasse die erhaltene Zahlung ohne Differenz; die Schlussrechnung zieht ab, was eingegangen ist.")
 }
