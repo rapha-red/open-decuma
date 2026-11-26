@@ -14,7 +14,7 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
   await expect(feld).toBeVisible()
-  // The test instance reads Belege (DECUMA_LESUNG=fake): no line about the hosted plans.
+  // The test instance reads Belege (DECUMA_READING=fake): no line about the hosted plans.
   await expect(page.getByTestId('cmd-quiet')).toHaveCount(0)
   await a11y(page)
   await keinQuerscrollen(page)

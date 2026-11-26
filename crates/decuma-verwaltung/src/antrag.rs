@@ -479,7 +479,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             hinweis: ctx
                 .sprache
                 .pick(
-                    "Prepare the Änderung der Adresse (antrag.vorbereiten, formular adresse).",
+                    "Prepare the Änderung der Adresse (antrag.prepare, formular adresse).",
                     "Änderung der Adresse vorbereiten",
                 )
                 .into(),

@@ -348,7 +348,7 @@ async fn foreign_currency_at_the_monthly_rate() {
         assert_eq!(v["umrechnung"]["quelle"], "regelwerk");
         let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": bel["beleg_id"] })).await;
         assert_eq!(
-            beleg["belegdaten"]["felder"]["rows"][0]["netto"]["wert"], "100.00",
+            beleg["belegdaten"]["felder"]["zeilen"][0]["netto"]["wert"], "100.00",
             "kept in USD"
         );
     }
@@ -656,11 +656,11 @@ async fn forderungsausfall_and_a_later_quota() {
         .await;
     let r = i
         .http
-        .post(format!("{}/v1/commands/forderung.ausbuchen", i.url))
+        .post(format!("{}/v1/commands/receivable.write_off", i.url))
         .bearer_auth(&t)
         .header("decuma-mandant", &m)
         .header("accept-language", "de")
-        .json(&json!({ "payload": { "posten_id": r["buchung_id"], "datum": "2026-09-12", "grund": "insolvenz" }, "begruendung": "Insolvenz" }))
+        .json(&json!({ "payload": { "posten_id": r["buchung_id"], "date": "2026-09-12", "reason": "insolvenz" }, "rationale": "Insolvenz" }))
         .send()
         .await
         .unwrap();
@@ -2196,12 +2196,12 @@ async fn warten_auf_berichtigte_rechnung() {
 }
 
 fn zeile_auf(bu: &Value, konto: &str) -> Option<Betrag> {
-    bu["zeilen"]
+    bu["rows"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|z| z["konto"] == konto)
-        .map(|z| dec(&z["betrag"]))
+        .map(|z| dec(&z["amount"]))
         .reduce(|a, b| a + b)
 }
 
@@ -2218,12 +2218,12 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
     let (t, m) = i
         .mandant("eingang5@example.org", "natuerliche_person", "soll", false)
         .await;
-    let zeile = |netto: &str| json!({ "kategorie": "buerobedarf", "netto": netto, "steuersatz": "19" });
+    let zeile = |netto: &str| json!({ "category": "buerobedarf", "netto": netto, "steuersatz": "19" });
     let erfasse = |nr: &str, beleg: &Value, zeilen: Value, extra: Value| {
-        let mut p = json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "noch_offen", "belegdaten": {
+        let mut p = json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "belegdaten": {
             "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": "2028-03-02",
             "leistungsdatum": "2028-03-01", "rechnungsnummer": nr, "rechnung_erhalten_am": "2028-03-02",
-            "zeilen": zeilen } });
+            "rows": zeilen } });
         for (k, v) in extra.as_object().unwrap() {
             if k == "aussteller_steuernummer" {
                 p["belegdaten"][k] = v.clone();
@@ -2240,7 +2240,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
             .ok(
                 &t,
                 &m,
-                "buchung.erfassen",
+                "buchung.record",
                 erfasse(
                     nr,
                     &bel,
@@ -2249,13 +2249,13 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
                 ),
             )
             .await;
-        assert!(r["buchung_id"].is_null() && r["rueckfrage_id"].is_string(), "{nr}: {r}");
+        assert!(r["buchung_id"].is_null() && r["question_id"].is_string(), "{nr}: {r}");
         let a = i
             .ok(
                 &t,
                 &m,
-                "rueckfrage.beantworten",
-                json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": antwort }),
+                "question.answer",
+                json!({ "question_id": r["question_id"], "answer": antwort }),
             )
             .await;
         assert_eq!(a["buchung_id"].is_string(), gebucht, "{nr}: {a}");
@@ -2266,7 +2266,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
         .cmd(
             &t,
             &m,
-            "buchung.erfassen",
+            "buchung.record",
             erfasse("F-1", &bel, json!([zeile("1000.00")]), json!({})),
         )
         .await;
@@ -2276,7 +2276,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
         .ok(
             &t,
             &m,
-            "buchung.erfassen",
+            "buchung.record",
             erfasse(
                 "F-1",
                 &bel,
@@ -2295,21 +2295,21 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
         .ok(
             &t,
             &m,
-            "buchung.erfassen",
+            "buchung.record",
             erfasse("A-1", &bel, json!([gut]), weg.clone()),
         )
         .await;
-    assert!(r["rueckfrage_id"].is_string(), "{r}");
+    assert!(r["question_id"].is_string(), "{r}");
     let a = i
         .ok(
             &t,
             &m,
-            "rueckfrage.beantworten",
-            json!({ "rueckfrage_id": r["rueckfrage_id"], "antwort": "sofortabzug" }),
+            "question.answer",
+            json!({ "question_id": r["question_id"], "answer": "sofortabzug" }),
         )
         .await;
     let bu = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": a["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": a["buchung_id"] }))
         .await;
     assert_eq!(zeile_auf(&bu, "0670"), Some(b("600.00")), "{bu}");
     for (nr, netto, konto) in [("A-2", "1200.00", "0690"), ("A-3", "200.00", "6815")] {
@@ -2317,27 +2317,27 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
         gut["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true });
         let bel = i.beleg(&t, &m, nr).await;
         let r = i
-            .ok(&t, &m, "buchung.erfassen", erfasse(nr, &bel, json!([gut]), weg.clone()))
+            .ok(&t, &m, "buchung.record", erfasse(nr, &bel, json!([gut]), weg.clone()))
             .await;
         let bu = i
-            .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+            .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
             .await;
         assert_eq!(zeile_auf(&bu, konto), Some(b(netto)), "{nr}: {bu}");
     }
     // Mixed use: 60 percent of a telephone contract; the rest is a withdrawal.
     let mut tel = zeile("100.00");
-    tel["mitbenutzung"] = json!({ "art": "laufend", "unternehmensanteil": "60" });
+    tel["mitbenutzung"] = json!({ "kind": "laufend", "unternehmensanteil": "60" });
     let bel = i.beleg(&t, &m, "M-1").await;
     let r = i
         .ok(
             &t,
             &m,
-            "buchung.erfassen",
+            "buchung.record",
             erfasse("M-1", &bel, json!([tel.clone()]), weg.clone()),
         )
         .await;
     let bu = i
-        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
         .await;
     assert_eq!(
         (zeile_auf(&bu, "6815"), zeile_auf(&bu, "1406"), zeile_auf(&bu, "2101")),
@@ -2349,7 +2349,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
         .await;
     let bel = i.beleg(&tg, &mg, "M-2").await;
     let (s, r) = i
-        .cmd(&tg, &mg, "buchung.erfassen", erfasse("M-2", &bel, json!([tel]), weg))
+        .cmd(&tg, &mg, "buchung.record", erfasse("M-2", &bel, json!([tel]), weg))
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     i.ende().await;

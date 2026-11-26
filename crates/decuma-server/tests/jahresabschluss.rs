@@ -167,14 +167,14 @@ async fn no_entry_for_land_or_assets_under_construction() {
         i.ok(
             &t,
             &m,
-            "konto.anlegen",
-            json!({ "nummer": nummer, "art": "aktiv", "bezeichnung": bezeichnung }),
+            "konto.create",
+            json!({ "number": nummer, "kind": "aktiv", "name": bezeichnung }),
         )
         .await;
         let (s, kauf) = i.buchen(&t, &m, "2026-07-01", nummer, "1800", "50000.00").await;
         assert_eq!(s, 200, "{kauf}");
-        let neu = json!({ "buchung_id": kauf["buchung_id"], "bezeichnung": bezeichnung, "lieferung": "2026-07-01" });
-        let (s, r) = i.cmd(&t, &m, "anlage.anlegen", neu).await;
+        let neu = json!({ "buchung_id": kauf["buchung_id"], "name": bezeichnung, "lieferung": "2026-07-01" });
+        let (s, r) = i.cmd(&t, &m, "asset.create", neu).await;
         assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
         assert!(
             r["next_step"]
@@ -1220,11 +1220,11 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
     i.ok(
         &t,
         &m,
-        "stammdaten.ab_setzen",
-        json!({ "gueltig_ab": "2026-01-01", "bundesfinanzamtsnummer": "9199" }),
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "bundesfinanzamtsnummer": "9199" }),
     )
     .await;
-    let v = i.q(&t, &m, "stammdaten.verlauf", json!({})).await;
+    let v = i.q(&t, &m, "master_data.history", json!({})).await;
     let bufa: Vec<&Value> = v
         .as_array()
         .unwrap()

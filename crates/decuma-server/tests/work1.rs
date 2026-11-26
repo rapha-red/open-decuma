@@ -1053,10 +1053,7 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
     );
     // The most probable Kategorie below the threshold is preselected; the person confirms.
     assert_eq!(
-        (
-            r[0]["proposal"]["answer"].as_str(),
-            r[0]["proposal"]["reason"].as_str()
-        ),
+        (r[0]["proposal"]["answer"].as_str(), r[0]["proposal"]["reason"].as_str()),
         (Some("buerobedarf"), Some("vorgeschlagen anhand der Angaben des Belegs"))
     );
     let a = i
@@ -1140,7 +1137,11 @@ impl I {
     ) -> (Value, Value) {
         let l = self.q(t, m, "bank_account.list", json!({})).await;
         let konto = &l["bank_accounts"][0]["bank_account_id"];
-        let saldo: decuma_core::Betrag = l["bank_accounts"][0]["saldo"]["amount"].as_str().unwrap().parse().unwrap();
+        let saldo: decuma_core::Betrag = l["bank_accounts"][0]["saldo"]["amount"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap();
         let ende = saldo + betrag.parse::<decuma_core::Betrag>().unwrap();
         let r = self
             .ok(

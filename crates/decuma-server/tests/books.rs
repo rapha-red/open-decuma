@@ -500,7 +500,7 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
             "leistungsdatum": { "wert": "2026-02-28", "zustand": "gelesen" },
             "rechnungsnummer": { "wert": n, "zustand": "gelesen" },
             "brutto": { "wert": "119.00", "zustand": "gelesen" },
-            "rows": [{ "category": { "wert": "telefon_internet", "zustand": "gelesen" },
+            "zeilen": [{ "kategorie": { "wert": "telefon_internet", "zustand": "gelesen" },
                          "netto": { "wert": "100.00", "zustand": "gelesen" },
                          "steuersatz": { "wert": "19", "zustand": "gelesen" } }] } })
     };
@@ -1575,22 +1575,22 @@ async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_ko
     let (t, m) = i.gmbh("ohnedaten@example.com").await;
     let b = i.beleg(&t, &m, "Von Hand gebucht").await;
     let bu = i
-        .ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-03-12", "text": "Material von Hand", "belege": [b["beleg_id"]],
-            "zeilen": [{ "konto": "5200", "seite": "soll", "betrag": "300.00" }, { "konto": "3300", "seite": "haben", "betrag": "300.00" }] }))
+        .ok(&t, &m, "buchung.post", json!({ "date": "2026-03-12", "text": "Material von Hand", "belege": [b["beleg_id"]],
+            "rows": [{ "konto": "5200", "seite": "soll", "amount": "300.00" }, { "konto": "3300", "seite": "haben", "amount": "300.00" }] }))
         .await;
-    let l = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    let l = i.q(&t, &m, "incoming_invoice.list", json!({})).await;
     let op = i
         .q(
             &t,
             &m,
-            "offene_posten.liste",
-            json!({ "filter": { "zustand": ["offen", "guthaben"] } }),
+            "open_item.list",
+            json!({ "filter": { "state": ["offen", "guthaben"] } }),
         )
         .await;
-    let zeilen = l["zeilen"].as_array().unwrap();
+    let zeilen = l["rows"].as_array().unwrap();
     let rest: decuma_core::Betrag = zeilen
         .iter()
-        .filter_map(|z| z["rest"].as_str())
+        .filter_map(|z| z["remainder"].as_str())
         .map(|r| r.parse::<decuma_core::Betrag>().unwrap())
         .sum();
     assert_eq!(
@@ -1605,15 +1605,15 @@ async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_ko
     );
 
     let k = i
-        .ok(&t, &m, "belegdaten.korrigieren", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Material Muster KG", "belegdatum": "2026-03-10" } }))
+        .ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Material Muster KG", "belegdatum": "2026-03-10" } }))
         .await;
     assert!(k["storno_id"].is_null() && k["buchung_id"].is_null(), "{k}");
-    let l = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    let l = i.q(&t, &m, "incoming_invoice.list", json!({})).await;
     assert_eq!(
         (
-            &l["zeilen"][0]["lieferant"],
-            &l["zeilen"][0]["ohne_belegdaten"],
-            &l["zeilen"][0]["buchung_id"]
+            &l["rows"][0]["supplier"],
+            &l["rows"][0]["ohne_belegdaten"],
+            &l["rows"][0]["buchung_id"]
         ),
         (&json!("Material Muster KG"), &json!(false), &bu["buchung_id"]),
         "{l}"

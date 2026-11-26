@@ -240,6 +240,7 @@ pub struct Schritt {
     /// The day it was done, where recorded.
     pub erledigt_am: Option<NaiveDate>,
     /// One plain line: how it was done or what to do.
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
 }
 

@@ -201,6 +201,7 @@ pub struct RechnungSchritt {
 /// The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct RechnungBezug {
+    #[serde(rename = "number")]
     pub nummer: String,
     pub rechnungsdatum: NaiveDate,
 }

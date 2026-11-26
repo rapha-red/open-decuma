@@ -23,6 +23,7 @@ pub struct AndrohungPayload {
     /// The day the Androhung arrived.
     pub zugang_am: NaiveDate,
     /// The Ordnungsgeld threatened.
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// The Androhung in the Belegablage.
     #[serde(default)]
@@ -43,6 +44,7 @@ pub struct Androhung {
     /// Not disclosed: the threatened amount, and the procedure repeats.
     pub nicht: Betrag,
     pub offengelegt_am: Option<NaiveDate>,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -172,7 +174,7 @@ impl Command for Liste {
     }
 }
 
-/// The six weeks of each open Androhung in `fristen.liste`.
+/// The six weeks of each open Androhung in `frist.list`.
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
     let mut out = vec![];
     for (id, a) in alle(ctx).await? {

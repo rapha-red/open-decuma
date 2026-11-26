@@ -42,12 +42,15 @@ pub struct Tage {
 }
 
 /// The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
-/// set silently (the confirmation is `stammdaten.ab_setzen` from the day of the start).
+/// set silently (the confirmation is `master_data.set_from` from the day of the start).
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct VazVorschlag {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// None while the planning figure it depends on is missing.
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<Voranmeldungszeitraum>,
+    #[serde(rename = "reason")]
     pub grund: String,
     /// The period in the master data from a day of the year of the start, once confirmed.
     pub bestaetigt: Option<Voranmeldungszeitraum>,
@@ -281,11 +284,13 @@ pub struct FragebogenPayload {
     #[serde(default)]
     pub zahllast: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "employee")]
     pub arbeitnehmer: Option<u32>,
     #[serde(default)]
     pub lohnsteuer: Option<Betrag>,
     /// The Bankkonto for the Bankverbindung; default the only one.
     #[serde(default)]
+    #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
     /// Whether to tick the request for the Umsatzsteuer-Identifikationsnummer; never preset.
     #[serde(default)]
@@ -295,6 +300,7 @@ pub struct FragebogenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "FragebogenAbschnitt")]
 pub struct Abschnitt {
+    #[serde(rename = "title")]
     pub titel: String,
     /// Label to value; an empty value is entered by the person in the portal.
     pub felder: Vec<(String, String)>,
@@ -303,10 +309,12 @@ pub struct Abschnitt {
 /// A choice of the Fragebogen with both ways and their consequences; never preselected.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Wahl {
+    #[serde(rename = "question")]
     pub frage: String,
     /// (way, consequence).
     pub wege: Vec<(String, String)>,
     /// The answer in the master data, if the person gave one.
+    #[serde(rename = "selected")]
     pub gewaehlt: Option<String>,
     /// Where the answer is recorded (a Command).
     pub antwort_ueber: String,
@@ -322,6 +330,7 @@ pub struct Fragebogen {
     /// Sections this preparation does not hold; the person finds them in the portal.
     pub nicht_enthalten: Vec<String>,
     pub wahlen: Vec<Wahl>,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -343,7 +352,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             "the Fragebogen is prepared for a company in Gründung",
             "Den Fragebogen bereitet Decuma für eine Gesellschaft in Gründung vor.",
         )
-        .next("Record the days of the founding first (gruendung.beginnen).")
+        .next("Record the days of the founding first (formation.start).")
         .next_de("Erfasse zuerst die Tage der Gründung"));
     }
     let tag = c.tage.beginn.or(c.tage.beurkundung).unwrap_or(heute);
@@ -507,7 +516,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             gewaehlt: stamm.kleinunternehmer.map(|k| {
                 if k { "Kleinunternehmerregelung" } else { "Regelbesteuerung" }.into()
             }),
-            antwort_ueber: "stammdaten.ab_setzen (kleinunternehmer)".into(),
+            antwort_ueber: "master_data.set_from (kleinunternehmer)".into(),
         },
         Wahl {
             frage: "Soll- oder Istversteuerung".into(),
@@ -528,7 +537,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
                 }
                 .into()
             }),
-            antwort_ueber: "stammdaten.ab_setzen (besteuerungsart)".into(),
+            antwort_ueber: "master_data.set_from (besteuerungsart)".into(),
         },
         Wahl {
             frage: "Umsatzsteuer-Identifikationsnummer beantragen".into(),
@@ -590,6 +599,7 @@ impl Command for FragebogenVorbereiten {
 pub struct EroeffnungZeile {
     pub konto: String,
     pub seite: Seite,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
@@ -602,6 +612,7 @@ pub struct EroeffnungPayload {
     pub beleg_id: Uuid,
     /// The lines the person confirmed: contributions paid and outstanding, founding costs; typed,
     /// never derived.
+    #[serde(rename = "rows")]
     pub zeilen: Vec<EroeffnungZeile>,
     /// The Betrieb; default the only one.
     #[serde(default)]
@@ -611,6 +622,7 @@ pub struct EroeffnungPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EroeffnungGebucht {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
 }
 

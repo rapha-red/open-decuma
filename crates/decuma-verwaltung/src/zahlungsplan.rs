@@ -97,6 +97,7 @@ pub struct Empfaenger {
     #[serde(default)]
     pub land: Option<Land>,
     pub sepa_mandat: bool,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
 }
 
@@ -1057,6 +1058,7 @@ impl Command for EmpfaengerSetzen {
 #[serde(deny_unknown_fields)]
 pub struct AusblickPayload {
     /// The running year; the Abschlusszahlungen are those of the year before.
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// The difference between the projected Körperschaftsteuer and the fixed Vorauszahlungen above
     /// which the Hinweis "Anpassung vorbereiten" appears; set by the Mandant, no built-in value.
@@ -1079,21 +1081,25 @@ pub struct Hochrechnung {
     /// The result before taxes on income booked from 1 January to `bis`.
     pub bis: NaiveDate,
     pub ergebnis_bisher: Betrag,
+    #[serde(rename = "months")]
     pub monate: u32,
     /// Converted to twelve months: a figure of the books.
     pub ergebnis_jahr: Betrag,
     pub koerperschaftsteuer: Betrag,
     /// The Körperschaftsteuer-Vorauszahlungen fixed for the year (confirmed Vorauszahlungsbescheid).
     pub vorauszahlungen: Betrag,
+    #[serde(rename = "difference")]
     pub differenz: Betrag,
     /// The assumptions the person confirms.
     pub annahmen: Vec<String>,
     /// "Anpassung vorbereiten" above the threshold.
+    #[serde(rename = "notice")]
     pub hinweis: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Ausblick {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub abschlusszahlungen: Vec<Erwartet>,
     pub hochrechnung: Option<Hochrechnung>,
@@ -1197,7 +1203,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
                 let sp = ctx.sprache;
                 let hinweis = p.schwelle.filter(|s| differenz.abs() > *s).map(|_| {
                     sp.pick(
-                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung (antrag.vorbereiten, vorauszahlung_anpassen). That depends on your case.",
+                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung (antrag.prepare, vorauszahlung_anpassen). That depends on your case.",
                         "Die hochgerechnete Steuer weicht um mehr als deine Schwelle von den festgesetzten Vorauszahlungen ab: Anpassung vorbereiten. Das hängt von deinem Fall ab.",
                     )
                     .to_string()

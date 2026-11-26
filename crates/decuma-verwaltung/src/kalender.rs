@@ -361,6 +361,7 @@ async fn aus_buechern(ctx: &mut Ctx, jahr: i32) -> Result<Buecher, Error> {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KuenstlerPayload {
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Uuid,
     /// Marked as Künstler or Publizist: its fees count for the Künstlersozialabgabe. Whether a
     /// service is artistic depends on your case.

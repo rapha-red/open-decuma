@@ -103,7 +103,7 @@ test('Freigabeklassen: der Schlüssel und die Zustimmung einer App zeigen diesel
     await r.fulfill({ response: echt, json: { ...(await echt.json()), mcp: 'oauth' } })
   })
   // what an app asks for without a scope: every class it can get (the server's list without filing)
-  await page.route('**/v1/queries/oauth.anfrage', (r) =>
+  await page.route('**/v1/queries/oauth.request', (r) =>
     r.fulfill({ json: { client_id: 'c-1', client_name: 'Beispiel-App', client_host: null, redirect_host: 'example.com', nur_lokal: false, angefragt: ['ledger_write', 'money', 'external_communication', 'sammelkorrektur', 'einreichung'], ablehnen: 'https://example.com/nein' } }),
   )
   await konto(page, { mandant: 'Klassen Muster GmbH' })

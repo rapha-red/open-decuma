@@ -1799,7 +1799,7 @@ async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
     );
     // The draft names the original by number and date, as its preview shows.
     assert_eq!(
-        (b["bezug"]["nummer"].as_str(), b["bezug"]["rechnungsdatum"].as_str()),
+        (b["bezug"]["number"].as_str(), b["bezug"]["rechnungsdatum"].as_str()),
         (Some(nr.as_str()), Some("2026-12-20")),
         "{b}"
     );

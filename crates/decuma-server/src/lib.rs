@@ -433,9 +433,7 @@ impl App {
                 let schwelle = env("DECUMA_DECISION_THRESHOLD")
                     .and_then(|v| v.parse::<f64>().ok())
                     .filter(|v| (0.0..=1.0).contains(v))
-                    .ok_or_else(|| {
-                        anyhow::anyhow!("DECUMA_DECISION=fake needs DECUMA_DECISION_THRESHOLD (0 to 1)")
-                    })?;
+                    .ok_or_else(|| anyhow::anyhow!("DECUMA_DECISION=fake needs DECUMA_DECISION_THRESHOLD (0 to 1)"))?;
                 let fake = Arc::new(decuma_ports::EntscheidungFake::default());
                 services
                     .with(decuma_ports::Entscheidung {

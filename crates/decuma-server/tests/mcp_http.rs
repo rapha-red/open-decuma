@@ -310,7 +310,7 @@ async fn database_errors_reach_no_caller_in_their_own_words() {
             .tool(
                 &k,
                 &name.replace('.', "_"),
-                json!({ "payload": {}, "begruendung": "Test" }),
+                json!({ "payload": {}, "rationale": "Test" }),
             )
             .await;
         for v in [&rest, &web, &mcp] {
@@ -463,8 +463,8 @@ async fn mcp_over_http_with_an_api_schluessel() {
         let r = i
             .tool(
                 &kb,
-                "buchung_buchen",
-                json!({ "payload": payload, "begruendung": "Versuch" }),
+                "buchung_post",
+                json!({ "payload": payload, "rationale": "Versuch" }),
             )
             .await;
         assert_eq!(r["structuredContent"]["code"], "not_allowed", "{r}");

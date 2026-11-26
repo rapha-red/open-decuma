@@ -611,6 +611,7 @@ pub struct Feststellungsbeschluss {
     /// The text to print and sign; record the day and the signed document with the Feststellung of
     /// the Jahresabschluss.
     pub text: String,
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
@@ -650,7 +651,7 @@ pub struct FeststellungsbeschlussLesen;
 
 impl Command for FeststellungsbeschlussLesen {
     const NAME: &'static str = "abschluss.feststellungsbeschluss";
-    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with ausschuettung.beschliessen.";
+    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.";
     const KIND: Kind = Kind::Query;
     type Payload = FeststellungPayload;
     type Output = Feststellungsbeschluss;

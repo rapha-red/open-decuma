@@ -234,7 +234,6 @@ pub enum Belegart {
 #[serde(deny_unknown_fields)]
 pub struct ZeileFelder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "category")]
     pub kategorie: Option<Feld<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netto: Option<Feld<Betrag>>,
@@ -284,7 +283,6 @@ pub struct Felder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileFelder>,
     /// A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
     /// "4", "22a", ...).
@@ -877,6 +875,7 @@ pub struct Vorschlag {
     /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
     /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(rename = "origin")]
     pub herkunft: Vec<Herkunft>,
 }
 
@@ -888,7 +887,10 @@ pub enum Herkunft {
     Gelesen,
     /// Proposed by the decision port, with the reason codes it named (`gegenpartei`, `text`,
     /// `betrag`).
-    Entscheidung { gruende: Vec<String> },
+    Entscheidung {
+        #[serde(rename = "reasons")]
+        gruende: Vec<String>,
+    },
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     Gewaehlt,
 }
@@ -1343,8 +1345,9 @@ pub struct Rueckfrage {
     pub monat: Option<String>,
     /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
     /// 0045) with its reason in the reader's language; it takes effect only when the person
-    /// answers with it (bankumsatz.klaeren with the Eigenbeleg, rueckfrage.beantworten).
+    /// answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "proposal")]
     pub vorschlag: Option<AntwortVorschlag>,
 }
 
@@ -1352,10 +1355,13 @@ pub struct Rueckfrage {
 pub struct AntwortVorschlag {
     /// The answer code to preselect: kein_beleg or beleg_folgt (bankumsatz_ohne_beleg), a
     /// Kategorie key (kategorie_waehlen).
+    #[serde(rename = "answer")]
     pub antwort: String,
+    #[serde(rename = "category")]
     pub kategorie: String,
     /// The Kategorie's sentence.
     pub kategorie_text: Option<String>,
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 

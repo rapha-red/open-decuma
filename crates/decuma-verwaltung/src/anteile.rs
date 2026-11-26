@@ -34,10 +34,13 @@ pub struct Angaben {
     #[serde(default)]
     pub id: Option<Uuid>,
     /// The day the values hold from (a change of share: the day of the transfer).
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub name: String,
     #[serde(default)]
+    #[serde(rename = "postal_address")]
     pub anschrift: String,
+    #[serde(rename = "kind")]
     pub art: Art,
     /// The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left.
     pub geschaeftsanteil: Betrag,
@@ -49,6 +52,7 @@ pub struct Angaben {
     pub kirchensteuermerkmal_am: Option<NaiveDate>,
     /// Natural person, for the Transparenzregister (§ 19 Abs. 1 GwG).
     #[serde(default)]
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     #[serde(default)]
     pub wohnort: Option<String>,
@@ -63,6 +67,7 @@ pub struct Eintrag {
     #[serde(flatten)]
     pub angaben: Angaben,
     /// Share of the Stammkapital in percent (two decimals).
+    #[serde(rename = "percent")]
     pub prozent: Betrag,
 }
 
@@ -240,7 +245,7 @@ async fn kapitalgesellschaft(ctx: &mut Ctx) -> Result<(), Error> {
         return Ok(());
     }
     Err(validation(
-        "Geschäftsanteile are recorded for a GmbH or UG; the Gesellschafter of a Personengesellschaft are added with gesellschafter.anlegen",
+        "Geschäftsanteile are recorded for a GmbH or UG; the Gesellschafter of a Personengesellschaft are added with gesellschafter.create",
         "Geschäftsanteile werden für eine GmbH oder UG erfasst; die Gesellschafter einer Personengesellschaft legst du unter Gesellschafter an.",
     ))
 }

@@ -96,8 +96,7 @@ impl I {
             json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-            .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
         (t, m)
     }
     /// A confirmed Account with the second factor, signed in: its token.
@@ -639,10 +638,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     // Named by the question, not by its key.
     let d = r["detail"].as_str().unwrap();
     assert!(d.contains("Kapitalanpassung") && !d.contains("kapitalanpassung"), "{r}");
-    assert!(
-        r["next_step"].as_str().unwrap().contains("filing.set_input"),
-        "{r}"
-    );
+    assert!(r["next_step"].as_str().unwrap().contains("filing.set_input"), "{r}");
     for (zeile, wert, grund) in [
         (
             "betriebsvermoegen_vorjahr",

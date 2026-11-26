@@ -55,7 +55,7 @@
   async function datei() {
     error = null
     try {
-      const d = await query('ebilanz.datei', { jahr: j!.jahr })
+      const d = await query('ebilanz.file', { jahr: j!.jahr })
       speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
     } catch (e) {
       error = e
