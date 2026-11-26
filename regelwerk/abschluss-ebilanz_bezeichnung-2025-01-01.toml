@@ -1,8 +1,12 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
 # The German labels of the E-Bilanz positions (taxonomy 6.9, label linkbase de-gaap-ci-2025-04-01-label-de.xml,
 # role label) for the screens: the E-Bilanz, its Freigabe and the refusals name a position by its label;
 # the data file keeps the identifier. One entry per position of abschluss-ebilanz-2025-01-01.toml and per
 # fact of the Betriebsvermögensvergleich, written by scripts/ebilanz-taxonomie.py bezeichnungen.
-# kb jahresabschluss/e-bilanz-taxonomie.md.
+# kb jahresabschluss/e-bilanz-taxonomie.md, kb legal/oeffentliche-daten-und-nutzungsrechte.md.
 art = "abschluss"
 kennung = "ebilanz_bezeichnung"
 gueltig_ab = 2025-01-01
@@ -1641,4 +1645,3 @@ bezeichnung = "Entnahmen / Ausschüttungen im laufenden Wirtschaftsjahr"
 schluessel = "BVV.profitLoss.contribution"
 typ = "bezeichnung"
 bezeichnung = "Einlagen / Kapitalzuführungen im laufenden Wirtschaftsjahr"
-

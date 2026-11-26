@@ -183,9 +183,24 @@ fn to_json(v: &toml::Value) -> Value {
     }
 }
 
+/// The notice every file of the E-Bilanz taxonomy package carries; the terms of XBRL Deutschland
+/// e.V. ask every copy and every edited extract to keep it (kb legal/oeffentliche-daten-und-nutzungsrechte.md).
+pub const XBRL_VERMERK: &str = "(c) XBRL Deutschland e.V. - see http://www.xbrl.de";
+
 /// Parses one file; the findings name the file.
 fn version(d: &Datei, out: &mut Vec<String>) -> Option<Version> {
     let n = &d.name;
+    // Data taken from the E-Bilanz taxonomy carry its notice.
+    if ["esteuer.de/download/taxonomie", "xbrl.de/taxonomies"]
+        .iter()
+        .any(|q| d.text.contains(q))
+        && !d.text.contains(XBRL_VERMERK)
+    {
+        out.push(format!(
+            "{n}: data from the XBRL taxonomy without the notice \"{XBRL_VERMERK}\""
+        ));
+        return None;
+    }
     let kopf: Kopf = match toml::from_str(&d.text) {
         Ok(k) => k,
         Err(e) => {

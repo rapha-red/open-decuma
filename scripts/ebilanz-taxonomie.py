@@ -12,9 +12,16 @@ Usage: ebilanz-taxonomie.py <dir> fetch             downloads 6.9 into <dir>, ch
        ebilanz-taxonomie.py <dir> regeldaten <leaf>...  TOML entries (typ "position") of the leaves,
                                                     their ancestors and the Mussfelder beside them
                                                     (identifiers and structure, never a label)
-       ebilanz-taxonomie.py <dir> bezeichnungen <name>...  TOML entries (typ "bezeichnung") with the
-                                                    German label of each position, for the screens
-                                                    (regelwerk/abschluss-ebilanz_bezeichnung-*.toml)
+       ebilanz-taxonomie.py <dir> bezeichnungen <name>...  the whole file
+                                                    regelwerk/abschluss-ebilanz_bezeichnung-*.toml: the
+                                                    notice of XBRL Deutschland e.V., the header and one
+                                                    entry (typ "bezeichnung") with the German label of
+                                                    each position, unchanged
+
+The taxonomy is (c) XBRL Deutschland e.V.; its terms (Disclaimer, in the package) allow use, copies and
+edited versions when every copy keeps the original notice and an edited version says so. What this
+script writes into the repository carries both (VERMERK); regelwerk-pruefen refuses taxonomy data
+without the notice.
 """
 import hashlib, io, json, os, sys, urllib.request, zipfile
 import xml.etree.ElementTree as ET
@@ -22,6 +29,9 @@ import xml.etree.ElementTree as ET
 URL = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
 SHA256 = "accd62202d73c036910fee118b30730f0392934afc9730617788e30a0480df87"
 G = "de-gaap-ci-2025-04-01"
+# The notice of every file of the package, unchanged, and what the extract is.
+VERMERK = "# (c) XBRL Deutschland e.V. - see http://www.xbrl.de"
+TERMS = "http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf"
 XL = "{http://www.w3.org/1999/xlink}"
 
 
@@ -102,6 +112,8 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(arg[0])), exist_ok=True)
         json.dump(out, open(arg[0], "w"))
     elif cmd == "regeldaten":
+        # The file that takes these entries carries the notice in its header (VERMERK).
+        print(VERMERK)
         # Identifiers and structure only (parent, weight, side, period, Mussfeld, catch-all): no
         # label of the taxonomy enters the repository.
         noetig = {}
@@ -134,6 +146,18 @@ def main():
                 print("auffang = true")
             print()
     elif cmd == "bezeichnungen":
+        print(VERMERK)
+        print("# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland")
+        print(f"# e.V. terms ({TERMS}), not under the repository licence.")
+        print("#")
+        print("# The German labels of the E-Bilanz positions (taxonomy 6.9, label linkbase de-gaap-ci-2025-04-01-label-de.xml,")
+        print("# role label) for the screens: the E-Bilanz, its Freigabe and the refusals name a position by its label;")
+        print("# the data file keeps the identifier. One entry per position of abschluss-ebilanz-2025-01-01.toml and per")
+        print("# fact of the Betriebsvermögensvergleich, written by scripts/ebilanz-taxonomie.py bezeichnungen.")
+        print("# kb jahresabschluss/e-bilanz-taxonomie.md, kb legal/oeffentliche-daten-und-nutzungsrechte.md.")
+        print('art = "abschluss"\nkennung = "ebilanz_bezeichnung"\ngueltig_ab = 2025-01-01\ngueltig_bis = 2026-12-31\n')
+        print(f'[quelle]\nurl = "{URL}"\nabgerufen_am = 2026-11-26\n')
+        print("[verifikation]\nquelle = true\nzweite_ableitung = false\ngolden_tests = false\n")
         for n in arg:
             print("[[eintrag]]")
             print(f'schluessel = "{n}"')
