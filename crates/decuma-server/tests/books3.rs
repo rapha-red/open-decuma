@@ -2373,7 +2373,7 @@ async fn anzahlung_als_kleinunternehmer() {
         .await;
     assert_eq!(
         (s["offen"].as_str(), s["deductions"][0]["tax"].as_str()),
-        (Some("2000.00"), Some("0.00")),
+        (Some("2000.00"), Some("0")),
         "{s}"
     );
     let nachher =

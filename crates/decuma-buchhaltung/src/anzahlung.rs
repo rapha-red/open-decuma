@@ -581,6 +581,9 @@ impl Geleistet {
     }
 }
 
+/// Konto, Seite, Betrag, Rolle, Steuerschlüssel of a Buchungszeile.
+type LineRow = (String, String, Betrag, Option<String>, Option<String>);
+
 /// The own Anzahlungen to a supplier (same issuer name or Geschäftspartner) that no supplier's
 /// Endrechnung has settled yet.
 pub(crate) async fn geleistete(
@@ -608,7 +611,7 @@ pub(crate) async fn geleistete(
     .await?;
     let mut out = vec![];
     for (id, nummer, datum) in rows {
-        let zeilen: Vec<(String, String, Betrag, Option<String>, Option<String>)> = sqlx::query_as(
+        let zeilen: Vec<LineRow> = sqlx::query_as(
             "select konto, seite, betrag, rolle, steuerschluessel from buchungszeile where buchung_id = $1 order by pos",
         )
         .bind(id)
