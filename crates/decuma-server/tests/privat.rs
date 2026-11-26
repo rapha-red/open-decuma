@@ -956,7 +956,7 @@ async fn a_betrieb_with_bookings_takes_no_typed_profit() {
         &m,
         "buchung.erfassen",
         json!({ "beleg_id": beleg, "betrieb_id": b["id"], "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-01",
+            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-01", "leistungsdatum": "2026-03-01",
             "rechnungsnummer": "R-7", "brutto": "119.00",
             "zeilen": [{ "kategorie": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } }),
     )
