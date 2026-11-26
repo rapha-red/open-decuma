@@ -35,7 +35,7 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
   const projekt = info.project.name
   const { mandant } = await konto(page, { mandant: 'Kanzlei Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  expect((await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h)).status).toBe(200)
   const email = neueAdresse()
 
   await page.goto('/#/konto/team/neu')

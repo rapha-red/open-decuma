@@ -215,15 +215,15 @@
 
     <header class="mtop">
       {@render wordmark()}
-      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span><span class="name">{app.mandant?.anzeigename ?? t('mandant.keiner')}</span><Icon name="down" size={14} /></a>
+      <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span><span class="name">{app.mandant?.display_name ?? t('mandant.keiner')}</span><Icon name="down" size={14} /></a>
       {@render bell()}
       <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
     </header>
 
     <main class="main" bind:this={main} id="main">
       {#if berater() && s[0] !== 'kanzlei'}
-        <p class="als-team"><strong>{t('shell.als_berater', { mandant: app.meiner?.mandant_anzeigename ?? '' })}</strong> · <span use:tip={t('shell.berater.tip')}>{app.meiner?.rechte.verwalten ? t('recht.verwalten') : t('recht.buecher')}</span> · <a href="#/kanzlei">{t('shell.zur_kanzlei')}</a></p>
-      {:else if app.meiner?.art === 'teammitglied'}
+        <p class="als-team"><strong>{t('shell.als_berater', { mandant: app.meiner?.mandant_anzeigename ?? '' })}</strong> · <span use:tip={t('shell.berater.tip')}>{app.meiner?.permissions.verwalten ? t('recht.verwalten') : t('recht.buecher')}</span> · <a href="#/kanzlei">{t('shell.zur_kanzlei')}</a></p>
+      {:else if app.meiner?.kind === 'teammitglied'}
         <p class="als-team"><strong>{t('shell.als_team', { mandant: app.meiner.mandant_anzeigename })}</strong> · <span use:tip={t('recht.freigabe.tip')}>{t(app.meiner.freigabe_erlaubt ? 'shell.freigabe_ja' : 'shell.freigabe_nein')}</span></p>
       {/if}
       {#key `${app.mandant?.mandant_id}/${app.betrieb}`}

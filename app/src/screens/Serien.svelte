@@ -25,10 +25,10 @@
   const INTERVALLE = ['monat', 'quartal', 'jahr'] as const
   const ZUST = ['aktiv', 'pausiert', 'beendet'] as const
   const cols = $derived<Col<Serie>[]>([
-    { key: 'kunde', label: t('re.kunde'), value: (s) => s.kunde },
+    { key: 'kunde', label: t('re.kunde'), value: (s) => s.customer },
     { key: 'intervall', label: t('se.intervall'), options: INTERVALLE.map((i) => [i, t(`se.i.${i}` as Key)]), value: (s) => t(`se.i.${s.intervall}` as Key) },
-    { key: 'naechster_lauf', label: t('se.naechster'), sort: true, date: true, value: (s) => (s.naechster_lauf ? datum(s.naechster_lauf.datum) : '–') },
-    { key: 'zustand', label: t('re.stand'), options: ZUST.map((z) => [z, t(`se.z.${z}` as Key)]), value: (s) => t(`se.z.${s.zustand}` as Key) },
+    { key: 'naechster_lauf', label: t('se.naechster'), sort: true, date: true, value: (s) => (s.naechster_lauf ? datum(s.naechster_lauf.date) : '–') },
+    { key: 'state', label: t('re.stand'), options: ZUST.map((z) => [z, t(`se.z.${z}` as Key)]), value: (s) => t(`se.z.${s.state}` as Key) },
     { key: 'betrag', label: t('re.betrag'), value: (s) => (s.naechster_lauf?.brutto != null ? geld(s.naechster_lauf.brutto) : '') },
   ])
   let reload = $state(0)
@@ -39,10 +39,10 @@
   async function umschalten(s: Serie) {
     error = null
     try {
-      const n = s.zustand === 'pausiert' ? await command('recurring_invoice.resume', { serie_id: s.serie_id }) : await command('recurring_invoice.pause', { serie_id: s.serie_id })
-      toast(t(n.zustand === 'pausiert' ? 'se.pausiert' : 'se.fortgesetzt'))
+      const n = s.state === 'pausiert' ? await command('recurring_invoice.resume', { recurring_invoice_id: s.recurring_invoice_id }) : await command('recurring_invoice.pause', { recurring_invoice_id: s.recurring_invoice_id })
+      toast(t(n.state === 'pausiert' ? 'se.pausiert' : 'se.fortgesetzt'))
       reload++
-      if (serie?.serie_id === s.serie_id) serie = n
+      if (serie?.recurring_invoice_id === s.recurring_invoice_id) serie = n
     } catch (e) {
       error = e
     }
@@ -64,16 +64,16 @@
     error = null
     try {
       const s = await command('recurring_invoice.create', {
-        kunde_id: f.kunde_id,
+        customer_id: f.kunde_id,
         positionen: f.zeilen.filter((z) => z.produkt_id).map((z) => ({ produkt_id: z.produkt_id, menge: z.menge || '1' })),
         intervall: f.intervall,
         erster_lauf: f.erster_lauf,
-        letzter_tag: f.ohneEnde ? undefined : f.letzter_tag,
+        last_day: f.ohneEnde ? undefined : f.letzter_tag,
         ausstellen: f.ausstellen,
         senden: f.ausstellen && f.senden,
-      } as never)
+      })
       toast(t('se.angelegt'))
-      go(`${basis}/${s.serie_id}`)
+      go(`${basis}/${s.recurring_invoice_id}`)
     } catch (err) {
       error = err
     } finally {
@@ -86,7 +86,7 @@
   $effect(() => {
     if (!id || id === 'neu') return
     error = null
-    query('recurring_invoice.get', { serie_id: id }).then(
+    query('recurring_invoice.get', { recurring_invoice_id: id }).then(
       (s) => (serie = s),
       (e) => (error = e),
     )
@@ -96,13 +96,13 @@
 <Refusal {error} />
 <Table label={t('ein.tab.wiederkehrend')} columns={cols} liste="recurring_invoice.list" {reload}>
   {#snippet cell(r, c)}
-    {#if c.key === 'kunde'}<a href={`#${basis}/${r.serie_id}`}>{r.kunde}</a>
+    {#if c.key === 'kunde'}<a href={`#${basis}/${r.recurring_invoice_id}`}>{r.customer}</a>
     {:else if c.key === 'betrag'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}"><Glosse text={c.value(r)} /></span>
+    {:else if c.key === 'state'}<span class="status {punkt(r.state)}"><Glosse text={c.value(r)} /></span>
     {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
   {#snippet actions(r)}
-    {#if r.zustand !== 'beendet'}<button type="button" class="btn" aria-pressed={r.zustand === 'pausiert'} onclick={() => umschalten(r)}>{t(r.zustand === 'pausiert' ? 'se.fortsetzen' : 'se.pausieren')}</button>{/if}
+    {#if r.state !== 'beendet'}<button type="button" class="btn" aria-pressed={r.state === 'pausiert'} onclick={() => umschalten(r)}>{t(r.state === 'pausiert' ? 'se.fortsetzen' : 'se.pausieren')}</button>{/if}
   {/snippet}
 </Table>
 <p class="actions left unter"><a class="btn" href={`#${basis}/neu`}>{t('se.neu')}</a></p>
@@ -111,7 +111,7 @@
   <Sheet title={t('se.neu')} sub={t('se.zeile')} close={'#' + basis} {trail}>
     <form id="se-form" onsubmit={anlegen}>
       <label class="field"><span>{t('re.kunde')}</span>
-        <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.geschaeftspartner_id)}<option value={k.geschaeftspartner_id}>{k.name}</option>{/each}</select>
+        <select bind:value={f.kunde_id} required aria-label={t('re.kunde')}><option value="" disabled>{t('re.kunde.waehlen')}</option>{#each kunden as k (k.business_partner_id)}<option value={k.business_partner_id}>{k.name}</option>{/each}</select>
       </label>
       {#each f.zeilen as z, i (i)}
         <div class="paar">
@@ -145,28 +145,28 @@
     {/snippet}
   </Sheet>
 {:else if id}
-  <Sheet title={serie ? serie.kunde : t('ein.tab.wiederkehrend')} sub={serie ? `${t(`se.i.${serie.intervall}` as Key)} · ${t(`se.z.${serie.zustand}` as Key)}` : undefined} close={'#' + basis} {trail}>
+  <Sheet title={serie ? serie.customer : t('ein.tab.wiederkehrend')} sub={serie ? `${t(`se.i.${serie.intervall}` as Key)} · ${t(`se.z.${serie.state}` as Key)}` : undefined} close={'#' + basis} {trail}>
     {#if serie}
       <div class="note" data-testid="naechster-lauf">
-        <p><strong>{t('se.naechster')}:</strong> {serie.naechster_lauf ? `${datum(serie.naechster_lauf.datum)} · ${geld(serie.naechster_lauf.brutto ?? serie.naechster_lauf.netto)}` : t('se.keiner')}</p>
+        <p><strong>{t('se.naechster')}:</strong> {serie.naechster_lauf ? `${datum(serie.naechster_lauf.date)} · ${geld(serie.naechster_lauf.brutto ?? serie.naechster_lauf.netto)}` : t('se.keiner')}</p>
         {#if serie.naechste_termine.length}<p class="small">{t('se.termine')}: {serie.naechste_termine.map((d) => datum(d)).join(' · ')}</p>{/if}
       </div>
       <dl class="kv">
         <div><dt>{t('se.erster')}</dt><dd>{datum(serie.erster_lauf)}</dd></div>
-        <div><dt>{t('se.ende')}</dt><dd>{serie.letzter_tag ? datum(serie.letzter_tag) : t('se.ohne_ende')}</dd></div>
+        <div><dt>{t('se.ende')}</dt><dd>{serie.last_day ? datum(serie.last_day) : t('se.ohne_ende')}</dd></div>
         <div><dt>{t('se.ausstellen')}</dt><dd>{t(serie.ausstellen ? 'se.ja' : 'se.nein')}</dd></div>
       </dl>
       <h3>{t('se.laeufe')}</h3>
       <ul class="rows">
-        {#each serie.laeufe as l (l.datum)}
-          <li class="row static lauf"><span>{datum(l.datum)}</span>{#if l.rechnung_id}<a href={'#/einnahmen/rechnungen/' + l.rechnung_id}>{t('se.zum_entwurf')}</a>{:else if l.rueckfrage_id}<a href="#/eingang">{t('se.rueckfrage')}</a>{/if}</li>
+        {#each serie.laeufe as l (l.date)}
+          <li class="row static lauf"><span>{datum(l.date)}</span>{#if l.invoice_id}<a href={'#/einnahmen/rechnungen/' + l.invoice_id}>{t('se.zum_entwurf')}</a>{:else if l.question_id}<a href="#/eingang">{t('se.rueckfrage')}</a>{/if}</li>
         {:else}
           <li class="quiet">{t('se.noch_keiner')}</li>
         {/each}
       </ul>
     {/if}
     {#snippet foot()}
-      {#if serie && serie.zustand !== 'beendet'}<button type="button" class="btn primary" onclick={() => umschalten(serie!)}>{t(serie.zustand === 'pausiert' ? 'se.fortsetzen' : 'se.pausieren')}</button>{/if}
+      {#if serie && serie.state !== 'beendet'}<button type="button" class="btn primary" onclick={() => umschalten(serie!)}>{t(serie.state === 'pausiert' ? 'se.fortsetzen' : 'se.pausieren')}</button>{/if}
     {/snippet}
   </Sheet>
 {/if}

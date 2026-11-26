@@ -16,15 +16,15 @@
   laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), () => {}))
   const e = $derived(est.e)
   const n = $derived(e ? naechster(e, ms, t as never) : null)
-  const fertig = $derived(e ? e.abschnitte.filter((a) => a.erledigt).length : 0)
-  const zuTun = $derived(e?.abschnitte.filter((a) => !a.erledigt) ?? [])
+  const fertig = $derived(e ? e.abschnitte.filter((a) => a.done).length : 0)
+  const zuTun = $derived(e?.abschnitte.filter((a) => !a.done) ?? [])
   const fehlt = $derived(e?.belege.filter((b) => !b.da) ?? [])
   const ziel = (a: string) => ((SCHRITTE as readonly string[]).includes(a) ? pfad(a) : '#/privat/est/anlagen')
 </script>
 
 <Refusal error={est.error} />
 {#if app.info?.betriebe.length}
-  <p class="small" data-testid="hh-betriebe"><span class="term" use:tip={t('bt.tip')}>{t('bt.zeile', { namen: app.info.betriebe.map((b) => b.bezeichnung).join(', ') })}</span> · <a href="#/konto/unternehmen/betriebe">{t('bt.alle')}</a></p>
+  <p class="small" data-testid="hh-betriebe"><span class="term" use:tip={t('bt.tip')}>{t('bt.zeile', { namen: app.info.betriebe.map((b) => b.name).join(', ') })}</span> · <a href="#/konto/unternehmen/betriebe">{t('bt.alle')}</a></p>
 {/if}
 {#if e && n}
   <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
@@ -40,12 +40,12 @@
       </p>
     </div>
     <div class="schaetzung">
-      <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.richtung === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
-{#if e.einfach.betrag === null || e.einfach.betrag === undefined}<EstZurueck {e} />{:else}      <p class="hero" data-testid="schaetzung">{eur(String(e.einfach.betrag).replace('-', ''))}</p>
+      <p class="label"><span class="term" use:tip={t('es.schaetzung.tip')}>{t(e.einfach.direction === 'nachzahlung' ? 'es.nachzahlung' : 'es.erstattung')}</span></p>
+{#if e.einfach.amount === null || e.einfach.amount === undefined}<EstZurueck {e} />{:else}      <p class="hero" data-testid="schaetzung">{eur(String(e.einfach.amount).replace('-', ''))}</p>
       <p class="small">{e.einfach.satz} {e.schaetzung}.</p>{/if}
       <details class="wie">
         <summary class="small">{t('es.wie')}</summary>
-        <dl>{#each e.einfach.zeilen as z (z.label)}<div><dt>{z.label}</dt><dd class="num">{eur(z.betrag)}</dd></div>{/each}</dl>
+        <dl>{#each e.einfach.rows as z (z.label)}<div><dt>{z.label}</dt><dd class="num">{eur(z.amount)}</dd></div>{/each}</dl>
       </details>
     </div>
   </section>
@@ -62,7 +62,7 @@
   <section class="block">
     <h2 class="label"><span>{t('eb.title')}</span><span>{t('eb.stand', { n: e.belege.length - fehlt.length, m: e.belege.length })}</span></h2>
     <ul class="plain liste">
-      {#each fehlt.slice(0, 3) as b (b.angabe_id)}<li><span>{t('eb.fehlt', { was: b.art })}</span><a class="btn" href="#/belege">{t('eb.hoch')}</a></li>{/each}
+      {#each fehlt.slice(0, 3) as b (b.angabe_id)}<li><span>{t('eb.fehlt', { was: b.kind })}</span><a class="btn" href="#/belege">{t('eb.hoch')}</a></li>{/each}
       <li><span class="quiet">{e.belege_hinweis}</span><a class="btn" href="#/belege">{t('eb.alle')}</a></li>
     </ul>
   </section>

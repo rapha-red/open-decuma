@@ -105,8 +105,7 @@ impl I {
             json!({ "valid_from": "2026-01-01", "besteuerungsart": besteuerung, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-            .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
         (t, m)
     }
     /// A Mandant with a Steuernummer and no master data from a date yet.
@@ -179,8 +178,7 @@ impl I {
             .await
             .unwrap();
         let d: Value = r.json().await.unwrap();
-        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
-            .await
+        self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
     }
     /// A Beleg captured with one line; `bezahlt` "noch_offen", "bank", "bar".
     #[allow(clippy::too_many_arguments)]
@@ -257,7 +255,9 @@ impl I {
     }
     /// Soll minus Haben of a Konto up to a day.
     async fn saldo(&self, t: &str, m: &str, konto: &str, bis: &str) -> Betrag {
-        dec(&self.q(t, m, "konto.ledger_sheet", json!({ "konto": konto, "bis": bis })).await["endsaldo"])
+        dec(&self
+            .q(t, m, "konto.ledger_sheet", json!({ "konto": konto, "bis": bis }))
+            .await["endsaldo"])
     }
     async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Value {
         let l = self.q(t, m, "filing.get", json!({ "meldung": meldung })).await;
@@ -303,12 +303,7 @@ async fn the_manual_way_alone() {
         )
         .await;
     let l = i
-        .q(
-            &t,
-            &m,
-            "open_item.list",
-            json!({ "filter": { "state": ["offen"] } }),
-        )
+        .q(&t, &m, "open_item.list", json!({ "filter": { "state": ["offen"] } }))
         .await;
     assert_eq!(l["total"], 1, "{l}");
     assert_eq!(
@@ -490,9 +485,7 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]), b("8.40"));
-    let mar = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-        .await;
+    let mar = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert!(
         !mar["checks"]
             .as_array()
@@ -569,9 +562,14 @@ async fn two_posten_a_partial_payment_and_loesen() {
         )
         .await;
     assert_eq!((s, r["next_step"].as_str()), (409, Some("Zuordnung lösen")), "{r}");
-    let g = i.ok(&t, &m, "bank_transaction.unassign", json!({ "umsatz_id": u[0] })).await;
+    let g = i
+        .ok(&t, &m, "bank_transaction.unassign", json!({ "umsatz_id": u[0] }))
+        .await;
     assert_eq!(g["storno_ids"].as_array().unwrap().len(), 1);
-    assert_eq!(dec(&i.posten(&t, &m, &re[0]["buchung_id"]).await["remainder"]), b("1190.00"));
+    assert_eq!(
+        dec(&i.posten(&t, &m, &re[0]["buchung_id"]).await["remainder"]),
+        b("1190.00")
+    );
     assert_eq!(
         i.q(&t, &m, "bank_transaction.get", json!({ "umsatz_id": u[0] })).await["state"],
         "offen"
@@ -601,12 +599,7 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
         "{e}"
     );
     let v = i
-        .q(
-            &t,
-            &m,
-            "case.get",
-            json!({ "case_id": e["rows"][0]["case_id"] }),
-        )
+        .q(&t, &m, "case.get", json!({ "case_id": e["rows"][0]["case_id"] }))
         .await;
     assert_eq!(v["umsatz_id"].as_str(), Some(u[0].as_str()), "{v}");
     assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 0);
@@ -665,12 +658,7 @@ async fn the_eingang_lists_what_waits_first_and_names_a_vorgang_by_its_subject()
     assert_eq!(z, ["rueckfrage", "neu"], "{e}");
     assert_eq!(e["rows"][0]["zeile"], "Musterbank, -50,00 € vom 27.02.2026", "{e}");
     let v = i
-        .q(
-            &t,
-            &m,
-            "case.get",
-            json!({ "case_id": e["rows"][0]["case_id"] }),
-        )
+        .q(&t, &m, "case.get", json!({ "case_id": e["rows"][0]["case_id"] }))
         .await;
     assert_eq!(
         (v["title"].as_str(), v["amount"].as_str()),
@@ -683,12 +671,7 @@ async fn the_eingang_lists_what_waits_first_and_names_a_vorgang_by_its_subject()
     );
     // An unread Beleg has no subject yet: no title, the sheet names it by its number.
     let v = i
-        .q(
-            &t,
-            &m,
-            "case.get",
-            json!({ "case_id": e["rows"][1]["case_id"] }),
-        )
+        .q(&t, &m, "case.get", json!({ "case_id": e["rows"][1]["case_id"] }))
         .await;
     assert!(v["title"].is_null() && v["amount"].is_null(), "{v}");
     i.ende().await;
@@ -753,9 +736,7 @@ async fn istversteuerung_golden() {
     // (ja-abschluss-044).
     assert_eq!(i.saldo(&t, &m, "3816", "2026-03-31").await, b("-190.00"));
     assert!(i.saldo(&t, &m, "3806", "2026-03-31").await.is_zero());
-    let maerz = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-        .await;
+    let maerz = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert!(
         !maerz["checks"]
             .as_array()
@@ -990,12 +971,11 @@ async fn loesen_in_a_festgeschriebenen_period() {
         json!({ "meldung": "ustva-2026-04", "transferticket": "et-ist" }),
     )
     .await;
-    let g = i.ok(&t, &m, "bank_transaction.unassign", json!({ "umsatz_id": u[0] })).await;
+    let g = i
+        .ok(&t, &m, "bank_transaction.unassign", json!({ "umsatz_id": u[0] }))
+        .await;
     assert_eq!(codes(&g), ["period_already_filed"]);
-    assert_eq!(
-        i.q(&t, &m, "filing.get", mel).await["state"],
-        "berichtigung_noetig"
-    );
+    assert_eq!(i.q(&t, &m, "filing.get", mel).await["state"], "berichtigung_noetig");
     i.ende().await;
 }
 
@@ -1172,9 +1152,7 @@ async fn kleinunternehmer_threshold() {
     assert_eq!(kz70["date"], "2026-05-11");
     // A later Meldung of the year is computed and released like any other; Kennzahl 70 is not
     // repeated by the setting of the rule data (kz70_folgemeldungen), never a block.
-    let juni = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" }))
-        .await;
+    let juni = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
     assert!(
         juni["checks"].as_array().unwrap().iter().all(|p| p["ok"] == true),
         "{juni}"
@@ -1378,7 +1356,12 @@ async fn the_seed_reconciles() {
         "{l}"
     );
     let blatt = i
-        .q(&t, &m, "konto.ledger_sheet", json!({ "konto": "1800", "bis": "2026-03-31" }))
+        .q(
+            &t,
+            &m,
+            "konto.ledger_sheet",
+            json!({ "konto": "1800", "bis": "2026-03-31" }),
+        )
         .await;
     assert_eq!(
         dec(&blatt["endsaldo"]),
@@ -1386,7 +1369,12 @@ async fn the_seed_reconciles() {
         "statement 14,897.00 without the open fee of -10.00"
     );
     let tg = i
-        .q(&t, &m, "konto.ledger_sheet", json!({ "konto": "1810", "bis": "2026-03-31" }))
+        .q(
+            &t,
+            &m,
+            "konto.ledger_sheet",
+            json!({ "konto": "1810", "bis": "2026-03-31" }),
+        )
         .await;
     assert_eq!(dec(&tg["endsaldo"]), b("5000.00"));
     let konten = i.q(&t, &m, "bank_account.list", json!({})).await;
@@ -1724,9 +1712,7 @@ async fn unresolved_bankumsaetze_need_a_reason_at_the_freigabe() {
     let freigeben = |t: String, m: String, ohne: Value| {
         let i = &i;
         async move {
-            let l = i
-                .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-                .await;
+            let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
             i.cmd(
                 &t,
                 &m,
@@ -1748,9 +1734,7 @@ async fn unresolved_bankumsaetze_need_a_reason_at_the_freigabe() {
         &[("2026-03-12", "-119.00", "Muster Software Ltd", "Abo März")],
     )
     .await;
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert_eq!(l["offene_bankumsaetze"].as_array().unwrap().len(), 1, "{l}");
     assert_eq!(l["next_step"]["code"], "bankumsaetze_klaeren", "{l}");
     assert!(
@@ -1783,9 +1767,7 @@ async fn unresolved_bankumsaetze_need_a_reason_at_the_freigabe() {
     let u = i
         .liefern(&t, &m, &k, &[("2026-03-12", "500.00", "Muster Kunde", "Zahlung")])
         .await;
-    let l = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }))
-        .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert_eq!(l["freigabe_fehlt"]["code"], "bankumsaetze_bestaetigen", "{l}");
     let (s, r) = freigeben(t.clone(), m.clone(), json!([{ "umsatz_id": u[0], "reason": " " }])).await;
     assert_eq!(s, 409, "a reason is required: {r}");
@@ -1839,9 +1821,7 @@ async fn an_overpayment_answer_on_kz41_is_refused() {
         .find(|z| z["state"] == "rueckfrage")
         .unwrap()
         .clone();
-    let v = i
-        .q(&t, &m, "case.get", json!({ "case_id": zeile["case_id"] }))
-        .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": zeile["case_id"] })).await;
     let rf = v["questions"][0]["question_id"].clone();
     let (s, r) = i
         .cmd(
@@ -1888,7 +1868,12 @@ async fn the_end_to_end_reference_matches_before_the_reference_text() {
         )
         .await;
     let a = i
-        .q(&t, &m, "bank_transaction.get", json!({ "umsatz_id": r["umsatz_ids"][0] }))
+        .q(
+            &t,
+            &m,
+            "bank_transaction.get",
+            json!({ "umsatz_id": r["umsatz_ids"][0] }),
+        )
         .await;
     let gruende: Vec<&str> = a["candidates"][0]["reasons"]
         .as_array()

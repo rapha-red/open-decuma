@@ -66,14 +66,14 @@ export const neueAdresse = () => `test-${randomUUID().slice(0, 8)}@example.com`
 export async function konto(page: Page, opts: { mandant?: string; sprache?: 'de' | 'en' } = {}) {
   const email = neueAdresse()
   const r = page.request
-  expect((await api(r, 'commands', 'account.register', { email, passwort: PASSWORT })).status).toBe(200)
+  expect((await api(r, 'commands', 'account.register', { email, password: PASSWORT })).status).toBe(200)
   const token = new URL((await link(r, email)).replace('/#/', '/')).searchParams.get('token')
   expect((await api(r, 'commands', 'account.confirm_email', { token })).status).toBe(200)
-  expect((await api(r, 'commands', 'session.sign_in', { email, passwort: PASSWORT })).status).toBe(200)
-  if (opts.sprache) await api(r, 'commands', 'account.set_data', { sprache: opts.sprache, anzeigename: 'Erika Muster' })
+  expect((await api(r, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).toBe(200)
+  if (opts.sprache) await api(r, 'commands', 'account.set_data', { language: opts.sprache, display_name: 'Erika Muster' })
   let mandant: string | undefined
   if (opts.mandant) {
-    const m = await api(r, 'commands', 'mandant.create', { anzeigename: opts.mandant, mandantenart: 'juristische_person', rechtsform: 'gmbh' })
+    const m = await api(r, 'commands', 'mandant.create', { display_name: opts.mandant, mandantenart: 'juristische_person', rechtsform: 'gmbh' })
     mandant = m.body.mandant_id
   }
   return { email, mandant }
@@ -132,7 +132,7 @@ export async function einliefern(r: APIRequestContext, mandant: string, seiten: 
     expect(res.status(), await res.text()).toBe(200)
     hashes.push((await res.json()).hash)
   }
-  const e = await api(r, 'commands', 'beleg.deliver', { seiten: hashes }, { 'Decuma-Mandant': mandant })
+  const e = await api(r, 'commands', 'beleg.deliver', { pages: hashes }, { 'Decuma-Mandant': mandant })
   expect(e.status, JSON.stringify(e.body)).toBe(200)
   return e.body
 }
@@ -162,10 +162,10 @@ export async function stepUp(page: Page, passwort = PASSWORT) {
 /** Switches the second factor on for the signed-in Account, at the instance time; returns the secret.
  * Critical Commands (Freigabe, API-Schlüssel, deletion, password) need it (ADR 0036). */
 export async function faktorAn(r: APIRequestContext) {
-  const f = await api(r, 'commands', 'account.second_factor.set_up', { passwort: PASSWORT })
+  const f = await api(r, 'commands', 'account.second_factor.set_up', { password: PASSWORT })
   expect(f.status, JSON.stringify(f.body)).toBe(200)
   const zeit = Date.parse((await (await r.get('/health')).json()).time)
-  const b = await api(r, 'commands', 'account.second_factor.confirm', { code: totp(f.body.geheimnis, zeit) })
+  const b = await api(r, 'commands', 'account.second_factor.confirm', { code: totp(f.body.secret, zeit) })
   expect(b.status, JSON.stringify(b.body)).toBe(200)
-  return f.body.geheimnis as string
+  return f.body.secret as string
 }

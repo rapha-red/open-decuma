@@ -33,17 +33,17 @@ async fn main() -> Result<(), decuma_sdk::Error> {
 
     // The Inhaber (a person, signed in) decides what the key may do alone: bookings up to 1000.00.
     let inhaber = Client::new(&url)
-        .anmelden("erika.muster@example.com", "muster-passwort-2026", None) // leakguard: allow (password of the synthetic seed)
+        .sign_in("erika.muster@example.com", "muster-passwort-2026", None) // leakguard: allow (password of the synthetic seed)
         .await?;
-    let mandant = inhaber.mandant_list(&Default::default()).await?.zeilen[0].mandant_id;
+    let mandant = inhaber.mandant_list(&Default::default()).await?.rows[0].mandant_id;
     inhaber
         .mandant(mandant)
         .approval_policy_set_cell(
-            &types::FreigaberichtlinieZelleSetzenPayload {
-                freigabeklasse: types::Freigabeklasse::LedgerWrite,
-                spalte: types::Spalte::ApiSchluessel,
+            &types::ApprovalPolicySetCellPayload {
+                approval_class: types::Freigabeklasse::LedgerWrite,
+                column: types::Spalte::ApiSchluessel,
                 entscheidung: types::Entscheidung::DarfAllein,
-                bis_betrag: Some("1000.00".parse().unwrap()),
+                until_amount: Some("1000.00".parse().unwrap()),
             },
             &Opts::default(),
         )
@@ -70,24 +70,24 @@ async fn main() -> Result<(), decuma_sdk::Error> {
     println!(
         "{} tools; buchung.post: {:?}, Begruendung required: {}",
         werkzeuge.len(),
-        buchen.freigabeklasse,
-        buchen.begruendung_pflicht
+        buchen.approval_class,
+        buchen.rationale_required
     );
 
     let mut ausgang = Vec::new();
-    for (befehl, payload, begruendung) in vorschlaege {
+    for (befehl, payload, rationale) in vorschlaege {
         if !werkzeuge.iter().any(|w| w.name == befehl) {
             ausgang.push("kein_werkzeug".to_string());
             continue;
         }
         let pruefung = agent
             .command_check(&types::BefehlPruefenPayload {
-                befehl: befehl.into(),
+                command: befehl.into(),
                 payload: payload.clone(),
-                begruendung: Some(begruendung.into()),
+                rationale: Some(rationale.into()),
             })
             .await?;
-        match pruefung.ergebnis {
+        match pruefung.result {
             types::BefehlPruefenErgebnis::BrauchtMenschen => {
                 println!(
                     "stop: {befehl} needs a human: {}",
@@ -111,7 +111,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         }
         // The same key repeats safely: a retry after a lost answer returns this result, books nothing twice.
         let opts = Opts {
-            begruendung: Some(begruendung.into()),
+            rationale: Some(rationale.into()),
             idempotency_key: Some(format!(
                 "agent-beispiel-{}",
                 payload["rows"][0]["amount"].as_str().unwrap()
@@ -119,7 +119,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         };
         match agent.command::<_, Value>(befehl, &payload, &opts).await {
             Ok(e) => {
-                println!("done: {befehl} -> Buchung {}", e.wert["number"]);
+                println!("done: {befehl} -> Buchung {}", e.value["number"]);
                 ausgang.push("ausgefuehrt".into());
             }
             // The handler's own refusals show only on execution.
@@ -136,12 +136,12 @@ async fn main() -> Result<(), decuma_sdk::Error> {
 
     assert_eq!(ausgang, ["abgelehnt", "ausgefuehrt", "braucht_menschen"]);
     // The Journal is the independent witness: exactly one such Buchung, also after a second run.
-    let abfrage = types::Listenabfrage {
+    let params = types::Listenabfrage {
         text: Some("Wechselgeld in die Kasse".into()),
         ..Default::default()
     };
-    let buchungen: Vec<types::Buchung> = agent.zeilen("journal.list", &abfrage).await?;
-    let gleiche = buchungen.iter().filter(|b| b.datum.to_string() == "2026-01-20").count();
+    let buchungen: Vec<types::Buchung> = agent.rows("journal.list", &params).await?;
+    let gleiche = buchungen.iter().filter(|b| b.date.to_string() == "2026-01-20").count();
     assert_eq!(gleiche, 1, "{buchungen:?}");
     println!("agent example: ok");
     Ok(())

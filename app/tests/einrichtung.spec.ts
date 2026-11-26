@@ -42,7 +42,7 @@ test('Einrichtungslink: Account ohne Bestätigungsmail, zweiter Faktor, Onboardi
   await page.goto('about:blank')
   await page.goto(ziel)
   await expect(page.getByRole('heading', { name: 'Dieser Einrichtungslink wurde schon verwendet' })).toBeVisible()
-  await expect(page.getByText('docker compose exec decuma decuma einrichtungslink')).toBeVisible()
+  await expect(page.getByText('docker compose exec decuma decuma setup-link')).toBeVisible()
   await a11y(page)
 })
 
@@ -69,5 +69,5 @@ test('selbst gehostet ohne Account: die Anmeldung zeigt den Einrichtungsbefehl f
   })
   await page.goto('/#/anmelden')
   await expect(page.getByRole('heading', { name: 'Diese Installation hat noch keinen Account' })).toBeVisible()
-  await expect(page.getByText('docker compose exec decuma decuma einrichtungslink')).toBeVisible()
+  await expect(page.getByText('docker compose exec decuma decuma setup-link')).toBeVisible()
 })

@@ -2026,7 +2026,7 @@ const JOURNAL: Spalten = Spalten {
         "pos",
         "konto",
         "konto_bezeichnung",
-        "seite",
+        "page",
         "amount",
         "steuerschluessel",
         "role",

@@ -1571,12 +1571,12 @@ impl Command for LohnkontoLesen {
                 continue;
             };
             let zweig = |namen: &[&str]| -> Decimal {
-                x["beitraege"]["zeilen"]
+                x["beitraege"]["rows"]
                     .as_array()
                     .into_iter()
                     .flatten()
                     .filter(|z| namen.iter().any(|n| z["zweig"] == *n))
-                    .map(|z| d(&z["arbeitnehmer"]))
+                    .map(|z| d(&z["employee"]))
                     .sum()
             };
             let z = LohnkontoZeile {

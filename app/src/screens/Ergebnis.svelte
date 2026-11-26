@@ -41,7 +41,7 @@
   let erhalten = $state('')
   let error = $state<unknown>(null)
   let busy = $state(false)
-  let nach = $state<{ warnungen?: { code: string; text: string }[] } | null>(null)
+  let nach = $state<{ warnings?: { code: string; text: string }[] } | null>(null)
 
   $effect(() => {
     if (!gelesen) return
@@ -65,13 +65,13 @@
       const brutto = dezimal(cent(werte.brutto)!)
       // One line: the gross amount as typed decides; several lines stay as read.
       const zeilen = z.length > 1
-        ? z.map((l: (typeof z)[number]) => ({ kategorie: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
-        : [{ kategorie: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
+        ? z.map((l: (typeof z)[number]) => ({ category: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
+        : [{ category: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
       const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,
-        vorgang_id: e!.vorgang_id ?? undefined,
-        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, zeilen },
-        bezahlt,
+        case_id: e!.case_id ?? undefined,
+        belegdaten: { aussteller: werte.aussteller, belegdatum: werte.belegdatum, leistungsdatum: leistungsdatum || undefined, rechnung_erhalten_am: erhalten || undefined, rechnungsnummer: (gelesen?.rechnungsnummer?.wert as string) ?? undefined, brutto, rows: zeilen },
+        paid: bezahlt,
       })
       nach = r
       zaehlen()
@@ -115,15 +115,15 @@
     <p class="actions left"><a class="btn" href={href(`/belege/alle/${e.beleg_id}`, { von: hier })}>{t('karte.dublette.ansehen')}</a><a class="link-btn" href="#/eingang/einstellungen">{t('karte.dublette.einstellung')}</a></p>
   {:else if e}
     {#if e.dublette_von}<Warnungen warnungen={karte.warnungen} />{/if}
-    {#if !e.vorgang_id || privat()}
+    {#if !e.case_id || privat()}
       <p>{t('karte.privat')}</p>
       <p><a class="btn" href={href(`/belege/alle/${e.beleg_id}`, { von: hier })}>{t('karte.ansehen')}</a></p>
     {:else if !gelesen}
       <p>{t('karte.ungelesen')}</p>
-      <p class="actions left"><a class="btn primary" href={href('/eingang/neu', { beleg: e.beleg_id, vorgang: e.vorgang_id, von: hier })}>{t('karte.erfassen')}</a></p>
+      <p class="actions left"><a class="btn primary" href={href('/eingang/neu', { beleg: e.beleg_id, vorgang: e.case_id, von: hier })}>{t('karte.erfassen')}</a></p>
     {:else if karte.gebucht}
-      <Warnungen warnungen={nach?.warnungen} />
-      <p class="actions left"><a class="btn" href={href(`${hier}/${e.vorgang_id}`)}>{t('karte.ansehen')}</a></p>
+      <Warnungen warnungen={nach?.warnings} />
+      <p class="actions left"><a class="btn" href={href(`${hier}/${e.case_id}`)}>{t('karte.ansehen')}</a></p>
     {:else}
       <div class="felder">
         {#each NAMEN as n (n)}
@@ -158,7 +158,7 @@
       <Refusal {error} />
       <p class="actions left">
         {#if !offen.length && !fehlt.length}<button type="button" class="btn primary" disabled={busy} onclick={buchen}>{t('karte.passt')}</button>{/if}
-        <a class="btn" href={href(`${hier}/${e.vorgang_id}`)}>{t('karte.ansehen')}</a>
+        <a class="btn" href={href(`${hier}/${e.case_id}`)}>{t('karte.ansehen')}</a>
       </p>
       {#if offen.length || fehlt.length}<p class="quiet">{t('karte.erst_pruefen')}</p>{/if}
     {/if}

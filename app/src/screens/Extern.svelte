@@ -18,7 +18,7 @@
 
   let { zeilen }: { zeilen: Meldungszeile[] } = $props()
   const close = '#/steuern/meldungen'
-  const wahl = $derived(zeilen.filter((z) => z.zustand !== 'uebermittelt' && z.zustand !== 'berichtigung_noetig'))
+  const wahl = $derived(zeilen.filter((z) => z.state !== 'uebermittelt' && z.state !== 'berichtigung_noetig'))
   let meldung = $state(untrack(() => route.query.meldung ?? ''))
   $effect(() => {
     if (!meldung && wahl.length) meldung = wahl[0].meldung
@@ -31,7 +31,7 @@
   $effect(() => {
     const z = zeile
     if (!z) return
-    lesen<Formular>('form_definition.get', { meldungsart: 'umsatzsteuer_voranmeldung', datum: z.von }).then((f) => (formular = f), (e) => (error = e))
+    lesen<Formular>('form_definition.get', { meldungsart: 'umsatzsteuer_voranmeldung', date: z.von }).then((f) => (formular = f), (e) => (error = e))
     // the Kennzahlen the Buchungen fill come first, the others fold away
     meldungLesen(z.meldung).then(
       (m) => (genutzt = m.kennzahlen.filter((k) => k.kennzahl && Number(k.gemeldet) !== 0).map((k) => k.kennzahl!)),
@@ -41,7 +41,7 @@
   const felder = $derived((formular?.kennzahlen ?? []).filter((k) => k.kennzahl && k.kennzahl !== '10' && k.kennzahl !== '83'))
   const zuerst = $derived(felder.filter((k) => genutzt.includes(k.kennzahl!)))
   const weitere = $derived(felder.filter((k) => !genutzt.includes(k.kennzahl!)))
-  const euro = (k: Formular['kennzahlen'][number]) => (k.einheit ? k.einheit === 'euro' : k.art === 'bemessungsgrundlage')
+  const euro = (k: Formular['kennzahlen'][number]) => (k.einheit ? k.einheit === 'euro' : k.kind === 'bemessungsgrundlage')
 
   let werte = $state<Record<string, string>>({})
   let ticket = $state('')
@@ -62,12 +62,12 @@
     try {
       const protokoll = datei ? (await hochladen(datei)).hash : undefined
       const w: Record<string, string> = {}
-      for (const k of [...felder, { kennzahl: '83', art: 'summe', einheit: 'cent' } as Formular['kennzahlen'][number]]) {
+      for (const k of [...felder, { kennzahl: '83', kind: 'summe', einheit: 'cent' } as Formular['kennzahlen'][number]]) {
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
-      const r = await ausfuehren('filing.record_external', { meldung, uebermittelt_am: am, transferticket: ticket.trim(), werte: w, protokoll })
-      toast([t('extern.gespeichert'), ...(r.warnungen ?? []).map((x) => x.text)].join(' '))
+      const r = await ausfuehren('filing.record_external', { meldung, transmitted_on: am, transferticket: ticket.trim(), werte: w, log: protokoll })
+      toast([t('extern.gespeichert'), ...(r.warnings ?? []).map((x) => x.text)].join(' '))
       go(`/steuern/${r.meldung ?? meldung}`)
     } catch (x) {
       error = x
@@ -79,7 +79,7 @@
 
 {#snippet feld(k: Formular['kennzahlen'][number])}
   <label class="field kz">
-    <span><span class="term" use:tip={`${k.bezeichnung}. ${k.quelle.text}`}>{labelVon(k)}</span> <span class="mono quiet">Kz {k.kennzahl}</span><br /><span class="quiet klein">{t(euro(k) ? 'extern.euro' : 'extern.cent')}</span></span>
+    <span><span class="term" use:tip={`${k.name}. ${k.quelle.text}`}>{labelVon(k)}</span> <span class="mono quiet">Kz {k.kennzahl}</span><br /><span class="quiet klein">{t(euro(k) ? 'extern.euro' : 'extern.cent')}</span></span>
     <input class="betrag" inputmode="decimal" placeholder={euro(k) ? '0' : '0,00'} autocomplete="off" bind:value={werte[k.kennzahl!]} aria-label={`Kz ${k.kennzahl}`} />
   </label>
 {/snippet}
@@ -90,7 +90,7 @@
   {:else}
     <form id="extern-form" class="extern" onsubmit={speichern}>
       <label class="field"><span>{t('extern.zeitraum')}</span>
-        <select bind:value={meldung}>{#each wahl as z (z.meldung)}<option value={z.meldung}>{z.bezeichnung}</option>{/each}</select>
+        <select bind:value={meldung}>{#each wahl as z (z.meldung)}<option value={z.meldung}>{z.name}</option>{/each}</select>
       </label>
       <fieldset>
         <legend><span class="term" use:tip={t('extern.kz.tip')}>{t('extern.kz')}</span></legend>

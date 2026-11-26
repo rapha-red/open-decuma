@@ -553,14 +553,14 @@ finish() {
     say "  }"
   fi
   say ""
-  link_command="docker compose exec decuma decuma einrichtungslink"
+  link_command="docker compose exec decuma decuma setup-link"
   if eingerichtet; then
-    say "This install has accounts already. A forgotten password, without SMTP: docker compose exec decuma decuma zugang-zuruecksetzen <e-mail>"
+    say "This install has accounts already. A forgotten password, without SMTP: docker compose exec decuma decuma reset-access <e-mail>"
   elif [ -t 1 ] && tty_available; then
     # Only to a terminal: in a log, the link would let whoever reads it create the first account.
     say "To create the first account, open this one-time link in your browser. Anyone who has it can use it, once:"
     # Not piped: the command checks that its own output is a terminal.
-    compose exec decuma decuma einrichtungslink || say "The link could not be made (the reason is above). Make one with: $link_command"
+    compose exec decuma decuma setup-link || say "The link could not be made (the reason is above). Make one with: $link_command"
   else
     say "To create the first account, make a one-time link in this folder, in a terminal, and open it in your browser:"
     say "  $link_command"

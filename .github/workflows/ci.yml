@@ -53,7 +53,7 @@ jobs:
           docker logs s3
           exit 1
       - name: Check the Regelwerk
-        run: cargo run -q -p decuma-server --bin decuma -- regelwerk-pruefen regelwerk
+        run: cargo run -q -p decuma-server --bin decuma -- check-rule-data regelwerk
       - name: Domain cases, invariants and coverage of the rule data (ADR 0038)
         run: cargo test -q -p decuma-meldung --test cases
       - run: cargo test --workspace

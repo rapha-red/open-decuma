@@ -118,10 +118,10 @@ fn kunde(sitz: &str, kundenart: &str, ust_idnr: Option<&str>) -> Geschaeftspartn
         _ => "CH",
     };
     serde_json::from_value(json!({
-        "geschaeftspartner_id": "00000000-0000-0000-0000-000000000001",
-        "rollen": ["kunde"], "name": "Beispiel Kunde GmbH", "strasse": "Beispielweg 2", "plz": "54321",
-        "ort": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
-        "erstellt_am": "2026-01-01T00:00:00Z"
+        "business_partner_id": "00000000-0000-0000-0000-000000000001",
+        "roles": ["kunde"], "name": "Beispiel Kunde GmbH", "street": "Beispielweg 2", "postal_code": "54321",
+        "city": "Beispielstadt", "land": land, "sitz": sitz, "ust_idnr": ust_idnr, "kundenart": kundenart,
+        "created_at": "2026-01-01T00:00:00Z"
     }))
     .expect("Geschaeftspartner")
 }
@@ -144,8 +144,8 @@ fn absender(ust_idnr: bool, steuernummer: bool) -> rechnung::Absender {
 
 fn position(kat: &str, schluessel: &str, satz: &str) -> rechnung::Position {
     serde_json::from_value(json!({
-        "pos": 1, "produkt_id": null, "bezeichnung": "Beratung", "menge": "10", "einheit": "Stunde",
-        "preis_netto": "100.00", "netto": "1000.00", "kategorie": kat, "steuersatz": satz,
+        "pos": 1, "produkt_id": null, "name": "Beratung", "menge": "10", "einheit": "Stunde",
+        "preis_netto": "100.00", "netto": "1000.00", "category": kat, "steuersatz": satz,
         "steuerschluessel": schluessel, "behandlung": ""
     }))
     .expect("Position")
@@ -693,7 +693,7 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             // Rechnung is complete; 7: an empty description is refused.
             let ohne_anschrift = serde_json::from_value::<Geschaeftspartner>({
                 let mut k = serde_json::to_value(&inland).unwrap();
-                k["strasse"] = json!(null);
+                k["street"] = json!(null);
                 k
             })
             .unwrap();

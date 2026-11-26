@@ -29,7 +29,7 @@
   const cols = $derived<Col<Produkt>[]>([
     { key: 'name', label: t('pr.name'), sort: true, value: (p) => p.name },
     { key: 'einheit', label: t('pr.einheit'), value: (p) => p.einheit },
-    { key: 'kategorie', label: t('pr.kategorie'), options: kats.map((k) => [k.schluessel, k.satz] as [string, string]), value: (p) => satzVon(p.kategorie) },
+    { key: 'category', label: t('pr.kategorie'), options: kats.map((k) => [k.schluessel, k.satz] as [string, string]), value: (p) => satzVon(p.category) },
     { key: 'preis_netto', label: t('pr.preis'), sort: true, value: (p) => geld(p.preis_netto) },
   ])
   let reload = $state(0)
@@ -55,7 +55,7 @@
       (r) => {
         if (gesucht !== id) return
         p = r.rows.find((x) => x.produkt_id === id) ?? null
-        if (p) f = { name: p.name, einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.kategorie, steuersatz: p.steuersatz == null ? '' : String(p.steuersatz), art: p.art, beschreibung: p.beschreibung ?? '' }
+        if (p) f = { name: p.name, einheit: p.einheit, preis: eingabe(cent(String(p.preis_netto))), kategorie: p.category, steuersatz: p.steuersatz == null ? '' : String(p.steuersatz), art: p.kind, beschreibung: p.description ?? '' }
       },
       (e) => (error = e),
     )
@@ -70,7 +70,7 @@
     busy = true
     error = null
     const c = cent(f.preis)
-    const eingabe = { name: f.name.trim(), einheit: f.einheit.trim(), preis_netto: c === null ? f.preis : dezimal(c), kategorie: f.kategorie, steuersatz: f.steuersatz || undefined, art: f.art as 'leistung' | 'lieferung', beschreibung: f.beschreibung.trim() || undefined }
+    const eingabe = { name: f.name.trim(), einheit: f.einheit.trim(), preis_netto: c === null ? f.preis : dezimal(c), category: f.kategorie, steuersatz: f.steuersatz || undefined, kind: f.art as 'leistung' | 'lieferung', description: f.beschreibung.trim() || undefined }
     try {
       if (p) await command('product.update', { produkt_id: p.produkt_id, ...eingabe })
       else await command('product.create', eingabe)
@@ -93,7 +93,7 @@
   }
 </script>
 
-<Table label={t('ein.tab.produkte')} columns={cols} liste="product.list" csv="produkte.csv" fest={{ archiviert: ['nein'] }} {reload}>
+<Table label={t('ein.tab.produkte')} columns={cols} liste="product.list" csv="produkte.csv" fest={{ archived: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'name'}<a href={`#${basis}/${r.produkt_id}`}>{r.name}</a>
     {:else if c.key === 'preis_netto'}<span class="betrag">{c.value(r)}</span>
@@ -130,7 +130,7 @@
     {:else if !error}<p class="quiet" role="status">{t('au.laedt')}</p>{/if}
     <Refusal {error} />
     {#snippet foot()}
-      {#if p && !p.archiviert_am}<button type="button" class="btn links-weg" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}
+      {#if p && !p.archived_at}<button type="button" class="btn links-weg" onclick={archivieren}>{t('gp.archivieren')}</button>{/if}
       <a class="btn" href={'#' + basis}>{t('aktion.abbrechen')}</a>
       <button type="submit" form="pr-form" class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
     {/snippet}

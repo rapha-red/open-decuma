@@ -30,22 +30,22 @@ const shot = async (page: Page, name: string, projekt: string) => {
 
 async function muster(page: Page) {
   await page.clock.setFixedTime(new Date(UHR))
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: PW })
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: PW })
   expect(r.status).toBe(200)
   const m = await api(page.request, 'queries', 'mandant.list')
-  return { 'Decuma-Mandant': m.body.zeilen[0].mandant_id as string }
+  return { 'Decuma-Mandant': m.body.rows[0].mandant_id as string }
 }
 
 /** Year-end 1 through the API: the purchase as Anlage, the asked amounts, the closing entries, aufstellen. */
 async function aufgestellt(page: Page, h: Record<string, string>) {
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  const jahr = { jahr: 2026 }
+  const jahr = { year: 2026 }
   const a = (await api(page.request, 'queries', 'asset.list', jahr, h)).body
-  for (const k of a.offene_kaeufe) ok(await api(page.request, 'commands', 'asset.create', { buchung_id: k.buchung_id, bezeichnung: 'Server', lieferung: '2026-07-01', jahre: 3, herkunft: 'eigene_schaetzung', begruendung: 'Einsatz im Betrieb drei Jahre' }, h))
+  for (const k of a.offene_kaeufe) ok(await api(page.request, 'commands', 'asset.create', { buchung_id: k.buchung_id, name: 'Server', lieferung: '2026-07-01', years: 3, origin: 'eigene_schaetzung', rationale: 'Einsatz im Betrieb drei Jahre' }, h))
   for (const [s, w] of [['rueckstellung_abschlusskosten', { betrag: '1500.00' }], ['hebesatz', { prozent: '400' }], ['haftungsverhaeltnisse', { keine: true }], ['vorschuesse_geschaeftsfuehrer', { keine: true }]] as const)
-    ok(await api(page.request, 'commands', 'closing.set_input', { jahr: 2026, schluessel: s, wert: w }, h))
+    ok(await api(page.request, 'commands', 'closing.set_input', { year: 2026, schluessel: s, wert: w }, h))
   ok(await api(page.request, 'commands', 'abschlussbuchung.adopt', jahr, h))
-  for (const s of ['rueckstellung_abschlusskosten', 'gewerbesteuer', 'koerperschaftsteuer', 'solidaritaetszuschlag']) ok(await api(page.request, 'commands', 'abschlussbuchung.adopt', { jahr: 2026, schluessel: s }, h))
+  for (const s of ['rueckstellung_abschlusskosten', 'gewerbesteuer', 'koerperschaftsteuer', 'solidaritaetszuschlag']) ok(await api(page.request, 'commands', 'abschlussbuchung.adopt', { year: 2026, schluessel: s }, h))
   ok(await api(page.request, 'commands', 'jahresabschluss.prepare', jahr, h))
 }
 
@@ -164,7 +164,7 @@ test.describe('Einnahmenüberschussrechnung', () => {
   eur('EÜR der Freiberuflerin: Zeilen der Anlage, Freigabe mit zweitem Faktor, Transferticket', async ({ page }, info) => {
     eur.setTimeout(120_000)
     await page.clock.setFixedTime(new Date(UHR))
-    expect((await api(page.request, 'commands', 'session.sign_in', { email: 'mia.muster@example.com', passwort: PW })).status).toBe(200)
+    expect((await api(page.request, 'commands', 'session.sign_in', { email: 'mia.muster@example.com', password: PW })).status).toBe(200)
     await page.goto('/#/steuern/euer-2026')
     await expect(page.getByRole('heading', { name: 'Einnahmenüberschussrechnung 2026' })).toBeVisible()
     await expect(page.getByRole('table')).toContainText('Gewinn')

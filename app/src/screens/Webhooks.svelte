@@ -30,7 +30,7 @@
   query('event.types', {}).then((x) => (typen = x), () => {})
   /** An event type in words ("Wenn eine Buchung gebucht wurde"), its code only where none is known. */
   const typText = (typ: string) => {
-    const b = typen.find((x) => x.typ === typ)?.beschreibung
+    const b = typen.find((x) => x.type === typ)?.description
     return b ? t('ereignis.wenn', { was: b }) : typ
   }
 
@@ -43,7 +43,7 @@
     }
     laden()
   }
-  const zustand = (w: W) => (w.aktiv ? t('webhook.aktiv') : w.pausiert_grund === 'fehler' ? t('webhook.pausiert.fehler', { n: w.fehlschlaege_in_folge }) : t('webhook.paused'))
+  const zustand = (w: W) => (w.active ? t('webhook.aktiv') : w.paused_reason === 'fehler' ? t('webhook.pausiert.fehler', { n: w.fehlschlaege_in_folge }) : t('webhook.paused'))
   const kopieren = async (x: string) => {
     await navigator.clipboard.writeText(x).catch(() => {})
     toast(t('toast.kopiert'))
@@ -71,8 +71,8 @@
     e.preventDefault()
     fehler = null
     try {
-      const r = await command('webhook.create', { url: url.trim(), ereignisse, beschreibung: beschreibung.trim() || null })
-      neu = r.geheimnis
+      const r = await command('webhook.create', { url: url.trim(), events: ereignisse, description: beschreibung.trim() || null })
+      neu = r.secret
       laden()
     } catch (err) {
       fehler = err
@@ -81,10 +81,10 @@
 
   const STATUS = ['offen', 'zugestellt', 'fehlgeschlagen']
   const cols: Col<Schemas['WebhookZustellung']>[] = [
-    { key: 'ereignis_typ', label: t('ereignis.typ'), value: (z) => typText(z.ereignis_typ) },
-    { key: 'erstellt_am', label: t('ereignis.zeit'), sort: true, date: true, value: (z) => datum(z.erstellt_am, true) },
+    { key: 'event_type', label: t('ereignis.typ'), value: (z) => typText(z.event_type) },
+    { key: 'created_at', label: t('ereignis.zeit'), sort: true, date: true, value: (z) => datum(z.created_at, true) },
     { key: 'status', label: t('ereignis.status'), options: STATUS.map((x) => [x, t(`zustellung.${x}` as Key)]), value: (z) => t(`zustellung.${z.status}` as Key) },
-    { key: 'http_code', label: t('zustellung.ergebnis'), value: (z) => [z.http_code ? `HTTP ${z.http_code}` : '', z.dauer_ms != null ? `${z.dauer_ms} ms` : '', t(z.versuche === 1 ? 'zustellung.versuch' : 'zustellung.versuche', { n: z.versuche }), z.fehler ?? ''].filter(Boolean).join(' · ') },
+    { key: 'http_code', label: t('zustellung.ergebnis'), value: (z) => [z.http_code ? `HTTP ${z.http_code}` : '', z.duration_ms != null ? `${z.duration_ms} ms` : '', t(z.attempts === 1 ? 'zustellung.versuch' : 'zustellung.versuche', { n: z.attempts }), z.error ?? ''].filter(Boolean).join(' · ') },
   ]
 </script>
 
@@ -102,12 +102,12 @@
 <ul class="rows">
   {#each hooks ?? [] as w (w.webhook_id)}
     <li class="row static">
-      <span class="row-label"><span class="mono">{w.url}</span>{#if w.beschreibung}<br /><span class="quiet small">{w.beschreibung}</span>{/if}</span>
-      <span class="row-value"><span class="status" class:an={w.aktiv} class:attn={w.pausiert_grund === 'fehler'}>{zustand(w)}</span><br /><span class="quiet small">{w.ereignisse.map(typText).join('; ')}</span></span>
+      <span class="row-label"><span class="mono">{w.url}</span>{#if w.description}<br /><span class="quiet small">{w.description}</span>{/if}</span>
+      <span class="row-value"><span class="status" class:an={w.active} class:attn={w.paused_reason === 'fehler'}>{zustand(w)}</span><br /><span class="quiet small">{w.events.map(typText).join('; ')}</span></span>
       <span class="actions left">
-        {#if w.aktiv}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.pause', { webhook_id: w.webhook_id }))}>{t('webhook.pause')}<span class="sr"> {w.url}</span></button>
+        {#if w.active}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.pause', { webhook_id: w.webhook_id }))}>{t('webhook.pause')}<span class="sr"> {w.url}</span></button>
         {:else}<button type="button" class="link-btn" onclick={() => tun(() => command('webhook.activate', { webhook_id: w.webhook_id }))}>{t('webhook.activate')}<span class="sr"> {w.url}</span></button>{/if}
-        <button type="button" class="link-btn" onclick={() => tun(async () => (geheim = { was: w.url, wert: (await command('webhook.rotate_secret', { webhook_id: w.webhook_id })).geheimnis }))}>{t('webhook.rotieren')}<span class="sr"> {w.url}</span></button>
+        <button type="button" class="link-btn" onclick={() => tun(async () => (geheim = { was: w.url, wert: (await command('webhook.rotate_secret', { webhook_id: w.webhook_id })).secret }))}>{t('webhook.rotieren')}<span class="sr"> {w.url}</span></button>
         <button type="button" class="link-btn" onclick={() => ((loeschen = w), (frage = true))}>{t('webhook.delete')}<span class="sr"> {w.url}</span></button>
       </span>
     </li>
@@ -123,16 +123,16 @@
 {#if eingang}
   <dl class="kv">
     <div><dt>{t('eingang_webhook.adresse')}</dt><dd><code>{eingang.url}</code> <button type="button" class="link-btn" onclick={() => kopieren(eingang!.url)}>{t('aktion.kopieren')}</button></dd></div>
-    <div><dt>{t('eingang_webhook.seit')}</dt><dd>{datum(eingang.rotiert_am ?? eingang.erstellt_am, true)}</dd></div>
+    <div><dt>{t('eingang_webhook.seit')}</dt><dd>{datum(eingang.rotated_at ?? eingang.created_at, true)}</dd></div>
   </dl>
-  {#if eingang.fehlversuche.length}
+  {#if eingang.failed_attempts.length}
     <h4>{t('eingang_webhook.fehlversuche')}</h4>
-    <ul class="rows">{#each eingang.fehlversuche as f, i (i)}<li class="row static"><span class="row-label">{datum(f.at, true)}</span><span class="row-value">{f.grund}</span></li>{/each}</ul>
+    <ul class="rows">{#each eingang.failed_attempts as f, i (i)}<li class="row static"><span class="row-label">{datum(f.at, true)}</span><span class="row-value">{f.reason}</span></li>{/each}</ul>
   {/if}
 {/if}
 <p><button type="button" class="btn" onclick={() => tun(async () => {
   const r = await command('inbox_webhook.create', {})
-  geheim = { was: r.url, wert: r.geheimnis }
+  geheim = { was: r.url, wert: r.secret }
 })}>{t(eingang ? 'eingang_webhook.rotieren' : 'inbox_webhook.create')}</button></p>
 
 {#if s[4] === 'neu'}
@@ -146,7 +146,7 @@
         <div class="field"><label for="w-url">{t('webhook.url')}</label><input id="w-url" type="url" bind:value={url} required placeholder="https://example.com/hooks/decuma" autocomplete="off" /></div>
         <fieldset>
           <legend>{t('webhook.ereignisse')}</legend>
-          {#each typen as x (x.typ)}<label class="check"><input type="checkbox" value={x.typ} bind:group={ereignisse} /><span><span class="mono">{x.typ}</span> <span class="quiet">{x.beschreibung}</span></span></label>{/each}
+          {#each typen as x (x.type)}<label class="check"><input type="checkbox" value={x.type} bind:group={ereignisse} /><span><span class="mono">{x.type}</span> <span class="quiet">{x.description}</span></span></label>{/each}
         </fieldset>
         <div class="field"><label for="w-b">{t('webhook.beschreibung')}</label><input id="w-b" bind:value={beschreibung} autocomplete="off" /></div>
         <Refusal error={fehler} />

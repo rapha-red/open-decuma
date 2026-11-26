@@ -883,7 +883,7 @@ pub async fn fristen_lauf(exec: &Executor) -> Result<(), Error> {
             begruendung: Some("Fristen-Erinnerung".into()),
         };
         let due = exec.query(call(FristenFaellig::NAME)).await;
-        if !matches!(&due, Ok(v) if v["anzahl"].as_u64().unwrap_or(0) > 0) {
+        if !matches!(&due, Ok(v) if v["count"].as_u64().unwrap_or(0) > 0) {
             continue;
         }
         let r = exec

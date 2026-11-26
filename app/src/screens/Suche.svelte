@@ -26,12 +26,12 @@
     if (f.length >= 2) query('search', { text: f }).then((x) => (r = x), (e) => (error = e))
   })
   async function alle(g: Schemas['Gruppe']) {
-    const x = await query('search', { text: frage, art: g.art, je_art: Math.min(100, g.anzahl) })
-    const voll = x.gruppen.find((y) => y.art === g.art)
-    if (voll) mehr[g.art] = voll
+    const x = await query('search', { text: frage, kind: g.kind, je_art: Math.min(100, g.count) })
+    const voll = x.groups.find((y) => y.kind === g.kind)
+    if (voll) mehr[g.kind] = voll
   }
-  const n = $derived(r?.gruppen.reduce((a, g) => a + g.anzahl, 0) ?? 0)
-  const was = $derived(r ? t('su.was', { felder: r.durchsucht.map((d) => t(`su.g.${d.art}` as Key)).join(', ') }) : '')
+  const n = $derived(r?.groups.reduce((a, g) => a + g.count, 0) ?? 0)
+  const was = $derived(r ? t('su.was', { felder: r.searched.map((d) => t(`su.g.${d.kind}` as Key)).join(', ') }) : '')
 </script>
 
 <section class="page">
@@ -55,20 +55,20 @@
     {#if frage && frage.length < 2}{t('su.min')}{:else if r && !n}{t('su.none', { q: frage })} {was}{:else if r}{t('su.n', { n, q: frage })}{/if}
   </p>
 
-  {#each r?.gruppen ?? [] as g (g.art)}
-    {@const voll = mehr[g.art] ?? g}
+  {#each r?.groups ?? [] as g (g.kind)}
+    {@const voll = mehr[g.kind] ?? g}
     <section class="gruppe-block">
-      <h2 class="list-head"><span>{t(`su.g.${g.art}` as Key)}</span> <span class="quiet">{g.anzahl}</span></h2>
+      <h2 class="list-head"><span>{t(`su.g.${g.kind}` as Key)}</span> <span class="quiet">{g.count}</span></h2>
       <ul class="plain treffer rows">
-        {#each voll.treffer as x (x.id)}
+        {#each voll.hits as x (x.id)}
           <li>
             <a class="zeile" href={ziel(x.href)}>{x.zeile}</a>
-            <span class="quiet small">{x.datum ? datum(x.datum) : ''}</span>
-            <span class="betrag">{x.betrag != null ? geld(x.betrag) : ''}</span>
+            <span class="quiet small">{x.date ? datum(x.date) : ''}</span>
+            <span class="betrag">{x.amount != null ? geld(x.amount) : ''}</span>
           </li>
         {/each}
       </ul>
-      {#if g.anzahl > voll.treffer.length}<p><button type="button" class="link-btn" onclick={() => alle(g).catch((e) => (error = e))}>{t('su.alle', { n: g.anzahl })}</button></p>{/if}
+      {#if g.count > voll.hits.length}<p><button type="button" class="link-btn" onclick={() => alle(g).catch((e) => (error = e))}>{t('su.alle', { n: g.count })}</button></p>{/if}
     </section>
   {/each}
 </section>

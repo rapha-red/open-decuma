@@ -21,16 +21,16 @@
 <section class="page kanzlei">
   <div class="page-head">
     <h1><span class="term" use:tip={t('kan.tip')}>{t('kan.titel')}</span></h1>
-    <p class="quiet">{[app.account?.anzeigename ?? app.account?.email, beruf && t(`beruf.${beruf}` as Key), beruf && t('beruf.selbst')].filter(Boolean).join(' · ')}</p>
+    <p class="quiet">{[app.account?.display_name ?? app.account?.email, beruf && t(`beruf.${beruf}` as Key), beruf && t('beruf.selbst')].filter(Boolean).join(' · ')}</p>
   </div>
   {#if app.kanzlei.length}
     <ul class="rows">
       {#each app.kanzlei as z (z.mandant_id)}
         <li class="zeile">
-          <span><strong>{z.anzeigename}</strong><br /><span class="quiet small">{t('kan.seit', { datum: datum(z.zugriff_seit) })}</span></span>
-          <span><span class="status" class:attn={z.rueckfragen_offen > 0 || z.meldungen_ohne_pruefvermerk > 0}>{zahl(z.rueckfragen_offen, 'kan.fragen')}</span><br /><span class="small">{zahl(z.meldungen_ohne_pruefvermerk, 'kan.ohne')}</span></span>
-          <span class="small">{#if z.naechste_frist}{t('kan.frist')}: {datum(z.naechste_frist.abgabe_bis)} · {z.naechste_frist.bezeichnung}{:else}{t('kan.keine_frist')}{/if}</span>
-          <button type="button" class="btn" onclick={() => oeffnen(z)}>{t('kan.oeffnen')}<span class="sr"> {z.anzeigename}</span></button>
+          <span><strong>{z.display_name}</strong><br /><span class="quiet small">{t('kan.seit', { datum: datum(z.access_since) })}</span></span>
+          <span><span class="status" class:attn={z.questions_open > 0 || z.meldungen_ohne_pruefvermerk > 0}>{zahl(z.questions_open, 'kan.fragen')}</span><br /><span class="small">{zahl(z.meldungen_ohne_pruefvermerk, 'kan.ohne')}</span></span>
+          <span class="small">{#if z.naechste_frist}{t('kan.frist')}: {datum(z.naechste_frist.abgabe_bis)} · {z.naechste_frist.name}{:else}{t('kan.keine_frist')}{/if}</span>
+          <button type="button" class="btn" onclick={() => oeffnen(z)}>{t('kan.oeffnen')}<span class="sr"> {z.display_name}</span></button>
         </li>
       {/each}
     </ul>

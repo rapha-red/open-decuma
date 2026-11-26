@@ -106,7 +106,7 @@ export async function datei(url: string): Promise<Blob> {
 }
 
 /** Stores one file in the Belegablage (the file route next to the registry); returns its hash. */
-export async function hochladen(f: File): Promise<{ hash: string; groesse: number; medientyp: string }> {
+export async function hochladen(f: File): Promise<{ hash: string; size: number; media_type: string }> {
   // A HEIC picture often arrives without a media type; the instance checks the content anyway.
   ohneMandant('file.store')
   const typ = f.type || (/\.hei[cf]$/i.test(f.name) ? 'image/heic' : 'application/octet-stream')
@@ -125,7 +125,7 @@ async function call(kind: 'commands' | 'queries', name: string, payload: unknown
   const h: Record<string, string> = { ...headers(), 'Content-Type': 'application/json' }
   if (opts.idempotencyKey) h['Idempotency-Key'] = opts.idempotencyKey
   const body: Record<string, unknown> = { payload: imBetrieb(name, payload) ?? {} }
-  if (opts.begruendung) body.begruendung = opts.begruendung
+  if (opts.begruendung) body.rationale = opts.begruendung
   let res: Response
   try {
     res = await fetch(`/v1/${kind}/${name}`, { method: 'POST', headers: h, body: JSON.stringify(body), credentials: 'same-origin' })
@@ -135,7 +135,7 @@ async function call(kind: 'commands' | 'queries', name: string, payload: unknown
   if (!res.ok) throw await problem(res, name)
   const text = await res.text()
   const r = text ? JSON.parse(text) : null
-  if (Array.isArray(r?.warnungen)) for (const w of r.warnungen as Warnung[]) w.text = ohneBefehle(w.text)
+  if (Array.isArray(r?.warnings)) for (const w of r.warnings as Warnung[]) w.text = ohneBefehle(w.text)
   return r
 }
 
@@ -143,7 +143,7 @@ export function command<N extends CommandName>(
   name: N,
   payload: Payload<CmdOp<N>>,
   opts?: { idempotencyKey?: string; begruendung?: string },
-): Promise<Result<CmdOp<N>> & { warnungen?: Warnung[] }> {
+): Promise<Result<CmdOp<N>> & { warnings?: Warnung[] }> {
   return call('commands', name, payload, opts).catch(async (p) => {
     if (p instanceof Problem && p.code === 'second_factor_required' && (await onZweiterFaktor.fn())) return call('commands', name, payload, opts)
     throw p

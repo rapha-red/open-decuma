@@ -87,7 +87,7 @@ fn objekte(command: &str, payload: &Value, result: &Value) -> (Option<Objekt>, V
             }
         }
     }
-    if erstes.is_none() && command.starts_with("stammdaten.") {
+    if erstes.is_none() && command.starts_with("master_data.") {
         erstes = Some(Objekt {
             art: "stammdaten".into(),
             id: String::new(),
@@ -187,8 +187,7 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
         };
         let (objekt, objekt_id) = objekte(&command, &payload, &result);
         let warnungen: Vec<Warnung> =
-            serde_json::from_value(result.get("warnungen").cloned().unwrap_or(Value::Array(vec![])))
-                .unwrap_or_default();
+            serde_json::from_value(result.get("warnings").cloned().unwrap_or(Value::Array(vec![]))).unwrap_or_default();
         out.push((
             Verlaufseintrag {
                 seq,
@@ -315,10 +314,10 @@ impl Command for VerlaufLesen {
                     None => None,
                 }
             }
-            c if c.starts_with("stammdaten.") => {
+            c if c.starts_with("master_data.") => {
                 let mut l = vec![];
                 if let Some(m) = payload.as_object() {
-                    for (k, neu) in m.iter().filter(|(k, v)| *k != "gueltig_ab" && !v.is_null()) {
+                    for (k, neu) in m.iter().filter(|(k, v)| *k != "valid_from" && !v.is_null()) {
                         // The value before this entry: of stammdaten_verlauf for dated fields, of
                         // the previous setting in the log for the plain ones.
                         // master_data.set records the identity before the change itself (I-26).

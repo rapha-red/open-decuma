@@ -285,10 +285,10 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
                 }
                 // The most common first mistake: the payload's fields at the top of the body.
                 e.next(format!(
-                    "The body is {{\"payload\": {{...}}, \"begruendung\": \"...\"}}: put the fields of {name} under \"payload\"."
+                    "The body is {{\"payload\": {{...}}, \"rationale\": \"...\"}}: put the fields of {name} under \"payload\"."
                 ))
                 .next_de(format!(
-                    "Der Body ist {{\"payload\": {{...}}, \"begruendung\": \"...\"}}: die Felder von {name} gehören unter \"payload\"."
+                    "Der Body ist {{\"payload\": {{...}}, \"rationale\": \"...\"}}: die Felder von {name} gehören unter \"payload\"."
                 ))
             })?
         };
@@ -395,9 +395,9 @@ pub fn openapi(registry: &Registry) -> Value {
             "x-decuma": {
                 "kind": e.kind,
                 "scope": e.scope,
-                "approval_class": e.freigabeklasse,
+                "approvalClass": e.freigabeklasse,
                 "idempotent": e.idempotent,
-                "humanInhaberOnly": e.human_inhaber_only,
+                "humanOwnerOnly": e.human_inhaber_only,
                 "secondFactor": e.zweiter_faktor,
                 "flag": e.flag,
             },
@@ -424,7 +424,7 @@ pub fn openapi(registry: &Registry) -> Value {
             "parameters": [mandant_header],
             "requestBody": { "required": true, "content": { "*/*": { "schema": { "type": "string", "contentMediaType": "application/octet-stream" } } } },
             "responses": {
-                "200": { "description": "Stored", "content": { "application/json": { "schema": { "type": "object", "required": ["hash", "groesse", "medientyp"], "properties": { "hash": { "type": "string", "description": "SHA-256 of the content, hex: the page reference of beleg.deliver." }, "size": { "type": "integer" }, "media_type": { "type": "string" } } } } } },
+                "200": { "description": "Stored", "content": { "application/json": { "schema": { "type": "object", "required": ["hash", "size", "media_type"], "properties": { "hash": { "type": "string", "description": "SHA-256 of the content, hex: the page reference of beleg.deliver." }, "size": { "type": "integer" }, "media_type": { "type": "string" } } } } } },
                 "default": { "description": "Problem", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
             }
         } }),
@@ -433,8 +433,8 @@ pub fn openapi(registry: &Registry) -> Value {
         "/v1/files/{ref}".into(),
         json!({ "get": {
             "operationId": "dateien.laden",
-            "summary": "Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma datei-laden <ref> --ziel <path>",
-            "tags": ["dateien"],
+            "summary": "Download a stored file of the Mandant by its SHA-256 (verified against it), or a file reference returned by a Command (the export of a Mandant; valid for a short time and only for the session or API-Schlüssel that asked for it). CLI: decuma download <ref> --to <path>",
+            "tags": ["files"],
             "security": [{ "bearer": [] }, { "cookie": [] }],
             "parameters": [
                 { "name": "ref", "in": "path", "required": true, "schema": { "type": "string" } },

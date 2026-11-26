@@ -55,8 +55,8 @@
   async function datei() {
     error = null
     try {
-      const d = await query('ebilanz.file', { jahr: j!.jahr })
-      speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
+      const d = await query('ebilanz.file', { year: j!.jahr })
+      speichern(new Blob([d.content], { type: d.media_type }), d.file_name)
     } catch (e) {
       error = e
     }
@@ -140,8 +140,8 @@
       <section class="block" data-testid="abstimmung">
         <h3 class="label">{t('je.abstimmung')}</h3>
         {#if m.offen.length}<p class="note attn">{t('je.abstimmung.offen', { zeitraeume: m.offen.join(', ') })}</p>{/if}
-        {#each m.differenzen as d (d.zeitraum + d.feld)}<p class="note attn small">{t('je.abstimmung.differenz', { zeitraum: d.zeitraum, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
-        {#each m.zm as d (d.zeitraum)}<p class="note attn small">{t('je.abstimmung.zm', { zeitraum: d.zeitraum, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+        {#each m.differenzen as d (d.period + d.feld)}<p class="note attn small">{t('je.abstimmung.differenz', { zeitraum: d.period, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+        {#each m.zm as d (d.period)}<p class="note attn small">{t('je.abstimmung.zm', { zeitraum: d.period, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
         {#if !m.offen.length && !m.differenzen.length && !m.zm.length}<p class="status an">{t('je.abstimmung.ok')}</p>{/if}
       </section>
     {/if}

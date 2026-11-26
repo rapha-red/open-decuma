@@ -6,9 +6,9 @@ alter table einladung add column art text not null default 'teammitglied' check 
 alter table einladung add column beruf text;
 -- Every reader of the stored rights sees no Freigabe for a Berater, not only the policy (audit).
 alter table zugriff add constraint berater_ohne_freigabe
-  check (art <> 'berater' or not coalesce((rechte->>'freigabe')::boolean, false));
+  check (art <> 'berater' or not coalesce((rechte->>'release')::boolean, false));
 alter table einladung add constraint berater_ohne_freigabe
-  check (art <> 'berater' or not coalesce((rechte->>'freigabe')::boolean, false));
+  check (art <> 'berater' or not coalesce((rechte->>'release')::boolean, false));
 
 -- The Prüfvermerk of a Berater on a Meldung: voluntary, bound to the hash of the Meldungsstand it
 -- reviewed, never a precondition of the Freigabe. A new one is a row of its own.

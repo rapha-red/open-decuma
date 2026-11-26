@@ -176,8 +176,7 @@ impl I {
             json!({ "valid_from": "2026-01-01", "besteuerungsart": art, "voranmeldungszeitraum": "monat", "kleinunternehmer": ku }),
         )
         .await;
-        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" }))
-            .await;
+        self.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
         self.ok(
             &t,
             &m,
@@ -246,13 +245,8 @@ impl I {
     async fn zm_uebermitteln(&self, t: &str, m: &str, meldung: &str, ticket: &str) {
         let (s, r) = self.zm_freigeben(t, m, meldung).await;
         assert_eq!(s, 200, "{r}");
-        self.ok(
-            t,
-            m,
-            "zusammenfassende_meldung.transmit",
-            json!({ "meldung": meldung }),
-        )
-        .await;
+        self.ok(t, m, "zusammenfassende_meldung.transmit", json!({ "meldung": meldung }))
+            .await;
         self.ok(
             t,
             m,
@@ -315,12 +309,8 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
     i.leistung(&t, &m, &fr, "2026-10-15", "9100.00").await;
     let offen = i.leistung(&t, &m, &fr, "2026-11-10", "2000.00").await;
     i.leistung(&t, &m, &nl, "2026-11-05", "3000.00").await;
-    let oktober = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-10" }))
-        .await;
-    let november = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" }))
-        .await;
+    let oktober = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-10" })).await;
+    let november = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
     assert_eq!((kz21(&oktober), kz21(&november)), (json!("9100"), json!("5000")));
 
     let t = i.uhr("2027-01-05T09:00:00Z", "zm@example.com").await;
@@ -439,9 +429,7 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
     )
     .await;
     assert_eq!(i.zm(&t, &m, "zm-2026-Q4").await["state"], "uebermittelt");
-    let november = i
-        .q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" }))
-        .await;
+    let november = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
     assert_eq!(kz21(&november), json!("5000"));
     i.ende().await;
 }
@@ -521,13 +509,8 @@ async fn zm_refusals_and_berichtigung() {
         detail.contains(&format!("Buchung {nr} (")) && detail.contains("A-1"),
         "{e}"
     );
-    i.ok(
-        &t,
-        &m,
-        "buchung.storno",
-        json!({ "buchung_id": ohne["buchung_id"] }),
-    )
-    .await;
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": ohne["buchung_id"] }))
+        .await;
     // October was transmitted; a service of October recorded now breaks the equality.
     let spaet = i.leistung(&t, &m, &fr, "2026-10-20", "500.00").await;
     let nummer = i
@@ -561,7 +544,10 @@ async fn zm_refusals_and_berichtigung() {
         (Some("berichtigung_noetig"), Some(2)),
         "{z}"
     );
-    assert_eq!(z["meldezeilen"], json!([{ "ust_idnr": FR, "kind": "S", "amount": "0" }]));
+    assert_eq!(
+        z["meldezeilen"],
+        json!([{ "ust_idnr": FR, "kind": "S", "amount": "0" }])
+    );
     assert_eq!(
         (z["erkannt_am"].as_str(), z["berichtigung_bis"].as_str()),
         (Some("2027-02-03"), Some("2027-03-03"))

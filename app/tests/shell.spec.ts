@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, a11y, api, keinQuerscrollen } from './hilfe'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
 }
 

@@ -19,7 +19,7 @@
   async function buchen() {
     await command(
       'receivable.write_off',
-      { posten_id: postenId, datum: f.datum, grund: f.grund, befugnis: f.grund === 'vorlaeufiger_verwalter' ? f.befugnis : undefined },
+      { posten_id: postenId, date: f.datum, reason: f.grund, befugnis: f.grund === 'vorlaeufiger_verwalter' ? f.befugnis : undefined },
       { idempotencyKey: crypto.randomUUID(), begruendung: f.begruendung.trim() },
     )
     toast(t('opd.aus.gebucht'))
