@@ -546,11 +546,12 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     }
     if !e.lauf.auffang_konten.is_empty() {
         let k = e.lauf.auffang_konten.join(", ");
-        let pr = e.lauf.auffang_anteil * Betrag::ONE_HUNDRED;
+        let pr = (e.lauf.auffang_anteil * Betrag::ONE_HUNDRED).round_dp(2).normalize();
+        let pr_de = pr.to_string().replace('.', ",");
         b.warnungen.push((
             "auffangposition_genutzt",
             format!("Catch-all positions carry {pr} percent of the amounts (Konten {k})."),
-            format!("Auffangpositionen tragen {pr} Prozent der Beträge (Konten {k})."),
+            format!("Auffangpositionen tragen {pr_de} Prozent der Beträge (Konten {k})."),
         ));
     }
     b.zusatz = json!({ "taxonomie": e.taxonomie, "kontennachweis": e.lauf.kontennachweis });

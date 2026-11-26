@@ -10,6 +10,7 @@
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
   import { kategorien, cent, eingabe, fragtErhalten, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
@@ -289,7 +290,7 @@
       const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
       const r = await command('eingangsrechnung.berichtigung_erhalten', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
       warnungen = r.warnungen ?? []
-      toast([t('er.berichtigung.ok', { zeitraum: r.zeitraum ?? '' }), r.naechster_schritt ?? ''].join(' ').trim())
+      toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.zeitraum ?? '') }), r.naechster_schritt ?? ''].join(' ').trim())
       zaehlen()
       await laden()
     })
@@ -351,7 +352,7 @@
         <p class="kopf"><span class="status {dot}">{zustand}</span>{#if betrag !== null}<span class="hero-betrag" data-testid="vorgang-betrag">{geld(betrag)}</span>{/if}</p>
       {/if}
       {#if beleg?.wartet_auf_berichtigung}
-        <div class="naechster attn" role="group" aria-label={t('naechster.label')} data-testid="wartet">
+        <div class="naechster attn beantwortet" role="group" aria-label={t('naechster.label')} data-testid="wartet">
           <p><span class="label">{t('er.wartet')}</span> {beleg.wartet_auf_berichtigung}</p>
           <p class="quiet small">{t('er.berichtigung.angaben')}</p>
           {#each ANGABEN as k (k)}<label class="field"><span>{t(`er.angabe.${k}` as Key)}</span><input bind:value={angaben[k]} placeholder={text(fe[k])} autocomplete="off" /></label>{/each}

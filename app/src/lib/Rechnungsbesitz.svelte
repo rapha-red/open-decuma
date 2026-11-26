@@ -7,6 +7,7 @@
   import { t, datum } from './i18n.svelte'
   import { toast } from './toast.svelte'
   import Refusal from './Refusal.svelte'
+  import { zeitraumName } from './lohn'
 
   let { geaendert, reload = 0 }: { geaendert?: () => void; reload?: number } = $props()
   let belege = $state<Schemas['Offener'][]>([])
@@ -47,7 +48,7 @@
           <label class="check">
             <input type="checkbox" bind:checked={wahl[b.beleg_id]} />
             <span>
-              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {datum(b.vorschlag)} · {t('besitz.zeitraum')} {b.zeitraum}
+              {[b.aussteller, b.rechnungsnummer].filter(Boolean).join(' · ')} · {datum(b.vorschlag)} · {t('besitz.zeitraum')} {zeitraumName(b.zeitraum)}
               {#if b.naechster_schritt}<br /><span class="quiet small">{b.naechster_schritt}</span>{/if}
             </span>
           </label>
