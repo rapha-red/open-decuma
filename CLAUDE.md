@@ -13,7 +13,7 @@ Everything committed here is world-readable forever, including git history. A le
 
 - Content is generic: statutes, BMF and ELSTER rules, formats, algorithms. Facts about a real company, person, customer, supplier, bank account, invoice or filing never enter this repo.
 - Test data is synthetic and lives in `tests/fixtures/`; identifiers in examples are built at runtime or carry the `leakguard: allow` marker and are obviously fake (Muster GmbH, round amounts).
-- `scripts/leakguard.py --staged` runs as pre-commit hook (`git config core.hooksPath .githooks`); CI runs `--all` and `--history`. Every finding is fixed, never bypassed. It reads a private denylist of names from the file in `$DECUMA_LEAK_DENYLIST` (export it, or set it once per checkout with `git config decuma.leakDenylist <file>`; the summary line must say "with denylist"); that list is never copied here.
+- `scripts/leakguard.py --staged` runs as pre-commit hook (`git config core.hooksPath .githooks`); the local gate (`scripts/gate.sh`; GitHub Actions are off) runs `--all`; run `--history` before a push. Every finding is fixed, never bypassed. It reads a private denylist of names from the file in `$DECUMA_LEAK_DENYLIST` (export it, or set it once per checkout with `git config decuma.leakDenylist <file>`; the summary line must say "with denylist"); that list is never copied here.
 - Secrets, `.env`, certificates (`.pfx`, `.p12`) and data exports never enter the repo, not even ignored-and-forced.
 - When moving knowledge from a private source, rewrite it generically and run `leakguard --all` before staging.
 
@@ -29,7 +29,7 @@ Everything committed here is world-readable forever, including git history. A le
 
 ## Knowledge and sources
 
-- The knowledge base (`kb/`, OKF v0.2) is kept in a separate repository, not public yet; `quelle` paths in the app point into it. Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced in CI.
+- The knowledge base (`kb/`, OKF v0.2) is kept in a separate repository, not public yet; `quelle` paths in the app point into it. Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced by the Regelwerk check of the local gate.
 - No German tax law, deadline, threshold, ELSTER Kennzahl or portal behaviour from memory: cite the primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) with URL and retrieval date. Unverified statements carry "[nicht verifiziert]"; judgment calls carry "StB-Frage".
 
 ## Tests

@@ -15,4 +15,4 @@ Done when the ported text reads as if written for strangers, and `scripts/leakgu
 4. **Gate.** `git add` the files, then `python3 scripts/leakguard.py --all`; fix every finding by removing or generalizing, use `leakguard: allow` only on obviously fake identifiers. Grep for amounts and dates of the source case as a second check; the denylist does not know them.
 5. **Commit identity.** This repo commits as `Decuma <...@users.noreply.github.com>` (repo-local git config); the staged check fails on a private name or e-mail. Run `--history` before every push.
 
-The denylist lives only in the file named by `$DECUMA_LEAK_DENYLIST` and the CI secret; never copy it, print it or quote its terms here.
+The denylist lives only in the file named by `$DECUMA_LEAK_DENYLIST`; never copy it, print it or quote its terms here.
