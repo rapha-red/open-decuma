@@ -37,7 +37,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     if let Some(v) = g.gesamtumsatz_vorjahr {
         gedeckt.insert("grenze.kleinunternehmer.vorjahr".into());
         if lage(v, r.grenzen.vorjahr, None).is_some() {
-            warnungen.push("kleinunternehmer_prior_year".to_string());
+            warnungen.push("kleinunternehmer_vorjahr".to_string());
         }
     }
     let (grenze, art) = r.grenzen.des_jahres(g.gruendungsjahr);

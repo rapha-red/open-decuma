@@ -871,7 +871,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     for z in zeitraeume.values().filter(|z| !z.uebersprungen) {
         if z.zustand == "freigegeben" {
             warn(
-                "release_expires",
+                "freigabe_verfaellt",
                 sp(
                     ctx,
                     &format!(
@@ -1260,7 +1260,7 @@ impl Command for Zuruecknehmen {
             if let Some(m) = nach_meldung(ctx, &v, &z.meldung).await? {
                 if zustand_vorher == "freigegeben" && m.zustand != "freigegeben" {
                     ctx.warn(
-                        "release_expires",
+                        "freigabe_verfaellt",
                         &format!("The Freigabe of {} is void; it is an Entwurf again.", m.bezeichnung),
                         &format!(
                             "Die Freigabe der {} ist verfallen; sie ist wieder ein Entwurf.",
@@ -1300,7 +1300,7 @@ impl Command for Zuruecknehmen {
         for w in v
             .warnungen
             .iter()
-            .filter(|w| !["regel_aktiv", "release_expires", "berichtigung_noetig"].contains(&w.code.as_str()))
+            .filter(|w| !["regel_aktiv", "freigabe_verfaellt", "berichtigung_noetig"].contains(&w.code.as_str()))
         {
             let t = w.text.clone();
             ctx.warn(&w.code, &t, &t);

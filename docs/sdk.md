@@ -69,7 +69,7 @@ A network failure is not a `Problem`: it is the language's own error (`URLError`
 
 ## Idempotency
 
-`idempotency_key` makes a Command safe to repeat. The same key with the same payload returns the first result unchanged and runs nothing; the result then carries the warning `duplicate`. The same key with another payload is `idempotency_conflict`. Derive the key from the work (a Beleg hash, a bank transaction id), not from the attempt, so that a restarted harness repeats the key.
+`idempotency_key` makes a Command safe to repeat. The same key with the same payload returns the first result unchanged and runs nothing; the result then carries the warning `dublette`. The same key with another payload is `idempotency_conflict`. Derive the key from the work (a Beleg hash, a bank transaction id), not from the attempt, so that a restarted harness repeats the key.
 
 ## Begründung
 

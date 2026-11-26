@@ -810,12 +810,12 @@ pub(crate) async fn erfassen(
                 });
             }
             Some(A::WirSindGemeint) => ctx.warn(
-                "recipient_differs",
+                "empfaenger_weicht_ab",
                 &format!("The invoice names \"{wer}\" as recipient; you answered that you are meant. Vorsteuer is taken."),
                 &format!("Die Rechnung nennt „{wer}“ als Empfänger; du hast geantwortet, dass du gemeint bist. Die Vorsteuer wird abgezogen."),
             ),
             Some(A::FuerUnsAndererEmpfaenger) => ctx.warn(
-                "recipient_differs",
+                "empfaenger_weicht_ab",
                 &format!("The invoice is made out to \"{wer}\": booked without Vorsteuer. Request a corrected invoice from the issuer."),
                 &format!("Die Rechnung ist auf „{wer}“ ausgestellt: ohne Vorsteuer gebucht. Fordere beim Aussteller eine berichtigte Rechnung an."),
             ),
@@ -959,7 +959,7 @@ async fn empfaenger_befund(
     ))
 }
 
-/// The answer given to `recipient_differs` on the Vorgang of this capture.
+/// The answer given to `empfaenger_weicht_ab` on the Vorgang of this capture.
 async fn empfaenger_antwort(
     ctx: &mut Ctx,
     e: &Erfassung,

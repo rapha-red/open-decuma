@@ -599,7 +599,7 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
     let erst = i.ok(&t, &m, "beleg.deliver", seiten.clone()).await;
     let zweit = i.ok(&t, &m, "beleg.deliver", seiten.clone()).await;
     assert_eq!(zweit["beleg_id"], erst["beleg_id"]);
-    assert_eq!(codes(&zweit), ["duplicate"]);
+    assert_eq!(codes(&zweit), ["dublette"]);
     assert!(
         zweit["warnings"][0]["text"]
             .as_str()
@@ -612,7 +612,7 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
     assert_ne!(dritt["beleg_id"], erst["beleg_id"]);
     assert_eq!(
         (dritt["dublette_von"].clone(), codes(&dritt)),
-        (erst["beleg_id"].clone(), vec!["duplicate".to_string()])
+        (erst["beleg_id"].clone(), vec!["dublette".to_string()])
     );
     let l = i.q(&t, &m, "beleg.list", json!({})).await;
     assert_eq!(l["total"], 2);
@@ -642,7 +642,7 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
         .post("/v1/commands/beleg.deliver", &t, Some(&m), body, Some("k-2"))
         .await;
     assert_eq!((codes(&a).len(), b["beleg_id"].clone()), (0, a["beleg_id"].clone()));
-    assert_eq!(codes(&b), ["duplicate"]);
+    assert_eq!(codes(&b), ["dublette"]);
     i.ende().await;
 }
 

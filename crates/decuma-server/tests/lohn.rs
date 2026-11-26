@@ -160,7 +160,7 @@ async fn muster(i: &I, t: &str, m: &str) -> (String, String) {
                 "kind": "geschaeftsfuehrer", "start": "2020-01-01", "arbeitslohn": "6000.00",
                 "lohnsteuer": merkmale(None, "600.00"), "elstam_abgerufen_am": "2026-01-05",
                 "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
-                "status_origin": "own_input", "iban": "DE23100000000000000002" } }), // leakguard: allow
+                "status_origin": "eigene_angabe", "iban": "DE23100000000000000002" } }), // leakguard: allow
         )
         .await;
     assert!(codes(&gf).contains(&"status_own_input".to_string()), "{gf}");
@@ -320,7 +320,7 @@ async fn muster_januar_end_to_end() {
         "kind": "geschaeftsfuehrer", "start": "2020-01-01", "arbeitslohn": "6500.00",
         "lohnsteuer": merkmale(None, "600.00"), "elstam_abgerufen_am": "2026-01-05",
         "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
-        "status_origin": "own_input" } })
+        "status_origin": "eigene_angabe" } })
     };
     let (s, r) = i.cmd(&t, &m, "employee.update", stand("2026-01-01")).await;
     assert_eq!((s, r["next_step"].as_str()), (409, Some("Lauf korrigieren")), "{r}");

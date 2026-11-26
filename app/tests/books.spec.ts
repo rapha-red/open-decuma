@@ -380,7 +380,7 @@ test('Dubletten: ablehnen verlinkt den vorhandenen Beleg, zulassen legt ihn mark
   await senden()
   const karte = page.getByRole('article').first()
   await expect(karte).toContainText('Diesen Beleg gibt es schon')
-  await expect(karte.locator('[data-code="duplicate"]')).toBeVisible()
+  await expect(karte.locator('[data-code="dublette"]')).toBeVisible()
   await expect(karte.getByRole('link', { name: 'Vorhandenen Beleg ansehen' })).toBeVisible()
   await a11y(page)
 
@@ -390,7 +390,7 @@ test('Dubletten: ablehnen verlinkt den vorhandenen Beleg, zulassen legt ihn mark
   await a11y(page)
   await senden()
   const zweite = page.getByRole('article').first()
-  await expect(zweite.locator('[data-code="duplicate"]')).toBeVisible()
+  await expect(zweite.locator('[data-code="dublette"]')).toBeVisible()
   await expect(zweite).not.toContainText('Diesen Beleg gibt es schon')
   await page.goto('/#/belege/alle')
   await expect(page.getByRole('table', { name: 'Belege' }).locator('tbody tr')).toHaveCount(2)

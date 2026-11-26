@@ -251,7 +251,7 @@ async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
     let w = second.as_object_mut().unwrap().remove("warnings").unwrap();
     assert_eq!(
         (first, w[0]["code"].as_str()),
-        (second, Some("duplicate")),
+        (second, Some("dublette")),
         "the first result, marked"
     );
     assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);

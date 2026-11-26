@@ -381,7 +381,7 @@ async fn idempotency_key_over_rest_runs_once() {
     assert_eq!(a, (200, json!({ "amount": "100.00", "text": "Miete" })));
     assert_eq!(
         (b.0, &b.1["amount"], &b.1["warnings"][0]["code"]),
-        (200, &json!("100.00"), &json!("duplicate")),
+        (200, &json!("100.00"), &json!("dublette")),
         "the first result, marked as a repeat: {b:?}"
     );
     let mut tx = decuma_store::begin_mandant(&i.pool, MUSTER).await.unwrap();

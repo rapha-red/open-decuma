@@ -115,7 +115,7 @@ pub(crate) async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Erro
     voll(ctx, r).await
 }
 
-/// The lines of open Rückfragen `posting_date_missing` of a Bankkonto: they count in its balance and
+/// The lines of open Rückfragen `buchungstag_fehlt` of a Bankkonto: they count in its balance and
 /// in the continuity checks at once, on the day of their statement's closing balance; only their
 /// booking day and Buchung wait.
 async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error> {
@@ -1029,7 +1029,7 @@ async fn umsatz_einfuegen(
     Ok(id)
 }
 
-/// One Rückfrage `posting_date_missing` for the undated lines of a statement from `von` to `bis`;
+/// One Rückfrage `buchungstag_fehlt` for the undated lines of a statement from `von` to `bis`;
 /// they count in the balance at once (`wartend`).
 async fn buchungstag_rueckfrage(
     ctx: &mut Ctx,
@@ -1053,16 +1053,16 @@ async fn buchungstag_rueckfrage(
         "{n} lines of this file name no booking day; the statement covers {von} to {bis}. On which day is each booked? The value date is shown as a hint; they count in the balance already and are booked after your answer."
     ));
     let v = crate::eingang::vorgang_anlegen(ctx, k.betrieb_id).await?;
-    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "posting_date_missing", &[], bezug).await?;
+    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "buchungstag_fehlt", &[], bezug).await?;
     ctx.warn(
-        "posting_date_missing",
+        "buchungstag_fehlt",
         &format!("{n} lines name no booking day: they count in the balance, their booking day and Buchung wait for you (bank_transaction.set_posting_date)."),
         &format!("{n} Umsätze nennen keinen Buchungstag: Sie zählen im Kontostand, ihr Buchungstag und ihre Buchung warten auf dich, in der Rückfrage im Eingang."),
     );
     Ok(id)
 }
 
-/// One Rückfrage `start_date_missing` for an MT940 statement whose opening balance has no date:
+/// One Rückfrage `anfangsdatum_fehlt` for an MT940 statement whose opening balance has no date:
 /// every line waits for it and counts in the balance at once.
 async fn anfangsdatum_rueckfrage(
     ctx: &mut Ctx,
@@ -1083,9 +1083,9 @@ async fn anfangsdatum_rueckfrage(
         "The date of the opening balance is missing (000000). From which day does this statement run? The closing balance is dated {bis}. The {n} lines count in the balance already and are booked after your answer."
     ));
     let v = crate::eingang::vorgang_anlegen(ctx, k.betrieb_id).await?;
-    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "start_date_missing", &[], bezug).await?;
+    let id = crate::eingang::rueckfrage_anlegen(ctx, v, "anfangsdatum_fehlt", &[], bezug).await?;
     ctx.warn(
-        "start_date_missing",
+        "anfangsdatum_fehlt",
         "The opening balance names no date: the lines count in the balance, their booking days wait for the day the statement runs from (bank_import.set_start_date).",
         "Der Anfangssaldo nennt kein Datum: Die Umsätze zählen im Kontostand, ihre Buchungstage warten auf den Tag, ab dem der Auszug läuft; beantworte die Rückfrage im Eingang.",
     );
@@ -1630,7 +1630,7 @@ pub struct Datierung {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BuchungstagFestlegung {
-    /// The Rückfrage `posting_date_missing` of the import.
+    /// The Rückfrage `buchungstag_fehlt` of the import.
     #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// One booking day per line of the Rückfrage.
@@ -1648,7 +1648,7 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
     type Output = VorgelegtEntschieden;
     async fn handle(p: BuchungstagFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
-        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "posting_date_missing").await?;
+        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "buchungstag_fehlt").await?;
         let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
         jede_einmal(&zeilen, p.zeilen.iter().map(|z| z.nr))?;
         let tag = |k: &str| b[k].as_str().and_then(|x| x.parse::<NaiveDate>().ok());
@@ -1691,7 +1691,7 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnfangsdatumFestlegung {
-    /// The Rückfrage `start_date_missing` of the import.
+    /// The Rückfrage `anfangsdatum_fehlt` of the import.
     #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,
     /// The day of the opening balance: the statement runs from the day after it.
@@ -1709,7 +1709,7 @@ impl Command for BankimportAnfangsdatumFestlegen {
     type Output = VorgelegtEntschieden;
     async fn handle(p: AnfangsdatumFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
-        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "start_date_missing").await?;
+        let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "anfangsdatum_fehlt").await?;
         let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
         let bis: NaiveDate = b["bis"]
             .as_str()

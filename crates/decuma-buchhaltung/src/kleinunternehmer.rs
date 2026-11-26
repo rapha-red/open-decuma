@@ -311,7 +311,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     }
     rueckfrage(
         ctx,
-        "kleinunternehmer_prior_year",
+        "kleinunternehmer_vorjahr",
         &["regelbesteuerung", "nicht_ueberschritten"],
         json!({
             "jahr": jahr,
@@ -324,7 +324,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     )
     .await?;
     ctx.warn(
-        "kleinunternehmer_prior_year",
+        "kleinunternehmer_vorjahr",
         &format!("The Gesamtumsatz of {} exceeds {}: answer the Rückfrage in the Eingang; until then no revenue with KLEINUNTERNEHMER is booked.", jahr - 1, g.werte.vorjahr),
         &format!("Der Gesamtumsatz {} liegt über {}: beantworte die Rückfrage im Eingang; bis dahin wird keine Einnahme als Kleinunternehmer gebucht.", jahr - 1, DE.eur(g.werte.vorjahr)),
     );

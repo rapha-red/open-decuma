@@ -162,9 +162,9 @@ pub fn warnung(e: &Ergebnis) -> Option<(String, String)> {
 /// (verdict 7a; kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Falscher oder ungenauer
 /// Rechnungsempfänger"). Whether the Mandant is still clearly identifiable is the person's
 /// judgement; the product asks and never decides.
-pub const EMPFAENGER_RUECKFRAGE: &str = "recipient_differs";
+pub const EMPFAENGER_RUECKFRAGE: &str = "empfaenger_weicht_ab";
 
-/// The answers to `recipient_differs`, as their codes.
+/// The answers to `empfaenger_weicht_ab`, as their codes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EmpfaengerAntwort {
@@ -212,7 +212,7 @@ pub enum EmpfaengerBefund {
     /// A shortened name (for example without the Rechtsform) at the Mandant's address: Vorsteuer
     /// with a warning.
     NameUngenau,
-    /// Another person: the Rückfrage `recipient_differs`.
+    /// Another person: the Rückfrage `empfaenger_weicht_ab`.
     AndererEmpfaenger,
 }
 

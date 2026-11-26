@@ -1248,7 +1248,7 @@ async fn the_inbound_webhook_takes_each_request_once() {
         .await
         .unwrap();
     assert_eq!(r1["beleg_ids"], r2["beleg_ids"]);
-    assert_eq!(r2["warnings"][0]["code"], "duplicate", "the repeat is marked: {r2}");
+    assert_eq!(r2["warnings"][0]["code"], "dublette", "the repeat is marked: {r2}");
     let r3 = senden("a", pdf("W-2"), "application/pdf", g).await.unwrap();
     assert_eq!(r3.status().as_u16(), 409);
     let j = serde_json::to_vec(
@@ -2406,7 +2406,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     };
     assert!(text("festgeschrieben_untouched").contains("unverzüglich"), "rn-16: {v}");
     assert!(text("festgeschrieben_untouched").contains("§ 153 Abs. 1 AO"));
-    assert!(!text("release_expires").is_empty(), "rn-21 in the preview");
+    assert!(!text("freigabe_verfaellt").is_empty(), "rn-21 in the preview");
     let april_z = v["periods"]
         .as_array()
         .unwrap()
@@ -2446,7 +2446,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
         )
         .await;
     assert_eq!(r["count"], 2, "{r}");
-    assert!(codes(&r).contains(&"release_expires".into()), "rn-21: {r}");
+    assert!(codes(&r).contains(&"freigabe_verfaellt".into()), "rn-21: {r}");
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
     assert_eq!(l["state"], "entwurf", "rn-21");
     let n: i64 = sqlx::query_scalar(
@@ -2467,7 +2467,7 @@ async fn what_a_ruecknahme_skips_stays_and_is_listed() {
     let r = i.ok(&t, &m, "rule.roll_back", json!({ "rule_id": id, "selection": inkl, "preview_hash": vi["preview_hash"], "rationale": "falsche Kategorie" })).await;
     assert!(codes(&r).contains(&"berichtigung_noetig".into()), "{r}");
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
-    assert_eq!(l["state"], "amendment_needed");
+    assert_eq!(l["state"], "berichtigung_noetig");
     // The berichtigte Voranmeldung of April itself: Kennzahl 10 and the full values of the period.
     assert_eq!(
         (l["stand"]["werte"]["10"].as_str(), l["stand"]["version"].as_i64()),

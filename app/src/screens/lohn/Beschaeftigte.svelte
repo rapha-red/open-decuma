@@ -237,7 +237,7 @@
           <label class="check"><input type="radio" name="besch" value="nein" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.nein')}</span></label>
           <label class="check"><input type="radio" name="besch" value="ja" bind:group={f.beschaeftigter} required /> <span>{t('lohn.gf.ja')}</span></label>
           <p>{t('lohn.gf.herkunft')}</p>
-          <label class="check"><input type="radio" name="herkunft" value="own_input" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
+          <label class="check"><input type="radio" name="herkunft" value="eigene_angabe" bind:group={f.herkunft} required /> <span>{t('lohn.gf.eigene_angabe')}</span></label>
           <label class="check"><input type="radio" name="herkunft" value="bescheid" bind:group={f.herkunft} required /> <span>{t('lohn.gf.bescheid')}</span></label>
         </fieldset>
       {/if}

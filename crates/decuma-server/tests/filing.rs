@@ -898,7 +898,7 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
     assert_eq!(lage("2026-03"), ("erledigt".into(), true));
     assert_eq!(lage("2026-04"), ("abgelaufen".into(), false));
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
-    assert_eq!(l["state"], "amendment_needed");
+    assert_eq!(l["state"], "berichtigung_noetig");
     let (st, r) = i
         .cmd(
             &t,

@@ -351,7 +351,7 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
     assert_eq!(r["zeilen_neu"], 2);
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!((r["zeilen_neu"].as_u64(), r["rows_known"].as_u64()), (Some(0), Some(2)));
+    assert_eq!((r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()), (Some(0), Some(2)));
     assert_eq!(codes(&r), ["zeilen_bekannt"]);
     assert!(r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;
@@ -937,7 +937,7 @@ async fn mt940_line_without_booking_day_counts_and_waits_for_its_day() {
     let r = i.import(&t, &m, &k, "ohne-buchungstag.mt940.txt", None).await.1;
     assert_eq!(
         (r["zeilen_neu"].as_u64(), codes(&r)),
-        (Some(1), vec!["posting_date_missing".to_string()]),
+        (Some(1), vec!["buchungstag_fehlt".to_string()]),
         "{r}"
     );
     assert_eq!(r["saldo"]["amount"], "10060.00", "the held line counts at once");
@@ -1003,7 +1003,7 @@ async fn mt940_without_opening_date_asks_once() {
         .await;
     assert_eq!(
         (r["zeilen_neu"].as_u64(), codes(&r)),
-        (Some(0), vec!["start_date_missing".to_string()]),
+        (Some(0), vec!["anfangsdatum_fehlt".to_string()]),
         "{r}"
     );
     assert_eq!(

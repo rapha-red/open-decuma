@@ -651,7 +651,7 @@ impl Command for Einliefern {
         let mut dublette_von = None;
         if let Some((id, nummer, vorgang)) = frueher {
             ctx.warn(
-                "duplicate",
+                "dublette",
                 &format!("The same file exists already as Beleg {nummer} ({id})."),
                 &format!("Dieselbe Datei gibt es schon als Beleg {nummer} ({id})."),
             );
@@ -2126,11 +2126,11 @@ impl Command for RueckfrageBeantworten {
             );
         }
         if let Some(c) = match art.as_str() {
-            "posting_date_missing" => Some((
+            "buchungstag_fehlt" => Some((
                 "a booking day per line (bank_transaction.set_posting_date)",
                 "einem Buchungstag je Umsatz",
             )),
-            "start_date_missing" => Some((
+            "anfangsdatum_fehlt" => Some((
                 "the day of the opening balance (bank_import.set_start_date)",
                 "dem Tag des Anfangssaldos (bank_import.set_start_date)",
             )),
@@ -2313,7 +2313,7 @@ impl Command for RueckfrageZurueckziehen {
     async fn handle(p: RueckfrageId, ctx: &mut Ctx) -> Result<Zurueckgezogen, Error> {
         let (vorgang, art, _) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
         // Its lines count in the balance already: they are dated, not withdrawn.
-        if art == "posting_date_missing" || art == "start_date_missing" {
+        if art == "buchungstag_fehlt" || art == "anfangsdatum_fehlt" {
             return Err(validation(
                 "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bank_transaction.set_posting_date)",
                 "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an.",

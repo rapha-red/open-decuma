@@ -366,7 +366,7 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     }
     if s.art == Art::Geschaeftsfuehrer {
         match s.status_herkunft.as_deref() {
-            Some("own_input") => ctx.warn(
+            Some("eigene_angabe") => ctx.warn(
                 "status_own_input",
                 "The status of the Geschäftsführer in the Sozialversicherung rests on your own statement; a Statusfeststellung by the Deutsche Rentenversicherung settles it (§ 7a SGB IV).",
                 "Der Status des Geschäftsführers in der Sozialversicherung beruht auf deiner eigenen Angabe; verbindlich klärt ihn eine Statusfeststellung der Deutschen Rentenversicherung (§ 7a SGB IV).",
