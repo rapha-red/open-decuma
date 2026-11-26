@@ -840,6 +840,9 @@
   "crates/decuma-meldung/src/formular.rs::Vordruck",
   "crates/decuma-meldung/src/formular.rs::VordruckKz"
  ],
+ "keep_tags": [
+  "crates/decuma-einkommensteuer/src/veranlagung.rs::Rente"
+ ],
  "literal": {
   "/v1/dateien": "/v1/files",
   "/v1/eingang/": "/v1/inbox/",

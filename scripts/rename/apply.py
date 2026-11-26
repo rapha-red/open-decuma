@@ -147,9 +147,9 @@ def serde_rename(path, text):
             j = len(out) - 1
             while j >= 0 and out[j].strip().startswith(('#[', '///', '//')):
                 t = re.search(r'tag = "([a-z_]+)"', out[j])
-                if t and schema and t.group(1) in F:
+                if t and schema and t.group(1) in F and f'{path}::{name}' not in M.get('keep_tags', []):
                     out[j] = out[j].replace(f'tag = "{t.group(1)}"', f'tag = "{F[t.group(1)]}"')
-                elif t and (path.startswith(tuple(M['keep_paths'])) or f'{path}::{name}' in M.get('keep_structs', [])) and t.group(1) in R_F:
+                elif t and (path.startswith(tuple(M['keep_paths'])) or f'{path}::{name}' in M.get('keep_structs', []) + M.get('keep_tags', [])) and t.group(1) in R_F:
                     out[j] = out[j].replace(f'tag = "{t.group(1)}"', f'tag = "{R_F[t.group(1)]}"')
                 j -= 1
             out.append(line)
@@ -271,6 +271,8 @@ def edit(path, text):
         t = merke_values(t)
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
+        # an Aufwand keeps `art` (its `kind` is the child the cost is for)
+        t = re.sub(r'("werte":\s*\{\s*)"kind":', r'\1"art":', t)
     if rel.endswith('.rs') and rel not in NO_KEYS:
         t = quoted_all(t)
     if rel.endswith('.rs') and not rel.startswith('sdk/'):

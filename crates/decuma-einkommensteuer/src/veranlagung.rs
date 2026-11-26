@@ -203,7 +203,7 @@ pub struct Vorsorge {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "art", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Rente {
     Basis(an::Basisrente),
     Privat {
