@@ -177,8 +177,12 @@
       grid-column: 1 / -1;
       justify-content: flex-start;
     }
+    /* an answer of a Rückfrage can be a sentence: it wraps inside the width */
     .aktion .btn {
       min-height: 44px;
+      max-width: 100%;
+      white-space: normal;
+      text-align: left;
     }
   }
 </style>

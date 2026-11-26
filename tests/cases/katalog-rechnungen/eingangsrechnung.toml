@@ -62,7 +62,7 @@ gegeben = { beleg = { betrag = "100.00", behandlung = "§ 13b Abs. 1 UStG", gewu
 id = "re-eingang-009"
 quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Rechtsgrundlagen“ (§ 34, § 35 Abs. 2 UStDV, UStAE 14.7) und „Kleinbetragsrechnung und Fahrausweis“ (Fahrausweis; Folgen für die Software, letzter Punkt)"
 norm = "§ 34 Abs. 1, § 35 Abs. 2 UStDV; Abschnitt 14.7 Abs. 1 Satz 4 UStAE"
-gegeben = { belege = [{ nr = 1, art = "Bahnfahrkarte Inland", brutto = "357.00", steuersatz_angegeben = "19" }, { nr = 2, art = "Bahnfahrkarte Inland", brutto = "107.00", steuersatz_angegeben = "keiner" }, { nr = 3, art = "Flugschein Inland", brutto = "238.00", steuersatz_angegeben = "keiner" }, { nr = 4, art = "Taxiquittung mit den Mindestangaben", brutto = "32.10", steuersatz_angegeben = "7" }, { nr = 5, art = "Taxiquittung mit den Mindestangaben", brutto = "321.00", steuersatz_angegeben = "7" }] }
+gegeben = { belege = [{ nr = 1, art = "Fernbusfahrkarte Inland, über 50 km", brutto = "357.00", steuersatz_angegeben = "19" }, { nr = 2, art = "Bahnfahrkarte Inland", brutto = "107.00", steuersatz_angegeben = "keiner" }, { nr = 3, art = "Flugschein Inland", brutto = "238.00", steuersatz_angegeben = "keiner" }, { nr = 4, art = "Taxiquittung mit den Mindestangaben", brutto = "32.10", steuersatz_angegeben = "7" }, { nr = 5, art = "Taxiquittung mit den Mindestangaben", brutto = "321.00", steuersatz_angegeben = "7" }] }
 erwartet = { ergebnis = [{ nr = 1, belegart = "Fahrausweis", vorsteuer = "57.00" }, { nr = 2, belegart = "Fahrausweis", vorsteuer = "7.00" }, { nr = 3, belegart = "Fahrausweis", vorsteuer = "0.00" }, { nr = 4, belegart = "Kleinbetragsrechnung", vorsteuer = "2.10" }, { nr = 5, belegart = "Rechnung nach § 14 Abs. 4 UStG", vorsteuer_selbsttaetig = false }], grenzueberschreitend = "StB-Frage, keine Rechnung durch das Produkt" }
 
 [[fall]]
@@ -149,8 +149,6 @@ norm = "§ 31 Abs. 5 UStDV; Abschnitt 15.2a Abs. 7 Satz 8 und 17 UStAE; § 14 Ab
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { leistungsdatum = "2026-02-12", rechnungsdatum = "2026-02-12", rechnung_erhalten = "2026-02-12", brutto = "1190.00", steuer = "nicht gesondert ausgewiesen", fehlt = "Steuersatz und Steuerbetrag" }, antwort_der_person = "auf berichtigte Rechnung warten", berichtigung = { aussteller = "derselbe Rechnungsaussteller", bezug = "Nummer der ursprünglichen Rechnung", berichtigte_angabe = "Steuersatz 19 Prozent, Steuerbetrag 190.00", zugang = "2026-05-05" } }
 erwartet = { rueckwirkung = false, vorsteuer = "190.00", zeitraum = "2026-05", kennzahl_66_im_februar = "keine", berichtigte_voranmeldung_februar = false }
 
-# The cases below from commit 5db4159625d7 of the knowledge base (day of the supply when the Beleg names none).
-
 [[fall]]
 id = "re-eingang-022"
 quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummern 2 und 5)"
@@ -178,3 +176,10 @@ quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag
 norm = "§ 14 Abs. 4 Satz 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 und 15.2a Abs. 1a Satz 8 bis 11 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, rechnung = { format = "PDF, sonstige Rechnung", rechnungsdatum = "2026-06-30", rechnung_erhalten = "2026-07-02", leistungszeitpunkt_auf_dem_beleg = "keiner", netto = "1000.00", steuer = "190.00", angaben = "sonst alle des § 14 Abs. 4 Satz 1 UStG" }, antwort_der_person = "Vorsteuer trotz der fehlenden Angabe abziehen" }
 erwartet = { warnung = "§ 14 Abs. 4 Satz 1 Nr. 6 UStG: Zeitpunkt der Leistung", warnung_bleibt = true, rueckfrage = "Tag der Leistung; der Vorschlag gilt nur, wenn die Leistung im Monat des Belegdatums erbracht wurde", vorschlag = "2026-06-30", ohne_antwort = { vorsteuer_in_einer_voranmeldung = false }, mit_bestaetigung = { leistungsdatum = "2026-06-30", vorsteuer = "190.00", kennzahl = "66", zeitraum = "2026-07" } }
+
+[[fall]]
+id = "re-eingang-026"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Rechtsgrundlagen“ (Seit wann 250 Euro) und „Kleinbetragsrechnung und Fahrausweis“ (Tabelle, Gesamtbetrag)"
+norm = "§ 33 Satz 1 UStDV; Art. 5 Zweites Bürokratieentlastungsgesetz (BGBl. I 2017 S. 2143); BMF vom 15.11.2017, BStBl I 2017 S. 1518"
+gegeben = { belege = [{ nr = 1, leistungsdatum = "2024-05-10", belegdatum = "2024-05-10", brutto = "250.00", steuersatz = "19", angaben = ["Name und Anschrift des Ausstellers", "Ausstellungsdatum", "Menge und Art der Leistung", "Bruttobetrag und Steuersatz"] }, { nr = 2, leistungsdatum = "2016-12-20", belegdatum = "2017-01-10", brutto = "200.00", steuersatz = "19", angaben = ["Name und Anschrift des Ausstellers", "Ausstellungsdatum", "Menge und Art der Leistung", "Bruttobetrag und Steuersatz"] }] }
+erwartet = { ergebnis = [{ nr = 1, grenze = "250.00", belegart = "Kleinbetragsrechnung", vorsteuer = "39.92", entgelt = "210.08" }, { nr = 2, grenze = "150.00", belegart = "keine Kleinbetragsrechnung", pruefung = "Pflichtangaben des § 14 Abs. 4 UStG" }] }
