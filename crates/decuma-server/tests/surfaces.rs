@@ -218,7 +218,9 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
     let mut rest = BTreeSet::new();
     for e in registry(&["beispiel"]).iter() {
         let kind = if e.kind == Kind::Command { "commands" } else { "queries" };
-        let (_, body) = post(&i.url, &format!("/v1/{kind}/{}", e.name), &human(), json!({}), None).await;
+        // A body that is no envelope: a known name is refused as invalid after its lookup, an unknown
+        // one as unknown_command, and nothing executes.
+        let (_, body) = post(&i.url, &format!("/v1/{kind}/{}", e.name), &human(), json!("x"), None).await;
         if body["code"] != "unknown_command" {
             rest.insert(e.name.to_string());
         }

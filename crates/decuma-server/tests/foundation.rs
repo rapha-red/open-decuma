@@ -327,10 +327,10 @@ async fn spawn(router: axum::Router) -> String {
     format!("http://{addr}")
 }
 
-/// Starts `decuma dev` and returns the child with its database name.
+/// Starts `decuma dev` (no seed: isolation and the drop on exit need none) and returns the child with its database name.
 fn start_dev() -> (std::process::Child, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args(["dev", "--seed", "muster-gmbh"])
+        .args(["dev"])
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
