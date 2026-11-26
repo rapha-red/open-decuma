@@ -243,6 +243,27 @@ pub(crate) async fn erfassen(
         }
         _ => {}
     }
+    // The supplier's Anzahlungsrechnung of an own Anzahlung booked gross before it (bankumsatz.klaeren,
+    // beleg_folgt with prepayment_for): captured into that Vorgang, it is paid by the Anzahlung.
+    // ponytail: a correction (korrektur_von) does not clear again; its old clearing stays with the Storno.
+    let vorab = match (korrektur_von, e.vorgang_id, e.beleg_id) {
+        (Some(_), _, _) => None,
+        (None, Some(v), _) => Some(v),
+        (None, None, Some(b)) => sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
+            .bind(b)
+            .fetch_optional(ctx.db())
+            .await?
+            .flatten(),
+        _ => None,
+    };
+    let vorab = match vorab {
+        Some(v) => crate::anzahlung::vorab(ctx, v).await?,
+        None => None,
+    };
+    if let Some(v) = &vorab {
+        e.prepayment_for = e.prepayment_for.or(Some(v.kind));
+        e.bezahlt = Some(Bezahlt::NochOffen);
+    }
     let mut d = e.belegdaten.clone();
     let belegdatum = d.belegdatum.ok_or_else(|| {
         validation("the Belegdatum is required", "Das Belegdatum fehlt.")
@@ -1012,6 +1033,25 @@ pub(crate) async fn erfassen(
         if !ausgabe && !e.erstattung {
             crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
         }
+    }
+    if let Some(v) = vorab {
+        let p = zahlung::einer(ctx, buchung_id).await?;
+        let tag = v.datum.max(d.rechnung_erhalten_am.unwrap_or(belegdatum));
+        zahlung::buchen(
+            ctx,
+            &[zahlung::Teil {
+                posten: &p,
+                betrag: v.betrag.min(p.rest),
+            }],
+            tag,
+            Weg::Bank,
+            &v.konto,
+            None,
+            vec![],
+            vec![],
+            format!("Anzahlung verrechnet mit {}", p.text),
+        )
+        .await?;
     }
     if let Some(g) = e.geschaeftspartner_id {
         crate::partner::einer(ctx, g).await?;

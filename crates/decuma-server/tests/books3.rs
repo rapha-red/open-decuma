@@ -2194,6 +2194,46 @@ async fn anzahlungsrechnung_ohne_zahlung() {
         .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": a["rechnung_id"] }))
         .await;
     assert_eq!(a["offen"], "0.00", "{a}");
+    // op-anzahlung-014 event 2: a later payment quoting the Anzahlungsrechnung pays the Schlussrechnung.
+    let konto = i
+        .ok(
+            &t,
+            &m,
+            "bankkonto.anlegen",
+            json!({ "name": "Konto", "iban": format!("DE{}{:018}", "00", 1), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+        )
+        .await["bankkonto_id"]
+        .clone();
+    let t = i.uhr("2026-06-05T09:00:00Z", mail).await;
+    let u = i
+        .ok(
+            &t,
+            &m,
+            "bankumsaetze.einliefern",
+            json!({ "bankkonto_id": konto, "anfangssaldo": { "betrag": "0.00", "datum": "2026-06-05" },
+                "endsaldo": { "betrag": "2380.00", "datum": "2026-06-05" },
+                "umsaetze": [{ "buchungstag": "2026-06-05", "betrag": "2380.00", "name": "Beispiel AG", "verwendungszweck": a["nummer"] }] }),
+        )
+        .await["umsatz_ids"][0]
+        .clone();
+    let l = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u })).await;
+    let kd = &l["kandidaten"][0];
+    assert_eq!(
+        (kd["posten_id"].as_str(), l["kandidaten"].as_array().unwrap().len()),
+        (s["posten_id"].as_str(), 1),
+        "{l}"
+    );
+    assert!(
+        kd["gruende"].as_array().unwrap().iter().any(|g| g["code"] == "anzahlungsrechnung"),
+        "{kd}"
+    );
+    i.ok(&t, &m, "bankumsatz.zuordnen", json!({ "umsatz_id": u, "posten": [s["posten_id"]] }))
+        .await;
+    let s2 = i
+        .q(&t, &m, "rechnung.lesen", json!({ "rechnung_id": s["rechnung_id"] }))
+        .await;
+    assert_eq!(s2["offen"], "4760.00", "{s2}");
+    assert_eq!(kz(&i, &t, &m, "ustva-2026-06", "81").await, "0");
     // op-anzahlung-015: a payment booked as Anzahlung but received after the supply is no Anzahlung.
     let e = i
         .ok(

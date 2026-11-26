@@ -30,7 +30,7 @@ fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichGrund")]
 pub struct Grund {
-    /// betrag, rechnungsnummer, name, iban, datum.
+    /// betrag, rechnungsnummer, anzahlungsrechnung, name, iban, datum.
     pub code: String,
     pub text: String,
 }
@@ -309,6 +309,46 @@ impl Lage {
                     passt: p.rest == betrag,
                 });
             }
+        }
+        // A payment quoting an Anzahlungsrechnung a Schlussrechnung settled pays that Schlussrechnung
+        // (kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 4, Regel 2).
+        for p in self.posten.iter().filter(|p| eingang && p.art == Art::Anzahlung) {
+            let (Some((schluss, snr)), Some(rn)) = (&p.abgerechnet_mit, p.rechnungsnummer.as_deref()) else {
+                continue;
+            };
+            let n = norm(rn);
+            if n.is_empty() || !(vwz.contains(&n) || e2e.as_ref() == Some(&n)) {
+                continue;
+            }
+            let Some(q) = self
+                .posten
+                .iter()
+                .find(|q| q.posten_id == *schluss && q.rest > Betrag::ZERO)
+            else {
+                continue;
+            };
+            let grund = Grund {
+                code: "anzahlungsrechnung".into(),
+                text: format!("Anzahlungsrechnung {rn} im Verwendungszweck, abgerechnet mit Schlussrechnung {snr}"),
+            };
+            if let Some(k) = out.iter_mut().find(|k| k.posten_id == Some(q.posten_id)) {
+                k.gruende.push(grund);
+                continue;
+            }
+            let mut g = gruende(q, q.rest);
+            g.push(grund);
+            out.push(Kandidat {
+                art: "posten".into(),
+                posten_id: Some(q.posten_id),
+                buchung_id: Some(q.buchung_id),
+                umsatz_id: None,
+                lauf_id: None,
+                datum: q.datum,
+                text: q.text.clone(),
+                betrag: q.rest,
+                gruende: g,
+                passt: q.rest == betrag,
+            });
         }
         // A returned payment: opposite to the Posten, the amount of a payment of it (not of an
         // Anzahlung: its payment Buchung is reversed instead).
@@ -872,7 +912,7 @@ pub struct Zugeordnet {
     pub posten: Vec<PostenStand>,
 }
 
-async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, eigene: bool) -> Result<(), Error> {
+pub(crate) async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, eigene: bool) -> Result<(), Error> {
     sqlx::query(
         "insert into zuordnung (mandant_id, id, umsatz_id, buchung_id, betrag, eigene_buchung, angelegt_am)
          values ($1, $2, $3, $4, $5, $6, $7)",
@@ -1657,6 +1697,11 @@ pub struct KlaerenPayload {
     pub steuersatz: Option<Betrag>,
     #[serde(default)]
     pub eigenbeleg: Option<EigenbelegEingabe>,
+    /// With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.
+    /// It is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into
+    /// the same Vorgang later moves its tax share to the Vorsteuer.
+    #[serde(default)]
+    pub prepayment_for: Option<crate::anzahlung::PrepaymentFor>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1672,7 +1717,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bankumsatz.klaeren";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
+    const DESCRIPTION: &'static str = "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = KlaerenPayload;
@@ -1724,7 +1769,10 @@ impl Command for Klaeren {
         let buchung_id = match p.antwort {
             Antwort::BelegFolgt => {
                 eingang::zustand_setzen(ctx, vorgang, "neu").await?;
-                None
+                match p.prepayment_for {
+                    Some(pf) => Some(crate::anzahlung::vorab_buchen(ctx, &u, &konto, vorgang, pf).await?),
+                    None => None,
+                }
             }
             Antwort::KeinBeleg => {
                 let kategorie = p.kategorie.clone().ok_or_else(|| {

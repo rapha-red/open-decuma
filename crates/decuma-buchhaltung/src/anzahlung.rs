@@ -655,6 +655,80 @@ pub(crate) async fn geleistete(
     Ok(out)
 }
 
+/// An own Anzahlung paid before the supplier's Anzahlungsrechnung (kb anzahlung-und-
+/// schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1; catalog op-anzahlung-007): the debit is
+/// booked gross on the Anzahlung Konto of `kind`, no Vorsteuer until the invoice is there. Marked in
+/// `erfassung` so the capture of the invoice into the same Vorgang finds it ([`vorab`]).
+pub(crate) async fn vorab_buchen(
+    ctx: &mut Ctx,
+    u: &crate::bank::Bankumsatz,
+    bank: &str,
+    vorgang: Uuid,
+    kind: PrepaymentFor,
+) -> Result<Uuid, Error> {
+    if u.betrag >= Betrag::ZERO {
+        return Err(validation(
+            "prepayment_for is an own Anzahlung to a supplier: only a debit of the bank",
+            "Eine eigene Anzahlung an einen Lieferanten ist nur eine Belastung der Bank.",
+        ));
+    }
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
+    let konto = plan.konto_der_regel(kind.skr04())?;
+    let betrag = -u.betrag;
+    let (id, _) = journal::buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb: b,
+            datum: u.buchungstag,
+            text: format!("Anzahlung {}, Rechnung folgt", u.name.clone().unwrap_or_default())
+                .trim_end()
+                .to_string(),
+            zeilen: vec![zeile(konto, Seite::Soll, betrag), zeile(bank.into(), Seite::Haben, betrag)],
+            belege: vec![u.beleg_id],
+            vorgang: Some(vorgang),
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: Some(serde_json::json!({ "prepayment_gross": kind })),
+        },
+    )
+    .await?;
+    crate::abgleich::verknuepfen(ctx, u, id, true).await?;
+    Ok(id)
+}
+
+/// The own Anzahlung booked gross in a Vorgang ([`vorab_buchen`]), not reversed: its Buchung, day,
+/// kind, Konto and amount.
+pub(crate) struct Vorab {
+    pub datum: NaiveDate,
+    pub kind: PrepaymentFor,
+    pub konto: String,
+    pub betrag: Betrag,
+}
+
+pub(crate) async fn vorab(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Vorab>, Error> {
+    let r: Option<(NaiveDate, serde_json::Value, String, Betrag)> = sqlx::query_as(
+        "select b.datum, b.erfassung->'prepayment_gross', l.konto, l.betrag from buchung b
+           join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
+         where b.vorgang_id = $1 and b.erfassung ? 'prepayment_gross' and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id)
+         limit 1",
+    )
+    .bind(vorgang)
+    .fetch_optional(ctx.db())
+    .await?;
+    r.map(|(datum, kind, konto, betrag)| {
+        Ok(Vorab {
+            datum,
+            kind: serde_json::from_value(kind).map_err(crate::internal)?,
+            konto,
+            betrag,
+        })
+    })
+    .transpose()
+}
+
 /// A supplier's Endrechnung with the own Anzahlungen it settles (kb Abschnitt 5, Regel 2 to 4;
 /// § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG, Abschnitt 15.3 Abs. 5 UStAE): the Vorsteuer of the
 /// Endrechnung is its whole tax less the Vorsteuer of the Anzahlungen (also when the invoice did not

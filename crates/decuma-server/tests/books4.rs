@@ -2220,6 +2220,63 @@ async fn vorsteuer_aus_einer_anzahlung() {
     i.ende().await;
 }
 
+/// The same Anzahlung paid by bank before the supplier's Anzahlungsrechnung exists (catalog
+/// op-anzahlung-007; kb anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1): "Beleg
+/// folgt" as an Anzahlung books it gross on the Anzahlung Konto; the invoice captured into that
+/// Vorgang moves its tax share to the Vorsteuer, in April, and owes nothing more.
+#[tokio::test(flavor = "multi_thread")]
+async fn anzahlung_vor_der_anzahlungsrechnung() {
+    let i = start("2026-03-23T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mail = "anzahlung-vorab@example.org";
+    let (t, m) = i.mandant(mail, "juristische_person", "soll", false).await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-03-22", "-2380.00", "Beratung Muster KG", "Anzahlung auf Bestellung")],
+        )
+        .await;
+    let a = i.q(&t, &m, "bankumsatz.lesen", json!({ "umsatz_id": u[0] })).await;
+    let vorgang = a["vorgang_id"].clone();
+    assert!(vorgang.is_string(), "{a}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bankumsatz.klaeren",
+            json!({ "umsatz_id": u[0], "antwort": "beleg_folgt", "prepayment_for": "service" }),
+        )
+        .await;
+    assert!(r["buchung_id"].is_string(), "{r}");
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-03", "66").await);
+    let saldo = |konto: &'static str| {
+        let (i, t, m) = (&i, t.clone(), m.clone());
+        async move {
+            i.q(&t, &m, "konto.blatt", json!({ "konto": konto, "bis": "2026-04-30" }))
+                .await["endsaldo"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        }
+    };
+    assert_eq!(saldo("1300").await, "2380.00", "gross until the invoice");
+    let t = i.uhr("2026-04-02T10:00:00Z", mail).await;
+    let bel = i.beleg(&t, &m, "LA-31").await;
+    let e = i
+        .ok(&t, &m, "buchung.erfassen", json!({ "beleg_id": bel["beleg_id"], "vorgang_id": vorgang, "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Beratung Muster KG", "belegdatum": "2026-04-02", "leistungsdatum": "2026-05-31",
+            "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "LA-31",
+            "zeilen": [{ "kategorie": "beratung", "netto": "2000.00", "steuersatz": "19" }] } }))
+        .await;
+    assert_eq!(i.posten(&t, &m, &e["buchung_id"]).await["rest"], "0.00");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "66").await["exakt"]), b("380.00"));
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-03", "66").await);
+    assert_eq!(saldo("1300").await, "2000.00", "net after the invoice");
+    i.ende().await;
+}
+
 /// The supplier's Endrechnung (catalog op-anzahlung-016, -017, -018; kb anzahlung-und-
 /// schlussrechnung-sonderfaelle.md, Abschnitt 5; § 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.3 Abs. 5
 /// UStAE): an invoice of a supplier with an own Anzahlung open asks whether it belongs; linked, the

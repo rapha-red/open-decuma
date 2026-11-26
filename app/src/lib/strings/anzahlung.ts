@@ -13,5 +13,6 @@ export const ANZAHLUNG = {
   'erfassen.anzahlung.machinery': { de: 'Maschine oder technische Anlage', en: 'Machine or technical plant' },
   'erfassen.anzahlung.building': { de: 'Gebäude auf eigenem Grundstück', en: 'Building on own land' },
   'erfassen.anzahlung.land': { de: 'Grundstück', en: 'Land' },
+  'abgleich.anzahlung': { de: 'Anzahlung, Rechnung folgt', en: 'Prepayment, invoice follows' },
   'erfassen.abgesetzt': { de: 'Abgezogene Anzahlung laut Rechnung, brutto (optional)', en: 'Prepayment deducted on the invoice, gross (optional)' },
 } satisfies Record<string, Entry>

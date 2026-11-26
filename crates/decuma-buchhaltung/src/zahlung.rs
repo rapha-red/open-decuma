@@ -148,6 +148,10 @@ pub struct OffenerPosten {
     pub aussteller: Option<String>,
     #[serde(skip)]
     pub vorgang: Option<Uuid>,
+    /// An Anzahlungsrechnung settled by a Schlussrechnung: that Schlussrechnung's Posten and
+    /// number, so a later payment quoting the Anzahlungsrechnung is matched to it.
+    #[serde(skip)]
+    pub abgerechnet_mit: Option<(Uuid, String)>,
 }
 
 type PostenRow = (
@@ -330,6 +334,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             buchung: None,
             aussteller: wert("aussteller"),
             vorgang,
+            abgerechnet_mit: None,
         });
     }
     out.extend(anzahlungen(ctx, stichtag, nur, &zahlungen, bezug).await?);
@@ -344,7 +349,8 @@ type AnzahlungRow = (
     Option<NaiveDate>,
     serde_json::Value,
     Option<Uuid>,
-    bool,
+    Option<Uuid>,
+    Option<String>,
 );
 
 /// The Offene Posten of the issued Anzahlungsrechnungen not reversed (crate::anzahlung): the gross
@@ -358,9 +364,11 @@ async fn anzahlungen(
 ) -> Result<Vec<OffenerPosten>, Error> {
     let rows: Vec<AnzahlungRow> = sqlx::query_as(
         "select a.id, a.nummer, a.rechnungsdatum, coalesce(a.kunde->>'name', ''), a.leistungsdatum, a.positionen, a.beleg_id,
-           exists(select 1 from rechnung s where s.art = 'schluss' and s.nummer is not null and a.id = any(s.anzahlungen)
-             and not exists (select 1 from rechnung x where x.storno_von = s.id and x.nummer is not null))
+           s.buchung_id, s.nummer
          from rechnung a
+         left join lateral (select s.buchung_id, s.nummer from rechnung s
+           where s.art = 'schluss' and s.nummer is not null and a.id = any(s.anzahlungen)
+             and not exists (select 1 from rechnung x where x.storno_von = s.id and x.nummer is not null) limit 1) s on true
          where a.art = 'anzahlung' and a.nummer is not null and ($1::uuid is null or a.id = $1)
            and not exists (select 1 from rechnung x where x.storno_von = a.id and x.nummer is not null)
          order by a.rechnungsdatum, a.nummer",
@@ -369,7 +377,8 @@ async fn anzahlungen(
     .fetch_all(ctx.db())
     .await?;
     let mut out = vec![];
-    for (id, nummer, datum, kunde, leistung, positionen, beleg, abgerechnet) in rows {
+    for (id, nummer, datum, kunde, leistung, positionen, beleg, schluss, schluss_nr) in rows {
+        let abgerechnet = schluss_nr.map(|n| (schluss.unwrap_or_default(), n));
         let positionen: Vec<crate::rechnung::Position> = serde_json::from_value(positionen).map_err(crate::internal)?;
         let betrag = crate::rechnung::summen(&positionen).brutto;
         let zs: Vec<Zahlung> = zahlungen
@@ -388,7 +397,7 @@ async fn anzahlungen(
             })
             .collect();
         let gezahlt: Betrag = zs.iter().filter(|z| !z.storniert).map(|z| z.betrag).sum();
-        let rest = if abgerechnet {
+        let rest = if abgerechnet.is_some() {
             Betrag::new(0, 2)
         } else {
             betrag - gezahlt
@@ -407,7 +416,7 @@ async fn anzahlungen(
             betrag,
             gezahlt,
             rest,
-            zustand: if abgerechnet {
+            zustand: if abgerechnet.is_some() {
                 "settled"
             } else if rest > Betrag::ZERO {
                 "offen"
@@ -423,6 +432,7 @@ async fn anzahlungen(
             buchung: None,
             aussteller: Some(kunde),
             vorgang: None,
+            abgerechnet_mit: abgerechnet,
         });
     }
     Ok(out)
