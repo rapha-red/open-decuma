@@ -7621,6 +7621,10 @@
               "null"
             ]
           },
+          "has_bookings": {
+            "description": "The Betrieb keeps its books here (it has a Buchung): its profit comes from its\nGewinnermittlung, never from a typed `gewinn` Angabe.",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -7661,7 +7665,8 @@
         },
         "required": [
           "id",
-          "bezeichnung"
+          "bezeichnung",
+          "has_bookings"
         ],
         "type": "object"
       },

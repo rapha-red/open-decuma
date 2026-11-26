@@ -391,6 +391,9 @@ pub struct BetriebInfo {
     pub taetigkeitsart: Option<Taetigkeitsart>,
     /// The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
     pub buchfuehrungspflicht_mitteilung_am: Option<NaiveDate>,
+    /// The Betrieb keeps its books here (it has a Buchung): its profit comes from its
+    /// Gewinnermittlung, never from a typed `gewinn` Angabe.
+    pub has_bookings: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -477,8 +480,9 @@ impl Command for Lesen {
                 .fetch_all(ctx.db())
                 .await?;
         #[allow(clippy::type_complexity)]
-        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>)> = sqlx::query_as(
-            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart, buchfuehrungspflicht_mitteilung_am
+        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>, bool)> = sqlx::query_as(
+            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart, buchfuehrungspflicht_mitteilung_am,
+                    exists(select 1 from buchung where buchung.betrieb_id = betrieb.id)
              from betrieb order by angelegt_am, id",
         )
                 .fetch_all(ctx.db())
@@ -521,8 +525,18 @@ impl Command for Lesen {
             betriebe: betriebe
                 .into_iter()
                 .map(
-                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, art, mitteilung)| BetriebInfo {
+                    |(
+                        id,
+                        bezeichnung,
+                        person_id,
+                        taetigkeit_beginn,
+                        taetigkeit_ende,
+                        art,
+                        mitteilung,
+                        has_bookings,
+                    )| BetriebInfo {
                         buchfuehrungspflicht_mitteilung_am: mitteilung,
+                        has_bookings,
                         id,
                         bezeichnung,
                         person_id,

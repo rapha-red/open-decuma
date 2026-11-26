@@ -409,6 +409,8 @@ export const EST = {
   'anl.e.einkunftsart.tip': { de: 'Das entscheidest du für deinen Betrieb; es bestimmt, ob er in Anlage S oder G steht.', en: 'You decide this for your Betrieb; it sets whether it goes into Anlage S or G.' },
   'anl.e.gewinn': { de: 'Gewinn {jahr}', en: 'Profit {jahr}' },
   'anl.e.gewinn.tip': { de: 'Aus deiner Einnahmenüberschussrechnung; einen Verlust trägst du mit Minus ein.', en: 'From your Einnahmenüberschussrechnung; enter a loss with a minus.' },
+  'anl.e.gebucht': { de: 'Führt seine Bücher in Decuma; der Gewinn kommt aus der Gewinnermittlung.', en: 'Keeps its books in Decuma; the profit comes from the Gewinnermittlung.' },
+  'anl.e.gewinnermittlung': { de: 'Zur Gewinnermittlung', en: 'To the Gewinnermittlung' },
   'anl.e.gewinn.erfassen': { de: 'Gewinn erfassen', en: 'Enter profit' },
   'anl.e.hebesatz': { de: 'Hebesatz der Gemeinde in Prozent', en: 'Hebesatz of the municipality in percent' },
   'anl.e.messbetrag': { de: 'Messbetrag laut Gewerbesteuermessbescheid', en: 'Messbetrag from the Gewerbesteuermessbescheid' },

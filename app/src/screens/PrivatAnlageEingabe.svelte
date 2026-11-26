@@ -3,7 +3,8 @@
   // its year, the profit and Hebesatz of a Betrieb without books. One form open at a time; saving
   // writes the master record (privat.stamm_setzen), then the Angabe of the year (angabe.setzen),
   // and keeps every field of the records the form does not show. A refusal names its field
-  // ("hebesatz: ..."): that input is marked and the sentence shows below the form.
+  // ("hebesatz: ..."): that input is marked and the sentence shows below the form. A Betrieb that
+  // keeps its books here (has_bookings) gets no profit form, only the way to its Gewinnermittlung.
   import { command, Problem, type Warnung } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
@@ -287,8 +288,12 @@
     {#if !betriebe.length}<p class="small">{t('anl.e.b.keine')} <a href="#/konto/unternehmen/betriebe">{t('anl.e.b.anlegen')}</a></p>{/if}
     <ul class="plain liste">
       {#each betriebe as b (b.id)}
+        {#if b.has_bookings}
+          <li><span>{b.bezeichnung}<br /><span class="small quiet">{t('anl.e.gebucht')}</span></span><span></span><a class="btn" href={app.info?.bilanz ? `#/steuern/jahresabschluss/${JAHR}` : `#/steuern/euer-${JAHR}`}>{t('anl.e.gewinnermittlung')}<span class="sr"> {b.bezeichnung}</span></a></li>
+        {:else}
         <li><span>{b.bezeichnung}</span><span class="num">{zeile(b.id)}</span>{#if offen !== b.id}<button type="button" class="btn" onclick={() => oeffnen(b.id)}>{t(jahrVon('gewinn', b.id) ? 'anl.e.aendern' : 'anl.e.gewinn.erfassen')}<span class="sr"> {b.bezeichnung}</span></button>{:else}<span></span>{/if}</li>
         {#if offen === b.id}<li class="offen">{@render formular()}</li>{/if}
+        {/if}
       {/each}
     </ul>
   {:else}
