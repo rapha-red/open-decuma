@@ -47,3 +47,13 @@ herleitung = "Not expressible in the payroll runner: the side of a Lohn Konto is
 id = "lohn-zahlung-005"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible in the payroll runner without the books: balances of the three liability Konten, matched Bankumsätze and Liquidität need the database; checked by the invariant test zahlungsposten_gleich_saldo in crates/decuma-server/tests/lohn.rs (balance of each liability Konto equals the sum of its open payment items after Bankumsätze are matched, incl. a debit by mandate; Liquidität lists only the open items)."
+
+[[abweichung]]
+id = "lohn-ebv-006"
+urteil = "nicht_gebaut"
+herleitung = "Not expressible: the product has no input for a Betriebsprüfung; the stored copy of the Entgeltbescheinigung is insert-only and has no deletion date, so no deletion before either Frist can happen."
+
+[[abweichung]]
+id = "lohn-sv-023"
+urteil = "nicht_vergleichbar"
+herleitung = "Needs the stored runs and the day of each Beitragsnachweis (database); the server test lohn::beitragsschaetzung_restbeitrag checks the estimate, the Restbeitrag of the previous month and their sum on the Beitragsnachweis (sv_meldung.list)."

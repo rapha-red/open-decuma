@@ -66,6 +66,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "zahlung" => zahlung_fall(r, id, g, f),
         "lstb" => lstb_fall(r, g, f.get("erwartet").ok_or("erwartet")?),
         "meld" => meld_fall(r, id, g, f),
+        "ebv" => ebv_fall(g, f.get("erwartet").ok_or("erwartet")?),
         _ => Err(format!("no runner for {id}")),
     }
 }
@@ -131,6 +132,8 @@ pub fn sv_merkmale(a: &Value) -> sv::Merkmale {
         beschaeftigter: None,
         berufsstaendisch,
         beitrag_versorgungseinrichtung: dz(a, "beitrag_an_die_versorgungseinrichtung").unwrap_or_default(),
+        versorgungswerk_firmenzahler: false,
+        versorgungswerk: None,
     }
 }
 
@@ -387,6 +390,39 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
 fn minijob_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> {
     let w = &r.lohn;
     let mut diff = vec![];
+    if id == "lohn-mini-006" {
+        // The Zeitjahr: twelve months ending with the month assessed; a third month above the limit
+        // in it ends the Geringfügigkeit (§ 8 Abs. 1b SGB IV; Geringfügigkeits-Richtlinien 3.1.3).
+        let (grenze, ueber) = (Decimal::new(603, 0), Decimal::new(700, 0));
+        let monate: Vec<String> = g["unvorhersehbar_ueberschritten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().into())
+            .collect();
+        for (z, soll) in g["zu_beurteilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(e["ergebnis"].as_array().unwrap())
+        {
+            let mut alle = monate.clone();
+            alle.extend(s(z, "zusaetzlich_ueberschritten").map(String::from));
+            alle.sort();
+            let mut entgelte = vec![(tag("2025-01-01"), grenze)];
+            for m in &alle {
+                let von = tag(&format!("{m}-01"));
+                entgelte.push((von, ueber));
+                entgelte.push((von + chrono::Months::new(1), grenze));
+            }
+            let (n, _) = minijob::ueberschreitungen(&entgelte, tag(&format!("{}-01", s(z, "monat").unwrap())), grenze);
+            vergleich(&mut diff, soll, "monate_im_zeitjahr", Decimal::from(n));
+            if soll.get("geringfuegig").and_then(Value::as_bool) != Some(n <= 2) {
+                diff.push(format!("nr {}: {n} months", z["nr"]));
+            }
+        }
+        return ergebnis(diff);
+    }
     if id.starts_with("lohn-mini") {
         let ag = g.get("arbeitgeber").ok_or("arbeitgeber")?;
         let an = g.get("arbeitnehmer").ok_or("arbeitnehmer")?;
@@ -898,6 +934,8 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
                 beschaeftigter: an.get("beschaeftigter_im_sinne_des_7_sgb_iv").and_then(Value::as_bool),
                 berufsstaendisch: false,
                 beitrag_versorgungseinrichtung: Decimal::ZERO,
+                versorgungswerk_firmenzahler: false,
+                versorgungswerk: None,
             };
             let res = sv::beitraege(w, &m, &u, dz(&an, "arbeitslohn").unwrap_or_default(), 30);
             if id == "lohn-offen-021" {
@@ -1026,7 +1064,46 @@ pub fn eigener_fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, Strin
                 .clone()
                 .try_into()
                 .map_err(|x| format!("{x}"))?;
-            Some(monat::abrechnen(w, s(g, "land").ok_or("land")?, &personen).map(|m| m.abrechnungen[0].lohnsteuer))
+            let e = f.erwartet.as_ref();
+            return match monat::abrechnen(w, s(g, "land").ok_or("land")?, &personen) {
+                Err(x) => crate::ablehnung_pruefen(f, &x).map(|_| crate::Gedeckt::new()),
+                Ok(_) if f.erwartet_ablehnung.is_some() => Err("computed, expected a refusal".into()),
+                Ok(m) => {
+                    let (e, a, mut diff) = (e.ok_or("erwartet")?, &m.abrechnungen[0], vec![]);
+                    let buchung = |fu, soll| {
+                        m.buchungen
+                            .iter()
+                            .filter(|z| z.funktion == fu && z.soll == soll)
+                            .map(|z| z.betrag)
+                            .sum::<Decimal>()
+                    };
+                    for (k, ist) in [
+                        ("lohnsteuer", a.lohnsteuer),
+                        ("nettolohn", a.nettolohn),
+                        ("auszahlung", a.auszahlung),
+                        ("gesamtkosten", a.gesamtkosten),
+                        (
+                            "verbindlichkeiten_lohn_gehalt",
+                            buchung(monat::Funktion::VerbindlichkeitenLohnGehalt, false),
+                        ),
+                        (
+                            "gesetzliche_soziale_aufwendungen",
+                            buchung(monat::Funktion::GesetzlicheSozialeAufwendungen, true),
+                        ),
+                    ] {
+                        vergleich(&mut diff, e, k, ist);
+                    }
+                    let saldo: Decimal = m
+                        .buchungen
+                        .iter()
+                        .map(|z| if z.soll { z.betrag } else { -z.betrag })
+                        .sum();
+                    if !saldo.is_zero() {
+                        diff.push(format!("Buchungen do not balance: {saldo}"));
+                    }
+                    ergebnis(diff).map(|_| crate::Gedeckt::new())
+                }
+            };
         }
         Some("lohnsteuer") => {
             let m: Merkmale = g
@@ -1127,6 +1204,9 @@ fn konten_fall(r: &Regeln, id: &str, f: &Value) -> Result<(), String> {
         }
         return ergebnis(diff);
     }
+    if id == "lohn-konten-004" {
+        return versorgungswerk_fall(r, f);
+    }
     let datei: toml::Table = toml::from_str(
         &std::fs::read_to_string(crate::wurzel().join("tests/cases/katalog-lohn/muster-gmbh-monat.toml")).unwrap(),
     )
@@ -1157,6 +1237,79 @@ fn konten_fall(r: &Regeln, id: &str, f: &Value) -> Result<(), String> {
     let su = |f: fn(&monat::Abrechnung) -> Decimal| m.abrechnungen.iter().map(f).sum::<Decimal>();
     vergleich(&mut diff, e, "summe_guv_6a", su(|a| a.brutto));
     vergleich(&mut diff, e, "summe_guv_6b", su(|a| a.arbeitgeberanteil + a.umlagen));
+    ergebnis(diff)
+}
+
+/// lohn-konten-004: the Zuschuss to a berufsständische Versorgungseinrichtung, Selbstzahler and
+/// Firmenzahler, in both charts: the Zuschuss lines summed per side and Konto.
+fn versorgungswerk_fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    let (w, g, e) = (
+        &r.lohn,
+        f.get("gegeben").ok_or("gegeben")?,
+        f.get("erwartet").ok_or("erwartet")?,
+    );
+    let personen: Vec<Person> = g["personen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            toml::from_str(&format!(
+                r#"nr = {nr}
+art = "angestellte"
+arbeitslohn = "{lohn}"
+einzugsstelle = "00000001"
+lohnsteuer = {{ steuerklasse = 1 }}
+sv = {{ krankenversicherung = "pflicht", rentenversicherung = false, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", berufsstaendisch = true, beitrag_versorgungseinrichtung = "{beitrag}", versorgungswerk_firmenzahler = {firma} }}
+"#,
+                nr = p["nr"],
+                lohn = s(g, "arbeitsentgelt").unwrap(),
+                beitrag = s(g, "beitrag_versorgungswerk").unwrap(),
+                firma = s(p, "zahlungsweg") == Some("Firmenzahler"),
+            ))
+            .unwrap()
+        })
+        .collect();
+    let m = monat::abrechnen(w, "NW", &personen).map_err(|x| x.message)?;
+    let mut diff = vec![];
+    let konto = |k: &str, chart: &str| w.s(&format!("konto.{chart}.lohn.{k}")).unwrap_or_default();
+    let mut ist: BTreeMap<(bool, String, String), Decimal> = BTreeMap::new();
+    for z in m.buchungen.iter().filter(|z| z.text.contains("Versorgungseinrichtung")) {
+        let k = z.funktion.kategorie().trim_start_matches("lohn.");
+        *ist.entry((z.soll, konto(k, "skr04"), konto(k, "skr03"))).or_default() += z.betrag;
+    }
+    let mut soll: BTreeMap<(bool, String, String), Decimal> = BTreeMap::new();
+    for z in e["buchungen"].as_array().unwrap() {
+        for (seite, x) in [(true, &z["soll"]), (false, &z["haben"])] {
+            *soll
+                .entry((seite, s(x, "skr04").unwrap().into(), s(x, "skr03").unwrap().into()))
+                .or_default() += dz(z, "betrag").unwrap();
+        }
+    }
+    if soll != ist {
+        diff.push(format!("buchungen: expected {soll:?}, engine {ist:?}"));
+    }
+    for (a, x) in m
+        .abrechnungen
+        .iter()
+        .zip(e["auszahlung_mehr_als_nettolohn"].as_array().unwrap())
+    {
+        vergleich(&mut diff, x, "betrag", a.auszahlung - a.nettolohn);
+        vergleich(
+            &mut diff,
+            e,
+            "zuschuss",
+            a.beitraege.zuschuss_versorgung.unwrap_or_default().0,
+        );
+    }
+    for x in e["zahlungsposten_versorgungswerk"].as_array().unwrap() {
+        let a = &m.abrechnungen[x["nr"].as_integer().unwrap() as usize - 1];
+        vergleich(
+            &mut diff,
+            x,
+            "betrag",
+            a.versorgungswerk.as_ref().map(|v| v.betrag).unwrap_or_default(),
+        );
+    }
     ergebnis(diff)
 }
 
@@ -1486,7 +1639,247 @@ fn lstb_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
 /// Reports to the Sozialversicherung (`meldungen.toml`): Abgabegrund, period and Frist through
 /// `jahresende::personenmeldungen`, the Entgelt through the pension base of the run and
 /// `entgelt_melden` (§ 5 Abs. 4 DEÜV).
+/// A state of an Arbeitnehmer for the report segments: kind, start, Beitragsgruppe (KV RV ALV PV
+/// digits), Personengruppe, exemption of a Minijob.
+fn stand(art: &str, beginn: &str, gruppe: &str, pgr: &str, befreiung: Option<&str>) -> decuma_lohn::befehle::Stand {
+    let ziffer = |i: usize| gruppe.chars().nth(i) != Some('0');
+    let toml = format!(
+        r#"art = "{art}"
+beginn = "{beginn}"
+arbeitslohn = "{lohn}"
+elstam_abgerufen_am = "{beginn}"
+personengruppe = "{pgr}"
+von_rv_befreit = {befreit}
+{zugang}
+lohnsteuer = {{ steuerklasse = 1 }}
+sv = {{ krankenversicherung = "pflicht", rentenversicherung = {rv}, arbeitslosenversicherung = {alv}, zusatzbeitragssatz = "2.90" }}
+"#,
+        lohn = if art == "minijob" { "500.00" } else { "5000.00" },
+        befreit = befreiung.is_some(),
+        zugang = befreiung
+            .map(|x| format!("rv_exemption_received_on = \"{x}\""))
+            .unwrap_or_default(),
+        rv = ziffer(1),
+        alv = ziffer(2),
+    );
+    toml::from_str(&toml).unwrap()
+}
+
+/// Ab- and Anmeldung on a change (§ 12 DEÜV): the segments of the states, their keys and Frist
+/// (lohn-meld-005, -006).
+fn aenderung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_lohn::jahresende::{abschnitte, aenderung_frist};
+    let d = |x: &str| tag(x);
+    let mut diff = vec![];
+    let pruefen = |diff: &mut Vec<String>, staende: Vec<(NaiveDate, decuma_lohn::befehle::Stand)>, soll: &Value| {
+        let teile = abschnitte(&staende);
+        let [alt, neu] = &teile[..] else {
+            diff.push(format!("segments {teile:?}"));
+            return;
+        };
+        let (ab, an) = (soll.get("abmeldung").unwrap(), soll.get("anmeldung").unwrap());
+        let w = neu.anfang.unwrap();
+        let tag_frist = neu.meldetag.unwrap_or(neu.von);
+        let ist = [
+            (s(ab, "abgabegrund"), w.grund(false).map(String::from)),
+            (s(ab, "ende"), alt.bis.map(|x| x.to_string())),
+            (s(an, "abgabegrund"), w.grund(true).map(String::from)),
+            (s(an, "beginn"), Some(neu.von.to_string())),
+            (s(ab, "beitragsgruppe"), Some(alt.beitragsgruppe.replace('-', ""))),
+            (s(an, "beitragsgruppe"), Some(neu.beitragsgruppe.replace('-', ""))),
+            (
+                s(soll, "spaetestens"),
+                Some(aenderung_frist(tag_frist, &[]).to_string()),
+            ),
+        ];
+        for (soll, ist) in ist {
+            if let Some(x) = soll
+                && Some(x) != ist.as_deref()
+            {
+                diff.push(format!("expected {x}, engine {ist:?}"));
+            }
+        }
+    };
+    if id == "lohn-meld-007" {
+        let art = |x: &Value| {
+            if s(x, "art") == Some("Minijob") {
+                "minijob"
+            } else {
+                "angestellte"
+            }
+        };
+        for (w, soll) in g["wechsel"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(e["meldungen"].as_array().unwrap())
+        {
+            let (v, n) = (&w["vorher"], &w["nachher"]);
+            let tag_ = s(w, "tag").unwrap();
+            let staende = vec![
+                (
+                    d("2026-01-01"),
+                    stand(art(v), "2026-01-01", "1111", s(v, "personengruppe").unwrap(), None),
+                ),
+                (
+                    d(tag_),
+                    stand(art(n), "2026-01-01", "1111", s(n, "personengruppe").unwrap(), None),
+                ),
+            ];
+            if s(soll, "abmeldung") == Some("keine") {
+                // Out of the Übergangsbereich: one segment, the Entgeltmeldung carries Kennzeichen 2.
+                let n = abschnitte(&staende).len();
+                let k = decuma_lohn::jahresende::kennzeichen_midijob(4, 8);
+                if n != 1 || s(&soll["jahresmeldung_2026"], "kennzeichen_midijob") != k {
+                    diff.push(format!("nr {}: {n} segments, Kennzeichen {k:?}", w["nr"]));
+                }
+            } else {
+                pruefen(&mut diff, staende, soll);
+            }
+        }
+        return ergebnis(diff);
+    }
+    if id == "lohn-meld-006" {
+        let an = g.get("arbeitnehmer").ok_or("arbeitnehmer")?;
+        let beginn = s(an, "beginn").unwrap();
+        let st = stand("minijob", beginn, "", "109", s(g, "befreiungsantrag_zugang"));
+        pruefen(&mut diff, vec![(d(beginn), st)], e);
+    } else {
+        for (a, soll) in g["aenderungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(e["meldungen"].as_array().unwrap())
+        {
+            let (v, n) = (&a["vorher"], &a["nachher"]);
+            let staende = vec![
+                (
+                    d("2026-01-01"),
+                    stand(
+                        "angestellte",
+                        "2026-01-01",
+                        s(v, "beitragsgruppe").unwrap(),
+                        s(v, "personengruppe").unwrap(),
+                        None,
+                    ),
+                ),
+                (
+                    d(s(a, "tag").unwrap()),
+                    stand(
+                        "angestellte",
+                        "2026-01-01",
+                        s(n, "beitragsgruppe").unwrap(),
+                        s(n, "personengruppe").unwrap(),
+                        None,
+                    ),
+                ),
+            ];
+            pruefen(&mut diff, staende, soll);
+        }
+    }
+    ergebnis(diff)
+}
+
+/// What § 1 EBV leaves open (kb, Entgeltbescheinigung, Nr. 1 to 3): Steuertage, the Kennziffer zur
+/// Pflegeversicherung, the Freibetrag by year and month.
+fn ebv_fall(g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_lohn::dokumente::{freibetrag_items, pv_kennziffer, steuertage};
+    let mut diff = vec![];
+    if ["abrechnung", "personen", "elstam"].iter().all(|k| g.get(*k).is_none()) {
+        return Err("no input of the product for this case".into());
+    }
+    if let Some(a) = g.get("abrechnung") {
+        let monat = tag(&format!("{}-01", s(a, "zeitraum").unwrap()));
+        let bis = s(a, "beschaeftigt_bis").filter(|x| *x != "unbefristet").map(tag);
+        let n = Decimal::from(steuertage(monat, tag(s(a, "beschaeftigt_von").unwrap()), bis));
+        vergleich(&mut diff, e, "steuertage", n);
+        vergleich(&mut diff, e, "sozialversicherungstage", n);
+    }
+    if let Some(ps) = g.get("personen").and_then(Value::as_array) {
+        for (p, soll) in ps.iter().zip(e["kennziffer"].as_array().unwrap()) {
+            let alter = p["alter"].as_integer().unwrap();
+            let kinder = p["kinder_unter_25"].as_integer().unwrap() as u32;
+            let kinderlos = !b(p, "elterneigenschaft_nachgewiesen") && alter >= 23;
+            let ist = pv_kennziffer(kinderlos, kinder, alter < 23);
+            let ok = match (s(soll, "wert"), s(soll, "angabe")) {
+                (Some("keine"), Some(angabe)) => ist == angabe,
+                (Some(w), _) => ist.split(' ').next() == Some(w),
+                _ => false,
+            };
+            if !ok {
+                diff.push(format!("person {}: {ist}", p["nr"]));
+            }
+        }
+    }
+    if let Some(el) = g.get("elstam") {
+        let m = Merkmale {
+            steuerklasse: 1,
+            freibetrag_jahr: dz(el, "jahresfreibetrag").unwrap_or_default(),
+            freibetrag_monat: dz(el, "monatsfreibetrag").unwrap_or_default(),
+            ..Default::default()
+        };
+        let items = freibetrag_items(&m);
+        for (k, label) in [
+            ("freibetrag_jahr", "Steuerfreibetrag Jahr"),
+            ("freibetrag_monat", "Steuerfreibetrag Monat"),
+        ] {
+            let ist = items.iter().find(|x| x.0 == label).map(|x| x.1);
+            vergleich(&mut diff, e, k, ist.unwrap_or_default());
+        }
+    }
+    ergebnis(diff)
+}
+
+/// UV-Jahresmeldung (lohn-meld-008): who gets it and the Arbeitsentgelt up to the
+/// Höchstjahresarbeitsverdienst.
+fn uv_fall(g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_lohn::jahresende::{meldepflichtig, uv_entgelt, uv_frist, uv_jahresmeldung};
+    let jahr = g["jahr"].as_integer().unwrap() as i32;
+    let hjav = dz(&g["traeger"], "hoechstjahresarbeitsverdienst").unwrap();
+    let mut diff = vec![];
+    for (p, soll) in g["personen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(e["ergebnis"].as_array().unwrap())
+    {
+        let mut st = stand("angestellte", "2026-01-01", "1111", "101", None);
+        if s(p, "status").unwrap().starts_with("Geschäftsführer ohne") {
+            st.art = Art::Geschaeftsfuehrer;
+            st.sv.beschaeftigter = Some(false);
+            st.uv_versichert = match s(p, "unfallversichert").unwrap() {
+                x if x.starts_with("ja") => Some(true),
+                x if x.starts_with("nein") => Some(false),
+                _ => None,
+            };
+        }
+        let ist = uv_jahresmeldung(meldepflichtig(&st), &st);
+        let ok = match (&soll["uv_jahresmeldung"], ist) {
+            (Value::Boolean(b), Some(x)) => *b == x,
+            (Value::String(x), None) => x == "gefragt",
+            _ => false,
+        };
+        if !ok {
+            diff.push(format!("person {}: {ist:?}", p["nr"]));
+        }
+        if ist == Some(true) {
+            let entgelt = dz(p, "bruttolohn").unwrap() - dz(p, "beitragsfreie_bezuege").unwrap_or_default();
+            vergleich(&mut diff, soll, "uv_entgelt", uv_entgelt(entgelt, hjav));
+            if s(soll, "spaetestens") != Some(uv_frist(jahr).to_string().as_str()) {
+                diff.push(format!("person {}: Frist {}", p["nr"], uv_frist(jahr)));
+            }
+        }
+    }
+    ergebnis(diff)
+}
+
 fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
+    if id == "lohn-meld-008" {
+        return uv_fall(g, f.get("erwartet").ok_or("erwartet")?);
+    }
+    if id == "lohn-meld-005" || id == "lohn-meld-006" || id == "lohn-meld-007" {
+        return aenderung_fall(id, g, f.get("erwartet").ok_or("erwartet")?);
+    }
     use decuma_lohn::jahresende::{SvArt, entgelt_melden, personenmeldungen};
     let jahr = g.get("jahr").and_then(Value::as_integer).unwrap() as i32;
     let leer = Value::Table(Default::default());
@@ -1512,6 +1905,8 @@ fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
         beschaeftigter: None,
         berufsstaendisch: false,
         beitrag_versorgungseinrichtung: Decimal::ZERO,
+        versorgungswerk_firmenzahler: false,
+        versorgungswerk: None,
     };
     let x = sv::beitraege(&r.lohn, &p, &Umlagen::default(), Decimal::new(5000, 0), 30).map_err(|x| x.message)?;
     let rv: Decimal = x
