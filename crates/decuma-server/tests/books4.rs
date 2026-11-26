@@ -647,6 +647,37 @@ async fn forderungsausfall_and_a_later_quota() {
         kz_leer(&i, &t, &m, "ustva-2026-11", "50").await,
         "none at the later quota"
     );
+    // A key this product does not correct is refused with a next step in plain words, no field name.
+    let (_, r) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-101",
+            "2026-06-15",
+            "erloes_eu_unternehmer",
+            "500.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/forderung.ausbuchen", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("accept-language", "de")
+        .json(&json!({ "payload": { "posten_id": r["buchung_id"], "datum": "2026-09-12", "grund": "insolvenz" }, "begruendung": "Insolvenz" }))
+        .send()
+        .await
+        .unwrap();
+    let e: Value = r.json().await.unwrap();
+    assert_eq!(
+        e["next_step"].as_str(),
+        Some(
+            "Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Zahlung ohne Abzug; der Rest bleibt offen."
+        ),
+        "{e}"
+    );
     i.ende().await;
 }
 
