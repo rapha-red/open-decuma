@@ -1555,7 +1555,9 @@ async fn jahresende_und_sv_meldungen() {
     assert_eq!((&pg["wert"], &pg["proposal"]), (&json!("101"), &json!(true)), "{an}");
     assert!(an["question"].is_string(), "{an}");
     assert_eq!(
-        alle.iter().filter(|x| x["key"].as_str().unwrap().contains(&gf)).count(),
+        alle.iter()
+            .filter(|x| x["schluessel"].as_str().unwrap().contains(&gf))
+            .count(),
         0,
         "{sv}"
     );

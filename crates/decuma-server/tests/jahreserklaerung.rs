@@ -397,8 +397,13 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         "koerperschaftsteuer",
         "solidaritaetszuschlag",
     ] {
-        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026, "key": s }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": s }),
+        )
+        .await;
     }
     i.ok(&t, &m, "jahresabschluss.prepare", jahr.clone()).await;
 

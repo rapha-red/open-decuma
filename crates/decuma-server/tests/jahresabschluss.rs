@@ -288,8 +288,13 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
     assert_eq!(vorschlag(&w, "gewerbesteuer")["rows"][0]["amount"], "12040.00", "{w}");
     for s in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
-        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026, "key": s }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": s }),
+        )
+        .await;
     }
 
     // The reports without the closing entries show the books as they stood before them.
@@ -409,8 +414,13 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
     assert_eq!(vorschlag(&w, "gewerbesteuer")["state"], "ueberholt", "{w}");
     for s in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
-        i.ok(&t, &m, "abschlussbuchung.adjust", json!({ "year": 2026, "key": s }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adjust",
+            json!({ "year": 2026, "schluessel": s }),
+        )
+        .await;
     }
     let auf2 = i.ok(&t, &m, "jahresabschluss.prepare", json!({ "year": 2026 })).await;
     assert_eq!(auf2["version"], 2);
@@ -529,8 +539,13 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
         "koerperschaftsteuer",
         "solidaritaetszuschlag",
     ] {
-        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026, "key": s }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": s }),
+        )
+        .await;
     }
     let auf = i.ok(&t, &m, "jahresabschluss.prepare", json!({ "year": 2026 })).await;
     // The Einstellung in Gewinnrücklagen asks for the reserve's Konto and is booked on the day of
@@ -712,8 +727,13 @@ async fn gesperrt_2026(i: &I) -> (String, String) {
         "koerperschaftsteuer",
         "solidaritaetszuschlag",
     ] {
-        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026, "key": s }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": s }),
+        )
+        .await;
     }
     i.ok(&t, &m, "jahresabschluss.prepare", json!({ "year": 2026 })).await;
     i.ok(&t, &m, "year.festschreiben", json!({ "year": 2026 })).await;

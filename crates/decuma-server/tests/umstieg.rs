@@ -278,7 +278,12 @@ async fn umstieg_im_laufenden_jahr() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|q| (q["kind"].as_str().unwrap().into(), q["key"].as_str().unwrap().into()))
+        .map(|q| {
+            (
+                q["kind"].as_str().unwrap().into(),
+                q["schluessel"].as_str().unwrap().into(),
+            )
+        })
         .collect();
     assert_eq!(
         fragen,
@@ -565,7 +570,10 @@ async fn umstieg_im_laufenden_jahr() {
         let l = i.analyse(&t2, &m2, &id2).await["zur_bestaetigung"].clone();
         assert_eq!(l.as_array().unwrap().len(), n, "{l}");
         if n == 1 {
-            assert_eq!(l[0], json!({ "key": "101", "gemerkt": "UST_7", "table": "UST_19" }));
+            assert_eq!(
+                l[0],
+                json!({ "schluessel": "101", "gemerkt": "UST_7", "table": "UST_19" })
+            );
         }
     }
     let z2 = i.analyse(&t2, &m2, &id2).await["questions"]

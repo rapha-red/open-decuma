@@ -5751,85 +5751,85 @@
       "BelegfeldBelegart": {
         "additionalProperties": false,
         "properties": {
-          "state": {
-            "$ref": "#/components/schemas/Zustand"
-          },
           "wert": {
             "$ref": "#/components/schemas/Belegart"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
           }
         },
         "required": [
           "wert",
-          "state"
+          "zustand"
         ],
         "type": "object"
       },
       "BelegfeldDecimal": {
         "additionalProperties": false,
         "properties": {
-          "state": {
-            "$ref": "#/components/schemas/Zustand"
-          },
           "wert": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
           }
         },
         "required": [
           "wert",
-          "state"
+          "zustand"
         ],
         "type": "object"
       },
       "BelegfeldNaiveDate": {
         "additionalProperties": false,
         "properties": {
-          "state": {
-            "$ref": "#/components/schemas/Zustand"
-          },
           "wert": {
             "format": "date",
             "type": "string"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
           }
         },
         "required": [
           "wert",
-          "state"
+          "zustand"
         ],
         "type": "object"
       },
       "BelegfeldSkonto": {
         "additionalProperties": false,
         "properties": {
-          "state": {
-            "$ref": "#/components/schemas/Zustand"
-          },
           "wert": {
             "$ref": "#/components/schemas/Skonto"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
           }
         },
         "required": [
           "wert",
-          "state"
+          "zustand"
         ],
         "type": "object"
       },
       "Belegfeldstring": {
         "additionalProperties": false,
         "properties": {
-          "state": {
-            "$ref": "#/components/schemas/Zustand"
-          },
           "wert": {
             "type": "string"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
           }
         },
         "required": [
           "wert",
-          "state"
+          "zustand"
         ],
         "type": "object"
       },

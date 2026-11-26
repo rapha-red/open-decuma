@@ -358,7 +358,7 @@ async fn eintraege(ctx: &mut Ctx) -> Result<Vec<Eintrag>, Error> {
 /// The version of a Regel when the entry `seq` ran: 1 plus the rule.update entries before it.
 async fn aenderungen(ctx: &mut Ctx) -> Result<HashMap<Uuid, Vec<i64>>, Error> {
     let rows: Vec<(String, i64)> =
-        sqlx::query_as("select payload->>'regel_id', seq from command_log where command = 'rule.update' order by seq")
+        sqlx::query_as("select payload->>'rule_id', seq from command_log where command = 'rule.update' order by seq")
             .fetch_all(ctx.db())
             .await?;
     let mut m: HashMap<Uuid, Vec<i64>> = HashMap::new();
@@ -502,7 +502,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
     // A locked year (I-28): `year.festschreiben` of Year-end 1 (not built yet; keyed on its planned
     // name). Nobody includes its Buchungen.
     let gesperrt: Vec<i32> = sqlx::query_scalar(
-        "select distinct (payload->>'jahr')::int from command_log where command = 'year.festschreiben' and payload ? 'jahr'",
+        "select distinct (payload->>'year')::int from command_log where command = 'year.festschreiben' and payload ? 'year'",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -727,7 +727,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                         sqlx::query_scalar(
                             "select exists(select 1 from rechnung where id = $1 and nummer is null)
                            and not exists(select 1 from command_log where command = 'invoice.update_draft'
-                             and payload->>'rechnung_id' = $1::text and actor->>'kind' <> 'regel')",
+                             and payload->>'invoice_id' = $1::text and actor->>'kind' <> 'regel')",
                         )
                         .bind(id)
                         .fetch_one(ctx.db())
@@ -1439,7 +1439,7 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
     let r = regel::lesen(ctx, regel_id).await?;
     let typ = ereignisse::typ(&r.regel.ausloeser);
     let rows: Vec<(DateTime<Utc>, Value, Value)> = sqlx::query_as(
-        "select at, actor, result from command_log where command = 'rule.roll_back' and payload->>'regel_id' = $1
+        "select at, actor, result from command_log where command = 'rule.roll_back' and payload->>'rule_id' = $1
            and ($2::text is null or result->>'ruecknahme_id' = $2) order by seq desc",
     )
     .bind(regel_id.to_string())
@@ -1614,8 +1614,8 @@ impl Command for ErneutAnwenden {
 /// After a Rücknahme, a Regel switched on again without a change warns (it may be the data).
 pub(crate) async fn unveraendert(ctx: &mut Ctx, regel_id: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
-        "select coalesce((select max(seq) from command_log where command = 'rule.roll_back' and payload->>'regel_id' = $1), 0)
-              > coalesce((select max(seq) from command_log where command = 'rule.update' and payload->>'regel_id' = $1), 0)",
+        "select coalesce((select max(seq) from command_log where command = 'rule.roll_back' and payload->>'rule_id' = $1), 0)
+              > coalesce((select max(seq) from command_log where command = 'rule.update' and payload->>'rule_id' = $1), 0)",
     )
     .bind(regel_id.to_string())
     .fetch_one(ctx.db())

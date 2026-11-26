@@ -837,8 +837,8 @@ impl Command for EntwurfAusVorgang {
             ));
         };
         let d = &e["belegdaten"];
-        let zeilen = d["zeilen"].as_array().cloned().unwrap_or_default();
-        let kategorien: std::collections::BTreeSet<_> = zeilen.iter().filter_map(|z| z["kategorie"].as_str()).collect();
+        let zeilen = d["rows"].as_array().cloned().unwrap_or_default();
+        let kategorien: std::collections::BTreeSet<_> = zeilen.iter().filter_map(|z| z["category"].as_str()).collect();
         if kategorien.len() != 1 || zeilen.len() != 1 {
             return Err(kein_entwurf(
                 "a Kontierungsregel is drafted from a capture with one line and one Kategorie",
@@ -874,7 +874,7 @@ impl Command for EntwurfAusVorgang {
                 wert: (b * rust_decimal::Decimal::TWO).round_dp(2).to_string().into(),
             });
         }
-        let mut zeile = json!({ "kategorie": z["kategorie"], "brutto": "{{brutto}}" });
+        let mut zeile = json!({ "category": z["category"], "brutto": "{{brutto}}" });
         if !z["steuersatz"].is_null() {
             zeile["steuersatz"] = z["steuersatz"].clone();
         }
@@ -883,14 +883,14 @@ impl Command for EntwurfAusVorgang {
             "belegdatum": "{{belegdatum}}",
             "rechnungsnummer": "{{rechnungsnummer}}",
             "brutto": "{{brutto}}",
-            "zeilen": [zeile],
+            "rows": [zeile],
         });
         if !d["leistungsdatum"].is_null() {
             belegdaten["leistungsdatum"] = "{{leistungsdatum}}".into();
         }
         let mut payload = json!({ "case_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "belegdaten": belegdaten });
         if !e["paid"].is_null() {
-            payload["bezahlt"] = e["paid"].clone();
+            payload["paid"] = e["paid"].clone();
         }
         let regel = RegelDaten {
             name: format!("Kontierung {aussteller}"),

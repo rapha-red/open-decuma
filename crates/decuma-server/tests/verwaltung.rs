@@ -1694,8 +1694,13 @@ async fn ug_ruecklage_und_ausschuettung() {
             .await;
         assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
         for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
-            i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026, "key": st }))
-                .await;
+            i.ok(
+                &t,
+                &m,
+                "abschlussbuchung.adopt",
+                json!({ "year": 2026, "schluessel": st }),
+            )
+            .await;
         }
         // The reserve: a quarter of the Jahresüberschuss after the taxes, the Vortrag rebooked in full.
         let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
@@ -1941,8 +1946,13 @@ async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
     }
     i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 })).await;
     for st in ["gewerbesteuer", "koerperschaftsteuer", "solidaritaetszuschlag"] {
-        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026, "key": st }))
-            .await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": st }),
+        )
+        .await;
     }
     i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2026 })).await;
     i.ok(&t, &m, "jahresabschluss.prepare", json!({ "year": 2026 })).await;

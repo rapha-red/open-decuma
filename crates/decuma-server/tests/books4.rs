@@ -867,7 +867,7 @@ async fn kassenbuch() {
         b("3.00"),
         "the Kasse Konto plus the fixed opening balance (no Buchung, as for a Bankkonto) equals the running balance"
     );
-    let erste = buch["eintraege"][1]["entry_id"].as_str().unwrap().to_string();
+    let erste = buch["eintraege"][1]["eintrag_id"].as_str().unwrap().to_string();
     let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.app)
         .await
         .unwrap();
@@ -882,7 +882,7 @@ async fn kassenbuch() {
         .execute(&mut db)
         .await;
     assert!(u.is_err(), "the application role cannot change an entry");
-    let r = i.ok(&t, &m, "cash_book.storno", json!({ "entry_id": erste })).await;
+    let r = i.ok(&t, &m, "cash_book.storno", json!({ "eintrag_id": erste })).await;
     assert_eq!(r["bestand"], "20.00", "{r}");
     let r = i
         .ok(

@@ -1031,7 +1031,11 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
         if s["schluessel"] == "KLEINUNTERNEHMER" || s["schluessel"] == "UST_14C" {
             continue;
         }
-        assert!(keys.contains(s["key"].as_str().unwrap()), "the seed uses {}", s["key"]);
+        assert!(
+            keys.contains(s["schluessel"].as_str().unwrap()),
+            "the seed uses {}",
+            s["schluessel"]
+        );
     }
     let kp = i
         .q(&t, &m, "chart_of_accounts.get", json!({ "bis": "2026-03-31" }))
