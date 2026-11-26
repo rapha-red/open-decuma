@@ -643,7 +643,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     }
     // Kleindifferenz (verdict 5b and its follow-ups): within the parameter the waiver is offered;
     // the shipped Regel, when switched on, waives an own Forderung's rest at the payment; a later
-    // answer waives it on its own day (posten.rest_erlassen), split by the rates of the Rechnung.
+    // answer waives it on its own day (open_item.write_off_remainder), split by the rates of the Rechnung.
     if let Some(zahlung) = g
         .get("ereignisse")
         .and_then(Value::as_array)

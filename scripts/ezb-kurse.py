@@ -11,7 +11,7 @@ umsatzsteuer/waehrungsumrechnung.md, "Bankkonto in fremder Währung", Regel Nr. 
 every run is a new version (kennung by its last day), the newest one is read. Never called by a
 test or at run time.
 
-    python3 scripts/ezb-kurse.py <zip | csv | URL> [--jahr 2026] [--abgerufen YYYY-MM-DD]
+    python3 scripts/ezb-kurse.py <zip | csv | URL> [--year 2026] [--abgerufen YYYY-MM-DD]
 """
 
 import csv
@@ -38,7 +38,7 @@ def main():
     args = sys.argv[1:]
     if not args:
         sys.exit(__doc__)
-    jahr = int(args[args.index("--jahr") + 1]) if "--jahr" in args else datetime.date.today().year
+    jahr = int(args[args.index("--year") + 1]) if "--year" in args else datetime.date.today().year
     abgerufen = args[args.index("--abgerufen") + 1] if "--abgerufen" in args else datetime.date.today().isoformat()
     zeilen = list(csv.reader(io.StringIO(lesen(args[0]))))
     kopf = [k.strip() for k in zeilen[0]]

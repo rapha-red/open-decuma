@@ -91,12 +91,14 @@ pub struct Zeile {
     /// The number in the scheme (R 7.1 KStR, the Rechenweg of the Gewerbesteuer, the line of the
     /// Anlage EÜR); none for a position of the E-Bilanz.
     pub nr: Option<u32>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     /// The line of the official form, where known for the year (rule data `abschluss`
     /// `formularzeilen`), e.g. "Anlage GK, Zeile 11".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formularzeile: Option<String>,
     /// berechnet, angabe, markierung or rechenschritt.
+    #[serde(rename = "origin")]
     pub herkunft: String,
     /// None: the line does not apply ("entfällt"), or NIL in the E-Bilanz.
     pub wert: Option<Betrag>,
@@ -106,6 +108,7 @@ pub struct Zeile {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Frage {
     pub schluessel: String,
+    #[serde(rename = "question")]
     pub frage: String,
     pub norm: String,
 }
@@ -114,8 +117,10 @@ pub struct Frage {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Markierung {
     pub schluessel: String,
+    #[serde(rename = "title")]
     pub titel: String,
     pub norm: String,
+    #[serde(rename = "trigger")]
     pub ausloeser: Vec<String>,
 }
 
@@ -280,6 +285,7 @@ pub struct Abgegeben {
     pub version: i32,
     pub weg: String,
     pub transferticket: Option<String>,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: Option<NaiveDate>,
 }
 
@@ -298,13 +304,18 @@ pub fn abgegeben(g: &[angaben::Gesendet]) -> Vec<Abgegeben> {
 pub struct Jahresmeldung {
     pub meldung: String,
     pub meldungsart: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// wartet_auf_jahresabschluss, entwurf, freigegeben, uebermittelt or berichtigung_noetig.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub version: i32,
     pub berichtigung: bool,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Zeile>,
+    #[serde(rename = "questions")]
     pub rueckfragen: Vec<Frage>,
+    #[serde(rename = "markers")]
     pub markierungen: Vec<Markierung>,
     /// Positive: to pay, negative: refund; none where the Meldung carries no amount.
     pub abschluss: Option<Betrag>,
@@ -320,11 +331,14 @@ pub struct Jahresmeldung {
     pub bericht: Value,
     pub stand_hash: String,
     pub stand: Value,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
     /// Every transmitted version, oldest first.
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<Abgegeben>,
     /// The warnings of the reading (the ten-day rule, buchfuehrungsgrenze_ueberschritten); they
     /// block nothing.
+    #[serde(rename = "warnings")]
     pub warnungen: Vec<decuma_commands::Warnung>,
 }
 
@@ -433,6 +447,7 @@ const fn art(a: usize) -> Art {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -440,10 +455,10 @@ pub struct Lesen<const A: usize>;
 
 impl<const A: usize> Command for Lesen<A> {
     const NAME: &'static str = [
-        "koerperschaftsteuererklaerung.lesen",
-        "gewerbesteuererklaerung.lesen",
-        "euer.lesen",
-        "ebilanz.lesen",
+        "koerperschaftsteuererklaerung.get",
+        "gewerbesteuererklaerung.get",
+        "euer.get",
+        "ebilanz.get",
     ][A];
     const DESCRIPTION: &'static str = [
         "The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
@@ -466,10 +481,12 @@ impl<const A: usize> Command for Lesen<A> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// `stand_hash` of the Meldung the person saw.
     pub hash: String,
     /// "Ich habe die Werte geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
     /// The person saw every flag with its triggers.
     #[serde(default)]
@@ -478,6 +495,7 @@ pub struct FreigebenPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Freigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub hash: String,
@@ -496,10 +514,10 @@ pub struct Freigeben<const A: usize>;
 
 impl<const A: usize> Command for Freigeben<A> {
     const NAME: &'static str = [
-        "koerperschaftsteuererklaerung.freigeben",
-        "gewerbesteuererklaerung.freigeben",
-        "euer.freigeben",
-        "ebilanz.freigeben",
+        "koerperschaftsteuererklaerung.release",
+        "gewerbesteuererklaerung.release",
+        "euer.release",
+        "ebilanz.release",
     ][A];
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -521,7 +539,7 @@ impl<const A: usize> Command for Freigeben<A> {
             return Err(conflict(
                 format!("the line {} needs an Angabe: {}", q.schluessel, q.frage),
                 format!("Die Zeile {} braucht eine Angabe: {}", q.schluessel, q.frage),
-                "State it with meldung.angabe_setzen.",
+                "State it with filing.set_input.",
                 "Angabe eintragen",
             ));
         }
@@ -545,7 +563,7 @@ impl<const A: usize> Command for Freigeben<A> {
         }
         if s.frist.is_some_and(|f| ctx.heute() > f) {
             ctx.warn(
-                "frist_abgelaufen",
+                "frist_expired",
                 "The Frist of this return has passed.",
                 "Die Frist dieser Erklärung ist abgelaufen.",
             );
@@ -579,6 +597,7 @@ pub struct Blattzeile {
     pub nr: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formularzeile: Option<String>,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: String,
 }
@@ -594,9 +613,9 @@ pub struct Uebermitteln<const A: usize>;
 
 impl<const A: usize> Command for Uebermitteln<A> {
     const NAME: &'static str = [
-        "koerperschaftsteuererklaerung.uebermitteln",
-        "gewerbesteuererklaerung.uebermitteln",
-        "euer.uebermitteln",
+        "koerperschaftsteuererklaerung.transmit",
+        "gewerbesteuererklaerung.transmit",
+        "euer.transmit",
         "",
     ][A];
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.";
@@ -625,13 +644,13 @@ impl<const A: usize> Command for Uebermitteln<A> {
         if a.ohne_formularzeilen() {
             if blatt.iter().any(|z| z.formularzeile.is_some()) {
                 ctx.warn(
-                    "ohne_formularzeilen",
+                    "without_form_lines",
                     "The input sheet follows the order of the scheme; the line of the official form stands beside the lines that have one here.",
                     "Das Eingabeblatt folgt dem Rechenschema; die Zeile des amtlichen Formulars steht bei den Zeilen, die hier eine haben.",
                 );
             } else {
                 ctx.warn(
-                    "ohne_formularzeilen",
+                    "without_form_lines",
                     "The input sheet follows the order of the scheme, without the line numbers of the official form.",
                     "Das Eingabeblatt folgt dem Rechenschema, ohne Zeilennummern des amtlichen Formulars.",
                 );
@@ -665,8 +684,10 @@ impl<const A: usize> Command for Uebermitteln<A> {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vermerkt {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub abschluss: Option<Betrag>,
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
@@ -725,6 +746,7 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub transferticket: String,
 }
@@ -733,9 +755,9 @@ pub struct Vermerken<const A: usize>;
 
 impl<const A: usize> Command for Vermerken<A> {
     const NAME: &'static str = [
-        "koerperschaftsteuererklaerung.als_uebermittelt_vermerken",
-        "gewerbesteuererklaerung.als_uebermittelt_vermerken",
-        "euer.als_uebermittelt_vermerken",
+        "koerperschaftsteuererklaerung.mark_as_transmitted",
+        "gewerbesteuererklaerung.mark_as_transmitted",
+        "euer.mark_as_transmitted",
         "",
     ][A];
     const DESCRIPTION: &'static str = "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).";
@@ -765,7 +787,9 @@ impl<const A: usize> Command for Vermerken<A> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
     /// The values as filed, by line of the scheme (a year without rule data); default
@@ -777,6 +801,7 @@ pub struct ExternPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ExternErfasst {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub version: i32,
 }
@@ -785,10 +810,10 @@ pub struct ExternErfassen<const A: usize>;
 
 impl<const A: usize> Command for ExternErfassen<A> {
     const NAME: &'static str = [
-        "koerperschaftsteuererklaerung.extern_erfassen",
-        "gewerbesteuererklaerung.extern_erfassen",
-        "euer.extern_erfassen",
-        "ebilanz.extern_erfassen",
+        "koerperschaftsteuererklaerung.record_external",
+        "gewerbesteuererklaerung.record_external",
+        "euer.record_external",
+        "ebilanz.record_external",
     ][A];
     const DESCRIPTION: &'static str = "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);

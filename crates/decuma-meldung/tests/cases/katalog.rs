@@ -562,8 +562,8 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         // A change of the base (§ 17 UStG) of an earlier line as the product books it for a Skonto or
         // a Forderungsausfall: a line with the same key on the day of the change (Books 4).
-        // Only the changes the product books are expressed: a Skonto (zahlung.erfassen and
-        // bankumsatz.zuordnen with differenz skonto) and a Forderungsausfall (forderung.ausbuchen
+        // Only the changes the product books are expressed: a Skonto (payment.record and
+        // bank_transaction.assign with differenz skonto) and a Forderungsausfall (receivable.write_off
         // and the later payment). A refund or a credit note is no such event yet.
         const SKONTO_ODER_AUSFALL: [&str; 5] = [
             "ustva-kor-skonto-001",
@@ -572,7 +572,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             "ustva-vst-008",
             "ustva-rund-006",
         ];
-        // The write-off for uncollectability (forderung.ausbuchen, verbindlichkeit.ausbuchen) marks
+        // The write-off for uncollectability (receivable.write_off, payable.write_off) marks
         // its lines for Kennzahl 50 and 37; the later payment does not.
         const UNEINBRINGLICH: [&str; 2] = ["ustva-kor-uneinbringlich-001", "ustva-kor-uneinbringlich-003"];
         if let (true, Some(zu), Some(am), Some("Änderung der Bemessungsgrundlage (§ 17 UStG)")) = (
@@ -730,7 +730,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             ..Default::default()
         });
     }
-    // A Buchung wrong from the start, reversed by buchung.stornieren (journal::storno: the Storno
+    // A Buchung wrong from the start, reversed by buchung.storno (journal::storno: the Storno
     // keeps the deciding day of each line); the right Buchung of the Vorgang stays as given.
     for f in &k.gegeben.fehlbuchungen {
         let v = k
@@ -831,7 +831,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
     Ok(g)
 }
 
-/// The period of the deduction as the person enters it (sondervorauszahlung.erfassen:
+/// The period of the deduction as the person enters it (sondervorauszahlung.record:
 /// December, or the last period with Dauerfristverlängerung, here also the month of closure).
 fn abzug_in(k: &KFall) -> Option<(String, Betrag)> {
     let s = k.gegeben.sondervorauszahlung.as_ref()?;

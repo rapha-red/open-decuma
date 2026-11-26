@@ -22,14 +22,17 @@ pub const SCHLUESSEL_19: &str = "UST_19_WERTABGABE";
 pub struct WertabgabeZeile {
     pub wertabgabe_id: Uuid,
     pub buchung_id: Uuid,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub netto: Betrag,
     pub privat: Betrag,
+    #[serde(rename = "months")]
     pub monate: u32,
     pub erster_monat: NaiveDate,
     pub je_monat: Betrag,
     pub gegenkonto: String,
     /// Months booked, first days.
+    #[serde(rename = "posted")]
     pub gebucht: Vec<NaiveDate>,
 }
 
@@ -102,6 +105,7 @@ pub struct Buchen {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Gebucht {
     /// (month, Buchung) per month booked now.
+    #[serde(rename = "posted")]
     pub gebucht: Vec<(NaiveDate, Uuid)>,
 }
 
