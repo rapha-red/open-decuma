@@ -560,6 +560,7 @@ impl Command for LohnkontoLesen {
 
 // ---------- stored with the run ----------
 
+#[allow(clippy::too_many_arguments)]
 async fn speichern(
     ctx: &mut Ctx,
     lauf: Uuid,

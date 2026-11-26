@@ -145,11 +145,11 @@ async fn monat(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<(Option<Verfahren
                 ),
             },
             (Verfahren::ExpectedAmount, Some(t)) => {
-                if !erwartet.contains_key(&t) {
-                    let x = erwartete_beitraege(ctx, b, &ym, t).await?;
-                    erwartet.insert(t, x);
-                }
-                (Some(erwartet[&t].get(&key).copied().unwrap_or_default()), None)
+                let x = match erwartet.entry(t) {
+                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(e) => e.insert(erwartete_beitraege(ctx, b, &ym, t).await?),
+                };
+                (Some(x.get(&key).copied().unwrap_or_default()), None)
             }
             (Verfahren::ExpectedAmount, None) => (
                 None,
