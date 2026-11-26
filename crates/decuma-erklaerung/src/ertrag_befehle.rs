@@ -736,8 +736,9 @@ pub async fn als_meldung(
     }
     // The lines of the official form of the year, where the rule data name them (none for a year
     // without a version).
-    let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| Error::new(Code::Validation, "jahr"))?;
-    if let Ok(v) = decuma_buchhaltung::regeln::version(ctx, "abschluss", "formularzeilen", tag).await {
+    if let Some(tag) = NaiveDate::from_ymd_opt(jahr, 12, 31)
+        && let Ok(v) = decuma_buchhaltung::regeln::version(ctx, "abschluss", "formularzeilen", tag).await
+    {
         for z in &mut b.zeilen {
             z.formularzeile = formularzeile(&v.inhalt, art.kurz(), &z.schluessel);
         }
