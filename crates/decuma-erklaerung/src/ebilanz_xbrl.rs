@@ -155,23 +155,24 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     };
     wahl(w, "genInfo.report.id.reportStatus", &["reportStatus.E"]);
     wahl(w, "genInfo.report.id.revisionStatus", &["revisionStatus.E"]);
-    wahl(
-        w,
-        "genInfo.report.id.reportElement",
-        &[
-            "reportElements.B",
-            "reportElements.GuV",
-            "reportElements.BVV",
-            "reportElements.KS",
-            "reportElements.BAL",
-        ],
-    );
+    // The Ergebnisverwendung is announced exactly when the Bilanz shows the Bilanzgewinn (Leitfaden
+    // B.9.1.1); without it no fact of it stands in the data set (B.9.2).
+    let mut teile = vec!["reportElements.B", "reportElements.GuV"];
+    if i.lauf.bilanzgewinn {
+        teile.push("reportElements.EV");
+    }
+    teile.extend(["reportElements.BVV", "reportElements.KS", "reportElements.BAL"]);
+    wahl(w, "genInfo.report.id.reportElement", &teile);
     wahl(w, "genInfo.report.id.statementType", &["statementType.E"]);
     let _ = writeln!(
         w,
         r#"  <de-gcd:genInfo.report.id.statementType.tax><de-gcd:genInfo.report.id.statementType.tax.statementTypeTax.GHB contextRef="{D}" xsi:nil="true"/></de-gcd:genInfo.report.id.statementType.tax>"#
     );
-    wert(w, "genInfo.report.id.incomeStatementendswithBalProfit", "false");
+    wert(
+        w,
+        "genInfo.report.id.incomeStatementendswithBalProfit",
+        if i.lauf.bilanzgewinn { "true" } else { "false" },
+    );
     wahl(w, "genInfo.report.id.accountingStandard", &["accountingStandard.HAOE"]);
     wahl(w, "genInfo.report.id.specialAccountingStandard", &["K"]);
     wahl(
@@ -462,6 +463,7 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
         ("GuV", "is."),
         ("BVV", "BVV."),
         ("KS", "detailedInformation.accountbalances.amount"),
+        ("EV", "incomeUse."),
     ] {
         match (angekuendigt(k), werthaltig(p)) {
             (true, false) => {
@@ -483,8 +485,36 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     if b("bs.ass") != b("bs.eqLiab") {
         befunde.insert("Summe Aktiva ungleich Summe Passiva".into());
     }
-    if b("is.netIncome") != b("bs.eqLiab.equity.netIncome") {
-        befunde.insert("Jahresergebnis der GuV ungleich Bilanzposten".into());
+    // Bilanzgewinn (Leitfaden B.9.1.1, B.9.1.2, B.14.3.2.3.4.2): with it the result and the Vortrag of
+    // the Bilanz carry no value, the Bilanzgewinn ties to the Ergebnisverwendung and its result to the
+    // GuV; without it the Bilanzgewinn carries none and the result of the GuV is the Bilanzposten.
+    if werte
+        .get("genInfo.report.id.incomeStatementendswithBalProfit")
+        .map(String::as_str)
+        == Some("true")
+    {
+        if !angekuendigt("EV") {
+            befunde.insert("Bilanzgewinn ausgewiesen, Ergebnisverwendung nicht angekündigt".into());
+        }
+        for n in ["bs.eqLiab.equity.netIncome", "bs.eqLiab.equity.retainedEarnings"] {
+            if werthaltig(n) {
+                befunde.insert(format!("{n}: neben dem Bilanzgewinn werthaltig"));
+            }
+        }
+        if b("bs.eqLiab.equity.profitLoss").is_none() || b("bs.eqLiab.equity.profitLoss") != b("incomeUse.gainLoss") {
+            befunde.insert("Bilanzgewinn der Bilanz ungleich Bilanzgewinn der Ergebnisverwendung".into());
+        }
+        let mehr = b("bs.eqLiab.equity.netIncome.taxBalanceGenerally.transferDiffTaxAccounts").unwrap_or_default();
+        if b("incomeUse.gainLoss.netIncome").map(|e| e + mehr) != b("is.netIncome") {
+            befunde.insert("Jahresergebnis der Ergebnisverwendung ungleich Jahresergebnis der GuV".into());
+        }
+    } else {
+        if werthaltig("bs.eqLiab.equity.profitLoss") {
+            befunde.insert("bs.eqLiab.equity.profitLoss: werthaltig ohne Ausweis des Bilanzgewinns".into());
+        }
+        if b("is.netIncome") != b("bs.eqLiab.equity.netIncome") {
+            befunde.insert("Jahresergebnis der GuV ungleich Bilanzposten".into());
+        }
     }
     bvv_pruefen(&je_kontext, &ktx, &namen, &b, angekuendigt("BVV"), &mut befunde);
     anlagenspiegel_pruefen(&je_kontext, &ktx, &namen, &b, angekuendigt("BAL"), &mut befunde);

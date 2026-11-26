@@ -168,8 +168,8 @@
       (e) => ((ja = null), (aktionError = e)),
     )
   })
-  type K = { position: string; bezeichnung: string; wert: string | number; vergleich: string | number; summe: boolean; kinder: K[]; konten: Knoten['konten'] }
-  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: k.bezeichnung, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(baum), konten: k.konten })
+  type K = { position: string; bezeichnung: string; wert: string | number; vergleich: string | number; summe: boolean; kinder: K[]; konten: Knoten['konten']; davon?: Knoten['davon'] }
+  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: k.bezeichnung, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
   const kontoHref = (k: string) => href(`${base}/bilanz/${k}`, zr)
   const cols = $derived<[string, string?]>([datum(`${jahr}-12-31`), datum(`${jahr - 1}-12-31`)])
   let baumAuf = $state<Record<string, boolean>>({})

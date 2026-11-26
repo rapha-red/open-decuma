@@ -273,7 +273,7 @@ id = "ja-anlage-039"
 quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „AfA-Plan der Muster GmbH (synthetisch)“ (Entwicklung des Anlagevermögens)"
 norm = "§ 284 Abs. 3 HGB"
 gegeben = { bestand_vorjahr = [{ beschreibung = "Notebook", anschaffungskosten = "2400.00", abschreibungen_kumuliert = "800.00" }], zugaenge = [{ beschreibung = "Server", anschaffungskosten = "3000.00" }, { beschreibung = "Bürostuhl, Sofortabzug", anschaffungskosten = "600.00" }], abschreibungen_2026 = [{ beschreibung = "Hardware", betrag = "1300.00" }, { beschreibung = "Sofortabzug", betrag = "600.00" }] }
-erwartet = { anschaffungskosten_beginn = "2400.00", zugaenge = "3600.00", abschreibungen_kumuliert_beginn = "800.00", abschreibungen_des_geschaeftsjahrs = "1900.00", buchwert_ende = "3300.00", buchwert_vorjahr = "1600.00", darstellung_des_sofortabzugs = { status = "nicht_berechenbar" } }
+erwartet = { anschaffungskosten_beginn = "2400.00", zugaenge = "3600.00", abschreibungen_kumuliert_beginn = "800.00", abschreibungen_des_geschaeftsjahrs = "1900.00", buchwert_ende = "3300.00", buchwert_vorjahr = "1600.00", darstellung_des_sofortabzugs = { vorgabe = "ohne Abgang", rueckfrage = false, einstellung = "eine je Mandant, dieselbe wie im Anlagenspiegel der E-Bilanz (ja-ebilanz-027)", varianten = ["ohne Abgang: Abgänge 0,00, Anschaffungskosten am Ende 6.000,00, Abschreibungen kumuliert 2.700,00", "mit Abgang des Bürostuhls: Anschaffungskosten am Ende 5.400,00, Abschreibungen kumuliert 2.100,00"] } }
 
 [[fall]]
 id = "ja-anlage-040"

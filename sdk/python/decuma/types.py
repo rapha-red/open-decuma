@@ -14,11 +14,13 @@ class AbPayload(TypedDict):
     "The master data that change from one year to the next. Each given field is appended with\n`gueltig_ab`; an earlier value stays for the dates before."
     berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
+    bundesfinanzamtsnummer: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
     gueltig_ab: str
+    gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
@@ -1068,6 +1070,7 @@ class Beleg(TypedDict):
     seiten: list[SeiteInfo]
     verlauf: list[Belegdaten]
     vorgang_id: NotRequired[str | None]
+    wartet_auf_berichtigung: NotRequired[str | None]
 
 
 class BelegErwartet(TypedDict):
@@ -1190,7 +1193,23 @@ class Bereitschaft(TypedDict):
     naechster_schritt: str
 
 
+class BerichtigungErhalten(TypedDict):
+    buchung_id: NotRequired[str | None]
+    naechster_schritt: NotRequired[str | None]
+    rueckwirkend: bool
+    storno_id: str
+    vorsteuer_tag: NotRequired[str | None]
+    zeitraum: NotRequired[str | None]
+
+
 class BerichtigungPayload(TypedDict):
+    beleg_id: str
+    belegdaten: NotRequired[BelegdatenEingabe | None]
+    berichtigung_beleg_id: NotRequired[str | None]
+    zugang: str
+
+
+class BerichtigungPayload2(TypedDict):
     grund: str
     jahr: int
 
@@ -1283,6 +1302,30 @@ class BeschlussIdPayload(TypedDict):
     id: str
 
 
+class Besitz(TypedDict):
+    beleg_id: str
+    belegdatum: NotRequired[str | None]
+    leistungsdatum: NotRequired[str | None]
+    rechnung_erhalten_am: str
+
+
+class BestaetigenPayload(TypedDict):
+    belege: list[Besitz]
+
+
+class Bestaetigt(TypedDict):
+    belege: list[Bestaetigter]
+
+
+class Bestaetigter(TypedDict):
+    beleg_id: str
+    naechster_schritt: NotRequired[str | None]
+    rechnung_erhalten_am: str
+    vorschlag_bestaetigt: bool
+    vorsteuer_tag: str
+    zeitraum: str
+
+
 class Bestaetigung(TypedDict):
     bestaetigung_id: str
     command: str
@@ -1332,6 +1375,7 @@ class BetriebErgebnis(TypedDict):
 
 class BetriebInfo(TypedDict):
     bezeichnung: str
+    buchfuehrungspflicht_mitteilung_am: NotRequired[str | None]
     id: str
     person_id: NotRequired[str | None]
     taetigkeit_beginn: NotRequired[str | None]
@@ -1813,6 +1857,7 @@ class Eingangsrechnungszeile(TypedDict):
     rueckfrage_offen: bool
     vorgang_id: str
     waehrung: str
+    wartet_auf_berichtigung: NotRequired[str | None]
     zahlung: str
     zustand: str
 
@@ -2123,8 +2168,10 @@ class Erfasst2(TypedDict):
 
 
 class Erfassung(TypedDict):
+    auf_berichtigung_warten: NotRequired[bool]
     beleg_id: NotRequired[str | None]
     belegdaten: BelegdatenEingabe
+    berichtigung_zugang: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
     bewirtung: NotRequired[Bewirtung | None]
     bezahlt: NotRequired[Bezahlt | None]
@@ -3470,6 +3517,7 @@ class Jahresmeldung(TypedDict):
     stand_hash: str
     uebermittelt: list[Abgegeben]
     version: int
+    warnungen: list[Warnung]
     zeilen: list[Zeile3]
     zustand: str
 
@@ -3703,6 +3751,7 @@ class KleinunternehmerStatus(TypedDict):
 
 class Knoten(TypedDict):
     bezeichnung: str
+    davon: NotRequired[KontoWert | None]
     ebene: int
     kinder: list[Knoten]
     konten: list[KontoWert]
@@ -4896,6 +4945,17 @@ class Mitglied(TypedDict):
     zusatzbeitrag: Decimal | str
 
 
+class Mitteilung(TypedDict):
+    betrieb_id: str
+    buecher_ab: NotRequired[int | None]
+    mitteilung_am: NotRequired[str | None]
+
+
+class MitteilungPayload(TypedDict):
+    betrieb_id: str
+    mitteilung_am: NotRequired[str | None]
+
+
 class Monat(TypedDict):
     aufwand: Decimal | str
     ergebnis: Decimal | str
@@ -5007,6 +5067,10 @@ class Offen(TypedDict):
     text_en: str
 
 
+class OffeneListe(TypedDict):
+    belege: list[Offener]
+
+
 class OffenePostenKurz(TypedDict):
     altersklassen: Any
     summe_forderungen: Decimal | str
@@ -5017,6 +5081,20 @@ class OffeneSaldenpruefung(TypedDict):
     bis: NotRequired[str | None]
     einlieferung_id: str
     von: NotRequired[str | None]
+
+
+class Offener(TypedDict):
+    "One Beleg whose day of receipt decides its period."
+    aussteller: NotRequired[str | None]
+    beleg_id: str
+    belegdatum: str
+    eingang: str
+    leistungsdatum: NotRequired[str | None]
+    naechster_schritt: NotRequired[str | None]
+    rechnungsnummer: NotRequired[str | None]
+    vorschlag: str
+    vorsteuer_tag: str
+    zeitraum: str
 
 
 class OffenerBankumsatz(TypedDict):
@@ -5934,7 +6012,6 @@ class Spiegelzeile(TypedDict):
     anschaffungskosten_ende: Decimal | str
     buchwert_ende: Decimal | str
     buchwert_vorjahr: Decimal | str
-    frage_gwg_als_abgang: bool
     position: str
     zugaenge: Decimal | str
 
@@ -5963,7 +6040,7 @@ class StammdatenAmTag(TypedDict):
 
 
 class StammdatenGesetzt(TypedDict):
-    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
     anzeigename: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
     ort: NotRequired[str | None]
@@ -5977,7 +6054,7 @@ class StammdatenGesetzt(TypedDict):
 
 
 class StammdatenPayload(TypedDict):
-    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered: no format check without a documented primary source.\nThe Mandantenart is not among them; it is fixed at creation."
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
     anzeigename: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
     ort: NotRequired[str | None]
@@ -6754,7 +6831,6 @@ class VersionenPayload(TypedDict):
 class Verzeichnis(TypedDict):
     anlagen: list[AnlageZeile]
     anlagenspiegel: list[Spiegelzeile]
-    fragen: list[str]
     grenzen: Any
     jahr: int
     offene_kaeufe: list[OffenerKauf]
@@ -7129,6 +7205,12 @@ class Woche(TypedDict):
     eingaenge: Decimal | str
     steuern: Decimal | str
     von: str
+
+
+class XmlDatei(TypedDict):
+    inhalt: str
+    medientyp: str
+    name: str
 
 
 class Zaehler(TypedDict):
@@ -7929,6 +8011,8 @@ BestaetigungVormerkenPayload = VormerkenPayload
 BestaetigungVormerkenOutput = BestaetigungId
 BetriebAnlegenPayload = BetriebNeu
 BetriebAnlegenOutput = Id
+BetriebBuchfuehrungspflichtMitteilungSetzenPayload = MitteilungPayload
+BetriebBuchfuehrungspflichtMitteilungSetzenOutput = Mitteilung
 BetriebDatevSetzenPayload = DatevNummernPayload
 BetriebDatevSetzenOutput = DatevNummern
 BetriebTaetigkeitSetzenPayload = TaetigkeitPayload
@@ -7967,6 +8051,8 @@ EingangWebhookEinliefernPayload = WebhookPayload
 EingangWebhookEinliefernOutput = Eingeliefert2
 EingangWebhookAnlegenPayload = Leer8
 EingangWebhookAnlegenOutput = EingangNeu
+EingangsrechnungBerichtigungErhaltenPayload = BerichtigungPayload
+EingangsrechnungBerichtigungErhaltenOutput = BerichtigungErhalten
 EinladungAnnehmenPayload = AnnehmenPayload2
 EinladungAnnehmenOutput = Angenommen2
 EinladungErneutSendenPayload = EinladungId
@@ -8074,7 +8160,7 @@ InstallationEinrichtungscodeErzeugenPayload = Leer13
 InstallationEinrichtungscodeErzeugenOutput = Einmallink
 JahrBerichtigungAbschliessenPayload = FestschreibenPayload
 JahrBerichtigungAbschliessenOutput = Gesperrt
-JahrBerichtigungBeginnenPayload = BerichtigungPayload
+JahrBerichtigungBeginnenPayload = BerichtigungPayload2
 JahrBerichtigungBeginnenOutput = Erfasst
 JahrFestschreibenPayload = FestschreibenPayload
 JahrFestschreibenOutput = Gesperrt
@@ -8204,6 +8290,8 @@ PushAbbestellenPayload = PushId
 PushAbbestellenOutput = PushId
 PushAbonnierenPayload = AboPayload
 PushAbonnierenOutput = PushId
+RechnungAlsERechnungBerichtigenPayload = RechnungId
+RechnungAlsERechnungBerichtigenOutput = Rechnung
 RechnungAlsGesendetMarkierenPayload = RechnungMarkieren
 RechnungAlsGesendetMarkierenOutput = Rechnung
 RechnungAusstellenPayload = AusstellenPayload
@@ -8226,6 +8314,8 @@ RechnungZustimmung14cErfassenPayload = ZustimmungPayload
 RechnungZustimmung14cErfassenOutput = ZustimmungErfasst
 RechnungsangabenSetzenPayload = AngabenSetzen
 RechnungsangabenSetzenOutput = Rechnungsangaben
+RechnungsbesitzBestaetigenPayload = BestaetigenPayload
+RechnungsbesitzBestaetigenOutput = Bestaetigt
 RechtsformSetzenPayload = RechtsformPayload
 RechtsformSetzenOutput = RechtsformGesetzt
 RegelAendernPayload = AendernPayload3
@@ -8593,8 +8683,12 @@ RechnungListePayload = Listenabfrage
 RechnungListeOutput = RechnungListe
 RechnungVorschauPayload = RechnungId
 RechnungVorschauOutput = Inhalt2
+RechnungXmlKopiePayload = RechnungId
+RechnungXmlKopieOutput = XmlDatei
 RechnungsangabenLesenPayload = BetriebPayload
 RechnungsangabenLesenOutput = Rechnungsangaben
+RechnungsbesitzOffenPayload = Leer4
+RechnungsbesitzOffenOutput = OffeneListe
 RechnungspruefungLesenPayload = BelegPayload2
 RechnungspruefungLesenOutput = Ergebnis5
 RegelEntwurfAusVorgangPayload = VorgangId
@@ -8955,6 +9049,10 @@ class Methods:
         "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb."
         return self.command("betrieb.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def betrieb_buchfuehrungspflicht_mitteilung_setzen(self, payload: MitteilungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Mitteilung:
+        "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it."
+        return self.command("betrieb.buchfuehrungspflicht_mitteilung_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def betrieb_datev_setzen(self, payload: DatevNummernPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> DatevNummern:
         "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export."
         return self.command("betrieb.datev_setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -9030,6 +9128,10 @@ class Methods:
     def eingang_webhook_anlegen(self, payload: Leer8 | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> EingangNeu:
         "Create or rotate the inbound webhook of the Mandant; the secret is shown once."
         return self.command("eingang_webhook.anlegen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def eingangsrechnung_berichtigung_erhalten(self, payload: BerichtigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> BerichtigungErhalten:
+        "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step."
+        return self.command("eingangsrechnung.berichtigung_erhalten", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def einladung_annehmen(self, payload: AnnehmenPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Angenommen2:
         "Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation."
@@ -9247,7 +9349,7 @@ class Methods:
         "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for jahr.festschreiben."
         return self.command("jahr.berichtigung_abschliessen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
-    def jahr_berichtigung_beginnen(self, payload: BerichtigungPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erfasst:
+    def jahr_berichtigung_beginnen(self, payload: BerichtigungPayload2, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Erfasst:
         "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked."
         return self.command("jahr.berichtigung_beginnen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
@@ -9511,6 +9613,10 @@ class Methods:
         "Register this browser's push subscription for your notifications."
         return self.command("push.abonnieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
+    def rechnung_als_e_rechnung_berichtigen(self, payload: RechnungId, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
+        "A Rechnung issued as PDF although an e-invoice was due (§ 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG): the Entwurf of its Berichtigung as XRechnung, type 384 referring to the number and date of the original (BT-25, BT-26), the same positions, no Buchung and no change of the tax. Issue it with rechnung.ausstellen. Refused when no e-invoice was due (then rechnung.xml_kopie)."
+        return self.command("rechnung.als_e_rechnung_berichtigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
     def rechnung_als_gesendet_markieren(self, payload: RechnungMarkieren, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnung:
         "Mark an issued Rechnung as sent outside the product, with day and way (post, own mail program, in person)."
         return self.command("rechnung.als_gesendet_markieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
@@ -9554,6 +9660,10 @@ class Methods:
     def rechnungsangaben_setzen(self, payload: AngabenSetzen | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Rechnungsangaben:
         "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
         return self.command("rechnungsangaben.setzen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
+
+    def rechnungsbesitz_bestaetigen(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Bestaetigt:
+        "Confirm the day of receipt of one or many Belege (the proposal of rechnungsbesitz.offen or another day between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
+        return self.command("rechnungsbesitz.bestaetigen", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def rechtsform_setzen(self, payload: RechtsformPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> RechtsformGesetzt:
         "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung."
@@ -10303,9 +10413,17 @@ class Methods:
         "The page of an Entwurf as it would be issued (PDF, base64), with ENTWURF for the number; for an issued Rechnung its stored file."
         return self.query("rechnung.vorschau", payload)
 
+    def rechnung_xml_kopie(self, payload: RechnungId) -> XmlDatei:
+        "The XRechnung of a Rechnung issued as PDF, as a content-identical copy of the same Rechnung: same number, date and type 380, every detail as issued (not today's master data); no new number, no Buchung. Refused when an e-invoice was due for it (then rechnung.als_e_rechnung_berichtigen) or when the issued Rechnung lacks a detail the XML needs."
+        return self.query("rechnung.xml_kopie", payload)
+
     def rechnungsangaben_lesen(self, payload: BetriebPayload | None = None) -> Rechnungsangaben:
         "The Rechnungsangaben of a Betrieb: sender, logo, the pattern and the next number of the Nummernkreis, the default payment term, whether mail can be sent."
         return self.query("rechnungsangaben.lesen", payload)
+
+    def rechnungsbesitz_offen(self, payload: Leer4 | None = None) -> OffeneListe:
+        "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step. Confirm with rechnungsbesitz.bestaetigen."
+        return self.query("rechnungsbesitz.offen", payload)
 
     def rechnungspruefung_lesen(self, payload: BelegPayload2) -> Ergebnis5:
         "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing."

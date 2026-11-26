@@ -23,10 +23,6 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "variant chosen: an immediate write-off of a GWG and the release of a Sammelposten stand under regular in the Anlagenspiegel (the alternative misc is built); book value and profit are the same either way, one choice for the whole data set; ja-ebilanz-027",
     ),
     (
-        "abschluss-ebilanz-2025-01-01/gwg_abgang_im_zugangsjahr",
-        "variant chosen: a GWG written off at once shows no disposal in the year of the purchase (the alternative abgang is built); book value and profit are the same either way; ja-ebilanz-027",
-    ),
-    (
         "formulardefinition-ust2a-2026-01-01",
         "rounding: version quelle = false (rounding direction and base of computed tax, as the Voranmeldung)",
     ),

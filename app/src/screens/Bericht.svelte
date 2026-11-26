@@ -39,7 +39,7 @@
 
   // ---- trees ----
   type K = Schemas['Knoten']
-  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: `${app.profi ? k.position.replace(/^(guv|aktiva|passiva)\./, '') + ' ' : ''}${k.bezeichnung}`, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(baum), konten: k.konten })
+  const baum = (k: K): Knoten => ({ id: k.position, bezeichnung: `${app.profi ? k.position.replace(/^(guv|aktiva|passiva)\./, '') + ' ' : ''}${k.bezeichnung}`, wert: k.wert, vergleich: k.vergleich, summe: k.summe, kinder: k.kinder.map(baum), konten: k.konten, davon: k.davon })
   const g = $derived(tab === 'guv' && r ? (r as unknown as Schemas['GuvAusgabe']) : null)
   const bil = $derived(tab === 'bilanz' && r ? (r as unknown as Schemas['BilanzAusgabe']) : null)
   const bwa = $derived(tab === 'bwa' && r ? (r as unknown as Schemas['BwaAusgabe']) : null)

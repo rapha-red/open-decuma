@@ -73,15 +73,6 @@
     })
   })
   const tag = (j: number, ende: boolean) => datum(`${j}-${ende ? '12-31' : '01-01'}`)
-  async function gwgAbgang(ja: boolean) {
-    try {
-      await command('abschluss.angabe', { jahr, schluessel: 'gwg_als_abgang', wert: { ja } })
-      toast(t('ja.b.angabe.done'))
-      neu++
-    } catch (e) {
-      error = e
-    }
-  }
 
   // ---- one Anlage ----
   const a = $derived(s[2] && s[2] !== 'neu' ? v?.anlagen.find((x) => x.anlage_id === s[2]) : undefined)
@@ -254,16 +245,6 @@
 
   {#if g}
     <p class="small">{v.wahl_des_jahres ? t('av.wahl', { jahr, wahl: t(`av.wahl.${v.wahl_des_jahres}` as Key), von: geld(g.aufwand), bis: geld(g.sammelposten) }) : t('av.wahl.offen', { jahr, von: geld(g.aufwand), bis: geld(g.sammelposten) })}</p>
-  {/if}
-  {#if v.fragen.length}
-    <section class="frage" aria-label={t('av.frage.gwg')}>
-      <h3>{t('av.frage.gwg')}</h3>
-      {#each v.fragen as f (f)}<p>{f}</p>{/each}
-      <div class="actions left">
-        <button type="button" class="btn" onclick={() => gwgAbgang(true)}>{t('av.frage.ja')}</button>
-        <button type="button" class="btn" onclick={() => gwgAbgang(false)}>{t('av.frage.nein')}</button>
-      </div>
-    </section>
   {/if}
 
   {#each v.anlagenspiegel as sp (sp.position)}
@@ -474,15 +455,6 @@
   }
   .num {
     text-align: right;
-  }
-  .frage {
-    margin: var(--s4) 0;
-    padding: var(--s3) var(--s4);
-    border-left: 3px solid var(--attn);
-    background: var(--chrome);
-  }
-  .frage h3 {
-    margin-top: 0;
   }
   .block {
     margin-top: var(--s5);

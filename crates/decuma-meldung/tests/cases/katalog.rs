@@ -146,9 +146,16 @@ struct Vorgang {
     leistung_bis: Option<NaiveDate>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
-    /// The day the Rechnung was received; `false`: no Rechnung is ever issued.
+    /// The day the Rechnung was received; `false`: no Rechnung is ever issued; a text: not recorded.
     #[serde(default)]
     rechnung_erhalten: Option<Erhalten>,
+    /// Where the day of receipt came from (a proposal the person confirmed): prose, the day counts.
+    #[serde(default)]
+    #[allow(dead_code)]
+    rechnung_erhalten_herkunft: Option<String>,
+    /// The day the Beleg came into Decuma (catching up on past months).
+    #[serde(default)]
+    eingang_in_decuma: Option<NaiveDate>,
     /// The sale of an asset of the Anlagevermögen (§ 19 Abs. 2 Satz 2 UStG).
     #[serde(default)]
     anlagevermoegen: bool,
@@ -368,6 +375,16 @@ struct Abweichung {
 enum Erhalten {
     Am(NaiveDate),
     Nie(bool),
+    /// "nicht erfasst": the day is not known.
+    Offen(Unbekannt),
+}
+
+/// The text of a day not recorded ("nicht erfasst").
+#[derive(Clone, Copy, Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Unbekannt {
+    #[serde(rename = "nicht erfasst")]
+    NichtErfasst,
 }
 
 impl Vorgang {
@@ -686,7 +703,12 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             leistung: v.leistungsdatum.or(v.eust_entstanden_am),
             rechnung: v.rechnungsdatum,
             erhalten: v.erhalten(),
-            eingang: v.erhalten().or(v.gebucht_am).or(v.rechnungsdatum).or(v.leistungsdatum),
+            eingang: v
+                .eingang_in_decuma
+                .or(v.erhalten())
+                .or(v.gebucht_am)
+                .or(v.rechnungsdatum)
+                .or(v.leistungsdatum),
             vorsteuer_abziehbar: (v.vorsteuerabzug.as_deref() == Some("keiner")).then_some(false),
             zahlung: v
                 .zahlungen
@@ -1221,7 +1243,26 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if k.erwartet_ablehnung.is_some() {
         return match ustva::buchen(r, &g) {
-            Err(_) => Ok(Gedeckt::new()),
+            // A Beleg caught up in a later month without the day of receipt: the Rückfrage offers the
+            // Belegdatum as the proposal the person confirms (kb belegfunktion-und-aufbewahrung.md,
+            // "Tag des Rechnungsbesitzes beim Nacherfassen", Regel 2).
+            Err(e) => match k
+                .gegeben
+                .vorgaenge
+                .iter()
+                .find(|v| matches!(v.rechnung_erhalten, Some(Erhalten::Offen(_))) && v.eingang_in_decuma.is_some())
+            {
+                Some(v) => {
+                    let tag = v.rechnungsdatum.ok_or("rechnungsdatum")?.format("%d.%m.%Y").to_string();
+                    let next = e.next_step_de.unwrap_or_default();
+                    if next.contains(&format!("Vorschlag: {tag}")) {
+                        Ok(Gedeckt::new())
+                    } else {
+                        Err(format!("the Rückfrage does not offer the Belegdatum {tag}: {next}"))
+                    }
+                }
+                None => Ok(Gedeckt::new()),
+            },
             Ok(_) => Err("expected a refusal or a question, the engine books the events".into()),
         };
     }

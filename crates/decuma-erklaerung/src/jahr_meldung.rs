@@ -319,6 +319,9 @@ pub struct Jahresmeldung {
     pub naechster_schritt: String,
     /// Every transmitted version, oldest first.
     pub uebermittelt: Vec<Abgegeben>,
+    /// The warnings of the reading (the ten-day rule, buchfuehrungsgrenze_ueberschritten); they
+    /// block nothing.
+    pub warnungen: Vec<decuma_commands::Warnung>,
 }
 
 fn text(e: &Error, sp: Sprache) -> String {
@@ -407,6 +410,15 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
         stand: s.stand.clone(),
         naechster_schritt,
         uebermittelt: abgegeben(&s.f.gesendet),
+        warnungen: s
+            .b
+            .warnungen
+            .iter()
+            .map(|(code, en, de)| decuma_commands::Warnung {
+                code: code.to_string(),
+                text: sp.pick(en, de).to_string(),
+            })
+            .collect(),
     }
 }
 

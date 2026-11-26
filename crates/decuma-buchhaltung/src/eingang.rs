@@ -808,6 +808,8 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
         satz,
         grund: None,
         erfassung: Erfassung {
+            auf_berichtigung_warten: false,
+            berichtigung_zugang: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,
@@ -1156,6 +1158,8 @@ pub struct Beleg {
     /// Every record, newest first.
     pub verlauf: Vec<Belegdaten>,
     pub buchungen: Vec<Uuid>,
+    /// Booked without Vorsteuer, waiting for the corrected invoice: the missing details.
+    pub wartet_auf_berichtigung: Option<String>,
 }
 
 type BelegRow = (
@@ -1198,7 +1202,13 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
             .bind(beleg_id)
             .fetch_all(ctx.db())
             .await?;
+    let wartet_auf_berichtigung: Option<String> =
+        sqlx::query_scalar("select fehlend from berichtigung_erwartet where beleg_id = $1 and zugang is null")
+            .bind(beleg_id)
+            .fetch_optional(ctx.db())
+            .await?;
     Ok(Beleg {
+        wartet_auf_berichtigung,
         beleg_id,
         nummer,
         identitaet: hex::encode(identitaet),

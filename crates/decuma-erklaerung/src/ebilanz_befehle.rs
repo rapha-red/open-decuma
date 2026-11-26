@@ -34,15 +34,44 @@ fn wartet(jahr: i32) -> Error {
     )
 }
 
+/// The parts of the balance-sheet Konten as the stored Bilanz placed them (kb
+/// e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 1: per Offener Posten, per Bankkonto,
+/// the tax Konten of the year netted): Konto to (balance with Soll positive, on the Aktiva side).
+pub fn bilanzseiten(werte: &Value) -> BTreeMap<String, BTreeMap<bool, Betrag>> {
+    fn knoten(n: &Value, aktiv: bool, m: &mut BTreeMap<String, BTreeMap<bool, Betrag>>) {
+        for k in n["konten"].as_array().into_iter().flatten() {
+            let (Some(nr), Some(w)) = (
+                k["konto"].as_str(),
+                k["wert"].as_str().and_then(|w| w.parse::<Betrag>().ok()),
+            ) else {
+                continue;
+            };
+            *m.entry(nr.into()).or_default().entry(aktiv).or_default() += if aktiv { w } else { -w };
+        }
+        for c in n["kinder"].as_array().into_iter().flatten() {
+            knoten(c, aktiv, m);
+        }
+    }
+    let mut m = BTreeMap::new();
+    for (seite, aktiv) in [("aktiva", true), ("passiva", false)] {
+        for n in werte[seite].as_array().into_iter().flatten() {
+            knoten(n, aktiv, &mut m);
+        }
+    }
+    m
+}
+
 /// The input of the run: the Sachkonten with a balance from the Buchungen of the year up to the
 /// last one the stored Jahresabschluss contains, split by Steuerschlüssel only where a mapping row
-/// of the Konto is finer than the Konto.
+/// of the Konto is finer than the Konto; a Konto of the Bilanz in the parts and on the sides the
+/// stored Bilanz shows it (`seiten`, from [`bilanzseiten`]).
 pub async fn salden(
     ctx: &mut Ctx,
     betrieb: Uuid,
     jahr: i32,
     bis_nummer: i64,
     zuordnung: &[eb::Zuordnung],
+    seiten: &BTreeMap<String, BTreeMap<bool, Betrag>>,
     bezeichnung: impl Fn(&str) -> Option<String>,
 ) -> Result<Vec<Saldo>, Error> {
     let rows: Vec<(String, Option<String>, Betrag)> = sqlx::query_as(
@@ -67,17 +96,33 @@ pub async fn salden(
         let s = s.filter(|_| fein.contains(k.as_str()));
         *m.entry((k, s)).or_default() += b;
     }
-    Ok(m.into_iter()
-        .filter(|(_, b)| !b.is_zero())
-        .filter_map(|((konto, steuerschluessel), saldo)| {
-            Some(Saldo {
-                bezeichnung: bezeichnung(&konto)?,
+    let mut out = vec![];
+    for ((konto, steuerschluessel), saldo) in m {
+        let Some(bez) = bezeichnung(&konto) else { continue };
+        match seiten.get(&konto) {
+            // The Bilanz shows the same total; its parts decide the sides.
+            Some(t) if t.values().copied().sum::<Betrag>() == saldo && steuerschluessel.is_none() => {
+                for (aktiv, teil) in t.iter().filter(|(_, b)| !b.is_zero()) {
+                    out.push(Saldo {
+                        konto: konto.clone(),
+                        bezeichnung: bez.clone(),
+                        saldo: *teil,
+                        steuerschluessel: None,
+                        aktiv: Some(*aktiv),
+                    });
+                }
+            }
+            _ if !saldo.is_zero() => out.push(Saldo {
                 konto,
+                bezeichnung: bez,
                 saldo,
                 steuerschluessel,
-            })
-        })
-        .collect())
+                aktiv: None,
+            }),
+            _ => {}
+        }
+    }
+    Ok(out)
 }
 
 /// The run of the E-Bilanz for a year with what the writer needs: None while the Jahresabschluss
@@ -101,6 +146,15 @@ pub struct Ergebnis {
     pub angaben: BTreeMap<String, Value>,
 }
 
+/// The Konten of the equity (mapping rows on a position of the Eigenkapital, ranges left out).
+fn eigenkapital_konten(rd: &eb::Regeldaten) -> Vec<String> {
+    rd.zuordnung
+        .iter()
+        .filter(|z| z.haben.starts_with("bs.eqLiab.equity") && !z.konto.contains('-'))
+        .map(|z| z.konto.clone())
+        .collect()
+}
+
 /// Everything the Betriebsvermögensvergleich needs besides the run: the answers of the person, the
 /// previous year, the distributions and the contributions of the year.
 async fn bvv_rechnen(
@@ -111,7 +165,7 @@ async fn bvv_rechnen(
     rd: &eb::Regeldaten,
     plan: &decuma_buchhaltung::journal::Plan,
     angaben: &BTreeMap<String, Value>,
-) -> Result<(Option<Bvv>, Vec<Frage>, Option<Error>), Error> {
+) -> Result<(Option<Bvv>, Vec<Frage>), Error> {
     let sp = ctx.sprache;
     let frage = |schluessel: &str, en: &str, de: &str| Frage {
         schluessel: schluessel.into(),
@@ -125,9 +179,20 @@ async fn bvv_rechnen(
             .and_then(|x| x.parse::<Betrag>().ok())
     };
     let mut fragen = vec![];
-    let mut nicht = None;
+    let (von, bis) = (
+        NaiveDate::from_ymd_opt(jahr, 1, 1),
+        NaiveDate::from_ymd_opt(jahr, 12, 31),
+    );
+    let vortrag: Vec<String> = plan
+        .konten
+        .values()
+        .filter(|k| k.art == "vortrag")
+        .map(|k| k.nummer.clone())
+        .collect();
     // The previous year: the person's figure (first year in Decuma, or the figure of an assessment
-    // that differs), else the Eigenkapital of the stored Schlussbilanz of the year before.
+    // that differs), else the Eigenkapital of the stored Schlussbilanz of the year before; in the
+    // year of the founding the Eigenkapital of the opening values of the year, none without them (kb
+    // e-bilanz-betriebsvermoegensvergleich-und-anlagenspiegel.md, erstes Wirtschaftsjahr).
     let vorjahr = match betrag("betriebsvermoegen_vorjahr") {
         Some(b) => Some(b),
         None => {
@@ -138,12 +203,35 @@ async fn bvv_rechnen(
             .bind(jahr - 1)
             .fetch_optional(ctx.db())
             .await?;
-            w.and_then(|w| {
+            let beginn: Option<NaiveDate> = sqlx::query_scalar("select taetigkeit_beginn from betrieb where id = $1")
+                .bind(betrieb)
+                .fetch_one(ctx.db())
+                .await?;
+            let gegruendet = beginn.is_some_and(|b| Some(b) >= von && Some(b) <= bis);
+            match w.and_then(|w| {
                 w["passiva"].as_array()?.iter().find(|n| n["position"] == "passiva.A")?["wert"]
                     .as_str()?
                     .parse::<Betrag>()
                     .ok()
-            })
+            }) {
+                Some(b) => Some(b),
+                None if gegruendet => Some(
+                    sqlx::query_scalar(
+                        "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
+                           from buchungszeile l join buchung b on b.id = l.buchung_id
+                          where b.betrieb_id = $1 and b.datum between $2 and $3 and l.konto = any($4)
+                            and exists (select 1 from buchungszeile v where v.buchung_id = b.id and v.konto = any($5))",
+                    )
+                    .bind(betrieb)
+                    .bind(von)
+                    .bind(bis)
+                    .bind(eigenkapital_konten(rd))
+                    .bind(&vortrag)
+                    .fetch_one(ctx.db())
+                    .await?,
+                ),
+                None => None,
+            }
         }
     };
     if vorjahr.is_none() {
@@ -161,26 +249,10 @@ async fn bvv_rechnen(
             "Gibt es für das Jahr eine Kapitalanpassung, zum Beispiel nach einer Betriebsprüfung? Gib den Betrag an, oder 0,00 für keine.",
         ));
     }
-    match angaben.get("verdeckte_gewinnausschuettung_einlage").and_then(Value::as_bool) {
-        None => fragen.push(frage(
-            "verdeckte_gewinnausschuettung_einlage",
-            "Were there hidden profit distributions or hidden contributions in the year that changed the Betriebsvermögen?",
-            "Gab es im Jahr verdeckte Gewinnausschüttungen oder verdeckte Einlagen, die das Betriebsvermögen verändert haben?",
-        )),
-        Some(true) => {
-            nicht = Some(conflict(
-                "hidden profit distributions and hidden contributions in the Betriebsvermögensvergleich are not supported",
-                "Verdeckte Gewinnausschüttungen und verdeckte Einlagen im Betriebsvermögensvergleich unterstützt Decuma nicht.",
-                "Hand in the E-Bilanz with another program and record it as filed elsewhere.",
-                "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
-            ));
-        }
-        Some(false) => {}
-    }
-    let (von, bis) = (
-        NaiveDate::from_ymd_opt(jahr, 1, 1),
-        NaiveDate::from_ymd_opt(jahr, 12, 31),
-    );
+    // Hidden distributions and contributions: the Betriebsvermögensvergleich follows the books (a
+    // vGA booked as an expense and a hidden contribution booked as income stay in the result, one
+    // booked into the capital reserve is a contribution); whether there is one is a question of the
+    // Körperschaftsteuer, not of the E-Bilanz (kb, Woher jeder Wert kommt).
     // Open distributions resolved in the year, from the posted Gewinnausschüttungen.
     let rows: Vec<Value> = sqlx::query_scalar("select angaben from ausschuettung where beschluss_am between $1 and $2")
         .bind(von)
@@ -201,12 +273,6 @@ async fn bvv_rechnen(
         })
         .map(|z| z.konto.as_str())
         .collect();
-    let vortrag: Vec<String> = plan
-        .konten
-        .values()
-        .filter(|k| k.art == "vortrag")
-        .map(|k| k.nummer.clone())
-        .collect();
     let einlage: Betrag = sqlx::query_scalar(
         "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
            from buchungszeile l join buchung b on b.id = l.buchung_id
@@ -222,7 +288,7 @@ async fn bvv_rechnen(
     .await?;
     let w = |k: &str| lauf.werte.get(k).copied().unwrap_or_default();
     let (Some(vorjahr), Some(anpassung)) = (vorjahr, anpassung) else {
-        return Ok((None, fragen, nicht));
+        return Ok((None, fragen));
     };
     match teile::bvv(&BvvEingabe {
         ende: w("bs.eqLiab.equity") - w("bs.ass.deficitNotCoveredByCapital"),
@@ -232,7 +298,7 @@ async fn bvv_rechnen(
         ausschuettung,
         einlage: einlage.max(Betrag::ZERO),
     }) {
-        Ok(b) => Ok((Some(b), fragen, nicht)),
+        Ok(b) => Ok((Some(b), fragen)),
         Err(d) => {
             let d = d.abs();
             fragen.push(frage(
@@ -240,7 +306,7 @@ async fn bvv_rechnen(
                 &format!("The Betriebsvermögen at the end differs by {d} from what the previous year, the distributions, the contributions and the Kapitalanpassung give with the result; a movement of the equity is not classified. Check the figure of the previous year and the Kapitalanpassung."),
                 &format!("Das Betriebsvermögen am Ende weicht um {} von dem ab, was Vorjahr, Ausschüttungen, Einlagen und Kapitalanpassung mit dem Ergebnis ergeben; eine Bewegung des Eigenkapitals ist nicht eingeordnet. Prüfe den Wert des Vorjahrs und die Kapitalanpassung.", Sprache::De.eur(d)),
             ));
-            Ok((None, fragen, nicht))
+            Ok((None, fragen))
         }
     }
 }
@@ -268,7 +334,8 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
     let rd = eb::regeldaten(&r.inhalt, &plan.version.kennung)
         .ok_or_else(|| Error::new(Code::Internal, "rule data abschluss ebilanz"))?;
     let (zulaessig, taxonomie) = eb::versionen(&rd.versionen, von, bis, ctx.heute());
-    let sa = salden(ctx, betrieb, jahr, nr, &rd.zuordnung, |k| {
+    let seiten = bilanzseiten(&werte);
+    let sa = salden(ctx, betrieb, jahr, nr, &rd.zuordnung, &seiten, |k| {
         plan.konten.get(k).map(|x| x.bezeichnung.clone())
     })
     .await?;
@@ -299,6 +366,15 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
             "Check the Jahresabschluss and the mapping of the Konten.",
             "Jahresabschluss und Zuordnung der Konten prüfen",
         ),
+        Fehler::VortragNebenBilanzgewinn(v) => conflict(
+            format!("the Bilanz shows a Bilanzgewinn, but the Gewinn- or Verlustvortrag still carries {v}; no E-Bilanz is made"),
+            format!(
+                "Die Bilanz zeigt einen Bilanzgewinn, aber der Gewinn- oder Verlustvortrag hat noch einen Saldo von {}; die E-Bilanz wird nicht erstellt.",
+                decuma_commands::Sprache::De.eur(v)
+            ),
+            "Post the closing entry that rebooks the Vortrag (UG) in the Jahresabschluss.",
+            "Abschlussbuchung „Umbuchung des Gewinn- und Verlustvortrags“ im Jahresabschluss buchen",
+        ),
     })?;
     let b = |k: &str| {
         werte[k]
@@ -307,9 +383,11 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
             .unwrap_or_default()
     };
     let angaben = crate::jahr_meldung::angaben_lesen(ctx, crate::jahr_meldung::EBILANZ, jahr).await?;
-    let (bvv, fragen, mut nicht_unterstuetzt) = bvv_rechnen(ctx, betrieb, jahr, &lauf, &rd, &plan, &angaben).await?;
+    let mut nicht_unterstuetzt = None;
+    let (bvv, fragen) = bvv_rechnen(ctx, betrieb, jahr, &lauf, &rd, &plan, &angaben).await?;
     // The Anlagenspiegel from the Anlagenverzeichnis, by the mapping of the Bilanz; it must tie to it.
     let j = decuma_abschluss::befehle::jahr_laden(ctx, jahr, false).await?;
+    let gwg_abgang = decuma_abschluss::befehle::gwg_als_abgang(ctx, bis).await?;
     let alle: Vec<_> = decuma_abschluss::befehle::anlagen(ctx, betrieb)
         .await?
         .into_iter()
@@ -322,7 +400,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Option<Ergebnis>, Error
         &j.r,
         j.wj_monat,
         j.grenzen.rundung,
-        rd.gwg_abgang,
+        gwg_abgang,
     ) {
         Ok(z) => {
             let sp = teile::anlagenspiegel(&z, &rd.positionen, rd.sofortart);
@@ -388,7 +466,12 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     let w = |k: &str| e.lauf.werte.get(k).copied().unwrap_or_default();
     let pruefungen = vec![
         json!({ "pruefung": "aktiva_gleich_passiva", "ok": w("bs.ass") == w("bs.eqLiab") }),
-        json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("bs.eqLiab.equity.netIncome") }),
+        if e.lauf.bilanzgewinn {
+            json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("incomeUse.gainLoss.netIncome")
+                && w(eb::EV_BILANZGEWINN) == w(eb::BILANZGEWINN) })
+        } else {
+            json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("bs.eqLiab.equity.netIncome") })
+        },
         json!({ "pruefung": "bilanzsumme_gleich_jahresabschluss", "ok": w("bs.ass") == e.bilanzsumme }),
         json!({ "pruefung": "jahresergebnis_gleich_jahresabschluss", "ok": w("is.netIncome") == e.jahresergebnis }),
     ];
@@ -552,15 +635,40 @@ impl decuma_commands::Command for DateiLesen {
                 "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
             ));
         };
-        let nummer: String = steuernummer
-            .unwrap_or_default()
-            .chars()
-            .filter(char::is_ascii_digit)
-            .collect();
         let (beginn, ende) = (
             NaiveDate::from_ymd_opt(p.jahr, 1, 1).expect("date"),
             NaiveDate::from_ymd_opt(p.jahr, 12, 31).expect("date"),
         );
+        // The Steuernummer in the ELSTER format from the Bescheid's way and the Land of the
+        // Finanzamt (kb foundation/steuernummer-elster-format.md); a missing piece is asked.
+        let stamm = |feld: &'static str| {
+            sqlx::query_scalar::<_, Value>(
+                "select wert from stammdaten_verlauf where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+            )
+            .bind(feld)
+            .bind(ende)
+        };
+        let land: Option<Value> = stamm("finanzamt_land").fetch_optional(ctx.db()).await?;
+        let bufa: Option<Value> = stamm("bundesfinanzamtsnummer").fetch_optional(ctx.db()).await?;
+        let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", ende)
+            .await
+            .map_err(|_| Error::new(Code::Internal, "rule data verwaltung steuernummer"))?;
+        let nummer = match decuma_mandant::steuernummer::elster(
+            steuernummer.as_deref().unwrap_or_default(),
+            land.as_ref().and_then(Value::as_str),
+            bufa.as_ref().and_then(Value::as_str),
+            &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
+        ) {
+            Ok(n) => n,
+            Err(f) => {
+                return Err(conflict(
+                    format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),
+                    f.text(),
+                    "Complete the master data: the Steuernummer as on the Bescheid with the Land of the Finanzamt (stammdaten.ab_setzen finanzamt_land), the Bundesfinanzamtsnummer for a Bescheid without Finanzamt, or the 13-digit number.",
+                    "Stammdaten vervollständigen: Steuernummer wie auf dem Bescheid mit dem Bundesland des Finanzamts, bei einem Bescheid ohne Finanzamt die Bundesfinanzamtsnummer, oder die 13-stellige Steuernummer",
+                ));
+            }
+        };
         let i = crate::ebilanz_xbrl::Instanz {
             stammdaten: crate::ebilanz_xbrl::Stammdaten {
                 name: &name,

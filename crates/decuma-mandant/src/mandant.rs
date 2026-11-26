@@ -377,6 +377,8 @@ pub struct BetriebInfo {
     pub taetigkeit_ende: Option<NaiveDate>,
     /// natürliche Person: Gewerbebetrieb or freiberuflich; none when not stated yet (asked for).
     pub taetigkeitsart: Option<Taetigkeitsart>,
+    /// The day the Finanzamt announced its notice of the duty to keep books (§ 141 Abs. 2 AO).
+    pub buchfuehrungspflicht_mitteilung_am: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -441,8 +443,9 @@ impl Command for Lesen {
                 .fetch_all(ctx.db())
                 .await?;
         #[allow(clippy::type_complexity)]
-        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>)> = sqlx::query_as(
-            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart from betrieb order by angelegt_am, id",
+        let betriebe: Vec<(Uuid, String, Option<Uuid>, Option<NaiveDate>, Option<NaiveDate>, Option<String>, Option<NaiveDate>)> = sqlx::query_as(
+            "select id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, taetigkeitsart, buchfuehrungspflicht_mitteilung_am
+             from betrieb order by angelegt_am, id",
         )
                 .fetch_all(ctx.db())
                 .await?;
@@ -475,7 +478,8 @@ impl Command for Lesen {
             betriebe: betriebe
                 .into_iter()
                 .map(
-                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, art)| BetriebInfo {
+                    |(id, bezeichnung, person_id, taetigkeit_beginn, taetigkeit_ende, art, mitteilung)| BetriebInfo {
+                        buchfuehrungspflicht_mitteilung_am: mitteilung,
                         id,
                         bezeichnung,
                         person_id,
@@ -490,7 +494,8 @@ impl Command for Lesen {
 }
 
 /// Master data that are simply changed (the change is in the Command-Log). Steuernummer and
-/// USt-IdNr. are stored as entered: no format check without a documented primary source.
+/// USt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the
+/// formal checks (decuma_mandant::steuernummer).
 /// The Mandantenart is not among them; it is fixed at creation.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -550,6 +555,36 @@ impl Command for StammdatenSetzen {
             steuernummer,
             ust_idnr,
         };
+        // A number in the ELSTER format (13 digits) is checked formally and not stored when it fails
+        // (kb foundation/steuernummer-elster-format.md); the way of a Bescheid is stored as entered
+        // and converted with the Land of the Finanzamt where a filing needs it.
+        if let Some(n) = p.steuernummer.as_deref()
+            && n.chars().all(|c| c.is_ascii_digit() || matches!(c, '/' | ' ' | '-'))
+            && n.chars().filter(char::is_ascii_digit).count() == 13
+        {
+            let inhalt: Option<Value> = sqlx::query_scalar(
+                "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'steuernummer' order by gueltig_ab desc limit 1",
+            )
+            .fetch_optional(ctx.db())
+            .await?;
+            let regeln = crate::steuernummer::regeln(
+                inhalt
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            );
+            let z: String = n.chars().filter(char::is_ascii_digit).collect();
+            if let Err(f) = crate::steuernummer::pruefen(&z, &regeln) {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("the Steuernummer is not valid in the ELSTER format ({f:?})"),
+                )
+                .de(f.text())
+                .next("Give the Steuernummer as on the Bescheid, or check the 13 digits.")
+                .next_de("Gib die Steuernummer wie auf dem Bescheid an oder prüfe die 13 Ziffern."));
+            }
+        }
         // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
         let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
             || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
@@ -657,6 +692,15 @@ pub struct AbPayload {
     /// and the Kleinunternehmer limit of the previous year (instead of the sum of the books).
     #[serde(default)]
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
+    /// Whether a GWG written off at once also shows as an Abgang in the Anlagenspiegel of its year
+    /// (the one of § 284 Abs. 3 HGB and the one of the E-Bilanz alike). Without a value: no; the book
+    /// value and the result are the same either way.
+    #[serde(default)]
+    pub gwg_als_abgang: Option<bool>,
+    /// The Bundesfinanzamtsnummer (four digits) of the Finanzamt, for a Steuernummer whose Bescheid
+    /// leaves the Finanzamt out (kb foundation/steuernummer-elster-format.md).
+    #[serde(default)]
+    pub bundesfinanzamtsnummer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -701,6 +745,15 @@ impl Command for StammdatenAbSetzen {
             .de("gesamtumsatz_vorjahr ist der Umsatz des vorangegangenen Kalenderjahres (0 oder mehr), gültig ab dem 1. Januar.")
             .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        if p.bundesfinanzamtsnummer
+            .as_ref()
+            .is_some_and(|b| b.len() != 4 || !b.bytes().all(|x| x.is_ascii_digit()))
+        {
+            return Err(
+                Error::new(Code::Validation, "the Bundesfinanzamtsnummer has four digits")
+                    .de("Die Bundesfinanzamtsnummer hat vier Ziffern."),
+            );
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(
@@ -872,6 +925,8 @@ impl Command for StammdatenAbSetzen {
                 "berater_fuer_erklaerungen",
                 serde_json::to_value(p.berater_fuer_erklaerungen).map_err(internal)?,
             ),
+            ("gwg_als_abgang", json!(p.gwg_als_abgang)),
+            ("bundesfinanzamtsnummer", json!(p.bundesfinanzamtsnummer)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -1414,6 +1469,49 @@ impl Command for TaetigkeitSetzen {
                     )
                     .to_string()
             }),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MitteilungPayload {
+    pub betrieb_id: Uuid,
+    /// The day the Finanzamt's notice of the duty to keep books was announced (§ 141 Abs. 2 AO);
+    /// null removes it.
+    #[serde(default)]
+    pub mitteilung_am: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Mitteilung {
+    pub betrieb_id: Uuid,
+    pub mitteilung_am: Option<NaiveDate>,
+    /// The first Wirtschaftsjahr with books, the year after the notice.
+    pub buecher_ab: Option<i32>,
+}
+
+pub struct BuchfuehrungspflichtMitteilung;
+
+impl Command for BuchfuehrungspflichtMitteilung {
+    const NAME: &'static str = "betrieb.buchfuehrungspflicht_mitteilung_setzen";
+    const DESCRIPTION: &'static str = "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.";
+    type Payload = MitteilungPayload;
+    type Output = Mitteilung;
+    async fn handle(p: MitteilungPayload, ctx: &mut Ctx) -> Result<Mitteilung, Error> {
+        let n = sqlx::query("update betrieb set buchfuehrungspflicht_mitteilung_am = $2 where id = $1")
+            .bind(p.betrieb_id)
+            .bind(p.mitteilung_am)
+            .execute(ctx.db())
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Err(Error::new(Code::NotFound, "no such Betrieb").de("Diesen Betrieb gibt es nicht."));
+        }
+        Ok(Mitteilung {
+            betrieb_id: p.betrieb_id,
+            mitteilung_am: p.mitteilung_am,
+            buecher_ab: p.mitteilung_am.map(|m| m.year() + 1),
         })
     }
 }

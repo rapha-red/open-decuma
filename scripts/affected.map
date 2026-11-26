@@ -1,44 +1,32 @@
-# Which Playwright specs (app/tests/<name>.spec.ts) a changed path needs, for `scripts/test.sh affected`.
-# One line per path prefix: `<prefix> <spec>...`; `*` = every spec, `-` = none. The first matching
-# line wins. A screen (app/src/screens/<Name>.svelte) not listed here selects the specs that mention
-# its name (`/name` in a route); a changed spec selects itself. Anything unmatched selects every spec.
+# Which Playwright specs (app/tests/<name>.spec.ts) a changed path needs, for `scripts/test.sh affected`
+# (scripts/affected.py). One line per path prefix: `<prefix> <spec>...`; `*` = every spec, `-` = none.
+# The first matching line wins. Without a line: a changed spec selects itself; a strings file selects
+# through its changed keys; other app sources walk up their importers to a screen a spec visits
+# (`/name` in a route) or to a file listed here. Anything else selects every spec, and the plan says why.
 # The full gate of the merge train still runs every spec: this map only orders the agent loop.
 
 app/src/lib/reiter.ts erweiterung daten
 app/src/lib/Glosse.svelte zugang
-app/src/lib/strings/berater.ts berater
-app/src/lib/strings/est.ts jahreserklaerung privat
-app/src/lib/strings/fixkosten.ts fixkosten
-app/src/lib/strings/jahr.ts jahresabschluss jahreserklaerung
-app/src/lib/strings/jahresabschluss.ts jahresabschluss
-app/src/lib/strings/lohn.ts lohn
-app/src/lib/strings/rechtsform.ts mandant einrichtung
-app/src/lib/strings/umstieg.ts umstieg
-app/src/lib/strings/verbinden.ts -
-app/src/lib/strings/verwaltung.ts verwaltung
-app/src/lib/strings/zm.ts zm
+# The shell: navigation, routing, the no-Mandant guard (the sweep over every route is in mandant).
+app/src/App.svelte shell mandant
+app/src/main.ts *
+app/index.html *
+app/public/ shell
+# Global styles: layout, overflow at 390 px and contrast on the shell, the route sweep and the screens round.
+app/src/app.css shell mandant screens
+app/src/tokens.css shell mandant screens
+app/src/fonts/ shell
+app/src/einnahmen.css books2 books3
+app/tests/hilfe.ts *
+app/tests/instanz.ts *
+app/package *
+app/playwright.config.ts *
+app/vite.config.ts shell mandant screens
+app/svelte.config *
+app/tsconfig.json -
+app/src/lib/api.gen.ts -
+app/scripts/ -
 
-crates/decuma-server/tests/ -
-crates/decuma-meldung/tests/ -
-crates/decuma-lohn/tests/ -
-crates/decuma-abschluss/ jahresabschluss
-crates/decuma-arbeit/ work1 regeln
-crates/decuma-auswertung/ reports
-crates/decuma-belege/ books books2 books3 screens
-crates/decuma-einkommensteuer/ privat jahreserklaerung
-crates/decuma-erklaerung/ jahreserklaerung jahresabschluss privat
-crates/decuma-lohn/ lohn
-crates/decuma-mandant/ mandant einrichtung zugang steuern berater uhr
-crates/decuma-meldung/ steuern zm
-crates/decuma-privat/ privat
-crates/decuma-verwaltung/ verwaltung
-crates/decuma-server/src/export.rs daten
-crates/decuma-server/src/dateien.rs books books3
-crates/decuma-server/src/mcp.rs -
-crates/decuma-server/src/oauth.rs -
-crates/decuma-server/src/ratenbegrenzung.rs -
-crates/decuma-cli/ -
-crates/decuma-mcp/ -
 sdk/ -
 tests/cases/ -
 docs/ -
@@ -48,4 +36,23 @@ CLAUDE.md -
 CONTEXT.md -
 SECURITY.md -
 scripts/ -
-regelwerk/ steuern
+regelwerk/ -
+# Crate sources: their cargo tests and their dependents'; browser specs only when a screen changes (owner 2026-11-25).
+crates/ -
+openapi/ -
+tests/fixtures/seeds/ *
+tests/ -
+deploy/ -
+Dockerfile -
+compose.yaml -
+LICENSE -
+.github/ -
+.githooks/ -
+Cargo.toml -
+Cargo.lock -
+rustfmt.toml -
+clippy.toml -
+.config/ -
+.gitignore -
+.gitattributes -
+.dockerignore -

@@ -1731,6 +1731,8 @@ impl Command for Klaeren {
                     ));
                 }
                 let e = Erfassung {
+                    auf_berichtigung_warten: false,
+                    berichtigung_zugang: None,
                     beleg_id: None,
                     eigenbeleg: Some(eb()?),
                     vorgang_id: Some(vorgang),

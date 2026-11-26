@@ -1,0 +1,31 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/steuernummer.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-stnr-001"
+quelle_kb = "kb/foundation/steuernummer-elster-format.md, Abschnitt „Von der Schreibweise des Bescheids zum ELSTER-Format“"
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 3 und 4 (Tabelle 4-1)"
+gegeben = { eingaben = [{ nr = 1, land = "Baden-Württemberg", bescheid = "66815/08156" }, { nr = 2, land = "Bayern", bescheid = "198/815/08152" }, { nr = 3, land = "Berlin", bescheid = "97/815/08154" }, { nr = 4, land = "Brandenburg", bescheid = "098/815/08157" }, { nr = 5, land = "Bremen", bescheid = "97 123 01233" }, { nr = 6, land = "Hamburg", bescheid = "93/815/08150" }, { nr = 7, land = "Hessen", bescheid = "053 815 08158" }, { nr = 8, land = "Mecklenburg-Vorpommern", bescheid = "098/815/08157" }, { nr = 9, land = "Niedersachsen", bescheid = "88/815/08158" }, { nr = 10, land = "Nordrhein-Westfalen", bescheid = "400/8150/8159" }, { nr = 11, land = "Rheinland-Pfalz", bescheid = "99/815/08152" }, { nr = 12, land = "Saarland", bescheid = "096/815/08187" }, { nr = 13, land = "Sachsen", bescheid = "248/815/08156" }, { nr = 14, land = "Sachsen-Anhalt", bescheid = "198/815/08152" }, { nr = 15, land = "Schleswig-Holstein", bescheid = "38/815/08154" }, { nr = 16, land = "Thüringen", bescheid = "198/815/08152" }] }  # leakguard: allow
+erwartet = { ergebnis = [{ nr = 1, elster = "2866081508156", bundesfinanzamtsnummer = "2866" }, { nr = 2, elster = "9198081508152", bundesfinanzamtsnummer = "9198" }, { nr = 3, elster = "1197081508154", bundesfinanzamtsnummer = "1197" }, { nr = 4, elster = "3098081508157", bundesfinanzamtsnummer = "3098" }, { nr = 5, elster = "2497012301233", bundesfinanzamtsnummer = "2497" }, { nr = 6, elster = "2293081508150", bundesfinanzamtsnummer = "2293" }, { nr = 7, elster = "2653081508158", bundesfinanzamtsnummer = "2653" }, { nr = 8, elster = "4098081508157", bundesfinanzamtsnummer = "4098" }, { nr = 9, elster = "2388081508158", bundesfinanzamtsnummer = "2388" }, { nr = 10, elster = "5400081508159", bundesfinanzamtsnummer = "5400" }, { nr = 11, elster = "2799081508152", bundesfinanzamtsnummer = "2799" }, { nr = 12, elster = "1096081508187", bundesfinanzamtsnummer = "1096" }, { nr = 13, elster = "3248081508156", bundesfinanzamtsnummer = "3248" }, { nr = 14, elster = "3198081508152", bundesfinanzamtsnummer = "3198" }, { nr = 15, elster = "2138081508154", bundesfinanzamtsnummer = "2138" }, { nr = 16, elster = "4198081508152", bundesfinanzamtsnummer = "4198" }] }  # leakguard: allow
+
+[[fall]]
+id = "vw-stnr-002"
+quelle_kb = "kb/foundation/steuernummer-elster-format.md, Abschnitt „Von der Schreibweise des Bescheids zum ELSTER-Format“ (Hinweise)"
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 4 (Hinweise zu Hessen und Rheinland-Pfalz)"
+gegeben = { eingaben = [{ nr = 1, land = "Hessen", bescheid = "53 815 08158" }, { nr = 2, land = "Rheinland-Pfalz", bescheid = "99/815/0815/2" }] }  # leakguard: allow
+erwartet = { ergebnis = [{ nr = 1, elster = "2653081508158" }, { nr = 2, elster = "2799081508152" }] }  # leakguard: allow
+
+[[fall]]
+id = "vw-stnr-003"
+quelle_kb = "kb/foundation/steuernummer-elster-format.md, Abschnitte „Von der Schreibweise des Bescheids zum ELSTER-Format“ und „Was das Programm tut“"
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Kapitel 4; ERiC-API-Referenz, EricMakeElsterStnr"
+erwartet_ablehnung = true
+gegeben = { eingaben = [{ nr = 1, bescheid = "88/815/08158", land = "nicht angegeben" }, { nr = 2, bescheid = "815/08152", land = "Bayern" }, { nr = 3, bescheid = "815/08152", land = "Bayern", finanzamt_aus_der_liste = "9198" }] }  # leakguard: allow
+
+[[fall]]
+id = "vw-stnr-004"
+quelle_kb = "kb/foundation/steuernummer-elster-format.md, Abschnitt „Formale Prüfungen“"
+norm = "ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Stand 02.09.2026, Kapitel 5"
+gegeben = { eingaben = [{ nr = 1, elster = "238808150815" }, { nr = 2, elster = "2388181508158" }, { nr = 3, elster = "2388000008158" }, { nr = 4, elster = "9198009908152" }, { nr = 5, elster = "2399081508158" }, { nr = 6, elster = "2388081508158" }] }  # leakguard: allow
+erwartet = { ergebnis = [{ nr = 1, angenommen = false }, { nr = 2, angenommen = false }, { nr = 3, angenommen = false }, { nr = 4, angenommen = false }, { nr = 5, angenommen = false }, { nr = 6, angenommen = true }] }
