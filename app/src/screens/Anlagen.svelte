@@ -124,7 +124,7 @@
         anlage_id: a.anlage_id,
         date: feDatum,
         kind: feArt,
-        ...(ohne ? { jahre: feJahre, herkunft: 'eigene_schaetzung' as const, begruendung: feGrund.trim() } : {}),
+        ...(ohne ? { years: feJahre, origin: 'eigene_schaetzung' as const, rationale: feGrund.trim() } : {}),
         ...(feGeb()
           ? { gebaeude: { wohnzwecke: feWohnen(), ...(feBauantrag ? { bauantrag: feBauantrag } : {}) }, ...(feErstes ? { erstes_jahr: 'volle_monate_mit_anschaffungsmonat' } : {}) }
           : {}),
@@ -238,7 +238,7 @@
         name: name.trim(),
         lieferung,
         ...(kategorie && !artWahl ? { category: kategorie } : {}),
-        ...(artWahl ? { art: artWahl.schluessel, konto: kauf.konto } : {}),
+        ...(artWahl ? { kind: artWahl.schluessel, konto: kauf.konto } : {}),
         ...(gebaeude
           ? {
               gebaeude: { wohnzwecke: wohnen, ohne_grund_und_boden: ohneGub, ...(bauantrag ? { bauantrag } : {}), ...(fertigGeb ? { fertigstellung: fertigGeb } : {}) },
