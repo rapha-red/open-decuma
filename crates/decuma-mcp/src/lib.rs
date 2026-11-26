@@ -87,7 +87,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
             let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
-                properties["begruendung"] =
+                properties["rationale"] =
                     json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the Verlauf." });
                 required = json!(["payload", "begruendung"]);
             }
@@ -97,14 +97,14 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
                 "description": e.description,
                 "inputSchema": { "type": "object", "properties": properties, "required": required },
                 "annotations": { "readOnlyHint": e.kind == Kind::Query },
-                "_meta": { "freigabeklasse": e.freigabeklasse, "nur_mensch": e.human_inhaber_only },
+                "_meta": { "approval_class": e.freigabeklasse, "human_only": e.human_inhaber_only },
             })
         })
         .collect()
 }
 
 async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
-    match ruf.rufen(Kind::Query, "zugang.befehle", json!({}), None).await {
+    match ruf.rufen(Kind::Query, "access.commands", json!({}), None).await {
         Ok(v) => Ok(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Err(p) => Err(format!("{}: {}", p.code, p.detail)),
     }
@@ -225,7 +225,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         }));
     }
     let payload = args.get("payload").cloned().unwrap_or(json!({}));
-    let begruendung = args["begruendung"]
+    let begruendung = args["rationale"]
         .as_str()
         .map(str::trim)
         .filter(|b| !b.is_empty())

@@ -24,6 +24,7 @@ const MUSTER: MandantId = MandantId(Uuid::from_u128(0x0000_0000_0000_4000_8000_0
 #[serde(deny_unknown_fields)]
 struct BuchenPayload {
     /// Amount in euro, as a decimal string.
+    #[serde(rename = "amount")]
     betrag: decuma_core::Betrag,
     /// Booking text.
     text: String,
@@ -31,6 +32,7 @@ struct BuchenPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 struct Echo {
+    #[serde(rename = "amount")]
     betrag: decuma_core::Betrag,
     text: String,
 }
@@ -81,7 +83,7 @@ impl Command for Lesen {
     type Payload = Leer;
     type Output = Value;
     async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
-        Ok(json!({ "gelesen": true }))
+        Ok(json!({ "read": true }))
     }
 }
 
@@ -212,7 +214,7 @@ async fn surfaces(i: &Instance, r: &Registry) -> [BTreeSet<String>; 4] {
             .as_object()
             .unwrap()
             .keys()
-            .filter(|p| !p.starts_with("/v1/dateien"))
+            .filter(|p| !p.starts_with("/v1/files"))
             .map(|p| p.rsplit('/').next().unwrap().to_string()),
     );
     let mut rest = BTreeSet::new();
@@ -317,7 +319,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
     let i = start(None, &[]).await;
     let r = registry(&[]);
     let regel = token(Actor::Regel { id: Uuid::from_u128(9) });
-    let payload = json!({ "betrag": "100.00", "text": "Miete" });
+    let payload = json!({ "amount": "100.00", "text": "Miete" });
 
     let (status, body) = post(
         &i.url,
@@ -335,7 +337,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
             "beispiel.buchen",
             "--url",
             &i.url,
-            "--betrag",
+            "--amount",
             "100.00",
             "--text",
             "Miete",
@@ -350,7 +352,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
     let res = decuma_mcp::handle(
         &r,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload, "begruendung": "Test" } } }),
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": payload, "rationale": "Test" } } }),
     )
     .await
     .unwrap();
@@ -372,7 +374,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
 #[tokio::test]
 async fn idempotency_key_over_rest_runs_once() {
     let i = start(None, &[]).await;
-    let body = json!({ "payload": { "betrag": "100.00", "text": "Miete" }, "begruendung": "Monatsmiete" });
+    let body = json!({ "payload": { "amount": "100.00", "text": "Miete" }, "rationale": "Monatsmiete" });
     let a = post(
         &i.url,
         "/v1/commands/beispiel.buchen",
@@ -382,9 +384,9 @@ async fn idempotency_key_over_rest_runs_once() {
     )
     .await;
     let b = post(&i.url, "/v1/commands/beispiel.buchen", &human(), body, Some("k-1")).await;
-    assert_eq!(a, (200, json!({ "betrag": "100.00", "text": "Miete" })));
+    assert_eq!(a, (200, json!({ "amount": "100.00", "text": "Miete" })));
     assert_eq!(
-        (b.0, &b.1["betrag"], &b.1["warnungen"][0]["code"]),
+        (b.0, &b.1["amount"], &b.1["warnings"][0]["code"]),
         (200, &json!("100.00"), &json!("dublette")),
         "the first result, marked as a repeat: {b:?}"
     );
@@ -471,7 +473,7 @@ fn committed_openapi_document_is_current_and_valid() {
 async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     let i = start(None, &[]).await;
     let r = registry(&[]);
-    let hoch = json!({ "betrag": "5000.00", "text": "Server" });
+    let hoch = json!({ "amount": "5000.00", "text": "Server" });
     let (status, body) = post(
         &i.url,
         "/v1/commands/beispiel.buchen",
@@ -481,18 +483,18 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     )
     .await;
     assert_eq!(status, 200);
-    assert_eq!(body["warnungen"][0]["code"], "beispiel.hoher_betrag");
+    assert_eq!(body["warnings"][0]["code"], "beispiel.hoher_betrag");
     let client = Client::new(&i.url, Some(human()), None);
     let res = decuma_mcp::handle(
         &r,
         &client,
-        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch, "begruendung": "Test" } } }),
+        &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "beispiel_buchen", "arguments": { "payload": hoch, "rationale": "Test" } } }),
     )
     .await
     .unwrap();
     assert_eq!(res["result"]["isError"], false);
     assert_eq!(
-        res["result"]["structuredContent"]["result"]["warnungen"][0]["code"],
+        res["result"]["structuredContent"]["result"]["warnings"][0]["code"],
         "beispiel.hoher_betrag"
     );
     let out = client
@@ -500,7 +502,7 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
         .await
         .unwrap();
     assert_eq!(
-        out["warnungen"].as_array().unwrap().len(),
+        out["warnings"].as_array().unwrap().len(),
         1,
         "the CLI's JSON output is this body"
     );
@@ -508,11 +510,11 @@ async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
         &i.url,
         "/v1/commands/beispiel.buchen",
         &human(),
-        json!({ "payload": { "betrag": "10.00", "text": "Stift" } }),
+        json!({ "payload": { "amount": "10.00", "text": "Stift" } }),
         None,
     )
     .await;
-    assert!(plain.get("warnungen").is_none());
+    assert!(plain.get("warnings").is_none());
     i.db.drop().await.unwrap();
 }
 
@@ -523,7 +525,7 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     let r = registry(&[]);
     let mut root = decuma_server::cli(&r);
     let help = root
-        .find_subcommand_mut("bankprofil.anlegen")
+        .find_subcommand_mut("bank_profile.create")
         .unwrap()
         .render_help()
         .to_string();
@@ -538,8 +540,8 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     let m = decuma_server::cli(&r)
         .try_get_matches_from([
             "decuma",
-            "stammdaten.ab_setzen",
-            "--gueltig-ab",
+            "master_data.set_from",
+            "--valid-from",
             "2026-01-01",
             "--kleinunternehmer=false",
             "--dauerfristverlaengerung",
@@ -548,7 +550,7 @@ fn cli_help_names_values_and_a_boolean_can_be_false() {
     let (name, sub) = m.subcommand().unwrap();
     assert_eq!(
         decuma_cli::payload(&r, name, sub).unwrap(),
-        json!({ "gueltig_ab": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": false, "dauerfristverlaengerung": true })
     );
 }
 
@@ -575,117 +577,117 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "the person's own Account: registration, sign-in data, password, second factor, legal texts, deletion",
     ),
     ("sitzung.", "sessions are a person's sign-in; a program holds a key"),
-    ("einladung.annehmen", "the invited person accepts for themselves"),
-    ("einladung.lesen", "the invited person reads their invitation"),
-    ("einladung.registrieren", "the invited person registers"),
-    ("benachrichtigung.einstellungen", "a person's own notification channels"),
+    ("invitation.accept", "the invited person accepts for themselves"),
+    ("invitation.get", "the invited person reads their invitation"),
+    ("invitation.register", "the invited person registers"),
+    ("notification.settings", "a person's own notification channels"),
     (
-        "benachrichtigung.einstellungen_setzen",
+        "notification.set_settings",
         "a person's own notification channels",
     ),
-    ("benachrichtigung.gelesen", "a person's own inbox"),
-    ("push.abonnieren", "a person's browser or device"),
+    ("notification.mark_read", "a person's own inbox"),
+    ("push.subscribe", "a person's browser or device"),
     (
-        "oauth.anfrage",
+        "oauth.request",
         "the consent screen of a connecting app is the person's",
     ),
     (
-        "oauth.zustimmen",
+        "oauth.consent",
         "a person grants an app access, with the second factor",
     ),
     (
-        "mandant.anlegen",
+        "mandant.create",
         "a key belongs to one existing Mandant; a person creates Mandanten",
     ),
     (
-        "mandant.liste",
-        "the Mandanten of a person's Account; a key sees its own (mandant.lesen)",
+        "mandant.list",
+        "the Mandanten of a person's Account; a key sees its own (mandant.get)",
     ),
     // Credentials, rights and ownership: a program never widens its own access.
     (
-        "api_schluessel.anlegen",
+        "api_key.create",
         "a person creates keys, with the second factor; the secret is shown to them once",
     ),
-    ("api_schluessel.widerrufen", "a person manages the keys"),
+    ("api_key.revoke", "a person manages the keys"),
     (
-        "freigaberichtlinie.zelle_setzen",
+        "approval_policy.set_cell",
         "the Freigaberichtlinie decides what a program may do alone",
     ),
     (
-        "zugriff.einladen",
+        "access.invite",
         "who may see and change the books is the Inhaber's decision",
     ),
     (
-        "zugriff.entziehen",
+        "access.revoke",
         "who may see and change the books is the Inhaber's decision",
     ),
     (
-        "zugriff.nur_lesen",
+        "access.set_read_only",
         "who may see and change the books is the Inhaber's decision",
     ),
     (
-        "zugriff.rechte_setzen",
+        "access.set_permissions",
         "who may see and change the books is the Inhaber's decision",
     ),
-    ("einladung.erneut_senden", "team invitations are the Inhaber's"),
-    ("einladung.link", "team invitations are the Inhaber's"),
-    ("einladung.zurueckziehen", "team invitations are the Inhaber's"),
+    ("invitation.send_again", "team invitations are the Inhaber's"),
+    ("invitation.link", "team invitations are the Inhaber's"),
+    ("invitation.withdraw", "team invitations are the Inhaber's"),
     (
-        "inhaberschaft.uebertragen",
+        "ownership.transfer",
         "transferring the Mandant, with the second factor",
     ),
-    ("freigabe.anfragen", "a team member asks the Inhaber for a Freigabe"),
+    ("release.request", "a team member asks the Inhaber for a Freigabe"),
     (
-        "bestaetigung.annehmen",
+        "confirmation.accept",
         "the confirmation the Freigaberichtlinie asks of a person",
     ),
     (
-        "bestaetigung.ablehnen",
+        "confirmation.reject",
         "the confirmation the Freigaberichtlinie asks of a person",
     ),
-    ("mandant.loeschen", "irreversible; password and second factor"),
+    ("mandant.delete", "irreversible; password and second factor"),
     // The Freigabe of a filing: a person releases exactly the values shown, bound to their hash.
-    ("meldung.freigeben", "Freigabe of a Meldung, bound to its hash"),
+    ("filing.release", "Freigabe of a Meldung, bound to its hash"),
     (
-        "zusammenfassende_meldung.freigeben",
+        "zusammenfassende_meldung.release",
         "Freigabe of a Meldung, bound to its hash",
     ),
     (
-        "lohnsteuer_anmeldung.freigeben",
+        "lohnsteuer_anmeldung.release",
         "Freigabe of a Meldung, bound to its hash",
     ),
     (
-        "dauerfristverlaengerung.freigeben",
+        "dauerfristverlaengerung.release",
         "Freigabe of a Meldung, bound to its hash",
     ),
     (
-        "umsatzsteuererklaerung.freigeben",
+        "umsatzsteuererklaerung.release",
         "Freigabe of a Meldung, bound to its hash",
     ),
     (
-        "koerperschaftsteuererklaerung.freigeben",
+        "koerperschaftsteuererklaerung.release",
         "Freigabe of a Meldung, bound to its hash",
     ),
     (
-        "gewerbesteuererklaerung.freigeben",
+        "gewerbesteuererklaerung.release",
         "Freigabe of a Meldung, bound to its hash",
     ),
-    ("euer.freigeben", "Freigabe of a Meldung, bound to its hash"),
-    ("ebilanz.freigeben", "Freigabe of a Meldung, bound to its hash"),
-    ("est.freigeben", "Freigabe of a Meldung, bound to its hash"),
+    ("euer.release", "Freigabe of a Meldung, bound to its hash"),
+    ("ebilanz.release", "Freigabe of a Meldung, bound to its hash"),
+    ("est.release", "Freigabe of a Meldung, bound to its hash"),
     (
-        "umstieg.anwenden",
+        "migration.apply",
         "a person applies the takeover of earlier books, bound to the hash of its analysis",
     ),
     (
-        "sv_meldung.vermerken",
+        "sv_meldung.record",
         "the SV-Meldeportal is filled by a person by hand only",
     ),
 ];
 
 /// The Commands and queries the web app calls: every quoted registry name in `app/src` (the
 /// strings files aside), names built as `${prefix}.verb` from a quoted prefix of the same file, and
-/// `datei.lesen` for the file route `GET /v1/dateien/{hash}`. Other `/v1/` paths are refused.
+/// `file.get` for the file route `GET /v1/files/{hash}`. Other `/v1/` paths are refused.
 fn app_operations(known: &BTreeSet<&str>) -> BTreeSet<String> {
     fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
@@ -751,7 +753,7 @@ fn app_operations(known: &BTreeSet<&str>) -> BTreeSet<String> {
                 &rest[..rest.len().min(40)]
             );
             if rest.starts_with("dateien/") {
-                used.insert("datei.lesen".into());
+                used.insert("file.get".into());
             }
         }
     }
@@ -768,7 +770,7 @@ fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() 
     let known: BTreeSet<&str> = entries.iter().map(|e| e.name).collect();
     let used = app_operations(&known);
     assert!(
-        used.len() > 300 && used.contains("datei.ablegen") && used.contains("umsatzsteuererklaerung.lesen"),
+        used.len() > 300 && used.contains("file.store") && used.contains("umsatzsteuererklaerung.get"),
         "{used:?}"
     );
     let covers = |h: &str, n: &str| if h.ends_with('.') { n.starts_with(h) } else { n == h };
