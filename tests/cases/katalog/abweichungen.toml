@@ -88,13 +88,3 @@ herleitung = "Not expressible: the product has no input for a partly deductible 
 id = "ustva-vst-013"
 urteil = "nicht_gebaut"
 herleitung = "Mixed use of an asset (Zuordnung, unentgeltliche Wertabgabe in the Kennzahl of its rate in every period of use) is no input of the product yet; Books 4 block 3 builds it (verdict 5c of decuma-plugin e1384eb)."
-
-[[abweichung]]
-id = "ustva-vst-024"
-urteil = "fix_engine"
-herleitung = "Gate needs a new input: a Rechnung naming only a month of performance (§ 31 Abs. 4 UStDV) has no field in the product; without a Leistungsdatum the engine refuses instead of taking the month. Ported with ustva-vst-026 (Books 7), not built."
-
-[[abweichung]]
-id = "ustva-vst-025"
-urteil = "fix_engine"
-herleitung = "Open in the source: whether a Fahrausweis paid before the journey gives the Vorsteuer in the month of payment; the engine computes a period without asking. Ported with ustva-vst-026 (Books 7), not built."

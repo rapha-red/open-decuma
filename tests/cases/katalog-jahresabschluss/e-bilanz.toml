@@ -252,3 +252,11 @@ quelle_kb = "kb/jahresabschluss/e-bilanz-betriebsvermoegensvergleich-und-anlagen
 norm = "§ 4 Abs. 1 Satz 1, § 5b Abs. 1 Satz 4 EStG; § 242 Abs. 1 HGB; Calculation Linkbase 6.9, Rolle transfersTaxAssets"
 gegeben = { rechtsform = "GmbH", gruendung = "2026-01-10", jahresueberschuss_guv = "1000.00", eigenkapital_ende = "26000.00", faelle = [{ nr = 1, eroeffnungswerte = "keine", stammkapital = { betrag = "25000.00", gebucht = "Bank an gezeichnetes Kapital am 2026-01-12" } }, { nr = 2, eroeffnungswerte = "Eröffnungsbilanz auf den 2026-01-10 mit Bank 25.000,00 und gezeichnetem Kapital 25.000,00" }] }
 erwartet = { ergebnis = [{ nr = 1, profitLoss = "1000.00", assetsCurrentYear = "26000.00", assets = "NIL", assetsPreviousYear = "NIL", contribution = "25000.00" }, { nr = 2, profitLoss = "1000.00", assetsCurrentYear = "26000.00", assets = "25000.00", assetsPreviousYear = "25000.00", contribution = "NIL" }] }
+
+# ja-ebilanz-042 ported from the knowledge base at commit 7258d7f (Books 7).
+[[fall]]
+id = "ja-ebilanz-042"
+quelle_kb = "kb/jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Abschnitt „Zuordnung der Konten der Regeldaten (Kerntaxonomie 6.9, Körperschaft, Gesamtkostenverfahren)“ (Zeilen `4640` / `8920` und `4630` / `8930`)"
+norm = "§ 5b Abs. 1 EStG; § 3 Abs. 9a Nr. 1 UStG; Taxonomie 6.9, Bezeichnung und Hinweis-Label von is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals"
+gegeben = { taxonomie = "6.9", rechtsformgruppe = "Körperschaft, außer Nr. 7", guv_verfahren = "Gesamtkostenverfahren", konten = [{ nr = 1, skr04 = "4630", skr03 = "8930", saldo = "Haben", inhalt = "Verwendung eines ganz zugeordneten Gegenstands für private Zwecke, 7 Prozent" }, { nr = 2, skr04 = "4640", skr03 = "8920", saldo = "Haben", inhalt = "Verwendung eines ganz zugeordneten Gegenstands für private Zwecke, 19 Prozent" }] }
+erwartet = { ergebnis = [{ nr = 1, position = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals", anforderung = "Mussfeld", auffang = false }, { nr = 2, position = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals", anforderung = "Mussfeld", auffang = false }] }

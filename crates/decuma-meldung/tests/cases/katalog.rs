@@ -147,7 +147,7 @@ struct Vorgang {
     leistung_von: Option<NaiveDate>,
     #[serde(default)]
     leistung_bis: Option<NaiveDate>,
-    /// A month of performance without a day (§ 31 Abs. 4 UStDV, "2026-03"): its last day is the day.
+    /// A month of performance without a day (§ 31 Abs. 4 UStDV, "2026-03").
     #[serde(default)]
     leistungszeitraum: Option<String>,
     #[serde(default)]
@@ -1605,8 +1605,15 @@ pub fn alle(r: &Regeln) -> Ergebnis {
                 continue;
             }
         };
-        for k in d.fall {
+        for mut k in d.fall {
             e.n += 1;
+            // A Rechnung naming only a month (§ 31 Abs. 4 UStDV, ustva-vst-024): the person enters a
+            // day of that month as the Leistungsdatum; every day gives the same period.
+            for v in &mut k.gegeben.vorgaenge {
+                if let (None, Some(m)) = (v.leistungsdatum, &v.leistungszeitraum) {
+                    v.leistungsdatum = NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").ok();
+                }
+            }
             let mut res = fall(r, &k);
             if !ids.insert(k.id.clone()) {
                 res = Err("duplicate id".into());

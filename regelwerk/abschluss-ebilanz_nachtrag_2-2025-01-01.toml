@@ -1,7 +1,7 @@
 # Nachtrag to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; Books 7): the rows of the Ertragskonten of the
-# Wertabgabe at 7 percent (kontenrahmen Nachtrag 2). The kb table of jahresabschluss/e-bilanz-kontenzuordnung-
-# und-ergebnisverwendung.md lists only 4640 / 8920; by its Regel 6 a Konto outside the list inherits the
-# Auffangposition of its posten (guv.4), marked as Auffang, like the range rows 4600-4689 / 8820-8949.
+# Wertabgabe at 7 percent (kontenrahmen Nachtrag 2): the same position as 4640 / 8920, kb jahresabschluss/
+# e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, table "Zuordnung der Konten der Regeldaten" (case
+# ja-ebilanz-042).
 art = "abschluss"
 kennung = "ebilanz_nachtrag_2"
 gueltig_ab = 2025-01-01
@@ -21,11 +21,10 @@ schluessel = "skr04.4630"
 typ = "zuordnung"
 kontenrahmen = "skr04"
 konto = "4630"
-soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-auffang = true
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals"
 taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }
 
 [[eintrag]]
@@ -33,9 +32,8 @@ schluessel = "skr03.8930"
 typ = "zuordnung"
 kontenrahmen = "skr03"
 konto = "8930"
-soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-auffang = true
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals"
 taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-26 }

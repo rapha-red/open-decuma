@@ -558,7 +558,14 @@ pub(crate) async fn erfassen(
             .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let bezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
-        if regel.anzahlung_bei_zahlung && bezahlt && d.leistungsdatum.is_some_and(|l| l > heute) {
+        // Paid on the Beleg (cash or privately, a ticket or receipt bought in advance): the Vorsteuer
+        // belongs to the period in which Beleg and payment are first both given, not to the later
+        // performance (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; kb buchfuehrung/belegfunktion-und-
+        // aufbewahrung.md, Regel Nummer 6); the Leistungsdatum is still asked. By bank the day of the
+        // payment is not captured: as before.
+        let vorab =
+            regel.vorsteuer_aus_rechnung() && matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+        if regel.anzahlung_bei_zahlung && bezahlt && !vorab && d.leistungsdatum.is_some_and(|l| l > heute) {
             return Err(validation(
                 format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
                 format!("Zeile {n}: Vor der Leistung bezahlt: Bei einer Anzahlung bestimmt die Zahlung den Zeitraum für {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), und deren Tag erfasst die Erfassung nicht."),
@@ -597,7 +604,12 @@ pub(crate) async fn erfassen(
                 leistung: meldetag_einnahme
                     .filter(|_| k.richtung != "ausgabe")
                     .or(z.leistungsdatum)
-                    .or(tage.leistung),
+                    .or(tage.leistung)
+                    // Paid in advance: no later than the day Beleg and payment are both given.
+                    .map(|l| match (vorab, tage.erhalten.or(tage.rechnung)) {
+                        (true, Some(b)) => l.min(b),
+                        _ => l,
+                    }),
                 ..tage
             },
         )?;

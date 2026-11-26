@@ -2,7 +2,7 @@
 # that decides the Meldezeitraum at its boundaries. Mapping key to Kennzahl:
 # kb umsatzsteuer/steuerschluessel-und-kennzahlen.md, "Steuerschlüssel der Ausgangsseite";
 # period per Kennzahl: same document, "Meldezeitraum je Kennzahl". Tax = rate x the exact sum of
-# the period, Bemessungsgrundlage in full euros rounded half away from zero (the parameters of the
+# the period, Bemessungsgrundlage in full euros without the cents (cut toward zero) (the parameters of the
 # Formulardefinition, kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Folgen für die Software").
 
 [[fall]]
@@ -26,11 +26,11 @@ exakt = { "81" = "1000.40" }
 [[fall]]
 id = "ustva.ausgang.ust7.halber_euro"
 titel = "Steuerpflichtiger Umsatz 7 %, Bemessungsgrundlage mit 50 Cent"
-klasse = "UST_7, half a euro rounds up"
+klasse = "UST_7, half a euro is cut"
 quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (UST_7: Kz 86, Zeile 14)"
 norm = "§ 12 Abs. 2 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
-herleitung = "100.50 x 7 % = 7.035, to the cent 7.04; Kz 86 half away from zero 101 (parameter bemessungsgrundlage = kaufmaennisch)."
+herleitung = "100.50 x 7 % = 7.035, to the cent 7.04; Kz 86 without the cents 100 (parameter bemessungsgrundlage = abschneiden, product decision 2026-11-26)."
 deckt = ["parameter.bemessungsgrundlage"]
 [fall.gegeben]
 zeitraum = "2026-03"
@@ -39,7 +39,7 @@ schluessel = "UST_7"
 netto = "100.50"
 tag = "2026-03-03"
 [fall.erwartet]
-werte = { "86" = "101", "z14.steuer" = "7.04", "z37" = "7.04", "z45" = "7.04", "z48" = "7.04", "83" = "7.04" }
+werte = { "86" = "100", "z14.steuer" = "7.04", "z37" = "7.04", "z45" = "7.04", "z48" = "7.04", "83" = "7.04" }
 
 [[fall]]
 id = "ustva.ausgang.ust19.leistung_entscheidet"
@@ -80,7 +80,7 @@ netto = "800.50"
 leistung = "2026-02-20"
 rechnung = "2026-03-05"
 [fall.erwartet]
-werte = { "41" = "801", "83" = "0.00" }
+werte = { "41" = "800", "83" = "0.00" }
 
 [[fall]]
 id = "ustva.ausgang.frei_igl.spaetestens_folgemonat"
@@ -202,7 +202,7 @@ leistung = "2026-03-01"
 rechnung = "2026-02-27"
 eingang = "2026-02-27"
 [fall.erwartet]
-werte = { "45" = "1501", "83" = "0.00" }
+werte = { "45" = "1500", "83" = "0.00" }
 
 [[fall]]
 id = "ustva.ausgang.leer"

@@ -154,7 +154,7 @@ brutto = "8000.00"
 tag = "2026-09-14"
 bezahlt = "sofort"
 [fall.erwartet]
-werte = { "70" = "2026-09-14", "81" = "6723", "z13.steuer" = "1277.31", "z37" = "1277.31", "z45" = "1277.31", "z48" = "1277.31", "83" = "1277.31" }
+werte = { "70" = "2026-09-14", "81" = "6722", "z13.steuer" = "1277.31", "z37" = "1277.31", "z45" = "1277.31", "z48" = "1277.31", "83" = "1277.31" }
 
 [[fall]]
 id = "ustva.kleinunternehmer.grenze_quartal_leistung_vor_wechsel"

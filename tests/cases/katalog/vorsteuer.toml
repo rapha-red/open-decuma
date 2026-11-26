@@ -1,4 +1,4 @@
-# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base at commit ea48168 (single file; the
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base at commit 7258d7f (single file; the
 # other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
@@ -172,10 +172,10 @@ erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [
 
 [[fall]]
 id = "ustva-vst-025"
-quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummer 6) und Abschnitt „Offene Punkte“"
-norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 1 und 3 UStG; §§ 34, 35 Abs. 2 UStDV; Abschnitt 14c.2 Abs. 1 Satz 10 und 11, 15.2 Abs. 2 UStAE"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Regel Nummer 6, Beispiel Fahrausweis)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; § 34 Abs. 1, § 35 Abs. 2 UStDV; Abschnitt 15.3 Abs. 1 Satz 2 und 3, 15.5 Abs. 1 UStAE; Vordruck USt 1 A 2026 Zeile 38"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", brutto = "119.00", rechnungsdatum = "2026-03-28", rechnung_erhalten = "2026-03-28", zahlungen = [{ datum = "2026-03-28", brutto = "119.00" }], leistungsdatum = "2026-04-02", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "66", zeile = 38, gemeldet = "19.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-19.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-19.00" }, { kz = "83", zeile = 50, gemeldet = "-19.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-04", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-vst-026"

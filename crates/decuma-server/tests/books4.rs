@@ -2820,3 +2820,27 @@ async fn books6_bankkonto_in_usd() {
     );
     i.ende().await;
 }
+
+/// Books 7 (catalog ustva-vst-025): a ticket bought on 28 March and paid privately for a journey on
+/// 2 April, captured before the journey: no refusal; the Vorsteuer belongs to March, when Beleg
+/// and payment are both given.
+#[tokio::test(flavor = "multi_thread")]
+async fn books7_fahrausweis_vorab_bezahlt() {
+    let i = start("2026-03-30T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ticket7@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "T-1").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.erfassen",
+        json!({ "beleg_id": bel["beleg_id"], "bezahlt": "privat_ausgelegt", "belegdaten": {
+        "belegart": "fahrausweis", "aussteller": "Muster Bahn", "belegdatum": "2026-03-28",
+        "leistungsdatum": "2026-04-02", "rechnung_erhalten_am": "2026-03-28",
+        "zeilen": [{ "kategorie": "buerobedarf", "brutto": "119.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await["gemeldet"], json!("19.00"));
+    i.ende().await;
+}
