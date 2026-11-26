@@ -1201,7 +1201,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 betriebsstaette: m.get("betriebsstaetten").and_then(Value::as_integer).unwrap_or(0) > 0,
                 ..Default::default()
             };
-            let k = p::kalender(&w, 2027, &fakten);
+            let k = p::kalender(&w, 2027, &fakten, decuma_commands::Sprache::De);
             for soll_ in e["eintraege"].as_array().ok_or("eintraege")? {
                 let name = s(soll_, &["pflicht"]).unwrap_or_default();
                 let Some(x) = k.iter().find(|x| x.pflicht == name) else {
@@ -1250,7 +1250,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 kuenstler_entgelte_vorjahr: Betrag::from(2000),
                 ..Default::default()
             };
-            let k = p::kalender(&w, 2027, &fakten);
+            let k = p::kalender(&w, 2027, &fakten, decuma_commands::Sprache::De);
             for (pf, key) in [
                 ("Lohnnachweis 2026", "lohnnachweis_2026"),
                 (
@@ -1305,7 +1305,12 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 personal: g.get("personal").and_then(Value::as_bool).unwrap_or(false),
                 gewerbeanzeige: None,
             };
-            let k = p::checkliste(&w, &gr, |x| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0);
+            let k = p::checkliste(
+                &w,
+                &gr,
+                |x| fristen::verschieben(x, Some((&r.kalender, Land::Nw))).0,
+                decuma_commands::Sprache::De,
+            );
             for soll_ in e.get("termine").and_then(Value::as_array).into_iter().flatten() {
                 let name = s(soll_, &["aufgabe"]).unwrap_or_default();
                 match k.iter().find(|x| x.aufgabe == name) {
@@ -1316,11 +1321,14 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                     x => diff.push(format!("{name}: {x:?}")),
                 }
             }
-            if !gr.personal && e.get("nicht_faellig").is_some() && p::betriebsnummer(None).is_some() {
+            if !gr.personal
+                && e.get("nicht_faellig").is_some()
+                && p::betriebsnummer(None, decuma_commands::Sprache::De).is_some()
+            {
                 diff.push("Betriebsnummer".into());
             }
         }
-        "vw-gruend-004" => match p::betriebsnummer(d(g, "erste_einstellung")) {
+        "vw-gruend-004" => match p::betriebsnummer(d(g, "erste_einstellung"), decuma_commands::Sprache::De) {
             Some(x)
                 if s(e, &["aufgabe"]) == Some(x.aufgabe.as_str())
                     && s(e, &["vor"]).map(|v| format!("vor {v}")) == x.art => {}

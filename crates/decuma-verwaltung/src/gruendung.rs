@@ -132,8 +132,8 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
         gewerbeanzeige: tage.gewerbeanzeige_am,
     };
     // Past weekends only: never later than the day with the holidays.
-    let mut schritte = p::checkliste(&w, &g, |d| fristen::verschieben(d, None).0);
-    schritte.extend(p::betriebsnummer(tage.erste_einstellung));
+    let mut schritte = p::checkliste(&w, &g, |d| fristen::verschieben(d, None).0, ctx.sprache);
+    schritte.extend(p::betriebsnummer(tage.erste_einstellung, ctx.sprache));
     // The Fragebogen is done with its Einreichung filed.
     let eingereicht: Option<NaiveDate> = sqlx::query_scalar(
         "select (s.daten->>'am')::date from einreichung e join einreichung_schritt s on s.einreichung_id = e.id

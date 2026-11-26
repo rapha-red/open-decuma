@@ -181,7 +181,7 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         betriebsstaette: ja("betriebsstaette"),
     };
     let sp = ctx.sprache;
-    let mut eintraege: Vec<KalenderEintrag> = p::kalender(&w, jahr, &f)
+    let mut eintraege: Vec<KalenderEintrag> = p::kalender(&w, jahr, &f, ctx.sprache)
         .into_iter()
         // Feststellung and Offenlegung live on their own page, with the Stichtag of the Mandant.
         .filter(|e| e.id != "feststellung" && e.id != "offenlegung")
