@@ -1187,6 +1187,7 @@ class Belegzeile(TypedDict):
     beleg_id: str
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
+    betrag_gebucht: NotRequired[Decimal | str | None]
     brutto: NotRequired[Decimal | str | None]
     buchung_ids: list[str]
     eingang_am: str
@@ -1196,6 +1197,7 @@ class Belegzeile(TypedDict):
     status: str
     vorgang_id: NotRequired[str | None]
     warum_offen: NotRequired[str | None]
+    zahlung: NotRequired[str | None]
 
 
 class Benachrichtigung(TypedDict):
@@ -7042,7 +7044,9 @@ class Vorgangszeile(TypedDict):
     betrag: NotRequired[Decimal | str | None]
     erstellt_am: str
     erstellt_von: Any
+    kategorie: NotRequired[str | None]
     naechster_schritt: EingangSchritt
+    quelle: NotRequired[str | None]
     rueckfrage_offen: bool
     vorgang_id: str
     waehrung: NotRequired[str | None]
@@ -10193,7 +10197,7 @@ class Methods:
         return self.query("installation.links", payload)
 
     def jahr_saldenvortrag(self, payload: AbschlussJahrPayload) -> VortragAusgabe:
-        "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; provisional until the year is locked."
+        "The opening values of the next Wirtschaftsjahr derived from the closing balances of this one (never typed): every Bestandskonto with its balance, the result as Ergebnisvortrag; it changes until the year is locked."
         return self.query("jahr.saldenvortrag", payload)
 
     def jahresabschluss_lesen(self, payload: LesenPayload) -> JahresabschlussAusgabe:
@@ -10313,7 +10317,7 @@ class Methods:
         return self.query("mahnwesen.einstellungen", payload)
 
     def mandant_bereitschaft(self, payload: Leer | None = None) -> list[Bereitschaft]:
-        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung)."
+        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG)."
         return self.query("mandant.bereitschaft", payload)
 
     def mandant_lesen(self, payload: Leer | None = None) -> MandantInfo:
