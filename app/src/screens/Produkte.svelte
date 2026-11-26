@@ -21,7 +21,10 @@
   const trail = $derived<[string, string][]>([[t('nav.einnahmen'), '#/einnahmen'], [t('ein.tab.produkte'), '#' + basis]])
 
   let kats = $state<Kategorie[]>([])
-  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {})
+  // The form waits for the Kategorien too: a select bound to a Kategorie without its option reads
+  // empty, and the required field then blocks saving without a word.
+  let katsDa = $state(false)
+  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {}).finally(() => (katsDa = true))
   const satzVon = (k: string) => kats.find((x) => x.schluessel === k)?.satz ?? k
   const cols = $derived<Col<Produkt>[]>([
     { key: 'name', label: t('pr.name'), sort: true, value: (p) => p.name },
@@ -101,7 +104,7 @@
 
 {#if id}
   <Sheet title={p ? p.name : t('pr.neu')} close={'#' + basis} {trail}>
-    {#if id === 'neu' || p}
+    {#if (id === 'neu' || p) && katsDa}
     <form id="pr-form" onsubmit={speichern}>
       <label class="field"><span>{t('pr.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
       <div class="paar">
