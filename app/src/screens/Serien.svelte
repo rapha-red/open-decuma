@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   import { untrack } from 'svelte'
   // Einnahmen > Wiederkehrend: series of Rechnungen. A series has a Kunde, positions, an interval,
   // a first run and "ohne Ende" or a last day; "Pausieren" and "Fortsetzen". Its sheet shows the
@@ -97,8 +98,8 @@
   {#snippet cell(r, c)}
     {#if c.key === 'kunde'}<a href={`#${basis}/${r.serie_id}`}>{r.kunde}</a>
     {:else if c.key === 'betrag'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}">{c.value(r)}</span>
-    {:else}{c.value(r)}{/if}
+    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}"><Glosse text={c.value(r)} /></span>
+    {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
   {#snippet actions(r)}
     {#if r.zustand !== 'beendet'}<button type="button" class="btn" aria-pressed={r.zustand === 'pausiert'} onclick={() => umschalten(r)}>{t(r.zustand === 'pausiert' ? 'se.fortsetzen' : 'se.pausieren')}</button>{/if}

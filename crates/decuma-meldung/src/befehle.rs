@@ -125,6 +125,7 @@ pub struct Freigabe {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungVersion")]
 pub struct Version {
     pub version: i32,
     pub weg: String,
@@ -145,6 +146,7 @@ pub struct Abweichung {
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungSchritt")]
 pub struct Schritt {
     pub code: String,
     pub text: String,
@@ -168,6 +170,7 @@ pub struct ZeitraumAusgabe {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungWeg")]
 pub struct Weg {
     pub weg: String,
     pub bezeichnung: String,
@@ -591,6 +594,7 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungHinweis")]
 pub struct Hinweis {
     pub code: String,
     pub text: String,
@@ -817,6 +821,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungPayload")]
 #[serde(deny_unknown_fields)]
 pub struct MeldungPayload {
     /// ustva-2026-12 or ustva-2026-Q4.
@@ -883,7 +888,7 @@ const MELDUNGEN: Spalten = Spalten {
 
 /// Query: every Meldung of the Mandant.
 /// Tax that a Meldung makes due, as every reader of tax payments sees it (Liquidität): the
-/// Voranmeldungen here, the Lohnsteuer-Anmeldungen in `decuma_lohn::anmeldung::steuerzahlungen`.
+/// Voranmeldungen here; the Lohnsteuer comes from the payroll items (`decuma_lohn::zahlung::offene_posten`).
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Steuerzahlung {
     pub meldung: String,
@@ -1059,6 +1064,7 @@ impl Command for Liste {
 // ---------- input sheet ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungBlattzeile")]
 pub struct Blattzeile {
     pub zeile: u32,
     pub kennzahl: Option<String>,
@@ -1310,9 +1316,7 @@ pub struct EinstellungenAusgabe {
     pub unter_altem_wert: Vec<AlterWert>,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// Query: Steuern > Einstellungen.
 pub struct Einstellungen;
@@ -1397,6 +1401,7 @@ fn schon_uebermittelt() -> Error {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
     pub meldung: String,
@@ -1424,6 +1429,7 @@ pub struct OhneBankumsatz {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungFreigegeben")]
 pub struct Freigegeben {
     pub freigabe_id: Uuid,
     pub meldung: String,
@@ -1808,6 +1814,7 @@ impl Command for Uebermitteln {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
     pub meldung: String,
@@ -1815,6 +1822,7 @@ pub struct VermerkenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungVermerkt")]
 pub struct Vermerkt {
     pub uebermittlung_id: Uuid,
     pub zustand: String,
@@ -1880,6 +1888,7 @@ impl Command for Vermerken {
 // ---------- extern abgegeben ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "MeldungExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
     pub meldung: String,

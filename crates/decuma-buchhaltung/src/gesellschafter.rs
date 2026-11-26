@@ -147,9 +147,7 @@ impl Command for GesellschafterAnlegen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 /// `gesellschafter.liste`.
 pub struct GesellschafterListe;

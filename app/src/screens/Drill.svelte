@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // The drill-down of the Auswertungen, the way an auditor reads the books: the rest of the route
   // behind `/auswertungen/<tab>/` is the chain. A Konto (its number) opens its sheet for the period,
   // `bu-<nr>` a Buchung of it, `beleg` (or `beleg-<id>`) the Beleg of that Buchung; `ks-<id>` names
@@ -56,8 +57,8 @@
             <th scope="col">{t('journal.datum')}</th>
             <th scope="col">{t('journal.nr')}</th>
             <th scope="col">{t('journal.text')}</th>
-            <th scope="col" class="betrag">{t('journal.soll')}</th>
-            <th scope="col" class="betrag">{t('journal.haben')}</th>
+            <th scope="col" class="betrag"><Glosse text={t('journal.soll')} /></th>
+            <th scope="col" class="betrag"><Glosse text={t('journal.haben')} /></th>
             <th scope="col" class="betrag">{t('kontenplan.saldo')}</th>
           </tr>
         </thead>

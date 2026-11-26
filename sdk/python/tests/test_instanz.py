@@ -68,6 +68,13 @@ class Instanz(unittest.TestCase):
         self.assertEqual(lauf.returncode, 0, lauf.stdout + lauf.stderr)
         self.assertIn("agent example: ok", lauf.stdout)
 
+    def test_ereignisse_beispiel(self):
+        # The polling loop of docs/sdk.md: every Event once, then nothing new after the cursor.
+        beispiel = Path(__file__).resolve().parent.parent / "examples" / "ereignisse.py"
+        lauf = subprocess.run([sys.executable, str(beispiel)], capture_output=True, text=True, env=os.environ)
+        self.assertEqual(lauf.returncode, 0, lauf.stdout + lauf.stderr)
+        self.assertIn("ereignisse example: ok", lauf.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

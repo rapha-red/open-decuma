@@ -15,6 +15,12 @@
 //!
 //! The other sources retrieved 2026-11-11.
 //!
+//! Jahresabschluss of a Kapitalgesellschaft (GmbH, UG): its heading states Firma, Sitz,
+//! Registergericht and Handelsregisternummer (§ 264 Abs. 1a HGB,
+//! https://www.gesetze-im-internet.de/hgb/__264.html, retrieved 2026-11-24; kb
+//! jahresabschluss/bestandteile-und-fristen.md). Firma is the name the Mandant has; the Sitz is not
+//! master data here yet, so only Registergericht and Registernummer are checked.
+//!
 //! Who files a Voranmeldung at all (kb umsatzsteuer/wer-muss-eine-voranmeldung-abgeben.md and
 //! umsatzsteuer/kleinunternehmer-19-ustg.md, section "Erklärungspflichten des Kleinunternehmers"):
 //! - The Unternehmer files (§ 18 Abs. 1 Satz 1 UStG); a Mandant without a Betrieb records no
@@ -43,7 +49,7 @@ use crate::mandant::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Fehlend {
-    /// steuernummer, finanzamt, besteuerungsart or voranmeldungszeitraum.
+    /// steuernummer, finanzamt, besteuerungsart, voranmeldungszeitraum, registergericht or registernummer.
     pub feld: String,
     /// What is missing and why the filing needs it, in the caller's language.
     pub text: String,
@@ -51,7 +57,7 @@ pub struct Fehlend {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Bereitschaft {
-    /// The filing: umsatzsteuer_voranmeldung.
+    /// The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss.
     pub meldung: String,
     /// Whether the Mandant files it at all.
     pub abzugeben: bool,
@@ -95,83 +101,151 @@ const VORANMELDUNG: [(&str, &str, &str, &str, &str); 4] = [
     ),
 ];
 
+/// (field, missing text en, de, next step en, de)
+const JAHRESABSCHLUSS: [(&str, &str, &str, &str, &str); 2] = [
+    (
+        "registergericht",
+        "The Registergericht is missing; the Jahresabschluss names it in its heading (§ 264 Abs. 1a HGB).",
+        "Das Registergericht fehlt; der Jahresabschluss nennt es in seinem Kopf (§ 264 Abs. 1a HGB).",
+        "Enter the Registergericht.",
+        "Trag das Registergericht ein.",
+    ),
+    (
+        "registernummer",
+        "The Registernummer is missing; the Jahresabschluss names it in its heading (§ 264 Abs. 1a HGB).",
+        "Die Registernummer fehlt; der Jahresabschluss nennt sie in seinem Kopf (§ 264 Abs. 1a HGB).",
+        "Enter the Registernummer.",
+        "Trag die Registernummer ein.",
+    ),
+];
+
+/// The readiness of the Jahresabschluss of a Kapitalgesellschaft; none for other Mandanten.
+async fn jahresabschluss(ctx: &mut Ctx) -> Result<Option<Bereitschaft>, Error> {
+    let (rechtsform, gericht, nummer): (Option<String>, Option<String>, Option<String>) =
+        sqlx::query_as("select rechtsform, registergericht, registernummer from mandant where mandant_id = $1")
+            .bind(ctx.target.id())
+            .fetch_one(ctx.db())
+            .await?;
+    if !rechtsform
+        .as_deref()
+        .and_then(decuma_core::Rechtsform::parse)
+        .is_some_and(decuma_core::Rechtsform::kapitalgesellschaft)
+    {
+        return Ok(None);
+    }
+    let leer = |x: &Option<String>| x.as_deref().is_none_or(|x| x.trim().is_empty());
+    let s = ctx.sprache;
+    let fehlt: Vec<_> = JAHRESABSCHLUSS
+        .iter()
+        .filter(|(f, ..)| leer(if *f == "registergericht" { &gericht } else { &nummer }))
+        .collect();
+    Ok(Some(Bereitschaft {
+        meldung: "jahresabschluss".into(),
+        abzugeben: true,
+        grund: None,
+        bereit: fehlt.is_empty(),
+        naechster_schritt: fehlt
+            .first()
+            .map_or(
+                s.pick(
+                    "Nothing is missing for the Jahresabschluss.",
+                    "Für den Jahresabschluss fehlt nichts.",
+                ),
+                |(_, _, _, en, de)| s.pick(en, de),
+            )
+            .into(),
+        fehlend: fehlt
+            .iter()
+            .map(|(feld, en, de, ..)| Fehlend {
+                feld: (*feld).into(),
+                text: s.pick(en, de).into(),
+            })
+            .collect(),
+    }))
+}
+
 pub struct Abfrage;
 
 impl Command for Abfrage {
     const NAME: &'static str = "mandant.bereitschaft";
-    const DESCRIPTION: &'static str =
-        "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung).";
+    const DESCRIPTION: &'static str = "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Bereitschaft>;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<Bereitschaft>, Error> {
-        let (steuernummer, finanzamt, mandantenart): (Option<String>, Option<String>, String) =
-            sqlx::query_as("select steuernummer, finanzamt, mandantenart from mandant where mandant_id = $1")
-                .bind(ctx.target.id())
-                .fetch_one(ctx.db())
-                .await?;
-        let heute: Vec<(String, Value)> = sqlx::query_as(
+        let mut r = vec![voranmeldung(ctx).await?];
+        r.extend(jahresabschluss(ctx).await?);
+        Ok(r)
+    }
+}
+
+async fn voranmeldung(ctx: &mut Ctx) -> Result<Bereitschaft, Error> {
+    let (steuernummer, finanzamt, mandantenart): (Option<String>, Option<String>, String) =
+        sqlx::query_as("select steuernummer, finanzamt, mandantenart from mandant where mandant_id = $1")
+            .bind(ctx.target.id())
+            .fetch_one(ctx.db())
+            .await?;
+    let heute: Vec<(String, Value)> = sqlx::query_as(
             "select distinct on (feld) feld, wert from stammdaten_verlauf where gueltig_ab <= $1 order by feld, gueltig_ab desc",
         )
         .bind(ctx.heute())
         .fetch_all(ctx.db())
         .await?;
-        let s = ctx.sprache;
-        let betriebe: i64 = sqlx::query_scalar("select count(*) from betrieb")
-            .fetch_one(ctx.db())
-            .await?;
-        let klein = heute
-            .iter()
-            .any(|(k, v)| k == "kleinunternehmer" && v.as_bool() == Some(true));
-        let mut grund = None;
-        if betriebe == 0 && mandantenart == "juristische_person" {
-            grund = Some(s.pick(
+    let s = ctx.sprache;
+    let betriebe: i64 = sqlx::query_scalar("select count(*) from betrieb")
+        .fetch_one(ctx.db())
+        .await?;
+    let klein = heute
+        .iter()
+        .any(|(k, v)| k == "kleinunternehmer" && v.as_bool() == Some(true));
+    let mut grund = None;
+    if betriebe == 0 && mandantenart == "juristische_person" {
+        grund = Some(s.pick(
                 "Without a Betrieb no business activity is recorded here. As a juristische Person you still file a Voranmeldung for the periods in which you owe tax as recipient of a service (§ 13b Abs. 5 UStG) or for an innergemeinschaftlicher Erwerb (§ 18 Abs. 4a UStG); without a Journal Decuma cannot see that.",
                 "Ohne Betrieb ist hier keine unternehmerische Tätigkeit erfasst. Als juristische Person gibst du trotzdem eine Voranmeldung für die Zeiträume ab, in denen du Steuer als Leistungsempfänger (§ 13b Abs. 5 UStG) oder für einen innergemeinschaftlichen Erwerb schuldest (§ 18 Abs. 4a UStG); ohne Journal erkennt Decuma das nicht.",
             ));
-        } else if betriebe == 0 {
-            grund = Some(s.pick(
+    } else if betriebe == 0 {
+        grund = Some(s.pick(
                 "Without a Betrieb no business activity is recorded here; who is no Unternehmer (§ 2 Abs. 1 UStG) files no Voranmeldung. Whether an exception applies, such as tax stated on an invoice without right (§ 14c Abs. 2 UStG), depends on your case. Decuma does not decide that. If you work self-employed, add your Betrieb in the Konto under Betriebe.",
                 "Ohne Betrieb ist hier keine unternehmerische Tätigkeit erfasst; wer kein Unternehmer ist (§ 2 Abs. 1 UStG), gibt keine Voranmeldung ab. Ob eine Ausnahme wie ein unberechtigter Steuerausweis (§ 14c Abs. 2 UStG) vorliegt, hängt von deinem Fall ab. Decuma entscheidet das nicht. Bist du selbständig tätig, lege deinen Betrieb im Konto unter Betriebe an.",
             ));
-        } else if klein {
-            // Only lines since the Kleinunternehmer status began count (§ 18 Abs. 4a Satz 2 UStG:
-            // only the periods in which such tax is to be declared).
-            let ausnahme: bool = sqlx::query_scalar(
-                "select exists(select 1 from buchungszeile z where z.meldedatum >= (
+    } else if klein {
+        // Only lines since the Kleinunternehmer status began count (§ 18 Abs. 4a Satz 2 UStG:
+        // only the periods in which such tax is to be declared).
+        let ausnahme: bool = sqlx::query_scalar(
+            "select exists(select 1 from buchungszeile z where z.meldedatum >= (
                    select max(gueltig_ab) from stammdaten_verlauf where feld = 'kleinunternehmer' and gueltig_ab <= $1)
                  and z.steuerschluessel in (
                    select e->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) e
                    where r.art = 'steuerschluessel' and (e->>'erklaerung_auch_kleinunternehmer')::boolean))",
-            )
-            .bind(ctx.heute())
-            .fetch_one(ctx.db())
-            .await?;
-            if !ausnahme {
-                grund = Some(s.pick(
-                    "As a Kleinunternehmer you file no Voranmeldung for your own turnover.",
-                    "Als Kleinunternehmer gibst du für deine eigenen Umsätze keine Voranmeldung ab.",
-                ));
-            } else {
-                let g = s.pick(
+        )
+        .bind(ctx.heute())
+        .fetch_one(ctx.db())
+        .await?;
+        if !ausnahme {
+            grund = Some(s.pick(
+                "As a Kleinunternehmer you file no Voranmeldung for your own turnover.",
+                "Als Kleinunternehmer gibst du für deine eigenen Umsätze keine Voranmeldung ab.",
+            ));
+        } else {
+            let g = s.pick(
                     "As a Kleinunternehmer you file a Voranmeldung only for the periods in which you owe tax as recipient of a service (§ 13b) or for an innergemeinschaftlicher Erwerb; your Journal has such Buchungen.",
                     "Als Kleinunternehmer gibst du eine Voranmeldung nur für die Zeiträume ab, in denen du Steuer als Leistungsempfänger (§ 13b) oder für einen innergemeinschaftlichen Erwerb schuldest; dein Journal enthält solche Buchungen.",
                 );
-                return Ok(vec![bereitschaft(Some(g.into()), &steuernummer, &finanzamt, &heute, s)]);
-            }
+            return Ok(bereitschaft(Some(g.into()), &steuernummer, &finanzamt, &heute, s));
         }
-        if let Some(g) = grund {
-            return Ok(vec![Bereitschaft {
-                meldung: "umsatzsteuer_voranmeldung".into(),
-                abzugeben: false,
-                grund: Some(g.into()),
-                bereit: false,
-                fehlend: vec![],
-                naechster_schritt: g.into(),
-            }]);
-        }
-        Ok(vec![bereitschaft(None, &steuernummer, &finanzamt, &heute, s)])
     }
+    if let Some(g) = grund {
+        return Ok(Bereitschaft {
+            meldung: "umsatzsteuer_voranmeldung".into(),
+            abzugeben: false,
+            grund: Some(g.into()),
+            bereit: false,
+            fehlend: vec![],
+            naechster_schritt: g.into(),
+        });
+    }
+    Ok(bereitschaft(None, &steuernummer, &finanzamt, &heute, s))
 }
 
 /// The readiness of a Mandant that files: what master data is missing.

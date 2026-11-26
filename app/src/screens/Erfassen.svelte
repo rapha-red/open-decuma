@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // The capture form (`#/eingang/neu`): Belegdaten typed with the document beside the fields, one
   // line per tax rate, "Das ist eine Erstattung" and "Wie bezahlt?". Without a document the
   // product writes an Eigenbeleg with the Begründung. "Passt, buchen" books through
@@ -115,7 +116,7 @@
       {#if beleg}<Dokument seiten={beleg.seiten} name={`beleg-${beleg.nummer}`} />{:else}<div class="dokument"></div>{/if}
     {/if}
     <div class:breit={!belegId}>
-      <label class="field"><span>{t('beleg.feld.aussteller')}</span><input bind:value={f.aussteller} autocomplete="off" /></label>
+      <label class="field"><span><Glosse text={t('beleg.feld.aussteller')} imLink /></span><input bind:value={f.aussteller} autocomplete="off" /></label>
       {#if partner.length || f.aussteller.trim()}
         <label class="field">
           <span>{t('erfassen.partner')}</span>
@@ -127,8 +128,8 @@
         </label>
       {/if}
       <div class="satz zwei">
-        <label class="field"><span>{t('beleg.feld.belegdatum')}</span><input type="date" bind:value={f.belegdatum} required /></label>
-        <label class="field"><span>{t('beleg.feld.leistungsdatum')}</span><input type="date" bind:value={f.leistungsdatum} /></label>
+        <label class="field"><span><Glosse text={t('beleg.feld.belegdatum')} imLink /></span><input type="date" bind:value={f.belegdatum} required /></label>
+        <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
       {#if f.erhalten || fragtErhalten(error)}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>
@@ -145,7 +146,7 @@
       {/if}
       {#if !belegId}
         <fieldset>
-          <legend>{t('eigenbeleg.titel')}</legend>
+          <legend><Glosse text={t('eigenbeleg.titel')} imLink /></legend>
           <p class="quiet">{t('eigenbeleg.zeile')}</p>
           <label class="field"><span>{t('eigenbeleg.empfaenger')}</span><input bind:value={f.empfaenger} required /></label>
           <label class="field"><span>{t('eigenbeleg.zweck')}</span><input bind:value={f.zweck} required /></label>

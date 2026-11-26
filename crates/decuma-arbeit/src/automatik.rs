@@ -20,6 +20,7 @@ pub struct GrundPayload {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AutomatikListePayload")]
 #[serde(deny_unknown_fields)]
 pub struct ListePayload {
     /// Only what this reason paused; all reasons when left out.

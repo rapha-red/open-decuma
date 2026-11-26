@@ -81,14 +81,14 @@ async fn main() -> Result<(), decuma_sdk::Error> {
             continue;
         }
         let pruefung = agent
-            .befehl_pruefen(&types::PruefenPayload {
+            .befehl_pruefen(&types::BefehlPruefenPayload {
                 befehl: befehl.into(),
                 payload: payload.clone(),
                 begruendung: Some(begruendung.into()),
             })
             .await?;
         match pruefung.ergebnis {
-            types::Ergebnis::BrauchtMenschen => {
+            types::BefehlPruefenErgebnis::BrauchtMenschen => {
                 println!(
                     "stop: {befehl} needs a human: {}",
                     pruefung.next_step.unwrap_or_default()
@@ -96,7 +96,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
                 ausgang.push("braucht_menschen".into());
                 break; // hand over; do not retry, do not look for another way
             }
-            types::Ergebnis::Abgelehnt => {
+            types::BefehlPruefenErgebnis::Abgelehnt => {
                 // A model reads this and proposes again.
                 println!(
                     "refused: {}: {} ({})",
@@ -107,7 +107,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
                 ausgang.push("abgelehnt".into());
                 continue;
             }
-            types::Ergebnis::Ausfuehrbar => {}
+            types::BefehlPruefenErgebnis::Ausfuehrbar => {}
         }
         // The same key repeats safely: a retry after a lost answer returns this result, books nothing twice.
         let opts = Opts {

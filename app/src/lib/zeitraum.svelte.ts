@@ -1,5 +1,5 @@
 // The period of the Auswertungen: one for every report, part of the URL (`?zr=&von=&bis=`, the
-// comparison `&vvon=&vbis=`) and kept while moving between reports. Without `von` and `bis` the
+// comparison `&vvon=&vbis=`, without the Abschlussbuchungen `&oa=1`) and kept while moving between reports. Without `von` and `bis` the
 // instance takes the Voranmeldungszeitraum that contains today.
 import { query } from './api'
 import { route } from './router.svelte'
@@ -7,7 +7,7 @@ import { heute } from './mandant'
 
 export type Preset = 'vz' | 'wj' | 'vj' | 'monat' | 'eigen'
 export const PRESETS: Preset[] = ['vz', 'wj', 'vj', 'monat', 'eigen']
-const KEYS = ['zr', 'von', 'bis', 'vvon', 'vbis'] as const
+const KEYS = ['zr', 'von', 'bis', 'vvon', 'vbis', 'oa'] as const
 
 /** The month the Wirtschaftsjahr begins in, from the master data of today (null: not known yet). */
 const wj = $state<{ monat: number | null }>({ monat: null })
@@ -67,6 +67,7 @@ export function abfrage(extra: Record<string, unknown> = {}) {
     von: q.von || undefined,
     bis: q.bis || undefined,
     ...(q.vvon && q.vbis ? { vergleich_von: q.vvon, vergleich_bis: q.vbis } : {}),
+    ...(q.oa ? { ohne_abschlussbuchungen: true } : {}),
     ...extra,
   }
 }

@@ -3,6 +3,7 @@
   // Scannen (the one way in for documents) and Zu erledigen (the queue with one-tap answers), Verlauf as a
   // quiet link at the right. No chat area and no placeholder for it. A household (Mandant "Privat") sees
   // its Einkommensteuererklärung (PrivatStart).
+  import { reiter } from '../lib/reiter'
   import { query } from '../lib/api'
   import { app, privat, zaehler } from '../lib/app.svelte'
   import { t, lang } from '../lib/i18n.svelte'
@@ -37,9 +38,11 @@
   if (app.mandant && !privat()) bestaetigungenLaden().catch(() => {})
   const erste = $derived(bereit.find((b) => !b.bereit) ?? bereit[0])
 
-  // The next three Fristen with the state of their Meldung, and the most urgent Meldung as the
-  // "Nächster Schritt". A transmitted Meldung is no longer named here.
+  // The three most urgent Fristen with the state of their Meldung, and the most urgent Meldung as the
+  // "Nächster Schritt". Overdue ones first (several overdue ones as one row that leads to the
+  // Fristen), then the next due. A transmitted Meldung is no longer named here.
   let fristen = $state<{ f: Frist; z?: Meldungszeile }[]>([])
+  let ueberfaellig = $state<{ f: Frist; z?: Meldungszeile }[]>([])
   let meldungSchritt = $state<Schritt | null>(null)
   if (app.mandant && !privat()) {
     const j = Number(heute().slice(0, 4))
@@ -47,12 +50,14 @@
       ([l, ...fs]) => {
         const zeilen = l.zeilen
         meldungSchritt = l.naechster_schritt && !['keiner', 'zahlen', 'erstattung'].includes(l.naechster_schritt.code) && !freigabeFremd(l.naechster_schritt) ? l.naechster_schritt : null
-        fristen = fs
+        const offen = fs
           .flat()
           .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
-          .filter(({ f, z }) => z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
+          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.zustand !== 'uebermittelt' && z?.zustand !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
           .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
-          .slice(0, 3)
+        ueberfaellig = offen.filter(({ f }) => f.lage === 'abgelaufen')
+        const kommend = offen.filter(({ f }) => f.lage !== 'abgelaufen')
+        fristen = [...(ueberfaellig.length === 1 ? ueberfaellig : []), ...kommend].slice(0, ueberfaellig.length > 1 ? 2 : 3)
         fristenDa = true
       },
       () => (fristenDa = true),
@@ -66,7 +71,7 @@
 
 <section class="page start">
   {#if app.mandant}
-    <nav class="tabs" aria-label={t('nav.startseite')}>
+    <nav class="tabs" use:reiter aria-label={t('nav.startseite')}>
       <a href="#/startseite" aria-current={!s[1] ? 'page' : undefined}><Icon name={privat() ? 'start' : 'suche'} size={16} />{t(privat() ? 'nav.startseite' : 'start.tab.suche')}</a>
       <a href="#/startseite/scannen" aria-current={s[1] === 'scannen' ? 'page' : undefined} use:tip={t('start.tab.scannen.tip')}><Icon name="kamera" size={16} />{t('start.tab.scannen')}</a>
       {#if !privat()}
@@ -104,13 +109,20 @@
         <span><strong>{t('start.tab.erledigen')}</strong><span class="quiet">{offen ? t('start.erledigen.zeile', { n: offen }) : t('start.erledigen.leer')}</span></span>
         {#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}
       </a>
-      {#if !fristenDa || fristen.length}
+      {#if !fristenDa || fristen.length || ueberfaellig.length}
       <section class="naechste-fristen" aria-labelledby="fristen-h">
         <h2 id="fristen-h" class="list-head"><span>{t('start.fristen')}</span><a class="link-btn" href="#/steuern/fristen">{t('start.fristen.alle')}</a></h2>
         {#if !fristenDa}
           <p class="quiet" role="status">{t('start.fristen.laedt')}</p>
         {:else}
           <ul class="rows">
+            {#if ueberfaellig.length > 1}
+              <li class="row frist" data-testid="start-frist">
+                <span class="row-label"><a href="#/steuern/fristen">{t('start.fristen.ueberfaellig', { n: ueberfaellig.length })}</a></span>
+                <span class="status attn" data-testid="start-frist-stand">{t('frist.ueberfaellig.kurz')}</span>
+                <span class="row-value"><span class="quiet">{t('start.fristen.seit')}</span>&nbsp;<strong>{tag(ueberfaellig[0].f.abgabe_bis)}</strong></span>
+              </li>
+            {/if}
             {#each fristen as { f, z } (fristKey(f))}
               <li class="row frist" data-testid="start-frist">
                 <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.bezeichnung}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>

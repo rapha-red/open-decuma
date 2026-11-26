@@ -56,7 +56,8 @@ class Problem(Exception):
         self.body = body
         #: A human must give or confirm this (code `needs_human`): stop and hand over, do not retry.
         self.needs_human = self.code == "needs_human"
-        super().__init__(f"{self.code}: {self.detail or body.get('title', '')}")
+        nxt = f" Next: {self.next_step}" if self.next_step else ""
+        super().__init__(f"{self.code}: {self.detail or body.get('title', '')}{nxt}")
 
 
 def _json(value: Any) -> str:

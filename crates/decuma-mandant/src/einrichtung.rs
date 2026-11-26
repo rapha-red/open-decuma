@@ -161,9 +161,7 @@ fn nur_installation(actor: &Actor) -> Result<(), Error> {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Einmallink {
@@ -251,6 +249,7 @@ impl Command for CodeLesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "EinrichtungEmailPayload")]
 #[serde(deny_unknown_fields)]
 pub struct EmailPayload {
     pub email: String,
@@ -298,6 +297,7 @@ impl Command for ZugangZuruecksetzen {
 
 /// How mail leaves this installation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EinrichtungZustellung")]
 #[serde(rename_all = "snake_case")]
 pub enum Zustellung {
     /// An SMTP server delivers.

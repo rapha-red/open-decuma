@@ -15,6 +15,7 @@ use crate::zahlung::{self, Werte};
 use crate::{conflict, internal, validation};
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungsplanZeile")]
 pub struct Zeile {
     /// Stable key of the row, to record it as paid.
     pub schluessel: String,
@@ -50,6 +51,7 @@ pub struct Zeile {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungsplanJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
@@ -387,6 +389,7 @@ impl Command for PlanLesen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungsplanVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
     pub jahr: i32,
@@ -416,6 +419,7 @@ pub struct VermerkenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungsplanVermerkt")]
 pub struct Vermerkt {
     pub zeile: Zeile,
     /// The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO).

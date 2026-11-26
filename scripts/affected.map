@@ -5,6 +5,8 @@
 # (`/name` in a route) or to a file listed here. Anything else selects every spec, and the plan says why.
 # The full gate of the merge train still runs every spec: this map only orders the agent loop.
 
+app/src/lib/reiter.ts erweiterung daten
+app/src/lib/Glosse.svelte zugang
 # The shell: navigation, routing, the no-Mandant guard (the sweep over every route is in mandant).
 app/src/App.svelte shell mandant
 app/src/main.ts *

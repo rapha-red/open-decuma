@@ -20,12 +20,14 @@ pub struct ActorInfo {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "VerlaufObjekt")]
 pub struct Objekt {
     pub art: String,
     pub id: String,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Verlaufseintrag")]
 pub struct Verlaufseintrag {
     pub seq: i64,
     pub zeit: DateTime<Utc>,

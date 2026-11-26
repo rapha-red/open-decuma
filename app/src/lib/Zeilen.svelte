@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+  import Glosse from './Glosse.svelte'
   // Kategorie and amounts per tax rate. Net, rate, tax and gross keep each other consistent while
   // typing; the sums stand below. Konto and Steuerschlüssel only in the Profi-Ansicht.
   import { t } from './i18n.svelte'
@@ -89,7 +90,7 @@
   <fieldset class="zeile">
     <legend>{zeilen.length > 1 ? t('erfassen.zeile_n', { n: i + 1 }) : t('erfassen.zeile')}</legend>
     <label class="field">
-      <span>{t('beleg.feld.kategorie')}</span>
+      <span><Glosse text={t('beleg.feld.kategorie')} /></span>
       <select id={`${id}-kat-${i}`} bind:value={z.kategorie} onchange={(e) => ((z.kategorie = e.currentTarget.value), kategorie(z))} required>
         <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
         {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}

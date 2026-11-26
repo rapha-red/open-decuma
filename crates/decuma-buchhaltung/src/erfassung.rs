@@ -195,6 +195,7 @@ pub struct Bewirtung {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErfassungErfasst")]
 pub struct Erfasst {
     /// None when the capture became a Rückfrage (a duplicate by content).
     pub buchung_id: Option<Uuid>,
@@ -1070,6 +1071,7 @@ pub struct KorrekturPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErfassungKorrigiert")]
 pub struct Korrigiert {
     pub belegdaten_id: Uuid,
     pub storno_id: Option<Uuid>,

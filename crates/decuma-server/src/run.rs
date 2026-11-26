@@ -123,10 +123,17 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let clock = Arc::new(SettableClock::new(clock.unwrap_or_else(|| SystemClock.now())));
                 decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now()).await?;
                 let (app, extra) = build.open(pool.clone(), clock.clone(), registry, Ablage::new(&ablage)?, true)?;
-                let app = app.mit_registrierung(
+                // `decuma dev` (127.0.0.1, throwaway) answers /mcp with an API-Schlüssel unless DECUMA_MCP is set.
+            let app = if std::env::var_os("DECUMA_MCP").is_none() {
+                app.mit_mcp(decuma_mandant::Mcp::An)
+            } else {
+                app
+            };
+            let app = app.mit_registrierung(
                     decuma_mandant::Registrierung::from_env(decuma_mandant::Registrierung::Offen)
                         .map_err(anyhow::Error::msg)?,
                 );
+                let mut api_key = None;
                 if let Some(name) = &seed {
                     if seeded.is_none() {
                         let vars = crate::seed(&app, name).await?;
@@ -135,6 +142,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                         // copied from a template (with --clock) prints none.
                         if let Some(key) = vars.get("api_schluessel") {
                             println!("api-key {key}");
+                            api_key = Some(key.to_string());
                         }
                     }
                     let (email, passwort) = crate::seed_zugang(name)?;
@@ -148,6 +156,12 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let links = app.clone();
                 serve(app, router, jobs, listen, move |a| {
                     links.listening_on(a);
+                    // Before "database": a reader that stops at that line must not break the pipe.
+                    if let Some(key) = &api_key {
+                        println!(
+                            "first call: curl -s -X POST http://{a}/v1/queries/journal.liste -H 'Authorization: Bearer {key}' -H 'Content-Type: application/json' -d '{{\"payload\": {{\"pro_seite\": 5}}}}'"
+                        );
+                    }
                     println!("address http://{a}");
                     println!("database {name}");
                 })

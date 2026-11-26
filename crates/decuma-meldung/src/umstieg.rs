@@ -1683,10 +1683,7 @@ pub struct UmstiegKurz {
     pub dateien: usize,
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "UmstiegLeer")]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Liste;
 
@@ -2156,6 +2153,7 @@ pub struct DatevExportieren;
 
 impl Command for DatevExportieren {
     const NAME: &'static str = "datev.exportieren";
+    const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.";
     type Payload = DatevExportPayload;
     type Output = DatevExport;

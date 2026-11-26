@@ -1,8 +1,8 @@
 <script lang="ts">
   // Phone: what the bottom bar does not reach, as one grouped list: the Mandant switch, Bücher,
   // "Auf einen Blick" (Zu erledigen, Benachrichtigungen, Verlauf), Ansicht and Konto.
-  import { app, privat, setProfi, verwaltet, zaehler, kanzleiDa } from '../lib/app.svelte'
-  import { t } from '../lib/i18n.svelte'
+  import { app, privat, setProfi, verwaltet, inhaber, zaehler, kanzleiDa } from '../lib/app.svelte'
+  import { t, lang } from '../lib/i18n.svelte'
   import Icon, { type IconName } from '../lib/Icon.svelte'
   import Mandantwahl from './Mandantwahl.svelte'
   import { siehtLohn } from '../lib/lohn'
@@ -32,6 +32,8 @@
           ['#/konto/automatisierung', t('konto.tab.automatisierung'), null],
         ] as Zeile[])
       : []),
+    // the Konto pages of an extension (a hosted build's Tarif), the Inhaber's like the tab
+    ...(inhaber() ? app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')).map((p) => ['#/' + p.pfad, p.titel[lang()], null] as Zeile) : []),
     ['#/konto/du', t('konto.tab.du'), null],
   ])
   const gruppen = $derived<[string, Zeile[]][]>([

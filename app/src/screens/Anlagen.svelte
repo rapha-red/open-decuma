@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Anlagenverzeichnis (#131, prototype #/auswertungen/anlagen): the assets of the year grouped by
   // treatment, "Nächster Schritt", the Rückfragen of the year, the Anlagenspiegel, and folded the
   // plan over the years, the limits and what depends on the person's case. One Anlage is a sheet
@@ -289,7 +290,7 @@
     <ul>
       <li>{t('av.fall.nd')}</li>
       <li>{t('av.fall.selbst')}</li>
-      <li>{t('av.fall.abgang')}</li>
+      <li><Glosse text={t('av.fall.abgang')} /></li>
     </ul>
   </details>
 {/if}
@@ -348,7 +349,7 @@
       </table>
     </div>
 
-    <h3>{t('av.abgang')}</h3>
+    <h3><Glosse text={t('av.abgang')} /></h3>
     {#if x.abgang}
       <dl class="kv">
         <div><dt>{t('av.abgang.tag')}</dt><dd>{datum(x.abgang)}</dd></div>
@@ -397,8 +398,8 @@
           {#if selbst === 'ja' && !v.wahl_des_jahres}
             <fieldset>
               <legend><span use:tip={t('av.neu.wahl.tip', { von: geld(g.aufwand), bis: geld(g.sammelposten) })}>{t('av.neu.wahl', { jahr: lieferung.slice(0, 4) })}</span></legend>
-              <label class="check"><input type="radio" name="wahl" value="sofortabzug" bind:group={wahl} /> <span><strong>{t('av.wahl.sofortabzug')}</strong><br /><span class="quiet">{t('av.g.gwg.tip')}</span></span></label>
-              <label class="check"><input type="radio" name="wahl" value="sammelposten" bind:group={wahl} /> <span><strong>{t('av.wahl.sammelposten')}</strong><br /><span class="quiet">{t('av.g.sammelposten.tip')}</span></span></label>
+              <label class="check"><input type="radio" name="wahl" value="sofortabzug" bind:group={wahl} /> <span><strong><Glosse text={t('av.wahl.sofortabzug')} imLink /></strong><br /><span class="quiet">{t('av.g.gwg.tip')}</span></span></label>
+              <label class="check"><input type="radio" name="wahl" value="sammelposten" bind:group={wahl} /> <span><strong><Glosse text={t('av.wahl.sammelposten')} imLink /></strong><br /><span class="quiet">{t('av.g.sammelposten.tip')}</span></span></label>
             </fieldset>
           {:else if selbst === 'ja' && v.wahl_des_jahres}
             <p class="small">{t('av.wahl', { jahr, wahl: t(`av.wahl.${v.wahl_des_jahres}` as Key), von: geld(g.aufwand), bis: geld(g.sammelposten) })}</p>

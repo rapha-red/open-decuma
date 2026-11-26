@@ -10,6 +10,7 @@ use chrono::NaiveDate;
 
 /// An exported file in a query result: name, media type and the bytes in base64.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ExportDatei")]
 pub struct Datei {
     pub dateiname: String,
     pub medientyp: String,

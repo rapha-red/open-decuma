@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   import { untrack } from 'svelte'
   // Einnahmen > Angebote: a document with a few fields, not part of the books. Upload first
   // (`/angebote/hochladen`), or the same form without a document (`/angebote/neu`). The person sets
@@ -114,8 +115,8 @@
   {#snippet cell(r, c)}
     {#if c.key === 'nummer'}<a href={`#${basis}/${r.angebot_id}`}><strong>{c.value(r)}</strong></a>
     {:else if c.key === 'netto'}<span class="betrag">{c.value(r)}</span>
-    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}">{c.value(r)}</span>
-    {:else}{c.value(r)}{/if}
+    {:else if c.key === 'zustand'}<span class="status {punkt(r.zustand)}"><Glosse text={c.value(r)} /></span>
+    {:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
 </Table>
 <p class="actions left unter">

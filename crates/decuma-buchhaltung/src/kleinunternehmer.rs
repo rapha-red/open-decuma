@@ -625,6 +625,7 @@ pub struct KleinunternehmerStatus {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "KleinunternehmerJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     #[serde(default)]

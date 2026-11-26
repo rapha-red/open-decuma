@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Konto > Automatisierung: the Regeln of the Mandant as sentences, the Freigaberichtlinie they act
   // within, and the Schnittstellen for programs. A Regel opens its detail sheet (editor, test run,
   // pause, what it did); the Freigaberichtlinie is a sheet; the Schnittstellen are a page with tabs.
@@ -73,7 +74,7 @@
   <Table label={t('regel.titel')} columns={cols} liste="regel.liste" {reload}>
     {#snippet cell(r, c)}
       {#if c.key === 'satz'}<a href={`${basis}/regeln/${r.regel_id}`}>{r.satz}</a>
-      {:else}{c.value(r)}{/if}
+      {:else}<Glosse text={c.value(r)} />{/if}
     {/snippet}
     {#snippet actions(r)}
       <label class="switch"><input type="checkbox" role="switch" checked={r.aktiv} onchange={(e) => schalten(r, e.currentTarget.checked)} aria-label={`${r.name}: ${t('regel.an')}`} /><span>{t(r.aktiv ? 'regel.an' : 'regel.pausiert')}</span></label>

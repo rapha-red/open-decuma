@@ -179,11 +179,19 @@ struct FormatGegeben {
     datei: Option<String>,
 }
 
-/// Formats checked by the local oracle script `scripts/orakel/e-rechnung-pruefen.sh`.
-const ORAKEL_FORMATE: [&str; 2] = ["xrechnung", "zugferd"];
+/// Formats checked by a local oracle script of `scripts/orakel/`, with that script.
+const ORAKEL_FORMATE: [(&str, &str); 3] = [
+    ("xrechnung", "e-rechnung-pruefen.sh"),
+    ("zugferd", "e-rechnung-pruefen.sh"),
+    ("e-bilanz", "ebilanz-pruefen.sh"),
+];
 
-/// The verdict line of the oracle script per file: every file of every format case in one call
-/// (the first file costs the JVM start). Runs only with DECUMA_ORAKEL=1.
+fn orakel_skript(format: &str) -> Option<&'static str> {
+    ORAKEL_FORMATE.iter().find(|(f, _)| *f == format).map(|(_, s)| *s)
+}
+
+/// The verdict line of the oracle script per file: every file of every format case, one call per
+/// script (the first file costs the JVM or Arelle start). Runs only with DECUMA_ORAKEL=1.
 fn orakel_urteil(datei: &str) -> Option<String> {
     static URTEILE: std::sync::OnceLock<Option<BTreeMap<String, String>>> = std::sync::OnceLock::new();
     URTEILE
@@ -191,28 +199,33 @@ fn orakel_urteil(datei: &str) -> Option<String> {
             if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
                 return None;
             }
-            let mut dateien = BTreeSet::new();
+            let mut dateien: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
             for e in walk(&wurzel().join("tests/cases")) {
                 let Ok(d) = toml::from_str::<Datei>(&std::fs::read_to_string(&e).unwrap_or_default()) else {
                     continue;
                 };
                 for f in d.fall.iter().filter(|f| f.art.as_deref() == Some("format")) {
                     if let Ok(g) = gegeben::<FormatGegeben>(f)
-                        && ORAKEL_FORMATE.contains(&g.format.as_str())
+                        && let Some(skript) = orakel_skript(&g.format)
                     {
-                        dateien.extend(g.datei);
+                        dateien.entry(skript).or_default().extend(g.datei);
                     }
                 }
             }
-            let out = std::process::Command::new(wurzel().join("scripts/orakel/e-rechnung-pruefen.sh"))
-                .current_dir(wurzel())
-                .args(&dateien)
-                .output()
-                .ok()?;
-            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            let mut text = String::new();
+            for (skript, d) in &dateien {
+                if let Ok(out) = std::process::Command::new(wurzel().join("scripts/orakel").join(skript))
+                    .current_dir(wurzel())
+                    .args(d)
+                    .output()
+                {
+                    text.push_str(&String::from_utf8_lossy(&out.stdout));
+                }
+            }
             Some(
                 dateien
-                    .iter()
+                    .values()
+                    .flatten()
                     .filter_map(|d| {
                         let l = text.lines().find(|l| {
                             l.strip_prefix("OK ") == Some(d.as_str()) || l.starts_with(&format!("ABGELEHNT {d}:"))
@@ -262,7 +275,7 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
         Ok(e) => e,
         Err(x) => return Some(Err(x)),
     };
-    let ist = if ORAKEL_FORMATE.contains(&g.format.as_str()) {
+    let ist = if orakel_skript(&g.format).is_some() {
         let datei = g.datei.clone().unwrap_or_default();
         let urteil = orakel_urteil(&datei)?;
         match urteil.split_once(": ") {
@@ -446,7 +459,7 @@ fn main() {
         println!("known deviations: {} ({})", abweichend.len(), abweichend.join("; "));
     }
     println!(
-        "format cases: {} checked (validators: ustva-werte, level 1; e-rechnung with DECUMA_ORAKEL=1), {} skipped (validator not configured){}",
+        "format cases: {} checked (validators: ustva-werte, level 1; e-rechnung and e-bilanz with DECUMA_ORAKEL=1), {} skipped (validator not configured){}",
         format_geprueft,
         formate.len(),
         if formate.is_empty() {

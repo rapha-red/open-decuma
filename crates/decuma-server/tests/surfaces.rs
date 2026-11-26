@@ -422,6 +422,20 @@ fn committed_openapi_document_is_current_and_valid() {
     let on: Vec<&str> = declared.iter().map(|f| f.name).collect();
     let doc = decuma_api::openapi(&Registry::new(decuma_server::entries(), &declared, &on));
     let text = serde_json::to_string_pretty(&doc).unwrap() + "\n";
+    // Two types with one name get a number from the generator (`Zeile2`), which moves when the
+    // registry grows and leaks into the SDK types: name such a type with #[schemars(rename = "..")].
+    let schemas = doc["components"]["schemas"].as_object().unwrap();
+    let numbered: Vec<&String> = schemas
+        .keys()
+        .filter(|k| {
+            let base = k.trim_end_matches(|c: char| c.is_ascii_digit());
+            base.len() < k.len() && schemas.contains_key(base)
+        })
+        .collect();
+    assert!(
+        numbered.is_empty(),
+        "schema names numbered by the generator: {numbered:?}"
+    );
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let path = format!("{root}/openapi/openapi.json");
     if std::env::var("UPDATE_OPENAPI").is_ok() {

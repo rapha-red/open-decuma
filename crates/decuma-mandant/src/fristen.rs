@@ -824,6 +824,7 @@ pub async fn frist_mit_land(
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "FristenListePayload")]
 #[serde(deny_unknown_fields)]
 pub struct ListePayload {
     /// Default: the year of today.

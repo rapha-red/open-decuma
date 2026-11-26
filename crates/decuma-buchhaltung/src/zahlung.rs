@@ -47,6 +47,7 @@ fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     Forderung,
@@ -69,6 +70,7 @@ impl Art {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ZahlungWeg")]
 #[serde(rename_all = "snake_case")]
 pub enum Weg {
     Bank,
@@ -87,6 +89,7 @@ impl Weg {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Zahlung")]
 pub struct Zahlung {
     pub zahlung_id: Uuid,
     /// The payment Buchung.
@@ -170,6 +173,38 @@ fn altersklasse(tage: i64) -> &'static str {
         61..=90 => "61_90",
         _ => "ueber_90",
     }
+}
+
+/// The money side of Buchungen, per Buchung: Soll and Haben on Bank, Kasse, Forderungen,
+/// Verbindlichkeiten, Gesellschafter or Privateinlage (the larger is the amount the Beleg was
+/// about), and whether it touched Bank, Kasse or a Gesellschafter (paid at once, without a Posten).
+pub(crate) async fn geldseite(
+    ctx: &mut Ctx,
+    buchungen: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, (Betrag, Betrag, bool)>, Error> {
+    let zeilen: Vec<(Uuid, String, String, Betrag)> = sqlx::query_as(concat!(
+        "with rolle as (",
+        rollen!(),
+        ") select l.buchung_id, ro.rolle, l.seite, sum(l.betrag) from buchungszeile l
+           join buchung x on x.id = l.buchung_id join rolle ro on ro.betrieb_id = x.betrieb_id and ro.konto = l.konto
+           where l.buchung_id = any($1)
+             and ro.rolle in ('bank', 'kasse', 'forderungen', 'verbindlichkeiten', 'gesellschafter', 'privateinlage')
+           group by 1, 2, 3",
+    ))
+    .bind(buchungen)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut geld = std::collections::HashMap::new();
+    for (b, rolle, seite, betrag) in zeilen {
+        let e = geld.entry(b).or_insert((Betrag::ZERO, Betrag::ZERO, false));
+        if seite == "soll" {
+            e.0 += betrag
+        } else {
+            e.1 += betrag
+        }
+        e.2 |= !matches!(rolle.as_str(), "forderungen" | "verbindlichkeiten");
+    }
+    Ok(geld)
 }
 
 /// Every Offener Posten with its payments as of `stichtag` (payments dated later do not count).
@@ -361,16 +396,30 @@ type OpZeile = (
 /// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
 /// on the same Konto (the key on one side), dated the payment day.
 async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
+    // A tax line on „Umsatzsteuer nicht fällig“ keeps its Soll deciding day in leistung_meldedatum.
     let rows: Vec<OpZeile> = sqlx::query_as(
-        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum from buchungszeile
+        "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, coalesce(meldedatum, leistung_meldedatum)
+         from buchungszeile
          where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer', 'vorsteuer') and not bei_zahlung
          order by pos",
     )
     .bind(p.buchung_id)
     .fetch_all(ctx.db())
     .await?;
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, datum, false).await?;
+    let faellig = journal::nicht_faellig(&plan);
+    // A Rechnung posted before the Konten „nicht fällig“ whose open tax was moved there
+    // (umsatzsteuer.nicht_faellig_umbuchen): its tax line is read as standing there.
+    let umgebucht = crate::nicht_faellig::umgebucht(ctx, p.posten_id).await?;
     let mut zeilen = Vec::with_capacity(rows.len());
-    for (konto, seite, b, key, ab, rolle, md) in rows {
+    for (mut konto, seite, b, key, ab, rolle, md) in rows {
+        if umgebucht
+            && rolle == "steuer"
+            && let Some((nf, _)) = faellig.iter().find(|(_, u)| **u == konto)
+        {
+            konto = nf.clone();
+        }
         // Own tax of the key's version: in full under Ist on the Soll deciding day, else the excess.
         let mut zaehlt = Zaehlt::Nein;
         if let (Some(ab), Some(md)) = (ab, md) {
@@ -421,7 +470,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
         .filter(|z| !z.storniert)
         .map(|z| z.betrag)
         .sum::<Betrag>();
-    ist_anteile_aus(&zeilen, vorher, betrag, p.betrag, datum)
+    ist_anteile_aus(&zeilen, vorher, betrag, p.betrag, datum, &faellig)
 }
 
 /// A payment of a Forderung before the performance of a line whose key leaves open whether the
@@ -561,13 +610,15 @@ pub fn zaehlt(
 
 /// The pure part of [`ist_anteile`]: `zeilen` are the base and tax lines of the Rechnung in order,
 /// each with how it counts; `vorher` was paid before, `betrag` is this payment of the gross
-/// `brutto`.
+/// `brutto`; `nicht_faellig` maps each Konto „Umsatzsteuer nicht fällig“ to the Umsatzsteuer Konto the
+/// due share goes to under Ist ([`journal::nicht_faellig`]).
 pub fn ist_anteile_aus(
     zeilen: &[(Zeile, Zaehlt)],
     vorher: Betrag,
     betrag: Betrag,
     brutto: Betrag,
     datum: NaiveDate,
+    nicht_faellig: &BTreeMap<String, String>,
 ) -> Result<Vec<Zeile>, Error> {
     let mut out = Vec::new();
     // The tax line that follows a Bemessungsgrundlage line of the same key belongs to it.
@@ -639,7 +690,11 @@ pub fn ist_anteile_aus(
         });
         // Under Soll the excess is a line of its own period, not one posted at payment.
         let ist = *zaehlt == Zaehlt::Ist;
+        // Under Ist the tax moves from „Umsatzsteuer nicht fällig“ to the Umsatzsteuer Konto of its
+        // rate (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 2).
+        let konto = nicht_faellig.get(&z.konto).filter(|_| ist).unwrap_or(&z.konto).clone();
         out.push(Zeile {
+            konto,
             seite: eigen,
             betrag: anteil.abs(),
             meldedatum: Some(datum),

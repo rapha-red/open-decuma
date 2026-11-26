@@ -33,6 +33,10 @@ export const VERWALTUNG = {
   'vw.st.umsatzsteuer': { de: 'Umsatzsteuer', en: 'Umsatzsteuer' },
   'vw.frist': { de: 'Einspruchsfrist endet am {tag}', en: 'The Einspruchsfrist ends on {tag}' },
   'vw.kette': { de: 'Aufgabe zur Post {a} · gilt als bekannt gegeben am {b} · Einspruchsfrist endet am {c}', en: 'Posted {a} · deemed made known {b} · Einspruchsfrist ends {c}' },
+  // Nebenbestimmungen of a Bescheid: Vorbehalt der Nachprüfung (§ 164 AO), Vorläufigkeitsvermerk (§ 165 AO)
+  'vw.neben': { de: 'Nebenbestimmungen: {liste}.', en: 'Ancillary provisions: {liste}.' },
+  'vw.neben.vorbehalt': { de: 'Vorbehalt der Nachprüfung (§ 164 AO)', en: 'Vorbehalt der Nachprüfung (§ 164 AO)' },
+  'vw.neben.vorlaeufig': { de: 'Vorläufigkeitsvermerk (§ 165 AO): {umfang}', en: 'Vorläufigkeitsvermerk (§ 165 AO): {umfang}' },
   'vw.vergleich': { de: 'Vergleich mit deinen Werten', en: 'Comparison with your values' },
   'vw.erklaert': { de: 'erklärt', en: 'declared' },
   'vw.bescheid': { de: 'Bescheid', en: 'Bescheid' },

@@ -314,6 +314,10 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
                         .value_parser(["json", "text"])
                         .help("json for scripts, text for people (default: text on a terminal)"),
                 );
+            // The list of `decuma --help` shows the first sentence; `decuma <name> --help` all of it.
+            if let Some((kurz, _)) = e.description.split_once(". ") {
+                cmd = cmd.about(format!("{kurz}.")).long_about(e.description);
+            }
             if e.kind == Kind::Query {
                 cmd = cmd.arg(
                     Arg::new("ausgabe")

@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 31] = [
+pub const NAMEN: [&str; 32] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -48,6 +48,7 @@ pub const NAMEN: [&str; 31] = [
     "sv_meldung.liste",
     "sv_meldung.vermerken",
     "sv_meldung.zuruecknehmen",
+    "lohn.kirchensteuersatz_bestaetigen",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -88,6 +89,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<crate::jahresende::SvListe>(),
         entry::<crate::jahresende::SvVermerken>(),
         entry::<crate::jahresende::SvZuruecknehmen>(),
+        entry::<KirchensteuersatzBestaetigen>(),
     ]
 }
 
@@ -231,6 +233,17 @@ pub struct KrankenkasseNeu {
     pub zusatzbeitragssatz: Decimal,
     pub umlagesatz_u1: Decimal,
     pub umlagesatz_u2: Decimal,
+    /// The account the Kasse publishes for contributions; the transfer file uses it, it is never
+    /// estimated.
+    #[serde(default)]
+    pub iban: Option<String>,
+    /// The Kasse collects the contributions by SEPA mandate: nothing is transferred.
+    #[serde(default)]
+    pub lastschriftmandat: bool,
+    /// The Einzugsstelle is the Deutsche Rentenversicherung Knappschaft-Bahn-See: paid to the
+    /// published account of the Minijob-Zentrale, marked FKAG beside Minijob contributions.
+    #[serde(default)]
+    pub knappschaft: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -252,10 +265,17 @@ impl Command for KrankenkasseAnlegen {
                 Error::new(Code::Validation, "sitz_land is the two-letter code of a Land")
                     .de("sitz_land ist das Kürzel eines Landes.")
             })?;
+        let iban = p
+            .iban
+            .as_deref()
+            .filter(|i| !i.trim().is_empty())
+            .map(|i| crate::sepa::iban(i, p.name.trim()))
+            .transpose()?;
         let id = p.krankenkasse_id.unwrap_or_else(Uuid::new_v4);
         sqlx::query(
             "insert into krankenkasse (mandant_id, id, gueltig_ab, name, betriebsnummer, sitz_land, zusatzbeitragssatz,
-               umlagesatz_u1, umlagesatz_u2, angelegt_am) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+               umlagesatz_u1, umlagesatz_u2, angelegt_am, iban, lastschriftmandat, knappschaft)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -267,6 +287,9 @@ impl Command for KrankenkasseAnlegen {
         .bind(p.umlagesatz_u1)
         .bind(p.umlagesatz_u2)
         .bind(ctx.now)
+        .bind(iban)
+        .bind(p.lastschriftmandat)
+        .bind(p.knappschaft)
         .execute(ctx.db())
         .await?;
         Ok(KrankenkasseId { krankenkasse_id: id })
@@ -304,6 +327,10 @@ pub struct Stand {
     /// Bank account of the person for the transfer file of the net wages.
     #[serde(default)]
     pub iban: Option<String>,
+    /// Personengruppenschlüssel of the reports to the Sozialversicherung, confirmed by the person;
+    /// without it the reports propose 101 for confirmation (Minijob: from the run).
+    #[serde(default)]
+    pub personengruppe: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -527,6 +554,7 @@ impl Command for AustrittErfassen {
 // ---------- lohn.einstellungen_setzen ----------
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnEinstellungenAngaben")]
 #[serde(deny_unknown_fields)]
 pub struct Einstellungen {
     /// Land of the Betriebsstätte (two letters): Finanzamt, Kirchensteuer rate, Fristen.
@@ -546,6 +574,13 @@ pub struct Einstellungen {
     /// IBAN of the Finanzamt for the transfer file of the Lohnsteuer.
     #[serde(default)]
     pub finanzamt_iban: Option<String>,
+    /// The eight-digit Betriebsnummer of the Betrieb: the purpose of the transfers to the
+    /// Einzugsstellen and the reports to the Sozialversicherung name it.
+    #[serde(default)]
+    pub betriebsnummer: Option<String>,
+    /// The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.
+    #[serde(default)]
+    pub minijob_lastschriftmandat: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -566,6 +601,7 @@ pub struct EinstellungenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnOk")]
 pub struct Ok_ {
     pub ok: bool,
 }
@@ -583,6 +619,12 @@ impl Command for EinstellungenSetzen {
         if let Some(i) = &p.einstellungen.finanzamt_iban {
             crate::sepa::iban(i, "Finanzamt")?;
         }
+        if let Some(n) = &p.einstellungen.betriebsnummer
+            && !(n.len() == 8 && n.bytes().all(|c| c.is_ascii_digit()))
+        {
+            return Err(Error::new(Code::Validation, "the Betriebsnummer has eight digits")
+                .de("Die Betriebsnummer hat acht Ziffern."));
+        }
         sqlx::query(
             "insert into lohn_einstellung (mandant_id, betrieb_id, gueltig_ab, daten, angelegt_am) values ($1, $2, $3, $4, $5)",
         )
@@ -590,6 +632,80 @@ impl Command for EinstellungenSetzen {
         .bind(b)
         .bind(p.gueltig_ab)
         .bind(serde_json::to_value(&p.einstellungen).map_err(internal)?)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(Ok_ { ok: true })
+    }
+}
+
+// ---------- lohn.kirchensteuersatz_bestaetigen ----------
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KirchensteuersatzPayload {
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
+    pub jahr: i32,
+    /// Percent of the Lohnsteuer: the proposed rate, or the rate of your payroll.
+    pub satz: Decimal,
+}
+
+pub struct KirchensteuersatzBestaetigen;
+
+impl Command for KirchensteuersatzBestaetigen {
+    const NAME: &'static str = "lohn.kirchensteuersatz_bestaetigen";
+    const DESCRIPTION: &'static str = "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.";
+    type Payload = KirchensteuersatzPayload;
+    type Output = Ok_;
+    async fn handle(p: KirchensteuersatzPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
+        let b = betrieb(ctx, p.betrieb_id).await?;
+        let tag = NaiveDate::from_ymd_opt(p.jahr, 12, 31)
+            .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
+        let land = crate::zahlung::einstellungen(ctx, b, tag)
+            .await?
+            .map(|e| e.land)
+            .ok_or_else(|| {
+                Error::new(
+                    Code::Validation,
+                    "the payroll settings of the Betrieb are missing for this year",
+                )
+                .de("Für dieses Jahr fehlen die Lohneinstellungen des Betriebs.")
+                .next_de("Lohneinstellungen setzen (Land, Umlage U1)")
+            })?;
+        let w = werte(ctx, tag).await?;
+        let vorschlag = w.vorschlag(&format!("kirchensteuer.satz.{land}")).ok_or_else(|| {
+            Error::new(
+                Code::Validation,
+                format!(
+                    "the Kirchensteuer rate of {} in {land} is in the rule data; there is nothing to confirm",
+                    p.jahr
+                ),
+            )
+            .de(format!(
+                "Der Kirchensteuersatz {} für {land} steht im Regelwerk; es gibt nichts zu bestätigen.",
+                p.jahr
+            ))
+        })?;
+        if p.satz <= Decimal::ZERO || p.satz > Decimal::ONE_HUNDRED || p.satz.round_dp(2) != p.satz {
+            return Err(Error::new(
+                Code::Validation,
+                format!("{} is no Kirchensteuer rate in percent", p.satz),
+            )
+            .de(format!("{} ist kein Kirchensteuersatz in Prozent.", p.satz)));
+        }
+        sqlx::query(
+            "insert into lohn_kirchensteuersatz (mandant_id, id, betrieb_id, jahr, land, satz, vorschlag, actor, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(b)
+        .bind(p.jahr)
+        .bind(&land)
+        .bind(p.satz)
+        .bind(vorschlag)
+        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
@@ -622,7 +738,7 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
     let b = betrieb(ctx, betrieb_id).await?;
     let m = monat_parse(monat)?;
     let ende = monatsende(m);
-    let werte = werte(ctx, ende).await?;
+    let mut werte = werte(ctx, ende).await?;
     let e: Option<Value> = sqlx::query_scalar(
         "select daten from lohn_einstellung where betrieb_id = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
     )
@@ -640,6 +756,19 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
         .next_de("Lohneinstellungen setzen (Land, Umlage U1)")
     })?)
     .map_err(internal)?;
+    // A Kirchensteuer rate the rule data only propose is used once the person confirmed it.
+    let satz: Option<Decimal> = sqlx::query_scalar(
+        "select satz from lohn_kirchensteuersatz where betrieb_id = $1 and jahr = $2 and land = $3
+          order by angelegt_am desc limit 1",
+    )
+    .bind(b)
+    .bind(m.year())
+    .bind(&einstellungen.land)
+    .fetch_optional(ctx.db())
+    .await?;
+    if let Some(x) = satz {
+        werte.bestaetigen(&format!("kirchensteuer.satz.{}", einstellungen.land), x);
+    }
     let rows: Vec<(Uuid, i32, String, Value)> = sqlx::query_as(
         "select a.id, a.personalnummer, a.name, s.daten from arbeitnehmer a
            join lateral (select daten from arbeitnehmer_stand where arbeitnehmer_id = a.id and gueltig_ab <= $2
@@ -988,6 +1117,7 @@ impl Command for Abrechnen {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnKorrigiert")]
 pub struct Korrigiert {
     pub lohnlauf_id: Uuid,
     pub storno: Vec<Uuid>,
@@ -1045,6 +1175,7 @@ impl Command for Korrigieren {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnLauf")]
 pub struct Lauf {
     pub lohnlauf_id: Uuid,
     pub monat: String,
@@ -1093,6 +1224,7 @@ impl Command for LaufLesen {
 // ---------- lohnsteuer_anmeldung.zeitraum_vorschlag ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnVorschlagPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VorschlagPayload {
     /// The calendar year the Anmeldungszeitraum is for.
@@ -1101,6 +1233,7 @@ pub struct VorschlagPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "LohnVorschlag")]
 pub struct Vorschlag {
     pub massgebende_lohnsteuer: Decimal,
     pub vorschlag: Anmeldungszeitraum,
@@ -1193,10 +1326,7 @@ impl Command for ArbeitnehmerListe {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "LohnLeer")]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KrankenkasseZeile {
@@ -1208,6 +1338,9 @@ pub struct KrankenkasseZeile {
     pub zusatzbeitragssatz: Decimal,
     pub umlagesatz_u1: Decimal,
     pub umlagesatz_u2: Decimal,
+    pub iban: Option<String>,
+    pub lastschriftmandat: bool,
+    pub knappschaft: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1224,26 +1357,43 @@ impl Command for KrankenkasseListe {
     type Payload = Leer;
     type Output = KrankenkassenAusgabe;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<KrankenkassenAusgabe, Error> {
-        type Row = (Uuid, NaiveDate, String, String, String, Decimal, Decimal, Decimal);
+        type Row = (
+            Uuid,
+            NaiveDate,
+            String,
+            String,
+            String,
+            Decimal,
+            Decimal,
+            Decimal,
+            Option<String>,
+            bool,
+            bool,
+        );
         let rows: Vec<Row> = sqlx::query_as(
             "select * from (select distinct on (id) id, gueltig_ab, name, betriebsnummer, sitz_land,
-                    zusatzbeitragssatz, umlagesatz_u1, umlagesatz_u2 from krankenkasse
+                    zusatzbeitragssatz, umlagesatz_u1, umlagesatz_u2, iban, lastschriftmandat, knappschaft from krankenkasse
               order by id, gueltig_ab desc, angelegt_am desc) k order by name",
         )
         .fetch_all(ctx.db())
         .await?;
         let krankenkassen = rows
             .into_iter()
-            .map(|(id, ab, name, bnr, land, zb, u1, u2)| KrankenkasseZeile {
-                krankenkasse_id: id,
-                gueltig_ab: ab,
-                name,
-                betriebsnummer: bnr,
-                sitz_land: land,
-                zusatzbeitragssatz: zb,
-                umlagesatz_u1: u1,
-                umlagesatz_u2: u2,
-            })
+            .map(
+                |(id, ab, name, bnr, land, zb, u1, u2, iban, lastschriftmandat, knappschaft)| KrankenkasseZeile {
+                    krankenkasse_id: id,
+                    gueltig_ab: ab,
+                    name,
+                    betriebsnummer: bnr,
+                    sitz_land: land,
+                    zusatzbeitragssatz: zb,
+                    umlagesatz_u1: u1,
+                    umlagesatz_u2: u2,
+                    iban,
+                    lastschriftmandat,
+                    knappschaft,
+                },
+            )
             .collect();
         Ok(KrankenkassenAusgabe { krankenkassen })
     }

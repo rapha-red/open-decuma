@@ -27,6 +27,7 @@ pub struct Quelle {
 
 /// A loaded version: its range, source and Verifikationsstatus, and its entries.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelnVersion")]
 pub struct Version {
     pub kennung: String,
     pub gueltig_ab: NaiveDate,
@@ -508,6 +509,7 @@ pub struct Kategorie {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Gueltig{T}")]
 pub struct Gueltig<T> {
     pub version: Version,
     pub eintraege: Vec<T>,

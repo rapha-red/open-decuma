@@ -105,6 +105,7 @@ pub fn ein_monat_nach(tag: NaiveDate, o: &Orte) -> NaiveDate {
 
 /// One line of the comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheidZeile")]
 pub struct Zeile {
     pub bezeichnung: String,
     pub erklaert: Betrag,

@@ -395,6 +395,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Erhalt der Leistung bestätigt",
     ),
     ("forderung.ausbuchen", "Forderung written off", "Forderung ausgebucht"),
+    (
+        "umsatzsteuer.nicht_faellig_umbuchen",
+        "Umsatzsteuer not yet due moved",
+        "Umsatzsteuer nicht fällig umgebucht",
+    ),
     ("freigabe.anfragen", "Freigabe requested", "Freigabe angefragt"),
     (
         "freigaberichtlinie.setzen",
@@ -562,6 +567,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "lohn.einstellungen_setzen",
         "Payroll settings changed",
         "Einstellungen der Lohnabrechnung geändert",
+    ),
+    (
+        "lohn.kirchensteuersatz_bestaetigen",
+        "Kirchensteuer rate confirmed",
+        "Kirchensteuersatz bestätigt",
     ),
     (
         "lohn.zahlung_vermerken",

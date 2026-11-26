@@ -1,0 +1,128 @@
+# Kirchensteuer 2027: the Kirchensteuerbeschlüsse 2027 of the Länder are not published yet (kb
+# lohn/werte-2027.md, "Kirchensteuer 2027", state 25.11.2026). The rate of 2026 per Land is a
+# proposal (status `vorschlag`): a month of 2027 computes the Kirchensteuer only after the person
+# confirmed the rate of the Land of the Betriebsstätte once for 2027 (lohn.kirchensteuersatz_bestaetigen)
+# or entered another one. Continued validity of the 2026 rate is shown at law for Sachsen
+# (§ 4 Abs. 4, § 5 Abs. 2 SächsKiStG) and Bayern (Art. 8 KirchStG), not checked per Land for the
+# others: a wrong rate changes the Kirchensteuer by more than a rounding difference (D-262), hence
+# the confirmation. When the rates 2027 are published they become a new version with status
+# endgueltig, and the confirmation is no longer asked.
+art = "lohn"
+kennung = "kirchensteuer"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.bmf-steuerrechner.de/bl/bl2026/eingabeformbl2026.xhtml"
+abgerufen_am = 2026-11-25
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+# Parameter of the reservation list, as in 2026: the Land of the Betriebsstätte sets the rate.
+[[eintrag]]
+schluessel = "kirchensteuer.land"
+wert = "betriebsstaette"
+status = "vorbehalt"
+norm = "§ 51a EStG; Kirchensteuergesetze der Länder"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-25
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BW"
+wert = "8"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BY"
+wert = "8"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BE"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.BB"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.HB"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.HH"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.HE"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.MV"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.NI"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.NW"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.RP"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.SL"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.SN"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.ST"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.SH"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"
+
+[[eintrag]]
+schluessel = "kirchensteuer.satz.TH"
+wert = "9"
+status = "vorschlag"
+norm = "Satz 2026 (BMF-Lohnsteuerrechner 2026) als Vorschlag für 2027; Kirchensteuerbeschlüsse 2027 nicht bekannt gemacht"

@@ -9,4 +9,6 @@ export const BERICHTE = {
   'au.bwa.leere.zu': { de: 'Leere Zeilen ausblenden', en: 'Hide empty lines' },
   'op.filter': { de: 'Alter filtern', en: 'Filter by age' },
   'ch.leer.zeitraum': { de: 'Im gewählten Zeitraum gibt es keine Buchungen. Die Diagramme zeigen die letzten zwölf Monate.', en: 'There are no Buchungen in the chosen period. The charts show the last twelve months.' },
+  'au.ab': { de: 'Mit Abschlussbuchungen', en: 'With closing entries' },
+  'au.ab.tip': { de: 'Ausgeschaltet zeigen die Auswertungen die Bücher ohne die gebuchten Abschlussbuchungen des Jahresabschlusses (Abschreibungen, Abgrenzungen, Rückstellungen, Steuern): so, wie sie vor dem Abschluss stehen.', en: 'Switched off, the reports show the books without the posted closing entries of the Jahresabschluss (depreciation, accruals, provisions, taxes): as they stand before the closing.' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>

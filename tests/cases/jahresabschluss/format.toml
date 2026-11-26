@@ -1,0 +1,56 @@
+# Format cases of the E-Bilanz instance against the oracle (scripts/orakel/ebilanz-pruefen.sh: a frame
+# check, then Arelle 2.47.5 with the taxonomy 6.9). One accepted instance and one rejection per rule, so
+# an oracle that accepts everything, or rejects everything, fails here. Synthetic files in
+# tests/fixtures/ebilanz/. Run with DECUMA_ORAKEL=1; without it they count as skipped.
+
+[[fall]]
+id = "jahresabschluss.format.ebilanz_gueltig"
+titel = "Instanz mit den Einstiegsschemata 6.9 und rechnerisch stimmender Bilanzsumme: angenommen"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Zwei Module, zwei Einstiegsschemata; Was ein allgemeiner XBRL-Prozessor prüft"
+norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.3, B.5, B.14.11"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz"
+datei = "tests/fixtures/ebilanz/gueltig.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "jahresabschluss.format.ebilanz_kein_xbrl"
+titel = "Wohlgeformtes XML, aber keine XBRL-Instanz: abgewiesen"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Zwei Module, zwei Einstiegsschemata (XBRL-Instanz nach XBRL 2.1, Leitfaden B.5)"
+norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.5"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz"
+datei = "tests/fixtures/ebilanz/kein-xbrl.xml"
+[fall.erwartet]
+regel = "kein-xbrl-instanz"
+
+[[fall]]
+id = "jahresabschluss.format.ebilanz_taxonomie_6_8"
+titel = "Einstiegsschemata der Taxonomie 6.8 statt 6.9: abgewiesen"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Zwei Module, zwei Einstiegsschemata (GCD-Einstiegsschema und genau eines der Abschlussdaten, Leitfaden B.3)"
+norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.3, B.14.3.1.14"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz"
+datei = "tests/fixtures/ebilanz/taxonomie-6-8.xml"
+[fall.erwartet]
+regel = "einstiegsschema"
+
+[[fall]]
+id = "jahresabschluss.format.ebilanz_summe_falsch"
+titel = "Bilanzsumme ungleich der Summe ihrer Unterpositionen (Calculation Linkbase): abgewiesen"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#GAAP-Modul: Mussfelder, NIL, Summen, Auffangpositionen (Calculation Linkbase, B.14.11); Was ein allgemeiner XBRL-Prozessor prüft"
+norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.14.11"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz"
+datei = "tests/fixtures/ebilanz/summe-falsch.xml"
+[fall.erwartet]
+regel = "xbrl.5.2.5.2:calcInconsistency"

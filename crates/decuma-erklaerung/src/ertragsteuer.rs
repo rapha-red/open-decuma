@@ -60,6 +60,7 @@ impl Regeln {
 
 /// Where the value of a line comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragsteuerHerkunft")]
 #[serde(rename_all = "snake_case")]
 pub enum Herkunft {
     /// From the Journal (the Konten are named on the line).
@@ -73,6 +74,7 @@ pub enum Herkunft {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragsteuerZeile")]
 pub struct Zeile {
     pub schluessel: &'static str,
     /// The number of R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or of the kb's Rechenweg.
@@ -86,6 +88,7 @@ pub struct Zeile {
 /// A question of judgement with what triggered it and, where the result depends on it, the
 /// results of each reading.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragsteuerMarkierung")]
 pub struct Markierung {
     pub schluessel: &'static str,
     pub norm: &'static str,
@@ -96,6 +99,7 @@ pub struct Markierung {
 
 /// A required Angabe that is missing: the line is a Rückfrage and blocks the Freigabe.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragsteuerRueckfrage")]
 pub struct Rueckfrage {
     pub schluessel: &'static str,
     pub norm: &'static str,
@@ -172,6 +176,7 @@ pub struct Steuer {
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragsteuerErgebnis")]
 pub struct Ergebnis {
     pub zeilen: Vec<Zeile>,
     pub markierungen: Vec<Markierung>,

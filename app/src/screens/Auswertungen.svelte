@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Auswertungen: the reports of Reports 1 (Übersicht, BWA, SuSa, Offene Posten, GuV, Bilanz,
   // Liquidität, Kostenstellen; Bericht.svelte, Uebersicht.svelte) under one period kept in the URL,
   // with the drill-down behind every figure (Drill.svelte), then Kontenplan and Journal. The tabs
@@ -7,6 +8,7 @@
   // more than two lines folds, a Storno is a Buchung of its own linked to its original, footer with
   // Soll, Haben and Saldo over everything the filters show. Kontenplan: grouped by Kontenklasse,
   // collapsible, with the balance per class; a Konto opens its account sheet.
+  import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { query, type Schemas } from '../lib/api'
   import { app } from '../lib/app.svelte'
@@ -26,6 +28,7 @@
   import Anlagen from './Anlagen.svelte'
   import { PRESETS, preset, spanne, periode, gemerkt, wjLaden, type Preset } from '../lib/zeitraum.svelte'
   import { heute } from '../lib/mandant'
+  import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
 
   type Bu = Schemas['Buchung']
@@ -45,7 +48,8 @@
   let kopf = $state<{ von: string; bis: string; vergleich: { von: string; bis: string } | null } | null>(null)
   function waehlen(p: Preset, monat?: string) {
     const z = spanne(p, monat)
-    go(`/auswertungen/${tab}`, p === 'vz' ? {} : { zr: p, von: z.von, bis: z.bis })
+    const oa = route.query.oa || undefined
+    go(`/auswertungen/${tab}`, p === 'vz' ? { oa } : { zr: p, von: z.von, bis: z.bis, oa })
   }
   /** The months that can be chosen: the last 24 up to this one. */
   const MONATE = (() => {
@@ -93,7 +97,7 @@
     {#if tab === 'journal' && app.profi}<a class="btn primary" href="#/auswertungen/journal/neu">{t('journal.manuell')}</a>{/if}
     {#if bericht && bericht !== 'uebersicht' && bericht !== 'liquiditaet'}<a class="btn" href="#/konto/unternehmen/daten">{t('au.datev')}</a>{/if}
   </div>
-  <nav class="tabs" aria-label={t('nav.auswertungen')}>
+  <nav class="tabs" use:reiter aria-label={t('nav.auswertungen')}>
     {#each TABS as x (x)}<a href={tabHref(x)} aria-current={tab === x ? 'page' : undefined}>{t(`tab.${x}` as Key)}</a>{/each}
   </nav>
   <Refusal {error} />
@@ -111,6 +115,12 @@
       {:else if preset() === 'eigen'}
         <label class="field inline"><span class="sr">{t('tabelle.von')}</span><input type="date" value={route.query.von ?? ''} onchange={(e) => go(`/auswertungen/${tab}`, { ...route.query, zr: 'eigen', von: e.currentTarget.value })} /></label>
         <label class="field inline"><span class="sr">{t('tabelle.bis')}</span><input type="date" value={route.query.bis ?? ''} onchange={(e) => go(`/auswertungen/${tab}`, { ...route.query, zr: 'eigen', bis: e.currentTarget.value })} /></label>
+      {/if}
+      {#if bericht !== 'liquiditaet' && bericht !== 'kostenstellen'}
+        <label class="switch abschluss" use:tip={t('au.ab.tip')}>
+          <input type="checkbox" role="switch" checked={!route.query.oa} onchange={(e) => go(`/auswertungen/${tab}`, { ...route.query, oa: e.currentTarget.checked ? undefined : '1' })} data-testid="mit-abschluss" />
+          <span>{t('au.ab')}</span>
+        </label>
       {/if}
       {#if kopf && bericht !== 'liquiditaet'}
         <span class="quiet small" data-testid="zeitraum">{bericht === 'bilanz' ? t('au.stichtag', { date: datum(kopf.bis) }) : `${datum(kopf.von)} – ${datum(kopf.bis)}`}{#if kopf.vergleich}{' · '}{t('au.vgl', { name: bericht === 'bilanz' ? datum(kopf.vergleich.bis) : `${datum(kopf.vergleich.von)} – ${datum(kopf.vergleich.bis)}` })}{/if}</span>
@@ -141,7 +151,7 @@
             </ul>
           {/if}
         {:else if c.key === 'soll' || c.key === 'haben'}<span class="betrag">{c.value(b)}</span>
-        {:else}{c.value(b)}{/if}
+        {:else}<Glosse text={c.value(b)} />{/if}
       {/snippet}
       {#snippet foot(p)}
         {@const r = p.roh as { soll: string; haben: string; saldo: string }}

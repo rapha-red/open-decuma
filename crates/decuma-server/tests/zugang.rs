@@ -41,6 +41,18 @@ sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Zahlen, "beispiel.zahlen", Freigabeklasse::Money, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
+/// A Command without a Freigabeklasse (administration, master data).
+struct Verwalten;
+impl Command for Verwalten {
+    const NAME: &'static str = "beispiel.verwalten";
+    const DESCRIPTION: &'static str = "Sample administration.";
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Datei {
     inhalt: String,
@@ -67,6 +79,7 @@ fn registry() -> Registry {
         entry::<Buchen>(),
         entry::<Zahlen>(),
         entry::<Freigeben>(),
+        entry::<Verwalten>(),
         entry::<BelegAblegen>(),
     ]);
     Registry::new(e, &decuma_server::declared_flags(), &[])
@@ -940,6 +953,169 @@ async fn api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocat
     .unwrap();
     assert_eq!(refused, 1);
     drop(tx);
+    i.db.drop().await.unwrap();
+}
+
+/// Least privilege (ADR 0047): an API-Schlüssel without Freigabeklassen only reads, and its tools
+/// (MCP tools/list, zugang.werkzeuge) are the queries; a key with classes keeps the Commands of its
+/// classes and the Commands without a class.
+#[tokio::test]
+async fn an_api_schluessel_without_freigabeklassen_only_reads() {
+    let i = start().await;
+    let (_, t) = i.account("lesen@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (_, lesen) = i.key(&t, &m, json!([]), None).await;
+    let (_, geld) = i.key(&t, &m, json!(["money"]), None).await;
+    for name in ["beispiel.verwalten", "beispiel.zahlen"] {
+        let (s, r) = i.cmd(name, Some(&lesen), None, json!({})).await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
+        assert!(r["next_step"].as_str().unwrap().contains("Freigabeklasse"), "{r}");
+    }
+    assert_eq!(i.query("mandant.lesen", Some(&lesen), None, json!({})).await.0, 200);
+    // Exports are reading: the export of the Mandant runs and its download works with the key.
+    let (s, r) = i.cmd("mandant.exportieren", Some(&lesen), None, json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    let zip = i
+        .http
+        .get(format!("{}{}", i.url, r["download_url"].as_str().unwrap()))
+        .bearer_auth(&lesen)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(zip.status().as_u16(), 200);
+    assert_eq!(i.cmd("beispiel.verwalten", Some(&geld), None, json!({})).await.0, 200);
+
+    let registry = &i.app.exec.registry;
+    let tools = |key: &str| {
+        let client = Client::new(&i.url, Some(key.to_string()), None);
+        async move {
+            let r = decuma_mcp::handle(
+                registry,
+                &client,
+                &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+            )
+            .await
+            .unwrap();
+            r["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t["name"].as_str().unwrap().to_string())
+                .collect::<Vec<String>>()
+        }
+    };
+    let nur_lesen = tools(&lesen).await;
+    assert!(nur_lesen.contains(&"mandant_lesen".to_string()), "{nur_lesen:?}");
+    // Its Commands are the exports (NUR_LESEND) only.
+    let befehle: Vec<&String> = nur_lesen
+        .iter()
+        .filter(|n| {
+            registry
+                .iter()
+                .any(|e| e.kind == decuma_commands::Kind::Command && !e.nur_lesend && e.name.replace('.', "_") == **n)
+        })
+        .collect();
+    assert!(befehle.is_empty(), "{befehle:?}");
+    assert!(nur_lesen.contains(&"mandant_exportieren".to_string()), "{nur_lesen:?}");
+    let (s, w) = i.query("zugang.werkzeuge", Some(&lesen), None, json!({})).await;
+    assert_eq!(s, 200, "{w}");
+    assert!(
+        w.as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["art"] == "query" || t["name"].as_str().unwrap().contains("export")),
+        "{w}"
+    );
+    let mit = tools(&geld).await;
+    for (name, da) in [
+        ("beispiel.zahlen", true),
+        ("beispiel.verwalten", true),
+        ("beispiel.buchen", false),
+        ("beispiel.freigeben", false),
+    ] {
+        assert_eq!(mit.contains(&name.replace('.', "_")), da, "{name}: {mit:?}");
+    }
+    i.db.drop().await.unwrap();
+}
+
+/// Security guard: no Command of the registry, of any scope or class, runs for a key without
+/// Freigabeklassen, except the exports marked NUR_LESEND. Checked at the policy, where every surface (REST, CLI, MCP) arrives.
+#[tokio::test]
+async fn no_command_runs_for_an_api_schluessel_without_freigabeklassen() {
+    let i = start().await;
+    let (acc, t) = i.account("waechter@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let mid = MandantId(m.parse().unwrap());
+    let (ohne, _) = i.key(&t, &m, json!([]), None).await;
+    let alle = json!([
+        "ledger_write",
+        "money",
+        "external_communication",
+        "sammelkorrektur",
+        "einreichung"
+    ]);
+    let (mit, _) = i.key(&t, &m, alle, None).await;
+    let mut tx = decuma_store::begin_mandant(&i.app.exec.pool, mid).await.unwrap();
+    let (mut geprueft, mut erlaubt) = (0, 0);
+    for e in i
+        .app
+        .exec
+        .registry
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command)
+    {
+        let target = match e.scope {
+            decuma_commands::Scope::Mandant => Target::Mandant(mid),
+            decuma_commands::Scope::Account => Target::Account(AccountId(acc.parse().unwrap())),
+            decuma_commands::Scope::Installation => Target::Installation,
+        };
+        let mut entscheiden = async |id: &str| {
+            let actor = Actor::ApiSchluessel {
+                id: Uuid::parse_str(id).unwrap(),
+            };
+            i.app.exec.policy.decide(&mut tx, &actor, target, e, &json!({})).await
+        };
+        let r = entscheiden(&ohne).await;
+        if e.nur_lesend {
+            // An export only reads (ADR 0047): allowed, and never of a Freigabeklasse.
+            assert!(e.freigabeklasse.is_none() && r.is_ok(), "{}", e.name);
+            continue;
+        }
+        assert_eq!(r.as_ref().err().map(|x| x.code), Some(Code::NotAllowed), "{}", e.name);
+        geprueft += 1;
+        erlaubt += usize::from(matches!(entscheiden(&mit).await, Ok(decuma_commands::Decision::Allow)));
+    }
+    // The instrument can fail: the same check lets a key with classes through.
+    assert!(geprueft > 100 && erlaubt > 10, "{geprueft} {erlaubt}");
+    drop(tx);
+    i.db.drop().await.unwrap();
+}
+
+/// Review of ADR 0047 ("the dry run befehl.pruefen answers alike"): for a key without
+/// Freigabeklassen the dry run refuses with the code executing gives (not_allowed), not as if the
+/// Command did not exist.
+#[tokio::test]
+async fn dry_run_refuses_a_read_only_key_with_the_code_of_executing() {
+    let i = start().await;
+    let (_, t) = i.account("trocken@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (_, lesen) = i.key(&t, &m, json!([]), None).await;
+    let (s, r) = i.cmd("beispiel.verwalten", Some(&lesen), None, json!({})).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, p) = i
+        .query(
+            "befehl.pruefen",
+            Some(&lesen),
+            None,
+            json!({ "befehl": "beispiel.verwalten", "payload": {} }),
+        )
+        .await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(
+        (p["ergebnis"].as_str(), p["code"].as_str()),
+        (Some("abgelehnt"), Some("not_allowed")),
+        "{p}"
+    );
     i.db.drop().await.unwrap();
 }
 

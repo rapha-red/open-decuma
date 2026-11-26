@@ -1,9 +1,9 @@
 <script lang="ts">
   // Zahlungen of a payroll month (lohn.zahlungen): what the settled run owes to whom and when, with
   // the rule behind each day. "Als bezahlt vermerken" asks for the day of the payment (never today
-  // by default) and posts the payment; "Zurücknehmen" reverses it. The transfer files of the net
-  // wages and of the Lohnsteuer are written by the instance; the contributions are copied by hand.
-  // Decuma initiates no payment.
+  // by default) and posts the payment; a Bankumsatz of the same amount is offered to match instead;
+  // "Zurücknehmen" reverses it. The transfer files (net wages, Lohnsteuer, contributions without a
+  // mandate, purpose changeable per item) are written by the instance. Decuma initiates no payment.
   import { command, query, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
@@ -22,6 +22,9 @@
   let warnungen = $state<{ code: string; text: string }[]>([])
   let offen = $state('')
   let am = $state('')
+  // A purpose the person changed, per item; the file takes it instead of the proposal.
+  const zwecke = $state<Record<string, string>>({})
+  let nichtErzeugt = $state<Schemas['LohnNichtUeberwiesen'][]>([])
   async function laden() {
     try {
       z = await query('lohn.zahlungen', { monat })
@@ -49,6 +52,17 @@
       error = x
     }
   }
+  async function zuordnen(p: Posten) {
+    error = null
+    try {
+      const r = await command('lohn.zahlung_vermerken', { monat, posten: p.schluessel, bankumsatz_id: p.kandidat!.bankumsatz_id })
+      warnungen = r.warnungen ?? []
+      toast(t('lohn.z.vermerkt'))
+      await laden()
+    } catch (x) {
+      error = x
+    }
+  }
   async function zuruecknehmen(p: Posten) {
     error = null
     try {
@@ -62,18 +76,12 @@
   async function datei(gruppe: Schemas['LohnZahlungsgruppe'], ausfuehrung: string) {
     error = null
     try {
-      const d = await query('lohn.zahlungsdatei', { monat, gruppe, ausfuehrung, bankkonto_id: bankkonto_id() })
+      const verwendungszwecke = Object.fromEntries(Object.entries(zwecke).filter(([, v]) => v.trim()))
+      const d = await query('lohn.zahlungsdatei', { monat, gruppe, ausfuehrung, bankkonto_id: bankkonto_id(), verwendungszwecke })
+      nichtErzeugt = d.nicht_erzeugt
       speichern(new Blob([d.inhalt], { type: 'application/xml' }), d.dateiname)
     } catch (x) {
       error = x
-    }
-  }
-  async function kopieren(p: Posten) {
-    try {
-      await navigator.clipboard.writeText(Number(p.betrag).toFixed(2).replace('.', ','))
-      toast(t('toast.kopiert'))
-    } catch {
-      /* no clipboard: the amount stays readable */
     }
   }
   const summe = $derived((z?.posten ?? []).reduce((s, p) => s + Math.round(Number(p.betrag) * 100), 0))
@@ -101,6 +109,11 @@
         <span>
           <span class="strong">{t(`lohn.z.${p.gruppe}`, { an: p.empfaenger })}</span><br />
           <span class="small quiet">{p.regel}</span>
+          {#if p.lastschrift}<br /><span class="small">{t('lohn.z.lastschrift')}</span>{/if}
+          {#if p.hinweis && !p.bezahlt}<br /><span class="small attn" data-testid="zahlung-hinweis">{p.hinweis}</span>{/if}
+          {#if p.gruppe === 'beitraege' && !p.bezahlt && !p.lastschrift && p.verwendungszweck}
+            <label class="field zweck"><span class="small">{t('lohn.z.zweck')}</span><input value={zwecke[p.schluessel] ?? p.verwendungszweck} oninput={(e) => (zwecke[p.schluessel] = e.currentTarget.value)} maxlength="140" autocomplete="off" /></label>
+          {:else if p.verwendungszweck && !p.bezahlt}<br /><span class="small quiet">{t('lohn.z.zweck')}: {p.verwendungszweck}</span>{/if}
         </span>
         <span class="wann">
           {#if p.bezahlt}
@@ -121,7 +134,7 @@
               <button class="btn primary">{t('lohn.z.vermerken')}</button>
             </form>
           {:else}
-            {#if p.gruppe === 'beitraege'}<button type="button" class="btn" onclick={() => kopieren(p)}>{t('hand.kopieren')}</button>{/if}
+            {#if p.kandidat}<button type="button" class="btn primary" onclick={() => zuordnen(p)}>{t('lohn.z.kandidat', { datum: datum(p.kandidat.buchungstag) })}</button>{/if}
             <button type="button" class="btn" onclick={() => ((offen = p.schluessel), (am = ''))}>{t('lohn.z.vermerken')}</button>
           {/if}
         </span>
@@ -134,11 +147,14 @@
     <h2 class="list-head">{t('lohn.z.dateien')}</h2>
     <p class="small quiet">{t('lohn.z.dateien.zeile')}</p>
     <p class="actions left">
-      {#each ['nettolohn', 'lohnsteuer'] as const as g (g)}
+      {#each ['nettolohn', 'lohnsteuer', 'beitraege'] as const as g (g)}
         {@const tag = ersterTag(g)}
-        {#if tag}<button type="button" class="btn" onclick={() => datei(g, tag)}>{t(`lohn.z.datei.${g}`)}</button>{/if}
+        {#if tag && z.posten.some((p) => p.gruppe === g && !p.bezahlt && !p.lastschrift)}<button type="button" class="btn" onclick={() => datei(g, tag)}>{t(`lohn.z.datei.${g}`)}</button>{/if}
       {/each}
     </p>
+    {#each nichtErzeugt as n (n.schluessel)}
+      <p class="note attn" data-testid="nicht-erzeugt">{t('lohn.z.nicht_erzeugt', { an: n.empfaenger, grund: n.grund })}</p>
+    {/each}
   </section>
 
   <section class="block">
@@ -197,6 +213,10 @@
   }
   .summe {
     border-bottom: 0;
+  }
+  .zweck {
+    margin-top: var(--s1);
+    max-width: 360px;
   }
   .wer {
     display: grid;

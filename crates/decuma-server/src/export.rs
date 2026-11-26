@@ -20,7 +20,7 @@ use decuma_commands::zeitzone::Zeitzone;
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Scope, Target};
 use decuma_core::{MandantId, Uuid};
 use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tokio::sync::mpsc;
@@ -39,9 +39,7 @@ fn sha256(b: &[u8]) -> Vec<u8> {
     Sha256::digest(b).to_vec()
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Export {
@@ -54,6 +52,7 @@ pub struct Exportieren;
 
 impl Command for Exportieren {
     const NAME: &'static str = "mandant.exportieren";
+    const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.";
     const SCOPE: Scope = Scope::Mandant;
     const SECRET: &'static [&'static str] = &["download_url"];
@@ -101,6 +100,7 @@ pub struct BelegeZip;
 
 impl Command for BelegeZip {
     const NAME: &'static str = "belege.zip_exportieren";
+    const NUR_LESEND: bool = true;
     const DESCRIPTION: &'static str = "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.";
     const SCOPE: Scope = Scope::Mandant;
     const SECRET: &'static [&'static str] = &["download_url"];

@@ -46,6 +46,7 @@ export const JE = {
   'je.abschluss.zahlen': { de: 'Nachzahlung', en: 'Amount to pay' },
   'je.abschluss.erstattung': { de: 'Erstattung', en: 'Refund' },
   'je.abschluss.gewinn': { de: 'Gewinn', en: 'Profit' },
+  'je.abschluss.vorlaeufig': { de: 'Noch nicht alle Voranmeldungen des Jahres übermittelt.', en: 'Not every Voranmeldung of the year is transmitted yet.' },
   'je.ust.ausgelassen': { de: 'Diese Kennzahlen des Formulars füllt Decuma nicht aus: {kennzahlen}. Trifft eine davon auf dich zu, trägst du sie in Mein ELSTER von Hand ein.', en: 'Decuma does not fill these Kennzahlen of the form: {kennzahlen}. If one applies to you, enter it by hand in Mein ELSTER.' },
   // Umsatzsteuererklärung: Abstimmung
   'je.abstimmung': { de: 'Abstimmung mit den Voranmeldungen', en: 'Reconciliation with the Voranmeldungen' },

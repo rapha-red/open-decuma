@@ -70,6 +70,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragAngabePayload")]
 #[serde(deny_unknown_fields)]
 pub struct AngabePayload {
     /// koerperschaftsteuererklaerung, gewerbesteuererklaerung or ebilanz.
@@ -217,6 +218,7 @@ fn beteiligungen(a: &BTreeMap<String, Value>) -> Vec<Beteiligung> {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "ErtragJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
@@ -273,6 +275,28 @@ impl Command for ErtragsteuernLesen {
         }
         Ok(e)
     }
+}
+
+/// The remaining loss carried forward of the Körperschaftsteuer and the Gewerbeverlust of a year's
+/// returns as computed here (Anlage Verluste, GewSt 1 A), each None while its return is not computed
+/// (no stored Jahresabschluss, an open Rückfrage, several Gemeinden): the proposal of the year-end
+/// of the next year ([`decuma_abschluss::VortragAusErklaerung`]).
+pub fn vortrag_aus_erklaerung(ctx: &mut Ctx, jahr: i32) -> decuma_abschluss::Vortrag<'_> {
+    Box::pin(async move {
+        let Ok((e, mehrere)) = rechnen(ctx, jahr).await else {
+            return Ok((None, None));
+        };
+        Ok((
+            e.koerperschaftsteuer
+                .as_ref()
+                .filter(|k| k.steuer.is_some())
+                .map(|k| k.verlustvortrag),
+            e.gewerbesteuer
+                .as_ref()
+                .filter(|g| !mehrere && g.rueckfragen.is_empty())
+                .map(|g| g.fehlbetrag),
+        ))
+    })
 }
 
 fn mehrere_gemeinden() -> Error {

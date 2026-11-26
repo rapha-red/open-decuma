@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // The Jahresabschluss of one Wirtschaftsjahr as a workbook (#131, prototype
   // #/steuern/jahresabschluss/:jahr and its steps): progress line, one "Nächster Schritt", one
   // plain sentence per step. Überblick (dates and size class), Vorbereiten (the checks),
@@ -6,6 +7,7 @@
   // (aufstellen; the drill-down behind every Konto), Feststellen, Offenlegen, Jahr abschließen
   // (lock, Saldenvortrag, Berichtigung, Aufbewahrung). A locked year shows the same steps read-only.
   // Everything is computed by the instance (abschluss.arbeitsmappe and the Commands of ADR 0042).
+  import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
   import { command, query, Problem, type QueryResult, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
@@ -258,7 +260,7 @@
     {#if gesperrt}<p class="note" data-testid="gesperrt">{t('ja.lesend')}</p>{/if}
 
     <div class="fortschritt" role="progressbar" aria-valuemin="0" aria-valuemax={SCHRITTE.length} aria-valuenow={erledigt} aria-label={t('ja.fortschritt', { n: erledigt, m: SCHRITTE.length })}><span style="width: {(erledigt / SCHRITTE.length) * 100}%"></span></div>
-    <nav class="tabs schritte" aria-label={t('ja.schritte')}>
+    <nav class="tabs schritte" use:reiter aria-label={t('ja.schritte')}>
       <a href={`#${base}`} aria-current={schritt === 'uebersicht' ? 'page' : undefined}>{t('ja.s.uebersicht')}</a>
       {#each SCHRITTE as x, i (x)}
         <a href={`#${base}/${x}`} aria-current={schritt === x ? 'page' : undefined}><span class="nr" class:ok={fertig(x)} aria-label={fertig(x) ? t('ja.erledigt') : t('ja.offen')}>{#if fertig(x)}<Icon name="check" size={12} />{:else}{i + 1}{/if}</span>{t(`ja.s.${x}` as Key)}</a>
@@ -328,7 +330,7 @@
                 </div>
                 <fieldset>
                   <legend>{t('av.ja')}: {t('ja.gr.holding.klasse')}</legend>
-                  <label class="check"><input type="radio" name="hk" value="kleinst" bind:group={holdingKlasse} /> <span>{t('ja.gr.kleinst')}</span></label>
+                  <label class="check"><input type="radio" name="hk" value="kleinst" bind:group={holdingKlasse} /> <span><Glosse text={t('ja.gr.kleinst')} imLink /></span></label>
                   <label class="check"><input type="radio" name="hk" value="klein" bind:group={holdingKlasse} /> <span>{t('ja.gr.klein')}</span></label>
                   <button type="button" class="btn" disabled={!holdingKlasse} onclick={() => angabe('holding', { nur_beteiligungen: true, klasse: holdingKlasse })}>{t('ja.antworten')}</button>
                 </fieldset>
@@ -582,7 +584,7 @@
       {/if}
 
       <section class="block">
-        <h2>{t('jw.b')}</h2>
+        <h2><Glosse text={t('jw.b')} /></h2>
         <p>{t('jw.b.line')}</p>
         {#if berichtigung}
           <p class="note attn">{t('jw.b.laeuft')}</p>

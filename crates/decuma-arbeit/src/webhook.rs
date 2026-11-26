@@ -269,16 +269,11 @@ fn typen_pruefen(e: &[String]) -> Result<(), Error> {
             Error::new(Code::Validation, "name at least one event type").de("Nenne mindestens einen Ereignistyp.")
         );
     }
-    if let Some(t) = e.iter().find(|t| ereignisse::typ(t).is_none()) {
-        return Err(Error::new(Code::Validation, format!("unknown event type {t:?}"))
-            .de(format!("Unbekannter Ereignistyp {t:?}."))
-            .next("Use the types of ereignis.typen.")
-            .next_de("Nimm die Typen aus der Liste der Ereignistypen (ereignis.typen)."));
-    }
-    Ok(())
+    ereignisse::typen_pruefen(e)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "WebhookAnlegenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AnlegenPayload {
     pub url: String,
@@ -331,6 +326,7 @@ impl Command for Anlegen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "WebhookAendernPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AendernPayload {
     pub webhook_id: Uuid,
@@ -393,6 +389,7 @@ impl Command for Rotieren {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "WebhookPausierenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct PausierenPayload {
     pub webhook_id: Uuid,
@@ -460,9 +457,7 @@ impl Command for Loeschen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct WebhookListe;
 
@@ -700,11 +695,7 @@ impl Zusteller {
             mit.push((id, url, g));
         }
         let ziele = mit;
-        let daten = if gezielt.is_some() {
-            event.payload.get("daten").cloned().unwrap_or(Value::Null)
-        } else {
-            event.payload.clone()
-        };
+        let daten = ereignisse::daten(&event.event_type, &event.payload);
         for (id, _, _) in &ziele {
             sqlx::query(
                 "insert into webhook_zustellung (mandant_id, id, webhook_id, event_id, ereignis_typ, erstellt_am, status)

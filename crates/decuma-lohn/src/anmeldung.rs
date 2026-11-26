@@ -13,7 +13,6 @@ use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use decuma_mandant::fristen::{self, Frist, Lage};
 use decuma_meldung::angaben::{self, Fakten};
-use decuma_meldung::befehle::Steuerzahlung;
 use decuma_meldung::{eur, tx};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -163,6 +162,7 @@ async fn formular(ctx: &mut Ctx, tag: NaiveDate) -> Result<Formular, Error> {
 
 /// One Abrechnung behind a Kennzahl.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AnmeldungHerkunft")]
 pub struct Herkunft {
     pub monat: String,
     pub personalnummer: u32,
@@ -170,6 +170,7 @@ pub struct Herkunft {
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AnmeldungKennzahl")]
 pub struct Kennzahl {
     pub kz: String,
     /// The line and the official wording of the form.
@@ -720,6 +721,7 @@ pub struct NichtUnterstuetzt {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Anmeldung")]
 pub struct Anmeldung {
     pub meldung: String,
     /// The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`.
@@ -1307,39 +1309,6 @@ pub(crate) async fn gemeldet(ctx: &mut Ctx, betrieb: Uuid, monat: NaiveDate) -> 
     .bind(monat)
     .fetch_one(ctx.db())
     .await?)
-}
-
-/// The Lohnsteuer to pay (Kennzahl 83 above zero) whose payment day falls from `von` to `bis`: the
-/// Anmeldungen of a Betrieb for every period with settled runs. Read by Liquidität beside the
-/// Voranmeldungen.
-pub async fn steuerzahlungen(
-    ctx: &mut Ctx,
-    betrieb: Uuid,
-    von: NaiveDate,
-    bis: NaiveDate,
-) -> Result<Vec<Steuerzahlung>, Error> {
-    let mut out = vec![];
-    for z in perioden(ctx, betrieb).await? {
-        // A period that cannot be computed yet (a month not settled) owes nothing known yet.
-        let Ok(s) = stand(ctx, Some(betrieb), &z).await else {
-            continue;
-        };
-        let betrag = s.betrag();
-        if let Some(tag) = s.frist.as_ref().and_then(|f| f.zahlung_bis)
-            && betrag > Decimal::ZERO
-            && tag >= von
-            && tag <= bis
-        {
-            out.push(Steuerzahlung {
-                meldung: s.meldung.clone(),
-                bezeichnung: format!("Lohnsteuer-Anmeldung {z}"),
-                faellig_am: tag,
-                betrag,
-                bezahlt: false,
-            });
-        }
-    }
-    Ok(out)
 }
 
 /// The Anmeldungszeiträume of a Betrieb that hold a settled run, oldest first.

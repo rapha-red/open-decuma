@@ -18,6 +18,7 @@ use sqlx::PgPool;
 static EINGEBAUT: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../regelwerk");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "RegelwerkArt")]
 #[serde(rename_all = "snake_case")]
 pub enum Art {
     Kontenrahmen,
