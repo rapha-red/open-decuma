@@ -1651,7 +1651,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
 }
 
 /// Puts the warnings into the result: as the field `warnungen` of an object result, or around any
-/// other result as `{"result": ..., "warnungen": [...]}`. Without warnings the result is unchanged.
+/// other result as `{"result": ..., "warnings": [...]}`. Without warnings the result is unchanged.
 fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     if warnungen.is_empty() {
         return out;
@@ -1659,10 +1659,10 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     let w = serde_json::to_value(warnungen).expect("warnings serialise");
     match out {
         Value::Object(mut map) => {
-            map.insert("warnungen".into(), w);
+            map.insert("warnings".into(), w);
             Value::Object(map)
         }
-        other => serde_json::json!({ "result": other, "warnungen": w }),
+        other => serde_json::json!({ "result": other, "warnings": w }),
     }
 }
 
@@ -1670,13 +1670,13 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
 /// arrived before (unless the first result carries one already): a caller that delivers the same
 /// file again under the same key learns that it is a duplicate.
 fn wiederholt(result: Value, sprache: Sprache) -> Value {
-    let hat = result["warnungen"]
+    let hat = result["warnings"]
         .as_array()
         .is_some_and(|w| w.iter().any(|w| w["code"] == "duplicate"));
     if hat {
         return result;
     }
-    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnungen"].clone()).unwrap_or_default();
+    let mut warnungen: Vec<Warnung> = serde_json::from_value(result["warnings"].clone()).unwrap_or_default();
     warnungen.push(Warnung {
         code: "duplicate".into(),
         text: sprache
@@ -1688,7 +1688,7 @@ fn wiederholt(result: Value, sprache: Sprache) -> Value {
     });
     let mut out = result;
     if let Value::Object(map) = &mut out {
-        map.remove("warnungen");
+        map.remove("warnings");
     }
     with_warnings(out, warnungen)
 }

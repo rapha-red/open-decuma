@@ -602,9 +602,6 @@
       "AbgleichenPayload": {
         "additionalProperties": false,
         "properties": {
-          "key": {
-            "type": "string"
-          },
           "konto": {
             "default": null,
             "type": [
@@ -628,6 +625,9 @@
               "null"
             ]
           },
+          "schluessel": {
+            "type": "string"
+          },
           "umsatz_id": {
             "format": "uuid",
             "type": "string"
@@ -639,7 +639,7 @@
         },
         "required": [
           "year",
-          "key",
+          "schluessel",
           "umsatz_id"
         ],
         "type": "object"
@@ -816,7 +816,7 @@
       "AbschlussAngabePayload": {
         "additionalProperties": false,
         "properties": {
-          "key": {
+          "schluessel": {
             "description": "hebesatz, verlustvortrag_koerperschaftsteuer and verlustvortrag_gewerbesteuer (`betrag`, the\nremaining amount of the last Feststellungsbescheid, 0 if none), arbeitnehmer, vorjahr, holding,\nrueckstellung_<art>,\nrechnungsabgrenzung_<n>, verzicht_<schluessel>, haftungsverhaeltnisse, vorschuesse_geschaeftsfuehrer,\neinzelwertberichtigung (`betrag`, and `posten_id` of the Forderung: its final loss in a later\nyear takes the posted amount first, receivable.write_off).",
             "type": "string"
           },
@@ -828,7 +828,7 @@
         },
         "required": [
           "year",
-          "key",
+          "schluessel",
           "wert"
         ],
         "type": "object"
@@ -890,9 +890,6 @@
             "description": "Where it is fixed (a route of the app).",
             "type": "string"
           },
-          "key": {
-            "type": "string"
-          },
           "marker": {
             "anyOf": [
               {
@@ -917,6 +914,9 @@
             },
             "type": "array"
           },
+          "schluessel": {
+            "type": "string"
+          },
           "stand": {
             "description": "geprueft, hinweis or offen.",
             "type": "string"
@@ -926,7 +926,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "stand",
           "text",
           "city",
@@ -1010,9 +1010,6 @@
             },
             "type": "array"
           },
-          "key": {
-            "type": "string"
-          },
           "kind": {
             "$ref": "#/components/schemas/BuchungenArt"
           },
@@ -1047,6 +1044,9 @@
             },
             "type": "array"
           },
+          "schluessel": {
+            "type": "string"
+          },
           "state": {
             "description": "vorgeschlagen, gebucht, abgelehnt, ueberholt (posted, recomputed differently), frage.",
             "type": "string"
@@ -1059,7 +1059,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "nr",
           "kind",
           "title",
@@ -1358,7 +1358,7 @@
               "null"
             ]
           },
-          "key": {
+          "schluessel": {
             "type": "string"
           },
           "transmitted": {
@@ -1369,7 +1369,7 @@
           }
         },
         "required": [
-          "key"
+          "schluessel"
         ],
         "type": "object"
       },
@@ -2128,9 +2128,6 @@
           "feld": {
             "type": "string"
           },
-          "key": {
-            "type": "string"
-          },
           "proposal": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -2138,10 +2135,13 @@
               "number",
               "null"
             ]
+          },
+          "schluessel": {
+            "type": "string"
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "feld"
         ],
         "type": "object"
@@ -3110,7 +3110,7 @@
       "AnpassenPayload": {
         "additionalProperties": false,
         "properties": {
-          "key": {
+          "schluessel": {
             "type": "string"
           },
           "year": {
@@ -3120,7 +3120,7 @@
         },
         "required": [
           "year",
-          "key"
+          "schluessel"
         ],
         "type": "object"
       },
@@ -3301,7 +3301,7 @@
             "additionalProperties": false,
             "description": "Änderung der Bankverbindung: IBAN and account holder of a Bankkonto.",
             "properties": {
-              "bankkonto_id": {
+              "bank_account_id": {
                 "format": "uuid",
                 "type": "string"
               },
@@ -3312,7 +3312,7 @@
             },
             "required": [
               "formular",
-              "bankkonto_id"
+              "bank_account_id"
             ],
             "type": "object"
           },
@@ -3347,11 +3347,11 @@
             "additionalProperties": false,
             "description": "Sonstige Nachricht an das Finanzamt: subject and free text.",
             "properties": {
-              "betreff": {
-                "type": "string"
-              },
               "formular": {
                 "const": "sonstige_nachricht",
+                "type": "string"
+              },
+              "subject": {
                 "type": "string"
               },
               "text": {
@@ -3360,7 +3360,7 @@
             },
             "required": [
               "formular",
-              "betreff",
+              "subject",
               "text"
             ],
             "type": "object"
@@ -4648,7 +4648,7 @@
             "description": "After the last Bankumsatz held (its booking day), else the opening balance."
           },
           "saldo_nicht_geprueft": {
-            "description": "Imports without a balance check (warning `balance_not_checked`) until their closing balance\nis entered (bank_import.check_balance).",
+            "description": "Imports without a balance check (warning `saldo_nicht_geprueft`) until their closing balance\nis entered (bank_import.check_balance).",
             "items": {
               "$ref": "#/components/schemas/OffeneSaldenpruefung"
             },
@@ -4833,14 +4833,7 @@
             "format": "uuid",
             "type": "string"
           },
-          "ende_zu_ende_referenz": {
-            "description": "The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "entry": {
+          "eintrag": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BankEintrag"
@@ -4850,6 +4843,13 @@
               }
             ],
             "description": "For an item of a batch entry: the entry it belongs to (its items show as one entry)."
+          },
+          "ende_zu_ende_referenz": {
+            "description": "The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iban": {
             "description": "Of the other side.",
@@ -4903,15 +4903,15 @@
             "format": "date",
             "type": "string"
           },
+          "quelle_url": {
+            "type": "string"
+          },
           "satz": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
-          },
-          "source_url": {
-            "type": "string"
           },
           "valid_from": {
             "format": "date",
@@ -4921,7 +4921,7 @@
         "required": [
           "satz",
           "valid_from",
-          "source_url",
+          "quelle_url",
           "abgerufen_am"
         ],
         "type": "object"
@@ -4959,7 +4959,7 @@
         "anyOf": [
           {
             "properties": {
-              "alle": {
+              "all": {
                 "items": {
                   "$ref": "#/components/schemas/Bedingung"
                 },
@@ -4967,7 +4967,7 @@
               }
             },
             "required": [
-              "alle"
+              "all"
             ],
             "type": "object"
           },
@@ -5580,6 +5580,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "quelle": {
+            "description": "person, port or struktur.",
+            "type": "string"
+          },
           "rationale": {
             "type": [
               "string",
@@ -5598,16 +5602,12 @@
               "string",
               "null"
             ]
-          },
-          "source": {
-            "description": "person, port or struktur.",
-            "type": "string"
           }
         },
         "required": [
           "id",
           "beleg_id",
-          "source",
+          "quelle",
           "recorded_by",
           "recorded_at",
           "felder"
@@ -10065,7 +10065,7 @@
             "format": "uuid",
             "type": "string"
           },
-          "entry_id": {
+          "eintrag_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -10075,7 +10075,7 @@
           }
         },
         "required": [
-          "entry_id",
+          "eintrag_id",
           "number",
           "buchung_id",
           "bestand"
@@ -10811,13 +10811,13 @@
       "EintragId": {
         "additionalProperties": false,
         "properties": {
-          "entry_id": {
+          "eintrag_id": {
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
-          "entry_id"
+          "eintrag_id"
         ],
         "type": "object"
       },
@@ -12339,10 +12339,10 @@
       "ErtragsteuerMarkierung": {
         "description": "A question of judgement with what triggered it and, where the result depends on it, the\nresults of each reading.",
         "properties": {
-          "key": {
+          "norm": {
             "type": "string"
           },
-          "norm": {
+          "schluessel": {
             "type": "string"
           },
           "trigger": {
@@ -12374,7 +12374,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "norm",
           "trigger",
           "varianten"
@@ -12393,15 +12393,15 @@
               "null"
             ]
           },
-          "key": {
+          "norm": {
             "type": "string"
           },
-          "norm": {
+          "schluessel": {
             "type": "string"
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "norm"
         ],
         "type": "object"
@@ -12416,9 +12416,6 @@
               "number",
               "null"
             ]
-          },
-          "key": {
-            "type": "string"
           },
           "norm": {
             "type": "string"
@@ -12435,10 +12432,13 @@
           },
           "origin": {
             "$ref": "#/components/schemas/ErtragsteuerHerkunft"
+          },
+          "schluessel": {
+            "type": "string"
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "norm",
           "origin"
         ],
@@ -12544,7 +12544,7 @@
               "null"
             ]
           },
-          "key": {
+          "schluessel": {
             "type": "string"
           },
           "transmitted": {
@@ -12555,7 +12555,7 @@
           }
         },
         "required": [
-          "key"
+          "schluessel"
         ],
         "type": "object"
       },
@@ -12793,7 +12793,7 @@
           "norm": {
             "type": "string"
           },
-          "source": {
+          "quelle": {
             "description": "regel, port, api.",
             "type": "string"
           },
@@ -12815,7 +12815,7 @@
           }
         },
         "required": [
-          "source",
+          "quelle",
           "title",
           "text",
           "norm",
@@ -14656,14 +14656,14 @@
           "kennung": {
             "type": "string"
           },
+          "quelle_url": {
+            "type": "string"
+          },
           "rundung": {
             "items": {
               "$ref": "#/components/schemas/Rundungsparameter"
             },
             "type": "array"
-          },
-          "source_url": {
-            "type": "string"
           },
           "valid_from": {
             "format": "date",
@@ -14673,7 +14673,7 @@
         "required": [
           "kennung",
           "valid_from",
-          "source_url",
+          "quelle_url",
           "abgerufen_am",
           "rundung"
         ],
@@ -14700,14 +14700,14 @@
             },
             "type": "array"
           },
+          "quelle_url": {
+            "type": "string"
+          },
           "rundung": {
             "items": {
               "$ref": "#/components/schemas/Rundungsparameter"
             },
             "type": "array"
-          },
-          "source_url": {
-            "type": "string"
           },
           "valid_from": {
             "format": "date",
@@ -14724,7 +14724,7 @@
         "required": [
           "kennung",
           "valid_from",
-          "source_url",
+          "quelle_url",
           "abgerufen_am",
           "rundung",
           "kennzahlen",
@@ -14743,9 +14743,6 @@
               "null"
             ]
           },
-          "key": {
-            "type": "string"
-          },
           "kind": {
             "type": "string"
           },
@@ -14761,8 +14758,11 @@
               "null"
             ]
           },
-          "source": {
+          "quelle": {
             "$ref": "#/components/schemas/Fundstelle"
+          },
+          "schluessel": {
+            "type": "string"
           },
           "zeile": {
             "format": "uint32",
@@ -14771,13 +14771,13 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "zeile",
           "kind",
           "einheit",
           "label",
           "name",
-          "source"
+          "quelle"
         ],
         "type": "object"
       },
@@ -14852,10 +14852,6 @@
             "description": "Hauptvordruck, N, Vorsorgeaufwand, Sonderausgaben, Kind, Außergewöhnliche Belastungen,\nHaushaltsnahe Aufwendungen, V, R, S, G.",
             "type": "string"
           },
-          "key": {
-            "description": "Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`.",
-            "type": "string"
-          },
           "name": {
             "description": "The official wording of the line, or the heading of the section where no line is documented.",
             "type": "string"
@@ -14877,8 +14873,12 @@
               "null"
             ]
           },
-          "source": {
+          "quelle": {
             "description": "kb document the line is read from.",
+            "type": "string"
+          },
+          "schluessel": {
+            "description": "Stable key of the value in the Meldungsstand: `<anlage>[.<person a|b>][.<objekt n>].<zeile or name>`.",
             "type": "string"
           },
           "wert": {
@@ -14895,11 +14895,11 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "anlage",
           "name",
           "wert",
-          "source"
+          "quelle"
         ],
         "type": "object"
       },
@@ -14947,18 +14947,18 @@
       "Frage": {
         "description": "A required Angabe that is missing, with its question: it blocks the Freigabe.",
         "properties": {
-          "key": {
-            "type": "string"
-          },
           "norm": {
             "type": "string"
           },
           "question": {
             "type": "string"
+          },
+          "schluessel": {
+            "type": "string"
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "question",
           "norm"
         ],
@@ -15108,6 +15108,9 @@
           "period": {
             "$ref": "#/components/schemas/ZeitraumInfo"
           },
+          "quelle_url": {
+            "type": "string"
+          },
           "schonfrist_bis": {
             "description": "The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no\nSäumniszuschlag. Not a Frist of its own (kb fristen/feiertage-und-fristverschiebung.md,\n\"Folgen für die Software\"); none without a payment or for cash and cheque.",
             "format": "date",
@@ -15115,9 +15118,6 @@
               "string",
               "null"
             ]
-          },
-          "source_url": {
-            "type": "string"
           },
           "tage": {
             "description": "Days from today to `abgabe_bis`, negative when passed.",
@@ -15143,7 +15143,7 @@
           "lage",
           "tage",
           "norm",
-          "source_url"
+          "quelle_url"
         ],
         "type": "object"
       },
@@ -15987,7 +15987,7 @@
             "format": "date",
             "type": "string"
           },
-          "source_url": {
+          "quelle_url": {
             "type": "string"
           },
           "valid_from": {
@@ -15997,7 +15997,7 @@
         },
         "required": [
           "valid_from",
-          "source_url",
+          "quelle_url",
           "abgerufen_am"
         ],
         "type": "object"
@@ -16251,7 +16251,7 @@
                       "number"
                     ]
                   },
-                  "monate": {
+                  "months": {
                     "format": "uint32",
                     "minimum": 0,
                     "type": "integer"
@@ -16259,7 +16259,7 @@
                 },
                 "required": [
                   "lohnsteuer",
-                  "monate"
+                  "months"
                 ],
                 "type": "object"
               }
@@ -16320,7 +16320,7 @@
       },
       "GueltigKategorie": {
         "properties": {
-          "entries": {
+          "eintraege": {
             "items": {
               "$ref": "#/components/schemas/Kategorie"
             },
@@ -16332,34 +16332,34 @@
         },
         "required": [
           "version",
-          "entries"
+          "eintraege"
         ],
         "type": "object"
       },
       "GueltigPayload": {
         "additionalProperties": false,
         "properties": {
-          "date": {
+          "art": {
+            "$ref": "#/components/schemas/RegelwerkArt"
+          },
+          "datum": {
             "format": "date",
             "type": "string"
           },
           "kennung": {
             "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/RegelwerkArt"
           }
         },
         "required": [
-          "kind",
+          "art",
           "kennung",
-          "date"
+          "datum"
         ],
         "type": "object"
       },
       "GueltigSteuerschluessel": {
         "properties": {
-          "entries": {
+          "eintraege": {
             "items": {
               "$ref": "#/components/schemas/Steuerschluessel"
             },
@@ -16371,7 +16371,7 @@
         },
         "required": [
           "version",
-          "entries"
+          "eintraege"
         ],
         "type": "object"
       },
@@ -16382,43 +16382,43 @@
             "format": "date",
             "type": "string"
           },
-          "content": {
-            "description": "The entries, each with its `schluessel`; internal fields removed (ADR 0039)."
-          },
-          "kennung": {
-            "type": "string"
-          },
-          "kind": {
+          "art": {
             "$ref": "#/components/schemas/RegelwerkArt"
           },
-          "loaded_at": {
+          "geladen_am": {
             "format": "date-time",
             "type": "string"
           },
-          "source_url": {
-            "type": "string"
-          },
-          "valid_from": {
+          "gueltig_ab": {
             "format": "date",
             "type": "string"
           },
-          "valid_until": {
+          "gueltig_bis": {
             "description": "Inclusive; none means open-ended.",
             "format": "date",
             "type": [
               "string",
               "null"
             ]
+          },
+          "inhalt": {
+            "description": "The entries, each with its `schluessel`; internal fields removed (ADR 0039)."
+          },
+          "kennung": {
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": "string"
           }
         },
         "required": [
-          "kind",
+          "art",
           "kennung",
-          "valid_from",
-          "source_url",
+          "gueltig_ab",
+          "quelle_url",
           "abgerufen_am",
-          "loaded_at",
-          "content"
+          "geladen_am",
+          "inhalt"
         ],
         "type": "object"
       },
@@ -16600,7 +16600,7 @@
           "norm": {
             "type": "string"
           },
-          "source_url": {
+          "quelle_url": {
             "type": "string"
           },
           "text": {
@@ -16610,7 +16610,7 @@
         "required": [
           "text",
           "norm",
-          "source_url"
+          "quelle_url"
         ],
         "type": "object"
       },
@@ -16707,7 +16707,7 @@
                 "type": "null"
               }
             ],
-            "description": "As the file states it; none for a file without balances (Rückfrage `balance_not_checked`)."
+            "description": "As the file states it; none for a file without balances (Rückfrage `saldo_nicht_geprueft`)."
           },
           "bank_account_id": {
             "format": "uuid",
@@ -17194,10 +17194,10 @@
       "JahrMeldungMarkierung": {
         "description": "A question of judgement the person confirms having seen before the Freigabe.",
         "properties": {
-          "key": {
+          "norm": {
             "type": "string"
           },
-          "norm": {
+          "schluessel": {
             "type": "string"
           },
           "title": {
@@ -17211,7 +17211,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "title",
           "norm",
           "trigger"
@@ -17266,9 +17266,6 @@
       "JahrMeldungZeile": {
         "description": "One line of a scheme as shown and as entered.",
         "properties": {
-          "key": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -17285,6 +17282,9 @@
             "description": "berechnet, angabe, markierung or rechenschritt.",
             "type": "string"
           },
+          "schluessel": {
+            "type": "string"
+          },
           "wert": {
             "description": "None: the line does not apply (\"entfällt\"), or NIL in the E-Bilanz.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -17296,7 +17296,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "name",
           "origin"
         ],
@@ -17756,7 +17756,7 @@
             "$ref": "#/components/schemas/AngabenPayload",
             "description": "The answers the calendar reads."
           },
-          "entries": {
+          "eintraege": {
             "items": {
               "$ref": "#/components/schemas/KalenderEintrag"
             },
@@ -17769,7 +17769,7 @@
         },
         "required": [
           "year",
-          "entries",
+          "eintraege",
           "angaben"
         ],
         "type": "object"
@@ -18100,7 +18100,7 @@
             "format": "date",
             "type": "string"
           },
-          "entry_id": {
+          "eintrag_id": {
             "format": "uuid",
             "type": "string"
           },
@@ -18131,7 +18131,7 @@
           }
         },
         "required": [
-          "entry_id",
+          "eintrag_id",
           "number",
           "date",
           "recorded_at",
@@ -18195,18 +18195,18 @@
               "number"
             ]
           },
+          "eintraege": {
+            "items": {
+              "$ref": "#/components/schemas/KasseEintrag"
+            },
+            "type": "array"
+          },
           "endbestand": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
               "number"
             ]
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/KasseEintrag"
-            },
-            "type": "array"
           },
           "kasse": {
             "$ref": "#/components/schemas/Kasse"
@@ -18215,7 +18215,7 @@
         "required": [
           "kasse",
           "anfangsbestand",
-          "entries",
+          "eintraege",
           "endbestand"
         ],
         "type": "object"
@@ -18230,7 +18230,7 @@
               "number"
             ]
           },
-          "entry": {
+          "eintrag": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Eingetragen"
@@ -18292,13 +18292,6 @@
             "format": "date",
             "type": "string"
           },
-          "direction": {
-            "description": "ausgabe or einnahme.",
-            "type": "string"
-          },
-          "key": {
-            "type": "string"
-          },
           "konto": {
             "type": "string"
           },
@@ -18318,18 +18311,7 @@
               "null"
             ]
           },
-          "proposal": {
-            "default": null,
-            "description": "The rate a capture form preselects for such a Kategorie (never booked without the answer).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "satz": {
-            "type": "string"
-          },
-          "source": {
+          "quelle": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Quelle"
@@ -18340,7 +18322,17 @@
             ],
             "writeOnly": true
           },
-          "source_url": {
+          "quelle_url": {
+            "type": "string"
+          },
+          "richtung": {
+            "description": "ausgabe or einnahme.",
+            "type": "string"
+          },
+          "satz": {
+            "type": "string"
+          },
+          "schluessel": {
             "type": "string"
           },
           "steuerschluessel": {
@@ -18349,15 +18341,23 @@
             },
             "description": "Rate (\"19\", \"7\", \"0\" without tax) to Steuerschlüssel.",
             "type": "object"
+          },
+          "vorschlag": {
+            "default": null,
+            "description": "The rate a capture form preselects for such a Kategorie (never booked without the answer).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "satz",
-          "direction",
+          "richtung",
           "konto",
           "steuerschluessel",
-          "source_url",
+          "quelle_url",
           "abgerufen_am"
         ],
         "type": "object"
@@ -18495,9 +18495,6 @@
               "null"
             ]
           },
-          "key": {
-            "type": "string"
-          },
           "kind": {
             "type": "string"
           },
@@ -18513,8 +18510,11 @@
               "null"
             ]
           },
-          "source": {
+          "quelle": {
             "$ref": "#/components/schemas/Fundstelle"
+          },
+          "schluessel": {
+            "type": "string"
           },
           "zeile": {
             "format": "uint32",
@@ -18523,12 +18523,12 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "zeile",
           "kind",
           "label",
           "name",
-          "source",
+          "quelle",
           "einheit",
           "exakt",
           "gemeldet",
@@ -18938,6 +18938,12 @@
               "null"
             ]
           },
+          "quelle_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "role": {
             "description": "The function code asks the Kontenplan for: forderungen, verbindlichkeiten, bank, kasse,\ngesellschafter, privateinlage.",
             "type": [
@@ -18963,12 +18969,6 @@
           },
           "skr04": {
             "description": "The SKR04 Konto of the same content (another Kontenrahmen), which Steuerschlüssel and\nKategorien name.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source_url": {
             "type": [
               "string",
               "null"
@@ -19609,11 +19609,11 @@
             "description": "YYYY-MM.",
             "type": "string"
           },
-          "source": {
+          "quelle": {
             "description": "regelwerk or person.",
             "type": "string"
           },
-          "source_url": {
+          "quelle_url": {
             "type": [
               "string",
               "null"
@@ -19634,7 +19634,7 @@
           "waehrung",
           "month",
           "exchange_rate",
-          "source",
+          "quelle",
           "fundstelle"
         ],
         "type": "object"
@@ -21033,6 +21033,15 @@
         "additionalProperties": false,
         "description": "The parameters of a list query; every field is optional.",
         "properties": {
+          "bis": {
+            "default": null,
+            "description": "Up to this day (inclusive).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "filter": {
             "additionalProperties": {
               "items": {
@@ -21047,15 +21056,6 @@
           "format": {
             "$ref": "#/components/schemas/Format",
             "description": "json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file\nin `datei`."
-          },
-          "from_date": {
-            "default": null,
-            "description": "From this day on (inclusive), over the list's date column.",
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "page": {
             "default": null,
@@ -21093,9 +21093,9 @@
               "null"
             ]
           },
-          "to_date": {
+          "von": {
             "default": null,
-            "description": "Up to this day (inclusive).",
+            "description": "From this day on (inclusive), over the list's date column.",
             "format": "date",
             "type": [
               "string",
@@ -21335,11 +21335,11 @@
           "empfaenger": {
             "type": "string"
           },
-          "key": {
-            "type": "string"
-          },
           "reason": {
             "description": "Why, with the next step.",
+            "type": "string"
+          },
+          "schluessel": {
             "type": "string"
           },
           "verwendungszweck": {
@@ -21350,7 +21350,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "empfaenger",
           "amount",
           "reason"
@@ -21680,10 +21680,6 @@
               "null"
             ]
           },
-          "key": {
-            "description": "Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,\n`beitraege-<Einzugsstelle>`.",
-            "type": "string"
-          },
           "lastschrift": {
             "description": "Collected by mandate on the due day: no transfer; open until the debit is matched.",
             "type": "boolean"
@@ -21709,6 +21705,10 @@
             "description": "The rule behind the day, in words with its norm.",
             "type": "string"
           },
+          "schluessel": {
+            "description": "Stable key of the item within the month: `nettolohn-<arbeitnehmer_id>`, `lohnsteuer`,\n`beitraege-<Einzugsstelle>`.",
+            "type": "string"
+          },
           "verwendungszweck": {
             "description": "The proposed purpose; the transfer file takes another one per item.",
             "type": [
@@ -21718,7 +21718,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "group",
           "empfaenger",
           "amount",
@@ -27472,6 +27472,12 @@
               "null"
             ]
           },
+          "quelle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "quote_id": {
             "format": "uuid",
             "type": [
@@ -27502,12 +27508,6 @@
           },
           "sender": {
             "$ref": "#/components/schemas/Absender"
-          },
-          "source": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "state": {
             "type": "string"
@@ -27775,17 +27775,17 @@
               "null"
             ]
           },
-          "rechnungsdatum": {
-            "format": "date",
-            "type": "string"
-          },
-          "source": {
+          "quelle": {
             "default": null,
             "description": "The source system (\"Shop\"); default hochgeladen (an own Rechnung uploaded).",
             "type": [
               "string",
               "null"
             ]
+          },
+          "rechnungsdatum": {
+            "format": "date",
+            "type": "string"
           },
           "steuersatz": {
             "default": null,
@@ -28236,14 +28236,14 @@
               "number"
             ]
           },
-          "rechnungsdatum": {
-            "format": "date",
+          "quelle": {
             "type": [
               "string",
               "null"
             ]
           },
-          "source": {
+          "rechnungsdatum": {
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -28668,7 +28668,7 @@
           "kind": {
             "type": "string"
           },
-          "source_url": {
+          "quelle_url": {
             "type": "string"
           },
           "valid_from": {
@@ -28680,7 +28680,7 @@
           "kind",
           "kennung",
           "valid_from",
-          "source_url",
+          "quelle_url",
           "abgerufen_am"
         ],
         "type": "object"
@@ -28728,21 +28728,21 @@
             "format": "date",
             "type": "string"
           },
+          "gueltig_ab": {
+            "format": "date",
+            "type": "string"
+          },
           "kennung": {
             "type": "string"
           },
-          "source_url": {
-            "type": "string"
-          },
-          "valid_from": {
-            "format": "date",
+          "quelle_url": {
             "type": "string"
           }
         },
         "required": [
           "kennung",
-          "valid_from",
-          "source_url",
+          "gueltig_ab",
+          "quelle_url",
           "abgerufen_am"
         ],
         "type": "object"
@@ -29221,7 +29221,7 @@
           "name": {
             "type": "string"
           },
-          "source": {
+          "quelle": {
             "$ref": "#/components/schemas/Fundstelle"
           },
           "wert": {
@@ -29231,7 +29231,7 @@
         "required": [
           "name",
           "wert",
-          "source"
+          "quelle"
         ],
         "type": "object"
       },
@@ -29307,7 +29307,7 @@
             "type": "string"
           },
           "delivery_id": {
-            "description": "The import without balances (`balance_not_checked` of the Bankkonto).",
+            "description": "The import without balances (`saldo_nicht_geprueft` of the Bankkonto).",
             "format": "uuid",
             "type": "string"
           },
@@ -30725,8 +30725,7 @@
           "behandlung": {
             "type": "string"
           },
-          "direction": {
-            "description": "ausgang or eingang.",
+          "bezeichnung": {
             "type": "string"
           },
           "eigenbeleg_zulaessig": {
@@ -30737,8 +30736,12 @@
             "description": "The tax must be declared by a Kleinunternehmer too (§ 18 Abs. 4a UStG).",
             "type": "boolean"
           },
-          "key": {
-            "type": "string"
+          "hinweis": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "konto_steuer": {
             "default": null,
@@ -30760,18 +30763,26 @@
             "description": "leistung, leistung_und_rechnung, rechnung (the issue of the invoice, § 13 Abs. 1 Nr. 3\nUStG), rechnung_spaetestens_folgemonat, keine, or offen\n(the period is not documented in the sources: no deciding day is stored, the Buchung warns).",
             "type": "string"
           },
-          "name": {
-            "type": "string"
-          },
           "norm": {
             "type": "string"
           },
-          "notice": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
+          "quelle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quelle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "writeOnly": true
+          },
+          "quelle_url": {
+            "type": "string"
+          },
+          "richtung": {
+            "description": "ausgang or eingang.",
+            "type": "string"
           },
           "satz": {
             "default": null,
@@ -30783,18 +30794,7 @@
               "null"
             ]
           },
-          "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Quelle"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "writeOnly": true
-          },
-          "source_url": {
+          "schluessel": {
             "type": "string"
           },
           "steuer_schuldet": {
@@ -30818,9 +30818,9 @@
           }
         },
         "required": [
-          "key",
-          "name",
-          "direction",
+          "schluessel",
+          "bezeichnung",
+          "richtung",
           "behandlung",
           "meldezeitraum",
           "zusammenfassende_meldung",
@@ -30828,7 +30828,7 @@
           "erklaerung_auch_kleinunternehmer",
           "norm",
           "vorsteuer",
-          "source_url",
+          "quelle_url",
           "abgerufen_am"
         ],
         "type": "object"
@@ -31298,10 +31298,6 @@
               "null"
             ]
           },
-          "key": {
-            "description": "Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,\n`jm-<jahr>-<arbeitnehmer_id>`.",
-            "type": "string"
-          },
           "kind": {
             "$ref": "#/components/schemas/SvMeldungsart"
           },
@@ -31311,6 +31307,10 @@
               "string",
               "null"
             ]
+          },
+          "schluessel": {
+            "description": "Stable key: `bn-<YYYY-MM>-<Einzugsstelle>`, `an-<arbeitnehmer_id>`, `ab-<arbeitnehmer_id>`,\n`jm-<jahr>-<arbeitnehmer_id>`.",
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -31327,7 +31327,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "kind",
           "title",
           "formular",
@@ -31413,7 +31413,7 @@
               "null"
             ]
           },
-          "key": {
+          "schluessel": {
             "type": "string"
           },
           "year": {
@@ -31423,7 +31423,7 @@
         },
         "required": [
           "year",
-          "key",
+          "schluessel",
           "am"
         ],
         "type": "object"
@@ -31643,7 +31643,7 @@
               "number"
             ]
           },
-          "months": {
+          "monate": {
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -32426,7 +32426,7 @@
       "UebernehmenPayload": {
         "additionalProperties": false,
         "properties": {
-          "key": {
+          "schluessel": {
             "default": null,
             "description": "One entry, or none for every computed one in order (\"Alle übernehmen\").",
             "type": [
@@ -32932,14 +32932,7 @@
             "format": "uuid",
             "type": "string"
           },
-          "ende_zu_ende_referenz": {
-            "description": "The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "entry": {
+          "eintrag": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BankEintrag"
@@ -32949,6 +32942,13 @@
               }
             ],
             "description": "For an item of a batch entry: the entry it belongs to (its items show as one entry)."
+          },
+          "ende_zu_ende_referenz": {
+            "description": "The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "iban": {
             "description": "Of the other side.",
@@ -33069,7 +33069,7 @@
           "gemerkt": {
             "type": "string"
           },
-          "key": {
+          "schluessel": {
             "description": "The BU-Schlüssel or the account.",
             "type": "string"
           },
@@ -33078,7 +33078,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "gemerkt",
           "table"
         ],
@@ -33232,9 +33232,6 @@
               "null"
             ]
           },
-          "key": {
-            "type": "string"
-          },
           "kind": {
             "description": "bu (a BU-Schlüssel without own Steuerschlüssel), konto_steuer (an account with a tax\nmeaning, used without a key: automatic function in the old program?), konto (an account the\nKontenrahmen does not know), zeile (a line: net account or tax).",
             "type": "string"
@@ -33244,6 +33241,9 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "schluessel": {
+            "type": "string"
           },
           "text": {
             "type": "string"
@@ -33259,7 +33259,7 @@
         },
         "required": [
           "kind",
-          "key",
+          "schluessel",
           "text",
           "rows"
         ],
@@ -33508,12 +33508,12 @@
               "null"
             ]
           },
-          "result": {
-            "description": "bestaetigt, ungueltig or nicht_moeglich.",
+          "quelle": {
+            "description": "fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no\nown German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).",
             "type": "string"
           },
-          "source": {
-            "description": "fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no\nown German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).",
+          "result": {
+            "description": "bestaetigt, ungueltig or nicht_moeglich.",
             "type": "string"
           },
           "status": {
@@ -33532,7 +33532,7 @@
           "ust_idnr",
           "result",
           "checked_at",
-          "source"
+          "quelle"
         ],
         "type": "object"
       },
@@ -33959,53 +33959,46 @@
             "format": "date",
             "type": "string"
           },
-          "kennung": {
-            "type": "string"
-          },
-          "kind": {
+          "art": {
             "$ref": "#/components/schemas/RegelwerkArt"
           },
-          "loaded_at": {
+          "geladen_am": {
             "format": "date-time",
             "type": "string"
           },
-          "source_url": {
-            "type": "string"
-          },
-          "valid_from": {
+          "gueltig_ab": {
             "format": "date",
             "type": "string"
           },
-          "valid_until": {
+          "gueltig_bis": {
             "description": "Inclusive; none means open-ended.",
             "format": "date",
             "type": [
               "string",
               "null"
             ]
+          },
+          "kennung": {
+            "type": "string"
+          },
+          "quelle_url": {
+            "type": "string"
           }
         },
         "required": [
-          "kind",
+          "art",
           "kennung",
-          "valid_from",
-          "source_url",
+          "gueltig_ab",
+          "quelle_url",
           "abgerufen_am",
-          "loaded_at"
+          "geladen_am"
         ],
         "type": "object"
       },
       "VersionenPayload": {
         "additionalProperties": false,
         "properties": {
-          "kennung": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "kind": {
+          "art": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RegelwerkArt"
@@ -34015,6 +34008,13 @@
               }
             ],
             "default": null
+          },
+          "kennung": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -34418,15 +34418,15 @@
           "next_step": {
             "$ref": "#/components/schemas/EingangSchritt"
           },
-          "question_open": {
-            "type": "boolean"
-          },
-          "source": {
+          "quelle": {
             "description": "How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).",
             "type": [
               "string",
               "null"
             ]
+          },
+          "question_open": {
+            "type": "boolean"
           },
           "state": {
             "type": "string"
@@ -35016,6 +35016,11 @@
             "additionalProperties": false,
             "description": "A column says debit or credit; the amount has no sign.",
             "properties": {
+              "column": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
               "haben": {
                 "type": "string"
               },
@@ -35025,16 +35030,11 @@
               },
               "soll": {
                 "type": "string"
-              },
-              "spalte": {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
               }
             },
             "required": [
               "kind",
-              "spalte",
+              "column",
               "soll",
               "haben"
             ],
@@ -35861,10 +35861,6 @@
               "null"
             ]
           },
-          "key": {
-            "description": "`schluessel` of the row.",
-            "type": "string"
-          },
           "konto": {
             "default": null,
             "description": "The Konto of the tax instead of the rule data (a kind they do not name, SKR03, or an\namount that differs from its Rückstellung); needs `begruendung`, never from a Regel.",
@@ -35886,6 +35882,10 @@
               "null"
             ]
           },
+          "schluessel": {
+            "description": "`schluessel` of the row.",
+            "type": "string"
+          },
           "year": {
             "format": "int32",
             "type": "integer"
@@ -35893,7 +35893,7 @@
         },
         "required": [
           "year",
-          "key",
+          "schluessel",
           "paid_on"
         ],
         "type": "object"
@@ -35980,10 +35980,6 @@
               "null"
             ]
           },
-          "key": {
-            "description": "Stable key of the row, to record it as paid.",
-            "type": "string"
-          },
           "kind": {
             "description": "meldung, sondervorauszahlung, vorauszahlung or bescheid.",
             "type": "string"
@@ -36003,6 +35999,10 @@
               "string",
               "null"
             ]
+          },
+          "schluessel": {
+            "description": "Stable key of the row, to record it as paid.",
+            "type": "string"
           },
           "solidaritaetszuschlag": {
             "description": "The Solidaritätszuschlag in `betrag`, shown apart.",
@@ -36031,7 +36031,7 @@
           }
         },
         "required": [
-          "key",
+          "schluessel",
           "steuerart",
           "year",
           "kind",

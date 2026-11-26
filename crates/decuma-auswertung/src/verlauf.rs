@@ -187,7 +187,7 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
         };
         let (objekt, objekt_id) = objekte(&command, &payload, &result);
         let warnungen: Vec<Warnung> =
-            serde_json::from_value(result.get("warnungen").cloned().unwrap_or(Value::Array(vec![])))
+            serde_json::from_value(result.get("warnings").cloned().unwrap_or(Value::Array(vec![])))
                 .unwrap_or_default();
         out.push((
             Verlaufseintrag {
