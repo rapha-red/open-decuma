@@ -748,6 +748,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "decuma-core",
+ "decuma-ports",
  "decuma-store",
  "hex",
  "ring",
@@ -899,6 +900,7 @@ name = "decuma-ports"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "lettre",
  "reqwest",
  "rust_decimal",

@@ -2,7 +2,9 @@
 //! open provider (ADR 0008): the mail port, the OCR port, the decision port and the generic
 //! chat-completions provider for both (`chat`, ADR 0045).
 
+pub mod bank;
 pub mod chat;
+pub mod runtime;
 
 use std::future::Future;
 use std::pin::Pin;
