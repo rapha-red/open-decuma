@@ -10308,7 +10308,7 @@ export interface components {
             amount: string | number;
             konto: string;
             /** @description "soll" or "haben". */
-            page: string;
+            seite: string;
         };
         BuchungstagFestlegung: {
             /**
@@ -10342,10 +10342,10 @@ export interface components {
              * @description The day that decides the Meldezeitraum.
              */
             meldedatum?: string | null;
-            page: components["schemas"]["Seite"];
             /** Format: int32 */
             pos: number;
             role?: components["schemas"]["Rolle"] | null;
+            seite: components["schemas"]["Seite"];
             steuerschluessel?: string | null;
             /** Format: date */
             steuerschluessel_version?: string | null;
@@ -18985,14 +18985,14 @@ export interface components {
             result: components["schemas"]["Monat"];
         };
         VorschauPayload: {
+            /** Format: uuid */
+            rule_id: string;
             /**
              * Format: uint
              * @description The page of `faelle` (1 is the first).
              * @default null
              */
-            page?: number | null;
-            /** Format: uuid */
-            rule_id: string;
+            seite?: number | null;
             /**
              * @default {
              *       "bis": null,
@@ -19425,7 +19425,7 @@ export interface components {
              */
             cost_center_id?: string | null;
             konto: string;
-            page: components["schemas"]["Seite"];
+            seite: components["schemas"]["Seite"];
             /**
              * @description The tax as the invoice states it; computed when absent.
              * @default null

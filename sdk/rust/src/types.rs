@@ -2607,7 +2607,7 @@ pub struct BuchungenZeile {
     pub amount: rust_decimal::Decimal,
     pub konto: String,
     /// "soll" or "haben".
-    pub page: String,
+    pub seite: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2638,10 +2638,10 @@ pub struct Buchungszeile {
     /// The day that decides the Meldezeitraum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meldedatum: Option<chrono::NaiveDate>,
-    pub page: Seite,
     pub pos: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<Rolle>,
+    pub seite: Seite,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuerschluessel: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11583,10 +11583,10 @@ pub struct VorschauAusgabe {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VorschauPayload {
+    pub rule_id: uuid::Uuid,
     /// The page of `faelle` (1 is the first).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<u64>,
-    pub rule_id: uuid::Uuid,
+    pub seite: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<Auswahl>,
 }
@@ -12006,7 +12006,7 @@ pub struct ZeileEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_center_id: Option<uuid::Uuid>,
     pub konto: String,
-    pub page: Seite,
+    pub seite: Seite,
     /// The tax as the invoice states it; computed when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,

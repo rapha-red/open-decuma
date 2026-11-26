@@ -7947,14 +7947,14 @@
           "konto": {
             "type": "string"
           },
-          "page": {
+          "seite": {
             "description": "\"soll\" or \"haben\".",
             "type": "string"
           }
         },
         "required": [
           "konto",
-          "page",
+          "seite",
           "amount"
         ],
         "type": "object"
@@ -8030,9 +8030,6 @@
               "null"
             ]
           },
-          "page": {
-            "$ref": "#/components/schemas/Seite"
-          },
           "pos": {
             "format": "int32",
             "type": "integer"
@@ -8046,6 +8043,9 @@
                 "type": "null"
               }
             ]
+          },
+          "seite": {
+            "$ref": "#/components/schemas/Seite"
           },
           "steuerschluessel": {
             "type": [
@@ -8064,7 +8064,7 @@
         "required": [
           "pos",
           "konto",
-          "page",
+          "seite",
           "amount",
           "bei_zahlung"
         ],
@@ -34858,7 +34858,11 @@
       "VorschauPayload": {
         "additionalProperties": false,
         "properties": {
-          "page": {
+          "rule_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "seite": {
             "default": null,
             "description": "The page of `faelle` (1 is the first).",
             "format": "uint",
@@ -34867,10 +34871,6 @@
               "integer",
               "null"
             ]
-          },
-          "rule_id": {
-            "format": "uuid",
-            "type": "string"
           },
           "selection": {
             "$ref": "#/components/schemas/Auswahl",
@@ -36117,7 +36117,7 @@
           "konto": {
             "type": "string"
           },
-          "page": {
+          "seite": {
             "$ref": "#/components/schemas/Seite"
           },
           "steuer": {
@@ -36149,7 +36149,7 @@
         },
         "required": [
           "konto",
-          "page",
+          "seite",
           "amount"
         ],
         "type": "object"

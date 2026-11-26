@@ -1590,7 +1590,7 @@ class BuchungenZeile(TypedDict):
     "One line of a Buchungssatz."
     amount: Decimal | str
     konto: str
-    page: str
+    seite: str
 
 
 class BuchungstagFestlegung(TypedDict):
@@ -1607,9 +1607,9 @@ class Buchungszeile(TypedDict):
     konto_bezeichnung: NotRequired[str | None]
     leistung_meldedatum: NotRequired[str | None]
     meldedatum: NotRequired[str | None]
-    page: Seite
     pos: int
     role: NotRequired[Rolle | None]
+    seite: Seite
     steuerschluessel: NotRequired[str | None]
     steuerschluessel_version: NotRequired[str | None]
 
@@ -7129,8 +7129,8 @@ class VorschauAusgabe(TypedDict):
 
 
 class VorschauPayload(TypedDict):
-    page: NotRequired[int | None]
     rule_id: str
+    seite: NotRequired[int | None]
     selection: NotRequired[Auswahl]
 
 
@@ -7401,7 +7401,7 @@ class ZeileEingabe(TypedDict):
     betrag_ist: NotRequired[BetragIst]
     cost_center_id: NotRequired[str | None]
     konto: str
-    page: Seite
+    seite: Seite
     steuer: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
     vorsteuer_abziehbar: NotRequired[bool | None]
