@@ -193,7 +193,7 @@ fn basis(p: &[String]) -> Vec<(&'static str, Value)> {
     let aufwand = |art: &str, betrag: &str| {
         (
             "input.set",
-            json!({ "year": 2025, "kind": "aufwand", "werte": { "kind": art, "amount": betrag } }),
+            json!({ "year": 2025, "kind": "aufwand", "werte": { "art": art, "amount": betrag } }),
         )
     };
     vec![
@@ -387,8 +387,8 @@ async fn the_base_household_through_rest_cli_and_mcp() {
     );
 
     // Idempotency: the same key with another payload.
-    let p1 = json!({ "year": 2025, "kind": "aufwand", "werte": { "kind": "spende", "amount": "10.00" } });
-    let p2 = json!({ "year": 2025, "kind": "aufwand", "werte": { "kind": "spende", "amount": "20.00" } });
+    let p1 = json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "amount": "10.00" } });
+    let p2 = json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "amount": "20.00" } });
     let (s, _) = i
         .post("/v1/commands/input.set", &t, Some(m), p1, Some("schluessel-1"))
         .await;
@@ -410,7 +410,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
         &t,
         m,
         "input.set",
-        json!({ "year": 2025, "id": spende, "kind": "aufwand", "werte": { "kind": "spende", "amount": "600.00" } }),
+        json!({ "year": 2025, "id": spende, "kind": "aufwand", "werte": { "art": "spende", "amount": "600.00" } }),
     )
     .await;
     let mut db = sqlx::PgConnection::connect_with(&i.db.admin.clone().database(&i.db.name))
@@ -740,7 +740,7 @@ async fn refusals_warnings_and_hinweise() {
             &t,
             &m,
             "input.set",
-            json!({ "year": 2025, "kind": "aufwand", "werte": { "kind": "spende", "amount": "1.00" } }),
+            json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "amount": "1.00" } }),
         )
         .await;
     assert_eq!(s, 422, "no Erklärung yet");
@@ -774,7 +774,7 @@ async fn refusals_warnings_and_hinweise() {
             &t,
             &m,
             "private.set_master_record",
-            json!({ "kind": "rente", "bezug": p[0], "werte": { "kind": "basis" } }),
+            json!({ "kind": "rente", "bezug": p[0], "werte": { "art": "basis" } }),
         )
         .await;
     assert_eq!(s, 422);
@@ -806,7 +806,7 @@ async fn refusals_warnings_and_hinweise() {
 
     // Cash for a craftsman: warning and no effect.
     let r = i
-        .ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "aufwand", "werte": { "kind": "handwerker", "amount": "1000.00", "ueberweisung": false } }))
+        .ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "handwerker", "amount": "1000.00", "ueberweisung": false } }))
         .await;
     assert!(codes(&r).contains(&"payment_method_not_eligible".to_string()), "{r}");
     let bar = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
@@ -819,7 +819,7 @@ async fn refusals_warnings_and_hinweise() {
             &m,
             "notice.record",
             json!({ "year": 2025, "title": "Spende an den Musterverein", "norm": "§ 10b EStG",
-              "proposal": { "kind": "aufwand", "werte": { "kind": "spende", "amount": "800.00" } } }),
+              "proposal": { "kind": "aufwand", "werte": { "art": "spende", "amount": "800.00" } } }),
         )
         .await;
     let ueb = i.ok(&t, &m, "notice.adopt", json!({ "id": h["id"] })).await;
@@ -860,7 +860,7 @@ async fn refusals_warnings_and_hinweise() {
             &t,
             &m,
             "private.set_master_record",
-            json!({ "kind": "rente", "bezug": p[0], "werte": { "kind": "basis", "start": "2024-07-01" } }),
+            json!({ "kind": "rente", "bezug": p[0], "werte": { "art": "basis", "start": "2024-07-01" } }),
         )
         .await;
     i.ok(
@@ -883,7 +883,7 @@ async fn refusals_warnings_and_hinweise() {
             &t,
             &m,
             "private.set_master_record",
-            json!({ "kind": "rente", "bezug": p[1], "werte": { "kind": "basis", "start": "2020-01-01" } }),
+            json!({ "kind": "rente", "bezug": p[1], "werte": { "art": "basis", "start": "2020-01-01" } }),
         )
         .await;
     let w = i
@@ -1281,7 +1281,7 @@ async fn readings_through_the_ports() {
                 vec![decuma_ports::HinweisVorschlag {
                     titel: "Spende an den Musterverein".into(),
                     norm: "§ 10b EStG".into(),
-                    vorschlag: json!({ "kind": "aufwand", "werte": { "kind": "spende", "amount": "800.00" } }),
+                    vorschlag: json!({ "kind": "aufwand", "werte": { "art": "spende", "amount": "800.00" } }),
                 }],
             )
         })
