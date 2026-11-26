@@ -631,8 +631,10 @@ impl MandantDaten {
     }
 }
 
-/// `eroeffnung`: an Eröffnungsbilanz, which takes the 4-digit Bundesfinanzamtsnummer while the
-/// Steuernummer is not known yet (Leitfaden B.14.3.1.18; FAQ E-Bilanz 2026-01).
+/// `eroeffnung`: an Eröffnungsbilanz. Without a Steuernummer its file is not made (the Leitfaden
+/// fixes no entity identifier for the Bundesfinanzamtsnummer); the next step is to transmit it once
+/// the Steuernummer has arrived, which costs no Frist (kb jahresabschluss/e-bilanz-xbrl-instanz.md,
+/// "Eröffnungsbilanz", ja-ebilanz-040).
 pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> Result<MandantDaten, Error> {
     type Mandant = (
         String,
@@ -672,16 +674,14 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
     let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", ende)
         .await
         .map_err(|_| Error::new(Code::Internal, "rule data verwaltung steuernummer"))?;
-    let bf4 = bufa
-        .as_ref()
-        .and_then(Value::as_str)
-        .filter(|b| {
-            eroeffnung
-                && steuernummer.as_deref().unwrap_or_default().trim().is_empty()
-                && b.len() == 4
-                && b.bytes().all(|c| c.is_ascii_digit())
-        })
-        .map(String::from);
+    if eroeffnung && steuernummer.as_deref().unwrap_or_default().trim().is_empty() {
+        return Err(conflict(
+            "the data file of the Eröffnungsbilanz is made once the Steuernummer is known",
+            "Die Datei der E-Bilanz zur Eröffnungsbilanz entsteht, sobald die Steuernummer bekannt ist.",
+            "Transmit it after receiving the Steuernummer: enter it in the master data and ask for the file again.",
+            "Nach Erhalt der Steuernummer übermitteln: Steuernummer in den Stammdaten eintragen und die Datei erneut anfordern",
+        ));
+    }
     let nummer = match decuma_mandant::steuernummer::elster(
         steuernummer.as_deref().unwrap_or_default(),
         land.as_ref().and_then(Value::as_str),
@@ -689,7 +689,6 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
         &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
     ) {
         Ok(n) => n,
-        Err(_) if bf4.is_some() => bf4.unwrap_or_default(),
         Err(f) => {
             return Err(conflict(
                 format!("the Steuernummer of the Mandant has no valid 13-digit ELSTER form yet ({f:?})"),

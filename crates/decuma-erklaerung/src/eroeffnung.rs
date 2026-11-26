@@ -26,8 +26,8 @@ fn anderes_programm(en: &str, de: &str) -> Error {
     conflict(
         en,
         de,
-        "Hand in the E-Bilanz of the Eröffnungsbilanz with another program.",
-        "E-Bilanz der Eröffnungsbilanz mit einem anderen Programm abgeben",
+        "Transmit the E-Bilanz of the Eröffnungsbilanz with another program or through a tax adviser; the Eröffnungsbilanz and its Buchungen stay.",
+        "E-Bilanz der Eröffnungsbilanz mit einem anderen Programm oder durch die Steuerberatung übermitteln; die Eröffnungsbilanz und ihre Buchungen bleiben",
     )
 }
 
@@ -126,7 +126,7 @@ pub struct OpeningBalanceSheetExportEbilanz;
 
 impl Command for OpeningBalanceSheetExportEbilanz {
     const NAME: &'static str = "opening_balance_sheet.export_ebilanz";
-    const DESCRIPTION: &'static str = "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.";
+    const DESCRIPTION: &'static str = "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.";
     const KIND: Kind = Kind::Query;
     type Payload = OpeningEbilanzPayload;
     type Output = Datei;

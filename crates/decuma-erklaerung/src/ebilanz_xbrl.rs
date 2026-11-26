@@ -32,8 +32,9 @@ pub struct Stammdaten<'a> {
     pub strasse: &'a str,
     pub plz: &'a str,
     pub ort: &'a str,
-    /// The 13-digit Steuernummer (ELSTER format); for an Eröffnungsbilanz without one the 4-digit
-    /// Bundesfinanzamtsnummer (Leitfaden B.14.3.1.18).
+    /// The 13-digit Steuernummer (ELSTER format), also for an Eröffnungsbilanz: the Leitfaden lets it
+    /// name the Bundesfinanzamtsnummer instead (B.14.3.1.18) but fixes no entity identifier for that
+    /// case (B.14.7), so this writer does not (kb jahresabschluss/e-bilanz-xbrl-instanz.md, ja-ebilanz-040).
     pub steuernummer: &'a str,
     /// GMBH or UG.
     pub rechtsform: &'a str,
@@ -86,8 +87,7 @@ fn geld(b: Betrag) -> String {
 pub fn hindernisse(i: &Instanz) -> Vec<String> {
     let mut v = vec![];
     let s = i.stammdaten.steuernummer;
-    let bf4 = i.art == Bilanzart::Eroeffnungsbilanz && s.len() == 4;
-    if !(s.len() == 13 || bf4) || !s.bytes().all(|b| b.is_ascii_digit()) {
+    if s.len() != 13 || !s.bytes().all(|b| b.is_ascii_digit()) {
         v.push("Die Steuernummer fehlt oder hat nicht 13 Ziffern.".into());
     }
     if i.stichtag >= i.am {
@@ -103,6 +103,11 @@ pub fn hindernisse(i: &Instanz) -> Vec<String> {
             }
             if i.lauf.bilanzgewinn || i.lauf.werte.keys().any(|k| k.starts_with("is.")) {
                 v.push("Die Eröffnungsbilanz enthält Erfolgskonten; sie zeigt nur Vermögen und Schulden.".into());
+            }
+            // With fixed assets the Anlagenspiegel is due (B.14.12.1) but no document says in which
+            // column assets brought in on the opening day stand (ja-ebilanz-041).
+            if i.lauf.werte.get("bs.ass.fixAss").is_some_and(|b| !b.is_zero()) {
+                v.push("Die Eröffnungsbilanz enthält Anlagevermögen.".into());
             }
         }
         _ => {}
@@ -238,11 +243,9 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         "genInfo.company.id.legalStatus",
         &[&format!("legalStatus.{}", st.rechtsform)],
     );
-    // Without a Steuernummer an Eröffnungsbilanz names the Bundesfinanzamtsnummer (B.14.3.1.18).
-    let id = if st.steuernummer.len() == 4 { "BF4" } else { "ST13" };
     let _ = writeln!(
         w,
-        r#"  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.{id} contextRef="{D}">{}</de-gcd:genInfo.company.id.idNo.type.companyId.{id}></de-gcd:genInfo.company.id.idNo>"#,
+        r#"  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="{D}">{}</de-gcd:genInfo.company.id.idNo.type.companyId.ST13></de-gcd:genInfo.company.id.idNo>"#,
         st.steuernummer
     );
     wert(w, "genInfo.company.id.location.street", st.strasse);

@@ -1826,6 +1826,10 @@ fn zeilen_vergleichen(sp: &Anlagenspiegel, soll: &[Value], diff: &mut Vec<String
 /// The Eröffnungsbilanz of the Muster GmbH on 2027-01-04 (ja-ebilanz-038): Bank 1800 to
 /// gezeichnetes Kapital 2900, 25.000,00, first Wirtschaftsjahr the calendar year.
 fn eroeffnung_instanz(steuernummer: &str) -> Result<String, Vec<String>> {
+    eroeffnung_instanz_mit(steuernummer, &[("1800", 25000), ("2900", -25000)])
+}
+
+fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<String, Vec<String>> {
     use decuma_erklaerung::ebilanz_xbrl::{Bilanzart, Instanz, Stammdaten, instanz};
     let saldo = |konto: &str, b: i64| decuma_erklaerung::ebilanz::Saldo {
         konto: konto.into(),
@@ -1836,7 +1840,7 @@ fn eroeffnung_instanz(steuernummer: &str) -> Result<String, Vec<String>> {
     };
     let t = taxonomie().expect("positions");
     let l = decuma_erklaerung::ebilanz::lauf(
-        &[saldo("1800", 25000), saldo("2900", -25000)],
+        &salden.iter().map(|(k, b)| saldo(k, *b)).collect::<Vec<_>>(),
         &muster_zuordnung(),
         &t,
         decuma_erklaerung::ebilanz::Vorzeichen::Position,
@@ -1864,10 +1868,10 @@ fn eroeffnung_instanz(steuernummer: &str) -> Result<String, Vec<String>> {
     })
 }
 
-/// The Eröffnungsbilanz (ja-ebilanz-038 to -040): golden file, GCD, report parts, contexts, values,
+/// The Eröffnungsbilanz (ja-ebilanz-038 to -041): golden file, GCD, report parts, contexts, values,
 /// Kontennachweis, the taxonomy version, Arelle accepts it and rejects a broken sum; the pre-check
 /// rejects each data set of -039.
-fn eroeffnung_fall(id: &str, e: &Value) -> Result<(), String> {
+fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
     use decuma_erklaerung::ebilanz_xbrl::vorabpruefung;
     let xml = eroeffnung_instanz(&st13()).expect("instance");
     let mut diff = vec![];
@@ -1875,7 +1879,23 @@ fn eroeffnung_fall(id: &str, e: &Value) -> Result<(), String> {
     if !basis.is_empty() {
         diff.push(format!("pre-check: {basis:?}"));
     }
-    if id == "ja-ebilanz-038" {
+    if id == "ja-ebilanz-041" {
+        // Sachgründung: the writer refuses fixed assets (the command names the next step).
+        let salden: Vec<(String, i64)> = arr(g, "buchung")
+            .iter()
+            .map(|x| {
+                let v: i64 = s(x, "betrag").unwrap().trim_end_matches(".00").parse().unwrap();
+                (
+                    s(x, "konto").unwrap().to_string(),
+                    if s(x, "seite") == Some("Soll") { v } else { -v },
+                )
+            })
+            .collect();
+        let salden: Vec<(&str, i64)> = salden.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        if eroeffnung_instanz_mit(&st13(), &salden).is_ok() {
+            diff.push("made with fixed assets".into());
+        }
+    } else if id == "ja-ebilanz-038" {
         crate::golden(
             "ebilanz-eroeffnung-muster-gmbh-2027.xml",
             &xml.replace(&st13(), "STEUERNUMMER"),
@@ -1952,25 +1972,11 @@ fn eroeffnung_fall(id: &str, e: &Value) -> Result<(), String> {
         }
     } else if id == "ja-ebilanz-040" {
         let r = arr(e, "ergebnis");
-        let bf4 = s(&r[0], "wert").unwrap();
-        // Nr 1: the Eröffnungsbilanz names the Bundesfinanzamtsnummer in place of the Steuernummer.
-        match eroeffnung_instanz(bf4) {
-            Ok(x) => {
-                let el = s(&r[0], "unternehmenskennnummer").unwrap();
-                let ohne = s(&r[0], "ohne").unwrap();
-                if !x.contains(&format!(r#"<de-gcd:{el} contextRef="D-AKTJAHR">{bf4}</de-gcd:{el}>"#))
-                    || x.contains(ohne)
-                    || !vorabpruefung(&x).is_empty()
-                {
-                    diff.push("nr 1: Bundesfinanzamtsnummer".into());
-                }
-                if let Some(a) = arelle("eroeffnung-2027-bf4", &x)
-                    && !a.starts_with("OK")
-                {
-                    diff.push(format!("nr 1: Arelle {a}"));
-                }
-            }
-            Err(h) => diff.push(format!("nr 1: refused {h:?}")),
+        let bf4 = s(&r[0], "bundesfinanzamtsnummer").unwrap_or("9198");
+        // Nr 1: without the Steuernummer the Eröffnungsbilanz is not made (the Commands name the next
+        // step: crates/decuma-server/tests/verwaltung.rs, gruendung_fragebogen_und_eroeffnungsbilanz).
+        if s(&r[0], "datensatz") == Some("nicht erzeugt") && eroeffnung_instanz(bf4).is_ok() {
+            diff.push("nr 1: made with the Bundesfinanzamtsnummer".into());
         }
         // Nr 2: a Jahresabschluss never takes it.
         use decuma_erklaerung::ebilanz_xbrl::{Bilanzart, Instanz, Stammdaten, hindernisse};
@@ -3158,7 +3164,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" => {
             return xbrl_fall(r, id, g, e);
         }
-        "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" => return eroeffnung_fall(id, e),
+        "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" => return eroeffnung_fall(id, g, e),
         _ => return Err("Variante gewählt: Vorzeichen der Position (the parameter vorzeichen_kontennachweis)".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }

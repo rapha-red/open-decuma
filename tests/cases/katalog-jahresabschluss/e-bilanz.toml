@@ -272,4 +272,11 @@ id = "ja-ebilanz-040"
 quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnungsbilanz (Bilanzart EB)“ (Zeile Steuernummer); kb/playbooks/e-bilanz-uebermittlung.md, Abschnitt „Eröffnungsbilanz“"
 norm = "Technischer Leitfaden 6.9, B.14.3.1.18; Jahresdokumentation Bilanz 6.9, Fehlercode 170205026; FAQ E-Bilanz 2026-01, S. 9"
 gegeben = { basis = "Datensatz aus ja-ebilanz-038", datensaetze = [{ nr = 1, bilanzart = "Eröffnungsbilanz", steuernummer = "keine", bundesfinanzamtsnummer = "9198" }, { nr = 2, bilanzart = "Jahresabschluss", steuernummer = "keine", bundesfinanzamtsnummer = "9198" }] }
-erwartet = { ergebnis = [{ nr = 1, datensatz = "erzeugt", unternehmenskennnummer = "genInfo.company.id.idNo.type.companyId.BF4", wert = "9198", ohne = "genInfo.company.id.idNo.type.companyId.ST13" }, { nr = 2, datensatz = "abgelehnt" }] }
+erwartet = { ergebnis = [{ nr = 1, datensatz = "nicht erzeugt", naechster_schritt = "nach Erhalt der Steuernummer übermitteln" }, { nr = 2, datensatz = "abgelehnt" }] }
+
+[[fall]]
+id = "ja-ebilanz-041"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnungsbilanz (Bilanzart EB)“ (Anlagenspiegel)"
+norm = "Technischer Leitfaden 6.9, B.9.2, B.14.12.1; Jahresdokumentation Bilanz 6.9, Fehlercode 170405017"
+erwartet_ablehnung = true
+gegeben = { basis = "Muster GmbH, Sachgründung: Stammkapital 25.000,00 erbracht durch einen Rechner zu 5.000,00 und 20.000,00 Bankguthaben", kontenrahmen = "SKR04", buchung = [{ konto = "0690", seite = "Soll", betrag = "5000.00" }, { konto = "1800", seite = "Soll", betrag = "20000.00" }, { konto = "2900", seite = "Haben", betrag = "25000.00" }], bilanzstichtag = "2027-01-04" }

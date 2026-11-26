@@ -1710,19 +1710,41 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     // jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz", ja-ebilanz-038): the opening
     // Buchung on its day, downloadable as PDF; the file shows the same total.
     let eb = i
-        .q(&t, &m, "opening_balance_sheet.get", json!({ "form": "kleinst", "format": "pdf" }))
+        .q(
+            &t,
+            &m,
+            "opening_balance_sheet.get",
+            json!({ "form": "kleinst", "format": "pdf" }),
+        )
         .await;
     assert_eq!(
-        (eb["stichtag"].as_str(), eb["summe_aktiva"].as_str(), eb["summe_passiva"].as_str(), eb["geprueft"].as_bool()),
+        (
+            eb["stichtag"].as_str(),
+            eb["summe_aktiva"].as_str(),
+            eb["summe_passiva"].as_str(),
+            eb["geprueft"].as_bool()
+        ),
         (Some("2027-01-04"), Some("25000.00"), Some("25000.00"), Some(true)),
         "{eb}"
     );
     assert_eq!(eb["datei"]["medientyp"], "application/pdf");
     let (s, e) = i
-        .post("/v1/queries/opening_balance_sheet.export_ebilanz", Some(&t), Some(&m), json!({}))
+        .post(
+            "/v1/queries/opening_balance_sheet.export_ebilanz",
+            Some(&t),
+            Some(&m),
+            json!({}),
+        )
         .await;
     assert_eq!(s, 409, "{e}");
-    assert!(e["detail"].as_str().unwrap().contains("Steuernummer"), "{e}");
+    // Without the Steuernummer no file (ja-ebilanz-040): transmit after receiving it.
+    assert!(
+        e["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Nach Erhalt der Steuernummer übermitteln"),
+        "{e}"
+    );
     i.ok(
         &t,
         &m,
