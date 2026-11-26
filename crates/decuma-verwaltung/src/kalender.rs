@@ -350,7 +350,7 @@ fn angaben_des_jahres(a: &std::collections::HashMap<String, Value>, jahr: i32) -
             m.insert(k.into(), v.clone());
         }
     }
-    m.insert("jahr".into(), jahr.into());
+    m.insert("year".into(), jahr.into());
     serde_json::from_value(Value::Object(m)).map_err(internal)
 }
 

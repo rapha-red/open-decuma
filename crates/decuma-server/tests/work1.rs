@@ -898,7 +898,7 @@ impl I {
         let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
         self.fake.setzen(&hash, felder);
         let d = self
-            .ok(t, m, "file.store", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
+            .ok(t, m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
             .await;
         let b = self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
         self.zustellen().await;

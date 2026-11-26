@@ -220,13 +220,13 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                 AttentionKind::Filing,
                 String::new(),
                 "inbox.list",
-                Some(json!({ "filter": { "zustand": ["rueckfrage", "neu", "gelesen", "vorgeschlagen"] } })),
+                Some(json!({ "filter": { "state": ["rueckfrage", "neu", "gelesen", "vorgeschlagen"] } })),
             ),
             "bankumsaetze_klaeren" => item(
                 AttentionKind::Filing,
                 String::new(),
                 "bank_transaction.list",
-                Some(json!({ "filter": { "zustand": ["offen"] } })),
+                Some(json!({ "filter": { "state": ["offen"] } })),
             ),
             "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.answer", None),
             "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "master_data.set", None),
@@ -297,7 +297,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
             let (next, payload) = match f.meldungsart.as_str() {
                 "einkommensteuer" => (
                     "tax_return.get",
-                    f.zeitraum.kennung.parse::<i32>().ok().map(|j| json!({ "jahr": j })),
+                    f.zeitraum.kennung.parse::<i32>().ok().map(|j| json!({ "year": j })),
                 ),
                 "einspruchsfrist" => ("bescheid.get", f.bescheid_id.map(|b| json!({ "bescheid_id": b }))),
                 "umsatzsteuer_voranmeldung" | "zusammenfassende_meldung" => ("filing.list", None),
@@ -332,7 +332,7 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
         {
             continue;
         }
-        let payload = Some(json!({ "zeitraum": z.zeitraum }));
+        let payload = Some(json!({ "period": z.zeitraum }));
         let mut i = match schritt {
             "freigeben" | "berichtigung" => {
                 let mut i = item(
@@ -382,7 +382,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         let Ok(am) = <decuma_abschluss::befehle::AbschlussArbeitsmappe as Command>::handle(p, ctx).await else {
             continue;
         };
-        let jp = Some(json!({ "jahr": jahr }));
+        let jp = Some(json!({ "year": jahr }));
         for pr in am.pruefungen.iter().filter(|p| p.stand == "hinweis") {
             let mut i = item(AttentionKind::Notice, pr.text.clone(), "closing.workbook", jp.clone());
             i.reference = Some(format!("{}-{jahr}", pr.schluessel));
@@ -455,7 +455,7 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         pro_seite: Some(500),
         ..Default::default()
     };
-    let eingang = |z: &[&str]| json!({ "filter": { "zustand": z } });
+    let eingang = |z: &[&str]| json!({ "filter": { "state": z } });
     if erlaubt(ctx, "inbox.list").await? {
         eingang_queues(ctx, items, &filter, &eingang).await?;
     }
@@ -486,7 +486,7 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                     format!("{n} Bankumsätze nicht geklärt"),
                 ),
                 "bank_transaction.list",
-                Some(json!({ "filter": { "zustand": ["offen"] } })),
+                Some(json!({ "filter": { "state": ["offen"] } })),
             )
         };
         i.count = Some(n as i64);

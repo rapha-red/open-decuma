@@ -242,7 +242,7 @@ mod tests {
             "abc,1",
             "12.345,6.7",
         ] {
-            let mut p = serde_json::json!({ "betrag": typed, "zeilen": [], "je_konto": {}, "notiz": "" });
+            let mut p = serde_json::json!({ "amount": typed, "rows": [], "je_konto": {}, "note": "" });
             let e = normalisieren(|g| g.subschema_for::<P>(), &mut p).unwrap_err();
             assert!(e.message.contains("1234.56"), "{typed}: {}", e.message);
         }

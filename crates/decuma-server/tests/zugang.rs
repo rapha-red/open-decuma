@@ -2255,7 +2255,7 @@ async fn refusals_name_the_server_command_of_the_build() {
         .await;
         let next = r["next_step"].as_str().unwrap();
         assert!(
-            next.contains("run-on-server decuma einrichtungslink") && !next.contains("docker"),
+            next.contains("run-on-server decuma setup-link") && !next.contains("docker"),
             "{r}"
         );
     }
