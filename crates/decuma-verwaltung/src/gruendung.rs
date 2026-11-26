@@ -203,7 +203,7 @@ async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, steuer: Option<Betrag>)
     let bis = vaz::aussetzung_bis(ctx, beginn).await?;
     let sp = ctx.sprache;
     let bestaetigt: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_verlauf where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
+        "select wert from stammdaten_stand where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
             and extract(year from gueltig_ab) = $2 order by gueltig_ab desc limit 1",
     )
     .bind(NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(beginn))
