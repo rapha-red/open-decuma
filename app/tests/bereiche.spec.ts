@@ -6,10 +6,10 @@ import { test, expect, a11y, keinQuerscrollen, api, konto, einliefern, lesung, p
 import type { Page } from '@playwright/test'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
   const m = await api(page.request, 'queries', 'mandant.list')
-  return m.body.zeilen.find((x: { anzeigename: string }) => x.anzeigename === 'Muster GmbH').mandant_id as string
+  return m.body.rows.find((x: { display_name: string }) => x.display_name === 'Muster GmbH').mandant_id as string
 }
 
 test('Ausgaben und Einnahmen: die Übersicht zeigt das Jahr bis heute und das Offene, die Eingangsrechnungen nur erhaltene Rechnungen', async ({ page }) => {
@@ -31,7 +31,7 @@ test('Ausgaben und Einnahmen: die Übersicht zeigt das Jahr bis heute und das Of
 test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; die Kategorie steht in der Zeile', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Sammel Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
-  const k = (await api(page.request, 'queries', 'category.list', { datum: new Date().toLocaleDateString('sv-SE') }, h)).body.eintraege.find((x: { schluessel: string }) => x.schluessel === 'buerobedarf')
+  const k = (await api(page.request, 'queries', 'category.list', { date: new Date().toLocaleDateString('sv-SE') }, h)).body.eintraege.find((x: { schluessel: string }) => x.schluessel === 'buerobedarf')
   for (const brutto of ['119.00', '59.50']) {
     const bild = png()
     const tag = new Date().toLocaleDateString('sv-SE')
@@ -45,7 +45,7 @@ test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; di
     })
     await einliefern(page.request, mandant!, [bild])
   }
-  const zustaende = async () => (await api(page.request, 'queries', 'inbox.list', {}, h)).body.zeilen.map((z: { zustand: string }) => z.zustand)
+  const zustaende = async () => (await api(page.request, 'queries', 'inbox.list', {}, h)).body.rows.map((z: { state: string }) => z.state)
   await expect.poll(zustaende, { timeout: 20_000 }).toEqual(['vorgeschlagen', 'vorgeschlagen'])
   await page.goto('/#/eingang')
   await expect(page.getByRole('table').getByText(k.satz).first()).toBeVisible()
@@ -62,7 +62,7 @@ test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter n
   await page.goto('/#/belege/alle')
   await expect(page.getByTestId('beleg-zahlung').first()).toBeVisible()
 
-  await page.goto('/#/steuern/meldungen?f.art=zm')
+  await page.goto('/#/steuern/meldungen?f.kind=zm')
   await expect(page.locator('tr[data-testid^="zeile-zm-"]').first()).toBeVisible()
   await expect(page.locator('tr[data-testid^="zeile-ustva-"]')).toHaveCount(0)
 
@@ -74,8 +74,8 @@ test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter n
   await antwort
   await expect(page).toHaveURL(/oa=1/)
 
-  const re = (await api(page.request, 'queries', 'invoice.list', { filter: { state: ['ueberfaellig', 'bezahlt', 'ausgestellt'] } }, { 'Decuma-Mandant': mandant })).body.zeilen[0]
-  await page.goto(`/#/einnahmen/rechnungen/${re.rechnung_id}`)
+  const re = (await api(page.request, 'queries', 'invoice.list', { filter: { state: ['ueberfaellig', 'bezahlt', 'ausgestellt'] } }, { 'Decuma-Mandant': mandant })).body.rows[0]
+  await page.goto(`/#/einnahmen/rechnungen/${re.invoice_id}`)
   const kopf = page.getByRole('dialog').locator('.sheet-head')
   await expect(kopf.getByTestId('brutto')).toBeVisible()
   await expect(kopf.getByTestId('zustand')).toBeVisible()

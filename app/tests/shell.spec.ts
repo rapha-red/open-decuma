@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, a11y, api, keinQuerscrollen } from './hilfe'
 
 async function muster(page: Page) {
-  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', passwort: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.sample@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
 }
 
@@ -107,7 +107,7 @@ test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang 
 
 test.describe('in English', () => {
   test('Abschnitte heißen Home, Inbox, Income, Expenses, Reports; Benachrichtigungen kommen auf Englisch', async ({ page, isMobile }) => {
-    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
+    await page.addInitScript(() => localStorage.setItem('decuma.language', 'en'))
     await muster(page)
     await page.goto('/#/benachrichtigungen')
     await expect(page.getByTestId('benachrichtigung').filter({ hasText: 'is ready for the Freigabe' }).first()).toBeVisible()

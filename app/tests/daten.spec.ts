@@ -44,7 +44,7 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
 })
 
 test('Export der Muster GmbH: der ZIP wird aus sich selbst geprüft', async ({ page }) => {
-  await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
+  await anmelden(page, 'erika.sample@example.com', 'muster-passwort-2026')
   await expect(page).toHaveURL(/#\/startseite/)
   await page.goto('/#/konto/unternehmen/daten')
   await page.getByRole('button', { name: 'Export erstellen' }).click()
@@ -70,7 +70,7 @@ test('Account löschen bleibt ohne Unternehmen erreichbar: Konto > Du', async ({
   await frage.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
   await frage.getByRole('button', { name: 'Account löschen' }).click()
   await expect(page).toHaveURL(/#\/anmelden/)
-  expect((await api(page.request, 'commands', 'session.sign_in', { email, passwort: PASSWORT })).status).not.toBe(200)
+  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).not.toBe(200)
 })
 
 test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant“ (D-290)', async ({ page }) => {

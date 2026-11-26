@@ -24,10 +24,10 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   const { mandant } = await konto(page, { mandant: 'Verwaltung Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
   const b = await api(page.request, 'commands', 'bescheid.record', {
-    steuerart: 'koerperschaftsteuer', jahr: 2026, art: 'jahresbescheid', datum: '2027-03-01', bekanntgabeweg: 'post',
-    angaben: { zeilen: { koerperschaftsteuer: '9318.00' }, erklaert: { koerperschaftsteuer: '9018.00' } },
+    steuerart: 'koerperschaftsteuer', year: 2026, kind: 'jahresbescheid', date: '2027-03-01', bekanntgabeweg: 'post',
+    angaben: { rows: { koerperschaftsteuer: '9318.00' }, erklaert: { koerperschaftsteuer: '9018.00' } },
   }, h)
   ok(b)
 
@@ -59,7 +59,7 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await keinQuerscrollen(page)
 
   for (let m = 1; m <= 12; m++) {
-    ok(await api(page.request, 'commands', 'filing.record_external', { meldung: `ustva-2026-${String(m).padStart(2, '0')}`, uebermittelt_am: '2027-01-11', transferticket: `et-${m}`, werte: { '83': m === 3 ? '35416.00' : '0.00' } }, h))
+    ok(await api(page.request, 'commands', 'filing.record_external', { meldung: `ustva-2026-${String(m).padStart(2, '0')}`, transmitted_on: '2027-01-11', transferticket: `et-${m}`, werte: { '83': m === 3 ? '35416.00' : '0.00' } }, h))
   }
   await page.goto('/#/steuern/verwaltung/antraege/dfv')
   await expect(page.getByRole('heading', { name: 'Antrag auf Dauerfristverlängerung 2027' })).toBeVisible()
@@ -73,15 +73,15 @@ test('Verwaltung: Zahlung buchen und abgleichen, weitere Pflichten', async ({ pa
   const { mandant } = await konto(page, { mandant: 'Verwaltung Zwei GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer' }, h))
   const bk = await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: 'DE00' + '42'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h)
   ok(bk)
-  ok(await api(page.request, 'commands', 'filing.record_external', { meldung: 'ustva-2026-12', uebermittelt_am: '2027-01-08', transferticket: 'et-1', werte: { '83': '1234.00' } }, h))
-  const id = (bk.body as { bankkonto_id: string }).bankkonto_id
-  ok(await api(page.request, 'commands', 'bank_transaction.deliver', { bankkonto_id: id, anfangssaldo: { betrag: '0.00', datum: '2027-01-11' }, endsaldo: { betrag: '-1234.00', datum: '2027-01-11' }, umsaetze: [{ buchungstag: '2027-01-11', betrag: '-1234.00', name: 'Finanzamt', verwendungszweck: 'Muster-Steuernummer USt 12/2026' }] }, h))
+  ok(await api(page.request, 'commands', 'filing.record_external', { meldung: 'ustva-2026-12', transmitted_on: '2027-01-08', transferticket: 'et-1', werte: { '83': '1234.00' } }, h))
+  const id = (bk.body as { bank_account_id: string }).bank_account_id
+  ok(await api(page.request, 'commands', 'bank_transaction.deliver', { bank_account_id: id, anfangssaldo: { amount: '0.00', date: '2027-01-11' }, endsaldo: { amount: '-1234.00', date: '2027-01-11' }, umsaetze: [{ buchungstag: '2027-01-11', amount: '-1234.00', name: 'Finanzamt', verwendungszweck: 'Muster-Steuernummer USt 12/2026' }] }, h))
 
-  await page.goto('/#/steuern/verwaltung/zahlungen?f.zustand=alle')
+  await page.goto('/#/steuern/verwaltung/zahlungen?f.state=alle')
   const zeile = page.getByTestId('zahlung-ustva-2026-12')
   await zeile.getByRole('button', { name: 'Mit Bankumsatz abgleichen' }).click()
   await zeile.getByRole('button', { name: 'Mit Bankumsatz abgleichen' }).click()
@@ -109,10 +109,10 @@ test('Verwaltung: Ausschüttung prüfen, beschließen, unterschreiben, buchen', 
   const { mandant } = await konto(page, { mandant: 'Ausschüttung Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
   const ok = (r: { status: number; body: unknown }) => expect(r.status, JSON.stringify(r.body)).toBe(200)
-  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
   ok(await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: 'DE00' + '43'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h))
   for (const [k, b, text] of [['2900', '25000.00', 'Stammkapital'], ['2970', '10000.00', 'Gewinnvortrag'], ['7100', '42194.01', 'Zinserträge']]) {
-    ok(await api(page.request, 'commands', 'buchung.post', { datum: '2026-06-30', text, zeilen: [{ konto: '1800', seite: 'soll', betrag: b }, { konto: k, seite: 'haben', betrag: b }], eigenbeleg: { begruendung: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
+    ok(await api(page.request, 'commands', 'buchung.post', { date: '2026-06-30', text, rows: [{ konto: '1800', seite: 'soll', amount: b }, { konto: k, seite: 'haben', amount: b }], eigenbeleg: { rationale: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
   }
   await page.goto('/#/steuern/verwaltung/ausschuettung')
   await expect(page.getByTestId('aus-rahmen')).toContainText('52.194,01')

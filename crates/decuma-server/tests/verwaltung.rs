@@ -1757,7 +1757,12 @@ async fn ug_ruecklage_und_ausschuettung() {
         let r = i
             .q(&t, &m, "distribution.available", json!({ "geschaeftsjahr": 2026 }))
             .await;
-        let b = |k: &str| r[k].as_str().unwrap_or_else(|| panic!("{k}: {r}")).parse::<decuma_core::Betrag>().unwrap();
+        let b = |k: &str| {
+            r[k].as_str()
+                .unwrap_or_else(|| panic!("{k}: {r}"))
+                .parse::<decuma_core::Betrag>()
+                .unwrap()
+        };
         let (jue, ruecklage) = (b("jahresueberschuss"), b("einstellung_gesetzliche_ruecklage"));
         let viertel = jue / decuma_core::Betrag::from(4);
         assert!(

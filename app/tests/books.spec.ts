@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { test, expect, a11y, api, konto, anmelden, keinQuerscrollen, png, pdf, einliefern, lesung, kasse } from './hilfe'
 
-type Kat = { schluessel: string; satz: string; richtung: string; konto: string; steuerschluessel: Record<string, string> }
+type Kat = { schluessel: string; satz: string; direction: string; konto: string; steuerschluessel: Record<string, string> }
 const heute = () => new Date().toLocaleDateString('sv-SE')
 
 /** Two Kategorien of expenses with different rates (19 and 7 percent), from the rule data. */
 async function zweiSaetze(page: Page): Promise<[Kat, string, Kat, string]> {
-  const k: Kat[] = (await api(page.request, 'queries', 'category.list', { datum: heute(), richtung: 'ausgabe' })).body.eintraege
+  const k: Kat[] = (await api(page.request, 'queries', 'category.list', { date: heute(), direction: 'ausgabe' })).body.eintraege
   const mit = (p: string) => {
     for (const x of k) for (const s of Object.keys(x.steuerschluessel)) if (Number(s) === Number(p)) return [x, s] as const
     throw new Error(`no Kategorie with ${p} %`)
@@ -32,7 +32,7 @@ async function scannen(page: Page, isMobile: boolean, seiten: Buffer[]) {
   await page.getByRole('button', { name: isMobile ? 'Fertig' : 'Fertig: 1 einreichen' }).click()
 }
 
-const journal = async (page: Page, mandant: string) => (await api(page.request, 'queries', 'journal.list', { pro_seite: 500 }, { 'Decuma-Mandant': mandant })).body
+const journal = async (page: Page, mandant: string) => (await api(page.request, 'queries', 'journal.list', { per_page: 500 }, { 'Decuma-Mandant': mandant })).body
 
 test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Passt, Rückgängig lässt Buchung und Storno', async ({ page, isMobile }) => {
   const { mandant } = await konto(page, { mandant: 'Scan Muster GmbH' })
@@ -68,21 +68,21 @@ test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Pa
   const toast = page.locator('.toast')
   await expect(toast).toContainText('Gebucht.')
   const gebucht = await journal(page, mandant!)
-  expect(gebucht.zeilen).toHaveLength(1)
-  const buchung = gebucht.zeilen[0]
+  expect(gebucht.rows).toHaveLength(1)
+  const buchung = gebucht.rows[0]
   expect(buchung.soll).toBe(buchung.haben)
-  expect(buchung.zeilen.filter((z: { steuerschluessel: string | null; rolle: string }) => z.rolle === 'basis').map((z: { steuerschluessel: string }) => z.steuerschluessel).sort()).toEqual([a.steuerschluessel[sa], b.steuerschluessel[sb]].sort())
+  expect(buchung.rows.filter((z: { steuerschluessel: string | null; role: string }) => z.role === 'basis').map((z: { steuerschluessel: string }) => z.steuerschluessel).sort()).toEqual([a.steuerschluessel[sa], b.steuerschluessel[sb]].sort())
   await toast.getByRole('button', { name: 'Rückgängig' }).click()
   await expect(toast).toContainText('Der Vorgang ist wieder offen')
 
   const nachher = await journal(page, mandant!)
-  expect(nachher.zeilen).toHaveLength(2)
-  const storno = nachher.zeilen.find((x: { art: string }) => x.art === 'storno')
+  expect(nachher.rows).toHaveLength(2)
+  const storno = nachher.rows.find((x: { kind: string }) => x.kind === 'storno')
   expect(storno.storno_von).toBe(buchung.buchung_id)
-  const v = (await api(page.request, 'queries', 'case.get', { vorgang_id: buchung.vorgang_id }, { 'Decuma-Mandant': mandant! })).body
-  expect(v.zustand).not.toBe('gebucht')
+  const v = (await api(page.request, 'queries', 'case.get', { case_id: buchung.case_id }, { 'Decuma-Mandant': mandant! })).body
+  expect(v.state).not.toBe('gebucht')
   const beleg = (await api(page.request, 'queries', 'beleg.get', { beleg_id: buchung.belege[0].beleg_id }, { 'Decuma-Mandant': mandant! })).body
-  expect(beleg.seiten).toHaveLength(2)
+  expect(beleg.pages).toHaveLength(2)
 
   // The Journal shows both, the Storno linked to its original.
   await page.goto('/#/auswertungen/journal')
@@ -96,7 +96,7 @@ test('Vorsteuer mit Rechnung aus dem Vormonat: die Ablehnung fragt "Rechnung erh
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
   const d = new Date()
   const vormonat = new Date(d.getFullYear(), d.getMonth() - 1, 15).toLocaleDateString('sv-SE')
-  await page.goto(`/#/eingang/neu?beleg=${e.beleg_id}&vorgang=${e.vorgang_id}`)
+  await page.goto(`/#/eingang/neu?beleg=${e.beleg_id}&vorgang=${e.case_id}`)
   const form = page.getByRole('dialog', { name: 'Beleg erfassen' })
   await form.getByLabel('Belegdatum').fill(vormonat)
   await form.getByLabel('Leistungsdatum').fill(vormonat)
@@ -111,8 +111,8 @@ test('Vorsteuer mit Rechnung aus dem Vormonat: die Ablehnung fragt "Rechnung erh
   await a11y(page)
   await form.getByRole('button', { name: 'Passt, buchen' }).click()
   await expect(page.locator('.toast')).toContainText('Gebucht.')
-  const b = (await journal(page, mandant!)).zeilen[0]
-  const vst = b.zeilen.find((z: { rolle: string }) => z.rolle === 'vorsteuer')
+  const b = (await journal(page, mandant!)).rows[0]
+  const vst = b.rows.find((z: { role: string }) => z.role === 'vorsteuer')
   expect(vst.meldedatum).toBe(heute())
 })
 
@@ -154,7 +154,7 @@ test('Lesung mit "bitte prüfen": Karte und Vorgang zeigen das Feld, "Passt, buc
   await karte.getByRole('button', { name: 'Passt, buchen' }).click()
   await expect(page.locator('.toast')).toContainText('Gebucht.')
   await expect(karte).toContainText('gebucht')
-  expect((await journal(page, mandant!)).zeilen).toHaveLength(1)
+  expect((await journal(page, mandant!)).rows).toHaveLength(1)
 })
 
 test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegdaten, Storno und neue Buchung, die Lesung bleibt lesbar', async ({ page }) => {
@@ -170,7 +170,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   })
   const e = await einliefern(page.request, mandant!, [bild])
   const h = { 'Decuma-Mandant': mandant! }
-  const erst = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, vorgang_id: e.vorgang_id, belegdaten: { aussteller: 'Druckerei Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '100.00' }] }, bezahlt: 'bank' }, h)
+  const erst = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, case_id: e.case_id, belegdaten: { aussteller: 'Druckerei Muster', belegdatum: heute(), leistungsdatum: heute(), rows: [{ category: a.schluessel, steuersatz: sa, netto: '100.00' }] }, paid: 'bank' }, h)
   expect(erst.status, JSON.stringify(erst.body)).toBe(200)
 
   await page.goto(`/#/belege/alle/${e.beleg_id}`)
@@ -189,10 +189,10 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   await expect(sheet).toContainText('vorher: 100,00 € (Netto)')
 
   const beleg = (await api(page.request, 'queries', 'beleg.get', { beleg_id: e.beleg_id }, h)).body
-  expect(beleg.verlauf.length).toBeGreaterThanOrEqual(3)
-  expect(beleg.verlauf.some((x: { quelle: string }) => x.quelle === 'port')).toBe(true)
+  expect(beleg.history.length).toBeGreaterThanOrEqual(3)
+  expect(beleg.history.some((x: { quelle: string }) => x.quelle === 'port')).toBe(true)
   const j = await journal(page, mandant!)
-  expect(j.zeilen.map((x: { art: string }) => x.art).sort()).toEqual(['buchung', 'buchung', 'storno'])
+  expect(j.rows.map((x: { kind: string }) => x.kind).sort()).toEqual(['buchung', 'buchung', 'storno'])
   await a11y(page)
 })
 
@@ -209,7 +209,7 @@ test('Beleg in fremder Währung: Beträge in USD, die Währung geht mit der Buch
     zeilen: [{ kategorie: { wert: a.schluessel, zustand: 'gelesen' }, steuersatz: { wert: sa, zustand: 'gelesen' }, brutto: { wert: '100.00', zustand: 'gelesen' } }],
   })
   const e = await einliefern(page.request, mandant!, [bild])
-  await page.goto(`/#/eingang/${e.vorgang_id}`)
+  await page.goto(`/#/eingang/${e.case_id}`)
   const sheet = page.getByRole('dialog', { name: 'Cloud Muster Inc.' })
   await expect(sheet.getByTestId('fremdwaehrung')).toContainText('USD')
   await expect(sheet.locator('.summen')).toContainText('100,00 USD')
@@ -225,7 +225,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   const h = { 'Decuma-Mandant': mandant! }
   await kasse(page.request, h)
   const gebucht = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  const b = await api(page.request, 'commands', 'buchung.record', { beleg_id: gebucht.beleg_id, belegdaten: { aussteller: 'Telefon Muster', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: a.schluessel, steuersatz: sa, netto: '40.00' }] }, bezahlt: 'bank' }, h)
+  const b = await api(page.request, 'commands', 'buchung.record', { beleg_id: gebucht.beleg_id, belegdaten: { aussteller: 'Telefon Muster', belegdatum: heute(), leistungsdatum: heute(), rows: [{ category: a.schluessel, steuersatz: sa, netto: '40.00' }] }, paid: 'bank' }, h)
   expect(b.status, JSON.stringify(b.body)).toBe(200)
   const zumBuchen = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
   const zumZuordnen = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
@@ -259,7 +259,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   await expect(tabelle.locator('tbody tr')).toHaveCount(1)
   const buchung = (await api(page.request, 'queries', 'buchung.get', { buchung_id: b.body.buchung_id }, h)).body
   expect(buchung.belege.map((x: { beleg_id: string }) => x.beleg_id)).toContain(zumZuordnen.beleg_id)
-  expect((await journal(page, mandant!)).zeilen).toHaveLength(1)
+  expect((await journal(page, mandant!)).rows).toHaveLength(1)
 
   // Buchen: the capture form beside the document, then back to the tab with its filters.
   await zeile(zumBuchen.beleg_id).getByRole('link', { name: /^Erfassen/ }).click()
@@ -274,7 +274,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   await expect(page.locator('.toast')).toContainText('Gebucht.')
   await page.goto('/#/belege/ohne-buchung')
   await expect(page.getByRole('table', { name: 'Ohne Buchung' }).locator('tbody tr')).toHaveCount(0)
-  expect((await journal(page, mandant!)).zeilen).toHaveLength(2)
+  expect((await journal(page, mandant!)).rows).toHaveLength(2)
 })
 
 test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg und zurück mit Filter; Fußsummen gleich der gerechneten Summe', async ({ page }) => {
@@ -286,7 +286,7 @@ test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg u
   let erwartet = 0
   for (const [k, satz, n] of netto) {
     const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-    const r = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, belegdaten: { aussteller: 'Muster Lieferant', belegdatum: heute(), leistungsdatum: heute(), zeilen: [{ kategorie: k.schluessel, steuersatz: satz, netto: `${n}.00` }] }, bezahlt: 'bank' }, h)
+    const r = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, belegdaten: { aussteller: 'Muster Lieferant', belegdatum: heute(), leistungsdatum: heute(), rows: [{ category: k.schluessel, steuersatz: satz, netto: `${n}.00` }] }, paid: 'bank' }, h)
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     erwartet += n * 100 + Math.round(n * Number(satz))
   }
@@ -301,7 +301,7 @@ test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg u
 
   await page.goto('/#/auswertungen/kontenplan')
   const plan = page.getByRole('table', { name: 'Kontenplan' })
-  await expect(plan.locator('tbody tr.gruppe').first()).toBeVisible()
+  await expect(plan.locator('tbody tr.group').first()).toBeVisible()
   await a11y(page)
   // The Konto of the first Kategorie: its sheet, a line, the Buchung, its Beleg, and back.
   await plan.locator('tbody tr', { hasText: a.konto }).getByRole('link').click()
@@ -332,7 +332,7 @@ test('Journal und Kontenplan: vom Saldo zum Kontoblatt, zur Buchung, zum Beleg u
 
 test('Privat: Beleg hochladen, unter Belege sehen, Original herunterladen; kein Journal und not_allowed', async ({ page, isMobile }) => {
   await konto(page)
-  const m = await api(page.request, 'commands', 'mandant.create', { anzeigename: 'Erika Muster', mandantenart: 'natuerliche_person', personen: [{ vorname: 'Erika', nachname: 'Muster' }] })
+  const m = await api(page.request, 'commands', 'mandant.create', { display_name: 'Erika Muster', mandantenart: 'natuerliche_person', persons: [{ first_name: 'Erika', last_name: 'Muster' }] })
   const h = { 'Decuma-Mandant': m.body.mandant_id }
   const bild = png()
   await page.goto('/#/startseite/scannen')
@@ -362,7 +362,7 @@ test('Privat: Beleg hochladen, unter Belege sehen, Original herunterladen; kein 
   const [download] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Original herunterladen' }).click()])
   expect(readFileSync((await download.path())!).equals(bild)).toBe(true)
 
-  const nein = await api(page.request, 'commands', 'buchung.post', { datum: heute(), text: 'x', zeilen: [], eigenbeleg: { begruendung: 'x', empfaenger: 'x', zweck: 'x' } }, h)
+  const nein = await api(page.request, 'commands', 'buchung.post', { date: heute(), text: 'x', rows: [], eigenbeleg: { rationale: 'x', empfaenger: 'x', zweck: 'x' } }, h)
   expect(nein.status).toBe(403)
   expect(nein.body.code).toBe('not_allowed')
 })
@@ -447,7 +447,7 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   await lesung(page.request, scan, felder)
   await einliefern(page.request, mandant!, [foto])
   const zweite = await einliefern(page.request, mandant!, [scan])
-  expect(zweite.zustand).toBe('rueckfrage')
+  expect(zweite.state).toBe('rueckfrage')
 
   await page.goto('/#/startseite/erledigen')
   const frage = page.locator('.queue > li', { hasText: 'derselbe' })
@@ -462,18 +462,18 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   // The answers arrive in the language of the app, as the instance wrote them.
   await page.locator('.queue > li', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
   await expect(page.locator('.toast')).toContainText('Beantwortet.')
-  expect((await journal(page, mandant!)).zeilen).toHaveLength(0)
+  expect((await journal(page, mandant!)).rows).toHaveLength(0)
 })
 
 test('Journal der Muster GmbH: die Fußsummen gleich der Summe, die der Test aus den Buchungen des Seeds rechnet', async ({ page }) => {
-  await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
+  await anmelden(page, 'erika.sample@example.com', 'muster-passwort-2026')
   await expect(page).toHaveURL(/#\/startseite/)
-  const mandant = (await api(page.request, 'queries', 'mandant.list')).body.zeilen.find((m: { anzeigename: string }) => m.anzeigename === 'Muster GmbH').mandant_id
+  const mandant = (await api(page.request, 'queries', 'mandant.list')).body.rows.find((m: { display_name: string }) => m.display_name === 'Muster GmbH').mandant_id
   const alle = await journal(page, mandant)
-  expect(alle.zeilen.length).toBeGreaterThan(0)
+  expect(alle.rows.length).toBeGreaterThan(0)
   const cents = (v: string | number) => Math.round(Number(v) * 100)
-  const soll = alle.zeilen.reduce((s: number, b: { soll: string }) => s + cents(b.soll), 0)
-  const haben = alle.zeilen.reduce((s: number, b: { haben: string }) => s + cents(b.haben), 0)
+  const soll = alle.rows.reduce((s: number, b: { soll: string }) => s + cents(b.soll), 0)
+  const haben = alle.rows.reduce((s: number, b: { haben: string }) => s + cents(b.haben), 0)
   const euro = (c: number) => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`
   await page.goto('/#/auswertungen/journal?pro=100')
   await expect(page.getByTestId('summe-soll')).toHaveText(euro(soll))

@@ -64,7 +64,7 @@ test('Pfad auf Deutsch: registrieren, bestätigen, anmelden, Onboarding, Firmenk
 test.describe('in English', () => {
   test('the same path in English shows no German sentence', async ({ page }) => {
     // English only by choice: the persisted DE/EN switch, never the browser language
-    await page.addInitScript(() => localStorage.setItem('decuma.sprache', 'en'))
+    await page.addInitScript(() => localStorage.setItem('decuma.language', 'en'))
     const deutsch = Object.values(S)
       .filter((s) => s.de !== s.en && s.de.split(' ').length >= 3)
       .map((s) => s.de.replace(/\{\w+\}.*$/, '').trim())
@@ -89,7 +89,7 @@ test('Passwortregel und unbestätigte Adresse: Ablehnungen mit detail und next_s
     await a11y(page)
   }
   // An unconfirmed address cannot create a Mandant; the refusal says what to do next.
-  expect((await api(page.request, 'commands', 'account.register', { email, passwort: PASSWORT })).status).toBe(200)
+  expect((await api(page.request, 'commands', 'account.register', { email, password: PASSWORT })).status).toBe(200)
   await anmelden(page, email)
   await expect(page).toHaveURL(/#\/start$/)
   await page.getByRole('button', { name: 'Für mein Unternehmen' }).click()
@@ -148,7 +148,7 @@ test('Ein Link gilt nicht nach Ablauf (Uhr der Instanz verstellt)', async ({ bro
     const page = await ctx.newPage()
     const r = page.request
     const email = neueAdresse()
-    await r.post(`${inst.url}/v1/commands/account.register`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email, passwort: PASSWORT } } })
+    await r.post(`${inst.url}/v1/commands/account.register`, { headers: { 'X-Decuma-Client': 'web' }, data: { payload: { email, password: PASSWORT } } })
     const post = await (await r.get(`${inst.url}/dev/post`)).json()
     const l = post.find((p: { an: string }) => p.an === email).link
     const jetzt = (await (await r.get(`${inst.url}/health`)).json()).time
@@ -188,7 +188,7 @@ test('Zweiter Faktor: 8 Codes einmal, falscher Code abgelehnt, Wiederherstellung
   await expect(page.getByTestId('codes')).toHaveCount(0)
 
   // A state-changing request without the custom header is refused, even with the cookie.
-  const ohne = await page.request.post('/v1/commands/account.set_data', { data: { payload: { anzeigename: 'X' } } })
+  const ohne = await page.request.post('/v1/commands/account.set_data', { data: { payload: { display_name: 'X' } } })
   expect(ohne.status()).toBe(401)
 
   // A second browser signs in with a recovery code; the code works once.
@@ -201,7 +201,7 @@ test('Zweiter Faktor: 8 Codes einmal, falscher Code abgelehnt, Wiederherstellung
   await p2.getByLabel('Wiederherstellungscode').fill(codes[0])
   await p2.getByRole('button', { name: 'Bestätigen' }).click()
   await expect(p2).toHaveURL(/#\/startseite/)
-  const nochmal = await api(p2.request, 'commands', 'session.sign_in', { email, passwort: PASSWORT, code: codes[0] })
+  const nochmal = await api(p2.request, 'commands', 'session.sign_in', { email, password: PASSWORT, code: codes[0] })
   expect(nochmal.status).toBe(401)
 
   // "Abmelden" on the row of the other session: its next request is refused.
