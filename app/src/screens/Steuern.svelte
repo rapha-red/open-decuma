@@ -149,9 +149,10 @@
   const gruppen = $derived(jahre.map((j) => [j, jGefiltert.filter((z) => String(z.jahr) === j), sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, a, b]) => a.length || b.length))
   let zu = $state<Record<string, boolean>>({})
   // The Stand filter offers exactly the states the rows show ("bereit zur Freigabe" is an Entwurf
-  // whose step is the Freigabe), in the order of the work.
+  // whose step is the Freigabe), in the order of the work; the Jahresabschluss row shows its steps,
+  // not a state, so it offers none.
   const REIHE = ['offen', 'entwurf', 'bereit', 'wartet_auf_jahresabschluss', 'freigegeben', 'berichtigung_noetig', 'uebermittelt', 'entfaellt']
-  const ZUSTAENDE = $derived(REIHE.filter((k) => k === fZustand || zeilen.some((z) => standKey(z.zustand, z.aktion.code) === k) || jahresZeilen.some((z) => z.stand === k)))
+  const ZUSTAENDE = $derived(REIHE.filter((k) => k === fZustand || zeilen.some((z) => standKey(z.zustand, z.aktion.code) === k) || jahresZeilen.some((z) => z.stand === k && !z.key.startsWith('ja-'))))
 </script>
 
 {#snippet tabNav()}
