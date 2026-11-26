@@ -20,7 +20,7 @@
   const offen = (f: Fix) => f.laeufe.filter((l) => l.state === 'erwartet').length
   const cols = $derived<Col<Fix>[]>([
     { key: 'lieferant', label: t('fx.lieferant'), value: (f) => f.supplier },
-    { key: 'kategorie', label: t('fx.kategorie'), value: (f) => kats.find((k) => k.key === f.category)?.satz ?? f.category },
+    { key: 'kategorie', label: t('fx.kategorie'), value: (f) => kats.find((k) => k.schluessel === f.category)?.satz ?? f.category },
     { key: 'intervall', label: t('fx.intervall'), tip: t('fx.intervall.tip'), options: INTERVALLE.map((i) => [i, t(`se.i.${i}` as Key)]), value: (f) => t(`se.i.${f.intervall}` as Key) },
     { key: 'naechster_termin', label: t('fx.next'), tip: t('fx.next.tip'), sort: true, date: true, value: (f) => (f.naechster_termin ? datum(f.naechster_termin) : t(`fx.z.${f.state}` as Key)) },
     { key: 'offen', label: t('fx.offen'), tip: t('fx.offen.tip'), value: (f) => String(offen(f)) },
@@ -34,7 +34,7 @@
   let kats = $state<Kategorie[]>([])
   $effect(() => {
     liste<Partner>('business_partner.list', { filter: { role: ['lieferant'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (lieferanten = r.rows), () => {})
-    kategorien().then((k) => (kats = k.filter((x) => x.direction === 'ausgabe')), () => {})
+    kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'ausgabe')), () => {})
   })
   const f = $state({ lieferant_id: '', kategorie: '', intervall: 'monat' as (typeof INTERVALLE)[number], brutto: '', netto: '', steuer: '', steuersatz: '', erster_termin: heute(), ende: '', vertragsdatum: heute(), zeitraum: '' as '' | 'ja' | 'nein' })
   const a = $state({ aussteller_anschrift: '', aussteller_steuernummer: '', empfaenger: '', empfaenger_anschrift: '', rechnungsnummer: '', leistung: '' })
@@ -97,7 +97,7 @@
     <select bind:value={f.lieferant_id} required aria-label={t('fx.lieferant')}><option value="" disabled>{lieferanten.length ? t('fx.lieferant.waehlen') : t('fx.lieferant.keiner')}</option>{#each lieferanten as l (l.business_partner_id)}<option value={l.business_partner_id}>{l.name}</option>{/each}</select>
   </label>
   <label class="field grow"><span>{t('fx.kategorie')}</span>
-    <select bind:value={f.kategorie} required aria-label={t('fx.kategorie')}><option value="" disabled>{t('fx.kategorie.waehlen')}</option>{#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}</select>
+    <select bind:value={f.kategorie} required aria-label={t('fx.kategorie')}><option value="" disabled>{t('fx.kategorie.waehlen')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>
   </label>
   <label class="field"><span>{t('fx.intervall')}</span>
     <select bind:value={f.intervall}>{#each INTERVALLE as i (i)}<option value={i}>{t(`se.i.${i}` as Key)}</option>{/each}</select>

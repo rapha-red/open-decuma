@@ -88,7 +88,7 @@
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
   <Refusal {error} />
-  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.entry ? { key: `${u.delivery_id}|${u.entry.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.eintrag', { ref: u.entry.bankreferenz ?? '', betrag: geld(u.entry.amount), datum: datum(u.buchungstag) }) } : null)}>
+  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.delivery_id}|${u.eintrag.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bankreferenz ?? '', betrag: geld(u.eintrag.amount), datum: datum(u.buchungstag) }) } : null)}>
     {#snippet cell(u, c)}
       {#if c.key === 'name'}<a href={offen_(u.umsatz_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.verwendungszweck}</span>{/if}
       {:else if c.key === 'amount'}<span class="betrag">{c.value(u)}</span>

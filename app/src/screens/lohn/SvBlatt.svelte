@@ -27,7 +27,7 @@
     e.preventDefault()
     fehler = null
     try {
-      const r = await command('sv_meldung.record', { year: jahr, key: m.key, am })
+      const r = await command('sv_meldung.record', { year: jahr, schluessel: m.schluessel, am })
       warnungen = r.warnings ?? []
       toast(t('lohn.sv.vermerkt'))
       geaendert()

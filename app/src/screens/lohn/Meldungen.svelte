@@ -24,7 +24,7 @@
   // The reports for the SV-Meldeportal of this year, the yearly ones under Jahresende.
   const jahr = +heute().slice(0, 4)
   let sv = $state<Schemas['SvMeldung'][]>([])
-  const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.key === id.slice(3)) : undefined)
+  const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.schluessel === id.slice(3)) : undefined)
   async function svLaden() {
     sv = (await query('sv_meldung.list', { year: jahr })).meldungen.filter((m) => m.kind !== 'jahresmeldung')
   }
@@ -40,7 +40,7 @@
     try {
       vorschlag = await query('lohnsteuer_anmeldung.period_proposal', {
         year: +v.jahr,
-        grundlage: v.art === 'vorjahr' ? { vorjahr: { lohnsteuer: zahl(v.lohnsteuer), monate: +v.monate } } : { neu: { lohnsteuer_erster_voller_monat: v.lohnsteuer.trim() ? zahl(v.lohnsteuer) : null } },
+        grundlage: v.art === 'prior_year' ? { vorjahr: { lohnsteuer: zahl(v.lohnsteuer), months: +v.monate } } : { neu: { lohnsteuer_erster_voller_monat: v.lohnsteuer.trim() ? zahl(v.lohnsteuer) : null } },
       })
     } catch (x) {
       vFehler = x
@@ -129,9 +129,9 @@
   <p class="small quiet">{t('lohn.sv.warum')}</p>
   {#if sv.length}
     <ul class="rows sv">
-      {#each sv as m (m.key)}
+      {#each sv as m (m.schluessel)}
         <li data-testid="sv-meldung">
-          <a href={'#/lohn/meldungen/sv-' + m.key}>{m.title}</a>
+          <a href={'#/lohn/meldungen/sv-' + m.schluessel}>{m.title}</a>
           <span class="small quiet">{m.formular}</span>
           <span class="status {m.vermerk ? 'an' : 'attn'}">{m.vermerk ? t('lohn.sv.am', { datum: datum(m.vermerk.am) }) : m.frist ? t('lohn.sv.frist', { datum: datum(m.frist) }) : ''}</span>
         </li>

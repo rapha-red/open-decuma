@@ -318,7 +318,7 @@
                 <span>
                   {t(`beleg.feld.${k}` as Key)}
                   {#if alt !== null}<span class="mark">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}</span>
-                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.source === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.state}` as Key)}</span>{/if}
+                  {:else if fe[k]}<span class="mark" class:attn={pruefen.includes(k)}>{bestaetigt[k] ? t('mark.von_dir') : bd?.quelle === 'person' ? t('mark.eingetragen', { wer: vonWem(bd.recorded_by) }) : t(`mark.${fe[k]!.state}` as Key)}</span>{/if}
                 </span>
                 <input id={`vg-${k}`} type={k.endsWith('datum') ? 'date' : 'text'} bind:value={f[k]} readonly={!bearbeitbar} />
               </label>
@@ -452,7 +452,7 @@
           <p class="lead">{v.proposal.satz}</p>
           {#if v.proposal.reason}<p class="note" data-testid="vorschlag-grund">{v.proposal.reason}</p>{/if}
           {#if app.profi}
-            <ul class="plain mono">{#each v.proposal.erfassung.belegdaten.rows ?? [] as z, i (i)}{@const k = liste.find((x) => x.key === z.category)}<li>{k?.konto ?? ''} · {(z.steuerschluessel ?? k?.steuerschluessel[String(z.steuersatz ?? '')]) || ''} · {geld(String(z.brutto ?? z.netto ?? ''))}</li>{/each}</ul>
+            <ul class="plain mono">{#each v.proposal.erfassung.belegdaten.rows ?? [] as z, i (i)}{@const k = liste.find((x) => x.schluessel === z.category)}<li>{k?.konto ?? ''} · {(z.steuerschluessel ?? k?.steuerschluessel[String(z.steuersatz ?? '')]) || ''} · {geld(String(z.brutto ?? z.netto ?? ''))}</li>{/each}</ul>
           {/if}
         {/if}
 
@@ -503,7 +503,7 @@
               <thead><tr><th scope="col"><Glosse text={t('beleg.feld.kategorie')} /></th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
               <tbody>
                 {#each zeilen as z, i (i)}
-                  <tr><td>{liste.find((k) => k.key === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{inWaehrung(cent(z.netto))}</td><td class="betrag">{inWaehrung(cent(z.steuer))}</td><td class="betrag">{inWaehrung(cent(z.brutto))}</td></tr>
+                  <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{inWaehrung(cent(z.netto))}</td><td class="betrag">{inWaehrung(cent(z.steuer))}</td><td class="betrag">{inWaehrung(cent(z.brutto))}</td></tr>
                 {/each}
               </tbody>
             </table>

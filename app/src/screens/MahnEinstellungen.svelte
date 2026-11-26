@@ -89,7 +89,7 @@
       <label class="check"><input type="checkbox" bind:checked={f.verzugszinsen} /><span>{t('ma.verzugszinsen')}</span></label>
       {#if mw.basiszins}<p class="quiet small">{t('ma.basiszins', { satz: String(mw.basiszins.satz) })}</p>{/if}
       {#if mw.notices.length}
-        <ul class="hinweise quiet small">{#each mw.notices as h (h.text)}<li>{h.text} <a href={h.source_url} target="_blank" rel="noreferrer">{h.norm}</a></li>{/each}</ul>
+        <ul class="hinweise quiet small">{#each mw.notices as h (h.text)}<li>{h.text} <a href={h.quelle_url} target="_blank" rel="noreferrer">{h.norm}</a></li>{/each}</ul>
       {/if}
       <fieldset class="stufe">
         <legend>{t('ma.regeln')}</legend>

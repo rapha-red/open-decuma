@@ -120,7 +120,7 @@
     toast(t(korrektur ? 're.korrektur.angelegt' : 're.storno.angelegt'))
     go(`/einnahmen/rechnungen/${n.invoice_id}`)
   }
-  const quelle = $derived(r ? (r.eigene_nummer ? (r.source && r.source !== 'hochgeladen' ? r.source : t('re.quelle.hochgeladen')) : t('re.quelle.decuma')) : '')
+  const quelle = $derived(r ? (r.eigene_nummer ? (r.quelle && r.quelle !== 'hochgeladen' ? r.quelle : t('re.quelle.hochgeladen')) : t('re.quelle.decuma')) : '')
 </script>
 
 {#if r?.state === 'entwurf'}

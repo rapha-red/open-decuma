@@ -174,7 +174,7 @@
           <span class="mono quiet" data-testid="hash"><span use:tip={t('fr.hash.tip')}>{t('fr.hash', { hash })}</span></span>
         </h2>
         <ul class="vals">
-          {#each werte as k (k.key)}
+          {#each werte as k (k.schluessel)}
             <li>
               <span>{labelVon(k)} {#if k.kennzahl}<span class="mono quiet">Kz {k.kennzahl}</span>{/if}{#if Number(k.difference) !== 0}<span class="quiet klein"> · {t('fr.differenz', { betrag: geld(k.difference) })}</span>{/if}</span>
               <span class="num">{zeigen(k)}</span>
@@ -202,10 +202,10 @@
         <h2 class="label"><span class="term" use:tip={t('meldung.regeln.tip')}>{t('meldung.regeln')}</span></h2>
         <ul class="plain regeln">
           {#each m.rules as r}
-            <li><span>{t(`meldung.regel.${r.kind}` as Key)} {r.kennung}, {datum(r.valid_from)}</span><a class="quiet" href={r.source_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+            <li><span>{t(`meldung.regel.${r.kind}` as Key)} {r.kennung}, {datum(r.valid_from)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
           {#each m.formular.rundung as r}
-            <li><span use:tip={r.source.text}>{rundung(r)}</span><a class="quiet" href={r.source.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+            <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
           {/each}
         </ul>
         {#each m.notices.filter((h) => h.code.startsWith('rundung_') && h.code.endsWith('_vorsteuer')) as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}

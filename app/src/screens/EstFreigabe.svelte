@@ -123,7 +123,7 @@
         {#if m.schaetzung}<div class="fact"><dt>{t(Number(m.schaetzung.erstattung) < 0 ? 'es.nachzahlung' : 'es.erstattung')}</dt><dd><strong>{eur(String(m.schaetzung.erstattung).replace('-', ''))}</strong> <span class="small quiet">{m.schaetzung.notice}</span></dd></div>{/if}
       </dl>
       {#if fertig}<section><h2 class="label">{t('ef.weiter')}</h2><p>{fertig.wie_es_weitergeht}</p></section>{/if}
-      {#each m.deviations as a (a.key)}<p class="note attn">{t('ef.abweichung', { was: a.key, alt: a.transmitted ?? '', neu: a.berechnet ?? '' })}</p>{/each}
+      {#each m.deviations as a (a.schluessel)}<p class="note attn">{t('ef.abweichung', { was: a.schluessel, alt: a.transmitted ?? '', neu: a.berechnet ?? '' })}</p>{/each}
       <Naechster text={t('ef.fertig')} action={t('es.ergebnis.open')} href="#/privat/est/ergebnis" />
     {:else if m && m.state === 'freigegeben' && blatt}
       <h1>{t('hand.titel')}</h1>
@@ -149,7 +149,7 @@
         <h2 class="label"><span class="term" use:tip={t('fr.werte.tip')}>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         {#each gruppen as [a, ws] (a)}
           <h3 class="anlage">{a}</h3>
-          <ul class="vals">{#each ws as w (w.key)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {wer(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}</ul>
+          <ul class="vals">{#each ws as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {wer(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}</ul>
         {/each}
       </section>
       <section class="schaetzung">

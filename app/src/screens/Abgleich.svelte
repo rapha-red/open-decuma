@@ -108,12 +108,12 @@
   let antwort = $state<'kein_beleg' | 'privat' | null>(null)
   let kats = $state<Kategorie[]>([])
   const eb = $state({ kategorie: '', satz: '', empfaenger: '', zweck: '', begruendung: '' })
-  const kat = $derived(kats.find((k) => k.key === eb.kategorie))
+  const kat = $derived(kats.find((k) => k.schluessel === eb.kategorie))
   const saetze = $derived(kat ? Object.keys(kat.steuerschluessel) : [])
   function frage(code: string) {
     if (code === 'beleg_folgt') return klaeren('beleg_folgt')
     antwort = code as 'kein_beleg' | 'privat'
-    if (code === 'kein_beleg' && !kats.length) kategorien(a!.umsatz.buchungstag).then((k) => (kats = k.filter((x) => x.direction === (betrag > 0 ? 'einnahme' : 'ausgabe'))), (e) => (error = e))
+    if (code === 'kein_beleg' && !kats.length) kategorien(a!.umsatz.buchungstag).then((k) => (kats = k.filter((x) => x.richtung === (betrag > 0 ? 'einnahme' : 'ausgabe'))), (e) => (error = e))
   }
   async function klaeren(code: string, e?: SubmitEvent) {
     e?.preventDefault()
@@ -175,7 +175,7 @@
               <label for="kl-kat"><Glosse text={t('beleg.feld.kategorie')} imLink /></label>
               <select id="kl-kat" bind:value={eb.kategorie} onchange={() => (eb.satz = saetze.length === 1 ? saetze[0] : '')} required>
                 <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
-                {#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}
+                {#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
               </select>
             </div>
             {#if saetze.length > 1}

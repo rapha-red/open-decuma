@@ -31,7 +31,7 @@
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
   const antwort = $state<Record<string, { k: string; art: string; bez: string; netto: string; steuer: string }>>({})
-  let schluessel = $state<{ key: string; name: string }[]>([])
+  let schluessel = $state<{ schluessel: string; bezeichnung: string }[]>([])
   const jahr = Number(heute().slice(0, 4))
   const w = $state({ quelle: 'datev' as (typeof QUELLEN)[number], art: 'laufendes_jahr' as 'jahresbeginn' | 'laufendes_jahr', monat: Math.max(1, Number(heute().slice(5, 7)) - 1) })
 
@@ -40,11 +40,11 @@
     id = l.find((u) => u.state !== 'zurueckgenommen')?.umstieg_id ?? null
     a = id ? await query('migration.analysis', { umstieg_id: id }) : null
     // One answer form per Rückfrage, prepared here: the template only reads it.
-    for (const q of a?.questions ?? []) antwort[q.kind + q.key] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '' }
+    for (const q of a?.questions ?? []) antwort[q.kind + q.schluessel] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '' }
   }
   $effect(() => {
     laden().catch((e) => (error = e))
-    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.entries), () => {})
+    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.eintraege), () => {})
   })
 
   async function tun(f: () => Promise<{ warnings?: Warnung[] } | unknown>, ok?: string) {
@@ -98,10 +98,10 @@
     })
   }
   async function beantworten(q: Analyse['questions'][number]) {
-    const x = antwort[q.kind + q.key]
-    if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.key, steuerschluessel: x.k || null }))
-    else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.key, steuerschluessel: x.k || null }))
-    else if (q.kind === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.key, kind: x.art, name: x.bez }))
+    const x = antwort[q.kind + q.schluessel]
+    if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null }))
+    else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null }))
+    else if (q.kind === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.schluessel, kind: x.art, name: x.bez }))
     else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? x.steuer.replace(',', '.') : null }))
   }
   const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
@@ -221,13 +221,13 @@
         <h3>{t('um.c.fragen')}</h3>
         <p class="quiet">{t('um.c.fragen.line')}</p>
         <ul class="rows">
-          {#each a.questions as q (q.kind + q.key + (q.zeile ?? ''))}
-            {@const x = antwort[q.kind + q.key]}
+          {#each a.questions as q (q.kind + q.schluessel + (q.zeile ?? ''))}
+            {@const x = antwort[q.kind + q.schluessel]}
             <li>
               <span>{q.file ? t('um.c.zeile', { datei: q.file, zeile: q.zeile ?? '' }) + ': ' : ''}{q.text}</span>
               <span class="antwort">
                 {#if q.kind === 'bu' || q.kind === 'konto_steuer'}
-                  <select aria-label={t('um.c.schluessel')} bind:value={x.k}><option value="">{t('um.c.ohne')}</option>{#each schluessel as k (k.key)}<option value={k.key}>{k.name}</option>{/each}</select>
+                  <select aria-label={t('um.c.schluessel')} bind:value={x.k}><option value="">{t('um.c.ohne')}</option>{#each schluessel as k (k.schluessel)}<option value={k.schluessel}>{k.bezeichnung}</option>{/each}</select>
                 {:else if q.kind === 'konto'}
                   <select aria-label={t('um.c.art')} bind:value={x.art}>{#each ARTEN as k (k)}<option value={k}>{t(`um.ka.${k}` as Key)}</option>{/each}</select>
                   <input class="input" aria-label={t('um.c.bezeichnung')} placeholder={t('um.c.bezeichnung')} bind:value={x.bez} />

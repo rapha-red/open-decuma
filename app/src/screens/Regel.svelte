@@ -52,8 +52,8 @@
       const w = Array.isArray(l.wert) ? l.wert.join(', ') : String(l.wert ?? '')
       return l.feld && l.op ? { feld: l.feld, op: l.op, wert: /^-?\d+\.\d{2}$/.test(w) ? w.replace('.', ',') : w } : null
     }
-    if ('alle' in b) {
-      const ls = b.alle.map(leaf)
+    if ('all' in b) {
+      const ls = b.all.map(leaf)
       return ls.every(Boolean) ? (ls as Leaf[]) : null
     }
     const l = leaf(b)
@@ -92,7 +92,7 @@
   /** The Regel as it stands in the editor; a JSON error is shown, not sent. */
   const entwurf = $derived.by((): { daten: Daten | null; fehler: string | null } => {
     try {
-      const bedingung = bedingungJson !== null ? JSON.parse(bedingungJson) : leaves.length === 0 ? null : leaves.length === 1 ? { feld: leaves[0].feld, op: leaves[0].op, wert: wertVon(leaves[0]) } : { alle: leaves.map((l) => ({ feld: l.feld, op: l.op, wert: wertVon(l) })) }
+      const bedingung = bedingungJson !== null ? JSON.parse(bedingungJson) : leaves.length === 0 ? null : leaves.length === 1 ? { feld: leaves[0].feld, op: leaves[0].op, wert: wertVon(leaves[0]) } : { all: leaves.map((l) => ({ feld: l.feld, op: l.op, wert: wertVon(l) })) }
       return { daten: { name: name.trim(), kind: art, trigger: ausloeser, condition: bedingung, action: { command: befehl.trim(), payload: JSON.parse(payload || '{}') } } as Daten, fehler: null }
     } catch {
       return { daten: null, fehler: t('regel.json.fehler') }

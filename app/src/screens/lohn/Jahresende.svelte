@@ -43,7 +43,7 @@
         (e) => (lsbFehler = e),
       )
   })
-  const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.key === id.slice(3)) : undefined)
+  const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.schluessel === id.slice(3)) : undefined)
   async function kopieren(w: string) {
     try {
       await navigator.clipboard.writeText(w)
@@ -76,9 +76,9 @@
   <h2 class="list-head">{t('lohn.j.sv')}</h2>
   {#if sv.length}
     <ul class="rows">
-      {#each sv as m (m.key)}
+      {#each sv as m (m.schluessel)}
         <li>
-          <a href={href(`/lohn/jahr/sv-${m.key}`, { jahr: route.query.jahr })}>{m.title}</a>
+          <a href={href(`/lohn/jahr/sv-${m.schluessel}`, { jahr: route.query.jahr })}>{m.title}</a>
           <span class="status {m.vermerk ? 'an' : 'attn'}">{m.vermerk ? t('lohn.sv.am', { datum: datum(m.vermerk.am) }) : m.frist ? t('lohn.sv.frist', { datum: datum(m.frist) }) : ''}</span>
         </li>
       {/each}

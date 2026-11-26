@@ -75,7 +75,7 @@
       {:else}
         <h2 class="label">{t('anl.zeilen')}</h2>
         <ul class="plain liste" data-testid="zeilen">
-          {#each werte(anlage) as w (w.key)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {name(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}
+          {#each werte(anlage) as w (w.schluessel)}<li><span>{#if w.zeile}<span class="mono quiet">{t('anl.zeile', { n: w.zeile })}</span> {/if}{w.name}{#if w.person !== null && w.person !== undefined}<span class="quiet">, {name(w.person)}</span>{/if}</span><span class="num">{zahl(w.wert)}</span></li>{/each}
         </ul>
         {#if anlage === 'v'}
           {#each e.result.anlagen_v as v (v.objekt)}

@@ -129,8 +129,8 @@
   let vorschlaege = $state<Vorschlag[]>([])
   $effect(() => {
     if (s[2] !== 'neu') return
-    query('rule_data.valid', { kind: 'abschluss', kennung: 'nutzungsdauer', date: `${jahr}-12-31` }).then(
-      (r) => (vorschlaege = Array.isArray(r.content) ? (r.content as Vorschlag[]) : []),
+    query('rule_data.valid', { art: 'abschluss', kennung: 'nutzungsdauer', datum: `${jahr}-12-31` }).then(
+      (r) => (vorschlaege = Array.isArray(r.inhalt) ? (r.inhalt as Vorschlag[]) : []),
       () => (vorschlaege = []),
     )
   })

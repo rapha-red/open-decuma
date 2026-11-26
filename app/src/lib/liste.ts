@@ -9,8 +9,8 @@ type Liste<T> = { rows: T[]; total: number; all: number; page: number; per_page:
 export function abfrage(p: Partial<ListParams>, format?: 'csv' | 'xlsx' | 'pdf'): Schemas['Listenabfrage'] {
   return {
     text: p.q,
-    from_date: p.von,
-    to_date: p.bis,
+    von: p.von,
+    bis: p.bis,
     filter: p.filter && Object.keys(p.filter).length ? Object.fromEntries(Object.entries(p.filter).map(([k, v]) => [k, Array.isArray(v) ? v : [v]])) : undefined,
     sorting: p.sort,
     page: p.seite,

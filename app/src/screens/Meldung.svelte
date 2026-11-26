@@ -52,7 +52,7 @@
   const GRUPPEN = ['ust', 'vst', 'rest'] as const
   const gruppe = (z: Zeile) => (z.lead.kind === 'vorsteuer' ? 'vst' : z.lead.kind === 'summe' || z.lead.kind === 'angabe' ? 'rest' : 'ust')
   const offen = $derived(route.query.kz)
-  const auf = (z: Zeile) => href(`/steuern/${id}`, { ...route.query, kz: offen === z.lead.key ? undefined : z.lead.key })
+  const auf = (z: Zeile) => href(`/steuern/${id}`, { ...route.query, kz: offen === z.lead.schluessel ? undefined : z.lead.schluessel })
   const wert = (k: Kennzahlwert | undefined) => (!k ? '' : k.kind === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
   /** The Buchungen behind a row, one line each, with what they add to the base and to the tax. */
   function beitraege(z: Zeile) {
@@ -65,7 +65,7 @@
       }
     return [...by.values()]
   }
-  const tipVon = (k: Kennzahlwert) => `${k.name}. ${t('meldung.quelle')}: ${k.source.text}${k.notice ? '. ' + k.notice : ''}`
+  const tipVon = (k: Kennzahlwert) => `${k.name}. ${t('meldung.quelle')}: ${k.quelle.text}${k.notice ? '. ' + k.notice : ''}`
   const schritt = $derived(m?.next_step)
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const letzte = $derived(m?.versions.at(-1))
@@ -141,19 +141,19 @@
                 <span class="lbl">
                   <strong use:tip={tipVon(z.lead)}>{labelVon(z.lead)}</strong>
                   <span class="mono quiet"><span use:tip={t('meldung.kz.tip')}>{[z.base?.kennzahl, z.tax?.kennzahl].filter(Boolean).map((k) => 'Kz ' + k).join(' / ') || t('meldung.zeile', { n: z.zeile })}</span></span>
-                  {#if n}<a class="link-btn mehr" href={auf(z)} aria-expanded={offen === z.lead.key}>{n === 1 ? t('meldung.buchung') : t('meldung.buchungen', { n })}</a>{/if}
+                  {#if n}<a class="link-btn mehr" href={auf(z)} aria-expanded={offen === z.lead.schluessel}>{n === 1 ? t('meldung.buchung') : t('meldung.buchungen', { n })}</a>{/if}
                 </span>
               </td>
               <td class="num" data-label={t('meldung.col.base')}>{wert(z.base)}</td>
               <td class="num" data-label={t('meldung.col.tax')}>{wert(z.tax)}</td>
             </tr>
-            {#if offen === z.lead.key}
+            {#if offen === z.lead.schluessel}
               {#each [z.base, z.tax].filter((k) => k && k.betriebe.length > 1) as k}
                 {#each k!.betriebe as b}<tr class="unter"><td colspan="3" class="quiet">{t('meldung.betrieb', { betrieb: b.name, betrag: geld(b.exakt) })}</td></tr>{/each}
               {/each}
               {#each beitraege(z) as { b, base, tax } (b.buchung_id)}
                 <tr class="unter">
-                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.key })}><span class="quiet datum">{datum(b.date)}</span> {b.text}</a></td>
+                  <td class="first"><a href={href(`/steuern/${id}/buchung/${b.buchung_id}`, { kz: z.lead.schluessel })}><span class="quiet datum">{datum(b.date)}</span> {b.text}</a></td>
                   <td class="num" data-label={t('meldung.col.base')}>{z.base ? geld(base) : ''}</td>
                   <td class="num" data-label={t('meldung.col.tax')}>{z.tax ? geld(tax) : ''}</td>
                 </tr>
@@ -196,10 +196,10 @@
       <summary><span class="term" use:tip={t('meldung.regeln.tip')}>{t('meldung.regeln')}</span></summary>
       <ul class="plain">
         {#each m.rules as r}
-          <li><span>{t(`meldung.regel.${r.kind}` as Key)} {r.kennung}, {datum(r.valid_from)}</span><a class="quiet" href={r.source_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+          <li><span>{t(`meldung.regel.${r.kind}` as Key)} {r.kennung}, {datum(r.valid_from)}</span><a class="quiet" href={r.quelle_url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
         {#each m.formular.rundung as r}
-          <li><span use:tip={r.source.text}>{rundung(r)}</span><a class="quiet" href={r.source.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
+          <li><span use:tip={r.quelle.text}>{rundung(r)}</span><a class="quiet" href={r.quelle.url} rel="noreferrer noopener" target="_blank">{t('meldung.quelle')}</a></li>
         {/each}
       </ul>
     </details>

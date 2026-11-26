@@ -29,7 +29,7 @@
     }
     for (const y of jahre) {
       for (const p of y?.am.checks.filter((p) => p.stand === 'hinweis') ?? []) {
-        const k = `${p.key}-${y!.j}`
+        const k = `${p.schluessel}-${y!.j}`
         out.set(k, { code: k, text: p.text, betrag: p.amount == null ? null : String(p.amount), anzahl: 1, href: `#/steuern/jahresabschluss/${y!.j}/vorbereiten`, von: t('ja.titel', { jahr: y!.j }) })
       }
     }

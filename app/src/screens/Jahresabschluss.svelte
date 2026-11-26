@@ -116,7 +116,7 @@
       aktionError = e
     }
   }
-  const angabe = (schluessel: string, wert: unknown) => tun(() => command('closing.set_input', { year: jahr, key: schluessel, wert }), t('ja.b.angabe.done'))
+  const angabe = (schluessel: string, wert: unknown) => tun(() => command('closing.set_input', { year: jahr, schluessel: schluessel, wert }), t('ja.b.angabe.done'))
 
   // ---- Überblick: dates and the size class ----
   const TERMINE = ['aufstellung', 'aufstellung_spaetestens', 'feststellung', 'offenlegung'] as const
@@ -143,15 +143,15 @@
   let auf = $state<Record<string, boolean>>({})
   let eingabe = $state<Record<string, string>>({})
   const betrag = (x: VS) => x.rows.filter((z) => z.page === 'soll').reduce((a, z) => a + (c(z.amount) ?? 0), 0)
-  const istOffen = (x: VS) => auf[x.key] ?? (x.state === 'frage' || x.state === 'ueberholt' || x.kind === 'markiert')
+  const istOffen = (x: VS) => auf[x.schluessel] ?? (x.state === 'frage' || x.state === 'ueberholt' || x.kind === 'markiert')
   const berechnete = $derived(am?.proposals.filter((x) => x.kind === 'berechnet' && x.state === 'vorgeschlagen' && x.rows.length) ?? [])
   /** Answer of an asked entry: the Angabe it names (a percent or an amount; left empty, the proposal from the own books is confirmed), else an amount under its own key. */
   function angeben(x: VS) {
-    const w = (eingabe[x.key] ?? '').trim()
+    const w = (eingabe[x.schluessel] ?? '').trim()
     const f = x.question
-    if (f?.feld === 'prozent') return angabe(f.key, { prozent: w.replace(',', '.') })
-    if (f && !w && f.proposal != null) return angabe(f.key, { betrag: String(f.proposal) })
-    return angabe(f?.key ?? x.key, { betrag: dezimal(c(w) ?? 0) })
+    if (f?.feld === 'prozent') return angabe(f.schluessel, { prozent: w.replace(',', '.') })
+    if (f && !w && f.proposal != null) return angabe(f.schluessel, { betrag: String(f.proposal) })
+    return angabe(f?.schluessel ?? x.schluessel, { betrag: dezimal(c(w) ?? 0) })
   }
 
   // ---- Bilanz und GuV ----
@@ -347,7 +347,7 @@
       <p class="note" class:attn={offen.length > 0}>{offen.length ? t('ja.p.sum.offen', { n: offen.length }) : hinweise.length ? t('ja.p.sum.hinweis', { m: hinweise.length }) : t('ja.p.sum.ok')}</p>
       <ul class="plain checks">
         {#each am.checks as p, i (i)}
-          <li data-testid="pruefung-{p.key}">
+          <li data-testid="pruefung-{p.schluessel}">
             <span class="status {STAND[p.stand]}">{t(`ja.p.${p.stand}` as Key)}</span>
             <span>{p.text}{#if p.marker}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.marker}` as Key)}</span>{/if}
               {#if p.posten.length}<ul class="posten">{#each p.posten as x, k (k)}<li>{x}</li>{/each}</ul>{/if}
@@ -360,11 +360,11 @@
     {:else if schritt === 'buchungen'}
       {#if offen.length && !gesperrt}<p class="note">{t('ja.b.block')} <a href={`#${base}/vorbereiten`}>{t('ja.s.vorbereiten')}</a></p>{/if}
       <ul class="plain ab">
-        {#each am.proposals as x (x.key)}
+        {#each am.proposals as x (x.schluessel)}
           {@const o = istOffen(x)}
-          <li data-testid="ab-{x.key}">
+          <li data-testid="ab-{x.schluessel}">
             <div class="ab-kopf">
-              <button type="button" class="icon-btn tog" aria-expanded={o} aria-label={t('ja.b.toggle', { was: x.title })} onclick={() => (auf[x.key] = !o)}><Icon name={o ? 'down' : 'right'} size={14} /></button>
+              <button type="button" class="icon-btn tog" aria-expanded={o} aria-label={t('ja.b.toggle', { was: x.title })} onclick={() => (auf[x.schluessel] = !o)}><Icon name={o ? 'down' : 'right'} size={14} /></button>
               <span class="ab-titel"><span class="quiet">{x.nr}</span> <span use:tip={x.norm}>{x.title}</span></span>
               <span class="status" class:an={x.kind === 'berechnet'} class:attn={x.kind === 'markiert'}><span use:tip={t(`ja.b.art.${x.kind}.tip` as Key)}>{t(`ja.b.art.${x.kind}` as Key)}</span></span>
               <span class="num betrag">{x.rows.length ? geld(betrag(x)) : ''}</span>
@@ -372,10 +372,10 @@
                 {#if x.state === 'gebucht'}<span class="status an">{t('ja.b.gebucht')}</span>
                 {:else if x.state === 'abgelehnt'}<span class="quiet">{t('ja.b.abgelehnt')}</span>
                 {:else if gesperrt}<span class="quiet">–</span>
-                {:else if x.state === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.adjust', { year: jahr, key: x.key }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
-                {:else if x.vorlaeufig && STEUERN.includes(x.key) && x.state !== 'frage' && am.proposals.some((y) => !STEUERN.includes(y.key) && !UG.includes(y.key) && y.kind !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.state))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
-                {:else if UG.includes(x.key) && x.state === 'vorgeschlagen' && !x.rows.length}<span class="quiet">{t('ja.b.ug.wartet')}</span>
-                {:else if x.kind !== 'markiert' && x.state === 'vorgeschlagen' && x.rows.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.adopt', { year: jahr, key: x.key }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
+                {:else if x.state === 'ueberholt'}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.adjust', { year: jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.anpassen')}</button>
+                {:else if x.vorlaeufig && STEUERN.includes(x.schluessel) && x.state !== 'frage' && am.proposals.some((y) => !STEUERN.includes(y.schluessel) && !UG.includes(y.schluessel) && y.kind !== 'markiert' && !['gebucht', 'abgelehnt'].includes(y.state))}<span class="quiet" use:tip={t('ja.b.vorlaeufig.tip')}>{t('ja.b.vorlaeufig')}</span>
+                {:else if UG.includes(x.schluessel) && x.state === 'vorgeschlagen' && !x.rows.length}<span class="quiet">{t('ja.b.ug.wartet')}</span>
+                {:else if x.kind !== 'markiert' && x.state === 'vorgeschlagen' && x.rows.length}<button type="button" class="btn" onclick={() => tun(() => command('abschlussbuchung.adopt', { year: jahr, schluessel: x.schluessel }), t('ja.b.done', { n: 1 }))}>{t('ja.b.uebernehmen')}</button>{/if}
               </span>
             </div>
             {#if o}
@@ -386,19 +386,19 @@
                 {#if x.eingabe && !gesperrt && x.state !== 'gebucht'}
                   <form class="inline-form" onsubmit={(e) => (e.preventDefault(), angeben(x))}>
                     <div class="field">
-                      <label for="in-{x.key}">{t('ja.b.eingabe', { was: x.eingabe })}</label>
-                      <input id="in-{x.key}" inputmode="decimal" bind:value={eingabe[x.key]} required={x.question?.proposal == null} placeholder={x.question?.feld === 'prozent' ? '400' : x.question?.proposal != null ? geld(String(x.question.proposal)) : '0,00'} aria-label={x.question?.feld === 'prozent' ? t('ja.b.hebesatz') : t('ja.b.betrag')} />
+                      <label for="in-{x.schluessel}">{t('ja.b.eingabe', { was: x.eingabe })}</label>
+                      <input id="in-{x.schluessel}" inputmode="decimal" bind:value={eingabe[x.schluessel]} required={x.question?.proposal == null} placeholder={x.question?.feld === 'prozent' ? '400' : x.question?.proposal != null ? geld(String(x.question.proposal)) : '0,00'} aria-label={x.question?.feld === 'prozent' ? t('ja.b.hebesatz') : t('ja.b.betrag')} />
                     </div>
                     <button class="btn">{t('ja.b.angeben')}</button>
                   </form>
                 {/if}
-                {#if x.kind === 'gefragt' && !STEUERN.includes(x.key) && !gesperrt && !['gebucht', 'abgelehnt'].includes(x.state)}
-                  <p><button type="button" class="link-btn" use:tip={t('ja.b.verwerfen.tip')} onclick={() => angabe(`verzicht_${x.key}`, { verzicht: true })}>{t('ja.b.verwerfen')}</button></p>
+                {#if x.kind === 'gefragt' && !STEUERN.includes(x.schluessel) && !gesperrt && !['gebucht', 'abgelehnt'].includes(x.state)}
+                  <p><button type="button" class="link-btn" use:tip={t('ja.b.verwerfen.tip')} onclick={() => angabe(`verzicht_${x.schluessel}`, { verzicht: true })}>{t('ja.b.verwerfen')}</button></p>
                 {/if}
                 {#if x.rows.length}
                   <p class="small">{t('ja.b.konten')} {x.rows.map((z) => `${kname(z.konto)} ${t(z.page === 'soll' ? 'ja.b.soll' : 'ja.b.haben')} ${geld(z.amount)}`).join(' · ')}</p>
                 {/if}
-                {#if ['abschreibung', 'gwg', 'sammelposten'].includes(x.key)}<p class="small">{t('ja.b.anlagen')} <a href={`#/auswertungen/anlagen?jahr=${jahr}`}>{t('av.titel')}</a>.</p>{/if}
+                {#if ['abschreibung', 'gwg', 'sammelposten'].includes(x.schluessel)}<p class="small">{t('ja.b.anlagen')} <a href={`#/auswertungen/anlagen?jahr=${jahr}`}>{t('av.titel')}</a>.</p>{/if}
               </div>
             {/if}
           </li>

@@ -168,7 +168,7 @@
   {:else if tab === 'anlagen'}
     <Anlagen />
   {:else if tab === 'kontenplan' && plan}
-    <p class="quiet">{t('kontenplan.rahmen', { kennung: plan.kontenrahmen.kennung, datum: datum(plan.kontenrahmen.valid_from) })}</p>
+    <p class="quiet">{t('kontenplan.rahmen', { kennung: plan.kontenrahmen.kennung, datum: datum(plan.kontenrahmen.gueltig_ab) })}</p>
     <div class="table">
       <table aria-label={t('auswertungen.kontenplan')}>
         <thead><tr><th scope="col">{t('kontenplan.konto')}</th><th scope="col">{t('kontenplan.bezeichnung')}</th><th scope="col" class="betrag">{t('kontenplan.saldo')}</th></tr></thead>

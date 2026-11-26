@@ -72,14 +72,14 @@
     }
   }
 
-  let storno = $state<Schemas['Kassenbuch']['entries'][number] | null>(null)
+  let storno = $state<Schemas['Kassenbuch']['eintraege'][number] | null>(null)
   let stornoFrage = $state(false)
   async function stornieren() {
-    await command('cash_book.storno', { entry_id: storno!.entry_id })
+    await command('cash_book.storno', { eintrag_id: storno!.eintrag_id })
     toast(t('kb.storno.done'))
     await laden()
   }
-  const storniert = (id: string) => !!buch?.entries.some((x) => x.storno_von === id)
+  const storniert = (id: string) => !!buch?.eintraege.some((x) => x.storno_von === id)
 
   // Kassensturz: the proposal first, then the entry of the difference.
   const k = $state({ datum: heute(), gezaehlt: '' })
@@ -125,15 +125,15 @@
       <table class="kassenbuch">
         <thead><tr><th scope="col" use:tip={t('kb.nr.tip')}>{t('kb.nr')}</th><th scope="col" use:tip={t('kb.datum.tip')}>{t('re.datum')}</th><th scope="col" class="erfasst" use:tip={t('kb.erfasst.tip')}>{t('kb.erfasst')}</th><th scope="col">{t('kb.eintrag')}</th><th scope="col" class="betrag">{t('kb.betrag')}</th><th scope="col" class="betrag">{t('kb.bestand')}</th><th scope="col" class="storno-spalte"><span class="sr">{t('kb.storno')}</span></th></tr></thead>
         <tbody>
-          {#each [...buch.entries].reverse() as x (x.entry_id)}
-            <tr class:storniert={storniert(x.entry_id)} data-testid="kassenbuch-eintrag">
+          {#each [...buch.eintraege].reverse() as x (x.eintrag_id)}
+            <tr class:storniert={storniert(x.eintrag_id)} data-testid="kassenbuch-eintrag">
               <td class="mono">{x.number}</td>
               <td>{datum(x.date)}{#if x.spaet}<br /><span class="attn small" use:tip={t('kb.nachgetragen.tip')}>{t('kb.nachgetragen')}</span>{/if}</td>
               <td class="erfasst">{datum(x.recorded_at, true)}</td>
-              <td>{t(`kb.a.${x.kind}` as Key)} · {x.text}{#if x.beleg_id}{' · '}<a href={`#/belege/alle/${x.beleg_id}`}>{t('kb.beleg')}</a>{/if}{#if storniert(x.entry_id)}{' · '}<span class="quiet">{t('kb.storniert')}</span>{/if}{#if !x.storno_von && !storniert(x.entry_id)}<span class="storno-eng"><br /><button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.number}</span></button></span>{/if}</td>
+              <td>{t(`kb.a.${x.kind}` as Key)} · {x.text}{#if x.beleg_id}{' · '}<a href={`#/belege/alle/${x.beleg_id}`}>{t('kb.beleg')}</a>{/if}{#if storniert(x.eintrag_id)}{' · '}<span class="quiet">{t('kb.storniert')}</span>{/if}{#if !x.storno_von && !storniert(x.eintrag_id)}<span class="storno-eng"><br /><button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.number}</span></button></span>{/if}</td>
               <td class="betrag">{geld(x.amount)}</td>
               <td class="betrag">{geld(x.bestand)}</td>
-              <td class="storno-spalte">{#if !x.storno_von && !storniert(x.entry_id)}<button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.number}</span></button>{/if}</td>
+              <td class="storno-spalte">{#if !x.storno_von && !storniert(x.eintrag_id)}<button type="button" class="link-btn" onclick={() => ((storno = x), (stornoFrage = true))}>{t('kb.storno')}<span class="sr"> {x.number}</span></button>{/if}</td>
             </tr>
           {:else}
             <tr><td colspan="7" class="quiet">{t('kb.keine')}</td></tr>

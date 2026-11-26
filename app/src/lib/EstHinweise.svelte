@@ -29,7 +29,7 @@
           </div>
           <span class="num"><strong>{Number(h.wirkung) > 0 ? '+' : ''}{eur(h.wirkung)}</strong></span>
           <span class="actions">
-            {#if h.id && h.source !== 'regel'}<button type="button" class="btn" onclick={() => tun(() => command('notice.adopt', { id: h.id! }))}>{t('es.h.ja')}</button>{/if}
+            {#if h.id && h.quelle !== 'regel'}<button type="button" class="btn" onclick={() => tun(() => command('notice.adopt', { id: h.id! }))}>{t('es.h.ja')}</button>{/if}
             <button type="button" class="btn" onclick={() => tun(() => command('notice.dismiss', { year: JAHR, ...ziel(h) }))}>{t('es.h.nein')}</button>
           </span>
         </li>

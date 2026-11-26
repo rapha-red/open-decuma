@@ -28,7 +28,7 @@
   let busy = $state(false)
   query('chart_of_accounts.get', {}).then((p) => (konten = p.klassen.flatMap((k) => k.konten)), (e) => (error = e))
   $effect(() => {
-    query('steuerschluessel.valid', { date: f.datum || heute() }).then((r) => (schluessel = r.entries), () => {})
+    query('steuerschluessel.valid', { date: f.datum || heute() }).then((r) => (schluessel = r.eintraege), () => {})
   })
   // The Kostenstelle of a line is offered once one exists (active ones only).
   let kostenstellen = $state<{ cost_center_id: string; number: string; name: string }[]>([])
@@ -78,7 +78,7 @@
             <span><Glosse text={t('buchung.steuerschluessel')} /></span>
             <select bind:value={z.steuerschluessel}>
               <option value="">{t('manuell.ohne_steuer')}</option>
-              {#each schluessel as s (s.key)}<option value={s.key}>{s.key} · {s.name}</option>{/each}
+              {#each schluessel as s (s.schluessel)}<option value={s.schluessel}>{s.schluessel} · {s.bezeichnung}</option>{/each}
             </select>
           </label>
           {#if kostenstellen.length}

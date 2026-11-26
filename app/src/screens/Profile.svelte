@@ -35,7 +35,7 @@
       kopf: (p.ueberschriften ?? []).join(p.trennzeichen),
       ohne: !!p.ohne_ueberschriften,
       spalten: Object.fromEntries(SPALTEN.map((k) => [k, p.columns[api(k) as keyof Profil['columns']] == null ? '' : String(p.columns[api(k) as keyof Profil['columns']])])),
-      vz: p.vorzeichen.kind === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.spalte), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
+      vz: p.vorzeichen.kind === 'kennzeichen' ? { art: 'kennzeichen', spalte: String(p.vorzeichen.column), soll: p.vorzeichen.soll, haben: p.vorzeichen.haben } : { art: 'im_betrag', spalte: '', soll: 'S', haben: 'H' },
     }
   }
 
@@ -53,7 +53,7 @@
       ueberschriften: form.ohne ? null : form.kopf.split(form.p.trennzeichen).map((x) => x.trim()),
       ohne_ueberschriften: form.ohne || undefined,
       columns: Object.fromEntries(SPALTEN.map((k) => [api(k), zahl(form!.spalten[k])])) as Profil['columns'],
-      vorzeichen: form.vz.art === 'kennzeichen' ? { kind: 'kennzeichen', spalte: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { kind: 'im_betrag' },
+      vorzeichen: form.vz.art === 'kennzeichen' ? { kind: 'kennzeichen', column: Number(form.vz.spalte), soll: form.vz.soll, haben: form.vz.haben } : { kind: 'im_betrag' },
     }
     try {
       if (form.id) await command('bank_profile.update', { profile_id: form.id, name: form.name.trim(), profile: profil })

@@ -42,7 +42,7 @@
     e.preventDefault()
     error = null
     try {
-      const r = await command('payroll.record_payment', { month: monat, posten: p.key, date: am, bank_account_id: bankkonto_id() })
+      const r = await command('payroll.record_payment', { month: monat, posten: p.schluessel, date: am, bank_account_id: bankkonto_id() })
       warnungen = r.warnings ?? []
       toast(t('lohn.z.vermerkt'))
       offen = ''
@@ -55,7 +55,7 @@
   async function zuordnen(p: Posten) {
     error = null
     try {
-      const r = await command('payroll.record_payment', { month: monat, posten: p.key, bank_transaction_id: p.candidate!.bank_transaction_id })
+      const r = await command('payroll.record_payment', { month: monat, posten: p.schluessel, bank_transaction_id: p.candidate!.bank_transaction_id })
       warnungen = r.warnings ?? []
       toast(t('lohn.z.vermerkt'))
       await laden()
@@ -104,7 +104,7 @@
   <p class="lead">{t('lohn.z.leer', { monat: monatName(monat) })} <a href={href('/lohn/abrechnungen', { monat })}>{t('lohn.z.zur_abrechnung')}</a></p>
 {:else if z}
   <ul class="rows zahl" aria-label={t('lohn.z.titel', { monat: monatName(monat) })}>
-    {#each z.posten as p (p.key)}
+    {#each z.posten as p (p.schluessel)}
       <li data-testid="zahlung">
         <span>
           <span class="strong">{t(`lohn.z.${p.group}`, { an: p.empfaenger })}</span><br />
@@ -112,7 +112,7 @@
           {#if p.lastschrift}<br /><span class="small">{t('lohn.z.lastschrift')}</span>{/if}
           {#if p.notice && !p.paid}<br /><span class="small attn" data-testid="zahlung-hinweis">{p.notice}</span>{/if}
           {#if p.group === 'beitraege' && !p.paid && !p.lastschrift && p.verwendungszweck}
-            <label class="field zweck"><span class="small">{t('lohn.z.zweck')}</span><input value={zwecke[p.key] ?? p.verwendungszweck} oninput={(e) => (zwecke[p.key] = e.currentTarget.value)} maxlength="140" autocomplete="off" /></label>
+            <label class="field zweck"><span class="small">{t('lohn.z.zweck')}</span><input value={zwecke[p.schluessel] ?? p.verwendungszweck} oninput={(e) => (zwecke[p.schluessel] = e.currentTarget.value)} maxlength="140" autocomplete="off" /></label>
           {:else if p.verwendungszweck && !p.paid}<br /><span class="small quiet">{t('lohn.z.zweck')}: {p.verwendungszweck}</span>{/if}
         </span>
         <span class="wann">
@@ -128,14 +128,14 @@
         <span class="tun">
           {#if p.paid}
             <button type="button" class="link-btn" onclick={() => zuruecknehmen(p)}>{t('lohn.z.zurueck')}</button>
-          {:else if offen === p.key}
+          {:else if offen === p.schluessel}
             <form class="am" onsubmit={(e) => vermerken(e, p)}>
               <label class="field"><span>{t('lohn.z.am')}</span><input type="date" bind:value={am} required /></label>
               <button class="btn primary">{t('lohn.z.vermerken')}</button>
             </form>
           {:else}
             {#if p.candidate}<button type="button" class="btn primary" onclick={() => zuordnen(p)}>{t('lohn.z.kandidat', { datum: datum(p.candidate.buchungstag) })}</button>{/if}
-            <button type="button" class="btn" onclick={() => ((offen = p.key), (am = ''))}>{t('lohn.z.vermerken')}</button>
+            <button type="button" class="btn" onclick={() => ((offen = p.schluessel), (am = ''))}>{t('lohn.z.vermerken')}</button>
           {/if}
         </span>
       </li>
@@ -152,7 +152,7 @@
         {#if tag && z.posten.some((p) => p.group === g && !p.paid && !p.lastschrift)}<button type="button" class="btn" onclick={() => datei(g, tag)}>{t(`lohn.z.datei.${g}`)}</button>{/if}
       {/each}
     </p>
-    {#each nichtErzeugt as n (n.key)}
+    {#each nichtErzeugt as n (n.schluessel)}
       <p class="note attn" data-testid="nicht-erzeugt">{t('lohn.z.nicht_erzeugt', { an: n.empfaenger, grund: n.reason })}</p>
     {/each}
   </section>

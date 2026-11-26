@@ -31,7 +31,7 @@
   let bildLogo = $state<string | null>(null)
   liste<Partner>('business_partner.list', { filter: { role: ['kunde'], archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (kunden = r.rows), () => {})
   liste<Produkt>('product.list', { filter: { archived: ['nein'] }, sort: 'name', seite: 1, pro: 500 }).then((r) => (produkte = r.rows), () => {})
-  kategorien().then((k) => (kats = k.filter((x) => x.direction === 'einnahme')), () => {})
+  kategorien().then((k) => (kats = k.filter((x) => x.richtung === 'einnahme')), () => {})
   query('invoice_details.get', {}).then(
     async (a) => ((angaben = a), (bildLogo = await logo(a.logo))),
     () => {},
@@ -195,12 +195,12 @@
               <label class="field"><span>{t('re.preis')}</span><input inputmode="decimal" bind:value={z.preis} placeholder="0,00" /></label>
               <label class="field"><span>{t('pr.einheit')}</span><input bind:value={z.einheit} autocomplete="off" placeholder={t('pr.einheit.beispiel')} /></label>
               <label class="field"><span>{t('pr.kategorie')}</span>
-                <select bind:value={z.kategorie}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}</select>
+                <select bind:value={z.kategorie}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>
               </label>
             </div>
           {:else if fragtKategorie || wahl[i] !== undefined}
             <label class="field frei"><span>{t('pr.kategorie')}</span>
-              <select value={wahl[i] ?? ''} onchange={(e) => (wahl[i] = e.currentTarget.value)}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}</select>
+              <select value={wahl[i] ?? ''} onchange={(e) => (wahl[i] = e.currentTarget.value)}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>
             </label>
           {/if}
         {/each}

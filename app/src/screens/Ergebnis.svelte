@@ -55,7 +55,7 @@
   const fehlt = $derived(NAMEN.filter((n) => !werte[n]))
   // The warning before "Passt": the typed gross amount differs from the one on the document.
   const weicht = $derived(feld('brutto') && cent(werte.brutto) !== null && cent(werte.brutto) !== cent(String(feld('brutto')!.wert)))
-  const katText = (k: string) => liste.find((x) => x.key === k)?.satz ?? k
+  const katText = (k: string) => liste.find((x) => x.schluessel === k)?.satz ?? k
 
   async function buchen() {
     busy = true
@@ -134,7 +134,7 @@
               {#if n === 'kategorie'}
                 <select id={`k${karte.id}-${n}`} bind:value={werte.kategorie}>
                   <option value="" disabled>{t('erfassen.kategorie.waehlen')}</option>
-                  {#each liste as k (k.key)}<option value={k.key}>{k.satz}</option>{/each}
+                  {#each liste as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}
                 </select>
               {:else}
                 <input id={`k${karte.id}-${n}`} type={n === 'belegdatum' ? 'date' : 'text'} inputmode={n === 'brutto' ? 'decimal' : undefined} bind:value={werte[n]} />

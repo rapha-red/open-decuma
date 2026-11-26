@@ -30,7 +30,7 @@
         <div class="fact"><dt>{t('klein.vorjahr', { jahr: st.prior_year.year })}</dt><dd>{t('klein.von', { betrag: geld(st.prior_year.amount), grenze: geld(st.prior_year.grenze) })}</dd></div>
         {#if st.verzicht}<div class="fact"><dt>{t('klein.verzicht')}</dt><dd>{t('klein.verzicht.wert', { ab: st.verzicht.from_year, widerruf: st.verzicht.widerruf_ab_jahr })}</dd></div>{/if}
       </dl>
-      <p class="quiet small">{t(st.gesamtumsatz.grenze_art === 'gruendungsjahr' ? 'klein.grenze.gruendung' : 'klein.grenze.laufend', { warnung: geld(st.gesamtumsatz.warning_from) })} <a href={st.grenzen.source_url} rel="noreferrer" target="_blank">{t('klein.quelle', { datum: datum(st.grenzen.abgerufen_am) })}</a></p>
+      <p class="quiet small">{t(st.gesamtumsatz.grenze_art === 'gruendungsjahr' ? 'klein.grenze.gruendung' : 'klein.grenze.laufend', { warnung: geld(st.gesamtumsatz.warning_from) })} <a href={st.grenzen.quelle_url} rel="noreferrer" target="_blank">{t('klein.quelle', { datum: datum(st.grenzen.abgerufen_am) })}</a></p>
     {/if}
     {#if st.kleinunternehmer}
       <ul class="plain folgen">
