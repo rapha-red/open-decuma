@@ -508,11 +508,13 @@
       <h3 class="titel">{t('vw.ab2.tr')}</h3>
       {@const tr = stand.transparenzregister}
       {#if tr.erinnerung}<Naechster text={tr.erinnerung} />{/if}
+      {#if tr.gesellschafterliste}<p class="note" data-testid="gesellschafterliste">{tr.gesellschafterliste}</p>{/if}
       <ul class="rows" data-testid="transparenzregister">
         {#if tr.wirtschaftlich_berechtigte.length}<li><span>{t('vw.ab2.tr.wer', { namen: tr.wirtschaftlich_berechtigte.join(', ') })}</span></li>{/if}
         <li><span>{tr.letzte_mitteilung ? t('vw.ab2.tr.letzte', { tag: datum(tr.letzte_mitteilung) }) : t('vw.ab2.tr.keine')}</span></li>
       </ul>
       {#if tr.mittelbar}<p class="note">{t('vw.ab2.tr.mittelbar')}</p>{/if}
+      {#if tr.fictitious}<p class="note">{t('vw.ab2.tr.fiktiv')}</p>{/if}
       {#if trEinr}{@render einreichungAnsicht(trEinr, 'transparenzregister.de')}
       {:else if tr.erinnerung}<p class="actions left"><button type="button" class="btn primary" disabled={busy} onclick={trMitteilen}>{t('vw.ab2.tr.mitteilen')}</button></p>{/if}
     {/if}

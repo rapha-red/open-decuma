@@ -72,6 +72,7 @@ pub struct Angaben {
 
 /// One numbered Geschäftsanteil.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Geschaeftsanteil")]
 #[serde(deny_unknown_fields)]
 pub struct Share {
     /// The laufende Nummer in the Gesellschafterliste.
@@ -275,6 +276,7 @@ pub fn verteilung_weicht_ab(
 
 /// The Gesellschaftsvertrag as far as the product reads it, from a day.
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Gesellschaftsvertrag")]
 #[serde(deny_unknown_fields)]
 pub struct Vertrag {
     #[serde(rename = "valid_from")]

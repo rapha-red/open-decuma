@@ -299,12 +299,18 @@ Commands:
           Gives the Freigabe for exactly the Antrag auf Dauerfristverlängerung (with Kennzahl 38) the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
   dauerfristverlaengerung.transmit
           Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket.
+  disclosure.proposal
+          What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload.
   distribution.available
           What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due.
   distribution.certificate_data
           The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs.
+  distribution.certificates
+          The Steuerbescheinigungen issued for a distribution, each with its PDF.
   distribution.get_resolution
           A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
+  distribution.issue_certificate
+          Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen.
   distribution.post
           Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt.
   distribution.record_signed
@@ -439,6 +445,8 @@ Commands:
           Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister.
   gesellschafter.status
           The Gesellschafter of a GmbH or UG on a day with their Geschäftsanteile and shares, the Stammkapital against the Gezeichnetes Kapital in the books (warning stammkapital_weicht_ab), and the Transparenzregister: proposed wirtschaftlich Berechtigte of direct holdings, a holding through a company flagged, the last notification and the reminder after a change.
+  gesellschaftsvertrag.record
+          Records from a day what the product reads of the Gesellschaftsvertrag of a GmbH or UG: the Stammkapital in whole Euro (a GmbH at least the amount of § 5 Abs.
   gewerbesteuererklaerung.get
           The Gewerbesteuererklärung of a year as a Meldung: the scheme from the Summe der Einkünfte to the Gewerbesteuer with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release.
   gewerbesteuererklaerung.mark_as_transmitted

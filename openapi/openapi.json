@@ -2305,7 +2305,8 @@
             ]
           },
           "geschaeftsanteil": {
-            "description": "The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left.",
+            "default": "0",
+            "description": "The nominal Geschäftsanteil in whole Euro (§ 5 Abs. 2 GmbHG), all shares together; 0 when\nthe Gesellschafter left. With `shares` it is their sum and may be left out.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -2347,9 +2348,22 @@
           "name": {
             "type": "string"
           },
+          "notary_involved": {
+            "default": false,
+            "description": "A notary took part in the change: the notary files the new Gesellschafterliste (§ 40 Abs. 2\nGmbHG), so no reminder to the Geschäftsführer.",
+            "type": "boolean"
+          },
           "postal_address": {
             "default": "",
             "type": "string"
+          },
+          "shares": {
+            "default": [],
+            "description": "The numbered Geschäftsanteile of the Gesellschafterliste (§ 40 Abs. 1 GmbHG), each in whole Euro.",
+            "items": {
+              "$ref": "#/components/schemas/Geschaeftsanteil"
+            },
+            "type": "array"
           },
           "staatsangehoerigkeiten": {
             "default": [],
@@ -2374,8 +2388,7 @@
         "required": [
           "valid_from",
           "name",
-          "kind",
-          "geschaeftsanteil"
+          "kind"
         ],
         "type": "object"
       },
@@ -3683,7 +3696,19 @@
             ]
           },
           "stammkapital": {
-            "description": "The sum of the Geschäftsanteile.",
+            "description": "The Stammkapital of the Gesellschaftsvertrag (gesellschaftsvertrag.record), else the sum of\nthe Geschäftsanteile.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "stammkapital_weicht_ab": {
+            "description": "Warning stammkapital_weicht_ab is open: a distribution is not split onto the Gesellschafter.",
+            "type": "boolean"
+          },
+          "sum_of_shares": {
+            "description": "The sum of the Nennbeträge of all Geschäftsanteile.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -3692,12 +3717,21 @@
           },
           "transparenzregister": {
             "$ref": "#/components/schemas/Transparenz"
+          },
+          "verteilungsmassstab": {
+            "description": "The other key of distribution the Gesellschaftsvertrag sets, if recorded (§ 29 Abs. 3 Satz 2 GmbHG).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "am",
           "gesellschafter",
           "stammkapital",
+          "sum_of_shares",
+          "stammkapital_weicht_ab",
           "kontosaldo",
           "transparenzregister"
         ],
@@ -7474,11 +7508,20 @@
             ]
           },
           "folgt_aus": {
-            "description": "The lines a difference follows from by the formulas of the Formulardefinition (\"folgt aus\nZeile ...\"); empty for an own difference or where no formula holds.",
+            "description": "The lines a difference follows from (\"folgt aus Zeile ...\"): the formula of the line,\napplied to the lines of the same Bescheid, gives exactly its amount. Empty for an own\ndifference.",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "formula_result": {
+            "description": "What the formula of the line gives over the lines of the Bescheid when that is not the\namount of the Bescheid (\"nicht aus den Zeilen des Bescheids nachvollziehbar\"; no tolerance).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -15547,6 +15590,23 @@
         ],
         "type": "object"
       },
+      "FinanzamtVazNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "received_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "voranmeldungszeitraum": {
+            "$ref": "#/components/schemas/Voranmeldungszeitraum"
+          }
+        },
+        "required": [
+          "voranmeldungszeitraum",
+          "received_on"
+        ],
+        "type": "object"
+      },
       "FixLauf": {
         "properties": {
           "brutto": {
@@ -17177,6 +17237,31 @@
         },
         "type": "object"
       },
+      "Geschaeftsanteil": {
+        "additionalProperties": false,
+        "description": "One numbered Geschäftsanteil.",
+        "properties": {
+          "nominal": {
+            "description": "The Nennbetrag in whole Euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "number": {
+            "description": "The laufende Nummer in the Gesellschafterliste.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "nominal"
+        ],
+        "type": "object"
+      },
       "Geschaeftspartner": {
         "properties": {
           "archived_at": {
@@ -17523,7 +17608,8 @@
             ]
           },
           "geschaeftsanteil": {
-            "description": "The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left.",
+            "default": "0",
+            "description": "The nominal Geschäftsanteil in whole Euro (§ 5 Abs. 2 GmbHG), all shares together; 0 when\nthe Gesellschafter left. With `shares` it is their sum and may be left out.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -17565,8 +17651,13 @@
           "name": {
             "type": "string"
           },
+          "notary_involved": {
+            "default": false,
+            "description": "A notary took part in the change: the notary files the new Gesellschafterliste (§ 40 Abs. 2\nGmbHG), so no reminder to the Geschäftsführer.",
+            "type": "boolean"
+          },
           "percent": {
-            "description": "Share of the Stammkapital in percent (two decimals).",
+            "description": "Share of the Stammkapital in percent (two decimals), all shares together.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -17576,6 +17667,25 @@
           "postal_address": {
             "default": "",
             "type": "string"
+          },
+          "share_percent": {
+            "description": "The percent of each numbered share, in the order of `shares` (§ 40 Abs. 1 Satz 1 GmbHG).",
+            "items": {
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "type": "array"
+          },
+          "shares": {
+            "default": [],
+            "description": "The numbered Geschäftsanteile of the Gesellschafterliste (§ 40 Abs. 1 GmbHG), each in whole Euro.",
+            "items": {
+              "$ref": "#/components/schemas/Geschaeftsanteil"
+            },
+            "type": "array"
           },
           "staatsangehoerigkeiten": {
             "default": [],
@@ -17602,8 +17712,47 @@
           "valid_from",
           "name",
           "kind",
-          "geschaeftsanteil",
-          "percent"
+          "percent",
+          "share_percent"
+        ],
+        "type": "object"
+      },
+      "Gesellschaftsvertrag": {
+        "additionalProperties": false,
+        "description": "The Gesellschaftsvertrag as far as the product reads it, from a day.",
+        "properties": {
+          "geschaeftsfuehrer": {
+            "default": [],
+            "description": "The Geschäftsführer by name: proposed as fictitious wirtschaftlich Berechtigte when nobody\nelse is (§ 3 Abs. 2 Satz 5 GwG).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stammkapital": {
+            "description": "The Stammkapital in whole Euro.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "valid_from": {
+            "format": "date",
+            "type": "string"
+          },
+          "verteilungsmassstab": {
+            "default": null,
+            "description": "Another key of distribution than the Geschäftsanteile, as the articles word it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "valid_from",
+          "stammkapital"
         ],
         "type": "object"
       },
@@ -18126,6 +18275,18 @@
               "null"
             ]
           },
+          "finanzamt_notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanzamtVazNotice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal."
+          },
           "gewerbeanzeige_am": {
             "default": null,
             "description": "The day the Gewerbeanzeige was made (\"angezeigt am\").",
@@ -18142,6 +18303,18 @@
               "string",
               "null"
             ]
+          },
+          "start_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the activity began; asked before a Voranmeldungszeitraum is proposed. For a\nVorratsgesellschaft `start` is the day its activity began, for a Firmenmantel the takeover."
           },
           "voraussichtliche_steuer": {
             "default": null,
@@ -28008,6 +28181,74 @@
         ],
         "type": "object"
       },
+      "OffenlegungVorschlag": {
+        "description": "What the file holds and leaves out, and the proposed way.",
+        "properties": {
+          "bestandteile": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "erklaerung_zu_den_merkmalen": {
+            "description": "Hinterlegung needs the declaration of § 326 Abs. 2 Satz 2 HGB, which the person confirms.",
+            "type": "boolean"
+          },
+          "feststellung_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "format": {
+            "description": "pdf: the documents to upload. The XBRL file is not offered while it is not checked against\nevery rule of the platform.",
+            "type": "string"
+          },
+          "hinweis": {
+            "type": "string"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "nicht_enthalten": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vorschlag": {
+            "description": "veroeffentlichung or hinterlegung (the way of jahresabschluss.record_disclosure).",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "feststellung_am",
+          "bestandteile",
+          "nicht_enthalten",
+          "vorschlag",
+          "erklaerung_zu_den_merkmalen",
+          "format",
+          "hinweis",
+          "next_step"
+        ],
+        "type": "object"
+      },
+      "OffenlegungVorschlagPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "type": "object"
+      },
       "OhneBankumsatz": {
         "additionalProperties": false,
         "properties": {
@@ -33706,6 +33947,26 @@
         },
         "type": "object"
       },
+      "StartKind": {
+        "description": "How the activity of a new company began (kb verwaltung/gruendung-steuerliche-erfassung.md,\n\"Folgen für die Software\": the question the product asks).",
+        "oneOf": [
+          {
+            "const": "new",
+            "description": "Newly founded.",
+            "type": "string"
+          },
+          {
+            "const": "vorratsgesellschaft",
+            "description": "A Vorratsgesellschaft bought; the start is the day its activity began.",
+            "type": "string"
+          },
+          {
+            "const": "firmenmantel",
+            "description": "An existing company taken over that was dormant or barely active; the start is the takeover.",
+            "type": "string"
+          }
+        ]
+      },
       "StatusPayload": {
         "additionalProperties": false,
         "properties": {
@@ -33807,6 +34068,191 @@
           "satz",
           "netto",
           "steuer"
+        ],
+        "type": "object"
+      },
+      "Steuerbescheinigung": {
+        "properties": {
+          "ausgestellt_am": {
+            "format": "date",
+            "type": "string"
+          },
+          "content": {
+            "description": "The PDF, base64.",
+            "type": "string"
+          },
+          "daten": {
+            "$ref": "#/components/schemas/SteuerbescheinigungDaten"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ausgestellt_am",
+          "daten",
+          "file_name",
+          "media_type",
+          "content"
+        ],
+        "type": "object"
+      },
+      "SteuerbescheinigungBetraege": {
+        "description": "The amounts a Steuerbescheinigung states.",
+        "properties": {
+          "kapitalertraege": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kapitalertragsteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kirchensteuer": {
+            "default": "0",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "kapitalertraege",
+          "kapitalertragsteuer",
+          "solidaritaetszuschlag"
+        ],
+        "type": "object"
+      },
+      "SteuerbescheinigungDaten": {
+        "description": "What the document shows.",
+        "properties": {
+          "beschluss_vom": {
+            "format": "date",
+            "type": "string"
+          },
+          "betraege": {
+            "$ref": "#/components/schemas/SteuerbescheinigungBetraege"
+          },
+          "ergaenzend": {
+            "description": "The Ergänzende Steuerbescheinigung over a difference (Rn. 6).",
+            "type": "boolean"
+          },
+          "glaeubiger": {
+            "description": "The Gesellschafter (Gläubiger) and the address.",
+            "type": "string"
+          },
+          "glaeubiger_anschrift": {
+            "type": "string"
+          },
+          "leistungen_aus_dem_einlagekonto": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "religionsgemeinschaft": {
+            "description": "The Religionsgemeinschaft that levies the Kirchensteuer; only with Kirchensteuer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schuldner": {
+            "description": "The company (Schuldner der Kapitalerträge) in its usual short name (Rn. 46) and its address.",
+            "type": "string"
+          },
+          "schuldner_anschrift": {
+            "type": "string"
+          },
+          "zahlungstag": {
+            "format": "date",
+            "type": "string"
+          },
+          "zeitraum": {
+            "description": "The business year the distribution is for.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ergaenzend",
+          "schuldner",
+          "schuldner_anschrift",
+          "glaeubiger",
+          "glaeubiger_anschrift",
+          "beschluss_vom",
+          "zahlungstag",
+          "zeitraum",
+          "betraege",
+          "leistungen_aus_dem_einlagekonto"
+        ],
+        "type": "object"
+      },
+      "SteuerbescheinigungListePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "beschluss_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beschluss_id"
+        ],
+        "type": "object"
+      },
+      "SteuerbescheinigungPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "anschrift": {
+            "description": "The Gesellschafter's address for the address field.",
+            "type": "string"
+          },
+          "beschluss_id": {
+            "description": "The Gesellschafterbeschluss of the posted distribution.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "gesellschafter": {
+            "description": "The Gesellschafter as named in the distribution.",
+            "type": "string"
+          },
+          "religionsgemeinschaft": {
+            "default": null,
+            "description": "Needed when Kirchensteuer was withheld.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "beschluss_id",
+          "gesellschafter",
+          "anschrift"
         ],
         "type": "object"
       },
@@ -35416,6 +35862,17 @@
               "null"
             ]
           },
+          "fictitious": {
+            "description": "The proposal is the Geschäftsführer (§ 3 Abs. 2 Satz 5 GwG): nobody holds more than the share\nand no company is involved.",
+            "type": "boolean"
+          },
+          "gesellschafterliste": {
+            "description": "Set after a change of the Gesellschafter without a notary: the Geschäftsführer file the new\nGesellschafterliste (§ 40 Abs. 1 GmbHG).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "letzte_mitteilung": {
             "description": "The day of the last notification filed (an Einreichung of kind registermitteilung).",
             "format": "date",
@@ -35425,11 +35882,11 @@
             ]
           },
           "mittelbar": {
-            "description": "A Gesellschafter is a company: who stands behind it is not derived.",
+            "description": "A Gesellschafter is a company: who stands behind it is not derived; asked instead.",
             "type": "boolean"
           },
           "wirtschaftlich_berechtigte": {
-            "description": "Natural persons holding directly more than the share of § 3 Abs. 2 GwG.",
+            "description": "The proposal for the person to confirm: natural persons holding directly more than the\nshare of § 3 Abs. 2 GwG, or the Geschäftsführer as fictitious ones (`fictitious`).",
             "items": {
               "type": "string"
             },
@@ -35438,7 +35895,8 @@
         },
         "required": [
           "wirtschaftlich_berechtigte",
-          "mittelbar"
+          "mittelbar",
+          "fictitious"
         ],
         "type": "object"
       },
@@ -36749,6 +37207,17 @@
             ],
             "description": "The period in the master data from a day of the year of the start, once confirmed."
           },
+          "next_year": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Voranmeldungszeitraum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The proposal for the year after the start (§ 18 Abs. 2 Satz 4 and 5 UStG), where it follows."
+          },
           "proposal": {
             "anyOf": [
               {
@@ -36759,6 +37228,13 @@
               }
             ],
             "description": "None while the planning figure it depends on is missing."
+          },
+          "question": {
+            "description": "The question asked first: how the activity began (start_kind).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "type": "string"
@@ -48821,6 +49297,86 @@
         }
       }
     },
+    "/v1/commands/distribution.issue_certificate": {
+      "post": {
+        "operationId": "distribution.issue_certificate",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SteuerbescheinigungPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Steuerbescheinigung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen. Locked once issued: called again it returns the issued one. When the posted amounts are higher than the issued ones, it issues the Ergänzende Steuerbescheinigung over the difference; any other correction is refused. Not for income received before 2026.",
+        "tags": [
+          "distribution"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/distribution.post": {
       "post": {
         "operationId": "distribution.post",
@@ -52009,6 +52565,86 @@
         "summary": "Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check.",
         "tags": [
           "gesellschafter"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/gesellschaftsvertrag.record": {
+      "post": {
+        "operationId": "gesellschaftsvertrag.record",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/Gesellschaftsvertrag"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anteilsstand"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records from a day what the product reads of the Gesellschaftsvertrag of a GmbH or UG: the Stammkapital in whole Euro (a GmbH at least the amount of § 5 Abs. 1 GmbHG), another key of distribution if the articles set one, and the Geschäftsführer by name. Returns the Stand with the check of the Stammkapital against the Geschäftsanteile and the books.",
+        "tags": [
+          "gesellschaftsvertrag"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
@@ -68941,6 +69577,86 @@
         }
       }
     },
+    "/v1/queries/disclosure.proposal": {
+      "post": {
+        "operationId": "disclosure.proposal",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/OffenlegungVorschlagPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffenlegungVorschlag"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure.",
+        "tags": [
+          "disclosure"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/distribution.available": {
       "post": {
         "operationId": "distribution.available",
@@ -69090,6 +69806,89 @@
           }
         ],
         "summary": "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (distribution.post). The document itself is not built.",
+        "tags": [
+          "distribution"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/distribution.certificates": {
+      "post": {
+        "operationId": "distribution.certificates",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SteuerbescheinigungListePayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Steuerbescheinigung"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Steuerbescheinigungen issued for a distribution, each with its PDF.",
         "tags": [
           "distribution"
         ],

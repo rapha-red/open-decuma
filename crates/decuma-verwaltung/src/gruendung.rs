@@ -49,6 +49,7 @@ pub struct Tage {
 }
 
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FinanzamtVazNotice")]
 #[serde(deny_unknown_fields)]
 pub struct FinanzamtNotice {
     pub voranmeldungszeitraum: Voranmeldungszeitraum,

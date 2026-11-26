@@ -25,6 +25,7 @@ pub const SCHEMA_KLEINST: &str =
 
 /// What the file holds and leaves out, and the proposed way.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "OffenlegungUmfang")]
 pub struct Umfang {
     pub bestandteile: Vec<String>,
     pub nicht_enthalten: Vec<String>,
@@ -199,6 +200,7 @@ pub fn instanz(d: &Datei) -> String {
 }
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "OffenlegungVorschlagPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VorschlagPayload {
     #[serde(rename = "year")]
@@ -206,6 +208,7 @@ pub struct VorschlagPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "OffenlegungVorschlag")]
 pub struct Vorschlag {
     #[serde(rename = "year")]
     pub jahr: i32,

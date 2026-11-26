@@ -103,6 +103,7 @@ export const VERWALTUNG2 = {
   'vw.ab2.tr': { de: 'Transparenzregister', en: 'Transparenzregister' },
   'vw.ab2.tr.wer': { de: 'Wirtschaftlich Berechtigte: {namen}', en: 'Wirtschaftlich Berechtigte: {namen}' },
   'vw.ab2.tr.mittelbar': { de: 'Ein Gesellschafter ist eine Gesellschaft. Wer dahinter steht, leitet Decuma nicht ab. Das hängt von deinem Fall ab.', en: 'A Gesellschafter is a company. Decuma does not derive who stands behind it. That depends on your case.' },
+  'vw.ab2.tr.fiktiv': { de: 'Niemand hält unmittelbar mehr als den Anteil nach § 3 Abs. 2 GwG: Vorschlag sind die Geschäftsführer (§ 3 Abs. 2 Satz 5 GwG). Bitte prüfe und bestätige.', en: 'Nobody directly holds more than the share of § 3 Abs. 2 GwG: the proposal is the Geschäftsführer (§ 3 Abs. 2 Satz 5 GwG). Please check and confirm.' },
   'vw.ab2.tr.letzte': { de: 'Letzte Mitteilung: {tag}', en: 'Last notification: {tag}' },
   'vw.ab2.tr.keine': { de: 'Noch keine Mitteilung festgehalten.', en: 'No notification recorded yet.' },
   'vw.ab2.tr.mitteilen': { de: 'Mitteilung vorbereiten', en: 'Prepare the notification' },

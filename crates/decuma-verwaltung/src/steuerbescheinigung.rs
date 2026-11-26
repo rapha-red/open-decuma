@@ -17,6 +17,7 @@ use crate::{internal, validation};
 
 /// The amounts a Steuerbescheinigung states.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SteuerbescheinigungBetraege")]
 pub struct Betraege {
     pub kapitalertraege: Betrag,
     pub kapitalertragsteuer: Betrag,
@@ -27,6 +28,7 @@ pub struct Betraege {
 
 /// What the document shows.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SteuerbescheinigungDaten")]
 pub struct Daten {
     /// The Ergänzende Steuerbescheinigung over a difference (Rn. 6).
     pub ergaenzend: bool,
@@ -240,6 +242,7 @@ pub fn korrektur(ausgestellt: &Betraege, richtig: &Betraege) -> Result<Betraege,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "SteuerbescheinigungPayload")]
 #[serde(deny_unknown_fields)]
 pub struct AusstellenPayload {
     /// The Gesellschafterbeschluss of the posted distribution.
@@ -254,6 +257,7 @@ pub struct AusstellenPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "Steuerbescheinigung")]
 pub struct Ausgestellt {
     pub id: Uuid,
     pub ausgestellt_am: NaiveDate,
@@ -422,6 +426,7 @@ impl Command for Ausstellen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "SteuerbescheinigungListePayload")]
 #[serde(deny_unknown_fields)]
 pub struct ListePayload {
     pub beschluss_id: Uuid,

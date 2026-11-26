@@ -160,6 +160,10 @@ test('Verwaltung: Gründung mit drei Tagen', async ({ page }) => {
   await page.getByLabel('Eintragung im Handelsregister').fill('2027-01-25')
   await page.getByLabel('Beginn der Tätigkeit').fill('2027-02-01')
   await page.getByRole('button', { name: 'Speichern' }).click()
+  // asked first how the activity began (vw-gruend-005)
+  await expect(page.getByTestId('vaz-grund')).toContainText('Wie hat die Tätigkeit begonnen')
+  await page.getByLabel('Wie hat die Tätigkeit begonnen?').selectOption('new')
+  await page.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByTestId('gruendung-schritte')).toContainText('erste Voranmeldung für Februar 2027')
   await expect(page.getByTestId('gruendung-schritte')).toContainText('04.02.2027')
   // the Voranmeldungszeitraum is proposed and written only by the confirmation
