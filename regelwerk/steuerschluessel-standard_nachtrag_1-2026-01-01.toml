@@ -1,0 +1,48 @@
+# Nachtrag to steuerschluessel standard 2026 (regelwerk/README.md, "Nachtrag"; Books 6): the unentgeltliche
+# Wertabgabe of an object wholly assigned to the business and used privately (§ 3 Abs. 9a Nr. 1 UStG), apart
+# from the paid turnover so that the Jahreserklärung reports it in its own line (kb umsatzsteuer/gemischte-
+# nutzung-und-unentgeltliche-wertabgabe.md, "Laufende Wertabgabe je Voranmeldungszeitraum", Nr. 3).
+art = "steuerschluessel"
+kennung = "standard_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__10.html"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "UST_19_WERTABGABE"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung eines Gegenstands, 19 Prozent"
+richtung = "ausgang"
+satz = "19"
+behandlung = "unentgeltliche Wertabgabe nach § 3 Abs. 9a Nr. 1 UStG"
+steuer_schuldet = "leistender"
+konto_steuer = "3806"
+meldezeitraum = "leistung"
+zeitraum_auch_bei_ist = true
+anzahlung_bei_zahlung = false
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 13 Abs. 1 Nr. 2 UStG"
+
+[[eintrag]]
+schluessel = "UST_7_WERTABGABE"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung eines Gegenstands, 7 Prozent"
+richtung = "ausgang"
+satz = "7"
+behandlung = "unentgeltliche Wertabgabe nach § 3 Abs. 9a Nr. 1 UStG"
+steuer_schuldet = "leistender"
+konto_steuer = "3801"
+meldezeitraum = "leistung"
+zeitraum_auch_bei_ist = true
+anzahlung_bei_zahlung = false
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 13 Abs. 1 Nr. 2 UStG"

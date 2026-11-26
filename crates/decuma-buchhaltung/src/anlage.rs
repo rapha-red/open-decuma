@@ -112,3 +112,127 @@ pub fn buchwert(summe: Betrag, bildungsjahr: i32, jahr: i32, rundung: Rundung) -
             .map(|j| aufloesung(summe, bildungsjahr, j, rundung))
             .sum::<Betrag>()
 }
+
+/// A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,
+/// "Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts"): its Konto and Konto of
+/// the Abschreibung in SKR04 numbers, how it is written off, the proposed useful life.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+pub struct Anlageart {
+    pub schluessel: String,
+    pub bezeichnung: String,
+    pub konto: String,
+    #[serde(default)]
+    pub afa_konto: Option<String>,
+    /// linear, gebaeude (§ 7 Abs. 4 EStG), keine (Grund und Boden, Finanzanlagen) or im_bau (none
+    /// before completion).
+    pub afa: String,
+    /// Sofortabzug and Sammelposten apply (abnutzbare bewegliche Wirtschaftsgüter).
+    pub beweglich: bool,
+    #[serde(default)]
+    pub jahre: Option<u32>,
+    #[serde(default)]
+    pub herkunft: Option<String>,
+    #[serde(default)]
+    pub fundstelle: Option<String>,
+    #[serde(default)]
+    pub voll_im_ersten_jahr_zulaessig: bool,
+}
+
+/// The kinds of the entries of `anlagearten` (the entries with a Konto).
+pub fn arten(eintraege: &[serde_json::Value]) -> Vec<Anlageart> {
+    eintraege
+        .iter()
+        .filter(|e| e.get("konto").is_some())
+        .filter_map(|e| serde_json::from_value(e.clone()).ok())
+        .collect()
+}
+
+/// The treatment of an acquisition of a kind: an asset that is not abnutzbar beweglich is always
+/// activated; gekaufte Software is treated like one up to the GWG limit and activated above it,
+/// never put into the Sammelposten (R 5.5 Abs. 1 Satz 2 and 3 EStR; § 6 Abs. 2 Satz 1, Abs. 2a
+/// Satz 1 EStG).
+pub fn einordnen_art(
+    art: &Anlageart,
+    netto: Betrag,
+    wahl: Option<Wahl>,
+    g: &Grenzen,
+) -> Result<Behandlung, &'static str> {
+    let beweglich = art.beweglich || art.schluessel == "software" && netto <= g.gwg;
+    if !beweglich {
+        return Ok(Behandlung::Anlage);
+    }
+    einordnen(netto, wahl, g)
+}
+
+/// The yearly rate of a building in percent (§ 7 Abs. 4 Satz 1 EStG) from the entries `satz.*`:
+/// Nr. 1 for a building of the Betriebsvermögen not used for living whose Bauantrag was filed after
+/// 31.03.1985; else by the day of completion (Nr. 2 Buchst. a to c). Err names what is missing.
+pub fn gebaeude_satz(
+    eintraege: &[serde_json::Value],
+    wohnzwecke: bool,
+    bauantrag: Option<chrono::NaiveDate>,
+    fertigstellung: Option<chrono::NaiveDate>,
+) -> Result<Betrag, &'static str> {
+    let satz = |k: &str| -> Result<Betrag, &'static str> {
+        eintraege
+            .iter()
+            .find(|e| e["schluessel"] == k)
+            .and_then(|e| e["satz"].as_str()?.parse().ok())
+            .ok_or("satz")
+    };
+    let d = |y, m, t| chrono::NaiveDate::from_ymd_opt(y, m, t).expect("date");
+    if !wohnzwecke {
+        match bauantrag {
+            Some(b) if b > d(1985, 3, 31) => return satz("satz.nr_1"),
+            Some(_) => {}
+            None => return Err("bauantrag"),
+        }
+    }
+    match fertigstellung.ok_or("fertigstellung")? {
+        f if f > d(2022, 12, 31) => satz("satz.nr_2_a"),
+        f if f > d(1924, 12, 31) => satz("satz.nr_2_b"),
+        _ => satz("satz.nr_2_c"),
+    }
+}
+
+#[cfg(test)]
+mod arten_tests {
+    use super::*;
+
+    fn daten() -> Vec<serde_json::Value> {
+        decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+            .into_iter()
+            .find(|v| v.1 == "anlagearten")
+            .unwrap()
+            .3
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    /// ja-anlage-050, -051 (Software around the GWG limit) and -055 (the rates of § 7 Abs. 4 EStG).
+    #[test]
+    fn software_limit_and_building_rates() {
+        let e = daten();
+        let sw = arten(&e).into_iter().find(|a| a.schluessel == "software").unwrap();
+        let g = Grenzen {
+            aufwand: Betrag::from(250),
+            gwg: Betrag::from(800),
+            sammelposten: Betrag::from(1000),
+            rundung: Rundung::Kaufmaennisch,
+        };
+        let w = Some(Wahl::Sammelposten);
+        assert_eq!(einordnen_art(&sw, Betrag::from(900), w, &g), Ok(Behandlung::Anlage));
+        assert_eq!(
+            einordnen_art(&sw, Betrag::from(700), w, &g),
+            Ok(Behandlung::Sammelposten)
+        );
+        let d = |s: &str| s.parse().ok();
+        let s = |w, b, f| gebaeude_satz(&e, w, d(b), d(f)).map(|x| x.normalize().to_string());
+        assert_eq!(s(true, "", "2024-05-01"), Ok("3".into()));
+        assert_eq!(s(true, "", "2010-03-01"), Ok("2".into()));
+        assert_eq!(s(true, "", "1910-01-01"), Ok("2.5".into()));
+        assert_eq!(s(false, "1995-01-01", ""), Ok("3".into()));
+        assert_eq!(s(false, "", ""), Err("bauantrag"));
+    }
+}

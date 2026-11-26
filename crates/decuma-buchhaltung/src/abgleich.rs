@@ -792,7 +792,7 @@ impl Command for BankumsatzLesen {
         };
         let zugeordnet = l.zugeordnet(u.umsatz_id);
         let saldo_danach: Betrag = sqlx::query_scalar(
-            "select k.anfangssaldo + coalesce((select sum(x.betrag) from bankumsatz x join einlieferung xe on xe.id = x.einlieferung_id
+            "select k.anfangssaldo + coalesce((select sum(coalesce(x.betrag_waehrung, x.betrag)) from bankumsatz x join einlieferung xe on xe.id = x.einlieferung_id
                 where x.bankkonto_id = u.bankkonto_id
                   and (x.buchungstag, xe.eingegangen_am, x.position) <= (u.buchungstag, ue.eingegangen_am, u.position)), 0)
                from bankumsatz u join einlieferung ue on ue.id = u.einlieferung_id join bankkonto k on k.id = u.bankkonto_id

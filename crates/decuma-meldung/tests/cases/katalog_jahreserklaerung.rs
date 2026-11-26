@@ -1632,6 +1632,7 @@ fn anlage(bez: &str, konto: &str, beh: &str, ak: i64, lieferung: &str, jahre: Op
         voll_im_ersten_jahr: false,
         abgang: None,
         zeitanteil: None,
+        ..Default::default()
     }
 }
 

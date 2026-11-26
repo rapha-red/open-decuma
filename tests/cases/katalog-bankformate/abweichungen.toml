@@ -1,0 +1,7 @@
+# Cases of the ported catalog bankformate the engine answers differently, with our derivation. The
+# expectation stays as the catalog states it (ADR 0038).
+
+[[abweichung]]
+id = "bank-mt940-007"
+urteil = "rueckfrage"
+herleitung = "File Nr. 2 (balances in USD) is read since Books 6: kb banking/kontoauszugsformate-camt-und-mt940.md, Folgen für die Software (decuma-plugin 9ad3684), reads a statement in another currency as one of an account in that currency (balance check in its currency, euro per line); the import into a Bankkonto in EUR is refused (bankdatei.importieren). File Nr. 1 (balance check) is still refused. The case of the catalog predates that verdict; settled at the source."

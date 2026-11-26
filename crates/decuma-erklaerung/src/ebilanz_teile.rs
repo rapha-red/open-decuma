@@ -188,11 +188,16 @@ fn blatt(s: &Spiegelzeile, art: Sofortart) -> BTreeMap<&'static str, Betrag> {
     put("grossCost.beginning", s.anschaffungskosten_beginn);
     put("gross.addition", s.zugaenge);
     put("gross.release", s.abgaenge);
+    put("gross.movements", s.umbuchungen);
     put("accDepr.beginning", s.abschreibungen_beginn);
     put(art.spalte(), s.abschreibungen_jahr);
     put("accDepr.DeprPeriod", s.abschreibungen_jahr);
     put("accDepr.release", s.abschreibungen_abgaenge);
-    if !(s.anschaffungskosten_beginn.is_zero() && s.zugaenge.is_zero() && s.abgaenge.is_zero()) {
+    if !(s.anschaffungskosten_beginn.is_zero()
+        && s.zugaenge.is_zero()
+        && s.abgaenge.is_zero()
+        && s.umbuchungen.is_zero())
+    {
         m.insert("gross", s.anschaffungskosten_ende);
     }
     if !(s.abschreibungen_beginn.is_zero() && s.abschreibungen_jahr.is_zero() && s.abschreibungen_abgaenge.is_zero()) {
@@ -210,6 +215,7 @@ fn leer(s: &Spiegelzeile) -> bool {
         s.anschaffungskosten_beginn,
         s.zugaenge,
         s.abgaenge,
+        s.umbuchungen,
         s.abschreibungen_beginn,
         s.abschreibungen_jahr,
         s.abschreibungen_abgaenge,
@@ -283,8 +289,8 @@ pub fn anlagen_zeilen(
 ) -> Result<Vec<(String, Spiegelzeile)>, Vec<String>> {
     let mut je: BTreeMap<String, Vec<Anlage>> = BTreeMap::new();
     let mut ohne = vec![];
-    for a in anlagen {
-        let mut a = a.clone();
+    for a in anlagen.iter().flat_map(Anlage::teile) {
+        let mut a = a;
         if a.behandlung() == Behandlung::Sammelposten {
             a.abgang = None;
         }

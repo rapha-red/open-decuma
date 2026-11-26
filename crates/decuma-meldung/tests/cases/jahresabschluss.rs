@@ -46,6 +46,11 @@ pub fn fall(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
     if f.id.starts_with("jahresabschluss.formularzeile.") {
         return formularzeile(f, r);
     }
+    if f.id.starts_with("jahresabschluss.anlageart.") {
+        let e = f.erwartet.as_ref().ok_or("erwartet")?;
+        let art = f.gegeben.get("art").and_then(Value::as_str).ok_or("art")?;
+        return crate::katalog_jahresabschluss::anlageart(r, art, e).map(|_| crate::Gedeckt::new());
+    }
     let g = &f.gegeben;
     let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
     let r = crate::katalog_jahresabschluss::jahr(jahr);

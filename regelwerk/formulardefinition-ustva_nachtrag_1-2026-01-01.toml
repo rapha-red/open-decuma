@@ -1,0 +1,65 @@
+# Nachtrag to formulardefinition ustva 2026 (regelwerk/README.md, "Nachtrag"; Books 6): the Wertabgabe of an
+# object used privately counts in Kennzahl 81 or 86 with its rate (kb umsatzsteuer/gemischte-nutzung-und-
+# unentgeltliche-wertabgabe.md, "Laufende Wertabgabe je Voranmeldungszeitraum", Nr. 3). The entries replace
+# those of the base with the same schluessel.
+art = "formulardefinition"
+kennung = "ustva_nachtrag_1"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "81"
+typ = "feld"
+kennzahl = "81"
+zeile = 13
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz81"
+bezeichnung = "Steuerpflichtige Umsätze zum Steuersatz von 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_19", "UST_19_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 13"
+
+[[eintrag]]
+schluessel = "z13.steuer"
+typ = "feld"
+zeile = 13
+art = "steuer"
+einheit = "cent"
+label = "ustva.z13.steuer"
+bezeichnung = "Steuer zu Kennzahl 81 (Feld ohne Kennzahl)"
+aus = "81"
+auswahl = [{ schluessel = ["UST_19", "UST_19_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 13, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "86"
+typ = "feld"
+kennzahl = "86"
+zeile = 14
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz86"
+bezeichnung = "Steuerpflichtige Umsätze zum Steuersatz von 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_7", "UST_7_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 14"
+
+[[eintrag]]
+schluessel = "z14.steuer"
+typ = "feld"
+zeile = 14
+art = "steuer"
+einheit = "cent"
+label = "ustva.z14.steuer"
+bezeichnung = "Steuer zu Kennzahl 86 (Feld ohne Kennzahl)"
+aus = "86"
+auswahl = [{ schluessel = ["UST_7", "UST_7_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 14, Spalte Steuer"

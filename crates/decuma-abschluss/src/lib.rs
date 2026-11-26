@@ -71,6 +71,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<AnlageAnlegen>(),
         entry::<AnlageNutzungsdauerAendern>(),
         entry::<AnlageAbgangErfassen>(),
+        entry::<AnlageFertigstellen>(),
+        entry::<AnlageArten>(),
         entry::<DarlehenAnlegen>(),
         entry::<AbschlussAngabe>(),
         entry::<AbschlussVorschlaege>(),

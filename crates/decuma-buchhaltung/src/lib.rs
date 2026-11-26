@@ -36,6 +36,7 @@ pub mod serie;
 pub mod skonto;
 pub mod sperre;
 pub mod waehrung;
+pub mod wertabgabe;
 pub mod zahlung;
 
 pub use eingang::Grenzen;
@@ -87,6 +88,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<rechnungspruefung::BerichtigungEingegangen>(),
         entry::<rechnungsbesitz::Offen>(),
         entry::<rechnungsbesitz::Bestaetigen>(),
+        entry::<wertabgabe::WertabgabeListe>(),
+        entry::<wertabgabe::WertabgabeBuchen>(),
         entry::<bank::BankkontoAnlegen>(),
         entry::<bank::BankkontoAendern>(),
         entry::<bank::BankkontoSchliessen>(),

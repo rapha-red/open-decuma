@@ -86,13 +86,8 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
     })
 }
 
-/// The suffix of a Nachtrag's kennung: `<kennung>_nachtrag_<n>` adds entries to the rule set
-/// `<kennung>` (or replaces those with the same `schluessel`) without changing a loaded version
-/// (regelwerk/README.md, "Nachtrag").
-pub const NACHTRAG: &str = "_nachtrag_";
-
 /// The entries of `basis` with every Nachtrag of `art` `kennung` valid on `datum` applied, in the
-/// order of their kennung.
+/// order of their kennung (regelwerk/README.md, "Nachtrag").
 async fn nachtraege(
     ctx: &mut Ctx,
     art: &str,
@@ -117,13 +112,21 @@ async fn nachtraege(
     }))
 }
 
+/// The suffix of a Nachtrag's kennung (as decuma_regelwerk::NACHTRAG).
+pub const NACHTRAG: &str = "_nachtrag_";
+
 /// Applies the entries of a Nachtrag: one with the `schluessel` of an entry replaces it, any other
-/// is added.
+/// is added (before the entry named by its `vor`, else at the end) (as decuma_regelwerk::nachtrag_anwenden, which the build's own checks use).
 pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Value> {
-    for e in nachtrag {
+    for mut e in nachtrag {
+        // `vor`: a new entry goes before the entry of that schluessel (an order the base needs).
+        let vor = e.as_object_mut().and_then(|o| o.remove("vor"));
         match basis.iter_mut().find(|b| b["schluessel"] == e["schluessel"]) {
             Some(b) => *b = e,
-            None => basis.push(e),
+            None => match vor.and_then(|v| basis.iter().position(|b| b["schluessel"] == v)) {
+                Some(i) => basis.insert(i, e),
+                None => basis.push(e),
+            },
         }
     }
     basis

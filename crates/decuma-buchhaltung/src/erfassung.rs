@@ -58,6 +58,22 @@ pub struct MitbenutzungEingabe {
     /// For an object: ganz, anteilig or keine.
     #[serde(default)]
     pub zuordnung: Option<crate::ausgaben::Zuordnung>,
+    /// A Personengesellschaft: the Gesellschafter who uses privately (gesellschafter.liste).
+    #[serde(default)]
+    pub gesellschafter_id: Option<Uuid>,
+    /// A Personengesellschaft: whether that Gesellschafter is a natürliche Person.
+    #[serde(default)]
+    pub natuerliche_person: Option<bool>,
+    /// A Personengesellschaft: the Gesellschafter pays for the use.
+    #[serde(default)]
+    pub entgelt: bool,
+    /// Wholly assigned: the day of the first use (default the Leistungsdatum).
+    #[serde(default)]
+    pub erstmals_verwendet: Option<NaiveDate>,
+    /// Wholly assigned: the months the cost is spread over, the person's confirmation of the
+    /// proposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).
+    #[serde(default)]
+    pub monate: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -65,6 +81,17 @@ pub struct MitbenutzungEingabe {
 pub struct WirtschaftsgutEingabe {
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
     pub selbstaendig_nutzbar: bool,
+    /// The kind of the asset (anlage.arten): it decides Konto, balance sheet item and Abschreibung;
+    /// asked when the asset is activated.
+    #[serde(default)]
+    pub art: Option<String>,
+    /// Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).
+    #[serde(default)]
+    pub gehoert_zu: Option<Uuid>,
+    /// With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
+    /// which the person confirms (R 7.4 Abs. 9 EStR).
+    #[serde(default)]
+    pub restnutzungsdauer: Option<u32>,
 }
 
 /// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
@@ -345,12 +372,38 @@ pub(crate) async fn erfassen(
         None
     };
     let heute = ctx.heute();
-    // Mixed use is booked for an Einzelunternehmer only (verdict 5c).
-    let natuerlich = if d.zeilen.iter().any(|z| z.mitbenutzung.is_some()) {
-        decuma_mandant::mandant::rechtsform(ctx).await?.is_none()
+    // Mixed use: an Einzelunternehmer, or a Gesellschafter of a Personengesellschaft (verdict 5c,
+    // kb "Personengesellschaft"); a Kapitalgesellschaft is refused.
+    let rechtsform = if d.zeilen.iter().any(|z| z.mitbenutzung.is_some()) {
+        Some(decuma_mandant::mandant::rechtsform(ctx).await?)
     } else {
-        false
+        None
     };
+    let wer = |m: &MitbenutzungEingabe| {
+        use crate::ausgaben::Wer;
+        use decuma_core::Rechtsform as R;
+        match rechtsform {
+            Some(None) => Wer::Einzelunternehmer,
+            Some(Some(R::Gbr | R::Partg | R::Ohg | R::Kg)) => match m.gesellschafter_id {
+                Some(_) => Wer::Gesellschafter {
+                    natuerliche_person: m.natuerliche_person,
+                    entgelt: m.entgelt,
+                },
+                None => Wer::OhneGesellschafter,
+            },
+            _ => Wer::Gesellschaft,
+        }
+    };
+    let grenze_wa = if d.zeilen.iter().any(|z| {
+        z.mitbenutzung
+            .as_ref()
+            .is_some_and(|m| m.zuordnung == Some(crate::ausgaben::Zuordnung::Ganz))
+    }) {
+        Some(regeln::version(ctx, "grenze", "wertabgabe", belegdatum).await?.inhalt)
+    } else {
+        None
+    };
+    let mut wertabgaben: Vec<(String, crate::ausgaben::Wertabgabe, Betrag, String, Option<Uuid>)> = vec![];
     // Assets: the limits and the choice of the Wirtschaftsjahr of the delivery.
     let anschaffung = d.leistungsdatum.unwrap_or(belegdatum);
     let gwg = if d.zeilen.iter().any(|z| z.wirtschaftsgut.is_some()) {
@@ -359,6 +412,15 @@ pub(crate) async fn erfassen(
         None
     };
     let mut gwg_frage: Option<i32> = None;
+    // The kinds of assets of the rule data, where a line is an asset (Books 6).
+    let arten = match &gwg {
+        Some(_) => regeln::version(ctx, "abschluss", "anlagearten", anschaffung)
+            .await
+            .map(|v| crate::anlage::arten(&v.inhalt))
+            .unwrap_or_default(),
+        None => vec![],
+    };
+    let mut nachtraege: Vec<(Uuid, Betrag, u32)> = vec![];
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
     let mut brutto_summe = Betrag::ZERO;
@@ -477,7 +539,7 @@ pub(crate) async fn erfassen(
         let mb = z
             .mitbenutzung
             .as_ref()
-            .map(|m| crate::ausgaben::mitbenutzung(natuerlich, m.art, m.unternehmensanteil, m.zuordnung))
+            .map(|m| crate::ausgaben::mitbenutzung(wer(m), m.art, m.unternehmensanteil, m.zuordnung))
             .transpose()
             .map_err(|c| mitbenutzung_abgelehnt(n, c))?;
         let abziehbar = journal::zulassen(&regel, status, &plan.schluessel)?
@@ -540,19 +602,39 @@ pub(crate) async fn erfassen(
             },
         )?;
         // The cost of an asset: net, plus the Vorsteuer that is not deductible (§ 9b Abs. 1 EStG).
-        let anlage = match (&z.wirtschaftsgut, &gwg) {
+        let anlage: Option<(crate::anlage::Behandlung, String)> = match (&z.wirtschaftsgut, &gwg) {
             (Some(w), Some((jahr, g, wahl))) => {
                 let ak = a.netto + if abziehbar { Betrag::ZERO } else { a.steuer };
-                let b = if !w.selbstaendig_nutzbar && ak > g.aufwand {
-                    Ok(crate::anlage::Behandlung::Anlage)
-                } else {
-                    crate::anlage::einordnen(ak, *wahl, g)
+                let art = match &w.art {
+                    Some(s) => Some(
+                        arten
+                            .iter()
+                            .find(|x| &x.schluessel == s)
+                            .ok_or_else(|| art_fehlt(n, &arten, Some(s)))?,
+                    ),
+                    None => None,
                 };
-                match b {
-                    Ok(b) => Some(b),
-                    Err(_) => {
-                        gwg_frage = Some(*jahr);
-                        None
+                if !w.selbstaendig_nutzbar && ak > g.aufwand {
+                    // A part of another asset: its nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md).
+                    let (konto, id, rest) = teil_von(ctx, n, w, anschaffung).await?;
+                    nachtraege.push((id, ak, rest));
+                    Some((crate::anlage::Behandlung::Anlage, konto))
+                } else {
+                    let b = match art {
+                        Some(x) => crate::anlage::einordnen_art(x, ak, *wahl, g),
+                        None => crate::anlage::einordnen(ak, *wahl, g),
+                    };
+                    match b {
+                        Ok(crate::anlage::Behandlung::Anlage) => {
+                            let x = art.ok_or_else(|| art_fehlt(n, &arten, None))?;
+                            Some((crate::anlage::Behandlung::Anlage, plan.konto_der_regel(&x.konto)?))
+                        }
+                        Ok(crate::anlage::Behandlung::Aufwand) => None,
+                        Ok(b) => Some((b, plan.konto_der_regel(b.konten().map(|k| k.0).unwrap_or("0690"))?)),
+                        Err(_) => {
+                            gwg_frage = Some(*jahr);
+                            None
+                        }
                     }
                 }
             }
@@ -618,21 +700,48 @@ pub(crate) async fn erfassen(
         if z.kategorie.as_deref() == Some("bewirtung") {
             bewirtung_aufteilen(&e, &mut a.zeilen, plan.konto_der_regel("6644")?)?;
         }
-        if let Some(k) = anlage.and_then(|b| {
-            b.konten()
-                .map(|k| k.0)
-                .or((b == crate::anlage::Behandlung::Anlage).then_some("0690"))
-        }) {
-            // kb hardware-gwg-nutzungsdauer.md, "Konten und Buchung": the stock Konto of the treatment.
-            let konto = plan.konto_der_regel(k)?;
+        if let Some((_, konto)) = anlage {
+            // kb hardware-gwg-nutzungsdauer.md, "Konten und Buchung": the stock Konto of the treatment;
+            // an activated asset the Konto of its kind (anlagenverzeichnis-und-afa.md).
             for x in &mut a.zeilen {
                 if matches!(x.rolle, Some(journal::Rolle::Basis | journal::Rolle::NichtAbziehbar)) {
                     x.konto = konto.clone();
                 }
             }
         }
-        if let Some(m) = mb {
-            mitbenutzung_aufteilen(&mut a.zeilen, m, plan.konto_der_regel("2101")?);
+        if let (Some(m), Some(eingabe)) = (mb, z.mitbenutzung.as_ref()) {
+            // The private share of a Personengesellschaft goes to the Gesellschafter's Konto (kb
+            // "Personengesellschaft"); of an Einzelunternehmer to Privatentnahmen allgemein.
+            let entnahme = match crate::gesellschafter::privatkonto(ctx, eingabe.gesellschafter_id, false).await? {
+                Some(k) => k,
+                None => plan.konto_der_regel("2101")?,
+            };
+            if let crate::ausgaben::Mitbenutzung::Ganz(privat) = m {
+                let w = wertabgabe_pruefen(
+                    n,
+                    eingabe,
+                    z.wirtschaftsgut.as_ref(),
+                    &arten,
+                    grenze_wa.as_deref().unwrap_or_default(),
+                    regel.satz,
+                    a.netto,
+                    privat,
+                    d.leistungsdatum.unwrap_or(belegdatum),
+                )?;
+                let gegen = wertabgabe_konto(ctx, &plan, betrieb, eingabe.gesellschafter_id).await?;
+                let satz = regel.satz.unwrap_or_default();
+                wertabgaben.push((
+                    e.text
+                        .clone()
+                        .or(d.aussteller.clone())
+                        .unwrap_or_else(|| "Gegenstand".into()),
+                    w,
+                    satz,
+                    gegen,
+                    eingabe.gesellschafter_id,
+                ));
+            }
+            mitbenutzung_aufteilen(&mut a.zeilen, m, entnahme);
         }
         zeilen.extend(a.zeilen);
     }
@@ -988,6 +1097,48 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    for (text, w, satz, gegen, gesellschafter) in wertabgaben {
+        sqlx::query(
+            "insert into wertabgabe (mandant_id, id, betrieb_id, buchung_id, bezeichnung, netto, privat, satz, monate, erster_monat, gegenkonto, gesellschafter_id, erfasst_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(betrieb)
+        .bind(buchung_id)
+        .bind(text)
+        .bind(w.netto)
+        .bind(w.privat)
+        .bind(satz)
+        .bind(w.monate as i32)
+        .bind(w.erster_monat)
+        .bind(gegen)
+        .bind(gesellschafter)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        ctx.warn(
+            "wertabgabe_geplant",
+            &format!("The private use is an unentgeltliche Wertabgabe of {} per month from {} for {} months (wertabgabe.buchen books each month).", w.je_monat(), w.erster_monat.format("%Y-%m"), w.monate),
+            &format!("Die private Nutzung ist eine unentgeltliche Wertabgabe von {} je Monat ab {} für {} Monate; sie wird je Monat gebucht.", DE.eur(w.je_monat()), DE.monat(w.erster_monat), w.monate),
+        );
+    }
+    for (anlage, betrag, rest) in nachtraege {
+        sqlx::query(
+            "insert into anlage_nachtrag (mandant_id, id, anlage_id, buchung_id, datum, betrag, restnutzungsdauer, erfasst_am)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(anlage)
+        .bind(buchung_id)
+        .bind(anschaffung)
+        .bind(betrag)
+        .bind(rest as i32)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
     if e.auf_berichtigung_warten {
         crate::rechnungspruefung::warten(ctx, beleg, buchung_id, &felder, brutto_summe).await?;
     }
@@ -1657,6 +1808,205 @@ async fn gwg_jahr(
     Ok((jahr, g, wahl))
 }
 
+/// An object wholly assigned and used privately: the distribution of its cost (kb "Laufende
+/// Wertabgabe je Voranmeldungszeitraum"). Refused: a vehicle or land (no automatic Wertabgabe), the
+/// 7 percent rate (no Konto of the kb), a cost below the limit (the period is not settled: asked),
+/// the months not confirmed. The kind of the asset is required: it decides those refusals and the
+/// proposal of the months.
+#[allow(clippy::too_many_arguments)]
+fn wertabgabe_pruefen(
+    n: usize,
+    m: &MitbenutzungEingabe,
+    w: Option<&WirtschaftsgutEingabe>,
+    arten: &[crate::anlage::Anlageart],
+    grenze: &[Value],
+    satz: Option<Betrag>,
+    netto: Betrag,
+    privat: Betrag,
+    leistung: NaiveDate,
+) -> Result<crate::ausgaben::Wertabgabe, Error> {
+    let zahl = |k: &str, f: &str| {
+        grenze
+            .iter()
+            .find(|e| e["schluessel"] == k)
+            .and_then(|e| e[f].as_str().map(String::from).or(e[f].as_i64().map(|x| x.to_string())))
+    };
+    let ab: Betrag = zahl("verteilung_ab", "betrag")
+        .and_then(|x| x.parse().ok())
+        .ok_or_else(|| internal("grenze wertabgabe"))?;
+    let hoechstens: u32 = zahl("monate_hoechstens", "wert")
+        .and_then(|x| x.parse().ok())
+        .ok_or_else(|| internal("grenze wertabgabe"))?;
+    let art = w
+        .and_then(|w| w.art.as_deref())
+        .and_then(|s| arten.iter().find(|a| a.schluessel == s));
+    let Some(art) = art else {
+        return Err(art_fehlt(n, arten, None).de(format!("Zeile {n}: Für die private Nutzung eines ganz zugeordneten Gegenstands braucht es die Art des Wirtschaftsguts.")));
+    };
+    if matches!(art.schluessel.as_str(), "pkw" | "lkw" | "transportmittel") || !matches!(art.afa.as_str(), "linear") {
+        return Err(validation(
+            format!("line {n}: the private use of a vehicle or of land is not computed by Decuma (§ 15 Abs. 1b UStG for land)"),
+            format!("Zeile {n}: Die private Nutzung eines Fahrzeugs oder eines Grundstücks berechnet Decuma nicht selbst (bei Grundstücken § 15 Abs. 1b UStG)."),
+        )
+        .next("That depends on your case. Book the private use by hand (buchung.buchen) and keep the calculation.")
+        .next_de("Das hängt von deinem Fall ab. Buche die private Nutzung von Hand und bewahre die Berechnung auf."));
+    }
+    if satz != Some(Betrag::from(19)) {
+        return Err(validation(
+            format!("line {n}: the Wertabgabe of an object at another rate than 19 percent is not booked by Decuma"),
+            format!("Zeile {n}: Die Wertabgabe eines Gegenstands zu einem anderen Satz als 19 Prozent bucht Decuma nicht selbst."),
+        )
+        .next("Book the private use by hand (buchung.buchen) with the key of the Wertabgabe.")
+        .next_de("Buche die private Nutzung von Hand mit dem Steuerschlüssel der Wertabgabe."));
+    }
+    if netto < ab {
+        return Err(validation(
+            format!("line {n}: below {ab} euro the cost is not spread over the use (§ 10 Abs. 4 Satz 1 Nr. 2 Satz 3 UStG); in which period the private share counts is your decision"),
+            format!("Zeile {n}: Unter {} werden die Anschaffungskosten nicht auf die Nutzung verteilt (§ 10 Abs. 4 Satz 1 Nr. 2 Satz 3 UStG); in welchem Zeitraum der private Anteil zählt, entscheidest du.", DE.eur(ab)),
+        )
+        .next("That depends on your case. Book the Wertabgabe by hand (buchung.buchen) in the period you choose, or assign the object to the business only in part (zuordnung anteilig).")
+        .next_de("Das hängt von deinem Fall ab. Buche die Wertabgabe von Hand im Zeitraum deiner Wahl, oder ordne den Gegenstand nur anteilig zu."));
+    }
+    // The proposal: the Berichtigungszeitraum, shorter for a shorter useful life; none for a
+    // useful life of one year (whether it shortens the period depends on the case).
+    let vorschlag = art
+        .jahre
+        .filter(|j| *j > 1)
+        .map(|j| (j * 12).min(hoechstens))
+        .or(art.jahre.is_none().then_some(hoechstens));
+    match m.monate {
+        Some(x) if x > 0 && x <= hoechstens => Ok(crate::ausgaben::Wertabgabe::neu(netto, privat, x, m.erstmals_verwendet.unwrap_or(leistung))),
+        _ => Err(match vorschlag {
+            Some(v) => validation(
+                format!("line {n}: confirm the months the cost is spread over; proposal {v}"),
+                format!("Zeile {n}: Bestätige die Monate, auf die die Anschaffungskosten verteilt werden; Vorschlag {v}."),
+            )
+            .next(format!("Give mitbenutzung.monate, e.g. {v}."))
+            .next_de(format!("Monate angeben, Vorschlag {v}")),
+            None => validation(
+                format!("line {n}: whether the useful life of one year shortens the period of the Wertabgabe depends on your case; give the months (at most {hoechstens})"),
+                format!("Zeile {n}: Ob die Nutzungsdauer von einem Jahr den Zeitraum der Wertabgabe verkürzt, hängt von deinem Fall ab; gib die Monate an (höchstens {hoechstens})."),
+            )
+            .next("Give mitbenutzung.monate.")
+            .next_de("Monate angeben"),
+        }),
+    }
+}
+
+/// The Konto of the Wertabgabe: Unentgeltliche Wertabgaben of the Einzelunternehmer (2131 / 1881),
+/// or of the Gesellschafter in the block 2130 / 1880, the Konto at the place of his Entnahme Konto
+/// in the block 2100 / 1800 (kb "Personengesellschaft"; created as an own Konto when missing).
+async fn wertabgabe_konto(
+    ctx: &mut Ctx,
+    plan: &journal::Plan,
+    betrieb: Uuid,
+    gesellschafter: Option<Uuid>,
+) -> Result<String, Error> {
+    let Some(g) = gesellschafter else {
+        return plan.konto_der_regel("2131");
+    };
+    let (entnahme, name): (String, String) =
+        sqlx::query_as("select entnahme_konto, name from gesellschafter where id = $1")
+            .bind(g)
+            .fetch_optional(ctx.db())
+            .await?
+            .ok_or_else(|| not_found("Gesellschafter", "Diesen Gesellschafter"))?;
+    let nr: u32 = entnahme.parse().map_err(internal)?;
+    let konto = (nr
+        + if plan.version.kennung == regeln::KONTENRAHMEN {
+            30
+        } else {
+            80
+        })
+    .to_string();
+    if !plan.konten.contains_key(&konto) {
+        sqlx::query(
+            "insert into konto_eigen (mandant_id, betrieb_id, nummer, art, bezeichnung, angelegt_am) values ($1, $2, $3, 'eigenkapital', $4, $5)",
+        )
+        .bind(ctx.target.id())
+        .bind(betrieb)
+        .bind(&konto)
+        .bind(format!("Unentgeltliche Wertabgaben {name}"))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
+    Ok(konto)
+}
+
+/// The kind of an activated asset is asked: it decides the Konto, the balance sheet item and the
+/// Abschreibung (kb anlagenverzeichnis-und-afa.md, "Folgen für die Software"); nothing is booked
+/// on an Anlagekonto without it.
+fn art_fehlt(n: usize, arten: &[crate::anlage::Anlageart], falsch: Option<&str>) -> Error {
+    let liste: Vec<&str> = arten.iter().map(|a| a.schluessel.as_str()).collect();
+    let (en, de) = match falsch {
+        Some(s) => (
+            format!("line {n}: {s} is no kind of asset"),
+            format!("Zeile {n}: {s} ist keine Art eines Anlageguts."),
+        ),
+        None => (
+            format!(
+                "line {n}: the asset is activated; its kind decides the Konto, the balance sheet item and the Abschreibung"
+            ),
+            format!(
+                "Zeile {n}: Das Wirtschaftsgut wird aktiviert; seine Art entscheidet über Konto, Bilanzposten und Abschreibung."
+            ),
+        ),
+    };
+    validation(en, de)
+        .next(format!("Give wirtschaftsgut.art, one of: {}", liste.join(", ")))
+        .next_de(format!("Gib die Art an, eine von: {}", liste.join(", ")))
+}
+
+/// A part not usable on its own: the Anlage it belongs to and its remaining useful life at the
+/// beginning of the year, which the person confirms (proposal from the plan). Returns the Konto
+/// of that Anlage, its id and the remaining years.
+async fn teil_von(
+    ctx: &mut Ctx,
+    n: usize,
+    w: &WirtschaftsgutEingabe,
+    tag: NaiveDate,
+) -> Result<(String, Uuid, u32), Error> {
+    let Some(id) = w.gehoert_zu else {
+        return Err(validation(
+            format!("line {n}: a part not usable on its own belongs to the asset it is used with; name that asset"),
+            format!("Zeile {n}: Ein Teil, das nicht selbständig nutzbar ist, gehört zu dem Anlagegut, mit dem es genutzt wird; nenne dieses Anlagegut."),
+        )
+        .next("Give wirtschaftsgut.gehoert_zu: the anlage_id (anlage.liste).")
+        .next_de("Wähle das Anlagegut aus dem Anlagenverzeichnis"));
+    };
+    let row: Option<(String, NaiveDate, Option<i32>)> = sqlx::query_as(
+        "select coalesce((select x.konto from anlage_aenderung x where x.anlage_id = a.id and x.art = 'fertigstellung' order by x.nr desc limit 1), a.konto),
+                coalesce((select x.fertig_am from anlage_aenderung x where x.anlage_id = a.id and x.art = 'fertigstellung' order by x.nr desc limit 1), a.lieferung),
+                coalesce((select x.jahre from anlage_aenderung x where x.anlage_id = a.id and x.art in ('nutzungsdauer', 'fertigstellung') order by x.nr desc limit 1), a.jahre)
+           from anlage a where a.id = $1 and a.behandlung = 'anlage'
+            and not exists (select 1 from anlage_aenderung x where x.anlage_id = a.id and x.art = 'abgang')",
+    )
+    .bind(id)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some((konto, lieferung, Some(jahre))) = row else {
+        return Err(validation(
+            format!("line {n}: the asset named is no Anlage of the Verzeichnis with a useful life (or it has left)"),
+            format!(
+                "Zeile {n}: Das genannte Anlagegut ist keine Anlage des Verzeichnisses mit Nutzungsdauer (oder ist abgegangen)."
+            ),
+        ));
+    };
+    let monat = crate::sperre::wj_monat(ctx, tag).await?;
+    let vergangen = crate::sperre::wj_jahr(tag, monat) - crate::sperre::wj_jahr(lieferung, monat);
+    let vorschlag = (jahre - vergangen).max(1);
+    match w.restnutzungsdauer {
+        Some(r) if r > 0 => Ok((konto, id, r)),
+        _ => Err(validation(
+            format!("line {n}: confirm the remaining useful life of the asset at the beginning of the year; proposal {vorschlag} years"),
+            format!("Zeile {n}: Bestätige die Restnutzungsdauer des Anlageguts zu Beginn des Jahres; Vorschlag {vorschlag} Jahre."),
+        )
+        .next(format!("Give wirtschaftsgut.restnutzungsdauer, e.g. {vorschlag}."))
+        .next_de(format!("Restnutzungsdauer angeben, Vorschlag {vorschlag} Jahre"))),
+    }
+}
+
 /// The refusal of a line used partly privately, by the code of [`crate::ausgaben::mitbenutzung`].
 fn mitbenutzung_abgelehnt(n: usize, code: &str) -> Error {
     match code {
@@ -1666,12 +2016,24 @@ fn mitbenutzung_abgelehnt(n: usize, code: &str) -> Error {
         )
         .next("Book the Beleg without mitbenutzung and record the private use separately.")
         .next_de("Buche den Beleg ohne Angabe zur privaten Nutzung und halte die private Nutzung gesondert fest."),
-        "ganz" => validation(
-            format!("line {n}: an object wholly assigned to the business gives full Vorsteuer, and its private use is taxed in every period as an unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG); the capture does not book that"),
-            format!("Zeile {n}: Ein ganz zugeordneter Gegenstand gibt die volle Vorsteuer, seine private Nutzung wird in jedem Zeitraum als unentgeltliche Wertabgabe versteuert (§ 3 Abs. 9a Nr. 1 UStG); das bucht die Erfassung nicht."),
+        "gesellschafter" => validation(
+            format!("line {n}: a private share of a Personengesellschaft is booked for the Gesellschafter who uses privately; name him"),
+            format!("Zeile {n}: Der private Anteil einer Personengesellschaft wird für den Gesellschafter gebucht, der privat nutzt; nenne ihn."),
         )
-        .next("Give zuordnung anteilig or keine, or book the Beleg without mitbenutzung and the Wertabgabe of each period by hand (buchung.buchen).")
-        .next_de("Gib die Zuordnung „anteilig“ oder „keine“ an, oder buche den Beleg ohne Angabe zur privaten Nutzung und die Wertabgabe jedes Zeitraums von Hand."),
+        .next("Give mitbenutzung.gesellschafter_id (gesellschafter.liste).")
+        .next_de("Wähle den Gesellschafter, der privat nutzt"),
+        "natuerliche_person" => validation(
+            format!("line {n}: say whether the Gesellschafter who uses privately is a natürliche Person"),
+            format!("Zeile {n}: Sag, ob der Gesellschafter, der privat nutzt, eine natürliche Person ist."),
+        )
+        .next("Give mitbenutzung.natuerliche_person.")
+        .next_de("Angeben, ob er eine natürliche Person ist"),
+        "keine_natuerliche_person" | "entgelt" => validation(
+            format!("line {n}: a use by a Gesellschafter who is no natürliche Person or who pays for it is not booked by Decuma (Mindestbemessungsgrundlage, § 10 Abs. 5 Satz 1 Nr. 1 UStG)"),
+            format!("Zeile {n}: Die Nutzung durch einen Gesellschafter, der keine natürliche Person ist oder dafür zahlt, bucht Decuma nicht selbst (Mindestbemessungsgrundlage, § 10 Abs. 5 Satz 1 Nr. 1 UStG)."),
+        )
+        .next("That depends on your case. Clarify it with your tax advice and book it by hand (buchung.buchen).")
+        .next_de("Das hängt von deinem Fall ab. Kläre das mit deiner Steuerberatung und buche es von Hand."),
         "zuordnung" => validation(
             format!("line {n}: say how the object is assigned to the business: ganz, anteilig or keine"),
             format!("Zeile {n}: Gib an, wie der Gegenstand dem Unternehmen zugeordnet ist: ganz, anteilig oder gar nicht."),
@@ -1697,7 +2059,7 @@ fn mitbenutzung_aufteilen(zeilen: &mut Vec<Zeile>, m: crate::ausgaben::Mitbenutz
         x.kostenstelle_id = None;
     };
     match m {
-        M::OhneVorsteuer => {}
+        M::OhneVorsteuer | M::Ganz(_) => {}
         M::Privat => {
             for x in zeilen
                 .iter_mut()

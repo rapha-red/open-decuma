@@ -29,31 +29,7 @@ impl Regeln {
     // ponytail: one version per rule set (all of 2026); select by the period's date once a
     // second year is loaded.
     pub fn laden() -> Self {
-        let mut alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-        // A Nachtrag is applied to its rule set, as `regeln::version` does in production.
-        let nachtraege: Vec<_> = alle
-            .iter()
-            .filter(|v| v.1.contains(decuma_buchhaltung::regeln::NACHTRAG))
-            .cloned()
-            .collect();
-        alle.retain(|v| !v.1.contains(decuma_buchhaltung::regeln::NACHTRAG));
-        for v in &mut alle {
-            let mut n: Vec<_> = nachtraege
-                .iter()
-                .filter(|x| {
-                    x.0 == v.0
-                        && x.1
-                            .starts_with(&format!("{}{}", v.1, decuma_buchhaltung::regeln::NACHTRAG))
-                })
-                .collect();
-            n.sort_by(|a, b| a.1.cmp(&b.1));
-            for x in n {
-                v.3 = Value::Array(decuma_buchhaltung::regeln::nachtrag_anwenden(
-                    v.3.as_array().cloned().unwrap_or_default(),
-                    x.3.as_array().cloned().unwrap_or_default(),
-                ));
-            }
-        }
+        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
         let eine = |art: Art, kennung: &str| {
             let v: Vec<_> = alle.iter().filter(|v| v.0 == art && v.1 == kennung).collect();
             assert_eq!(v.len(), 1, "{art:?} {kennung}: one version expected");

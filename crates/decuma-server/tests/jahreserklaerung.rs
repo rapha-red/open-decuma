@@ -654,6 +654,17 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
         )
         .await;
     }
+    // ja-anlage-058: a tax balance sheet that differs from the commercial one is refused with its
+    // next step (no reconciliation values); the newest answer counts.
+    i.ok(
+        &t,
+        &m,
+        "meldung.angabe_setzen",
+        json!({ "meldungsart": "ebilanz", "jahr": 2026, "zeile": "steuerbilanz_abweichend", "wert": true, "grund": "andere Nutzungsdauer in der Handelsbilanz" }),
+    )
+    .await;
+    let (_, eb) = i.query(&t, &m, "ebilanz.lesen", jahr.clone()).await;
+    assert!(eb.to_string().contains("Überleitungsrechnung"), "{eb}");
     i.ok(
         &t,
         &m,

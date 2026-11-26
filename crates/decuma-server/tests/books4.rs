@@ -2303,7 +2303,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
     assert_eq!(zeile_auf(&bu, "0670"), Some(b("600.00")), "{bu}");
     for (nr, netto, konto) in [("A-2", "1200.00", "0690"), ("A-3", "200.00", "6815")] {
         let mut gut = zeile(netto);
-        gut["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true });
+        gut["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true, "art": "computerhardware" });
         let bel = i.beleg(&t, &m, nr).await;
         let r = i
             .ok(&t, &m, "buchung.erfassen", erfasse(nr, &bel, json!([gut]), weg.clone()))
@@ -2341,5 +2341,288 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
         .cmd(&tg, &mg, "buchung.erfassen", erfasse("M-2", &bel, json!([tel]), weg))
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ende().await;
+}
+
+/// Books 6, the kinds of assets (catalog ja-anlage-047, -048, -052, -056): an activated asset without
+/// its kind is refused; a Pkw goes to 0520 with the useful life of its kind; an Anlage im Bau has no
+/// Abschreibung until it is completed into a Maschine by an Umbuchung that the Anlagenspiegel shows;
+/// a part not usable on its own is booked on its Anlage once the remaining life is confirmed.
+#[tokio::test(flavor = "multi_thread")]
+async fn books6_anlagearten_im_bau_und_teil() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("anlagen6@example.org", "juristische_person", "soll", false)
+        .await;
+    let kauf = |nr: &str, beleg: &Value, netto: &str, tag: &str, gut: Value| {
+        json!({ "beleg_id": beleg["beleg_id"], "bezahlt": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
+            "belegart": "rechnung", "aussteller": format!("Muster Lieferant {nr}"), "belegdatum": tag,
+            "leistungsdatum": tag, "rechnungsnummer": nr, "rechnung_erhalten_am": tag,
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": netto, "steuersatz": "19", "wirtschaftsgut": gut }] } })
+    };
+    let bel = i.beleg(&t, &m, "P-1").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            kauf(
+                "P-1",
+                &bel,
+                "30000.00",
+                "2026-03-10",
+                json!({ "selbstaendig_nutzbar": true }),
+            ),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Art"), "{r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            kauf(
+                "P-1",
+                &bel,
+                "30000.00",
+                "2026-03-10",
+                json!({ "selbstaendig_nutzbar": true, "art": "pkw" }),
+            ),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_eq!(zeile_auf(&bu, "0520"), Some(b("30000.00")), "{bu}");
+    let pkw = i
+        .ok(
+            &t,
+            &m,
+            "anlage.anlegen",
+            json!({ "buchung_id": r["buchung_id"], "bezeichnung": "Pkw", "lieferung": "2026-03-10" }),
+        )
+        .await;
+    assert_eq!(pkw["jahre"], 6, "{pkw}");
+    // An Anlage im Bau, completed in October.
+    let bel = i.beleg(&t, &m, "B-1").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            kauf(
+                "B-1",
+                &bel,
+                "20000.00",
+                "2026-06-01",
+                json!({ "selbstaendig_nutzbar": true, "art": "maschinen_im_bau" }),
+            ),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_eq!(zeile_auf(&bu, "0770"), Some(b("20000.00")), "{bu}");
+    let ib = i
+        .ok(
+            &t,
+            &m,
+            "anlage.anlegen",
+            json!({ "buchung_id": r["buchung_id"], "bezeichnung": "Verpackungsmaschine", "lieferung": "2026-06-01" }),
+        )
+        .await;
+    assert!(ib["jahre"].is_null(), "{ib}");
+    let f = i
+        .ok(&t, &m, "anlage.fertigstellen", json!({ "anlage_id": ib["anlage_id"], "datum": "2026-10-10", "art": "maschine", "jahre": 13, "herkunft": "tabelle", "begruendung": "AfA-Tabelle AV 5.23" }))
+        .await;
+    assert_eq!(
+        (f["konto"].as_str(), f["jahre"].as_i64()),
+        (Some("0440"), Some(13)),
+        "{f}"
+    );
+    let l = i.q(&t, &m, "anlage.liste", json!({ "jahr": 2026 })).await;
+    let sp = l["anlagenspiegel"].as_array().unwrap();
+    let umb: Vec<Betrag> = sp
+        .iter()
+        .map(|z| dec(&z["umbuchungen"]))
+        .filter(|x| !x.is_zero())
+        .collect();
+    assert_eq!(umb.iter().copied().sum::<Betrag>(), Betrag::ZERO, "{l}");
+    assert_eq!(umb.len(), 2, "{l}");
+    // A part of the Pkw: the remaining life is asked, then booked on 0520.
+    let teil = json!({ "selbstaendig_nutzbar": false, "gehoert_zu": pkw["anlage_id"] });
+    let bel = i.beleg(&t, &m, "T-1").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.erfassen",
+            kauf("T-1", &bel, "1000.00", "2026-11-02", teil.clone()),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Vorschlag 6"), "{r}");
+    let mut mit = teil;
+    mit["restnutzungsdauer"] = json!(6);
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.erfassen",
+            kauf("T-1", &bel, "1000.00", "2026-11-02", mit),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.lesen", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_eq!(zeile_auf(&bu, "0520"), Some(b("1000.00")), "{bu}");
+    let l = i.q(&t, &m, "anlage.liste", json!({ "jahr": 2026 })).await;
+    assert!(l["offene_kaeufe"].as_array().unwrap().is_empty(), "{l}");
+    i.ende().await;
+}
+
+/// Books 6, Mitbenutzung "ganz" (catalog ustva-vst-018, -022): an Einzelunternehmerin's camera
+/// wholly assigned with 30 percent private use, first used on 20 March: the months are asked, then
+/// the Wertabgabe of 6.00 a month from April; the Voranmeldung of April is not complete until it is
+/// booked, then Kennzahl 81 holds it.
+#[tokio::test(flavor = "multi_thread")]
+async fn books6_wertabgabe_je_monat() {
+    let i = start("2026-05-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("wertabgabe6@example.org", "natuerliche_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "K-1").await;
+    let kauf = |mb: Value| {
+        json!({ "beleg_id": bel["beleg_id"], "bezahlt": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Kamerahandel", "belegdatum": "2026-03-20",
+            "leistungsdatum": "2026-03-20", "rechnungsnummer": "K-1", "rechnung_erhalten_am": "2026-03-20",
+            "zeilen": [{ "kategorie": "buerobedarf", "netto": "1200.00", "steuersatz": "19",
+                "wirtschaftsgut": { "selbstaendig_nutzbar": true, "art": "bga_sonstige" }, "mitbenutzung": mb }] } })
+    };
+    let mb = json!({ "art": "gegenstand", "unternehmensanteil": "70", "zuordnung": "ganz" });
+    let (s, r) = i.cmd(&t, &m, "buchung.erfassen", kauf(mb.clone())).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Vorschlag 60"), "{r}");
+    let mut mb = mb;
+    mb["monate"] = json!(60);
+    let r = i.ok(&t, &m, "buchung.erfassen", kauf(mb)).await;
+    assert!(codes(&r).contains(&"wertabgabe_geplant".to_string()), "{r}");
+    let april = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
+    assert!(
+        april["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "wertabgabe_offen" && p["ok"] == false),
+        "{april}"
+    );
+    let g = i.ok(&t, &m, "wertabgabe.buchen", json!({})).await;
+    assert_eq!(g["gebucht"].as_array().unwrap().len(), 1, "{g}");
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "81").await["gemeldet"], json!("6"));
+    let april = i
+        .q(&t, &m, "meldung.lesen", json!({ "meldung": "ustva-2026-04" }))
+        .await;
+    assert!(
+        !april["pruefungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "wertabgabe_offen"),
+        "{april}"
+    );
+    i.ende().await;
+}
+
+/// Books 6, a Bankkonto in US-Dollar (catalog op-waehrung-014, -016, -017): a camt.053 in USD is
+/// read with its balance check in USD; the exchange from the euro account takes the euro amount
+/// charged, a fee the ECB rate of the last day before a holiday; the conversion at the Stichtag is
+/// proposed.
+#[tokio::test(flavor = "multi_thread")]
+async fn books6_bankkonto_in_usd() {
+    let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("usd6@example.org", "juristische_person", "soll", false).await;
+    let iban = format!("DE{}{:018}", "00", 61);
+    let k = i
+        .ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Dollarkonto", "iban": iban, "anfangssaldo": "0.00", "eroeffnet_am": "2026-10-01", "waehrung": "USD" }))
+        .await;
+    let ntry = |b: &str, ind: &str, d: &str, zweck: &str| {
+        format!(
+            r#"<Ntry><Amt Ccy="USD">{b}</Amt><CdtDbtInd>{ind}</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>{d}</Dt></BookgDt><NtryDtls><TxDtls><Amt Ccy="USD">{b}</Amt><CdtDbtInd>{ind}</CdtDbtInd><RmtInf><Ustrd>{zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"#
+        )
+    };
+    let bal = |cd: &str, b: &str, d: &str| {
+        format!(
+            r#"<Bal><Tp><CdOrPrtry><Cd>{cd}</Cd></CdOrPrtry></Tp><Amt Ccy="USD">{b}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>{d}</Dt></Dt></Bal>"#
+        )
+    };
+    let datei_fuer = |iban: &str| format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><Document xmlns="{}"><BkToCstmrStmt><Stmt><Id>1</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><IBAN>{iban}</IBAN></Id><Ccy>USD</Ccy></Acct>{}{}{}{}</Stmt></BkToCstmrStmt></Document>"#,
+        decuma_buchhaltung::bankformat::CAMT_053_08,
+        bal("OPBD", "0.00", "2026-09-30"),
+        bal("CLBD", "11490.00", "2026-10-31"),
+        ntry("11500.00", "CRDT", "2026-10-01", "Umtausch vom Euro-Konto"),
+        ntry("10.00", "DBIT", "2026-10-04", "Kontoführungsentgelt"),
+    );
+    use base64::Engine;
+    let datei = base64::engine::general_purpose::STANDARD.encode(datei_fuer(&iban));
+    let imp = i
+        .ok(
+            &t,
+            &m,
+            "bankdatei.importieren",
+            json!({ "bankkonto_id": k["bankkonto_id"], "inhalt": datei,
+            "kurse": [{ "position": 1, "betrag_eur": "10000.00", "nachweis": "Auszug des Euro-Kontos" }] }),
+        )
+        .await;
+    assert_eq!(imp["zeilen_neu"], 2, "{imp}");
+    let l = i.q(&t, &m, "bankkonto.liste", json!({})).await;
+    let dk = l["bankkonten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["bankkonto_id"] == k["bankkonto_id"])
+        .unwrap()
+        .clone();
+    // 10.00 USD on Sunday 4 October at the rate of Friday 2 October 2026 (ECB file).
+    let fr = i.q(&t, &m, "bankumsatz.liste", json!({})).await;
+    let gebuehr = fr["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["fremd"]["betrag"] == "-10.00")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (
+            gebuehr["fremd"]["kursquelle"].as_str(),
+            gebuehr["fremd"]["kurstag"].as_str()
+        ),
+        (Some("ezb"), Some("2026-10-02")),
+        "{gebuehr}"
+    );
+    assert_eq!(dec(&dk["saldo"]["betrag"]), b("11490.00"), "{dk}");
+    assert_eq!(dec(&dk["euro_saldo"]), b("10000.00") + dec(&gebuehr["betrag"]), "{dk}");
+    // A file in USD for a euro account is refused.
+    let iban2 = format!("DE{}{:018}", "00", 62);
+    let e = i
+        .ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Euro", "iban": iban2, "anfangssaldo": "0.00", "eroeffnet_am": "2026-10-01" }))
+        .await;
+    let inhalt = base64::engine::general_purpose::STANDARD.encode(datei_fuer(&iban2));
+    let (s, r) = i.cmd(&t, &m, "bankdatei.importieren", json!({ "bankkonto_id": e["bankkonto_id"], "inhalt": inhalt })).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("USD"), "{r}");
+    // The conversion at the Stichtag: the rate of 31 December 2026 is not in the data yet, so it is asked.
+    let v = i.q(&t, &m, "abschluss.vorschlaege", json!({ "jahr": 2026 })).await;
+    let x = v["vorschlaege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["schluessel"].as_str().unwrap().starts_with("waehrung_"))
+        .cloned()
+        .unwrap();
+    assert_eq!(x["zustand"], "frage", "{x}");
     i.ende().await;
 }

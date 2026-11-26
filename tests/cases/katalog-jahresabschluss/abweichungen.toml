@@ -243,3 +243,13 @@ herleitung = "Not built in this runner: the Verlustvortrag inside the Steuerrüc
 id = "ja-steuer-037"
 urteil = "nicht_gebaut"
 herleitung = "Not built in this runner: the Verlustvortrag inside the Steuerrückstellung (kb abschlussbuchungen.md, Abschnitt 9) arrived with the file of Books 6; its runner belongs to the ticket of the Steuerrückstellungen."
+
+[[abweichung]]
+id = "ja-anlage-058"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: ebilanz.lesen with the answer steuerbilanz_abweichend true is refused with the next step (no reconciliation values); checked by crates/decuma-server/tests/jahreserklaerung.rs (the E-Bilanz test of 2026)."
+
+[[abweichung]]
+id = "ja-anlage-050"
+urteil = "rueckfrage"
+herleitung = "The catalog places purchased Software (0135, SKR03 0027) in A.I.1. § 266 Abs. 2 A. I. HGB: 1. selbst geschaffene gewerbliche Schutzrechte, 2. entgeltlich erworbene Konzessionen ... sowie Lizenzen; the Gliederung of the rule data puts 0100-0142 (SKR03 0010-0030) in A.I.2 and the E-Bilanz row is concessionBrands.software. The engine reports A.I.2; settled at the source (kb table of the kinds)."

@@ -1193,7 +1193,154 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     Ok(Gedeckt::new())
 }
 
+/// Private use (Books 6, ustva-vst-018 to -023; kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
+/// "Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils"): the first month and
+/// the amount of the distribution, its key in Kennzahl 81, the split of a running cost, the Konto of
+/// the Gesellschafter, the refusals.
+fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
+    let n: u32 = k.id.strip_prefix("ustva-vst-")?.parse().ok()?;
+    if !(18..=23).contains(&n) {
+        return None;
+    }
+    use decuma_buchhaltung::ausgaben::{self as a, Mitbenutzung as M, Nutzungsart, Wer, Zuordnung};
+    let v = &k.gegeben.vorgaenge;
+    let art = &k.gegeben.mandant.art;
+    let erwartet = |x: &toml::Value, key: &str| x.get(key).and_then(|y| y.as_str()).map(str::to_string);
+    let r_ = || -> Result<Gedeckt, String> {
+        match n {
+            18 | 19 | 22 => {
+                let (kauf, wa) = (v.first().ok_or("vorgang 1")?, v.get(1).ok_or("vorgang 2")?);
+                let netto = kauf.netto.ok_or("netto")?;
+                let monatlich = wa.netto.ok_or("netto")?;
+                // The private share as the second event states it (the catalog names it in its prose).
+                let privat = (monatlich * Betrag::from(60) * Betrag::ONE_HUNDRED / netto).round_dp(2);
+                let wer = if n == 22 {
+                    Wer::Gesellschafter {
+                        natuerliche_person: Some(true),
+                        entgelt: false,
+                    }
+                } else {
+                    Wer::Einzelunternehmer
+                };
+                let mb = a::mitbenutzung(
+                    wer,
+                    Nutzungsart::Gegenstand,
+                    Betrag::ONE_HUNDRED - privat,
+                    Some(Zuordnung::Ganz),
+                )
+                .map_err(|x| format!("refused: {x}"))?;
+                if mb != M::Ganz(privat) {
+                    return Err(format!("{mb:?}"));
+                }
+                let w = a::Wertabgabe::neu(netto, privat, 60, kauf.leistungsdatum.ok_or("leistungsdatum")?);
+                let tag = wa.leistungsdatum.ok_or("leistungsdatum")?;
+                if w.erster_monat != tag.with_day(1).unwrap() || w.je_monat() != monatlich {
+                    return Err(format!("first month {} at {}", w.erster_monat, w.je_monat()));
+                }
+                // The Buchung of the month in the Voranmeldung: Kennzahl 81 with the purchase's Vorsteuer.
+                let g = Gegeben {
+                    zeitraum: String::new(),
+                    besteuerungsart: None,
+                    ist_ab: None,
+                    kleinunternehmer: false,
+                    regelbesteuerung_ab: None,
+                    wechsel: None,
+                    berichtigt: false,
+                    sondervorauszahlung: None,
+                    buchung: vec![crate::ustva::Buchung {
+                        schluessel: decuma_buchhaltung::wertabgabe::SCHLUESSEL_19.into(),
+                        netto: Some(monatlich),
+                        tag: Some(tag),
+                        ..Default::default()
+                    }],
+                };
+                let l = melden(r, k, &g, &kennung(tag, false))?.ok_or("no Meldung")?;
+                let kz = decuma_meldung::kennzahlwerte(&r.def, &l.werte);
+                let steuer = decuma_buchhaltung::regeln::steuer_aus_netto(monatlich, Betrag::from(19));
+                if kz.get("81").map(String::as_str) != Some(&monatlich.trunc().to_string()) {
+                    return Err(format!("Kennzahl 81 {kz:?}"));
+                }
+                let mut gedeckt = Gedeckt::from(["steuerschluessel.UST_19_WERTABGABE".to_string()]);
+                if n == 18 {
+                    gedeckt.insert("grenze.wertabgabe.monate_hoechstens".into());
+                }
+                if n == 22 {
+                    let e = k.gegeben.buchung_erwartet.as_ref().ok_or("buchung_erwartet")?;
+                    let soll = erwartet(e, "soll").unwrap_or_default();
+                    let gegen = (2100 + 30, 1800 + 80);
+                    if !soll.contains(&format!("{} / {}", gegen.0, gegen.1))
+                        || !soll.ends_with(&(monatlich + steuer).to_string())
+                    {
+                        return Err(format!(
+                            "Konto of the Gesellschafter {gegen:?} {}, expected {soll}",
+                            monatlich + steuer
+                        ));
+                    }
+                }
+                Ok(gedeckt)
+            }
+            20 => {
+                // Below the limit of the rule data the period is not settled: refused (asked).
+                let grenze: Betrag = r
+                    .roh
+                    .iter()
+                    .find(|(x, kennung, _)| *x == decuma_regelwerk::Art::Grenze && kennung == "wertabgabe")
+                    .and_then(|(_, _, e)| {
+                        e.as_array()?.iter().find(|e| e["schluessel"] == "verteilung_ab")?["betrag"]
+                            .as_str()?
+                            .parse()
+                            .ok()
+                    })
+                    .ok_or("grenze wertabgabe")?;
+                if v.first().and_then(|x| x.netto).is_some_and(|x| x < grenze) {
+                    Ok(Gedeckt::from(["grenze.wertabgabe.verteilung_ab".to_string()]))
+                } else {
+                    Err(format!("distributed above {grenze}"))
+                }
+            }
+            21 => {
+                let x = v.first().ok_or("vorgang")?;
+                let anteil = x.unternehmerischer_anteil_prozent.ok_or("anteil")?;
+                let mb = a::mitbenutzung(Wer::Einzelunternehmer, Nutzungsart::Laufend, anteil, None)
+                    .map_err(|e| format!("refused: {e}"))?;
+                let M::Anteilig(p) = mb else {
+                    return Err(format!("{mb:?}"));
+                };
+                let (aufwand, vst, privat) = a::anteil_aufteilen(x.netto.ok_or("netto")?, x.steuer.ok_or("steuer")?, p);
+                let e = k.gegeben.buchung_erwartet.as_ref().ok_or("buchung_erwartet")?;
+                let pr = e.get("privat").ok_or("privat")?;
+                let ok = erwartet(e, "aufwand") == Some(aufwand.to_string())
+                    && erwartet(e, "vorsteuer") == Some(vst.to_string())
+                    && erwartet(pr, "betrag") == Some(privat.to_string())
+                    && erwartet(pr, "skr04").as_deref() == Some("2101");
+                if ok {
+                    Ok(Gedeckt::new())
+                } else {
+                    Err(format!("{aufwand} {vst} {privat}"))
+                }
+            }
+            23 => {
+                // A GmbH & Co. KG: not booked; without the Gesellschafter: asked.
+                let wer = if art.contains("GmbH & Co. KG") {
+                    Wer::Gesellschaft
+                } else {
+                    Wer::OhneGesellschafter
+                };
+                match a::mitbenutzung(wer, Nutzungsart::Laufend, Betrag::from(60), None) {
+                    Err(_) => Ok(Gedeckt::new()),
+                    Ok(x) => Err(format!("booked {x:?}, expected a refusal")),
+                }
+            }
+            _ => Err("not run".into()),
+        }
+    };
+    Some(r_())
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    if let Some(x) = wertabgabe_fall(r, k) {
+        return x;
+    }
     if k.erwartet.contains_key("gesamtumsatz") || !k.gegeben.eingaben.is_empty() {
         return gesamtumsatz_fall(r, k);
     }

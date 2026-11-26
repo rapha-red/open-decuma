@@ -522,7 +522,22 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         }
     }
     let angaben = &e.angaben;
-    match angaben.get("steuerbilanz_abweichend").and_then(Value::as_bool) {
+    // A gain from the conversion of a foreign-currency balance at the Stichtag (§ 256a Satz 2 HGB)
+    // makes the tax balance sheet differ (kb waehrungsumrechnung.md, Regel Nr. 7): as answered yes.
+    let waehrung_gewinn: bool = sqlx::query_scalar(
+        "select exists(select 1 from abschlussbuchung a, jsonb_array_elements(a.zeilen) z
+          where a.jahr = $1 and a.schluessel like 'waehrung\\_%' and z->>'seite' = 'haben' and z->>'konto' in ('4840', '2660')
+            and not exists (select 1 from abschlussbuchung x where x.ersetzt = a.id))",
+    )
+    .bind(jahr)
+    .fetch_one(ctx.db())
+    .await?;
+    let abweichend = angaben
+        .get("steuerbilanz_abweichend")
+        .and_then(Value::as_bool)
+        .map(|x| x || waehrung_gewinn)
+        .or(waehrung_gewinn.then_some(true));
+    match abweichend {
         None => b.rueckfragen.push(Frage {
             schluessel: "steuerbilanz_abweichend".into(),
             frage: tx(
