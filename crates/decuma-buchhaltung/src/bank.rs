@@ -120,7 +120,7 @@ pub(crate) async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Erro
 /// booking day and Buchung wait.
 async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error> {
     let bezuege: Vec<serde_json::Value> = sqlx::query_scalar(
-        "select bezug from rueckfrage where art in ('buchungstag_fehlt', 'anfangsdatum_fehlt') and zustand = 'offen' and bezug->>'bank_account_id' = $1",
+        "select bezug from rueckfrage where art in ('buchungstag_fehlt', 'anfangsdatum_fehlt') and zustand = 'offen' and bezug->>'bankkonto_id' = $1",
     )
     .bind(bankkonto.to_string())
     .fetch_all(ctx.db())
@@ -131,7 +131,7 @@ async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error>
             .as_str()
             .and_then(|x| x.parse().ok())
             .ok_or_else(|| internal("bezug without bis"))?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
         out.extend(zeilen.into_iter().map(|z| Gehalten {
             buchungstag: bis,
             betrag: z.betrag,
@@ -153,7 +153,7 @@ async fn voll(
             .await?;
     let warten = wartend(ctx, id).await?;
     let offen: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
-        "select (e->>'delivery_id')::uuid, (e->>'von')::date, (e->>'bis')::date
+        "select (e->>'einlieferung_id')::uuid, (e->>'von')::date, (e->>'bis')::date
          from bankkonto, jsonb_array_elements(saldo_offen) e where id = $1",
     )
     .bind(id)
@@ -338,10 +338,10 @@ async fn eroeffnung_pruefen(ctx: &mut Ctx, betrieb: Uuid, id: Uuid) -> Result<()
                 "anfangssaldo",
                 &["konto_neu", "jahr_ab_beginn", "salden_uebernehmen"],
                 serde_json::json!({
-                    "bank_account_id": id, "konto": konto, "difference": differenz,
+                    "bankkonto_id": id, "konto": konto, "differenz": differenz,
                     "frage_de": format!("Wie beginnen die Bücher für Konto {konto}? Der Anfangssaldo {} am {} ist nicht gebucht.", de.eur(anfangssaldo), de.tag(eroeffnet_am)),
                     "frage_en": format!("How do the books start for Konto {konto}? The opening balance {} on {} is not booked.", en.eur(anfangssaldo), en.tag(eroeffnet_am)),
-                    "zeile": format!("Anfangssaldo Konto {konto}"), "amount": differenz,
+                    "zeile": format!("Anfangssaldo Konto {konto}"), "betrag": differenz,
                 }),
             )
             .await?;
@@ -1040,7 +1040,7 @@ async fn buchungstag_rueckfrage(
     bis: NaiveDate,
 ) -> Result<Uuid, Error> {
     let n = zeilen.len();
-    bezug["rows"] = serde_json::json!(zeilen);
+    bezug["zeilen"] = serde_json::json!(zeilen);
     bezug["von"] = serde_json::json!(von);
     bezug["bis"] = serde_json::json!(bis);
     bezug["zeile"] = serde_json::json!(format!("{n} Umsätze ohne Buchungstag, {}", k.name));
@@ -1072,7 +1072,7 @@ async fn anfangsdatum_rueckfrage(
     bis: NaiveDate,
 ) -> Result<Uuid, Error> {
     let n = zeilen.len();
-    bezug["rows"] = serde_json::json!(zeilen);
+    bezug["zeilen"] = serde_json::json!(zeilen);
     bezug["bis"] = serde_json::json!(bis);
     bezug["zeile"] = serde_json::json!(format!("Datum des Anfangssaldos fehlt, {}", k.name));
     bezug["frage_de"] = serde_json::json!(format!(
@@ -1214,7 +1214,7 @@ async fn einspielen(
     if !neu.is_empty() {
         ctx.emit(
             "bank_transaction.received",
-            serde_json::json!({ "bank_account_id": k.bankkonto_id, "count": neu.len() }),
+            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": neu.len() }),
         );
     }
     let mut rueckfrage_ids = vec![];
@@ -1229,7 +1229,7 @@ async fn einspielen(
                 "bankumsaetze_vorgelegt",
                 &[],
                 serde_json::json!({
-                    "bank_account_id": k.bankkonto_id, "delivery_id": einlieferung, "beleg_id": beleg, "rows": zeilen,
+                    "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg, "zeilen": zeilen,
                     "zeile": format!("{vorgelegt} {} zur Entscheidung, {}", if vorgelegt == 1 { "Umsatz" } else { "Umsätze" }, k.name),
                     "frage_de": if vorgelegt == 1 {
                         format!("Ein Umsatz dieser Datei gleicht einem schon eingelesenen Umsatz von {}. Ist es eine neue Zahlung? Bis zu deiner Entscheidung wird er weder gebucht noch gezählt.", k.name)
@@ -1256,7 +1256,7 @@ async fn einspielen(
         let s = a.salden.expect("an undated line comes with balances");
         let zeilen = vorlegen(&a, &einordnung.datum_offen);
         let bezug =
-            serde_json::json!({ "bank_account_id": k.bankkonto_id, "delivery_id": einlieferung, "beleg_id": beleg });
+            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg });
         if a.anfangsdatum_fehlt {
             rueckfrage_ids.push(anfangsdatum_rueckfrage(ctx, k, bezug, zeilen, s.ende.datum).await?);
         } else {
@@ -1266,7 +1266,7 @@ async fn einspielen(
     }
     if a.salden.is_none() {
         let eintrag = serde_json::json!([{
-            "delivery_id": einlieferung,
+            "einlieferung_id": einlieferung,
             "von": a.zeilen.iter().map(|z| z.buchungstag).min(),
             "bis": a.zeilen.iter().map(|z| z.buchungstag).max(),
         }]);
@@ -1608,7 +1608,7 @@ impl Command for BankimportSaldoPruefen {
         }
         sqlx::query(
             "update bankkonto set saldo_offen = coalesce((select jsonb_agg(e) from jsonb_array_elements(saldo_offen) e
-               where e->>'delivery_id' <> $2), '[]'), geaendert_am = $3 where id = $1",
+               where e->>'einlieferung_id' <> $2), '[]'), geaendert_am = $3 where id = $1",
         )
         .bind(k.bankkonto_id)
         .bind(p.einlieferung_id.to_string())
@@ -1649,7 +1649,7 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
     async fn handle(p: BuchungstagFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "posting_date_missing").await?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
         jede_einmal(&zeilen, p.zeilen.iter().map(|z| z.nr))?;
         let tag = |k: &str| b[k].as_str().and_then(|x| x.parse::<NaiveDate>().ok());
         let (von, bis) = (tag("von"), tag("bis"));
@@ -1710,7 +1710,7 @@ impl Command for BankimportAnfangsdatumFestlegen {
     async fn handle(p: AnfangsdatumFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "start_date_missing").await?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
         let bis: NaiveDate = b["bis"]
             .as_str()
             .and_then(|x| x.parse().ok())
@@ -1747,7 +1747,7 @@ impl Command for BankimportAnfangsdatumFestlegen {
         nach_entscheidung(ctx, &b, &neu).await?;
         let mut rueckfrage_ids = vec![];
         if !warten.is_empty() {
-            let bezug = serde_json::json!({ "bank_account_id": b["bank_account_id"], "delivery_id": b["delivery_id"], "beleg_id": b["beleg_id"] });
+            let bezug = serde_json::json!({ "bankkonto_id": b["bankkonto_id"], "einlieferung_id": b["einlieferung_id"], "beleg_id": b["beleg_id"] });
             let von = p.datum.succ_opt().unwrap_or(p.datum);
             rueckfrage_ids.push(buchungstag_rueckfrage(ctx, &k, bezug, warten, von, bis).await?);
         }
@@ -1808,7 +1808,7 @@ async fn nach_entscheidung(ctx: &mut Ctx, b: &serde_json::Value, neu: &[Uuid]) -
     if !neu.is_empty() {
         ctx.emit(
             "bank_transaction.received",
-            serde_json::json!({ "bank_account_id": b["bank_account_id"], "count": neu.len() }),
+            serde_json::json!({ "bankkonto_id": b["bankkonto_id"], "anzahl": neu.len() }),
         );
     }
     Ok(())
@@ -1854,7 +1854,7 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
     async fn handle(p: VorgelegtEntscheidung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "bankumsaetze_vorgelegt").await?;
-        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["rows"].clone()).map_err(internal)?;
+        let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
         jede_einmal(&zeilen, p.zeilen.iter().map(|z| z.nr))?;
         let mut neu = vec![];
         for e in p.zeilen.iter().filter(|e| e.uebernehmen) {

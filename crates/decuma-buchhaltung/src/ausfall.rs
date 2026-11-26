@@ -95,7 +95,7 @@ pub fn wertberichtigung_teilen(netto: Betrag, wertberichtigung: Betrag) -> (Betr
 /// is posted and not replaced.
 async fn wertberichtigung(ctx: &mut Ctx, betrieb: Uuid, posten: Uuid, vor: i32) -> Result<Betrag, Error> {
     let e: Option<Option<Betrag>> = sqlx::query_scalar(
-        "select (a.wert->>'amount')::numeric from abschluss_angabe a
+        "select (a.wert->>'betrag')::numeric from abschluss_angabe a
          where a.betrieb_id = $1 and a.schluessel = 'einzelwertberichtigung' and a.wert->>'posten_id' = $2 and a.jahr < $3
            and a.nr = (select max(x.nr) from abschluss_angabe x where x.betrieb_id = a.betrieb_id and x.jahr = a.jahr and x.schluessel = a.schluessel)
            and exists (select 1 from abschlussbuchung b where b.betrieb_id = a.betrieb_id and b.jahr = a.jahr and b.schluessel = 'einzelwertberichtigung'
@@ -385,7 +385,7 @@ pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Resu
     v.inhalt
         .iter()
         .find(|e| e["schluessel"] == "angebot")
-        .and_then(|e| e["amount"].as_str()?.parse().ok())
+        .and_then(|e| e["betrag"].as_str()?.parse().ok())
         .ok_or_else(|| crate::internal("grenze kleindifferenz angebot"))
 }
 
@@ -401,7 +401,7 @@ pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveD
     {
         ctx.emit(
             "open_item.remainder_open",
-            serde_json::json!({ "posten_id": posten, "remainder": op.rest.to_string(), "date": datum, "kind": "forderung" }),
+            serde_json::json!({ "posten_id": posten, "rest": op.rest.to_string(), "datum": datum, "art": "forderung" }),
         );
     }
     Ok(())

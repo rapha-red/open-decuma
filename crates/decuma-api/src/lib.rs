@@ -112,6 +112,7 @@ struct Envelope {
     #[serde(default = "empty")]
     payload: Value,
     #[serde(default)]
+    #[serde(rename = "rationale")]
     begruendung: Option<String>,
 }
 
@@ -284,10 +285,10 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
                 }
                 // The most common first mistake: the payload's fields at the top of the body.
                 e.next(format!(
-                    "The body is {{\"payload\": {{...}}, \"begruendung\": \"...\"}}: put the fields of {name} under \"payload\"."
+                    "The body is {{\"payload\": {{...}}, \"rationale\": \"...\"}}: put the fields of {name} under \"payload\"."
                 ))
                 .next_de(format!(
-                    "Der Body ist {{\"payload\": {{...}}, \"begruendung\": \"...\"}}: die Felder von {name} gehören unter \"payload\"."
+                    "Der Body ist {{\"payload\": {{...}}, \"rationale\": \"...\"}}: die Felder von {name} gehören unter \"payload\"."
                 ))
             })?
         };

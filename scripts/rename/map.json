@@ -836,14 +836,10 @@
  ],
  "public_structs": [
   "Seed",
-  "Schritt"
+  "Schritt",
+  "Envelope"
  ],
- "scoped_fields": {
-  "Listenabfrage": {
-   "bis": "to_date",
-   "von": "from_date"
-  }
- },
+ "scoped_fields": {},
  "single": {
   "suche": "search"
  },

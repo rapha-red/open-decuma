@@ -185,7 +185,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
         "rule.rolled_back" => Anlass {
             anlass: "regel_zurueckgenommen",
             schluessel: s(p, "ruecknahme_id"),
-            daten: json!({ "count": p.get("count").map(|a| a.to_string()).unwrap_or_default() }),
+            daten: json!({ "anzahl": p.get("anzahl").map(|a| a.to_string()).unwrap_or_default() }),
             link: Some(format!("#/konto/automatisierung/regeln/{}", s(p, "regel_id"))),
             an: An::Alle,
         },
@@ -883,7 +883,7 @@ pub async fn fristen_lauf(exec: &Executor) -> Result<(), Error> {
             begruendung: Some("Fristen-Erinnerung".into()),
         };
         let due = exec.query(call(FristenFaellig::NAME)).await;
-        if !matches!(&due, Ok(v) if v["count"].as_u64().unwrap_or(0) > 0) {
+        if !matches!(&due, Ok(v) if v["anzahl"].as_u64().unwrap_or(0) > 0) {
             continue;
         }
         let r = exec

@@ -225,7 +225,11 @@ async fn tabelle(
         typen.push(("verkehr_soll".into(), "numeric".into()));
         typen.push(("verkehr_haben".into(), "numeric".into()));
         for r in &mut rows {
-            let seite = if r["page"] == "soll" { Seite::Soll } else { Seite::Haben };
+            let seite = if r["seite"] == "soll" {
+                Seite::Soll
+            } else {
+                Seite::Haben
+            };
             let betrag: Betrag = r["amount"].to_string().trim_matches('"').parse().unwrap_or_default();
             let (so, ha) = journal::verkehr(seite, betrag, r["generalumkehr"] == Value::Bool(true));
             r["verkehr_soll"] = Value::String(format!("{so:.2}"));

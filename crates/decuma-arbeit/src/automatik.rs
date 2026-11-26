@@ -125,8 +125,8 @@ impl Command for Pausieren {
             };
             ctx.emit(
                 "automation.paused",
-                json!({ "reason": p.grund, "rules": namen("regel"), "serien": namen("serie"),
-                    "recurring_expense": namen("fixkosten"), "mahnwesen": !namen("mahnwesen").is_empty() }),
+                json!({ "grund": p.grund, "regeln": namen("regel"), "serien": namen("serie"),
+                    "fixkosten": namen("fixkosten"), "mahnwesen": !namen("mahnwesen").is_empty() }),
             );
         }
         Ok(Pausiert { grund: p.grund, posten })

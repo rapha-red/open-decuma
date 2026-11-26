@@ -369,7 +369,7 @@ async fn zeile(
                 } else {
                     let mut w = serde_json::Map::new();
                     if let Some(betrag) = betrag {
-                        w.insert("amount".into(), betrag.to_string().into());
+                        w.insert("betrag".into(), betrag.to_string().into());
                     }
                     w.insert("command".into(), entry.name.into());
                     b.gilt(&w, POLICY_FELDER)

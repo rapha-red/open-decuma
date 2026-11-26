@@ -1181,7 +1181,7 @@ fn blatt(s: &Stand, f: &crate::FreigabeRow, veraltet: bool) -> Result<Eingabebla
         hash: hex::encode(&f.hash),
         freigabe_id: f.id,
         steuernummer: f.stand["steuernummer"].as_str().map(str::to_string),
-        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "name": bezeichnung(&s.z, s.sp) }),
+        zeitraum: json!({ "von": s.z.von, "bis": s.z.bis, "bezeichnung": bezeichnung(&s.z, s.sp) }),
         berichtigte_anmeldung: f.version > 1,
         veraltet,
         zeilen,
@@ -1639,7 +1639,7 @@ impl Command for Freigeben {
                         .collect();
                     (
                         w.feld.schluessel.as_str(),
-                        json!({ "exakt": w.exakt, "gemeldet": w.gemeldet, "rows": zeilen }),
+                        json!({ "exakt": w.exakt, "gemeldet": w.gemeldet, "zeilen": zeilen }),
                     )
                 })
                 .collect();
@@ -1747,7 +1747,7 @@ async fn ergebnis_speichern(
     ctx.emit(
         "transmission.result",
         serde_json::json!({ "meldung": s.meldung, "version": s.nummer, "uebermittlung_id": uebermittlung_id,
-            "result": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen }),
+            "ergebnis": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen }),
     );
     if angenommen.is_some() {
         let r = sqlx::query(

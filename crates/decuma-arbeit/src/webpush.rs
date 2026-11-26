@@ -134,7 +134,7 @@ impl WebPush {
     }
 
     fn jwt(&self, aud: &str) -> Result<String, String> {
-        let h = B64.encode(br#"{"type":"JWT","alg":"ES256"}"#);
+        let h = B64.encode(br#"{"typ":"JWT","alg":"ES256"}"#);
         let exp = self.clock.now().timestamp() + 12 * 3600;
         let c = B64.encode(serde_json::json!({ "aud": aud, "exp": exp, "sub": self.subject }).to_string());
         let input = format!("{h}.{c}");

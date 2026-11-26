@@ -161,7 +161,7 @@ async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     .bind(tag)
     .fetch_optional(ctx.db())
     .await?;
-    v.and_then(|e| e["percent"].as_str()?.parse().ok()).ok_or_else(|| {
+    v.and_then(|e| e["prozent"].as_str()?.parse().ok()).ok_or_else(|| {
         validation(
             "no rate of the Körperschaftsteuer is loaded for this year",
             "Für dieses Jahr ist kein Satz der Körperschaftsteuer geladen.",
@@ -308,7 +308,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
                 de(jahressteuer),
                 begruendung.trim()
             );
-            bezug = json!({ "steuerart": steuerart, "year": jahr });
+            bezug = json!({ "steuerart": steuerart, "jahr": jahr });
             hinweise.push(sp.pick(
                 "Until the new Vorauszahlungsbescheid is recorded and confirmed, the old amounts stay due in the payment plan.",
                 "Bis der neue Vorauszahlungsbescheid erfasst und bestätigt ist, bleiben die alten Beträge im Zahlungsplan fällig.",
@@ -342,7 +342,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
             felder.push(("IBAN".into(), iban));
             felder.push(("Kontoinhaber".into(), firma.clone()));
             text = "Bitte führen Sie für Erstattungen künftig die oben genannte Bankverbindung.".into();
-            bezug = json!({ "bank_account_id": bankkonto_id });
+            bezug = json!({ "bankkonto_id": bankkonto_id });
             hinweise.push(sp.pick(
                 "This form gives no SEPA-Lastschriftmandat: give the mandate to the Finanzamt separately, and to the Gemeinde for the Gewerbesteuer.",
                 "Dieses Formular erteilt kein SEPA-Lastschriftmandat: Das Mandat gibst du dem Finanzamt gesondert, für die Gewerbesteuer auch der Gemeinde.",
@@ -359,7 +359,7 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
                 "Unsere Anschrift lautet ab dem {}: {anschrift}.",
                 Sprache::De.tag(*ereignis_am)
             );
-            bezug = json!({ "event_on": ereignis_am, "sitzverlegung": sitzverlegung });
+            bezug = json!({ "ereignis_am": ereignis_am, "sitzverlegung": sitzverlegung });
             if *sitzverlegung {
                 hinweise.push(
                     sp.pick(
@@ -419,7 +419,7 @@ impl Command for Vorbereiten {
 pub async fn fristanpassungen(ctx: &mut Ctx) -> Result<Vec<fristen::Fristanpassung>, Error> {
     let rows: Vec<(Uuid, Value, Value)> = sqlx::query_as(
         "select e.id, e.bezug, s.daten from einreichung e join einreichung_schritt s on s.einreichung_id = e.id
-          where e.formular = 'fristverlaengerung' and s.art = 'antwort' and s.daten->>'result' = 'bewilligt'",
+          where e.formular = 'fristverlaengerung' and s.art = 'antwort' and s.daten->>'ergebnis' = 'bewilligt'",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -447,7 +447,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
     let heute = ctx.heute();
     for (id, b) in ids {
         let e = einreichung::laden(ctx, id).await?;
-        let Some(ereignis) = b["event_on"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
+        let Some(ereignis) = b["ereignis_am"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()) else {
             continue;
         };
         // Shifted past weekends only: never later than the day with the holidays.

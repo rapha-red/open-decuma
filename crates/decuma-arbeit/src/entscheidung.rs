@@ -18,7 +18,10 @@ impl Entscheider {
         let (Target::Mandant(_), "case.ready") = (event.target, event.event_type.as_str()) else {
             return Ok(());
         };
-        let Some(vorgang) = event.payload["case_id"].as_str().and_then(|s| s.parse::<Uuid>().ok()) else {
+        let Some(vorgang) = event.payload["vorgang_id"]
+            .as_str()
+            .and_then(|s| s.parse::<Uuid>().ok())
+        else {
             return Ok(());
         };
         // The Regel engine writes "Regel {id}: Event {event}, Tiefe {n}" on everything it issues.
@@ -47,7 +50,7 @@ impl Entscheider {
                 sprache: Sprache::De,
                 target: event.target,
                 name: "case.propose_category".into(),
-                payload: json!({ "case_id": vorgang }),
+                payload: json!({ "vorgang_id": vorgang }),
                 idempotency_key: None,
                 begruendung: Some(format!("Ereignis {}", event.id)),
             })

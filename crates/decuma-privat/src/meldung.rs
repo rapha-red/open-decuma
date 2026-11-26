@@ -335,7 +335,7 @@ impl Command for MeldungLesen {
             }
             .into(),
             am: x.am,
-            personen: x.stammdaten["persons"]
+            personen: x.stammdaten["personen"]
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -492,7 +492,7 @@ impl Command for Freigeben {
         }
         let erkl = crate::befehle::lesen(ctx, s.jahr).await?;
         let stammdaten = json!({
-            "persons": personen,
+            "personen": personen,
             "veranlagungsart": s.e.gewaehlt,
             "offene_punkte": erkl.offene_punkte.iter().map(|x| &x.code).collect::<Vec<_>>(),
             "haftung": personen.len() == 2,

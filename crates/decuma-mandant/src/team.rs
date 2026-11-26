@@ -771,7 +771,7 @@ impl Command for FreigabeAnfragen {
                 .await?;
         ctx.emit(
             "release.requested",
-            json!({ "meldung": p.meldung, "account_id": account, "name": name, "note": p.notiz }),
+            json!({ "meldung": p.meldung, "account_id": account, "name": name, "notiz": p.notiz }),
         );
         Ok(Angefragt {
             meldung: p.meldung,
@@ -1380,7 +1380,7 @@ async fn annehmen(
     ctx.log_in(
         Target::Mandant(g.mandant),
         "invitation.accept",
-        &json!({ "invitation_id": g.id }),
+        &json!({ "einladung_id": g.id }),
         &result,
     )
     .await?;

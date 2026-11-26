@@ -2100,7 +2100,7 @@ impl Command for Liquiditaet {
         for seite in 1.. {
             let l = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
                 serde_json::from_value(serde_json::json!({
-                    "bis": heute, "filter": {"state": ["offen"]}, "per_page": 500, "page": seite
+                    "bis": heute, "filter": {"zustand": ["offen"]}, "pro_seite": 500, "seite": seite
                 }))
                 .map_err(internal)?,
                 ctx,
@@ -2114,9 +2114,9 @@ impl Command for Liquiditaet {
         }
         for p in offen.into_iter().filter(|p| eigene.contains(&p.buchung_id)) {
             let v = serde_json::to_value(&p).map_err(internal)?;
-            let art = v["kind"].as_str().unwrap_or_default().to_string();
-            let rest: Betrag = serde_json::from_value(v["remainder"].clone()).map_err(internal)?;
-            let datum: NaiveDate = serde_json::from_value(v["date"].clone()).map_err(internal)?;
+            let art = v["art"].as_str().unwrap_or_default().to_string();
+            let rest: Betrag = serde_json::from_value(v["rest"].clone()).map_err(internal)?;
+            let datum: NaiveDate = serde_json::from_value(v["datum"].clone()).map_err(internal)?;
             posten.push(Zahlungsposten {
                 art,
                 datum: datum.max(start),
@@ -2297,7 +2297,7 @@ pub struct UebersichtAusgabe {
 
 pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
     <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
-        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"state": ["offen", "guthaben"]}}))
+        serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"zustand": ["offen", "guthaben"]}}))
             .map_err(internal)?,
         ctx,
     )
@@ -2464,8 +2464,8 @@ mod tests {
     #[test]
     fn a_range_with_a_side_takes_only_that_balance() {
         let schema: Vec<BwaRegel> = serde_json::from_value(serde_json::json!([
-            {"schluessel": "17", "name": "Zins", "kind": "konten", "bereiche": {"skr04": ["7144-7189:soll"]}},
-            {"schluessel": "19", "name": "Ertrag", "kind": "konten", "bereiche": {"skr04": ["7144-7189:haben"]}}
+            {"schluessel": "17", "bezeichnung": "Zins", "art": "konten", "bereiche": {"skr04": ["7144-7189:soll"]}},
+            {"schluessel": "19", "bezeichnung": "Ertrag", "art": "konten", "bereiche": {"skr04": ["7144-7189:haben"]}}
         ]))
         .unwrap();
         let z = |c: i64| bwa_zeile(&schema, "skr04", "7150", Betrag::from(c)).map(|r| r.schluessel.as_str());

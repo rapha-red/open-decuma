@@ -76,8 +76,8 @@ impl Regeln {
     pub fn aufbewahrung(&self, s: &str) -> Option<(Option<i32>, String, String)> {
         let e = self.eintrag(&format!("aufbewahrung_{s}"))?;
         Some((
-            e["years"].as_i64().map(|j| j as i32),
-            e["start"].as_str()?.to_string(),
+            e["jahre"].as_i64().map(|j| j as i32),
+            e["beginn"].as_str()?.to_string(),
             e["norm"].as_str().unwrap_or_default().to_string(),
         ))
     }

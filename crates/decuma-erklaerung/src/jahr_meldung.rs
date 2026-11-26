@@ -580,7 +580,7 @@ impl<const A: usize> Command for Freigeben<A> {
                 werte: json!(s.werte),
                 formular: a.meldungsart(),
                 formular_ab: bis,
-                stammdaten: json!({ "markers": s.b.markierungen.iter().map(|m| &m.schluessel).collect::<Vec<_>>() }),
+                stammdaten: json!({ "markierungen": s.b.markierungen.iter().map(|m| &m.schluessel).collect::<Vec<_>>() }),
             },
         )
         .await?;

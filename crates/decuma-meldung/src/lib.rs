@@ -459,7 +459,7 @@ pub(crate) async fn berechnen(
     );
     let mut ergebnis = ergebnis;
     let ueber: Vec<(NaiveDate, String)> = sqlx::query_as(
-        "select u.buchungstag, r.bezug->>'amount' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+        "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
          where r.art = 'ueberzahlung' and r.zustand = 'offen' and coalesce((r.bezug->>'sperrt')::boolean, true)
            and u.buchungstag between $1 and $2",
     )
@@ -477,7 +477,7 @@ pub(crate) async fn berechnen(
         // The Leistungsdatum of the crossing turnover, stored with the answer of the Rückfrage.
         let leistung: Option<String> = sqlx::query_scalar(
             "select bezug->>'leistungsdatum' from rueckfrage where art = 'kleinunternehmer_grenze'
-               and antwort = 'regelbesteuerung' and bezug->>'date' = $1 limit 1",
+               and antwort = 'regelbesteuerung' and bezug->>'datum' = $1 limit 1",
         )
         .bind(w.to_string())
         .fetch_optional(ctx.db())
@@ -1012,7 +1012,7 @@ pub(crate) async fn offene_bankumsaetze(
 }
 
 async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirkung>, Error> {
-    let Some(zeilen) = f["rows"].as_array().filter(|z| !z.is_empty()) else {
+    let Some(zeilen) = f["zeilen"].as_array().filter(|z| !z.is_empty()) else {
         return Ok(None);
     };
     let Ok((_, kategorien)) = regeln::kategorien(ctx, tag).await else {
@@ -1024,7 +1024,7 @@ async fn wirkung(ctx: &mut Ctx, f: &Value, tag: NaiveDate) -> Result<Option<Wirk
     let dec = |v: &Value| v["wert"].as_str().and_then(|s| s.parse::<Betrag>().ok());
     let mut summe = Betrag::ZERO;
     for z in zeilen {
-        let Some(k) = z["category"]["wert"]
+        let Some(k) = z["kategorie"]["wert"]
             .as_str()
             .and_then(|k| kategorien.iter().find(|x| x.schluessel == k))
         else {

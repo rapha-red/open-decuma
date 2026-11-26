@@ -202,7 +202,7 @@ impl Command for WebhookEinliefern {
                 let r = ctx.ausfuehren("bank_transaction.deliver", b, None).await?;
                 return Ok(Eingeliefert {
                     einlieferung_id: r
-                        .get("delivery_id")
+                        .get("einlieferung_id")
                         .and_then(Value::as_str)
                         .and_then(|x| x.parse().ok()),
                     beleg_ids: vec![],
@@ -346,8 +346,8 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
         target,
         name: WebhookEinliefern::NAME.into(),
         payload: json!({
-            "media_type": medientyp,
-            "content": base64::engine::general_purpose::STANDARD.encode(&body),
+            "medientyp": medientyp,
+            "inhalt": base64::engine::general_purpose::STANDARD.encode(&body),
             "sha256": hex::encode(sha256(&body)),
         }),
         idempotency_key: Some(key.to_string()),
@@ -817,7 +817,7 @@ impl Command for EmailEmpfangen {
                     "frage_de": "Die E-Mail enthält die Rechnung nur als Link: Beleg herunterladen und hochladen.",
                     "frage_en": "The e-mail holds the invoice only as a link: download the Beleg and upload it.",
                     "zeile": format!("E-Mail von {von}"),
-                    "delivery_id": einlieferung,
+                    "einlieferung_id": einlieferung,
                 }),
             )
             .await?
@@ -883,7 +883,7 @@ pub async fn zustellen(
         payload: json!({
             "an": lokal,
             "von": von,
-            "message": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
+            "nachricht": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
             "zu_gross": zu_gross,
         }),
         idempotency_key: None,

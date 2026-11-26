@@ -933,7 +933,7 @@ impl Command for AbschlussAngabe {
             ));
         }
         if p.schluessel == "hebesatz"
-            && let Some(h) = p.wert["percent"].as_str().and_then(|x| x.parse::<Betrag>().ok())
+            && let Some(h) = p.wert["prozent"].as_str().and_then(|x| x.parse::<Betrag>().ok())
             && let Err(min) = steuern::hebesatz_pruefen(h, &j.r.saetze)
         {
             return Err(err(
@@ -951,7 +951,7 @@ impl Command for AbschlussAngabe {
             .next_de("Hebesatz der Gemeinde für das Jahr angeben"));
         }
         if p.schluessel.starts_with("verlustvortrag_")
-            && !p.wert["amount"]
+            && !p.wert["betrag"]
                 .as_str()
                 .and_then(|x| x.parse::<Betrag>().ok())
                 .is_some_and(|b| b >= Betrag::ZERO)
@@ -2078,7 +2078,7 @@ pub async fn vorschlaege(
         j.r.eintraege
             .iter()
             .find(|e| e["schluessel"] == "rechnungsabgrenzung_kleinbetrag")
-            .and_then(|e| e["amount"].as_str())
+            .and_then(|e| e["betrag"].as_str())
             .and_then(|x| x.parse().ok())
             .unwrap_or_default();
     for (s, w) in raps {
@@ -2132,7 +2132,7 @@ pub async fn vorschlaege(
         )];
         match angabe(ctx, j, &art.schluessel)
             .await?
-            .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+            .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
         {
             Some(n) if n > Betrag::ZERO => {
                 x.zeilen = buchungen::aufwand_an(&j.k(&art.aufwand)?, &j.k(&art.rueckstellung)?, n)
@@ -2165,7 +2165,7 @@ pub async fn vorschlaege(
     // before the receivable is uncollectable.
     if let Some(n) = angabe(ctx, j, "einzelwertberichtigung")
         .await?
-        .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+        .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
         .filter(|n| *n > Betrag::ZERO)
     {
         let mut x = neu(
@@ -2235,7 +2235,7 @@ pub async fn vorschlaege(
             ));
             if let Some(n) = angabe(ctx, j, &s)
                 .await?
-                .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
+                .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()))
             {
                 x.zeilen = buchungen::aufwand_an(&j.k(&j.r.konten.zinsaufwand_darlehen)?, &konto, n);
                 x.eingabe = None;
@@ -2346,7 +2346,7 @@ pub async fn vorschlaege(
     };
     let hebesatz = angabe(ctx, j, "hebesatz")
         .await?
-        .and_then(|w| w["percent"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+        .and_then(|w| w["prozent"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
     // The loss carried forward of the last Feststellungsbescheid (kb koerperschaftsteuer-erklaerung.md,
     // R 7.1 Nr. 41; gewerbesteuer-erklaerung.md, Rechenweg Nr. 5): asked, never assumed 0, except in
     // the year the company was founded (no earlier year has a loss).
@@ -2559,7 +2559,7 @@ async fn verlustvortraege(ctx: &mut Ctx, j: &Jahr) -> Result<(Option<Betrag>, Op
     {
         let bescheid = angabe(ctx, j, s)
             .await?
-            .and_then(|w| w["amount"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+            .and_then(|w| w["betrag"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
         v[i] = steuern::vortrag(g, bescheid, None).0;
     }
     Ok((v[0], v[1]))
@@ -2870,7 +2870,7 @@ async fn posten(ctx: &mut Ctx, j: &Jahr, x: &Vorschlag, ersetzt: Option<Uuid>) -
             vorgang: None,
             storno_von: None,
             korrektur_von: None,
-            erfassung: Some(json!({ "abschlussbuchung": x.schluessel, "year": j.jahr })),
+            erfassung: Some(json!({ "abschlussbuchung": x.schluessel, "jahr": j.jahr })),
         },
     )
     .await?;
@@ -3073,7 +3073,7 @@ async fn groessenklasse(ctx: &mut Ctx, j: &Jahr, aktiva: Betrag, umsatz: Betrag)
     let mut fragen = vec![];
     let an = angabe(ctx, j, "arbeitnehmer")
         .await?
-        .and_then(|w| w["count"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
+        .and_then(|w| w["anzahl"].as_str().and_then(|t| t.parse::<Betrag>().ok()));
     if an.is_none() {
         fragen.push(tx(ctx, "How many employees on average in the year (a quarter of those on 31.3., 30.6., 30.9. and 31.12., without apprentices)?", "Wie viele Arbeitnehmer im Jahresdurchschnitt (ein Viertel der am 31.3., 30.6., 30.9. und 31.12. Beschäftigten, ohne Auszubildende)?"));
     }
@@ -3402,7 +3402,7 @@ fn zeilen_csv(k: &Value, seite: &str, out: &mut Vec<Vec<String>>) {
         out.push(vec![
             seite.into(),
             n["position"].as_str().unwrap_or_default().into(),
-            n["name"].as_str().unwrap_or_default().into(),
+            n["bezeichnung"].as_str().unwrap_or_default().into(),
             n["wert"].as_str().unwrap_or_default().into(),
             n["vergleich"].as_str().unwrap_or_default().into(),
         ]);

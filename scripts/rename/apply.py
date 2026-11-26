@@ -254,7 +254,8 @@ def edit(path, text):
         t = RE_FILTER.sub(lambda m: re.sub(r'(?<![A-Za-z0-9_.])(' + FK + r')(\s*:)', lambda q: F[q.group(1)] + q.group(2), m.group(0)), t)
     if rel.endswith(('.rs', '.ts', '.svelte', '.py', '.md')):
         t = RE_WARN_Q.sub(lambda m: m.group(1) + WARN[m.group(2)] + m.group(1), t)
-    data_reader = rel.endswith('.rs') and re.search(r'toml::|\.toml"', text) and not rel.startswith('crates/decuma-server/tests/')
+    domain_src = '/src/' in rel and rel.startswith('crates/') and not re.match(r'crates/decuma-(cli|mcp|api)/|crates/decuma-server/src/(lib|mcp|run)\.rs', rel) and not rel.endswith('.json')
+    data_reader = domain_src or rel.endswith('.rs') and re.search(r'toml::|\.toml"', text) and not rel.startswith('crates/decuma-server/tests/')
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
     if rel.endswith('.rs') and rel not in NO_KEYS:

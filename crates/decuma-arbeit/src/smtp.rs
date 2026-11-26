@@ -153,11 +153,11 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                 for ziel in an.drain(..) {
                     let res = zustellen(exec, &ziel, &v, (!zu_gross).then_some(&daten[..]), zu_gross).await;
                     antwort = match res {
-                        Ok(x) if x["result"] == "abgelehnt" && x["reason"] == "zu_gross" => {
+                        Ok(x) if x["ergebnis"] == "abgelehnt" && x["grund"] == "zu_gross" => {
                             "552 message over the size limit".into()
                         }
-                        Ok(x) if x["result"] == "abgelehnt" => {
-                            format!("550 refused: {}", x["reason"].as_str().unwrap_or("refused"))
+                        Ok(x) if x["ergebnis"] == "abgelehnt" => {
+                            format!("550 refused: {}", x["grund"].as_str().unwrap_or("refused"))
                         }
                         Ok(_) => antwort,
                         Err(e) if e.code == Code::NotFound => "550 no such user".into(),

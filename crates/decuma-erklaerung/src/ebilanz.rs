@@ -92,7 +92,7 @@ pub struct Regeldaten {
 
 pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
     let d = |v: &serde_json::Value, k: &str| v[k].as_str()?.parse::<NaiveDate>().ok();
-    let typ = |t: &'static str| e.iter().filter(move |x| x["type"] == t);
+    let typ = |t: &'static str| e.iter().filter(move |x| x["typ"] == t);
     let mut versionen = vec![];
     for x in typ("version") {
         versionen.push(Version {
@@ -119,7 +119,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             name: x["schluessel"].as_str()?.into(),
             eltern: x["eltern"].as_str().map(Into::into),
             gewicht: x["gewicht"].as_i64().unwrap_or(1) as i32,
-            soll: x["page"] == "soll",
+            soll: x["seite"] == "soll",
             mussfeld: x["mussfeld"].as_bool() == Some(true),
             auffang: x["auffang"].as_bool() == Some(true),
             stichtag: x["stichtag"].as_bool() == Some(true),

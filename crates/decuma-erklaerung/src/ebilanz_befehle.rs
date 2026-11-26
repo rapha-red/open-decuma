@@ -261,7 +261,7 @@ async fn bvv_rechnen(
         .await?;
     let ausschuettung: Betrag = rows
         .iter()
-        .filter_map(|a| a["amount"].as_str()?.parse::<Betrag>().ok())
+        .filter_map(|a| a["betrag"].as_str()?.parse::<Betrag>().ok())
         .sum();
     // Contributions: credits of the year on the Konten of the subscribed capital and the capital
     // reserve, except the Buchungen against a Vortragskonto (opening values).
@@ -465,15 +465,15 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     b.wartet = None;
     let w = |k: &str| e.lauf.werte.get(k).copied().unwrap_or_default();
     let pruefungen = vec![
-        json!({ "check": "aktiva_gleich_passiva", "ok": w("bs.ass") == w("bs.eqLiab") }),
+        json!({ "pruefung": "aktiva_gleich_passiva", "ok": w("bs.ass") == w("bs.eqLiab") }),
         if e.lauf.bilanzgewinn {
-            json!({ "check": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("incomeUse.gainLoss.netIncome")
+            json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("incomeUse.gainLoss.netIncome")
                 && w(eb::EV_BILANZGEWINN) == w(eb::BILANZGEWINN) })
         } else {
-            json!({ "check": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("bs.eqLiab.equity.netIncome") })
+            json!({ "pruefung": "ergebnis_guv_gleich_bilanz", "ok": w("is.netIncome") == w("bs.eqLiab.equity.netIncome") })
         },
-        json!({ "check": "bilanzsumme_gleich_jahresabschluss", "ok": w("bs.ass") == e.bilanzsumme }),
-        json!({ "check": "jahresergebnis_gleich_jahresabschluss", "ok": w("is.netIncome") == e.jahresergebnis }),
+        json!({ "pruefung": "bilanzsumme_gleich_jahresabschluss", "ok": w("bs.ass") == e.bilanzsumme }),
+        json!({ "pruefung": "jahresergebnis_gleich_jahresabschluss", "ok": w("is.netIncome") == e.jahresergebnis }),
     ];
     if pruefungen.iter().any(|p| p["ok"] == false) {
         b.nicht_unterstuetzt = Some(conflict(
@@ -556,7 +556,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     }
     b.zusatz = json!({ "taxonomie": e.taxonomie, "kontennachweis": e.lauf.kontennachweis });
     b.bericht = json!({
-        "taxonomie": { "proposal": e.taxonomie, "zulaessig": e.zulaessig },
+        "taxonomie": { "vorschlag": e.taxonomie, "zulaessig": e.zulaessig },
         "kontennachweis": e.lauf.kontennachweis,
         "kontennachweis_hinweis": tx(sp, "These labels of your Konten reach the Finanzamt.", "Diese Bezeichnungen deiner Konten erreichen das Finanzamt."),
         "nil": e.lauf.nil,
@@ -564,7 +564,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         "anlagenspiegel": e.anlagen,
         "auffang_konten": e.lauf.auffang_konten,
         "auffang_anteil": e.lauf.auffang_anteil,
-        "checks": pruefungen,
+        "pruefungen": pruefungen,
     });
     Ok(b)
 }

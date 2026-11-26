@@ -436,7 +436,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             h.and_then(|v| {
                 v.as_str()
                     .or(v["hebesatz"].as_str())
-                    .or(v["percent"].as_str())
+                    .or(v["prozent"].as_str())
                     .map(str::to_owned)
             })
                 .and_then(|x| x.parse().ok())
@@ -454,7 +454,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             .bind(s)
             .fetch_optional(ctx.db())
             .await?;
-            vortrag[i] = w.and_then(|w| w["amount"].as_str()?.parse::<Betrag>().ok());
+            vortrag[i] = w.and_then(|w| w["betrag"].as_str()?.parse::<Betrag>().ok());
         }
         // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter in
         // their label, and every Buchung of the year with a Geschäftspartner who is Gesellschafter,

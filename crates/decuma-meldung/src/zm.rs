@@ -408,7 +408,7 @@ async fn posten_von(ctx: &mut Ctx, def: &Definition, von: NaiveDate, bis: NaiveD
     let rows: Vec<Row> = sqlx::query_as(
         "select b.id, b.erstellt_am,
                 coalesce(nullif(trim(r.kunde->>'ust_idnr'), ''), nullif(trim(g.ust_idnr), '')),
-                g.ustid_pruefung->>'result', g.ustid_pruefung->>'ust_idnr'
+                g.ustid_pruefung->>'ergebnis', g.ustid_pruefung->>'ust_idnr'
            from buchung b
            left join lateral (select x.kunde, x.kunde_id from rechnung x where x.buchung_id in (b.id, b.storno_von)
                                order by x.buchung_id = b.id desc limit 1) r on true
@@ -1163,7 +1163,7 @@ fn blatt(s: &Stand, f: &angaben::Freigabe) -> ZmEingabeblatt {
         freigabe_id: f.id,
         veraltet: f.hash != s.hash,
         ust_idnr: f.stand["ust_idnr"].as_str().map(String::from),
-        zeitraum: f.stand["period"].as_str().unwrap_or_default().into(),
+        zeitraum: f.stand["zeitraum"].as_str().unwrap_or_default().into(),
         berichtigung: f.stand["berichtigung"].as_bool().unwrap_or(false),
         zeilen: meldezeilen_liste(&m),
     }

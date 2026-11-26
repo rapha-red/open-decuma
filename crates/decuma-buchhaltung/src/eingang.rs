@@ -463,7 +463,7 @@ pub(crate) async fn rueckfrage_anlegen(
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
     ctx.emit(
         "question.opened",
-        json!({ "question_id": id, "case_id": vorgang, "kind": art }),
+        json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": art }),
     );
     Ok(id)
 }
@@ -486,7 +486,7 @@ pub(crate) async fn rueckfrage_dublette(ctx: &mut Ctx, vorgang: Uuid, andere: Uu
     zustand_setzen(ctx, vorgang, "rueckfrage").await?;
     ctx.emit(
         "question.opened",
-        json!({ "question_id": id, "case_id": vorgang, "kind": "dublette_inhalt" }),
+        json!({ "rueckfrage_id": id, "vorgang_id": vorgang, "art": "dublette_inhalt" }),
     );
     Ok(id)
 }
@@ -754,7 +754,7 @@ impl Command for Einliefern {
                     if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
                         rueckfrage_dublette(ctx, v, andere).await?;
                     } else {
-                        ctx.emit("case.ready", json!({ "case_id": v, "beleg_id": beleg }));
+                        ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
                     }
                 }
                 belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
@@ -1040,8 +1040,8 @@ impl Felder {
 fn umsatz_bezug(bezug: &Value) -> Option<(String, Betrag, chrono::NaiveDate)> {
     Some((
         bezug["wer"].as_str()?.to_string(),
-        bezug["amount"].as_str()?.parse().ok()?,
-        bezug["date"].as_str()?.parse().ok()?,
+        bezug["betrag"].as_str()?.parse().ok()?,
+        bezug["datum"].as_str()?.parse().ok()?,
     ))
 }
 
@@ -1112,7 +1112,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     zeile,
                     betrag: f
                         .brutto_gesamt()
-                        .or_else(|| bz["amount"].as_str().and_then(|b| b.parse().ok())),
+                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
@@ -1540,10 +1540,10 @@ impl Command for VorgangLesen {
                 andere_beleg_id: andere,
                 zeilen: bezug
                     .as_ref()
-                    .and_then(|b| serde_json::from_value(b["rows"].clone()).ok())
+                    .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
                     .unwrap_or_default(),
                 waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
-                monat: bezug.as_ref().and_then(|b| b["month"].as_str()).map(String::from),
+                monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(
@@ -2209,7 +2209,7 @@ impl Command for RueckfrageBeantworten {
         // ja-wechsel-017 nr 2: a new account starts at 0.00; the difference stays open.
         if art == "anfangssaldo" && p.antwort == "konto_neu" {
             let differenz: Option<Betrag> =
-                sqlx::query_scalar("select (bezug->>'difference')::numeric from rueckfrage where id = $1")
+                sqlx::query_scalar("select (bezug->>'differenz')::numeric from rueckfrage where id = $1")
                     .bind(p.rueckfrage_id)
                     .fetch_one(ctx.db())
                     .await?;
@@ -2390,7 +2390,7 @@ pub async fn einliefern_kanal(
             belegdaten_schreiben(ctx, beleg, "struktur", f, None).await?;
             if let Some(v) = vorgang {
                 zustand_setzen(ctx, v, "gelesen").await?;
-                ctx.emit("case.ready", json!({ "case_id": v, "beleg_id": beleg }));
+                ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
             }
         }
         ids.push(beleg);

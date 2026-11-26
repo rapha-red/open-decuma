@@ -1498,7 +1498,7 @@ fn belege_erwartet(g: &Geladen, sp: Sprache) -> Vec<BelegErwartet> {
                     "Gewinnermittlung of the Betrieb",
                     "Gewinnermittlung des Betriebs",
                 ),
-                "aufwand" => match a.werte["kind"].as_str()? {
+                "aufwand" => match a.werte["art"].as_str()? {
                     "spende" => ("spendenquittung", "Zuwendungsbestätigung", "Zuwendungsbestätigung"),
                     "sonstige_vorsorge" => (
                         "versicherungsbescheinigung",
@@ -1555,7 +1555,7 @@ fn gelesen(art: &str, werte: &Value, felder: &Value) -> Vec<GelesenerWert> {
             Value::Number(x) => x.to_string().parse().ok()?,
             _ => return None,
         };
-        Some((w, f["state"].as_str().unwrap_or("bitte_pruefen").to_string()))
+        Some((w, f["zustand"].as_str().unwrap_or("bitte_pruefen").to_string()))
     };
     let mut out = vec![];
     let mut push = |feld: &str, nummer: Option<String>, (w, zustand): (Decimal, String)| {

@@ -880,7 +880,7 @@ impl Command for SerieAusfuehren {
                     "serie_unvollstaendig",
                     &["erledigt"],
                     json!({
-                        "recurring_invoice_id": s.serie_id.to_string(),
+                        "serie_id": s.serie_id.to_string(),
                         "frage_de": format!("Die wiederkehrende Rechnung an {} vom {} ließ sich nicht erstellen: {grund}", s.kunde, rechnung::datum_text(p.datum)),
                         "frage_en": format!("The recurring Rechnung to {} of {} could not be created: {}", s.kunde, p.datum, err.detail(decuma_commands::Sprache::En)),
                         "zeile": format!("Wiederkehrende Rechnung an {}", s.kunde),

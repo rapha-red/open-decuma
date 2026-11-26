@@ -118,7 +118,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
                  where z2.art = 'forderung' and z2.posten_id <> z2.buchung_id and extract(year from z2.datum) = $1
                    and l.seite = 'soll' and l.rolle = 'basis' and l.steuerschluessel in (
                      select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
-                     where r.art = 'steuerschluessel' and k->>'direction' = 'ausgang')
+                     where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')
                    and not exists (select 1 from buchung s where s.storno_von = z2.buchung_id)
                    and ($2::uuid is null or exists (select 1 from buchung pb where pb.id = z2.posten_id and pb.betrieb_id = $2))), 0)
          from zahlung z
@@ -126,7 +126,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
            select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
                     filter (where l.rolle = 'basis' and l.steuerschluessel in (
                       select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
-                      where r.art = 'steuerschluessel' and k->>'direction' = 'ausgang')), 0) as entgelt,
+                      where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')), 0) as entgelt,
                   coalesce(sum(l.betrag) filter (where l.seite = 'soll' and exists (
                     select 1 from rolle ro join buchung pb on pb.betrieb_id = ro.betrieb_id
                     where pb.id = l.buchung_id and ro.rolle = 'forderungen' and ro.konto = l.konto)), 0) as brutto
@@ -295,7 +295,7 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
     }
     let jahr = tag.year();
     let schon: bool = sqlx::query_scalar(
-        "select exists(select 1 from rueckfrage where art = 'kleinunternehmer_vorjahr' and (bezug->>'year')::int = $1)",
+        "select exists(select 1 from rueckfrage where art = 'kleinunternehmer_vorjahr' and (bezug->>'jahr')::int = $1)",
     )
     .bind(jahr)
     .fetch_one(ctx.db())
@@ -314,8 +314,8 @@ pub(crate) async fn vorjahr_pruefen(ctx: &mut Ctx, tag: NaiveDate) -> Result<(),
         "kleinunternehmer_prior_year",
         &["regelbesteuerung", "nicht_ueberschritten"],
         json!({
-            "year": jahr,
-            "amount": vorjahr.to_string(),
+            "jahr": jahr,
+            "betrag": vorjahr.to_string(),
             "grenze": g.werte.vorjahr.to_string(),
             "zeile": format!("Gesamtumsatz {} über {}", jahr - 1, DE.eur(g.werte.vorjahr)),
             "frage_de": format!("Der Gesamtumsatz {} betrug {vorjahr_de} und liegt über {}. Gilt ab 1. Januar {jahr} die Regelbesteuerung (§ 19 Abs. 1 Satz 1 UStG)?", jahr - 1, DE.eur(g.werte.vorjahr)),
@@ -355,7 +355,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
              and not exists (select 1 from buchung s where s.storno_von = b.id)
              and l.seite = 'haben' and l.rolle = 'basis' and l.steuerschluessel in (
                select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
-               where r.art = 'steuerschluessel' and k->>'direction' = 'ausgang'))",
+               where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang'))",
     )
     .bind(jahr)
     .fetch_one(ctx.db())
@@ -373,10 +373,10 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
                 "kleinunternehmer_beginn",
                 &["beginn_eingetragen"],
                 json!({
-                    "year": jahr,
+                    "jahr": jahr,
                     "buchung_id": buchung,
-                    "date": tag,
-                    "amount": summe.to_string(),
+                    "datum": tag,
+                    "betrag": summe.to_string(),
                     "zeile": format!("Gesamtumsatz {jahr} zwischen {klein_de} und {gross_de}"),
                     "frage_de": format!("Der Gesamtumsatz {jahr} liegt bei {summe_de}. Ob {jahr} das Jahr der Gründung ist, entscheidet, ob die Grenze von {klein_de} oder von {gross_de} gilt. Wann hat die Tätigkeit begonnen? Trag den Beginn der Tätigkeit des Betriebs ein."),
                     "frage_en": format!("The Gesamtumsatz of {jahr} is {summe}. Whether {jahr} is the year of foundation decides whether the limit is {klein} or {gross}. When did the activity begin? Enter the Beginn der Tätigkeit of the Betrieb."),
@@ -399,10 +399,10 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
                 "kleinunternehmer_grenze",
                 &["regelbesteuerung", "zaehlt_nicht"],
                 json!({
-                    "year": jahr,
+                    "jahr": jahr,
                     "buchung_id": buchung,
-                    "date": tag,
-                    "amount": summe.to_string(),
+                    "datum": tag,
+                    "betrag": summe.to_string(),
                     "grenze": grenze.to_string(),
                     "zeile": format!("Gesamtumsatz {jahr} über {grenze_de}"),
                     "frage_de": format!("Mit dem Zahlungseingang vom {tag_de} liegt der Gesamtumsatz {jahr} bei {summe_de}, über der Grenze von {grenze_de}. Schon dieser Umsatz ist dann steuerpflichtig (Abschnitt 19.1 Abs. 2 Satz 4 UStAE)."),
@@ -461,7 +461,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
         .bind(id)
         .fetch_one(ctx.db())
         .await?;
-    let jahr = bezug["year"].as_i64().unwrap_or_default() as i32;
+    let jahr = bezug["jahr"].as_i64().unwrap_or_default() as i32;
     match antwort {
         "beginn_eingetragen" => {
             if crate::taetigkeit_beginn(ctx).await?.is_none() {
@@ -475,7 +475,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
         }
         "regelbesteuerung" => {
             let (ab, grund) = if art == "kleinunternehmer_grenze" {
-                let d = bezug["date"]
+                let d = bezug["datum"]
                     .as_str()
                     .and_then(|d| d.parse().ok())
                     .ok_or_else(|| internal("datum"))?;

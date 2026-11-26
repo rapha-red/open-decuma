@@ -59,7 +59,7 @@ struct Regeln {
 
 fn regeln_aus(e: &[Value], kr: &str) -> Option<Regeln> {
     let n = |x: &Value, k: &str| x[k].as_u64().map(|v| v as u32);
-    let typ = |t: &'static str| e.iter().filter(move |x| x["type"] == t);
+    let typ = |t: &'static str| e.iter().filter(move |x| x["typ"] == t);
     let mut konten = BTreeMap::new();
     for x in typ("konto").filter(|x| x["kontenrahmen"] == kr) {
         konten.insert(

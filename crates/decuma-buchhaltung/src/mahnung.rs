@@ -885,7 +885,7 @@ async fn zahlungen_des_postens(ctx: &mut Ctx, posten: Option<Uuid>) -> Result<Ve
 
 async fn offene_rueckfrage(ctx: &mut Ctx, rechnung: Uuid) -> Result<Option<crate::eingang::Rueckfrage>, Error> {
     let id: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "select id, vorgang_id from rueckfrage where art = 'zahlung_vor_mahnung' and zustand = 'offen' and bezug->>'invoice_id' = $1",
+        "select id, vorgang_id from rueckfrage where art = 'zahlung_vor_mahnung' and zustand = 'offen' and bezug->>'rechnung_id' = $1",
     )
     .bind(rechnung.to_string())
     .fetch_optional(ctx.db())
@@ -1098,7 +1098,7 @@ async fn passende_zahlung(ctx: &mut Ctx, f: &Mahnfall) -> Result<Option<(Uuid, B
            and not exists (select 1 from zuordnung z where z.umsatz_id = u.id
              and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = z.id))
            and not exists (select 1 from rueckfrage r where r.art = 'zahlung_vor_mahnung' and r.antwort = 'gehoert_nicht_dazu'
-             and r.bezug->>'invoice_id' = $1 and r.bezug->>'umsatz_id' = u.id::text)
+             and r.bezug->>'rechnung_id' = $1 and r.bezug->>'umsatz_id' = u.id::text)
          order by u.buchungstag, u.id",
     )
     .bind(f.rechnung.rechnung_id.to_string())
@@ -1176,12 +1176,12 @@ async fn zahlung_pruefen(ctx: &mut Ctx, f: &Mahnfall) -> Result<(), Error> {
     .bind(json!(["gehoert_dazu", "gehoert_nicht_dazu"]))
     .bind(ctx.now)
     .bind(json!({
-        "invoice_id": f.rechnung.rechnung_id.to_string(),
+        "rechnung_id": f.rechnung.rechnung_id.to_string(),
         "umsatz_id": umsatz.to_string(),
         "frage_de": format!("Gehört dieser Zahlungseingang zur Rechnung {nummer}?"),
         "frage_en": format!("Does this payment belong to Rechnung {nummer}?"),
         "zeile": format!("{name}, {} EUR am {}", betrag_text(betrag), datum_text(tag)),
-        "amount": betrag.to_string(),
+        "betrag": betrag.to_string(),
     }))
     .execute(&mut *tx)
     .await?;

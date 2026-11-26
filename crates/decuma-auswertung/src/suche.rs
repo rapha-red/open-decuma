@@ -134,7 +134,7 @@ impl Command for Suche {
                         (felder->'brutto'->>'wert')::numeric, count(*) over (), 0::bigint
                  from d
                  where felder->'aussteller'->>'wert' ilike $1
-                    or (felder->'rows')::text ilike $1
+                    or (felder->'zeilen')::text ilike $1
                     or ($2::numeric is not null and (felder->'brutto'->>'wert')::numeric >= $2 and (felder->'brutto'->>'wert')::numeric < $3)
                     or ($4::date is not null and (felder->'belegdatum'->>'wert')::date = $4)
                  order by erstellt_am desc limit $5",

@@ -49,7 +49,7 @@ pub struct Hinzurechnung {
 
 fn prozent(e: &[Value], s: &str) -> Option<Betrag> {
     let e = e.iter().find(|e| e["schluessel"] == s)?;
-    e["percent"].as_str().or(e["amount"].as_str())?.parse().ok()
+    e["prozent"].as_str().or(e["betrag"].as_str())?.parse().ok()
 }
 
 fn mindest(e: &[Value], s: &str) -> Option<Mindestbesteuerung> {

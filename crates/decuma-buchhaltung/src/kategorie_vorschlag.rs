@@ -202,8 +202,8 @@ impl Command for KategorieVorschlagen {
             kontext: json!({
                 "aussteller": f.aussteller.as_ref().map(|a| &a.wert),
                 "text": f.leistung.as_ref().map(|l| &l.wert),
-                "amount": brutto.to_string(),
-                "date": datum.to_string(),
+                "betrag": brutto.to_string(),
+                "datum": datum.to_string(),
                 "waehrung": f.waehrung.as_ref().map(|w| &w.wert),
                 "optionen_text": menge.iter().map(|k| (k.schluessel.clone(), k.satz.clone())).collect::<std::collections::BTreeMap<_, _>>(),
             }),

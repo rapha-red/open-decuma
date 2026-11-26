@@ -245,7 +245,7 @@ impl Command for Anlegen {
             (true, None) => {}
         }
         let id = MandantId::new();
-        let payload = json!({ "display_name": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "persons": p.personen });
+        let payload = json!({ "anzeigename": p.anzeigename, "mandantenart": p.mandantenart, "rechtsform": p.rechtsform, "personen": p.personen });
         ctx.set_target(Target::Mandant(id)).await?;
         sqlx::query(
             "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart, inhaber_account_id, rechtsform)
@@ -999,7 +999,7 @@ impl Command for StammdatenAbSetzen {
                 "Die Änderung gilt ab einem Tag in der Vergangenheit; prüfe die Zeiträume seitdem, besonders die schon gemeldeten.",
             );
         }
-        ctx.emit("master_data.changed", json!({ "valid_from": p.gueltig_ab }));
+        ctx.emit("master_data.changed", json!({ "gueltig_ab": p.gueltig_ab }));
         Ok(p)
     }
 }

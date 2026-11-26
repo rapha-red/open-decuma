@@ -514,9 +514,9 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             &antworten,
             json!({
                 "umsatz_id": u.umsatz_id,
-                "amount": u.betrag.to_string(),
+                "betrag": u.betrag.to_string(),
                 "wer": wer,
-                "date": u.buchungstag.to_string(),
+                "datum": u.buchungstag.to_string(),
                 "zeile": format!("{wer}, {} vom {}", DE.eur(u.betrag), DE.tag(u.buchungstag)),
                 "frage_de": format!("Zu diesem Bankumsatz ({wer}, {} vom {}) gibt es keinen Beleg und keinen offenen Posten. Was ist es?", DE.eur(u.betrag), DE.tag(u.buchungstag)),
                 "frage_en": format!("This Bankumsatz ({wer}, {} of {}) has no Beleg and no Offener Posten. What is it?", u.betrag, u.buchungstag),
@@ -614,8 +614,8 @@ pub(crate) async fn fixkosten_zuordnen(ctx: &mut Ctx) -> Result<(), Error> {
             json!({
                 "umsatz_id": u.umsatz_id,
                 "lauf_id": lauf,
-                "recurring_expense_id": f.fixkosten_id,
-                "amount": bezahlt.to_string(),
+                "fixkosten_id": f.fixkosten_id,
+                "betrag": bezahlt.to_string(),
                 "zeile": format!(
                     "{}: {} € statt {} € vom {}",
                     f.lieferant,
@@ -1233,7 +1233,7 @@ async fn an_posten(
             &["wird_erstattet", "wird_verrechnet"],
             json!({
                 "umsatz_id": u.umsatz_id,
-                "amount": mehr.to_string(),
+                "betrag": mehr.to_string(),
                 // The excess of own tax is computed; only another line blocks the Meldung.
                 "sperrt": sperrt,
                 "zeile": format!("Überzahlung {} vom {}", DE.eur(mehr), DE.tag(u.buchungstag)),

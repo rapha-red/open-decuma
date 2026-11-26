@@ -66,7 +66,7 @@ impl Command for Pruefen {
                 continue;
             };
             let schon: bool = sqlx::query_scalar(
-                "select exists(select 1 from rueckfrage where art = $1 and (bezug->>'year')::int = $2)",
+                "select exists(select 1 from rueckfrage where art = $1 and (bezug->>'jahr')::int = $2)",
             )
             .bind(ART)
             .bind(jahr)
@@ -79,7 +79,7 @@ impl Command for Pruefen {
                 ctx,
                 ART,
                 &["finanzamt_vierteljaehrlich", "wird_geaendert"],
-                json!({ "year": jahr, "frage_en": en, "frage_de": de }),
+                json!({ "jahr": jahr, "frage_en": en, "frage_de": de }),
             )
             .await?;
             return Ok(Geprueft { rueckfrage_id: id });

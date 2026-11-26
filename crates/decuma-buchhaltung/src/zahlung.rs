@@ -20,7 +20,7 @@ use crate::{DE, betrieb, not_found, validation};
 /// `with rolle as (...)`: code never names a Konto number.
 macro_rules! rollen {
     () => {
-        "select kp.betrieb_id, k->>'role' as rolle, k->>'schluessel' as konto
+        "select kp.betrieb_id, k->>'rolle' as rolle, k->>'schluessel' as konto
            from kontenplan kp
            join regelwerk_version r on r.art = 'kontenrahmen' and r.kennung = kp.kontenrahmen
              and r.gueltig_ab = kp.kontenrahmen_ab
@@ -316,9 +316,9 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             gezahlt,
             rest,
             ausfall: ausfall
-                .map(|a| serde_json::json!({ "buchung_id": a.1, "date": a.2, "reason": a.3, "amount": a.4 })),
+                .map(|a| serde_json::json!({ "buchung_id": a.1, "datum": a.2, "grund": a.3, "betrag": a.4 })),
             vorsteuer_berichtigt: berichtigt
-                .map(|a| serde_json::json!({ "buchung_id": a.1, "date": a.2, "reason": a.3, "amount": a.4 })),
+                .map(|a| serde_json::json!({ "buchung_id": a.1, "datum": a.2, "grund": a.3, "betrag": a.4 })),
             zustand: if ausfall.is_some() {
                 "ausgebucht"
             } else if rest > Betrag::ZERO {

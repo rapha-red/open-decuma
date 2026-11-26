@@ -628,7 +628,7 @@ pub fn tabelle(eintraege: &[serde_json::Value], kontenrahmen: &str) -> Zuordnung
         let Some(art) = betragsart(e) else {
             return Eintrag::Rueckfrage;
         };
-        if e.get("question").is_some() {
+        if e.get("rueckfrage").is_some() {
             return Eintrag::Rueckfrage;
         }
         if let Some(m) = e.get("feld119").and_then(|v| v.as_object()) {

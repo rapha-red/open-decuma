@@ -124,17 +124,17 @@ mod tests {
     #[test]
     fn german_amounts_are_read_everywhere_and_text_stays() {
         let mut p = serde_json::json!({
-            "amount": "1.234,56", "optional": "12,5",
-            "rows": [{ "amount": "1 234,50 €", "text": "12,50" }],
-            "je_konto": { "1200": "-3.000,00" }, "note": "7,5"
+            "betrag": "1.234,56", "optional": "12,5",
+            "zeilen": [{ "betrag": "1 234,50 €", "text": "12,50" }],
+            "je_konto": { "1200": "-3.000,00" }, "notiz": "7,5"
         });
         normalisieren(|g| g.subschema_for::<P>(), &mut p);
-        assert_eq!(p["amount"], "1234.56");
+        assert_eq!(p["betrag"], "1234.56");
         assert_eq!(p["optional"], "12.5");
-        assert_eq!(p["rows"][0]["amount"], "1234.50");
-        assert_eq!(p["rows"][0]["text"], "12,50");
+        assert_eq!(p["zeilen"][0]["betrag"], "1234.50");
+        assert_eq!(p["zeilen"][0]["text"], "12,50");
         assert_eq!(p["je_konto"]["1200"], "-3000.00");
-        assert_eq!(p["note"], "7,5");
+        assert_eq!(p["notiz"], "7,5");
         serde_json::from_value::<P>(p).unwrap();
         // English thousands, canonical values and junk are left alone or read the same.
         for (typed, want) in [

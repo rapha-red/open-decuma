@@ -1091,7 +1091,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     }
     ctx.emit(
         "buchung.posted",
-        serde_json::json!({ "buchung_id": id, "number": nummer }),
+        serde_json::json!({ "buchung_id": id, "nummer": nummer }),
     );
     Ok((id, nummer))
 }
@@ -1192,13 +1192,13 @@ pub async fn eigenbeleg_anlegen(
         .fetch_one(ctx.db())
         .await?;
     let inhalt = json!({
-        "number": format!("EB-{n:05}"),
-        "date": datum,
-        "amount": betrag,
+        "nummer": format!("EB-{n:05}"),
+        "datum": datum,
+        "betrag": betrag,
         "empfaenger": e.empfaenger,
         "zweck": e.zweck,
         "aussteller": crate::actor_text(&ctx.actor),
-        "rationale": e.begruendung,
+        "begruendung": e.begruendung,
     });
     neuer_beleg(ctx, &[], None, vorgang, None, &[], Some(&inhalt)).await
 }

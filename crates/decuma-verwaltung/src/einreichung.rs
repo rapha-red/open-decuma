@@ -97,7 +97,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Einreichung, Error> {
     let eingereicht = letzte("eingereicht");
     let antwort = letzte("antwort");
     let zustand = match (antwort, eingereicht, freigabe) {
-        (Some(a), _, _) => a.daten["result"].as_str().unwrap_or("bewilligt").to_string(),
+        (Some(a), _, _) => a.daten["ergebnis"].as_str().unwrap_or("bewilligt").to_string(),
         (None, Some(_), _) => "eingereicht".into(),
         (None, None, Some(_)) => "freigegeben".into(),
         _ => "vorbereitet".into(),
@@ -532,7 +532,7 @@ impl Command for Antwort {
         }
         let h = hex::decode(&e.hash).map_err(internal)?;
         let daten =
-            json!({ "result": p.ergebnis, "am": p.am, "beleg_id": p.beleg_id, "gewaehrter_tag": p.gewaehrter_tag });
+            json!({ "ergebnis": p.ergebnis, "am": p.am, "beleg_id": p.beleg_id, "gewaehrter_tag": p.gewaehrter_tag });
         schritt(ctx, p.id, "antwort", daten, &h).await?;
         laden(ctx, p.id).await
     }

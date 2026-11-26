@@ -484,7 +484,7 @@ impl Command for Pausieren {
             .await?;
         ctx.emit(
             "rule.paused",
-            json!({ "rule_id": p.regel_id, "name": r.regel.name, "reason": grund }),
+            json!({ "regel_id": p.regel_id, "name": r.regel.name, "grund": grund }),
         );
         lesen(ctx, p.regel_id).await
     }
@@ -837,8 +837,8 @@ impl Command for EntwurfAusVorgang {
             ));
         };
         let d = &e["belegdaten"];
-        let zeilen = d["rows"].as_array().cloned().unwrap_or_default();
-        let kategorien: std::collections::BTreeSet<_> = zeilen.iter().filter_map(|z| z["category"].as_str()).collect();
+        let zeilen = d["zeilen"].as_array().cloned().unwrap_or_default();
+        let kategorien: std::collections::BTreeSet<_> = zeilen.iter().filter_map(|z| z["kategorie"].as_str()).collect();
         if kategorien.len() != 1 || zeilen.len() != 1 {
             return Err(kein_entwurf(
                 "a Kontierungsregel is drafted from a capture with one line and one Kategorie",
@@ -874,7 +874,7 @@ impl Command for EntwurfAusVorgang {
                 wert: (b * rust_decimal::Decimal::TWO).round_dp(2).to_string().into(),
             });
         }
-        let mut zeile = json!({ "category": z["category"], "brutto": "{{brutto}}" });
+        let mut zeile = json!({ "kategorie": z["kategorie"], "brutto": "{{brutto}}" });
         if !z["steuersatz"].is_null() {
             zeile["steuersatz"] = z["steuersatz"].clone();
         }
@@ -883,14 +883,14 @@ impl Command for EntwurfAusVorgang {
             "belegdatum": "{{belegdatum}}",
             "rechnungsnummer": "{{rechnungsnummer}}",
             "brutto": "{{brutto}}",
-            "rows": [zeile],
+            "zeilen": [zeile],
         });
         if !d["leistungsdatum"].is_null() {
             belegdaten["leistungsdatum"] = "{{leistungsdatum}}".into();
         }
         let mut payload = json!({ "case_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "belegdaten": belegdaten });
         if !e["paid"].is_null() {
-            payload["paid"] = e["paid"].clone();
+            payload["bezahlt"] = e["paid"].clone();
         }
         let regel = RegelDaten {
             name: format!("Kontierung {aussteller}"),
@@ -937,7 +937,7 @@ impl Command for Vorlagen {
             bedingung: None,
             aktion: Aktion {
                 command: "bank_transaction.assign_matching".into(),
-                payload: json!({ "bank_account_id": "{{bankkonto_id}}" }),
+                payload: json!({ "bankkonto_id": "{{bankkonto_id}}" }),
             },
         };
         // The Kleindifferenz of an own Forderung (verdict 5b): waived at the payment, in its period.
@@ -948,7 +948,7 @@ impl Command for Vorlagen {
             bedingung: None,
             aktion: Aktion {
                 command: "open_item.write_off_remainder".into(),
-                payload: json!({ "posten_id": "{{posten_id}}", "date": "{{datum}}" }),
+                payload: json!({ "posten_id": "{{posten_id}}", "datum": "{{datum}}" }),
             },
         };
         Ok(vec![
@@ -1318,7 +1318,7 @@ impl Engine {
                         system(),
                         event.target,
                         "rule.pause",
-                        json!({ "rule_id": r.regel_id, "schleife": true }),
+                        json!({ "regel_id": r.regel_id, "schleife": true }),
                         format!("Regel {}: Schleifengrenze {MAX_TIEFE} erreicht", r.regel_id),
                     ))
                     .await?;
@@ -1343,7 +1343,7 @@ impl Engine {
                             system(),
                             event.target,
                             "confirmation.stage",
-                            json!({ "rule_id": r.regel_id, "command": r.regel.aktion.command, "payload": payload, "rationale": b }),
+                            json!({ "regel_id": r.regel_id, "command": r.regel.aktion.command, "payload": payload, "begruendung": b }),
                             b.clone(),
                         ))
                         .await?;
@@ -1380,10 +1380,10 @@ mod tests {
     #[test]
     fn regel_sentence_in_both_languages_without_command_names() {
         let r: RegelDaten = serde_json::from_value(json!({
-            "name": "Telefon", "kind": "kontierungsregel", "trigger": "case.ready",
-            "condition": { "all": [{ "feld": "aussteller", "op": "enthaelt", "wert": "Muster" },
+            "name": "Telefon", "art": "kontierungsregel", "ausloeser": "case.ready",
+            "bedingung": { "alle": [{ "feld": "aussteller", "op": "enthaelt", "wert": "Muster" },
                                     { "feld": "brutto", "op": "kleiner_gleich", "wert": "119.00" }] },
-            "action": { "command": "buchung.record", "payload": {} }
+            "aktion": { "command": "buchung.record", "payload": {} }
         }))
         .unwrap();
         assert_eq!(

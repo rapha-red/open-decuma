@@ -1434,7 +1434,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
             // the Vortragskonto is the counter account of a complete opening, never of one Konto).
             if eroeffnet {
                 eb.0.extend(zeilen);
-                eb.1.push(json!({ "file": name, "zeile": z.nr, "belegfeld1": z.belegfeld1 }));
+                eb.1.push(json!({ "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1 }));
                 eb.2 = eb.2.min(z.datum);
                 continue;
             }
@@ -1442,7 +1442,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
                 datum: z.datum,
                 text: if z.text.is_empty() { format!("Übernahme {name} Zeile {}", z.nr) } else { z.text.clone() },
                 zeilen,
-                herkunft: json!({ "umstieg_id": r.id, "file": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr, "bu": z.bu }),
+                herkunft: json!({ "umstieg_id": r.id, "datei": name, "zeile": z.nr, "belegfeld1": z.belegfeld1, "generalumkehr": z.generalumkehr, "bu": z.bu }),
             });
         }
     }
@@ -1677,11 +1677,11 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     // The hash covers what applying depends on, not the checklist.
     let mut h = serde_json::to_value(&analyse).map_err(internal)?;
     if let Some(o) = h.as_object_mut() {
-        o.remove("checklist");
-        o.remove("state");
+        o.remove("checkliste");
+        o.remove("zustand");
     }
     h["antworten_meldungen"] = json!(antworten_m);
-    h["assignment"] = json!(zu);
+    h["zuordnung"] = json!(zu);
     analyse.analyse_hash = hex::encode(Sha256::digest(h.to_string().as_bytes()));
     Ok(Stand {
         analyse,
@@ -1848,7 +1848,7 @@ impl Command for Anwenden {
         for (k, art, bez) in &s.konten_neu {
             ctx.ausfuehren(
                 "konto.create",
-                json!({ "betrieb_id": r.betrieb_id, "number": k, "kind": art, "name": bez }),
+                json!({ "betrieb_id": r.betrieb_id, "nummer": k, "art": art, "bezeichnung": bez }),
                 None,
             )
             .await?;
@@ -1926,7 +1926,7 @@ impl Command for Anwenden {
         for (meldung, m) in antworten.iter().filter(|(k, _)| erfassen.contains(k.as_str())) {
             ctx.ausfuehren(
                     "filing.record_external",
-                    json!({ "meldung": meldung, "transmitted_on": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
+                    json!({ "meldung": meldung, "uebermittelt_am": m.uebermittelt_am, "transferticket": m.transferticket, "werte": m.werte }),
                     None,
                 )
                 .await?;
@@ -2256,7 +2256,7 @@ impl Command for DatevExportieren {
                 .erfassung
                 .as_ref()
                 .and_then(|e| {
-                    e["umstieg"]["origin"]["belegfeld1"]
+                    e["umstieg"]["herkunft"]["belegfeld1"]
                         .as_str()
                         .or(e["umstieg"]["belegfeld1"].as_str())
                         .map(String::from)

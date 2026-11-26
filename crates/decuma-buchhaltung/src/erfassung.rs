@@ -1323,7 +1323,7 @@ async fn kurs_fehlt(
             "frage_de": format!("Für {w} im {monat_de} ist kein Umrechnungskurs vorhanden. Trag den Monatsdurchschnittskurs des BMF ein."),
             "frage_en": format!("There is no exchange rate for {w} in {monat_text}. Enter the BMF monthly average rate."),
             "waehrung": w,
-            "month": format!("{:04}-{:02}", chrono::Datelike::year(&monat), chrono::Datelike::month(&monat)),
+            "monat": format!("{:04}-{:02}", chrono::Datelike::year(&monat), chrono::Datelike::month(&monat)),
         }),
     )
     .await?;

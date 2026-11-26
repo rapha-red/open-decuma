@@ -656,7 +656,7 @@ async fn angaben_rueckfrage(ctx: &mut Ctx, f: &Fixkosten) -> Result<(), Error> {
                 "fixkosten_angabe_fehlt",
                 &["ergaenzt"],
                 serde_json::json!({
-                    "recurring_expense_id": f.fixkosten_id.to_string(),
+                    "fixkosten_id": f.fixkosten_id.to_string(),
                     "fehlt": fehlt.iter().map(|p| p.code).collect::<Vec<_>>(),
                     "zeile": format!("Vertrag {}: Angaben fehlen", f.lieferant),
                     "frage_de": de,
@@ -1419,7 +1419,7 @@ impl Command for AbweichungKlaeren {
                 })?;
                 let (f, _) = lauf(ctx, lauf_id).await?;
                 let termin = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").termin;
-                let bezahlt: Betrag = bezug["amount"]
+                let bezahlt: Betrag = bezug["betrag"]
                     .as_str()
                     .and_then(|s| s.parse().ok())
                     .unwrap_or_default();

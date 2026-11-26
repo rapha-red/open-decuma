@@ -1109,8 +1109,8 @@ impl Command for Abrechnen {
         }
         let id = Uuid::new_v4();
         let eingaben = json!({
-            "settings": d.einstellungen,
-            "persons": d.personen.iter().map(|p| json!({ "employee_id": p.0, "name": p.1, "stand": p.2 })).collect::<Vec<_>>(),
+            "einstellungen": d.einstellungen,
+            "personen": d.personen.iter().map(|p| json!({ "arbeitnehmer_id": p.0, "name": p.1, "stand": p.2 })).collect::<Vec<_>>(),
             "regelwerk_jahr": d.werte.jahr,
             "lohnzahlung": p.lohnzahlung,
         });
@@ -1570,12 +1570,12 @@ impl Command for LohnkontoLesen {
                 continue;
             };
             let zweig = |namen: &[&str]| -> Decimal {
-                x["beitraege"]["rows"]
+                x["beitraege"]["zeilen"]
                     .as_array()
                     .into_iter()
                     .flatten()
                     .filter(|z| namen.iter().any(|n| z["zweig"] == *n))
-                    .map(|z| d(&z["employee"]))
+                    .map(|z| d(&z["arbeitnehmer"]))
                     .sum()
             };
             let z = LohnkontoZeile {
