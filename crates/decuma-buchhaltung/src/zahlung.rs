@@ -1178,10 +1178,7 @@ impl Command for OffenePostenListe {
     type Payload = Listenabfrage;
     type Output = PostenListe;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<PostenListe, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let stichtag = q.bis.unwrap_or_else(|| ctx.heute());
         let zeilen = alle(ctx, stichtag, None).await?;
         let (_, idx) = q.auswahl(&zeilen, &POSTEN)?;

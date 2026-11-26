@@ -54,10 +54,7 @@ impl Command for Anlegen {
     type Payload = KostenstelleNeu;
     type Output = Kostenstelle;
     async fn handle(p: KostenstelleNeu, ctx: &mut Ctx) -> Result<Kostenstelle, Error> {
-        betrieb(ctx, None).await.or_else(|e| match e.code {
-            Code::Validation => Ok(Uuid::nil()),
-            _ => Err(e),
-        })?;
+        betrieb(ctx, None).await?;
         let (nummer, bezeichnung) = (p.nummer.trim().to_string(), p.bezeichnung.trim().to_string());
         if nummer.is_empty() || bezeichnung.is_empty() {
             return Err(validation(

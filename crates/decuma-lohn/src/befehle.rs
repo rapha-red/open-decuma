@@ -125,7 +125,8 @@ pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Err
         .await?;
     match (id, ids.as_slice()) {
         (Some(i), all) if all.contains(&i) => Ok(i),
-        (None, [one]) => Ok(*one),
+        // Without betrieb_id: the main Betrieb, as in the Journal (decuma_buchhaltung::betrieb).
+        (None, [main, ..]) => Ok(*main),
         (_, []) => Err(
             Error::new(Code::NotAllowed, "this Mandant has no Betrieb and therefore no payroll")
                 .de("Hier gibt es keinen Betrieb und damit keine Lohnabrechnung."),

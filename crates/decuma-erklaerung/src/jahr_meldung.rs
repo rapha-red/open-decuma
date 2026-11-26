@@ -61,8 +61,13 @@ impl Art {
             Art::Ebilanz => "E-Bilanz",
         }
     }
-    fn name(self, jahr: i32) -> String {
-        format!("{}-{jahr}", self.kurz())
+    /// The Meldung: one per year; an Einnahmenüberschussrechnung of a Betrieb other than the main
+    /// one carries its id (one Anlage EÜR per Betrieb).
+    fn name(self, jahr: i32, betrieb: Option<Uuid>) -> String {
+        match betrieb {
+            Some(b) => format!("{}-{jahr}-{b}", self.kurz()),
+            None => format!("{}-{jahr}", self.kurz()),
+        }
     }
     /// The KSt and GewSt input sheets follow the order of the scheme: the line numbers of the
     /// official forms are not part of the definition yet.
@@ -156,10 +161,35 @@ impl Berechnung {
     }
 }
 
-async fn berechnen(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Berechnung, Error> {
+/// The Betrieb a yearly return is about, None for the main Betrieb. The Einnahmenüberschussrechnung
+/// is per Betrieb ("Für jeden Betrieb ist eine separate Anlage EÜR zu übermitteln", Anleitung zur
+/// Anlage EÜR 2025; kb legal/unternehmer-mehrere-betriebe.md); the other returns here are computed
+/// for the main Betrieb and refuse another one.
+async fn betrieb_der(ctx: &mut Ctx, art: Art, id: Option<Uuid>) -> Result<Option<Uuid>, Error> {
+    let Some(id) = id else { return Ok(None) };
+    let b = decuma_buchhaltung::betrieb(ctx, Some(id)).await?;
+    if b == decuma_buchhaltung::betrieb(ctx, None).await? {
+        return Ok(None);
+    }
+    if art != Art::Euer {
+        return Err(validation(
+            format!(
+                "the {} is computed for the main Betrieb; per Betrieb there is the Einnahmenüberschussrechnung",
+                art.titel()
+            ),
+            format!(
+                "Die {} wird für den Hauptbetrieb berechnet; je Betrieb gibt es die Einnahmenüberschussrechnung.",
+                art.titel()
+            ),
+        ));
+    }
+    Ok(Some(b))
+}
+
+async fn berechnen(ctx: &mut Ctx, art: Art, jahr: i32, betrieb: Option<Uuid>) -> Result<Berechnung, Error> {
     match art {
         Art::Kst | Art::Gewst => ertrag_befehle::als_meldung(ctx, art, jahr).await,
-        Art::Euer => crate::euer_befehle::als_meldung(ctx, jahr).await,
+        Art::Euer => crate::euer_befehle::als_meldung(ctx, jahr, betrieb).await,
         Art::Ebilanz => crate::ebilanz_befehle::als_meldung(ctx, jahr).await,
     }
 }
@@ -167,6 +197,7 @@ async fn berechnen(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Berechnung, Err
 struct Stand {
     art: Art,
     jahr: i32,
+    name: String,
     b: Berechnung,
     werte: BTreeMap<String, String>,
     angaben: BTreeMap<String, Value>,
@@ -235,9 +266,11 @@ pub(crate) async fn angaben_lesen(ctx: &mut Ctx, art: &str, jahr: i32) -> Result
     Ok(rows.into_iter().collect())
 }
 
-async fn stand(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Stand, Error> {
+async fn stand(ctx: &mut Ctx, art: Art, jahr: i32, betrieb_id: Option<Uuid>) -> Result<Stand, Error> {
     zeitraum(jahr)?;
-    let b = berechnen(ctx, art, jahr).await?;
+    let betrieb = betrieb_der(ctx, art, betrieb_id).await?;
+    let name = art.name(jahr, betrieb);
+    let b = berechnen(ctx, art, jahr, betrieb).await?;
     let werte: BTreeMap<String, String> = b
         .zeilen
         .iter()
@@ -247,9 +280,9 @@ async fn stand(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Stand, Error> {
     let steuernummer: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
         .fetch_one(ctx.db())
         .await?;
-    let gesendet = angaben::gesendet(ctx, &art.name(jahr)).await?;
+    let gesendet = angaben::gesendet(ctx, &name).await?;
     let version = angaben::version(&gesendet, &json!(werte));
-    let stand = json!({
+    let mut stand = json!({
         "v": 1,
         "meldungsart": art.meldungsart(),
         "steuernummer": steuernummer.filter(|s| !s.trim().is_empty()),
@@ -260,12 +293,16 @@ async fn stand(ctx: &mut Ctx, art: Art, jahr: i32) -> Result<Stand, Error> {
         "angaben": angaben,
         "zusatz": b.zusatz,
     });
+    if let Some(b) = betrieb {
+        stand["betrieb_id"] = json!(b);
+    }
     let hash = decuma_meldung::hash(&stand);
-    let f = Fakten::laden(ctx, &art.name(jahr), gesendet, version, &hash).await?;
+    let f = Fakten::laden(ctx, &name, gesendet, version, &hash).await?;
     let frist = frist(ctx, jahr).await?;
     Ok(Stand {
         art,
         jahr,
+        name,
         b,
         werte,
         angaben,
@@ -396,7 +433,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
         ),
     };
     Jahresmeldung {
-        meldung: s.art.name(s.jahr),
+        meldung: s.name.clone(),
         meldungsart: s.art.meldungsart().into(),
         jahr: s.jahr,
         zustand: zustand.into(),
@@ -437,6 +474,9 @@ const fn art(a: usize) -> Art {
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
     pub jahr: i32,
+    /// The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
 }
 
 pub struct Lesen<const A: usize>;
@@ -458,7 +498,7 @@ impl<const A: usize> Command for Lesen<A> {
     type Payload = JahrPayload;
     type Output = Jahresmeldung;
     async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Jahresmeldung, Error> {
-        let s = stand(ctx, art(A), p.jahr).await?;
+        let s = stand(ctx, art(A), p.jahr, p.betrieb_id).await?;
         for (c, en, de) in &s.b.warnungen {
             ctx.warn(c, en, de);
         }
@@ -478,6 +518,9 @@ pub struct FreigebenPayload {
     /// The person saw every flag with its triggers.
     #[serde(default)]
     pub markierungen_gesehen: bool,
+    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -515,7 +558,7 @@ impl<const A: usize> Command for Freigeben<A> {
     type Output = Freigegeben;
     async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
         let a = art(A);
-        let s = stand(ctx, a, p.jahr).await?;
+        let s = stand(ctx, a, p.jahr, p.betrieb_id).await?;
         if s.zustand() == "uebermittelt" {
             return Err(gesperrt(a));
         }
@@ -559,7 +602,7 @@ impl<const A: usize> Command for Freigeben<A> {
         let id = angaben::freigabe_speichern(
             ctx,
             angaben::NeueFreigabe {
-                meldung: &a.name(s.jahr),
+                meldung: &s.name,
                 version: s.f.version,
                 hash: &s.hash,
                 stand: &s.stand,
@@ -572,7 +615,7 @@ impl<const A: usize> Command for Freigeben<A> {
         .await?;
         Ok(Freigegeben {
             freigabe_id: id,
-            meldung: a.name(s.jahr),
+            meldung: s.name.clone(),
             hash: p.hash,
         })
     }
@@ -612,7 +655,7 @@ impl<const A: usize> Command for Uebermitteln<A> {
     type Output = Begonnen;
     async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
         let a = art(A);
-        let s = stand(ctx, a, p.jahr).await?;
+        let s = stand(ctx, a, p.jahr, p.betrieb_id).await?;
         if s.f.bereits_uebermittelt() {
             return Err(gesperrt(a));
         }
@@ -648,7 +691,7 @@ impl<const A: usize> Command for Uebermitteln<A> {
         let id = angaben::uebermittlung_beginnen(
             ctx,
             angaben::Beginn {
-                meldung: &a.name(s.jahr),
+                meldung: &s.name,
                 meldungsart: a.meldungsart(),
                 von,
                 bis,
@@ -723,7 +766,7 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
         ),
     };
     Vermerkt {
-        meldung: s.art.name(s.jahr),
+        meldung: s.name.clone(),
         uebermittelt_am: am,
         abschluss: s.b.abschluss,
         hinweis,
@@ -736,6 +779,9 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
 pub struct VermerkenPayload {
     pub jahr: i32,
     pub transferticket: String,
+    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
 }
 
 pub struct Vermerken<const A: usize>;
@@ -754,7 +800,7 @@ impl<const A: usize> Command for Vermerken<A> {
     async fn handle(p: VermerkenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
         let a = art(A);
         let ticket = angaben::transferticket(&p.transferticket)?;
-        let s = stand(ctx, a, p.jahr).await?;
+        let s = stand(ctx, a, p.jahr, p.betrieb_id).await?;
         if s.f.bereits_uebermittelt() {
             return Err(gesperrt(a));
         }
@@ -766,7 +812,7 @@ impl<const A: usize> Command for Vermerken<A> {
             .await?
             .ok_or_else(angaben::nicht_begonnen)?;
         let heute = ctx.heute();
-        angaben::angenommen(ctx, u, &a.name(s.jahr), s.f.version, &ticket, heute).await?;
+        angaben::angenommen(ctx, u, &s.name, s.f.version, &ticket, heute).await?;
         Ok(wirkung(&s, heute, ctx.sprache))
     }
 }
@@ -782,6 +828,9 @@ pub struct ExternPayload {
     /// the values computed now.
     #[serde(default)]
     pub werte: Option<BTreeMap<String, String>>,
+    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    #[serde(default)]
+    pub betrieb_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -814,19 +863,23 @@ impl<const A: usize> Command for ExternErfassen<A> {
                 format!("Das Datum {} liegt in der Zukunft.", Sprache::De.tag(p.uebermittelt_am)),
             ));
         }
-        let meldung = a.name(p.jahr);
+        let betrieb = betrieb_der(ctx, a, p.betrieb_id).await?;
+        let meldung = a.name(p.jahr, betrieb);
         let (von, bis) = zeitraum(p.jahr)?;
         let (stand, hash, version) = match &p.werte {
             Some(w) => {
                 let g = angaben::gesendet(ctx, &meldung).await?;
                 let version = g.last().map_or(1, |g| g.version + 1);
-                let stand =
+                let mut stand =
                     json!({ "v": 1, "meldungsart": a.meldungsart(), "jahr": p.jahr, "version": version, "werte": w });
+                if let Some(b) = betrieb {
+                    stand["betrieb_id"] = json!(b);
+                }
                 let hash = decuma_meldung::hash(&stand);
                 (stand, hash, version)
             }
             None => {
-                let s = stand(ctx, a, p.jahr).await?;
+                let s = stand(ctx, a, p.jahr, p.betrieb_id).await?;
                 if s.f.bereits_uebermittelt() {
                     return Err(gesperrt(a));
                 }
