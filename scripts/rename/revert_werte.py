@@ -13,7 +13,7 @@ for f in files:
     b = subprocess.run(['git', 'show', f'{base}:{f}'], capture_output=True, text=True).stdout
     t = open(f).read()
     out, last = [], 0
-    for m in re.finditer(r'"werte?":\s*\{|\("[a-z_]+", json!\(\{', t):
+    for m in re.finditer(r'"(?:werte?|angaben)":\s*\{|\("[a-z_]+", json!\(\{', t):
         if m.start() < last:
             continue
         depth, j = 0, m.end() - 1

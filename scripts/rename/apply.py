@@ -78,7 +78,7 @@ def protected_ranges(text):
     out += [(m.start(), m.end()) for m in re.finditer(r'\{[^{}]*"wert"[^{}]*\}', text)]
     # stored Angabe values (`werte`) keep their German keys
     out += [(m.start(), m.end()) for m in re.finditer(r'\("[a-z_]+", json!\(\{[^{}]*\}\)\)', text)]
-    for m in re.finditer(r'"werte?":\s*\{', text):
+    for m in re.finditer(r'"(?:werte?|angaben)":\s*\{', text):
         depth, j = 0, m.end() - 1
         while j < len(text):
             depth += {'{': 1, '}': -1}.get(text[j], 0)

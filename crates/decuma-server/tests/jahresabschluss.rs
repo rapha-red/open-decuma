@@ -918,7 +918,7 @@ async fn wechsel_verwaltung() {
             &m,
             "bescheid.record",
             json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-02-12",
-                    "bekanntgabeweg": "post", "angaben": { "rows": { "abschlusszahlung_koerperschaftsteuer": zahlung.to_string() } } }),
+                    "bekanntgabeweg": "post", "angaben": { "zeilen": { "abschlusszahlung_koerperschaftsteuer": zahlung.to_string() } } }),
         )
         .await;
     i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
