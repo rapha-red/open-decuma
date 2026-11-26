@@ -30,6 +30,7 @@ pub struct Pruefung {
 #[schemars(rename = "RechnungspruefungErgebnis")]
 pub struct Ergebnis {
     pub kleinbetrag: bool,
+    #[serde(rename = "checks")]
     pub pruefungen: Vec<Pruefung>,
 }
 
@@ -300,8 +301,8 @@ pub(crate) async fn warten(ctx: &mut Ctx, beleg: Uuid, buchung: Uuid, f: &Felder
     .execute(ctx.db())
     .await?;
     ctx.warn(
-        "wartet_auf_berichtigte_rechnung",
-        &format!("Booked without Vorsteuer; the Beleg waits for the corrected invoice (missing: {fehlend}). When it arrives, record it with eingangsrechnung.berichtigung_erhalten."),
+        "waiting_for_amended_invoice",
+        &format!("Booked without Vorsteuer; the Beleg waits for the corrected invoice (missing: {fehlend}). When it arrives, record it with incoming_invoice.receive_amendment."),
         &format!("Ohne Vorsteuer gebucht; der Beleg wartet auf die berichtigte Rechnung (es fehlt: {fehlend}). Wenn sie da ist, trag ihren Eingang ein."),
     );
     Ok(())
@@ -332,16 +333,18 @@ pub struct BerichtigungErhalten {
     pub rueckwirkend: bool,
     /// The day the Vorsteuer counts on.
     pub vorsteuer_tag: Option<chrono::NaiveDate>,
+    #[serde(rename = "period")]
     pub zeitraum: Option<String>,
     /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
 }
 
-/// `eingangsrechnung.berichtigung_erhalten`.
+/// `incoming_invoice.receive_amendment`.
 pub struct BerichtigungEingegangen;
 
 impl Command for BerichtigungEingegangen {
-    const NAME: &'static str = "eingangsrechnung.berichtigung_erhalten";
+    const NAME: &'static str = "incoming_invoice.receive_amendment";
     const DESCRIPTION: &'static str = "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BerichtigungPayload;
@@ -356,7 +359,7 @@ impl Command for BerichtigungEingegangen {
             return Err(
                 Error::new(Code::Conflict, "this Beleg does not wait for a corrected invoice")
                     .de("Dieser Beleg wartet nicht auf eine berichtigte Rechnung.")
-                    .next("Correct the Belegdaten with belegdaten.korrigieren.")
+                    .next("Correct the Belegdaten with beleg_data.correct.")
                     .next_de("Belegdaten korrigieren"),
             );
         };
@@ -442,11 +445,11 @@ pub struct BelegPayload {
     pub beleg_id: Uuid,
 }
 
-/// `rechnungspruefung.lesen`: the check of the current Belegdaten of a Beleg.
+/// `invoice_check.get`: the check of the current Belegdaten of a Beleg.
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "rechnungspruefung.lesen";
+    const NAME: &'static str = "invoice_check.get";
     const DESCRIPTION: &'static str = "The check of the invoice requirements for the Vorsteuer (§ 14 Abs. 4 UStG, small-amount invoice § 33 UStDV) on the current Belegdaten of a Beleg: each requirement, met or missing.";
     const KIND: Kind = Kind::Query;
     type Payload = BelegPayload;
@@ -486,7 +489,7 @@ pub fn brutto_der_felder(f: &Felder) -> Betrag {
 /// Belegarten that are no invoice: no Vorsteuer from them (§ 14 Abs. 1 Satz 1 UStG).
 /// A document marked as a small-amount invoice above the limit: it needs every datum of § 14
 /// Abs. 4 UStG (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Kleinbetragsrechnung bis 250
-/// Euro"; § 33 Satz 1 UStDV). The warning `kleinbetrag_ueberschritten`.
+/// Euro"; § 33 Satz 1 UStDV). The warning `small_amount_exceeded`.
 pub fn kleinbetrag_ueberschritten(b: Option<Belegart>, brutto: Betrag) -> Option<(String, String)> {
     (b == Some(Belegart::Kleinbetragsrechnung) && brutto > KLEINBETRAG).then(|| {
         (
@@ -620,21 +623,28 @@ mod tests {
 /// One row of the section Ausgaben > Eingangsrechnungen.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingangsrechnungszeile {
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
     pub beleg_id: Uuid,
     /// The state of the Vorgang.
+    #[serde(rename = "state")]
     pub zustand: String,
+    #[serde(rename = "supplier")]
     pub lieferant: Option<String>,
     pub rechnungsnummer: Option<String>,
     pub belegdatum: Option<chrono::NaiveDate>,
     pub brutto: Option<Betrag>,
     pub waehrung: String,
     /// offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).
+    #[serde(rename = "payment")]
     pub zahlung: String,
+    #[serde(rename = "remainder")]
     pub rest: Option<Betrag>,
     pub posten_id: Option<Uuid>,
     /// ok, fehlgeschlagen, nicht_geprueft.
+    #[serde(rename = "check")]
     pub pruefung: String,
+    #[serde(rename = "question_open")]
     pub rueckfrage_offen: bool,
     pub buchung_id: Option<Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
@@ -642,20 +652,20 @@ pub struct Eingangsrechnungszeile {
 }
 
 const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten {
-    text: &["lieferant", "rechnungsnummer"],
+    text: &["supplier", "rechnungsnummer"],
     datum: Some("belegdatum"),
-    kategorien: &["zustand", "zahlung", "pruefung"],
+    kategorien: &["state", "payment", "check"],
     sortierbar: &["belegdatum", "brutto"],
     csv: Some(&[
         "belegdatum",
-        "lieferant",
+        "supplier",
         "rechnungsnummer",
         "brutto",
         "waehrung",
-        "zahlung",
-        "rest",
-        "pruefung",
-        "zustand",
+        "payment",
+        "remainder",
+        "check",
+        "state",
     ]),
 };
 
@@ -669,12 +679,12 @@ type ZeileRow = (
     Option<String>,
 );
 
-/// `eingangsrechnung.liste`: every Vorgang whose Beleg is an incoming invoice (Belegart rechnung or
+/// `incoming_invoice.list`: every Vorgang whose Beleg is an incoming invoice (Belegart rechnung or
 /// kleinbetragsrechnung, or booked as an expense), with its payment state and the check.
 pub struct EingangsrechnungListe;
 
 impl Command for EingangsrechnungListe {
-    const NAME: &'static str = "eingangsrechnung.liste";
+    const NAME: &'static str = "incoming_invoice.list";
     const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.";
     const KIND: Kind = Kind::Query;
     type Payload = decuma_commands::liste::Listenabfrage;

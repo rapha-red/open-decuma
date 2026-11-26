@@ -57,20 +57,26 @@ pub enum Beziehung {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GeschaeftspartnerEingabe {
-    /// Only for geschaeftspartner.aendern.
+    /// Only for business_partner.update.
     #[serde(default)]
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "roles")]
     pub rollen: Option<Vec<PartnerRolle>>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
     #[serde(default)]
+    #[serde(rename = "street")]
     pub strasse: Option<String>,
     #[serde(default)]
+    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
     #[serde(default)]
+    #[serde(rename = "city")]
     pub ort: Option<String>,
     /// ISO 3166 alpha-2, default DE.
     #[serde(default)]
@@ -79,6 +85,7 @@ pub struct GeschaeftspartnerEingabe {
     #[serde(default)]
     pub sitz: Option<Sitz>,
     #[serde(default)]
+    #[serde(rename = "email_invoice")]
     pub email_rechnung: Option<String>,
     #[serde(default)]
     pub ust_idnr: Option<String>,
@@ -101,7 +108,9 @@ pub struct GeschaeftspartnerEingabe {
 pub struct UstIdErgebnis {
     pub ust_idnr: String,
     /// bestaetigt, ungueltig or nicht_moeglich.
+    #[serde(rename = "result")]
     pub ergebnis: String,
+    #[serde(rename = "checked_at")]
     pub geprueft_am: DateTime<Utc>,
     /// fake (decuma dev), bzst (the official service), nur_formatpruefung (a German number, or no
     /// own German USt-IdNr. to ask with), nicht_verfuegbar (no service in this installation).
@@ -112,6 +121,7 @@ pub struct UstIdErgebnis {
     pub format_gueltig: Option<bool>,
     /// einfach, qualifiziert or format.
     #[serde(default)]
+    #[serde(rename = "kind")]
     pub art: Option<String>,
     /// The service's status code (evatr-0000 ...) and its record id.
     #[serde(default)]
@@ -126,15 +136,22 @@ pub struct UstIdErgebnis {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Geschaeftspartner {
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Uuid,
+    #[serde(rename = "roles")]
     pub rollen: Vec<PartnerRolle>,
     pub name: String,
+    #[serde(rename = "number")]
     pub nummer: Option<String>,
+    #[serde(rename = "street")]
     pub strasse: Option<String>,
+    #[serde(rename = "postal_code")]
     pub plz: Option<String>,
+    #[serde(rename = "city")]
     pub ort: Option<String>,
     pub land: String,
     pub sitz: Sitz,
+    #[serde(rename = "email_invoice")]
     pub email_rechnung: Option<String>,
     pub ust_idnr: Option<String>,
     pub steuernummer: Option<String>,
@@ -150,7 +167,9 @@ pub struct Geschaeftspartner {
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default)]
     pub beziehung: Option<Beziehung>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "archived_at")]
     pub archiviert_am: Option<DateTime<Utc>>,
 }
 
@@ -657,7 +676,7 @@ pub(crate) fn warnen_format(ctx: &mut Ctx, g: &Geschaeftspartner) {
     if g.ustid_pruefung.as_ref().and_then(|p| p.format_gueltig) == Some(false) {
         let n = g.ust_idnr.clone().unwrap_or_default();
         ctx.warn(
-            "ustidnr_format",
+            "ust_idnr_format",
             &format!("USt-IdNr. {n} does not have the format of its member state."),
             &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
         );
@@ -675,7 +694,7 @@ pub(crate) fn warnen_ustid_am(ctx: &mut Ctx, g: &Geschaeftspartner, leistung: ch
     if g.ust_idnr.is_some() && !rechtzeitig(am, leistung) {
         let n = g.ust_idnr.clone().unwrap_or_default();
         ctx.warn(
-            "ustidnr_nicht_bestaetigt",
+            "ust_idnr_not_confirmed",
             &format!(
                 "USt-IdNr. {n} of {} has no confirmation from before the service. {FOLGE_EN}",
                 g.name
@@ -692,7 +711,7 @@ pub(crate) fn warnen_ustid(ctx: &mut Ctx, g: &Geschaeftspartner) {
     if g.ust_idnr.is_some() && g.ustid_pruefung.as_ref().is_none_or(|p| p.ergebnis != "bestaetigt") {
         let n = g.ust_idnr.clone().unwrap_or_default();
         ctx.warn(
-            "ustidnr_nicht_bestaetigt",
+            "ust_idnr_not_confirmed",
             &format!("USt-IdNr. {n} of {} is not confirmed. {FOLGE_EN}", g.name),
             &format!("Die USt-IdNr. {n} von {} ist nicht bestätigt. {FOLGE_DE}", g.name),
         );
@@ -710,7 +729,7 @@ pub(crate) fn mehrere_ok(e: Error) -> Result<Uuid, Error> {
 pub struct Anlegen;
 
 impl Command for Anlegen {
-    const NAME: &'static str = "geschaeftspartner.anlegen";
+    const NAME: &'static str = "business_partner.create";
     const DESCRIPTION: &'static str = "Create a Geschäftspartner: a Kunde, a Lieferant or both, with address, country and seat, e-mail for invoices, USt-IdNr., Steuernummer, payment term and, for a Kunde, business or consumer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = GeschaeftspartnerEingabe;
@@ -741,7 +760,7 @@ impl Command for Anlegen {
 pub struct Aendern;
 
 impl Command for Aendern {
-    const NAME: &'static str = "geschaeftspartner.aendern";
+    const NAME: &'static str = "business_partner.update";
     const DESCRIPTION: &'static str = "Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = GeschaeftspartnerEingabe;
@@ -779,13 +798,14 @@ impl Command for Aendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartnerId {
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Uuid,
 }
 
 pub struct Archivieren;
 
 impl Command for Archivieren {
-    const NAME: &'static str = "geschaeftspartner.archivieren";
+    const NAME: &'static str = "business_partner.archive";
     const DESCRIPTION: &'static str =
         "Archive a Geschäftspartner: no longer offered in the editor; its Rechnungen stay.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
@@ -802,9 +822,12 @@ impl Command for Archivieren {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PartnerBuchung {
     pub buchung_id: Uuid,
+    #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "date")]
     pub datum: chrono::NaiveDate,
     pub text: String,
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
 }
 
@@ -812,6 +835,7 @@ pub struct PartnerBuchung {
 pub struct PartnerAkte {
     #[serde(flatten)]
     pub partner: Geschaeftspartner,
+    #[serde(rename = "invoices")]
     pub rechnungen: Vec<crate::rechnung::Rechnungszeile>,
     pub offene_posten: Vec<crate::zahlung::OffenerPosten>,
     pub buchungen: Vec<PartnerBuchung>,
@@ -820,7 +844,7 @@ pub struct PartnerAkte {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "geschaeftspartner.lesen";
+    const NAME: &'static str = "business_partner.get";
     const DESCRIPTION: &'static str = "One Geschäftspartner with its Rechnungen, Offene Posten and Buchungen.";
     const KIND: Kind = Kind::Query;
     type Payload = PartnerId;
@@ -868,19 +892,19 @@ impl Command for Lesen {
 }
 
 const PARTNER: Spalten = Spalten {
-    text: &["name", "nummer", "email_rechnung", "ust_idnr"],
-    datum: Some("erstellt_am"),
-    kategorien: &["rolle", "sitz", "archiviert"],
-    sortierbar: &["name", "nummer", "erstellt_am"],
+    text: &["name", "number", "email_invoice", "ust_idnr"],
+    datum: Some("created_at"),
+    kategorien: &["role", "sitz", "archived"],
+    sortierbar: &["name", "number", "created_at"],
     csv: Some(&[
-        "nummer",
+        "number",
         "name",
-        "strasse",
-        "plz",
-        "ort",
+        "street",
+        "postal_code",
+        "city",
         "land",
         "sitz",
-        "email_rechnung",
+        "email_invoice",
         "ust_idnr",
         "steuernummer",
         "zahlungsziel_tage",
@@ -891,7 +915,7 @@ const PARTNER: Spalten = Spalten {
 pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
-    const NAME: &'static str = "geschaeftspartner.liste";
+    const NAME: &'static str = "business_partner.list";
     const DESCRIPTION: &'static str = "Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -908,13 +932,14 @@ impl Command for ListeAbfrage {
 pub struct PruefenPayload {
     pub ust_idnr: String,
     #[serde(default)]
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Option<Uuid>,
 }
 
 pub struct UstIdPruefen;
 
 impl Command for UstIdPruefen {
-    const NAME: &'static str = "ustidnr.pruefen";
+    const NAME: &'static str = "ust_idnr.check";
     const DESCRIPTION: &'static str = "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = PruefenPayload;
@@ -985,22 +1010,28 @@ fn vorschlag(name: &str) -> &'static str {
 pub struct ImportPayload {
     /// The CSV file, base64 (not written to the Command-Log).
     #[schemars(extend("contentEncoding" = "base64"))]
+    #[serde(rename = "content")]
     pub inhalt: String,
+    #[serde(rename = "role")]
     pub rolle: PartnerRolle,
     /// Column name to field or nicht_uebernehmen; absent: proposed from the column names.
     #[serde(default)]
+    #[serde(rename = "assignment")]
     pub zuordnung: Option<std::collections::BTreeMap<String, String>>,
     /// For Kunden: the kundenart of every row without a value of its own. Absent: such a row is
     /// an error (no silent default).
     #[serde(default)]
     pub kundenart: Option<Kundenart>,
+    #[serde(rename = "preview")]
     pub vorschau: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ImportSpalte {
+    #[serde(rename = "column")]
     pub spalte: usize,
     pub name: String,
+    #[serde(rename = "first_value")]
     pub erster_wert: String,
     pub feld: String,
 }
@@ -1011,28 +1042,34 @@ pub struct ImportZeile {
     pub name: String,
     /// neu, schon_vorhanden or fehler.
     pub status: String,
+    #[serde(rename = "error")]
     pub fehler: Option<String>,
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Option<Uuid>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PartnerImport {
+    #[serde(rename = "columns")]
     pub spalten: Vec<ImportSpalte>,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<ImportZeile>,
     pub neu: usize,
     pub schon_vorhanden: usize,
+    #[serde(rename = "error")]
     pub fehler: usize,
+    #[serde(rename = "result")]
     pub ergebnis: String,
 }
 
 pub struct Importieren;
 
 impl Command for Importieren {
-    const NAME: &'static str = "geschaeftspartner.importieren";
+    const NAME: &'static str = "business_partner.import";
     const DESCRIPTION: &'static str = "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
-    const SECRET: &'static [&'static str] = &["inhalt"];
+    const SECRET: &'static [&'static str] = &["content"];
     type Payload = ImportPayload;
     type Output = PartnerImport;
     async fn handle(p: ImportPayload, ctx: &mut Ctx) -> Result<PartnerImport, Error> {
@@ -1159,7 +1196,7 @@ impl Command for Importieren {
         }
         if da_n > 0 {
             ctx.warn(
-                "kunde_schon_vorhanden",
+                "customer_already_existing",
                 &format!("{da_n} rows exist already; they stay unchanged"),
                 &format!("{da_n} Zeilen gibt es schon; sie bleiben unverändert"),
             );
@@ -1199,18 +1236,23 @@ pub struct Produkt {
     pub name: String,
     pub einheit: String,
     pub preis_netto: Betrag,
+    #[serde(rename = "category")]
     pub kategorie: String,
     pub steuersatz: Option<Betrag>,
+    #[serde(rename = "kind")]
     pub art: ProduktArt,
+    #[serde(rename = "description")]
     pub beschreibung: Option<String>,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
+    #[serde(rename = "archived_at")]
     pub archiviert_am: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProduktEingabe {
-    /// Only for produkt.aendern.
+    /// Only for product.update.
     #[serde(default)]
     pub produkt_id: Option<Uuid>,
     #[serde(default)]
@@ -1220,12 +1262,15 @@ pub struct ProduktEingabe {
     #[serde(default)]
     pub preis_netto: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
     #[serde(default)]
+    #[serde(rename = "kind")]
     pub art: Option<ProduktArt>,
     #[serde(default)]
+    #[serde(rename = "description")]
     pub beschreibung: Option<String>,
 }
 
@@ -1336,7 +1381,7 @@ async fn produkt_speichern(ctx: &mut Ctx, e: ProduktEingabe) -> Result<Produkt, 
                 p.kategorie
             ),
         )
-        .next("Choose a Kategorie from kategorie.liste with richtung einnahme.")
+        .next("Choose a Kategorie from category.list with richtung einnahme.")
         .next_de("Wähle eine Kategorie für Einnahmen."));
     };
     let saetze = k.steuerschluessel.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -1376,7 +1421,7 @@ async fn produkt_speichern(ctx: &mut Ctx, e: ProduktEingabe) -> Result<Produkt, 
 pub struct ProduktAnlegen;
 
 impl Command for ProduktAnlegen {
-    const NAME: &'static str = "produkt.anlegen";
+    const NAME: &'static str = "product.create";
     const DESCRIPTION: &'static str = "Create a Produkt or Leistung: name, unit, net price, the revenue Kategorie (Konto and Steuerschlüssel) and its rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ProduktEingabe;
@@ -1390,7 +1435,7 @@ impl Command for ProduktAnlegen {
 pub struct ProduktAendern;
 
 impl Command for ProduktAendern {
-    const NAME: &'static str = "produkt.aendern";
+    const NAME: &'static str = "product.update";
     const DESCRIPTION: &'static str = "Change a Produkt (produkt_id and the fields sent); applies to Entwürfe created afterwards, never to an issued Rechnung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ProduktEingabe;
@@ -1412,7 +1457,7 @@ pub struct ProduktId {
 pub struct ProduktArchivieren;
 
 impl Command for ProduktArchivieren {
-    const NAME: &'static str = "produkt.archivieren";
+    const NAME: &'static str = "product.archive";
     const DESCRIPTION: &'static str = "Archive a Produkt: no longer offered in the editor.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ProduktId;
@@ -1431,16 +1476,16 @@ impl Command for ProduktArchivieren {
 
 const PRODUKTE: Spalten = Spalten {
     text: &["name"],
-    datum: Some("erstellt_am"),
-    kategorien: &["kategorie", "archiviert"],
+    datum: Some("created_at"),
+    kategorien: &["category", "archived"],
     sortierbar: &["name", "preis_netto"],
-    csv: Some(&["name", "einheit", "preis_netto", "kategorie", "steuersatz", "art"]),
+    csv: Some(&["name", "einheit", "preis_netto", "category", "steuersatz", "kind"]),
 };
 
 pub struct ProduktListe;
 
 impl Command for ProduktListe {
-    const NAME: &'static str = "produkt.liste";
+    const NAME: &'static str = "product.list";
     const DESCRIPTION: &'static str = "Produkte and Leistungen with search, filters, sorting and CSV.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;

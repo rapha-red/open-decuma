@@ -95,12 +95,15 @@ pub struct Offener {
     /// The day the Beleg came into Decuma.
     pub eingang: NaiveDate,
     /// The proposal: the Belegdatum, valid only once confirmed.
+    #[serde(rename = "proposal")]
     pub vorschlag: NaiveDate,
     /// The day the Vorsteuer counts on with the proposal (the later of Leistung and receipt).
     pub vorsteuer_tag: NaiveDate,
     /// The period that results from the proposal.
+    #[serde(rename = "period")]
     pub zeitraum: String,
     /// When that period is transmitted already: the corrected Voranmeldung or the Jahreserklärung.
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
     /// The day of receipt decides the period and is asked (else only the day of the supply is).
     pub receipt_asked: bool,
@@ -116,12 +119,12 @@ pub struct OffeneListe {
 
 type Zeile = (Uuid, Value, DateTime<Utc>);
 
-/// `rechnungsbesitz.offen`.
+/// `invoice_receipt.pending`.
 pub struct Offen;
 
 impl Command for Offen {
-    const NAME: &'static str = "rechnungsbesitz.offen";
-    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with rechnungsbesitz.bestaetigen.";
+    const NAME: &'static str = "invoice_receipt.pending";
+    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = OffeneListe;
@@ -220,7 +223,9 @@ pub struct Bestaetigter {
     /// The Belegdatum was confirmed as proposed.
     pub vorschlag_bestaetigt: bool,
     pub vorsteuer_tag: NaiveDate,
+    #[serde(rename = "period")]
     pub zeitraum: String,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: Option<String>,
 }
 
@@ -229,12 +234,12 @@ pub struct Bestaetigt {
     pub belege: Vec<Bestaetigter>,
 }
 
-/// `rechnungsbesitz.bestaetigen`.
+/// `invoice_receipt.confirm`.
 pub struct Bestaetigen;
 
 impl Command for Bestaetigen {
-    const NAME: &'static str = "rechnungsbesitz.bestaetigen";
-    const DESCRIPTION: &'static str = "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of rechnungsbesitz.offen or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
+    const NAME: &'static str = "invoice_receipt.confirm";
+    const DESCRIPTION: &'static str = "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BestaetigenPayload;
     type Output = Bestaetigt;

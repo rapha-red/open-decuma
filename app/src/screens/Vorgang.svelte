@@ -38,14 +38,14 @@
   async function laden() {
     try {
       if (vorgangId) {
-        v = await query('vorgang.lesen', { vorgang_id: vorgangId })
+        v = await query('case.get', { vorgang_id: vorgangId })
         beleg = v.belege[0] ?? null
       } else if (belegId) {
-        beleg = await query('beleg.lesen', { beleg_id: belegId })
-        v = beleg.vorgang_id && !privat() ? await query('vorgang.lesen', { vorgang_id: beleg.vorgang_id }) : null
+        beleg = await query('beleg.get', { beleg_id: belegId })
+        v = beleg.vorgang_id && !privat() ? await query('case.get', { vorgang_id: beleg.vorgang_id }) : null
       }
       const r = v?.rueckfragen.find((x) => x.zustand === 'offen' && x.andere_beleg_id)
-      andere = r ? await query('beleg.lesen', { beleg_id: r.andere_beleg_id! }) : null
+      andere = r ? await query('beleg.get', { beleg_id: r.andere_beleg_id! }) : null
       fuellen()
     } catch (e) {
       error = e
@@ -98,7 +98,7 @@
     const vid = v.vorgang_id
     if (von?.kind === 'regel' && von.id) {
       const rid = von.id
-      query('regel.lesen', { regel_id: rid }).then((r) => (durchRegel = { id: rid, name: r.name }), () => (durchRegel = { id: rid, name: '' }))
+      query('rule.get', { regel_id: rid }).then((r) => (durchRegel = { id: rid, name: r.name }), () => (durchRegel = { id: rid, name: '' }))
     } else if (von?.kind === 'human') {
       let aus = false
       try {
@@ -106,7 +106,7 @@
       } catch {
         /* shown */
       }
-      if (!aus) query('regel.entwurf_aus_vorgang', { vorgang_id: vid }).then((x) => (vorschlagRegel = x), () => {})
+      if (!aus) query('rule.draft_from_case', { vorgang_id: vid }).then((x) => (vorschlagRegel = x), () => {})
     }
   })
   function nurDiesesMal() {
@@ -120,9 +120,9 @@
   const immerSo = () =>
     tun(async () => {
       const regel = vorschlagRegel!.regel
-      const probe = await query('regel.testen', { regel })
-      const r = await command('regel.anlegen', { regel })
-      await command('regel.aktivieren', { regel_id: r.regel_id, pruefsumme: probe.pruefsumme })
+      const probe = await query('rule.test', { regel })
+      const r = await command('rule.create', { regel })
+      await command('rule.activate', { regel_id: r.regel_id, pruefsumme: probe.pruefsumme })
       regelNeu = r.regel_id
       nurDiesesMal()
       toast(t('regel.immer_so.ok'))
@@ -182,7 +182,7 @@
   /** "Rückgängig" after a Buchung: a Storno; the Vorgang returns to its state before. */
   const rueckgaengig = (buchungId: string) => async () => {
     try {
-      await command('buchung.stornieren', { buchung_id: buchungId }, { begruendung: t('rueckgaengig.begruendung') })
+      await command('buchung.storno', { buchung_id: buchungId }, { begruendung: t('rueckgaengig.begruendung') })
       toast(t('toast.rueckgaengig.ok'))
     } catch (e) {
       error = e
@@ -203,7 +203,7 @@
 
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.erfassen', { vorgang_id: v!.vorgang_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), bezahlt: f.bezahlt, prepaid_period: vorab })
+      const r = await command('buchung.record', { vorgang_id: v!.vorgang_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), bezahlt: f.bezahlt, prepaid_period: vorab })
       warnungen = r.warnungen ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
@@ -212,14 +212,14 @@
     })
 
   // The Rückfragen about the Kleinunternehmer limit take a reason; the one of a Bankumsatz
-  // without Beleg is answered in its Abgleich (`bankumsatz.klaeren`).
+  // without Beleg is answered in its Abgleich (`bank_transaction.clarify`).
   let grund = $state('')
   const mitGrund = $derived(!!offen?.art.startsWith('kleinunternehmer_'))
   const umsatz = $derived(offen?.art === 'bankumsatz_ohne_beleg' ? (v?.umsatz_id ?? null) : null)
   // "Der Beleg folgt" needs no further data: answered right here; the rest is the Abgleich.
   const folgt = () =>
     tun(async () => {
-      await command('bankumsatz.klaeren', { umsatz_id: umsatz!, antwort: 'beleg_folgt' })
+      await command('bank_transaction.clarify', { umsatz_id: umsatz!, antwort: 'beleg_folgt' })
       toast(t('toast.beantwortet'))
       zaehlen()
       await laden()
@@ -230,26 +230,26 @@
   let tage = $state<Record<number, string>>({})
   const entscheiden = () =>
     tun(async () => {
-      await command('bankumsaetze.vorgelegt_entscheiden', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, uebernehmen: wahl[z.nr] })) })
+      await command('bank_transaction.decide_held_back', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, uebernehmen: wahl[z.nr] })) })
       zaehlen()
       await laden()
     })
   let anfangsdatum = $state('')
   const anfangDatieren = () =>
     tun(async () => {
-      await command('bankimport.anfangsdatum_festlegen', { rueckfrage_id: offen!.rueckfrage_id, datum: anfangsdatum })
+      await command('bank_import.set_start_date', { rueckfrage_id: offen!.rueckfrage_id, datum: anfangsdatum })
       zaehlen()
       await laden()
     })
   const datieren = () =>
     tun(async () => {
-      await command('bankumsaetze.buchungstag_festlegen', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
+      await command('bank_transaction.set_posting_date', { rueckfrage_id: offen!.rueckfrage_id, zeilen: (offen!.zeilen ?? []).map((z) => ({ nr: z.nr, buchungstag: tage[z.nr] })) })
       zaehlen()
       await laden()
     })
   const antworten = (code: string) =>
     tun(async () => {
-      const r = await command('rueckfrage.beantworten', { rueckfrage_id: offen!.rueckfrage_id, antwort: code }, { begruendung: grund.trim() || undefined })
+      const r = await command('question.answer', { rueckfrage_id: offen!.rueckfrage_id, antwort: code }, { begruendung: grund.trim() || undefined })
       zaehlen()
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       await laden()
@@ -265,12 +265,12 @@
       let nachtrag
       if (antwort === 'nachtrag') {
         const { hash } = await hochladen(nachtragDatei![0])
-        const b = await command('beleg.einliefern', { seiten: [hash], kanal: 'app' } as never)
+        const b = await command('beleg.deliver', { seiten: [hash], kanal: 'app' } as never)
         const netto = dez(nt.netto)
         const steuer = dez(nt.steuer)
         nachtrag = { beleg_id: (b as { beleg_id: string }).beleg_id, belegdatum: nt.belegdatum, netto, steuer, steuersatz: netto ? dez(nt.steuersatz) : undefined }
       }
-      const r = await command('fixkosten.abweichung_klaeren', { rueckfrage_id: offen!.rueckfrage_id, antwort, nachtrag } as never)
+      const r = await command('recurring_expense.clarify_deviation', { rueckfrage_id: offen!.rueckfrage_id, antwort, nachtrag } as never)
       zaehlen()
       if ((r as { buchung_id?: string }).buchung_id) toast(t('toast.gebucht'), rueckgaengig((r as { buchung_id: string }).buchung_id))
       await laden()
@@ -281,7 +281,7 @@
   const kursEintragen = (e: SubmitEvent) => (
     e.preventDefault(),
     tun(async () => {
-      const r = await command('kurs.erfassen', { waehrung: offen!.waehrung!, monat: offen!.monat!, kurs: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), rueckfrage_id: offen!.rueckfrage_id })
+      const r = await command('exchange_rate.record', { waehrung: offen!.waehrung!, monat: offen!.monat!, kurs: kurs.kurs.includes(',') ? kurs.kurs.trim().replace(/\./g, '').replace(',', '.') : kurs.kurs.trim(), veroeffentlicht_am: kurs.am, fundstelle: kurs.fundstelle.trim(), rueckfrage_id: offen!.rueckfrage_id })
       zaehlen()
       if (r.buchung_id) toast(t('fxq.done'), rueckgaengig(r.buchung_id))
       await laden()
@@ -291,7 +291,7 @@
   let korrekturFrage = $state(false)
   const speichern = (buchenAuch = false) =>
     tun(async () => {
-      const r = await command('belegdaten.korrigieren', { beleg_id: beleg!.beleg_id, belegdaten: eingabeDaten(), korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
+      const r = await command('beleg_data.correct', { beleg_id: beleg!.beleg_id, belegdaten: eingabeDaten(), korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
       warnungen = r.warnungen ?? []
       toast(t(r.buchung_id ? 'toast.korrektur_gebucht' : 'toast.korrektur'))
       korrigieren = false
@@ -302,7 +302,7 @@
 
   let erledigenFrage = $state(false)
 
-  // Waiting for the corrected invoice: its receipt books the Vorsteuer (eingangsrechnung.berichtigung_erhalten).
+  // Waiting for the corrected invoice: its receipt books the Vorsteuer (incoming_invoice.receive_amendment).
   let zugang = $state(heute())
   // What the corrected invoice adds or changes; empty fields keep the captured value.
   const ANGABEN = ['aussteller_anschrift', 'aussteller_steuernummer', 'empfaenger', 'empfaenger_anschrift', 'leistung'] as const
@@ -310,7 +310,7 @@
   const berichtigungErhalten = () =>
     tun(async () => {
       const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
-      const r = await command('eingangsrechnung.berichtigung_erhalten', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
+      const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
       warnungen = r.warnungen ?? []
       toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.zeitraum ?? '') }), r.naechster_schritt ?? ''].join(' ').trim())
       zaehlen()

@@ -100,7 +100,7 @@
   const kat = (k: string) => liste.find((x) => x.schluessel === k)
   // The Kostenstelle of a line is offered once one exists (active ones only).
   let kostenstellen = $state<{ kostenstelle_id: string; nummer: string; bezeichnung: string }[]>([])
-  query('kostenstelle.liste', { filter: { zustand: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
+  query('cost_center.list', { filter: { state: ['aktiv'] }, pro_seite: 100 }).then((r) => (kostenstellen = r.zeilen as typeof kostenstellen), () => {})
 </script>
 
 {#each zeilen as z, i (i)}

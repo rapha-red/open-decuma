@@ -1,5 +1,5 @@
-//! The file routes of a Beleg: `POST /v1/dateien` stores the raw bytes of one file through the
-//! Command `datei.ablegen` (so the upload is logged like any Command), `GET /v1/dateien/{hash}`
+//! The file routes of a Beleg: `POST /v1/files` stores the raw bytes of one file through the
+//! Command `file.store` (so the upload is logged like any Command), `GET /v1/files/{hash}`
 //! serves a stored file of the Mandant with its hash verified. The one documented exception to
 //! "every route comes from the registry" (ADR 0024): a multipart or base64 body would make the
 //! browser and every client encode what is already bytes.
@@ -21,7 +21,7 @@ fn sprache(headers: &HeaderMap) -> decuma_commands::Sprache {
     decuma_api::accept_language(headers).unwrap_or_default()
 }
 
-/// `POST /v1/dateien`: one file as the body, its media type as `Content-Type`.
+/// `POST /v1/files`: one file as the body, its media type as `Content-Type`.
 pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Response {
     let caller = match app.auth.authenticate(&headers, Scope::Mandant, false).await {
         Ok(c) => c,
@@ -41,10 +41,10 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
         address: caller.address,
         sprache,
         target: caller.target,
-        name: "datei.ablegen".into(),
+        name: "file.store".into(),
         payload: serde_json::json!({
-            "medientyp": medientyp,
-            "inhalt": base64::engine::general_purpose::STANDARD.encode(&body),
+            "media_type": medientyp,
+            "content": base64::engine::general_purpose::STANDARD.encode(&body),
         }),
         idempotency_key: None,
         begruendung: None,
@@ -55,7 +55,7 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
     }
 }
 
-/// `GET /v1/dateien/{hash}`: a stored file of the Mandant, verified against its hash.
+/// `GET /v1/files/{hash}`: a stored file of the Mandant, verified against its hash.
 pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
     let caller = match app.auth.authenticate(headers, Scope::Mandant, false).await {
         Ok(c) => c,
@@ -149,7 +149,7 @@ pub async fn hinweisquelle_setzen(
     Path(hash): Path<String>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
-    let h = serde_json::from_value(body["hinweise"].clone())
+    let h = serde_json::from_value(body["notices"].clone())
         .map_err(|e| (axum::http::StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
     fake.setzen(&hash, h);
     Ok(Json(serde_json::json!({ "hash": hash })))

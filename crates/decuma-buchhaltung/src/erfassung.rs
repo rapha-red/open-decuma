@@ -17,6 +17,7 @@ use crate::{DE, betrieb, internal, json, not_found, validation};
 #[serde(deny_unknown_fields)]
 pub struct ZeileErfassung {
     #[serde(default)]
+    #[serde(rename = "category")]
     pub kategorie: Option<String>,
     #[serde(default)]
     pub netto: Option<Betrag>,
@@ -33,6 +34,7 @@ pub struct ZeileErfassung {
     pub steuerschluessel: Option<String>,
     /// The Kostenstelle of the line (Reports 1).
     #[serde(default)]
+    #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
     /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
     /// Leistungsdatum of the Beleg.
@@ -89,6 +91,7 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     pub skonto: Option<crate::skonto::Skonto>,
     #[serde(default)]
+    #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileErfassung>,
 }
 
@@ -168,6 +171,7 @@ pub struct Erfassung {
     #[serde(default)]
     pub eigenbeleg: Option<EigenbelegEingabe>,
     #[serde(default)]
+    #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
@@ -177,11 +181,13 @@ pub struct Erfassung {
     pub erstattung: bool,
     /// Without it the Buchung is booked as noch offen, with a warning.
     #[serde(default)]
+    #[serde(rename = "paid")]
     pub bezahlt: Option<Bezahlt>,
     #[serde(default)]
     pub text: Option<String>,
     /// The Kunde or Lieferant of the Buchung (Books 3), optional.
     #[serde(default)]
+    #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Option<Uuid>,
     /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
     /// Satz 2 und 3 EStG); stored with the Buchung.
@@ -199,10 +205,10 @@ pub struct Erfassung {
     pub prepaid_period: Option<PrepaidPeriod>,
     /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
     /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
-    /// berichtigte Rechnung" until eingangsrechnung.berichtigung_erhalten.
+    /// berichtigte Rechnung" until incoming_invoice.receive_amendment.
     #[serde(default)]
     pub auf_berichtigung_warten: bool,
-    /// Set by eingangsrechnung.berichtigung_erhalten when the correction does not work back: the
+    /// Set by incoming_invoice.receive_amendment when the correction does not work back: the
     /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
     #[serde(default)]
     pub berichtigung_zugang: Option<NaiveDate>,
@@ -220,15 +226,18 @@ pub struct Bewirtung {
 pub struct Erfasst {
     /// None when the capture became a Rückfrage (a duplicate by content).
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "number")]
     pub nummer: Option<i64>,
+    #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
     pub beleg_id: Uuid,
     pub belegdaten_id: Uuid,
+    #[serde(rename = "question_id")]
     pub rueckfrage_id: Option<Uuid>,
 }
 
 fn unstimmig(ctx: &mut Ctx, en: String, de: String) {
-    ctx.warn("betraege_unstimmig", &en, &de);
+    ctx.warn("amounts_inconsistent", &en, &de);
 }
 
 /// Books a capture. `korrektur_von` names the Buchung it replaces; `belegdaten_id` a record the
@@ -251,7 +260,7 @@ pub(crate) async fn erfassen(
         }
         _ => {}
     }
-    // The day of the supply a person confirmed for this Beleg (rechnungsbesitz.bestaetigen).
+    // The day of the supply a person confirmed for this Beleg (invoice_receipt.confirm).
     if e.belegdaten.leistungsdatum.is_none()
         && let Some(b) = e.beleg_id
     {
@@ -286,7 +295,7 @@ pub(crate) async fn erfassen(
         // An Eigenbeleg is no invoice (§ 14 Abs. 1 UStG; kb buchfuehrung/eigenbeleg.md).
         rechnung: if e.eigenbeleg.is_some() { None } else { Some(belegdatum) },
         erhalten: match (d.rechnung_erhalten_am, e.beleg_id) {
-            // The day the person confirmed for this Beleg (rechnungsbesitz.bestaetigen).
+            // The day the person confirmed for this Beleg (invoice_receipt.confirm).
             (None, Some(b)) => crate::rechnungsbesitz::bestaetigt(ctx, b).await?,
             (x, _) => x,
         },
@@ -354,7 +363,7 @@ pub(crate) async fn erfassen(
                 format!("line {n}: choose a Kategorie"),
                 format!("Zeile {n}: Wähle eine Kategorie."),
             )
-            .next("Choose a Kategorie from kategorie.liste.")
+            .next("Choose a Kategorie from category.list.")
             .next_de("Wähle eine Kategorie aus der Liste."));
         };
         let k = kategorien.iter().find(|k| k.schluessel == kname).ok_or_else(|| {
@@ -365,7 +374,7 @@ pub(crate) async fn erfassen(
                     DE.tag(belegdatum)
                 ),
             )
-            .next("Choose a Kategorie from kategorie.liste.")
+            .next("Choose a Kategorie from category.list.")
             .next_de("Wähle eine Kategorie aus der Liste.")
         })?;
         if richtung.get_or_insert(k.richtung.clone()) != &k.richtung {
@@ -470,7 +479,7 @@ pub(crate) async fn erfassen(
                 format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); the capture does not record that day, so {key} is not booked as erstattung"),
                 format!("Zeile {n}: Eine Erstattung ändert die Bemessungsgrundlage im Zeitraum der Rückzahlung (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); diesen Tag erfasst die Erfassung nicht, deshalb wird {key} nicht als Erstattung gebucht."),
             )
-            .next("Refunds with tax come with the matching of payments; until then book it by hand (buchung.buchen). That depends on your case. Decuma does not decide it.")
+            .next("Refunds with tax come with the matching of payments; until then book it by hand (buchung.post). That depends on your case. Decuma does not decide it.")
             .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let bezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
@@ -479,7 +488,7 @@ pub(crate) async fn erfassen(
                 format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
                 format!("Zeile {n}: Vor der Leistung bezahlt: Bei einer Anzahlung bestimmt die Zahlung den Zeitraum für {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), und deren Tag erfasst die Erfassung nicht."),
             )
-            .next("Capture it as noch_offen if it is not paid yet; Anzahlungen come with the matching of payments, until then book them by hand (buchung.buchen). That depends on your case. Decuma does not decide it.")
+            .next("Capture it as noch_offen if it is not paid yet; Anzahlungen come with the matching of payments, until then book them by hand (buchung.post). That depends on your case. Decuma does not decide it.")
             .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
@@ -662,7 +671,7 @@ pub(crate) async fn erfassen(
     };
     if e.bezahlt.is_none() {
         ctx.warn(
-            "gegenkonto_fehlt",
+            "counter_konto_missing",
             "\"Wie bezahlt?\" was not answered; booked as noch offen (Verbindlichkeiten or Forderungen).",
             "„Wie bezahlt?“ fehlt; gebucht als noch offen (Verbindlichkeiten oder Forderungen).",
         );
@@ -672,8 +681,8 @@ pub(crate) async fn erfassen(
     let sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar));
     if sofort && !ausgabe && !e.erstattung && d.leistungsdatum.is_some_and(|l| l > belegdatum) {
         ctx.warn(
-            "zahlung_vor_leistung",
-            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, book this one by hand (buchung.buchen). That depends on your case. Decuma does not decide it.",
+            "payment_before_supply",
+            "Received before the performance: the tax arises with the receipt already (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen are not built yet, book this one by hand (buchung.post). That depends on your case. Decuma does not decide it.",
             "Vor der Leistung vereinnahmt: die Steuer entsteht schon mit der Vereinnahmung (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG); Anzahlungen sind noch nicht gebaut, buche diese von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht.",
         );
     }
@@ -732,7 +741,7 @@ pub(crate) async fn erfassen(
         Some("gebucht" | "erledigt_ohne_buchung") => {
             return Err(Error::new(Code::Conflict, "this Vorgang is booked or closed already")
                 .de("Dieser Vorgang ist schon gebucht oder erledigt.")
-                .next("Correct the Buchung with buchung.korrigieren, or the Belegdaten with belegdaten.korrigieren.")
+                .next("Correct the Buchung with buchung.correct, or the Belegdaten with beleg_data.correct.")
                 .next_de("Korrigiere die Buchung oder die Belegdaten."));
         }
         _ => {}
@@ -759,10 +768,10 @@ pub(crate) async fn erfassen(
         if let Some((en, de)) =
             crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe))
         {
-            ctx.warn("rechnungsangabe_fehlt", &en, &de);
+            ctx.warn("invoice_detail_missing", &en, &de);
         }
         if let Some((en, de)) = crate::rechnungspruefung::kleinbetrag_ueberschritten(d.belegart, brutto_summe) {
-            ctx.warn("kleinbetrag_ueberschritten", &en, &de);
+            ctx.warn("small_amount_exceeded", &en, &de);
         }
     }
     if beleg_ist_eigen(ctx, beleg).await? {
@@ -816,12 +825,12 @@ pub(crate) async fn erfassen(
         let wer = d.empfaenger.clone().unwrap_or_default();
         match befund {
             B::AnschriftWeichtAb => ctx.warn(
-                "empfaenger_ungenau",
+                "recipient_inexact",
                 &format!("The address of the recipient \"{wer}\" differs from yours; the invoice still names you, Vorsteuer is taken."),
                 &format!("Die Anschrift des Empfängers „{wer}“ weicht von deiner ab; die Rechnung nennt dich trotzdem, die Vorsteuer wird abgezogen."),
             ),
             B::NameUngenau => ctx.warn(
-                "empfaenger_ungenau",
+                "recipient_inexact",
                 &format!("The name of the recipient \"{wer}\" is incomplete; at your address it names you, Vorsteuer is taken."),
                 &format!("Der Name des Empfängers „{wer}“ ist unvollständig; mit deiner Anschrift nennt er dich, die Vorsteuer wird abgezogen."),
             ),
@@ -915,7 +924,7 @@ pub(crate) async fn erfassen(
     if e.auf_berichtigung_warten {
         crate::rechnungspruefung::warten(ctx, beleg, buchung_id, &felder, brutto_summe).await?;
     }
-    // A capture "bar" from outside the Kassenbuch writes its entry; kassenbuch.eintragen writes its own.
+    // A capture "bar" from outside the Kassenbuch writes its entry; cash_book.enter writes its own.
     if let Some(k) = kasse_bar.as_ref().filter(|_| bank.is_none()) {
         let t: String = sqlx::query_scalar("select text from buchung where id = $1")
             .bind(buchung_id)
@@ -927,7 +936,7 @@ pub(crate) async fn erfassen(
         crate::waehrung::eintragen(ctx, buchung_id, &k, betraege).await?;
         if k.quelle == "person" {
             ctx.warn(
-                "kurs_von_hand",
+                "exchange_rate_manual",
                 &format!(
                     "Converted at the rate {} for {} {} entered by a person ({}).",
                     k.kurs, k.waehrung, k.monat, k.fundstelle
@@ -1086,7 +1095,7 @@ async fn abweichung_vom_gelesenen(ctx: &mut Ctx, beleg: Uuid, f: &Felder, brutto
     for (de, en, gelesen, gebucht) in paare {
         if gelesen != gebucht {
             ctx.warn(
-                "betrag_weicht_vom_beleg_ab",
+                "amount_differs_from_beleg",
                 &format!("The {en} differs from the Beleg: read {gelesen}, booked {gebucht}."),
                 &format!("{de} weicht vom Beleg ab: gelesen {gelesen}, gebucht {gebucht}."),
             );
@@ -1099,7 +1108,7 @@ async fn abweichung_vom_gelesenen(ctx: &mut Ctx, beleg: Uuid, f: &Felder, brutto
 pub struct Erfassen;
 
 impl Command for Erfassen {
-    const NAME: &'static str = "buchung.erfassen";
+    const NAME: &'static str = "buchung.record";
     const DESCRIPTION: &'static str = "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1144,7 +1153,7 @@ pub struct Korrigiert {
 pub struct BelegdatenKorrigieren;
 
 impl Command for BelegdatenKorrigieren {
-    const NAME: &'static str = "belegdaten.korrigieren";
+    const NAME: &'static str = "beleg_data.correct";
     const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
@@ -1198,7 +1207,7 @@ impl Command for BelegdatenKorrigieren {
         };
         let mut e: Erfassung = erfassung.and_then(|v| serde_json::from_value(v).ok()).ok_or_else(|| {
             validation(
-                "this Buchung was posted by hand, not captured; correct it with buchung.korrigieren",
+                "this Buchung was posted by hand, not captured; correct it with buchung.correct",
                 "Diese Buchung wurde von Hand gebucht, nicht erfasst; korrigiere die Buchung selbst.",
             )
         })?;
@@ -1223,7 +1232,7 @@ async fn ust_idnr_format(ctx: &mut Ctx, f: &Felder) -> Result<(), Error> {
     let formate = crate::partner::ustid_formate(ctx).await?;
     if !crate::partner::format_gueltig(&n, &formate) {
         ctx.warn(
-            "ustidnr_format",
+            "ust_idnr_format",
             &format!("USt-IdNr. {n} does not have the format of its member state."),
             &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
         );
@@ -1373,7 +1382,7 @@ async fn umrechnen(
 }
 
 /// A Beleg in a currency and month without a rate: the capture becomes the Vorschlag and the
-/// Vorgang waits with the Rückfrage `kurs_fehlt`, answered by `kurs.erfassen`.
+/// Vorgang waits with the Rückfrage `kurs_fehlt`, answered by `exchange_rate.record`.
 async fn kurs_fehlt(
     ctx: &mut Ctx,
     e: &Erfassung,
@@ -1407,7 +1416,7 @@ async fn kurs_fehlt(
             "Für {w} im {monat_de} fehlt der Kurs; der Vorgang wartet darauf."
         ))
         .next(format!(
-            "Enter the rate of the official publication with kurs.erfassen (rueckfrage_id {r})."
+            "Enter the rate of the official publication with exchange_rate.record (rueckfrage_id {r})."
         ))
         .next_de("Trag den Kurs der amtlichen Veröffentlichung in der offenen Rückfrage dieses Vorgangs ein."));
     }
