@@ -153,9 +153,7 @@ impl Command for Erfassen {
     }
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Leer {}
+pub use decuma_commands::chain::Leer;
 
 pub struct Liste;
 
