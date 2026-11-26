@@ -51,7 +51,7 @@
     const gesucht = id
     // The list query is the reading of one Produkt as well. The form shows once it has arrived, so
     // nothing typed before is overwritten by it.
-    liste<Produkt>('produkt.liste', { filter: {}, seite: 1, pro: 500 }).then(
+    liste<Produkt>('product.list', { filter: {}, seite: 1, pro: 500 }).then(
       (r) => {
         if (gesucht !== id) return
         p = r.rows.find((x) => x.produkt_id === id) ?? null
@@ -72,8 +72,8 @@
     const c = cent(f.preis)
     const eingabe = { name: f.name.trim(), einheit: f.einheit.trim(), preis_netto: c === null ? f.preis : dezimal(c), kategorie: f.kategorie, steuersatz: f.steuersatz || undefined, art: f.art as 'leistung' | 'lieferung', beschreibung: f.beschreibung.trim() || undefined }
     try {
-      if (p) await command('produkt.aendern', { produkt_id: p.produkt_id, ...eingabe })
-      else await command('produkt.anlegen', eingabe)
+      if (p) await command('product.update', { produkt_id: p.produkt_id, ...eingabe })
+      else await command('product.create', eingabe)
       toast(t('pr.gespeichert'))
       go(basis)
     } catch (err) {
@@ -84,7 +84,7 @@
   }
   async function archivieren() {
     try {
-      await command('produkt.archivieren', { produkt_id: p!.produkt_id })
+      await command('product.archive', { produkt_id: p!.produkt_id })
       toast(t('pr.archiviert'))
       go(basis)
     } catch (err) {
@@ -93,7 +93,7 @@
   }
 </script>
 
-<Table label={t('ein.tab.produkte')} columns={cols} liste="produkt.liste" csv="produkte.csv" fest={{ archiviert: ['nein'] }} {reload}>
+<Table label={t('ein.tab.produkte')} columns={cols} liste="product.list" csv="produkte.csv" fest={{ archiviert: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
     {#if c.key === 'name'}<a href={`#${basis}/${r.produkt_id}`}>{r.name}</a>
     {:else if c.key === 'preis_netto'}<span class="betrag">{c.value(r)}</span>

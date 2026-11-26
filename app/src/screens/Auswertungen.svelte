@@ -64,7 +64,7 @@
   // Konten for the filter of the Journal and the labels of the Kontenplan.
   let plan = $state<Kp | null>(null)
   let error = $state<unknown>(null)
-  query('kontenplan.lesen', {}).then((p) => (plan = p), (e) => (error = e))
+  query('chart_of_accounts.get', {}).then((p) => (plan = p), (e) => (error = e))
   const konten = $derived(plan?.klassen.flatMap((k) => k.konten) ?? [])
 
   const cols = $derived<Col<Bu>[]>([
@@ -135,7 +135,7 @@
     <p class="quiet small fuss">{t('aus.foot')}</p>
   {:else if tab === 'journal'}
     <p class="actions left"><button type="button" class="btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'journal.alle_zu' : 'journal.alle_auf')}</button></p>
-    <Table label={t('auswertungen.journal')} columns={cols} liste="journal.liste" csv="journal.csv" {reload}>
+    <Table label={t('auswertungen.journal')} columns={cols} liste="journal.list" csv="journal.csv" {reload}>
       {#snippet cell(b, c)}
         {#if c.key === 'nummer'}<span class="mono">{b.nummer}</span>
         {:else if c.key === 'text'}

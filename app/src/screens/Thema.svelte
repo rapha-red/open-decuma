@@ -67,7 +67,7 @@
   let vorjahrVorher = ''
   const ladeVerlauf = () =>
     AB[thema] &&
-    query('stammdaten.verlauf', {}).then((r: Eintrag[]) => {
+    query('master_data.history', {}).then((r: Eintrag[]) => {
       verlauf = r.filter((e) => AB[thema].includes(e.feld))
       // The Beginn is the Stammdatum of the Betrieb (the earliest one).
       beginn = beginnVorher = info.betriebe.map((b) => b.taetigkeit_beginn).filter((d): d is string => !!d).sort()[0] ?? ''
@@ -98,7 +98,7 @@
   })
   let gesellschafter = $state<Schemas['Gesellschafter'][]>([])
   let gsName = $state('')
-  const gsLaden = () => thema === 'gesellschafter' && query('gesellschafter.liste', {}).then((g) => (gesellschafter = g), (e) => (error = e))
+  const gsLaden = () => thema === 'gesellschafter' && query('gesellschafter.list', {}).then((g) => (gesellschafter = g), (e) => (error = e))
   gsLaden()
   let taetigkeit = $state<'gewerbebetrieb' | 'freiberuflich' | ''>('')
   // Rechtsform (D-273): after the first Meldung a change needs a Begründung (I-26).
@@ -109,7 +109,7 @@
   async function artSetzen(b: MandantInfo['betriebe'][number], art: 'gewerbebetrieb' | 'freiberuflich') {
     error = null
     try {
-      await command('betrieb.taetigkeit_setzen', { betrieb_id: b.id, beginn: b.taetigkeit_beginn ?? null, ende: b.taetigkeit_ende ?? null, taetigkeitsart: art })
+      await command('betrieb.set_activity', { betrieb_id: b.id, beginn: b.taetigkeit_beginn ?? null, ende: b.taetigkeit_ende ?? null, taetigkeitsart: art })
       geaendert()
       toast(t('toast.gespeichert'))
     } catch (err) {
@@ -140,18 +140,18 @@
     warnungen = undefined
     try {
       if (thema === 'ust' || thema === 'wirtschaftsjahr') {
-        const p: Parameters<typeof command<'stammdaten.ab_setzen'>>[1] = { gueltig_ab: giltAb }
+        const p: Parameters<typeof command<'master_data.set_from'>>[1] = { gueltig_ab: giltAb }
         let gesendet = false
         if (thema === 'ust') {
           // The start of the activity is a day of its own, so it is set first with that day.
           if (beginn && beginn !== beginnVorher) {
             if (beginn === giltAb) p.taetigkeit_beginn = true
-            else await command('stammdaten.ab_setzen', { gueltig_ab: beginn, taetigkeit_beginn: true })
+            else await command('master_data.set_from', { gueltig_ab: beginn, taetigkeit_beginn: true })
             beginnVorher = beginn
             gesendet = true
           }
           if (vorjahr.trim() && vorjahr !== vorjahrVorher) {
-            await command('stammdaten.ab_setzen', { gueltig_ab: `${jahr}-01-01`, gesamtumsatz_vorjahr: dezimal(cent(vorjahr) ?? 0) })
+            await command('master_data.set_from', { gueltig_ab: `${jahr}-01-01`, gesamtumsatz_vorjahr: dezimal(cent(vorjahr) ?? 0) })
             vorjahrVorher = vorjahr
             gesendet = true
           }
@@ -160,19 +160,19 @@
           if (ust === 'ja' && vaz && vaz !== stand?.voranmeldungszeitraum) p.voranmeldungszeitraum = vaz as Stand['voranmeldungszeitraum']
           if (ust === 'ja' && art && art !== stand?.besteuerungsart) p.besteuerungsart = art as Stand['besteuerungsart']
         } else if (Number(wjMonat) !== stand?.wirtschaftsjahr_beginn_monat) p.wirtschaftsjahr_beginn_monat = Number(wjMonat)
-        if (Object.keys(p).length > 1) warnungen = (await command('stammdaten.ab_setzen', p)).warnungen
+        if (Object.keys(p).length > 1) warnungen = (await command('master_data.set_from', p)).warnungen
         else if (!gesendet) return go(zurueck)
         ladeVerlauf()
         geaendert()
         toast(t('toast.gespeichert'))
       } else if (thema === 'gesellschafter') {
         if (!gsName.trim()) return go(zurueck)
-        await command('gesellschafter.anlegen', { name: gsName.trim(), haftung: 'vollhafter' })
+        await command('gesellschafter.create', { name: gsName.trim(), haftung: 'vollhafter' })
         gsName = ''
         await gsLaden()
         toast(t('toast.gespeichert'))
       } else if (thema === 'rechtsform') {
-        if (form && form !== info.rechtsform) await command('rechtsform.setzen', { rechtsform: form }, { begruendung: mitGrund ? grund.trim() : undefined })
+        if (form && form !== info.rechtsform) await command('legal_form.set', { rechtsform: form }, { begruendung: mitGrund ? grund.trim() : undefined })
         geaendert()
         toast(t('toast.gespeichert'))
         go(zurueck)
@@ -181,11 +181,11 @@
         for (const b of info.betriebe) {
           const z = zeit[b.id]
           if (z.beginn === zeitVorher[b.id].beginn && z.ende === zeitVorher[b.id].ende) continue
-          const r = await command('betrieb.taetigkeit_setzen', { betrieb_id: b.id, beginn: z.beginn || null, ende: z.ende || null })
+          const r = await command('betrieb.set_activity', { betrieb_id: b.id, beginn: z.beginn || null, ende: z.ende || null })
           zeitVorher[b.id] = { ...z }
           if (r.hinweis) hinweise.push({ code: 'taetigkeit', text: r.hinweis })
         }
-        if (betrieb.trim()) await command('betrieb.anlegen', { bezeichnung: betrieb.trim(), person_id: person, taetigkeitsart: taetigkeit as 'gewerbebetrieb' | 'freiberuflich' })
+        if (betrieb.trim()) await command('betrieb.create', { bezeichnung: betrieb.trim(), person_id: person, taetigkeitsart: taetigkeit as 'gewerbebetrieb' | 'freiberuflich' })
         betrieb = ''
         taetigkeit = ''
         warnungen = hinweise
@@ -193,18 +193,18 @@
         toast(t('toast.gespeichert'))
       } else {
         if (thema === 'personen' && vorname.trim()) {
-          await command('person.anlegen', { vorname: vorname.trim(), nachname: nachname.trim() })
+          await command('person.create', { vorname: vorname.trim(), nachname: nachname.trim() })
           vorname = nachname = ''
         }
         const vorher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? info.anzeigename : (info[k] ?? null)]))
         const nachher = Object.fromEntries(FELDER[thema].map((k) => [k, k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
-          const r = await command('stammdaten.setzen', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
+          const r = await command('master_data.set', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
           warnungen = r.warnungen
           // A change in place can be taken back: the earlier values are set again (before the first
           // Meldung; after it a change of the identity is a recorded change with its reason).
           if (identitaetGeaendert) toast(t('toast.gespeichert'))
-          else toast(t('toast.gespeichert'), () => command('stammdaten.setzen', vorher as never).then(geaendert))
+          else toast(t('toast.gespeichert'), () => command('master_data.set', vorher as never).then(geaendert))
         } else toast(t('toast.gespeichert'))
         geaendert()
         if (!warnungen?.length) go(zurueck)

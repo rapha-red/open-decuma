@@ -93,6 +93,7 @@ pub struct Finanzierungsentgelte {
     #[serde(default)]
     pub miete_unbeweglich: Betrag,
     #[serde(default)]
+    #[serde(rename = "permissions")]
     pub rechte: Betrag,
 }
 

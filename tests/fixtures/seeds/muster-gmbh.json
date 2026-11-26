@@ -1,13 +1,13 @@
 {
-  "beschreibung": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung). Then two Bankkonten (Geschäftskonto and Tagesgeld), a copied mapping profile and the statements of January (camt.053), February (MT940) and March (CSV; every month exists in all three formats in tests/fixtures/bank/muster-gmbh), linked by rules where one candidate fits and by hand for a partial payment, a payment of two Belege and a payment with two candidates; a bank fee without Beleg stays a Rückfrage; a transfer between the two Bankkonten is booked once. Obviously synthetic; never real data. Filing 1: monthly Voranmeldungen; January recorded as filed elsewhere, April and May transmitted by hand, a later invoice of April makes April need a Berichtigung, June is open; February and March carry the keys whose period no source settles and stay blocked. Two Fixkosten from contracts: a monthly lease with its first expected expense, a yearly insurance without Vorsteuer. Books 5: four expense invoices of August with the checks of the capture: one lacking the issuer's Steuernummer (booked with the warning rechnungsangabe_fehlt), a till receipt above the Kleinbetrag limit (kleinbetrag_ueberschritten), a Bewirtung with occasion and participants, and an office chair of 600.00 whose choice of the year (Sofortabzug) is answered, booked as a GWG on 0670.",
-  "zeit": "2026-01-02T09:00:00Z",
-  "schritte": [
+  "description": "Reference seed: the synthetic Muster GmbH, replayed as Commands at a fixed clock: master data, then three months of Belege and Buchungen with round amounts (every Steuerschlüssel once, a Beleg with two rates, an Eigenbeleg, a Korrektur, an open Rückfrage, a Beleg without Buchung). Then two Bankkonten (Geschäftskonto and Tagesgeld), a copied mapping profile and the statements of January (camt.053), February (MT940) and March (CSV; every month exists in all three formats in tests/fixtures/bank/muster-gmbh), linked by rules where one candidate fits and by hand for a partial payment, a payment of two Belege and a payment with two candidates; a bank fee without Beleg stays a Rückfrage; a transfer between the two Bankkonten is booked once. Obviously synthetic; never real data. Filing 1: monthly Voranmeldungen; January recorded as filed elsewhere, April and May transmitted by hand, a later invoice of April makes April need a Berichtigung, June is open; February and March carry the keys whose period no source settles and stay blocked. Two Fixkosten from contracts: a monthly lease with its first expected expense, a yearly insurance without Vorsteuer. Books 5: four expense invoices of August with the checks of the capture: one lacking the issuer's Steuernummer (booked with the warning rechnungsangabe_fehlt), a till receipt above the Kleinbetrag limit (kleinbetrag_ueberschritten), a Bewirtung with occasion and participants, and an office chair of 600.00 whose choice of the year (Sofortabzug) is answered, booked as a GWG on 0670.",
+  "time": "2026-01-02T09:00:00Z",
+  "steps": [
     {
-      "command": "account.registrieren",
+      "command": "account.register",
       "payload": {
         "email": "erika.muster@example.com",
-        "passwort": "muster-passwort-2026",
-        "anzeigename": "Erika Muster"
+        "password": "muster-passwort-2026",
+        "display_name": "Erika Muster"
       },
       "merke": {
         "account": "account_id"
@@ -16,21 +16,21 @@
     {
       "als": "system",
       "konto": "account",
-      "command": "account.email_bestaetigt_markieren",
+      "command": "account.mark_email_confirmed",
       "payload": {}
     },
     {
-      "command": "sitzung.anmelden",
+      "command": "session.sign_in",
       "payload": {
         "email": "erika.muster@example.com",
-        "passwort": "muster-passwort-2026"
+        "password": "muster-passwort-2026"
       }
     },
     {
       "als": "account",
-      "command": "mandant.anlegen",
+      "command": "mandant.create",
       "payload": {
-        "anzeigename": "Muster GmbH",
+        "display_name": "Muster GmbH",
         "mandantenart": "juristische_person",
         "rechtsform": "gmbh"
       },
@@ -41,7 +41,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "stammdaten.setzen",
+      "command": "master_data.set",
       "payload": {
         "finanzamt": "Finanzamt Musterstadt",
         "registergericht": "Amtsgericht Musterstadt",
@@ -52,9 +52,9 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "stammdaten.ab_setzen",
+      "command": "master_data.set_from",
       "payload": {
-        "gueltig_ab": "2026-01-01",
+        "valid_from": "2026-01-01",
         "besteuerungsart": "soll",
         "voranmeldungszeitraum": "monat",
         "kleinunternehmer": false,
@@ -65,10 +65,10 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "api_schluessel.anlegen",
+      "command": "api_key.create",
       "payload": {
-        "bezeichnung": "Buchhaltungsskript",
-        "freigabeklassen": [
+        "name": "Buchhaltungsskript",
+        "approval_classes": [
           "ledger_write"
         ]
       },
@@ -79,53 +79,53 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "eingang.einstellungen_setzen",
+      "command": "inbox.set_settings",
       "payload": {
         "dubletten": "ablehnen"
       },
-      "zeit": "2026-01-05T09:00:00Z"
+      "time": "2026-01-05T09:00:00Z"
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "konto.anlegen",
+      "command": "konto.create",
       "payload": {
-        "nummer": "0210",
-        "art": "aktiv",
-        "bezeichnung": "Lagerfläche (eigenes Konto)"
+        "number": "0210",
+        "kind": "aktiv",
+        "name": "Lagerfläche (eigenes Konto)"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "konto.anlegen",
+      "command": "konto.create",
       "payload": {
-        "nummer": "4590",
-        "art": "ertrag",
-        "bezeichnung": "Innenumsätze (eigenes Konto)"
+        "number": "4590",
+        "kind": "ertrag",
+        "name": "Innenumsätze (eigenes Konto)"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "kostenstelle.anlegen",
+      "command": "cost_center.create",
       "payload": {
-        "nummer": "100",
-        "bezeichnung": "Beratung"
+        "number": "100",
+        "name": "Beratung"
       },
       "merke": {
-        "ks": "kostenstelle_id"
+        "ks": "cost_center_id"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRWluemFobHVuZyBTdGFtbWthcGl0YWwKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRWluemFobHVuZyBTdGFtbWthcGl0YWwKJSVFT0YK"
       },
-      "zeit": "2026-01-05T10:00:00Z",
+      "time": "2026-01-05T10:00:00Z",
       "merke": {
         "h1": "hash"
       }
@@ -133,12 +133,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h1"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b1": "beleg_id"
@@ -147,20 +147,20 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-01-05",
+        "date": "2026-01-05",
         "text": "Einzahlung Stammkapital",
-        "zeilen": [
+        "rows": [
           {
             "konto": "1800",
             "seite": "soll",
-            "betrag": "25000.00"
+            "amount": "25000.00"
           },
           {
             "konto": "2900",
             "seite": "haben",
-            "betrag": "25000.00"
+            "amount": "25000.00"
           }
         ],
         "belege": [
@@ -171,39 +171,39 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-01-06",
+        "date": "2026-01-06",
         "text": "Bargeld von der Bank in die Kasse",
-        "zeilen": [
+        "rows": [
           {
             "konto": "1600",
             "seite": "soll",
-            "betrag": "200.00"
+            "amount": "200.00"
           },
           {
             "konto": "1800",
             "seite": "haben",
-            "betrag": "200.00"
+            "amount": "200.00"
           }
         ],
         "eigenbeleg": {
-          "begruendung": "Umbuchung zwischen eigenen Konten, kein fremder Beleg",
+          "rationale": "Umbuchung zwischen eigenen Konten, kein fremder Beleg",
           "empfaenger": "Kasse der Muster GmbH",
           "zweck": "Wechselgeld"
         }
       },
-      "zeit": "2026-01-06T09:00:00Z"
+      "time": "2026-01-06T09:00:00Z"
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMQolJUVPRgo="
       },
-      "zeit": "2026-01-15T09:00:00Z",
+      "time": "2026-01-15T09:00:00Z",
       "merke": {
         "h2": "hash"
       }
@@ -211,12 +211,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h2"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b2": "beleg_id"
@@ -225,7 +225,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b2",
         "belegdaten": {
@@ -234,26 +234,26 @@
           "belegdatum": "2026-01-15",
           "leistungsdatum": "2026-01-15",
           "rechnungsnummer": "AR-2026-001",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_inland_19",
+              "category": "erloes_inland_19",
               "netto": "1000.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMgolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMgolJUVPRgo="
       },
-      "zeit": "2026-01-20T09:00:00Z",
+      "time": "2026-01-20T09:00:00Z",
       "merke": {
         "h3": "hash"
       }
@@ -261,12 +261,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h3"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b3": "beleg_id"
@@ -275,7 +275,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b3",
         "belegdaten": {
@@ -284,15 +284,15 @@
           "belegdatum": "2026-01-20",
           "leistungsdatum": "2026-01-20",
           "rechnungsnummer": "AR-2026-002",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_inland_7",
+              "category": "erloes_inland_7",
               "netto": "100.00",
               "steuersatz": "7"
             }
           ]
         },
-        "bezahlt": "noch_offen"
+        "paid": "noch_offen"
       },
       "merke": {
         "ar002": "buchung_id"
@@ -301,12 +301,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQsO8cm9iZWRhcmYgdW5kIEZhY2hidWNoCiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQsO8cm9iZWRhcmYgdW5kIEZhY2hidWNoCiUlRU9GCg=="
       },
-      "zeit": "2026-01-22T09:00:00Z",
+      "time": "2026-01-22T09:00:00Z",
       "merke": {
         "h4": "hash"
       }
@@ -314,12 +314,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h4"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b4": "beleg_id"
@@ -328,7 +328,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b4",
         "belegdaten": {
@@ -337,32 +337,32 @@
           "belegdatum": "2026-01-22",
           "leistungsdatum": "2026-01-22",
           "rechnungsnummer": "PM-1",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "buerobedarf",
+              "category": "buerobedarf",
               "netto": "100.00",
               "steuersatz": "19"
             },
             {
-              "kategorie": "fachliteratur",
+              "category": "fachliteratur",
               "netto": "50.00",
               "steuersatz": "7"
             }
           ],
           "brutto": "172.50"
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVmVyc2ljaGVydW5nIDIwMjYKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVmVyc2ljaGVydW5nIDIwMjYKJSVFT0YK"
       },
-      "zeit": "2026-01-28T09:00:00Z",
+      "time": "2026-01-28T09:00:00Z",
       "merke": {
         "h5": "hash"
       }
@@ -370,12 +370,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h5"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b5": "beleg_id"
@@ -384,7 +384,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b5",
         "belegdaten": {
@@ -393,26 +393,26 @@
           "belegdatum": "2026-01-28",
           "leistungsdatum": "2026-01-28",
           "rechnungsnummer": "V-2026",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "versicherung",
+              "category": "versicherung",
               "brutto": "300.00"
             }
           ],
           "brutto": "300.00"
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMwolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwMwolJUVPRgo="
       },
-      "zeit": "2026-02-05T09:00:00Z",
+      "time": "2026-02-05T09:00:00Z",
       "merke": {
         "h6": "hash"
       }
@@ -420,12 +420,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h6"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b6": "beleg_id"
@@ -434,7 +434,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b6",
         "belegdaten": {
@@ -443,25 +443,25 @@
           "belegdatum": "2026-02-05",
           "leistungsdatum": "2026-02-05",
           "rechnungsnummer": "AR-2026-003",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_eu_unternehmer",
+              "category": "erloes_eu_unternehmer",
               "netto": "2000.00"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNAolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNAolJUVPRgo="
       },
-      "zeit": "2026-02-10T09:00:00Z",
+      "time": "2026-02-10T09:00:00Z",
       "merke": {
         "h7": "hash"
       }
@@ -469,12 +469,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h7"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b7": "beleg_id"
@@ -483,7 +483,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b7",
         "belegdaten": {
@@ -492,25 +492,25 @@
           "belegdatum": "2026-02-10",
           "leistungsdatum": "2026-02-10",
           "rechnungsnummer": "AR-2026-004",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_drittland_unternehmer",
+              "category": "erloes_drittland_unternehmer",
               "netto": "1500.00"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNQolJUVPRgo="
       },
-      "zeit": "2026-02-12T09:00:00Z",
+      "time": "2026-02-12T09:00:00Z",
       "merke": {
         "h8": "hash"
       }
@@ -518,12 +518,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h8"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b8": "beleg_id"
@@ -532,7 +532,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b8",
         "belegdaten": {
@@ -541,14 +541,14 @@
           "belegdatum": "2026-02-12",
           "leistungsdatum": "2026-02-12",
           "rechnungsnummer": "AR-2026-005",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_igl",
+              "category": "erloes_igl",
               "netto": "800.00"
             }
           ]
         },
-        "bezahlt": "noch_offen"
+        "paid": "noch_offen"
       },
       "merke": {
         "ar005": "buchung_id"
@@ -557,12 +557,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQ2xvdWQtRGllbnN0IEVVCiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQ2xvdWQtRGllbnN0IEVVCiUlRU9GCg=="
       },
-      "zeit": "2026-02-14T09:00:00Z",
+      "time": "2026-02-14T09:00:00Z",
       "merke": {
         "h9": "hash"
       }
@@ -570,12 +570,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h9"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b9": "beleg_id"
@@ -584,7 +584,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b9",
         "belegdaten": {
@@ -593,26 +593,26 @@
           "belegdatum": "2026-02-14",
           "leistungsdatum": "2026-02-14",
           "rechnungsnummer": "C-100",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "software_eu",
+              "category": "software_eu",
               "netto": "200.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRS1Cb29rcyBFVQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRS1Cb29rcyBFVQolJUVPRgo="
       },
-      "zeit": "2026-02-16T09:00:00Z",
+      "time": "2026-02-16T09:00:00Z",
       "merke": {
         "h10": "hash"
       }
@@ -620,12 +620,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h10"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b10": "beleg_id"
@@ -634,7 +634,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b10",
         "belegdaten": {
@@ -643,27 +643,27 @@
           "belegdatum": "2026-02-16",
           "leistungsdatum": "2026-02-16",
           "rechnungsnummer": "E-7",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "fachliteratur",
+              "category": "fachliteratur",
               "netto": "100.00",
               "steuersatz": "7",
               "steuerschluessel": "RC_EU_7"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogU29mdHdhcmUgRHJpdHRsYW5kCiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogU29mdHdhcmUgRHJpdHRsYW5kCiUlRU9GCg=="
       },
-      "zeit": "2026-02-18T09:00:00Z",
+      "time": "2026-02-18T09:00:00Z",
       "merke": {
         "h11": "hash"
       }
@@ -671,12 +671,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h11"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b11": "beleg_id"
@@ -685,7 +685,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b11",
         "belegdaten": {
@@ -694,26 +694,26 @@
           "belegdatum": "2026-02-18",
           "leistungsdatum": "2026-02-18",
           "rechnungsnummer": "INV-400",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "software_drittland",
+              "category": "software_drittland",
               "netto": "400.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgMTkgUHJvemVudAolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgMTkgUHJvemVudAolJUVPRgo="
       },
-      "zeit": "2026-02-20T09:00:00Z",
+      "time": "2026-02-20T09:00:00Z",
       "merke": {
         "h12": "hash"
       }
@@ -721,12 +721,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h12"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b12": "beleg_id"
@@ -735,21 +735,21 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-02-20",
+        "date": "2026-02-20",
         "text": "Waren aus der EU, 19 Prozent",
-        "zeilen": [
+        "rows": [
           {
             "konto": "5200",
             "seite": "soll",
-            "betrag": "1000.00",
+            "amount": "1000.00",
             "steuerschluessel": "IGE_19"
           },
           {
             "konto": "3300",
             "seite": "haben",
-            "betrag": "1000.00"
+            "amount": "1000.00"
           }
         ],
         "belege": [
@@ -764,12 +764,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgNyBQcm96ZW50CiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgNyBQcm96ZW50CiUlRU9GCg=="
       },
-      "zeit": "2026-02-24T09:00:00Z",
+      "time": "2026-02-24T09:00:00Z",
       "merke": {
         "h13": "hash"
       }
@@ -777,12 +777,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h13"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b13": "beleg_id"
@@ -791,21 +791,21 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-02-24",
+        "date": "2026-02-24",
         "text": "Waren aus der EU, 7 Prozent",
-        "zeilen": [
+        "rows": [
           {
             "konto": "5200",
             "seite": "soll",
-            "betrag": "200.00",
+            "amount": "200.00",
             "steuerschluessel": "IGE_7"
           },
           {
             "konto": "3300",
             "seite": "haben",
-            "betrag": "200.00"
+            "amount": "200.00"
           }
         ],
         "belege": [
@@ -817,12 +817,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNgolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNgolJUVPRgo="
       },
-      "zeit": "2026-03-02T09:00:00Z",
+      "time": "2026-03-02T09:00:00Z",
       "merke": {
         "h14": "hash"
       }
@@ -830,12 +830,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h14"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b14": "beleg_id"
@@ -844,7 +844,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b14",
         "belegdaten": {
@@ -853,25 +853,25 @@
           "belegdatum": "2026-03-02",
           "leistungsdatum": "2026-03-02",
           "rechnungsnummer": "AR-2026-006",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_ausfuhr",
+              "category": "erloes_ausfuhr",
               "netto": "600.00"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNwolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwNwolJUVPRgo="
       },
-      "zeit": "2026-03-04T09:00:00Z",
+      "time": "2026-03-04T09:00:00Z",
       "merke": {
         "h15": "hash"
       }
@@ -879,12 +879,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h15"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b15": "beleg_id"
@@ -893,7 +893,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b15",
         "belegdaten": {
@@ -902,25 +902,25 @@
           "belegdatum": "2026-03-04",
           "leistungsdatum": "2026-03-04",
           "rechnungsnummer": "AR-2026-007",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_steuerfrei",
+              "category": "erloes_steuerfrei",
               "netto": "500.00"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwOAolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwOAolJUVPRgo="
       },
-      "zeit": "2026-03-06T09:00:00Z",
+      "time": "2026-03-06T09:00:00Z",
       "merke": {
         "h16": "hash"
       }
@@ -928,12 +928,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h16"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b16": "beleg_id"
@@ -942,7 +942,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b16",
         "belegdaten": {
@@ -951,14 +951,14 @@
           "belegdatum": "2026-03-06",
           "leistungsdatum": "2026-03-06",
           "rechnungsnummer": "AR-2026-008",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_kunde_schuldet_steuer",
+              "category": "erloes_kunde_schuldet_steuer",
               "netto": "3000.00"
             }
           ]
         },
-        "bezahlt": "noch_offen"
+        "paid": "noch_offen"
       },
       "merke": {
         "ar008": "buchung_id"
@@ -967,12 +967,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRS1Cb29rcyBEcml0dGxhbmQKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRS1Cb29rcyBEcml0dGxhbmQKJSVFT0YK"
       },
-      "zeit": "2026-03-08T09:00:00Z",
+      "time": "2026-03-08T09:00:00Z",
       "merke": {
         "h17": "hash"
       }
@@ -980,12 +980,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h17"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b17": "beleg_id"
@@ -994,7 +994,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b17",
         "belegdaten": {
@@ -1003,27 +1003,27 @@
           "belegdatum": "2026-03-08",
           "leistungsdatum": "2026-03-08",
           "rechnungsnummer": "BK-9",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "fachliteratur",
+              "category": "fachliteratur",
               "netto": "100.00",
               "steuersatz": "7",
               "steuerschluessel": "RC_AUSLAND_7"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVGVsZWZvbiBNw6RyegolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVGVsZWZvbiBNw6RyegolJUVPRgo="
       },
-      "zeit": "2026-03-10T09:00:00Z",
+      "time": "2026-03-10T09:00:00Z",
       "merke": {
         "h18": "hash"
       }
@@ -1031,12 +1031,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h18"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b18": "beleg_id"
@@ -1045,7 +1045,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b18",
         "belegdaten": {
@@ -1054,9 +1054,9 @@
           "belegdatum": "2026-03-10",
           "leistungsdatum": "2026-03-10",
           "rechnungsnummer": "T-3",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "telefon_internet",
+              "category": "telefon_internet",
               "netto": "50.00",
               "steuersatz": "19"
             }
@@ -1067,12 +1067,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgc3RldWVyZnJlaQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogV2FyZW4gYXVzIGRlciBFVSwgc3RldWVyZnJlaQolJUVPRgo="
       },
-      "zeit": "2026-03-12T09:00:00Z",
+      "time": "2026-03-12T09:00:00Z",
       "merke": {
         "h19": "hash"
       }
@@ -1080,12 +1080,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h19"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b19": "beleg_id"
@@ -1094,21 +1094,21 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-03-12",
+        "date": "2026-03-12",
         "text": "Waren aus der EU, steuerfrei",
-        "zeilen": [
+        "rows": [
           {
             "konto": "5200",
             "seite": "soll",
-            "betrag": "300.00",
+            "amount": "300.00",
             "steuerschluessel": "IGE_FREI"
           },
           {
             "konto": "3300",
             "seite": "haben",
-            "betrag": "300.00"
+            "amount": "300.00"
           }
         ],
         "belege": [
@@ -1120,12 +1120,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmF1bGVpc3R1bmcgYW4gZGVyIExhZ2VyZmzDpGNoZQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmF1bGVpc3R1bmcgYW4gZGVyIExhZ2VyZmzDpGNoZQolJUVPRgo="
       },
-      "zeit": "2026-03-14T09:00:00Z",
+      "time": "2026-03-14T09:00:00Z",
       "merke": {
         "h20": "hash"
       }
@@ -1133,12 +1133,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h20"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b20": "beleg_id"
@@ -1147,22 +1147,22 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-03-14",
+        "date": "2026-03-14",
         "text": "Bauleistung an der Lagerfläche",
-        "zeilen": [
+        "rows": [
           {
             "konto": "5900",
             "seite": "soll",
-            "betrag": "1000.00",
+            "amount": "1000.00",
             "steuerschluessel": "RC_INLAND_SONST",
-            "kostenstelle_id": "$ks"
+            "cost_center_id": "$ks"
           },
           {
             "konto": "3300",
             "seite": "haben",
-            "betrag": "1000.00"
+            "amount": "1000.00"
           }
         ],
         "belege": [
@@ -1174,12 +1174,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogS2F1ZiBlaW5lciBMYWdlcmZsw6RjaGUgbWl0IE9wdGlvbiB6dXIgU3RldWVycGZsaWNodAolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogS2F1ZiBlaW5lciBMYWdlcmZsw6RjaGUgbWl0IE9wdGlvbiB6dXIgU3RldWVycGZsaWNodAolJUVPRgo="
       },
-      "zeit": "2026-03-16T09:00:00Z",
+      "time": "2026-03-16T09:00:00Z",
       "merke": {
         "h21": "hash"
       }
@@ -1187,12 +1187,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h21"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b21": "beleg_id"
@@ -1201,21 +1201,21 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-03-16",
+        "date": "2026-03-16",
         "text": "Kauf einer Lagerfläche mit Option zur Steuerpflicht",
-        "zeilen": [
+        "rows": [
           {
             "konto": "0210",
             "seite": "soll",
-            "betrag": "10000.00",
+            "amount": "10000.00",
             "steuerschluessel": "RC_GRESTG"
           },
           {
             "konto": "1800",
             "seite": "haben",
-            "betrag": "10000.00"
+            "amount": "10000.00"
           }
         ],
         "belege": [
@@ -1227,12 +1227,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogSW5uZW51bXNhdHogYW4gZGVuIGVpZ2VuZW4gQmV0cmllYnN0ZWlsCiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogSW5uZW51bXNhdHogYW4gZGVuIGVpZ2VuZW4gQmV0cmllYnN0ZWlsCiUlRU9GCg=="
       },
-      "zeit": "2026-03-18T09:00:00Z",
+      "time": "2026-03-18T09:00:00Z",
       "merke": {
         "h22": "hash"
       }
@@ -1240,12 +1240,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h22"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b22": "beleg_id"
@@ -1254,20 +1254,20 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-03-18",
+        "date": "2026-03-18",
         "text": "Innenumsatz an den eigenen Betriebsteil",
-        "zeilen": [
+        "rows": [
           {
             "konto": "1200",
             "seite": "soll",
-            "betrag": "500.00"
+            "amount": "500.00"
           },
           {
             "konto": "4590",
             "seite": "haben",
-            "betrag": "500.00",
+            "amount": "500.00",
             "steuerschluessel": "NSTB_INLAND"
           }
         ],
@@ -1279,12 +1279,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVzY2hlaWQgZGVzIFpvbGxzIMO8YmVyIEVpbmZ1aHJ1bXNhdHpzdGV1ZXIKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVzY2hlaWQgZGVzIFpvbGxzIMO8YmVyIEVpbmZ1aHJ1bXNhdHpzdGV1ZXIKJSVFT0YK"
       },
-      "zeit": "2026-03-19T09:00:00Z",
+      "time": "2026-03-19T09:00:00Z",
       "merke": {
         "h23e": "hash"
       }
@@ -1292,12 +1292,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h23e"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b23e": "beleg_id"
@@ -1306,22 +1306,22 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.buchen",
+      "command": "buchung.post",
       "payload": {
-        "datum": "2026-03-19",
+        "date": "2026-03-19",
         "text": "Einfuhrumsatzsteuer laut Bescheid des Zolls",
         "leistungsdatum": "2026-03-12",
-        "zeilen": [
+        "rows": [
           {
             "konto": "1433",
             "seite": "soll",
-            "betrag": "190.00",
+            "amount": "190.00",
             "steuerschluessel": "EUST"
           },
           {
             "konto": "3300",
             "seite": "haben",
-            "betrag": "190.00"
+            "amount": "190.00"
           }
         ],
         "belege": [
@@ -1332,7 +1332,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "kasse.anlegen",
+      "command": "cash_box.create",
       "payload": {
         "name": "Kasse",
         "anfangsbestand": "200.00",
@@ -1342,35 +1342,35 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "eigenbeleg": {
-          "begruendung": "Parkscheinautomat ohne Quittung",
+          "rationale": "Parkscheinautomat ohne Quittung",
           "empfaenger": "Parkhaus Musterstadt",
           "zweck": "Parken beim Kunden"
         },
-        "bezahlt": "bar",
+        "paid": "bar",
         "belegdaten": {
           "belegdatum": "2026-03-19",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "ohne_steuerausweis",
+              "category": "ohne_steuerausweis",
               "brutto": "10.00"
             }
           ]
         }
       },
-      "zeit": "2026-03-19T17:00:00Z"
+      "time": "2026-03-19T17:00:00Z"
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVyYXR1bmcgTcOkcnoKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVyYXR1bmcgTcOkcnoKJSVFT0YK"
       },
-      "zeit": "2026-03-20T09:00:00Z",
+      "time": "2026-03-20T09:00:00Z",
       "merke": {
         "h23": "hash"
       }
@@ -1378,12 +1378,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h23"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b23": "beleg_id"
@@ -1392,7 +1392,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b23",
         "belegdaten": {
@@ -1401,27 +1401,27 @@
           "belegdatum": "2026-03-20",
           "leistungsdatum": "2026-03-20",
           "rechnungsnummer": "B-1",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "beratung",
+              "category": "beratung",
               "netto": "200.00",
               "steuersatz": "19"
             }
           ],
           "brutto": "238.00"
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVyYXR1bmcgTcOkcnogKEZvdG8pCiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmVyYXR1bmcgTcOkcnogKEZvdG8pCiUlRU9GCg=="
       },
-      "zeit": "2026-03-21T09:00:00Z",
+      "time": "2026-03-21T09:00:00Z",
       "merke": {
         "h24": "hash"
       }
@@ -1429,12 +1429,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h24"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b24": "beleg_id"
@@ -1443,7 +1443,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b24",
         "belegdaten": {
@@ -1452,27 +1452,27 @@
           "belegdatum": "2026-03-20",
           "leistungsdatum": "2026-03-20",
           "rechnungsnummer": "B-1",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "beratung",
+              "category": "beratung",
               "netto": "200.00",
               "steuersatz": "19"
             }
           ],
           "brutto": "238.00"
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGllZmVyc2NoZWluIG9obmUgUmVjaG51bmcKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGllZmVyc2NoZWluIG9obmUgUmVjaG51bmcKJSVFT0YK"
       },
-      "zeit": "2026-03-25T09:00:00Z",
+      "time": "2026-03-25T09:00:00Z",
       "merke": {
         "h25": "hash"
       }
@@ -1480,12 +1480,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h25"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b25": "beleg_id"
@@ -1494,7 +1494,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "belegdaten.korrigieren",
+      "command": "beleg_data.correct",
       "payload": {
         "beleg_id": "$b5",
         "korrektur_buchen": true,
@@ -1505,36 +1505,36 @@
           "leistungsdatum": "2026-01-28",
           "rechnungsnummer": "V-2026",
           "brutto": "320.00",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "versicherung",
+              "category": "versicherung",
               "brutto": "320.00"
             }
           ]
         }
       },
-      "zeit": "2026-03-30T09:00:00Z",
-      "begruendung": "Betrag falsch abgelesen: 320,00 statt 300,00"
+      "time": "2026-03-30T09:00:00Z",
+      "rationale": "Betrag falsch abgelesen: 320,00 statt 300,00"
     },
-    {"als": "account", "auf": "mandant", "command": "bankkonto.anlegen", "zeit": "2026-03-31T09:00:00Z", "payload": {"name": "Geschäftskonto", "iban": "DE00000000000000000001", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01"}, "hinweis": "erfundene IBAN; leakguard: allow", "merke": {"bank": "bankkonto_id"}},
+    {"als": "account", "auf": "mandant", "command": "bank_account.create", "time": "2026-03-31T09:00:00Z", "payload": {"name": "Geschäftskonto", "iban": "DE00000000000000000001", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01"}, "notice": "erfundene IBAN; leakguard: allow", "merke": {"bank": "bank_account_id"}},
     {
       "als": "account",
       "auf": "mandant",
-      "command": "konto.anlegen",
+      "command": "konto.create",
       "payload": {
-        "nummer": "1810",
-        "art": "aktiv",
-        "bezeichnung": "Tagesgeldkonto (eigenes Konto)"
+        "number": "1810",
+        "kind": "aktiv",
+        "name": "Tagesgeldkonto (eigenes Konto)"
       }
     },
-    {"als": "account", "auf": "mandant", "command": "bankkonto.anlegen", "payload": {"name": "Tagesgeld", "iban": "DE00000000000000000002", "konto": "1810", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01"}, "hinweis": "erfundene IBAN; leakguard: allow", "merke": {"tagesgeld": "bankkonto_id"}},
+    {"als": "account", "auf": "mandant", "command": "bank_account.create", "payload": {"name": "Tagesgeld", "iban": "DE00000000000000000002", "konto": "1810", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01"}, "notice": "erfundene IBAN; leakguard: allow", "merke": {"tagesgeld": "bank_account_id"}},
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankprofil.anlegen",
+      "command": "bank_profile.create",
       "payload": {
         "name": "Hausbank (Kopie des Beispielprofils)",
-        "profil": {
+        "profile": {
           "trennzeichen": ";",
           "kodierung": "utf-8",
           "kopfzeilen": 1,
@@ -1543,50 +1543,50 @@
           "datumsformat": "TT.MM.JJJJ",
           "dezimaltrenner": ",",
           "tausendertrenner": ".",
-          "spalten": {
+          "columns": {
             "buchungstag": 1,
             "valuta": 2,
             "name": 3,
             "iban": 4,
             "verwendungszweck": 5,
-            "betrag": 6,
+            "amount": 6,
             "saldo": 7,
             "bankreferenz": 8
           },
           "vorzeichen": {
-            "art": "im_betrag"
+            "kind": "im_betrag"
           }
         }
       },
       "merke": {
-        "profil": "profil_id"
+        "profil": "profile_id"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankdatei.importieren",
+      "command": "bank_file.import",
       "payload": {
-        "bankkonto_id": "$bank",
-        "inhalt": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPCEtLSBTeW50aGV0aWMgc3RhdGVtZW50IG9mIHRoZSBNdXN0ZXIgR21iSDsgbmFtZXMsIGFjY291bnRzIGFuZCByZWZlcmVuY2VzIGFyZSBpbnZlbnRlZC4gLS0+CjxEb2N1bWVudCB4bWxucz0idXJuOmlzbzpzdGQ6aXNvOjIwMDIyOnRlY2g6eHNkOmNhbXQuMDUzLjAwMS4wOCI+CiAgPEJrVG9Dc3RtclN0bXQ+CiAgICA8R3JwSGRyPgogICAgICA8TXNnSWQ+TVVTVEVSLU1TRy0xLTAwMDE8L01zZ0lkPgogICAgICA8Q3JlRHRUbT4yMDI2LTAxLTI4VDIwOjAwOjAwKzAxOjAwPC9DcmVEdFRtPgogICAgPC9HcnBIZHI+CiAgICA8U3RtdD4KICAgICAgPElkPk1VU1RFUi1TVE1ULTEtMDAwMTwvSWQ+CiAgICAgIDxTdG10UGdudG4+PFBnTmI+MTwvUGdOYj48TGFzdFBnSW5kPnRydWU8L0xhc3RQZ0luZD48L1N0bXRQZ250bj4KICAgICAgPEVsY3RybmNTZXFOYj4xPC9FbGN0cm5jU2VxTmI+CiAgICAgIDxBY2N0PgogICAgICAgIDxJZD48SUJBTj5ERTAwMDAwMDAwMDAwMDAwMDAwMDAxPC9JQkFOPjwvSWQ+CiAgICAgICAgPENjeT5FVVI8L0NjeT4KICAgICAgICA8T3ducj48Tm0+TXVzdGVyIEdtYkg8L05tPjwvT3ducj4KICAgICAgICA8U3Zjcj48RmluSW5zdG5JZD48QklDRkk+TVVTVERFRkZYWFg8L0JJQ0ZJPjwvRmluSW5zdG5JZD48L1N2Y3I+CiAgICAgIDwvQWNjdD4KICAgICAgPEJhbD4KICAgICAgICA8VHA+PENkT3JQcnRyeT48Q2Q+T1BCRDwvQ2Q+PC9DZE9yUHJ0cnk+PC9UcD4KICAgICAgICA8QW10IENjeT0iRVVSIj4wLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5DUkRUPC9DZHREYnRJbmQ+CiAgICAgICAgPER0PjxEdD4yMDI1LTEyLTMxPC9EdD48L0R0PgogICAgICA8L0JhbD4KICAgICAgPEJhbD4KICAgICAgICA8VHA+PENkT3JQcnRyeT48Q2Q+Q0xCRDwvQ2Q+PC9DZE9yUHJ0cnk+PC9UcD4KICAgICAgICA8QW10IENjeT0iRVVSIj4yMDQ5Ny41MDwvQW10PgogICAgICAgIDxDZHREYnRJbmQ+Q1JEVDwvQ2R0RGJ0SW5kPgogICAgICAgIDxEdD48RHQ+MjAyNi0wMS0yODwvRHQ+PC9EdD4KICAgICAgPC9CYWw+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjE8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MjUwMDAuMDA8L0FtdD4KICAgICAgICA8Q2R0RGJ0SW5kPkNSRFQ8L0NkdERidEluZD4KICAgICAgICA8U3RzPjxDZD5CT09LPC9DZD48L1N0cz4KICAgICAgICA8Qm9va2dEdD48RHQ+MjAyNi0wMS0wNTwvRHQ+PC9Cb29rZ0R0PgogICAgICAgIDxWYWxEdD48RHQ+MjAyNi0wMS0wNTwvRHQ+PC9WYWxEdD4KICAgICAgICA8QWNjdFN2Y3JSZWY+QkFOS1JFRi0yMDI2LTAxLTAxPC9BY2N0U3ZjclJlZj4KICAgICAgICA8TnRyeUR0bHM+CiAgICAgICAgICA8VHhEdGxzPgogICAgICAgICAgICA8QW10IENjeT0iRVVSIj4yNTAwMC4wMDwvQW10PgogICAgICAgICAgICA8Q2R0RGJ0SW5kPkNSRFQ8L0NkdERidEluZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8RGJ0cj48UHR5PjxObT5FcmlrYSBNdXN0ZXI8L05tPjwvUHR5PjwvRGJ0cj4KICAgICAgICAgICAgICA8RGJ0ckFjY3Q+PElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDQ8L0lCQU4+PC9JZD48L0RidHJBY2N0PgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+RWluemFobHVuZyBTdGFtbWthcGl0YWw8L1VzdHJkPjwvUm10SW5mPgogICAgICAgICAgPC9UeER0bHM+CiAgICAgICAgPC9OdHJ5RHRscz4KICAgICAgPC9OdHJ5PgogICAgICA8TnRyeT4KICAgICAgICA8TnRyeVJlZj4yPC9OdHJ5UmVmPgogICAgICAgIDxBbXQgQ2N5PSJFVVIiPjIwMC4wMDwvQW10PgogICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgIDxTdHM+PENkPkJPT0s8L0NkPjwvU3RzPgogICAgICAgIDxCb29rZ0R0PjxEdD4yMDI2LTAxLTA2PC9EdD48L0Jvb2tnRHQ+CiAgICAgICAgPFZhbER0PjxEdD4yMDI2LTAxLTA2PC9EdD48L1ZhbER0PgogICAgICAgIDxBY2N0U3ZjclJlZj5CQU5LUkVGLTIwMjYtMDEtMDI8L0FjY3RTdmNyUmVmPgogICAgICAgIDxOdHJ5RHRscz4KICAgICAgICAgIDxUeER0bHM+CiAgICAgICAgICAgIDxBbXQgQ2N5PSJFVVIiPjIwMC4wMDwvQW10PgogICAgICAgICAgICA8Q2R0RGJ0SW5kPkRCSVQ8L0NkdERidEluZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8Q2R0cj48UHR5PjxObT5NdXN0ZXIgR21iSDwvTm0+PC9QdHk+PC9DZHRyPgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+QmFyYWJoZWJ1bmcgV2VjaHNlbGdlbGQ8L1VzdHJkPjwvUm10SW5mPgogICAgICAgICAgPC9UeER0bHM+CiAgICAgICAgPC9OdHJ5RHRscz4KICAgICAgPC9OdHJ5PgogICAgICA8TnRyeT4KICAgICAgICA8TnRyeVJlZj4zPC9OdHJ5UmVmPgogICAgICAgIDxBbXQgQ2N5PSJFVVIiPjExOTAuMDA8L0FtdD4KICAgICAgICA8Q2R0RGJ0SW5kPkNSRFQ8L0NkdERidEluZD4KICAgICAgICA8U3RzPjxDZD5CT09LPC9DZD48L1N0cz4KICAgICAgICA8Qm9va2dEdD48RHQ+MjAyNi0wMS0xNTwvRHQ+PC9Cb29rZ0R0PgogICAgICAgIDxWYWxEdD48RHQ+MjAyNi0wMS0xNTwvRHQ+PC9WYWxEdD4KICAgICAgICA8QWNjdFN2Y3JSZWY+QkFOS1JFRi0yMDI2LTAxLTAzPC9BY2N0U3ZjclJlZj4KICAgICAgICA8TnRyeUR0bHM+CiAgICAgICAgICA8VHhEdGxzPgogICAgICAgICAgICA8QW10IENjeT0iRVVSIj4xMTkwLjAwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+Q1JEVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxEYnRyPjxQdHk+PE5tPkJlaXNwaWVsIEFHPC9ObT48L1B0eT48L0RidHI+CiAgICAgICAgICAgICAgPERidHJBY2N0PjxJZD48SUJBTj5ERTAwMDAwMDAwMDAwMDAwMDAwMDAzPC9JQkFOPjwvSWQ+PC9EYnRyQWNjdD4KICAgICAgICAgICAgPC9SbHRkUHRpZXM+CiAgICAgICAgICAgIDxSbXRJbmY+PFVzdHJkPkFSLTIwMjYtMDAxPC9Vc3RyZD48L1JtdEluZj4KICAgICAgICAgIDwvVHhEdGxzPgogICAgICAgIDwvTnRyeUR0bHM+CiAgICAgIDwvTnRyeT4KICAgICAgPE50cnk+CiAgICAgICAgPE50cnlSZWY+NDwvTnRyeVJlZj4KICAgICAgICA8QW10IENjeT0iRVVSIj41MDAwLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMjA8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMjA8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMjAyNi0wMS0wNDwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+NTAwMC4wMDwvQW10PgogICAgICAgICAgICA8Q2R0RGJ0SW5kPkRCSVQ8L0NkdERidEluZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8Q2R0cj48UHR5PjxObT5NdXN0ZXIgR21iSDwvTm0+PC9QdHk+PC9DZHRyPgogICAgICAgICAgICAgIDxDZHRyQWNjdD48SWQ+PElCQU4+REUwMDAwMDAwMDAwMDAwMDAwMDAwMjwvSUJBTj48L0lkPjwvQ2R0ckFjY3Q+CiAgICAgICAgICAgIDwvUmx0ZFB0aWVzPgogICAgICAgICAgICA8Um10SW5mPjxVc3RyZD5VbWJ1Y2h1bmcgYXVmIFRhZ2VzZ2VsZDwvVXN0cmQ+PC9SbXRJbmY+CiAgICAgICAgICA8L1R4RHRscz4KICAgICAgICA8L050cnlEdGxzPgogICAgICA8L050cnk+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjU8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MTcyLjUwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMjI8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMjI8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMjAyNi0wMS0wNTwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+MTcyLjUwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxDZHRyPjxQdHk+PE5tPlBhcGllciBNdXN0ZXIgS0c8L05tPjwvUHR5PjwvQ2R0cj4KICAgICAgICAgICAgICA8Q2R0ckFjY3Q+PElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDU8L0lCQU4+PC9JZD48L0NkdHJBY2N0PgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+UE0tMTwvVXN0cmQ+PC9SbXRJbmY+CiAgICAgICAgICA8L1R4RHRscz4KICAgICAgICA8L050cnlEdGxzPgogICAgICA8L050cnk+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjY8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MzIwLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMjg8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMjg8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMjAyNi0wMS0wNjwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+MzIwLjAwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxDZHRyPjxQdHk+PE5tPlZlcnNpY2hlcnVuZyBNdXN0ZXIgQUc8L05tPjwvUHR5PjwvQ2R0cj4KICAgICAgICAgICAgICA8Q2R0ckFjY3Q+PElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDU8L0lCQU4+PC9JZD48L0NkdHJBY2N0PgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+Vi0yMDI2PC9Vc3RyZD48L1JtdEluZj4KICAgICAgICAgIDwvVHhEdGxzPgogICAgICAgIDwvTnRyeUR0bHM+CiAgICAgIDwvTnRyeT4KICAgIDwvU3RtdD4KICA8L0JrVG9Dc3RtclN0bXQ+CjwvRG9jdW1lbnQ+Cg=="
+        "bank_account_id": "$bank",
+        "content": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPCEtLSBTeW50aGV0aWMgc3RhdGVtZW50IG9mIHRoZSBNdXN0ZXIgR21iSDsgbmFtZXMsIGFjY291bnRzIGFuZCByZWZlcmVuY2VzIGFyZSBpbnZlbnRlZC4gLS0+CjxEb2N1bWVudCB4bWxucz0idXJuOmlzbzpzdGQ6aXNvOjIwMDIyOnRlY2g6eHNkOmNhbXQuMDUzLjAwMS4wOCI+CiAgPEJrVG9Dc3RtclN0bXQ+CiAgICA8R3JwSGRyPgogICAgICA8TXNnSWQ+TVVTVEVSLU1TRy0xLTAwMDE8L01zZ0lkPgogICAgICA8Q3JlRHRUbT4yMDI2LTAxLTI4VDIwOjAwOjAwKzAxOjAwPC9DcmVEdFRtPgogICAgPC9HcnBIZHI+CiAgICA8U3RtdD4KICAgICAgPElkPk1VU1RFUi1TVE1ULTEtMDAwMTwvSWQ+CiAgICAgIDxTdG10UGdudG4+PFBnTmI+MTwvUGdOYj48TGFzdFBnSW5kPnRydWU8L0xhc3RQZ0luZD48L1N0bXRQZ250bj4KICAgICAgPEVsY3RybmNTZXFOYj4xPC9FbGN0cm5jU2VxTmI+CiAgICAgIDxBY2N0PgogICAgICAgIDxJZD48SUJBTj5ERTAwMDAwMDAwMDAwMDAwMDAwMDAxPC9JQkFOPjwvSWQ+CiAgICAgICAgPENjeT5FVVI8L0NjeT4KICAgICAgICA8T3ducj48Tm0+TXVzdGVyIEdtYkg8L05tPjwvT3ducj4KICAgICAgICA8U3Zjcj48RmluSW5zdG5JZD48QklDRkk+TVVTVERFRkZYWFg8L0JJQ0ZJPjwvRmluSW5zdG5JZD48L1N2Y3I+CiAgICAgIDwvQWNjdD4KICAgICAgPEJhbD4KICAgICAgICA8VHA+PENkT3JQcnRyeT48Q2Q+T1BCRDwvQ2Q+PC9DZE9yUHJ0cnk+PC9UcD4KICAgICAgICA8QW10IENjeT0iRVVSIj4wLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5DUkRUPC9DZHREYnRJbmQ+CiAgICAgICAgPER0PjxEdD4yMDI1LTEyLTMxPC9EdD48L0R0PgogICAgICA8L0JhbD4KICAgICAgPEJhbD4KICAgICAgICA8VHA+PENkT3JQcnRyeT48Q2Q+Q0xCRDwvQ2Q+PC9DZE9yUHJ0cnk+PC9UcD4KICAgICAgICA8QW10IENjeT0iRVVSIj4yMDQ5Ny41MDwvQW10PgogICAgICAgIDxDZHREYnRJbmQ+Q1JEVDwvQ2R0RGJ0SW5kPgogICAgICAgIDxEdD48RHQ+MjAyNi0wMS0yODwvRHQ+PC9EdD4KICAgICAgPC9CYWw+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjE8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MjUwMDAuMDA8L0FtdD4KICAgICAgICA8Q2R0RGJ0SW5kPkNSRFQ8L0NkdERidEluZD4KICAgICAgICA8U3RzPjxDZD5CT09LPC9DZD48L1N0cz4KICAgICAgICA8Qm9va2dEdD48RHQ+MjAyNi0wMS0wNTwvRHQ+PC9Cb29rZ0R0PgogICAgICAgIDxWYWxEdD48RHQ+MjAyNi0wMS0wNTwvRHQ+PC9WYWxEdD4KICAgICAgICA8QWNjdFN2Y3JSZWY+QkFOS1JFRi0yMDI2LTAxLTAxPC9BY2N0U3ZjclJlZj4KICAgICAgICA8TnRyeUR0bHM+CiAgICAgICAgICA8VHhEdGxzPgogICAgICAgICAgICA8QW10IENjeT0iRVVSIj4yNTAwMC4wMDwvQW10PgogICAgICAgICAgICA8Q2R0RGJ0SW5kPkNSRFQ8L0NkdERidEluZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8RGJ0cj48UHR5PjxObT5FcmlrYSBNdXN0ZXI8L05tPjwvUHR5PjwvRGJ0cj4KICAgICAgICAgICAgICA8RGJ0ckFjY3Q+PElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDQ8L0lCQU4+PC9JZD48L0RidHJBY2N0PgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+RWluemFobHVuZyBTdGFtbWthcGl0YWw8L1VzdHJkPjwvUm10SW5mPgogICAgICAgICAgPC9UeER0bHM+CiAgICAgICAgPC9OdHJ5RHRscz4KICAgICAgPC9OdHJ5PgogICAgICA8TnRyeT4KICAgICAgICA8TnRyeVJlZj4yPC9OdHJ5UmVmPgogICAgICAgIDxBbXQgQ2N5PSJFVVIiPjIwMC4wMDwvQW10PgogICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgIDxTdHM+PENkPkJPT0s8L0NkPjwvU3RzPgogICAgICAgIDxCb29rZ0R0PjxEdD4yMDI2LTAxLTA2PC9EdD48L0Jvb2tnRHQ+CiAgICAgICAgPFZhbER0PjxEdD4yMDI2LTAxLTA2PC9EdD48L1ZhbER0PgogICAgICAgIDxBY2N0U3ZjclJlZj5CQU5LUkVGLTIwMjYtMDEtMDI8L0FjY3RTdmNyUmVmPgogICAgICAgIDxOdHJ5RHRscz4KICAgICAgICAgIDxUeER0bHM+CiAgICAgICAgICAgIDxBbXQgQ2N5PSJFVVIiPjIwMC4wMDwvQW10PgogICAgICAgICAgICA8Q2R0RGJ0SW5kPkRCSVQ8L0NkdERidEluZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8Q2R0cj48UHR5PjxObT5NdXN0ZXIgR21iSDwvTm0+PC9QdHk+PC9DZHRyPgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+QmFyYWJoZWJ1bmcgV2VjaHNlbGdlbGQ8L1VzdHJkPjwvUm10SW5mPgogICAgICAgICAgPC9UeER0bHM+CiAgICAgICAgPC9OdHJ5RHRscz4KICAgICAgPC9OdHJ5PgogICAgICA8TnRyeT4KICAgICAgICA8TnRyeVJlZj4zPC9OdHJ5UmVmPgogICAgICAgIDxBbXQgQ2N5PSJFVVIiPjExOTAuMDA8L0FtdD4KICAgICAgICA8Q2R0RGJ0SW5kPkNSRFQ8L0NkdERidEluZD4KICAgICAgICA8U3RzPjxDZD5CT09LPC9DZD48L1N0cz4KICAgICAgICA8Qm9va2dEdD48RHQ+MjAyNi0wMS0xNTwvRHQ+PC9Cb29rZ0R0PgogICAgICAgIDxWYWxEdD48RHQ+MjAyNi0wMS0xNTwvRHQ+PC9WYWxEdD4KICAgICAgICA8QWNjdFN2Y3JSZWY+QkFOS1JFRi0yMDI2LTAxLTAzPC9BY2N0U3ZjclJlZj4KICAgICAgICA8TnRyeUR0bHM+CiAgICAgICAgICA8VHhEdGxzPgogICAgICAgICAgICA8QW10IENjeT0iRVVSIj4xMTkwLjAwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+Q1JEVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxEYnRyPjxQdHk+PE5tPkJlaXNwaWVsIEFHPC9ObT48L1B0eT48L0RidHI+CiAgICAgICAgICAgICAgPERidHJBY2N0PjxJZD48SUJBTj5ERTAwMDAwMDAwMDAwMDAwMDAwMDAzPC9JQkFOPjwvSWQ+PC9EYnRyQWNjdD4KICAgICAgICAgICAgPC9SbHRkUHRpZXM+CiAgICAgICAgICAgIDxSbXRJbmY+PFVzdHJkPkFSLTIwMjYtMDAxPC9Vc3RyZD48L1JtdEluZj4KICAgICAgICAgIDwvVHhEdGxzPgogICAgICAgIDwvTnRyeUR0bHM+CiAgICAgIDwvTnRyeT4KICAgICAgPE50cnk+CiAgICAgICAgPE50cnlSZWY+NDwvTnRyeVJlZj4KICAgICAgICA8QW10IENjeT0iRVVSIj41MDAwLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMjA8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMjA8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMjAyNi0wMS0wNDwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+NTAwMC4wMDwvQW10PgogICAgICAgICAgICA8Q2R0RGJ0SW5kPkRCSVQ8L0NkdERidEluZD4KICAgICAgICAgICAgPFJsdGRQdGllcz4KICAgICAgICAgICAgICA8Q2R0cj48UHR5PjxObT5NdXN0ZXIgR21iSDwvTm0+PC9QdHk+PC9DZHRyPgogICAgICAgICAgICAgIDxDZHRyQWNjdD48SWQ+PElCQU4+REUwMDAwMDAwMDAwMDAwMDAwMDAwMjwvSUJBTj48L0lkPjwvQ2R0ckFjY3Q+CiAgICAgICAgICAgIDwvUmx0ZFB0aWVzPgogICAgICAgICAgICA8Um10SW5mPjxVc3RyZD5VbWJ1Y2h1bmcgYXVmIFRhZ2VzZ2VsZDwvVXN0cmQ+PC9SbXRJbmY+CiAgICAgICAgICA8L1R4RHRscz4KICAgICAgICA8L050cnlEdGxzPgogICAgICA8L050cnk+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjU8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MTcyLjUwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMjI8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMjI8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMjAyNi0wMS0wNTwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+MTcyLjUwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxDZHRyPjxQdHk+PE5tPlBhcGllciBNdXN0ZXIgS0c8L05tPjwvUHR5PjwvQ2R0cj4KICAgICAgICAgICAgICA8Q2R0ckFjY3Q+PElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDU8L0lCQU4+PC9JZD48L0NkdHJBY2N0PgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+UE0tMTwvVXN0cmQ+PC9SbXRJbmY+CiAgICAgICAgICA8L1R4RHRscz4KICAgICAgICA8L050cnlEdGxzPgogICAgICA8L050cnk+CiAgICAgIDxOdHJ5PgogICAgICAgIDxOdHJ5UmVmPjY8L050cnlSZWY+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MzIwLjAwPC9BbXQ+CiAgICAgICAgPENkdERidEluZD5EQklUPC9DZHREYnRJbmQ+CiAgICAgICAgPFN0cz48Q2Q+Qk9PSzwvQ2Q+PC9TdHM+CiAgICAgICAgPEJvb2tnRHQ+PER0PjIwMjYtMDEtMjg8L0R0PjwvQm9va2dEdD4KICAgICAgICA8VmFsRHQ+PER0PjIwMjYtMDEtMjg8L0R0PjwvVmFsRHQ+CiAgICAgICAgPEFjY3RTdmNyUmVmPkJBTktSRUYtMjAyNi0wMS0wNjwvQWNjdFN2Y3JSZWY+CiAgICAgICAgPE50cnlEdGxzPgogICAgICAgICAgPFR4RHRscz4KICAgICAgICAgICAgPEFtdCBDY3k9IkVVUiI+MzIwLjAwPC9BbXQ+CiAgICAgICAgICAgIDxDZHREYnRJbmQ+REJJVDwvQ2R0RGJ0SW5kPgogICAgICAgICAgICA8Umx0ZFB0aWVzPgogICAgICAgICAgICAgIDxDZHRyPjxQdHk+PE5tPlZlcnNpY2hlcnVuZyBNdXN0ZXIgQUc8L05tPjwvUHR5PjwvQ2R0cj4KICAgICAgICAgICAgICA8Q2R0ckFjY3Q+PElkPjxJQkFOPkRFMDAwMDAwMDAwMDAwMDAwMDAwMDU8L0lCQU4+PC9JZD48L0NkdHJBY2N0PgogICAgICAgICAgICA8L1JsdGRQdGllcz4KICAgICAgICAgICAgPFJtdEluZj48VXN0cmQ+Vi0yMDI2PC9Vc3RyZD48L1JtdEluZj4KICAgICAgICAgIDwvVHhEdGxzPgogICAgICAgIDwvTnRyeUR0bHM+CiAgICAgIDwvTnRyeT4KICAgIDwvU3RtdD4KICA8L0JrVG9Dc3RtclN0bXQ+CjwvRG9jdW1lbnQ+Cg=="
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankdatei.importieren",
+      "command": "bank_file.import",
       "payload": {
-        "bankkonto_id": "$tagesgeld",
-        "inhalt": "OjIwOk1VU1RFUjAwMDEKOjI1OkRFMDAwMDAwMDAwMDAwMDAwMDAwMDIKOjI4QzoxLzEKOjYwRjpDMjUxMjMxRVVSMCwwMAo6NjE6MjYwMTIwMDEyMENSNTAwMCwwME5UUkZOT05SRUYvL0JBTktSRUYtMjAyNi0wMS0wMQo6ODY6MTY2PzAwU0VQQS1VRUJFUldFSVNVTkc/MjBTVldaK1VtYnVjaHVuZyB2b20gR2VzY2jDpGZ0c2tvbnRvCj8zME1VU1RERUZGWFhYPzMxREUwMDAwMDAwMDAwMDAwMDAwMDAwMT8zMk11c3RlciBHbWJICjo2MkY6QzI2MDEyMEVVUjUwMDAsMDAKLQo="
+        "bank_account_id": "$tagesgeld",
+        "content": "OjIwOk1VU1RFUjAwMDEKOjI1OkRFMDAwMDAwMDAwMDAwMDAwMDAwMDIKOjI4QzoxLzEKOjYwRjpDMjUxMjMxRVVSMCwwMAo6NjE6MjYwMTIwMDEyMENSNTAwMCwwME5UUkZOT05SRUYvL0JBTktSRUYtMjAyNi0wMS0wMQo6ODY6MTY2PzAwU0VQQS1VRUJFUldFSVNVTkc/MjBTVldaK1VtYnVjaHVuZyB2b20gR2VzY2jDpGZ0c2tvbnRvCj8zME1VU1RERUZGWFhYPzMxREUwMDAwMDAwMDAwMDAwMDAwMDAwMT8zMk11c3RlciBHbWJICjo2MkY6QzI2MDEyMEVVUjUwMDAsMDAKLQo="
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankdatei.importieren",
+      "command": "bank_file.import",
       "payload": {
-        "bankkonto_id": "$bank",
-        "inhalt": "OjIwOk1VU1RFUjAwMDIKOjI1OkRFMDAwMDAwMDAwMDAwMDAwMDAwMDEKOjI4QzoyLzEKOjYwRjpDMjYwMTMxRVVSMjA0OTcsNTAKOjYxOjI2MDIwNTAyMDVDUjIwMDAsMDBOVFJGTk9OUkVGLy9CQU5LUkVGLTIwMjYtMDItMDEKOjg2OjE2Nj8wMFNFUEEtVUVCRVJXRUlTVU5HPzIwU1ZXWitBUi0yMDI2LTAwMwo/MzBNVVNUREVGRlhYWD8zMURFMDAwMDAwMDAwMDAwMDAwMDAwMDM/MzJCZWlzcGllbCBTQQo6NjE6MjYwMjEwMDIxMENSMTUwMCwwME5UUkZOT05SRUYvL0JBTktSRUYtMjAyNi0wMi0wMgo6ODY6MTY2PzAwU0VQQS1VRUJFUldFSVNVTkc/MjBTVldaK0FSLTIwMjYtMDA0Cj8zME1VU1RERUZGWFhYPzMxREUwMDAwMDAwMDAwMDAwMDAwMDAwMz8zMkV4YW1wbGUgSW5jLgo6NjE6MjYwMjE0MDIxNERSMjAwLDAwTlRSRk5PTlJFRi8vQkFOS1JFRi0yMDI2LTAyLTAzCjo4NjoxNjY/MDBTRVBBLVVFQkVSV0VJU1VORz8yMFNWV1orQy0xMDAKPzMwTVVTVERFRkZYWFg/MzFERTAwMDAwMDAwMDAwMDAwMDAwMDA1PzMyQ2xvdWQgTXVzdGVyIFNBUkwKOjYxOjI2MDIxNjAyMTZEUjEwMCwwME5UUkZOT05SRUYvL0JBTktSRUYtMjAyNi0wMi0wNAo6ODY6MTY2PzAwU0VQQS1VRUJFUldFSVNVTkc/MjBTVldaK0UtNwo/MzBNVVNUREVGRlhYWD8zMURFMDAwMDAwMDAwMDAwMDAwMDAwMDU/MzJWZXJsYWcgTXVzdGVyIEJWCjo2MToyNjAyMTgwMjE4RFI0MDAsMDBOVFJGTk9OUkVGLy9CQU5LUkVGLTIwMjYtMDItMDUKOjg2OjE2Nj8wMFNFUEEtVUVCRVJXRUlTVU5HPzIwU1ZXWitJTlYtNDAwCj8zME1VU1RERUZGWFhYPzMxREUwMDAwMDAwMDAwMDAwMDAwMDAwNT8zMlNvZnR3YXJlIE11c3RlciBJbmMuCjo2MToyNjAyMjYwMjI2RFIxMDAwLDAwTlRSRk5PTlJFRi8vQkFOS1JFRi0yMDI2LTAyLTA2Cjo4NjoxNjY/MDBTRVBBLVVFQkVSV0VJU1VORz8yMFNWV1orV2FyZW5laW5rYXVmIEZlYnJ1YXIKPzMwTVVTVERFRkZYWFg/MzFERTAwMDAwMDAwMDAwMDAwMDAwMDA1PzMyV2FyZW4gTXVzdGVyIFNSTAo6NjE6MjYwMjI3MDIyN0RSMTAsMDBOVFJGTk9OUkVGLy9CQU5LUkVGLTIwMjYtMDItMDcKOjg2OjE2Nj8wMFNFUEEtVUVCRVJXRUlTVU5HPzIwU1ZXWitLb250b2bDvGhydW5nIEZlYnJ1YXIKPzMwTVVTVERFRkZYWFg/MzJNdXN0ZXJiYW5rCjo2MkY6QzI2MDIyN0VVUjIyMjg3LDUwCi0K"
+        "bank_account_id": "$bank",
+        "content": "OjIwOk1VU1RFUjAwMDIKOjI1OkRFMDAwMDAwMDAwMDAwMDAwMDAwMDEKOjI4QzoyLzEKOjYwRjpDMjYwMTMxRVVSMjA0OTcsNTAKOjYxOjI2MDIwNTAyMDVDUjIwMDAsMDBOVFJGTk9OUkVGLy9CQU5LUkVGLTIwMjYtMDItMDEKOjg2OjE2Nj8wMFNFUEEtVUVCRVJXRUlTVU5HPzIwU1ZXWitBUi0yMDI2LTAwMwo/MzBNVVNUREVGRlhYWD8zMURFMDAwMDAwMDAwMDAwMDAwMDAwMDM/MzJCZWlzcGllbCBTQQo6NjE6MjYwMjEwMDIxMENSMTUwMCwwME5UUkZOT05SRUYvL0JBTktSRUYtMjAyNi0wMi0wMgo6ODY6MTY2PzAwU0VQQS1VRUJFUldFSVNVTkc/MjBTVldaK0FSLTIwMjYtMDA0Cj8zME1VU1RERUZGWFhYPzMxREUwMDAwMDAwMDAwMDAwMDAwMDAwMz8zMkV4YW1wbGUgSW5jLgo6NjE6MjYwMjE0MDIxNERSMjAwLDAwTlRSRk5PTlJFRi8vQkFOS1JFRi0yMDI2LTAyLTAzCjo4NjoxNjY/MDBTRVBBLVVFQkVSV0VJU1VORz8yMFNWV1orQy0xMDAKPzMwTVVTVERFRkZYWFg/MzFERTAwMDAwMDAwMDAwMDAwMDAwMDA1PzMyQ2xvdWQgTXVzdGVyIFNBUkwKOjYxOjI2MDIxNjAyMTZEUjEwMCwwME5UUkZOT05SRUYvL0JBTktSRUYtMjAyNi0wMi0wNAo6ODY6MTY2PzAwU0VQQS1VRUJFUldFSVNVTkc/MjBTVldaK0UtNwo/MzBNVVNUREVGRlhYWD8zMURFMDAwMDAwMDAwMDAwMDAwMDAwMDU/MzJWZXJsYWcgTXVzdGVyIEJWCjo2MToyNjAyMTgwMjE4RFI0MDAsMDBOVFJGTk9OUkVGLy9CQU5LUkVGLTIwMjYtMDItMDUKOjg2OjE2Nj8wMFNFUEEtVUVCRVJXRUlTVU5HPzIwU1ZXWitJTlYtNDAwCj8zME1VU1RERUZGWFhYPzMxREUwMDAwMDAwMDAwMDAwMDAwMDAwNT8zMlNvZnR3YXJlIE11c3RlciBJbmMuCjo2MToyNjAyMjYwMjI2RFIxMDAwLDAwTlRSRk5PTlJFRi8vQkFOS1JFRi0yMDI2LTAyLTA2Cjo4NjoxNjY/MDBTRVBBLVVFQkVSV0VJU1VORz8yMFNWV1orV2FyZW5laW5rYXVmIEZlYnJ1YXIKPzMwTVVTVERFRkZYWFg/MzFERTAwMDAwMDAwMDAwMDAwMDAwMDA1PzMyV2FyZW4gTXVzdGVyIFNSTAo6NjE6MjYwMjI3MDIyN0RSMTAsMDBOVFJGTk9OUkVGLy9CQU5LUkVGLTIwMjYtMDItMDcKOjg2OjE2Nj8wMFNFUEEtVUVCRVJXRUlTVU5HPzIwU1ZXWitLb250b2bDvGhydW5nIEZlYnJ1YXIKPzMwTVVTVERFRkZYWFg/MzJNdXN0ZXJiYW5rCjo2MkY6QzI2MDIyN0VVUjIyMjg3LDUwCi0K"
       },
       "merke": {
         "feb_waren": "umsatz_ids.5"
@@ -1595,11 +1595,11 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankdatei.importieren",
+      "command": "bank_file.import",
       "payload": {
-        "bankkonto_id": "$bank",
-        "inhalt": "QnVjaHVuZ3N0YWc7VmFsdXRhO05hbWU7SUJBTjtWZXJ3ZW5kdW5nc3p3ZWNrO0JldHJhZztTYWxkbztCYW5rcmVmZXJlbnoKMDIuMDMuMjAyNjswMi4wMy4yMDI2O0V4YW1wbGUgTHRkLjtERTAwMDAwMDAwMDAwMDAwMDAwMDAzO0FSLTIwMjYtMDA2OzYwMCwwMDsyMi44ODcsNTA7QkFOS1JFRi0yMDI2LTAzLTAxCjA0LjAzLjIwMjY7MDQuMDMuMjAyNjtCZWlzcGllbCBBRztERTAwMDAwMDAwMDAwMDAwMDAwMDAzO0FSLTIwMjYtMDA3OzUwMCwwMDsyMy4zODcsNTA7QkFOS1JFRi0yMDI2LTAzLTAyCjA4LjAzLjIwMjY7MDguMDMuMjAyNjtCb29rcyBNdXN0ZXIgTHRkLjtERTAwMDAwMDAwMDAwMDAwMDAwMDA1O0JLLTk7LTEwMCwwMDsyMy4yODcsNTA7QkFOS1JFRi0yMDI2LTAzLTAzCjE2LjAzLjIwMjY7MTYuMDMuMjAyNjtHcnVuZHN0w7xjayBNdXN0ZXIgR21iSDtERTAwMDAwMDAwMDAwMDAwMDAwMDA1O0thdWZwcmVpcyBMYWdlcmZsw6RjaGU7LTEwLjAwMCwwMDsxMy4yODcsNTA7QkFOS1JFRi0yMDI2LTAzLTA0CjIwLjAzLjIwMjY7MjAuMDMuMjAyNjtCZXJhdHVuZyBNdXN0ZXI7REUwMDAwMDAwMDAwMDAwMDAwMDAwNTtCLTE7LTIzOCwwMDsxMy4wNDksNTA7QkFOS1JFRi0yMDI2LTAzLTA1CjI1LjAzLjIwMjY7MjUuMDMuMjAyNjtCYXUgTXVzdGVyIEdtYkg7REUwMDAwMDAwMDAwMDAwMDAwMDAwNjtBUi0yMDI2LTAwOCBUZWlsemFobHVuZzsxLjAwMCwwMDsxNC4wNDksNTA7QkFOS1JFRi0yMDI2LTAzLTA2CjI2LjAzLjIwMjY7MjYuMDMuMjAyNjtCZWlzcGllbCBBRztERTAwMDAwMDAwMDAwMDAwMDAwMDAzO0FSLTIwMjYtMDAyIEFSLTIwMjYtMDA1OzkwNywwMDsxNC45NTYsNTA7QkFOS1JFRi0yMDI2LTAzLTA3CjI3LjAzLjIwMjY7MjcuMDMuMjAyNjtUZWxlZm9uIE11c3RlciBBRztERTAwMDAwMDAwMDAwMDAwMDAwMDA1O1QtMzstNTksNTA7MTQuODk3LDAwO0JBTktSRUYtMjAyNi0wMy0wOAo=",
-        "profil_id": "$profil"
+        "bank_account_id": "$bank",
+        "content": "QnVjaHVuZ3N0YWc7VmFsdXRhO05hbWU7SUJBTjtWZXJ3ZW5kdW5nc3p3ZWNrO0JldHJhZztTYWxkbztCYW5rcmVmZXJlbnoKMDIuMDMuMjAyNjswMi4wMy4yMDI2O0V4YW1wbGUgTHRkLjtERTAwMDAwMDAwMDAwMDAwMDAwMDAzO0FSLTIwMjYtMDA2OzYwMCwwMDsyMi44ODcsNTA7QkFOS1JFRi0yMDI2LTAzLTAxCjA0LjAzLjIwMjY7MDQuMDMuMjAyNjtCZWlzcGllbCBBRztERTAwMDAwMDAwMDAwMDAwMDAwMDAzO0FSLTIwMjYtMDA3OzUwMCwwMDsyMy4zODcsNTA7QkFOS1JFRi0yMDI2LTAzLTAyCjA4LjAzLjIwMjY7MDguMDMuMjAyNjtCb29rcyBNdXN0ZXIgTHRkLjtERTAwMDAwMDAwMDAwMDAwMDAwMDA1O0JLLTk7LTEwMCwwMDsyMy4yODcsNTA7QkFOS1JFRi0yMDI2LTAzLTAzCjE2LjAzLjIwMjY7MTYuMDMuMjAyNjtHcnVuZHN0w7xjayBNdXN0ZXIgR21iSDtERTAwMDAwMDAwMDAwMDAwMDAwMDA1O0thdWZwcmVpcyBMYWdlcmZsw6RjaGU7LTEwLjAwMCwwMDsxMy4yODcsNTA7QkFOS1JFRi0yMDI2LTAzLTA0CjIwLjAzLjIwMjY7MjAuMDMuMjAyNjtCZXJhdHVuZyBNdXN0ZXI7REUwMDAwMDAwMDAwMDAwMDAwMDAwNTtCLTE7LTIzOCwwMDsxMy4wNDksNTA7QkFOS1JFRi0yMDI2LTAzLTA1CjI1LjAzLjIwMjY7MjUuMDMuMjAyNjtCYXUgTXVzdGVyIEdtYkg7REUwMDAwMDAwMDAwMDAwMDAwMDAwNjtBUi0yMDI2LTAwOCBUZWlsemFobHVuZzsxLjAwMCwwMDsxNC4wNDksNTA7QkFOS1JFRi0yMDI2LTAzLTA2CjI2LjAzLjIwMjY7MjYuMDMuMjAyNjtCZWlzcGllbCBBRztERTAwMDAwMDAwMDAwMDAwMDAwMDAzO0FSLTIwMjYtMDAyIEFSLTIwMjYtMDA1OzkwNywwMDsxNC45NTYsNTA7QkFOS1JFRi0yMDI2LTAzLTA3CjI3LjAzLjIwMjY7MjcuMDMuMjAyNjtUZWxlZm9uIE11c3RlciBBRztERTAwMDAwMDAwMDAwMDAwMDAwMDA1O1QtMzstNTksNTA7MTQuODk3LDAwO0JBTktSRUYtMjAyNi0wMy0wOAo=",
+        "profile_id": "$profil"
       },
       "merke": {
         "mar_teil": "umsatz_ids.5",
@@ -1609,13 +1609,13 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankumsaetze.passende_zuordnen",
+      "command": "bank_transaction.assign_matching",
       "payload": {}
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankumsatz.zuordnen",
+      "command": "bank_transaction.assign",
       "payload": {
         "umsatz_id": "$feb_waren",
         "posten": [
@@ -1626,7 +1626,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankumsatz.zuordnen",
+      "command": "bank_transaction.assign",
       "payload": {
         "umsatz_id": "$mar_teil",
         "posten": [
@@ -1637,7 +1637,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "bankumsatz.zuordnen",
+      "command": "bank_transaction.assign",
       "payload": {
         "umsatz_id": "$mar_zwei",
         "posten": [
@@ -1649,19 +1649,19 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "organkreis.beantworten",
+      "command": "organkreis.answer",
       "payload": {
-        "antwort": "nein"
+        "answer": "nein"
       },
-      "zeit": "2026-04-01T08:00:00Z"
+      "time": "2026-04-01T08:00:00Z"
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.extern_erfassen",
+      "command": "filing.record_external",
       "payload": {
         "meldung": "ustva-2026-01",
-        "uebermittelt_am": "2026-02-09",
+        "transmitted_on": "2026-02-09",
         "transferticket": "et-muster-2026-01",
         "werte": {
           "81": "1000",
@@ -1670,18 +1670,18 @@
           "83": "174.50"
         }
       },
-      "zeit": "2026-04-01T08:30:00Z",
-      "begruendung": "Voranmeldung Januar vor der Nutzung des Produkts in Mein ELSTER abgegeben"
+      "time": "2026-04-01T08:30:00Z",
+      "rationale": "Voranmeldung Januar vor der Nutzung des Produkts in Mein ELSTER abgegeben"
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwOQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAwOQolJUVPRgo="
       },
-      "zeit": "2026-04-10T09:00:00Z",
+      "time": "2026-04-10T09:00:00Z",
       "merke": {
         "h101": "hash"
       }
@@ -1689,12 +1689,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h101"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b101": "beleg_id"
@@ -1703,7 +1703,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b101",
         "belegdaten": {
@@ -1712,26 +1712,26 @@
           "belegdatum": "2026-04-10",
           "leistungsdatum": "2026-04-10",
           "rechnungsnummer": "AR-2026-009",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_inland_19",
+              "category": "erloes_inland_19",
               "netto": "2000.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQsO8cm9iZWRhcmYgQXByaWwKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQsO8cm9iZWRhcmYgQXByaWwKJSVFT0YK"
       },
-      "zeit": "2026-04-20T09:00:00Z",
+      "time": "2026-04-20T09:00:00Z",
       "merke": {
         "h102": "hash"
       }
@@ -1739,12 +1739,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h102"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b102": "beleg_id"
@@ -1753,7 +1753,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b102",
         "belegdaten": {
@@ -1762,25 +1762,25 @@
           "belegdatum": "2026-04-20",
           "leistungsdatum": "2026-04-20",
           "rechnungsnummer": "PM-2",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "buerobedarf",
+              "category": "buerobedarf",
               "netto": "100.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.lesen",
+      "command": "filing.get",
       "payload": {
         "meldung": "ustva-2026-04"
       },
-      "zeit": "2026-05-08T09:00:00Z",
+      "time": "2026-05-08T09:00:00Z",
       "abfrage": true,
       "merke": {
         "ustva_2026_04_hash": "stand_hash",
@@ -1790,18 +1790,18 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.freigeben",
+      "command": "filing.release",
       "payload": {
         "meldung": "ustva-2026-04",
         "hash": "$ustva_2026_04_hash",
         "werte": "$ustva_2026_04_werte",
-        "geprueft": true
+        "checked": true
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.uebermitteln",
+      "command": "filing.transmit",
       "payload": {
         "meldung": "ustva-2026-04",
         "weg": "von_hand"
@@ -1810,7 +1810,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.als_uebermittelt_vermerken",
+      "command": "filing.mark_as_transmitted",
       "payload": {
         "meldung": "ustva-2026-04",
         "transferticket": "et-muster-2026-04"
@@ -1819,12 +1819,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAxMAolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAxMAolJUVPRgo="
       },
-      "zeit": "2026-05-12T09:00:00Z",
+      "time": "2026-05-12T09:00:00Z",
       "merke": {
         "h103": "hash"
       }
@@ -1832,12 +1832,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h103"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b103": "beleg_id"
@@ -1846,7 +1846,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b103",
         "belegdaten": {
@@ -1855,26 +1855,26 @@
           "belegdatum": "2026-05-12",
           "leistungsdatum": "2026-05-12",
           "rechnungsnummer": "AR-2026-010",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_inland_19",
+              "category": "erloes_inland_19",
               "netto": "3000.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVGVsZWZvbiBNYWkKJSVFT0YK"
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVGVsZWZvbiBNYWkKJSVFT0YK"
       },
-      "zeit": "2026-05-18T09:00:00Z",
+      "time": "2026-05-18T09:00:00Z",
       "merke": {
         "h104": "hash"
       }
@@ -1882,12 +1882,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h104"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b104": "beleg_id"
@@ -1896,7 +1896,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b104",
         "belegdaten": {
@@ -1905,25 +1905,25 @@
           "belegdatum": "2026-05-18",
           "leistungsdatum": "2026-05-18",
           "rechnungsnummer": "T-5",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "telefon_internet",
+              "category": "telefon_internet",
               "netto": "50.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.lesen",
+      "command": "filing.get",
       "payload": {
         "meldung": "ustva-2026-05"
       },
-      "zeit": "2026-06-08T09:00:00Z",
+      "time": "2026-06-08T09:00:00Z",
       "abfrage": true,
       "merke": {
         "ustva_2026_05_hash": "stand_hash",
@@ -1933,18 +1933,18 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.freigeben",
+      "command": "filing.release",
       "payload": {
         "meldung": "ustva-2026-05",
         "hash": "$ustva_2026_05_hash",
         "werte": "$ustva_2026_05_werte",
-        "geprueft": true
+        "checked": true
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.uebermitteln",
+      "command": "filing.transmit",
       "payload": {
         "meldung": "ustva-2026-05",
         "weg": "von_hand"
@@ -1953,7 +1953,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "meldung.als_uebermittelt_vermerken",
+      "command": "filing.mark_as_transmitted",
       "payload": {
         "meldung": "ustva-2026-05",
         "transferticket": "et-muster-2026-05"
@@ -1962,12 +1962,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGl6ZW56IEFwcmlsLCBzcMOkdCBnZWJ1Y2h0CiUlRU9GCg=="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGl6ZW56IEFwcmlsLCBzcMOkdCBnZWJ1Y2h0CiUlRU9GCg=="
       },
-      "zeit": "2026-06-10T09:00:00Z",
+      "time": "2026-06-10T09:00:00Z",
       "merke": {
         "h105": "hash"
       }
@@ -1975,12 +1975,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h105"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b105": "beleg_id"
@@ -1989,7 +1989,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b105",
         "belegdaten": {
@@ -1998,27 +1998,27 @@
           "belegdatum": "2026-04-28",
           "leistungsdatum": "2026-04-28",
           "rechnungsnummer": "L-4",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "buerobedarf",
+              "category": "buerobedarf",
               "netto": "400.00",
               "steuersatz": "19"
             }
           ],
           "rechnung_erhalten_am": "2026-04-28"
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
     {
       "als": "account",
       "auf": "mandant",
-      "command": "datei.ablegen",
+      "command": "file.store",
       "payload": {
-        "medientyp": "application/pdf",
-        "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAxMQolJUVPRgo="
+        "media_type": "application/pdf",
+        "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQXVzZ2FuZ3NyZWNobnVuZyBBUi0yMDI2LTAxMQolJUVPRgo="
       },
-      "zeit": "2026-06-12T09:00:00Z",
+      "time": "2026-06-12T09:00:00Z",
       "merke": {
         "h106": "hash"
       }
@@ -2026,12 +2026,12 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "beleg.einliefern",
+      "command": "beleg.deliver",
       "payload": {
-        "seiten": [
+        "pages": [
           "$h106"
         ],
-        "kanal": "app"
+        "channel": "app"
       },
       "merke": {
         "b106": "beleg_id"
@@ -2040,7 +2040,7 @@
     {
       "als": "account",
       "auf": "mandant",
-      "command": "buchung.erfassen",
+      "command": "buchung.record",
       "payload": {
         "beleg_id": "$b106",
         "belegdaten": {
@@ -2049,100 +2049,100 @@
           "belegdatum": "2026-06-12",
           "leistungsdatum": "2026-06-12",
           "rechnungsnummer": "AR-2026-011",
-          "zeilen": [
+          "rows": [
             {
-              "kategorie": "erloes_inland_19",
+              "category": "erloes_inland_19",
               "netto": "1500.00",
               "steuersatz": "19"
             }
           ]
         },
-        "bezahlt": "bank"
+        "paid": "bank"
       }
     },
-    {"als": "account", "auf": "mandant", "command": "eingang.einstellungen", "payload": {}, "abfrage": true, "zustellen": true, "zeit": "2026-07-15T08:00:00Z"},
-    {"als": "account", "auf": "mandant", "command": "webhook.anlegen", "payload": {"url": "http://hooks.example.com:9/decuma", "ereignisse": ["buchung.gebucht"], "beschreibung": "Export an die Buchhaltungsablage"}, "merke": {"webhook": "webhook_id"}},
-    {"als": "account", "auf": "mandant", "command": "regel.anlegen", "payload": {"regel": {"name": "Kontierung Telefon Muster AG", "art": "kontierungsregel", "ausloeser": "vorgang.bereit", "bedingung": {"alle": [{"feld": "aussteller", "op": "enthaelt", "wert": "Telefon Muster AG"}, {"feld": "brutto", "op": "kleiner_gleich", "wert": "119.00"}]}, "aktion": {"command": "buchung.erfassen", "payload": {"vorgang_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "bezahlt": "bank", "belegdaten": {"aussteller": "{{aussteller}}", "belegdatum": "{{belegdatum}}", "leistungsdatum": "{{leistungsdatum}}", "rechnungsnummer": "{{rechnungsnummer}}", "brutto": "{{brutto}}", "zeilen": [{"kategorie": "telefon_internet", "brutto": "{{brutto}}", "steuersatz": "19"}]}}}}}, "merke": {"r1": "regel_id"}},
-    {"als": "account", "auf": "mandant", "command": "regel.aktivieren", "payload": {"regel_id": "$r1"}},
-    {"als": "account", "auf": "mandant", "command": "regel.anlegen", "payload": {"regel": {"name": "Buchung an den Export melden", "art": "webhook_aktion", "ausloeser": "buchung.gebucht", "bedingung": null, "aktion": {"command": "webhook.senden", "payload": {"webhook_id": "$webhook", "daten": {"buchung_id": "{{buchung_id}}", "nummer": "{{nummer}}"}}}}}, "merke": {"r3": "regel_id"}},
-    {"als": "account", "auf": "mandant", "command": "regel.aktivieren", "payload": {"regel_id": "$r3"}},
-    {"als": "account", "auf": "mandant", "command": "regel.anlegen", "payload": {"regel": {"name": "Passende Bankumsätze zuordnen", "art": "automatisierung", "ausloeser": "bankumsaetze.eingegangen", "bedingung": null, "aktion": {"command": "bankumsaetze.passende_zuordnen", "payload": {"bankkonto_id": "{{bankkonto_id}}"}}}}, "merke": {"r2": "regel_id"}},
-    {"als": "account", "auf": "mandant", "command": "regel.aktivieren", "payload": {"regel_id": "$r2"}},
-    {"als": "account", "auf": "mandant", "command": "regel.pausieren", "payload": {"regel_id": "$r2"}},
-    {"als": "account", "auf": "mandant", "command": "eingang_webhook.anlegen", "payload": {}},
-    {"als": "system", "auf": "mandant", "command": "eingang.webhook_einliefern", "payload": {"medientyp": "application/json", "inhalt": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTYiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xNiIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0xIiwgImJydXR0byI6ICI1OS41MCJ9fQ==", "sha256": "7c4c1eb3e4cb8739a7f41e0feffaf16aad33188b1d43903be40d5a95ef3f8aa9"}, "zeit": "2026-07-16T09:00:00Z", "zustellen": true},
-    {"als": "system", "auf": "mandant", "command": "eingang.webhook_einliefern", "payload": {"medientyp": "application/json", "inhalt": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTciLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xNyIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0yIiwgImJydXR0byI6ICI1OS41MCJ9fQ==", "sha256": "26157469ae91d212db8f7d29c94c4cbb0d6b38c761dee64233c20b527149491e"}, "zeit": "2026-07-17T09:00:00Z", "zustellen": true},
-    {"als": "system", "auf": "mandant", "command": "eingang.webhook_einliefern", "payload": {"medientyp": "application/json", "inhalt": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTgiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xOCIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0zIiwgImJydXR0byI6ICI3MS40MCJ9fQ==", "sha256": "116eda10c89e83a8954c32b378a953656fff7b20e8397cd843af73e8ebc9c23e"}, "zeit": "2026-07-18T09:00:00Z", "zustellen": true},
-    {"als": "account", "auf": "mandant", "command": "zugriff.einladen", "payload": {"email": "jonas.beispiel@example.com", "rechte": {"verwalten": true, "freigabe": false, "lohn": false}}, "merke": {"einladungslink": "link"}, "zeit": "2026-07-19T09:00:00Z"},
-    {"command": "einladung.registrieren", "payload": {"token": "$einladungslink", "passwort": "muster-passwort-2026", "anzeigename": "Jonas Beispiel"}, "merke": {"jonas": "account_id"}},
-    {"als": "jonas", "command": "benachrichtigung.einstellungen_setzen", "payload": {"frist_vorlauf_tage": 5}},
-    {"als": "jonas", "auf": "mandant", "command": "freigabe.anfragen", "payload": {"meldung": "ustva-2026-06"}, "zustellen": true},
-    {"als": "account", "auf": "mandant", "command": "email_empfang.adresse_anlegen", "payload": {}, "merke": {"adresse": "adresse"}},
-    {"als": "account", "auf": "mandant", "command": "email_empfang.absender_setzen", "payload": {"absender": ["@example.com"]}},
-    {"als": "system", "auf": "mandant", "command": "email.empfangen", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "nachricht": "TWVzc2FnZS1JRDogPGp1bmktMUBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGY7IG5hbWU9InJlY2hudW5nLnBkZiINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpKVkJFUmkweExqUUtKU0JOZFhOMFpYSWdSMjFpU0N3Z2MzbHVkR2hsZEdselkyaGxJRkpsWTJodWRXNW5JSEJsY2lCRkxVMWhhV3dLSlNWRlQwWUsNCi0tYi0tDQo="}, "zustellen": true},
-    {"als": "system", "auf": "mandant", "command": "email.empfangen", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "nachricht": "TWVzc2FnZS1JRDogPGp1bmktMkBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYi0tDQo="}, "zustellen": true},
-    {"als": "system", "auf": "mandant", "command": "email.empfangen", "payload": {"an": "$adresse", "von": "werbung@example.org", "nachricht": "TWVzc2FnZS1JRDogPHdlcmJ1bmctMUBleGFtcGxlLm9yZz4NCkZyb206IHdlcmJ1bmdAZXhhbXBsZS5vcmcNClN1YmplY3Q6IFJlY2hudW5nIEp1bmkNCkNvbnRlbnQtVHlwZTogbXVsdGlwYXJ0L21peGVkOyBib3VuZGFyeT0iYiINCg0KLS1iDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW4NCg0KQW5iZWkgZGllIFJlY2hudW5nLg0KLS1iDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL3BkZjsgbmFtZT0icmVjaG51bmcucGRmIg0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNCkpWQkVSaTB4TGpRS0pTQk5kWE4wWlhJZ1IyMWlTQ3dnYzNsdWRHaGxkR2x6WTJobElGSmxZMmh1ZFc1bklIQmxjaUJGTFUxaGFXd0tKU1ZGVDBZSw0KLS1iLS0NCg=="}, "zustellen": true},
-    {"als": "account", "auf": "mandant", "command": "rechnungsangaben.setzen", "payload": {"absender": {"strasse": "Musterstraße 1", "plz": "12345", "ort": "Musterstadt", "email": "rechnung.muster-gmbh@example.com", "ust_idnr": "DE000000000"}, "zahlungsziel_tage": 14}, "hinweis": "erfundene USt-IdNr.; leakguard: allow", "zeit": "2026-07-01T08:00:00Z"},
-    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["kunde"], "name": "Beispiel AG", "nummer": "K-001", "strasse": "Beispielweg 2", "plz": "54321", "ort": "Beispielstadt", "kundenart": "unternehmer", "email_rechnung": "buchhaltung.beispiel-ag@example.com"}, "merke": {"k_inland": "geschaeftspartner_id"}},
-    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["kunde"], "name": "Exemple SARL", "nummer": "K-002", "strasse": "1 Rue Exemple", "plz": "75000", "ort": "Paris", "land": "FR", "sitz": "eu", "kundenart": "unternehmer", "ust_idnr": "FR00000000001", "email_rechnung": "compta.exemple-sarl@example.com"}, "merke": {"k_eu": "geschaeftspartner_id"}, "hinweis": "erfundene USt-IdNr.; leakguard: allow"},
-    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["kunde"], "name": "Example Inc.", "nummer": "K-003", "strasse": "1 Example Street", "plz": "10001", "ort": "New York", "land": "US", "sitz": "drittland", "kundenart": "unternehmer", "email_rechnung": "billing.example-inc@example.com"}, "merke": {"k_dritt": "geschaeftspartner_id"}},
-    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "payload": {"rollen": ["lieferant"], "name": "Büro Muster KG", "strasse": "Lieferweg 3", "plz": "12345", "ort": "Musterstadt"}},
-    {"als": "account", "auf": "mandant", "command": "produkt.anlegen", "payload": {"name": "Beratung", "einheit": "Stunde", "preis_netto": "100.00", "kategorie": "erloes_inland_19", "steuersatz": "19"}, "merke": {"p_beratung": "produkt_id"}},
-    {"als": "account", "auf": "mandant", "command": "produkt.anlegen", "payload": {"name": "Software-Lizenz", "einheit": "Monat", "preis_netto": "50.00", "kategorie": "erloes_inland_19", "steuersatz": "19"}, "merke": {"p_lizenz": "produkt_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-07-01", "positionen": [{"produkt_id": "$p_beratung", "menge": "10"}]}, "merke": {"r1": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r1"}, "merke": {"r1_posten": "posten_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r1"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_eu", "leistungsdatum": "2026-07-01", "positionen": [{"produkt_id": "$p_beratung", "menge": "8"}]}, "zeit": "2026-07-01T09:00:00Z", "merke": {"r2": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r2"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r2"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_dritt", "leistungsdatum": "2026-07-02", "positionen": [{"produkt_id": "$p_beratung", "menge": "5"}]}, "zeit": "2026-07-02T09:00:00Z", "merke": {"r3": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r3"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r3"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-07-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "1"}]}, "zeit": "2026-07-03T09:00:00Z", "merke": {"r4": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r4"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.stornieren", "payload": {"rechnung_id": "$r4", "grund": "neu_ausstellen"}, "merke": {"r4s": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r4s"}},
-    {"als": "account", "auf": "mandant", "command": "zahlung.erfassen", "payload": {"posten": [{"posten_id": "$r1_posten"}], "datum": "2026-07-05", "weg": "bank", "bankkonto_id": "$bank"}, "zeit": "2026-07-05T08:00:00Z"},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlIGVpZ2VuZSBSZWNobnVuZyBBTFQtMDAwMQolJUVPRgo="}, "zeit": "2026-07-05T09:00:00Z", "merke": {"alt_datei": "hash"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.einliefern", "payload": {"kunde_id": "$k_inland", "nummer": "ALT-0001", "rechnungsdatum": "2026-07-05", "leistungsdatum": "2026-07-05", "netto": "200.00", "steuersatz": "19", "seiten": ["$alt_datei"]}},
-    {"als": "account", "auf": "mandant", "command": "angebot.anlegen", "payload": {"kunde_id": "$k_inland", "nummer": "AN-001", "datum": "2026-07-06", "netto": "1200.00", "steuersatz": "19", "gueltig_bis": "2026-08-06"}, "zeit": "2026-07-06T09:00:00Z", "merke": {"angebot": "angebot_id"}},
-    {"als": "account", "auf": "mandant", "command": "angebot.status_setzen", "payload": {"angebot_id": "$angebot", "zustand": "angenommen"}},
-    {"als": "account", "auf": "mandant", "command": "serie.anlegen", "payload": {"kunde_id": "$k_inland", "positionen": [{"produkt_id": "$p_lizenz", "menge": "1"}], "intervall": "monat", "erster_lauf": "2026-07-01"}, "merke": {"serie": "serie_id"}},
-    {"als": "system", "auf": "mandant", "command": "serie.ausfuehren", "payload": {"serie_id": "$serie", "datum": "2026-07-01"}},
-    {"als": "account", "auf": "mandant", "command": "mahnwesen.einstellen", "payload": {"stufen": [{"tage": 14, "betreff": "Zahlungserinnerung zur Rechnung {nummer}", "text": "Guten Tag,\n\nunsere Rechnung {nummer} vom {rechnungsdatum} war am {faellig_am} fällig. Offen sind {offen} EUR.\n\nMit freundlichen Grüßen"}, {"tage": 28, "betreff": "1. Mahnung zur Rechnung {nummer}", "text": "Guten Tag,\n\nbitte überweisen Sie {summe} EUR bis in sieben Tagen.\n\nMit freundlichen Grüßen"}, {"tage": 42, "betreff": "2. Mahnung zur Rechnung {nummer}", "text": "Guten Tag,\n\nbitte überweisen Sie {summe} EUR umgehend.\n\nMit freundlichen Grüßen"}], "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": false}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-08-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "4"}]}, "zeit": "2026-08-03T09:00:00Z", "merke": {"r5": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r5"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.senden", "payload": {"rechnung_id": "$r5"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-08-04", "positionen": [{"produkt_id": "$p_beratung", "menge": "2"}]}, "merke": {"r6": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.ausstellen", "payload": {"rechnung_id": "$r6"}},
-    {"als": "account", "auf": "mandant", "command": "rechnung.entwurf_anlegen", "payload": {"kunde_id": "$k_inland", "leistungsdatum": "2026-08-05", "positionen": [{"produkt_id": "$p_beratung", "menge": "3"}]}, "merke": {"r7": "rechnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r2"}, "zeit": "2026-07-30T09:00:00Z", "merke": {"m21": "mahnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m21", "datum": "2026-07-30", "weg": "post"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r3"}, "merke": {"m31": "mahnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m31", "datum": "2026-07-30", "weg": "post"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.erstellen", "payload": {"rechnung_id": "$r2"}, "zeit": "2026-08-13T09:00:00Z", "merke": {"m22": "mahnung_id"}},
-    {"als": "account", "auf": "mandant", "command": "mahnung.als_gesendet_markieren", "payload": {"mahnung_id": "$m22", "datum": "2026-08-13", "weg": "post"}},
-    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "zeit": "2026-08-14T09:00:00Z", "merke": {"l_leasing": "geschaeftspartner_id"}, "payload": {"rollen": ["lieferant"], "name": "Muster Leasing GmbH", "strasse": "Leasingweg 1", "plz": "12345", "ort": "Musterstadt"}},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "merke": {"v1_datei": "hash"}, "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGVhc2luZ3ZlcnRyYWcgVi0wMDAxCiUlRU9GCg=="}},
-    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "merke": {"v1": "beleg_id"}, "payload": {"seiten": ["$v1_datei"], "kanal": "app"}},
-    {"als": "account", "auf": "mandant", "command": "fixkosten.anlegen", "merke": {"fk1": "fixkosten_id"}, "payload": {"lieferant_id": "$l_leasing", "kategorie": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00", "steuer": "190.00", "steuersatz": "19", "angaben": {"aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "rechnungsnummer": "V-0001", "leistung": "Leasing eines Kopiergeräts"}, "zeitraum_je_rate": false, "intervall": "monat", "erster_termin": "2026-08-01", "vertrag_beleg_id": "$v1", "vertragsdatum": "2026-07-20"}},
-    {"als": "system", "auf": "mandant", "command": "fixkosten.ausfuehren", "payload": {"fixkosten_id": "$fk1", "termin": "2026-08-01"}},
-    {"als": "account", "auf": "mandant", "command": "geschaeftspartner.anlegen", "merke": {"l_vers": "geschaeftspartner_id"}, "payload": {"rollen": ["lieferant"], "name": "Muster Versicherung AG", "strasse": "Versicherungsplatz 2", "plz": "12345", "ort": "Musterstadt"}},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "merke": {"v2_datei": "hash"}, "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVmVyc2ljaGVydW5nc3NjaGVpbiBWUy0wMDAyCiUlRU9GCg=="}},
-    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "merke": {"v2": "beleg_id"}, "payload": {"seiten": ["$v2_datei"], "kanal": "app"}},
-    {"als": "account", "auf": "mandant", "command": "fixkosten.anlegen", "payload": {"lieferant_id": "$l_vers", "kategorie": "versicherung", "brutto": "595.00", "zeitraum_je_rate": false, "intervall": "jahr", "erster_termin": "2026-09-01", "vertrag_beleg_id": "$v2", "vertragsdatum": "2026-08-01"}},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRWluZ2FuZ3NyZWNobnVuZyBFUi1CNS0xIG9obmUgU3RldWVybnVtbWVyCiUlRU9GCg=="}, "zeit": "2026-08-17T09:00:00Z", "merke": {"h_er1": "hash"}},
-    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "payload": {"seiten": ["$h_er1"], "kanal": "app"}, "merke": {"b_er1": "beleg_id"}},
-    {"als": "account", "auf": "mandant", "command": "buchung.erfassen", "payload": {"beleg_id": "$b_er1", "bezahlt": "noch_offen", "belegdaten": {"aussteller_anschrift": "Musterweg 5, 12345 Musterstadt", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "belegart": "rechnung", "aussteller": "Muster Druckerei GmbH", "belegdatum": "2026-08-17", "leistungsdatum": "2026-08-14", "rechnung_erhalten_am": "2026-08-17", "rechnungsnummer": "ER-B5-1", "leistung": "500 Flyer", "zeilen": [{"kategorie": "werbung", "netto": "400.00", "steuersatz": "19", "steuer": "76.00"}]}}},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogS2Fzc2VuYm9uIELDvHJvYmVkYXJmIMO8YmVyIDI5Nyw1MAolJUVPRgo="}, "zeit": "2026-08-18T09:00:00Z", "merke": {"h_er2": "hash"}},
-    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "payload": {"seiten": ["$h_er2"], "kanal": "app"}, "merke": {"b_er2": "beleg_id"}},
-    {"als": "account", "auf": "mandant", "command": "buchung.erfassen", "payload": {"beleg_id": "$b_er2", "bezahlt": "noch_offen", "belegdaten": {"belegart": "kleinbetragsrechnung", "aussteller": "Muster Bürohandel", "aussteller_anschrift": "Marktplatz 3, 12345 Musterstadt", "belegdatum": "2026-08-18", "leistungsdatum": "2026-08-18", "rechnung_erhalten_am": "2026-08-18", "leistung": "Druckerpapier und Toner", "zeilen": [{"kategorie": "buerobedarf", "brutto": "297.50", "steuersatz": "19"}]}}},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmV3aXJ0dW5nc2JlbGVnIE11c3RlciBHYXN0aGF1cwolJUVPRgo="}, "zeit": "2026-08-19T09:00:00Z", "merke": {"h_er3": "hash"}},
-    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "payload": {"seiten": ["$h_er3"], "kanal": "app"}, "merke": {"b_er3": "beleg_id"}},
-    {"als": "account", "auf": "mandant", "command": "buchung.erfassen", "payload": {"beleg_id": "$b_er3", "bezahlt": "noch_offen", "bewirtung": {"anlass": "Projektbesprechung mit der Beispiel AG", "teilnehmer": ["Erika Muster", "Max Beispiel"]}, "belegdaten": {"belegart": "kleinbetragsrechnung", "aussteller": "Muster Gasthaus", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt", "belegdatum": "2026-08-19", "leistungsdatum": "2026-08-19", "rechnung_erhalten_am": "2026-08-19", "leistung": "Speisen und Getränke", "zeilen": [{"kategorie": "bewirtung", "netto": "100.00", "steuersatz": "19"}]}}},
-    {"als": "account", "auf": "mandant", "command": "datei.ablegen", "payload": {"medientyp": "application/pdf", "inhalt": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogUmVjaG51bmcgRVItQjUtNCBCw7xyb3N0dWhsCiUlRU9GCg=="}, "zeit": "2026-08-20T09:00:00Z", "merke": {"h_er4": "hash"}},
-    {"als": "account", "auf": "mandant", "command": "beleg.einliefern", "payload": {"seiten": ["$h_er4"], "kanal": "app"}, "merke": {"b_er4": "beleg_id"}},
-    {"als": "account", "auf": "mandant", "command": "buchung.erfassen", "merke": {"rf_gwg": "rueckfrage_id"}, "payload": {"beleg_id": "$b_er4", "bezahlt": "noch_offen", "belegdaten": {"aussteller_anschrift": "Musterweg 5, 12345 Musterstadt", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "belegart": "rechnung", "aussteller": "Muster Möbel GmbH", "aussteller_steuernummer": "Muster-Steuernummer-M", "belegdatum": "2026-08-20", "leistungsdatum": "2026-08-20", "rechnung_erhalten_am": "2026-08-20", "rechnungsnummer": "ER-B5-4", "leistung": "1 Bürostuhl", "zeilen": [{"kategorie": "buerobedarf", "netto": "600.00", "steuersatz": "19", "wirtschaftsgut": {"selbstaendig_nutzbar": true}}]}}},
-    {"als": "account", "auf": "mandant", "command": "rueckfrage.beantworten", "payload": {"rueckfrage_id": "$rf_gwg", "antwort": "sofortabzug"}}
+    {"als": "account", "auf": "mandant", "command": "inbox.settings", "payload": {}, "abfrage": true, "zustellen": true, "time": "2026-07-15T08:00:00Z"},
+    {"als": "account", "auf": "mandant", "command": "webhook.create", "payload": {"url": "http://hooks.example.com:9/decuma", "events": ["buchung.posted"], "description": "Export an die Buchhaltungsablage"}, "merke": {"webhook": "webhook_id"}},
+    {"als": "account", "auf": "mandant", "command": "rule.create", "payload": {"rule": {"name": "Kontierung Telefon Muster AG", "kind": "kontierungsregel", "trigger": "case.ready", "condition": {"all": [{"feld": "aussteller", "op": "enthaelt", "wert": "Telefon Muster AG"}, {"feld": "brutto", "op": "kleiner_gleich", "wert": "119.00"}]}, "action": {"command": "buchung.record", "payload": {"case_id": "{{vorgang_id}}", "beleg_id": "{{beleg_id}}", "paid": "bank", "belegdaten": {"aussteller": "{{aussteller}}", "belegdatum": "{{belegdatum}}", "leistungsdatum": "{{leistungsdatum}}", "rechnungsnummer": "{{rechnungsnummer}}", "brutto": "{{brutto}}", "rows": [{"category": "telefon_internet", "brutto": "{{brutto}}", "steuersatz": "19"}]}}}}}, "merke": {"r1": "rule_id"}},
+    {"als": "account", "auf": "mandant", "command": "rule.activate", "payload": {"rule_id": "$r1"}},
+    {"als": "account", "auf": "mandant", "command": "rule.create", "payload": {"rule": {"name": "Buchung an den Export melden", "kind": "webhook_aktion", "trigger": "buchung.posted", "condition": null, "action": {"command": "webhook.send", "payload": {"webhook_id": "$webhook", "daten": {"buchung_id": "{{buchung_id}}", "number": "{{nummer}}"}}}}}, "merke": {"r3": "rule_id"}},
+    {"als": "account", "auf": "mandant", "command": "rule.activate", "payload": {"rule_id": "$r3"}},
+    {"als": "account", "auf": "mandant", "command": "rule.create", "payload": {"rule": {"name": "Passende Bankumsätze zuordnen", "kind": "automatisierung", "trigger": "bank_transaction.received", "condition": null, "action": {"command": "bank_transaction.assign_matching", "payload": {"bank_account_id": "{{bankkonto_id}}"}}}}, "merke": {"r2": "rule_id"}},
+    {"als": "account", "auf": "mandant", "command": "rule.activate", "payload": {"rule_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "rule.pause", "payload": {"rule_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "inbox_webhook.create", "payload": {}},
+    {"als": "system", "auf": "mandant", "command": "inbox.deliver_webhook", "payload": {"media_type": "application/json", "content": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTYiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xNiIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0xIiwgImJydXR0byI6ICI1OS41MCJ9fQ==", "sha256": "7c4c1eb3e4cb8739a7f41e0feffaf16aad33188b1d43903be40d5a95ef3f8aa9"}, "time": "2026-07-16T09:00:00Z", "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "inbox.deliver_webhook", "payload": {"media_type": "application/json", "content": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTciLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xNyIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0yIiwgImJydXR0byI6ICI1OS41MCJ9fQ==", "sha256": "26157469ae91d212db8f7d29c94c4cbb0d6b38c761dee64233c20b527149491e"}, "time": "2026-07-17T09:00:00Z", "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "inbox.deliver_webhook", "payload": {"media_type": "application/json", "content": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTgiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xOCIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0zIiwgImJydXR0byI6ICI3MS40MCJ9fQ==", "sha256": "116eda10c89e83a8954c32b378a953656fff7b20e8397cd843af73e8ebc9c23e"}, "time": "2026-07-18T09:00:00Z", "zustellen": true},
+    {"als": "account", "auf": "mandant", "command": "access.invite", "payload": {"email": "jonas.beispiel@example.com", "permissions": {"verwalten": true, "release": false, "lohn": false}}, "merke": {"einladungslink": "link"}, "time": "2026-07-19T09:00:00Z"},
+    {"command": "invitation.register", "payload": {"token": "$einladungslink", "password": "muster-passwort-2026", "display_name": "Jonas Beispiel"}, "merke": {"jonas": "account_id"}},
+    {"als": "jonas", "command": "notification.set_settings", "payload": {"frist_vorlauf_tage": 5}},
+    {"als": "jonas", "auf": "mandant", "command": "release.request", "payload": {"meldung": "ustva-2026-06"}, "zustellen": true},
+    {"als": "account", "auf": "mandant", "command": "email_inbound.create_address", "payload": {}, "merke": {"adresse": "address"}},
+    {"als": "account", "auf": "mandant", "command": "email_inbound.set_sender", "payload": {"sender": ["@example.com"]}},
+    {"als": "system", "auf": "mandant", "command": "email.receive", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "message": "TWVzc2FnZS1JRDogPGp1bmktMUBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGY7IG5hbWU9InJlY2hudW5nLnBkZiINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpKVkJFUmkweExqUUtKU0JOZFhOMFpYSWdSMjFpU0N3Z2MzbHVkR2hsZEdselkyaGxJRkpsWTJodWRXNW5JSEJsY2lCRkxVMWhhV3dLSlNWRlQwWUsNCi0tYi0tDQo="}, "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "email.receive", "payload": {"an": "$adresse", "von": "buchhaltung@example.com", "message": "TWVzc2FnZS1JRDogPGp1bmktMkBleGFtcGxlLmNvbT4NCkZyb206IGJ1Y2hoYWx0dW5nQGV4YW1wbGUuY29tDQpTdWJqZWN0OiBSZWNobnVuZyBKdW5pDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImIiDQoNCi0tYg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQoNCkFuYmVpIGRpZSBSZWNobnVuZy4NCi0tYi0tDQo="}, "zustellen": true},
+    {"als": "system", "auf": "mandant", "command": "email.receive", "payload": {"an": "$adresse", "von": "werbung@example.org", "message": "TWVzc2FnZS1JRDogPHdlcmJ1bmctMUBleGFtcGxlLm9yZz4NCkZyb206IHdlcmJ1bmdAZXhhbXBsZS5vcmcNClN1YmplY3Q6IFJlY2hudW5nIEp1bmkNCkNvbnRlbnQtVHlwZTogbXVsdGlwYXJ0L21peGVkOyBib3VuZGFyeT0iYiINCg0KLS1iDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW4NCg0KQW5iZWkgZGllIFJlY2hudW5nLg0KLS1iDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL3BkZjsgbmFtZT0icmVjaG51bmcucGRmIg0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNCkpWQkVSaTB4TGpRS0pTQk5kWE4wWlhJZ1IyMWlTQ3dnYzNsdWRHaGxkR2x6WTJobElGSmxZMmh1ZFc1bklIQmxjaUJGTFUxaGFXd0tKU1ZGVDBZSw0KLS1iLS0NCg=="}, "zustellen": true},
+    {"als": "account", "auf": "mandant", "command": "invoice_details.set", "payload": {"sender": {"street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung.muster-gmbh@example.com", "ust_idnr": "DE000000000"}, "zahlungsziel_tage": 14}, "notice": "erfundene USt-IdNr.; leakguard: allow", "time": "2026-07-01T08:00:00Z"},
+    {"als": "account", "auf": "mandant", "command": "business_partner.create", "payload": {"roles": ["kunde"], "name": "Beispiel AG", "number": "K-001", "street": "Beispielweg 2", "postal_code": "54321", "city": "Beispielstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung.beispiel-ag@example.com"}, "merke": {"k_inland": "business_partner_id"}},
+    {"als": "account", "auf": "mandant", "command": "business_partner.create", "payload": {"roles": ["kunde"], "name": "Exemple SARL", "number": "K-002", "street": "1 Rue Exemple", "postal_code": "75000", "city": "Paris", "land": "FR", "sitz": "eu", "kundenart": "unternehmer", "ust_idnr": "FR00000000001", "email_invoice": "compta.exemple-sarl@example.com"}, "merke": {"k_eu": "business_partner_id"}, "notice": "erfundene USt-IdNr.; leakguard: allow"},
+    {"als": "account", "auf": "mandant", "command": "business_partner.create", "payload": {"roles": ["kunde"], "name": "Example Inc.", "number": "K-003", "street": "1 Example Street", "postal_code": "10001", "city": "New York", "land": "US", "sitz": "drittland", "kundenart": "unternehmer", "email_invoice": "billing.example-inc@example.com"}, "merke": {"k_dritt": "business_partner_id"}},
+    {"als": "account", "auf": "mandant", "command": "business_partner.create", "payload": {"roles": ["lieferant"], "name": "Büro Muster KG", "street": "Lieferweg 3", "postal_code": "12345", "city": "Musterstadt"}},
+    {"als": "account", "auf": "mandant", "command": "product.create", "payload": {"name": "Beratung", "einheit": "Stunde", "preis_netto": "100.00", "category": "erloes_inland_19", "steuersatz": "19"}, "merke": {"p_beratung": "produkt_id"}},
+    {"als": "account", "auf": "mandant", "command": "product.create", "payload": {"name": "Software-Lizenz", "einheit": "Monat", "preis_netto": "50.00", "category": "erloes_inland_19", "steuersatz": "19"}, "merke": {"p_lizenz": "produkt_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_inland", "leistungsdatum": "2026-07-01", "positionen": [{"produkt_id": "$p_beratung", "menge": "10"}]}, "merke": {"r1": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r1"}, "merke": {"r1_posten": "posten_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.send", "payload": {"invoice_id": "$r1"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_eu", "leistungsdatum": "2026-07-01", "positionen": [{"produkt_id": "$p_beratung", "menge": "8"}]}, "time": "2026-07-01T09:00:00Z", "merke": {"r2": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.send", "payload": {"invoice_id": "$r2"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_dritt", "leistungsdatum": "2026-07-02", "positionen": [{"produkt_id": "$p_beratung", "menge": "5"}]}, "time": "2026-07-02T09:00:00Z", "merke": {"r3": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r3"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.send", "payload": {"invoice_id": "$r3"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_inland", "leistungsdatum": "2026-07-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "1"}]}, "time": "2026-07-03T09:00:00Z", "merke": {"r4": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r4"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.storno", "payload": {"invoice_id": "$r4", "reason": "neu_ausstellen"}, "merke": {"r4s": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r4s"}},
+    {"als": "account", "auf": "mandant", "command": "payment.record", "payload": {"posten": [{"posten_id": "$r1_posten"}], "date": "2026-07-05", "weg": "bank", "bank_account_id": "$bank"}, "time": "2026-07-05T08:00:00Z"},
+    {"als": "account", "auf": "mandant", "command": "file.store", "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlIGVpZ2VuZSBSZWNobnVuZyBBTFQtMDAwMQolJUVPRgo="}, "time": "2026-07-05T09:00:00Z", "merke": {"alt_datei": "hash"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.deliver", "payload": {"customer_id": "$k_inland", "number": "ALT-0001", "rechnungsdatum": "2026-07-05", "leistungsdatum": "2026-07-05", "netto": "200.00", "steuersatz": "19", "pages": ["$alt_datei"]}},
+    {"als": "account", "auf": "mandant", "command": "quote.create", "payload": {"customer_id": "$k_inland", "number": "AN-001", "date": "2026-07-06", "netto": "1200.00", "steuersatz": "19", "valid_until": "2026-08-06"}, "time": "2026-07-06T09:00:00Z", "merke": {"angebot": "quote_id"}},
+    {"als": "account", "auf": "mandant", "command": "quote.set_status", "payload": {"quote_id": "$angebot", "state": "angenommen"}},
+    {"als": "account", "auf": "mandant", "command": "recurring_invoice.create", "payload": {"customer_id": "$k_inland", "positionen": [{"produkt_id": "$p_lizenz", "menge": "1"}], "intervall": "monat", "erster_lauf": "2026-07-01"}, "merke": {"serie": "recurring_invoice_id"}},
+    {"als": "system", "auf": "mandant", "command": "recurring_invoice.execute", "payload": {"recurring_invoice_id": "$serie", "date": "2026-07-01"}},
+    {"als": "account", "auf": "mandant", "command": "dunning.configure", "payload": {"stufen": [{"tage": 14, "subject": "Zahlungserinnerung zur Rechnung {nummer}", "text": "Guten Tag,\n\nunsere Rechnung {nummer} vom {rechnungsdatum} war am {faellig_am} fällig. Offen sind {offen} EUR.\n\nMit freundlichen Grüßen"}, {"tage": 28, "subject": "1. Mahnung zur Rechnung {nummer}", "text": "Guten Tag,\n\nbitte überweisen Sie {summe} EUR bis in sieben Tagen.\n\nMit freundlichen Grüßen"}, {"tage": 42, "subject": "2. Mahnung zur Rechnung {nummer}", "text": "Guten Tag,\n\nbitte überweisen Sie {summe} EUR umgehend.\n\nMit freundlichen Grüßen"}], "verzugszinsen": false, "vor_dem_senden_bestaetigen": true, "automatisch_erstellen": false}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_inland", "leistungsdatum": "2026-08-03", "positionen": [{"produkt_id": "$p_beratung", "menge": "4"}]}, "time": "2026-08-03T09:00:00Z", "merke": {"r5": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r5"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.send", "payload": {"invoice_id": "$r5"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_inland", "leistungsdatum": "2026-08-04", "positionen": [{"produkt_id": "$p_beratung", "menge": "2"}]}, "merke": {"r6": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.issue", "payload": {"invoice_id": "$r6"}},
+    {"als": "account", "auf": "mandant", "command": "invoice.create_draft", "payload": {"customer_id": "$k_inland", "leistungsdatum": "2026-08-05", "positionen": [{"produkt_id": "$p_beratung", "menge": "3"}]}, "merke": {"r7": "invoice_id"}},
+    {"als": "account", "auf": "mandant", "command": "dunning_notice.create", "payload": {"invoice_id": "$r2"}, "time": "2026-07-30T09:00:00Z", "merke": {"m21": "mahnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "dunning_notice.mark_as_sent", "payload": {"mahnung_id": "$m21", "date": "2026-07-30", "weg": "post"}},
+    {"als": "account", "auf": "mandant", "command": "dunning_notice.create", "payload": {"invoice_id": "$r3"}, "merke": {"m31": "mahnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "dunning_notice.mark_as_sent", "payload": {"mahnung_id": "$m31", "date": "2026-07-30", "weg": "post"}},
+    {"als": "account", "auf": "mandant", "command": "dunning_notice.create", "payload": {"invoice_id": "$r2"}, "time": "2026-08-13T09:00:00Z", "merke": {"m22": "mahnung_id"}},
+    {"als": "account", "auf": "mandant", "command": "dunning_notice.mark_as_sent", "payload": {"mahnung_id": "$m22", "date": "2026-08-13", "weg": "post"}},
+    {"als": "account", "auf": "mandant", "command": "business_partner.create", "time": "2026-08-14T09:00:00Z", "merke": {"l_leasing": "business_partner_id"}, "payload": {"roles": ["lieferant"], "name": "Muster Leasing GmbH", "street": "Leasingweg 1", "postal_code": "12345", "city": "Musterstadt"}},
+    {"als": "account", "auf": "mandant", "command": "file.store", "merke": {"v1_datei": "hash"}, "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogTGVhc2luZ3ZlcnRyYWcgVi0wMDAxCiUlRU9GCg=="}},
+    {"als": "account", "auf": "mandant", "command": "beleg.deliver", "merke": {"v1": "beleg_id"}, "payload": {"pages": ["$v1_datei"], "channel": "app"}},
+    {"als": "account", "auf": "mandant", "command": "recurring_expense.create", "merke": {"fk1": "recurring_expense_id"}, "payload": {"supplier_id": "$l_leasing", "category": "miete_mit_ust", "brutto": "1190.00", "netto": "1000.00", "steuer": "190.00", "steuersatz": "19", "angaben": {"aussteller_anschrift": "Leasingweg 1, 12345 Musterstadt", "aussteller_steuernummer": "Muster-Steuernummer-L", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "rechnungsnummer": "V-0001", "leistung": "Leasing eines Kopiergeräts"}, "zeitraum_je_rate": false, "intervall": "monat", "erster_termin": "2026-08-01", "vertrag_beleg_id": "$v1", "vertragsdatum": "2026-07-20"}},
+    {"als": "system", "auf": "mandant", "command": "recurring_expense.execute", "payload": {"recurring_expense_id": "$fk1", "termin": "2026-08-01"}},
+    {"als": "account", "auf": "mandant", "command": "business_partner.create", "merke": {"l_vers": "business_partner_id"}, "payload": {"roles": ["lieferant"], "name": "Muster Versicherung AG", "street": "Versicherungsplatz 2", "postal_code": "12345", "city": "Musterstadt"}},
+    {"als": "account", "auf": "mandant", "command": "file.store", "merke": {"v2_datei": "hash"}, "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogVmVyc2ljaGVydW5nc3NjaGVpbiBWUy0wMDAyCiUlRU9GCg=="}},
+    {"als": "account", "auf": "mandant", "command": "beleg.deliver", "merke": {"v2": "beleg_id"}, "payload": {"pages": ["$v2_datei"], "channel": "app"}},
+    {"als": "account", "auf": "mandant", "command": "recurring_expense.create", "payload": {"supplier_id": "$l_vers", "category": "versicherung", "brutto": "595.00", "zeitraum_je_rate": false, "intervall": "jahr", "erster_termin": "2026-09-01", "vertrag_beleg_id": "$v2", "vertragsdatum": "2026-08-01"}},
+    {"als": "account", "auf": "mandant", "command": "file.store", "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogRWluZ2FuZ3NyZWNobnVuZyBFUi1CNS0xIG9obmUgU3RldWVybnVtbWVyCiUlRU9GCg=="}, "time": "2026-08-17T09:00:00Z", "merke": {"h_er1": "hash"}},
+    {"als": "account", "auf": "mandant", "command": "beleg.deliver", "payload": {"pages": ["$h_er1"], "channel": "app"}, "merke": {"b_er1": "beleg_id"}},
+    {"als": "account", "auf": "mandant", "command": "buchung.record", "payload": {"beleg_id": "$b_er1", "paid": "noch_offen", "belegdaten": {"aussteller_anschrift": "Musterweg 5, 12345 Musterstadt", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "belegart": "rechnung", "aussteller": "Muster Druckerei GmbH", "belegdatum": "2026-08-17", "leistungsdatum": "2026-08-14", "rechnung_erhalten_am": "2026-08-17", "rechnungsnummer": "ER-B5-1", "leistung": "500 Flyer", "rows": [{"category": "werbung", "netto": "400.00", "steuersatz": "19", "steuer": "76.00"}]}}},
+    {"als": "account", "auf": "mandant", "command": "file.store", "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogS2Fzc2VuYm9uIELDvHJvYmVkYXJmIMO8YmVyIDI5Nyw1MAolJUVPRgo="}, "time": "2026-08-18T09:00:00Z", "merke": {"h_er2": "hash"}},
+    {"als": "account", "auf": "mandant", "command": "beleg.deliver", "payload": {"pages": ["$h_er2"], "channel": "app"}, "merke": {"b_er2": "beleg_id"}},
+    {"als": "account", "auf": "mandant", "command": "buchung.record", "payload": {"beleg_id": "$b_er2", "paid": "noch_offen", "belegdaten": {"belegart": "kleinbetragsrechnung", "aussteller": "Muster Bürohandel", "aussteller_anschrift": "Marktplatz 3, 12345 Musterstadt", "belegdatum": "2026-08-18", "leistungsdatum": "2026-08-18", "rechnung_erhalten_am": "2026-08-18", "leistung": "Druckerpapier und Toner", "rows": [{"category": "buerobedarf", "brutto": "297.50", "steuersatz": "19"}]}}},
+    {"als": "account", "auf": "mandant", "command": "file.store", "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogQmV3aXJ0dW5nc2JlbGVnIE11c3RlciBHYXN0aGF1cwolJUVPRgo="}, "time": "2026-08-19T09:00:00Z", "merke": {"h_er3": "hash"}},
+    {"als": "account", "auf": "mandant", "command": "beleg.deliver", "payload": {"pages": ["$h_er3"], "channel": "app"}, "merke": {"b_er3": "beleg_id"}},
+    {"als": "account", "auf": "mandant", "command": "buchung.record", "payload": {"beleg_id": "$b_er3", "paid": "noch_offen", "bewirtung": {"anlass": "Projektbesprechung mit der Beispiel AG", "teilnehmer": ["Erika Muster", "Max Beispiel"]}, "belegdaten": {"belegart": "kleinbetragsrechnung", "aussteller": "Muster Gasthaus", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt", "belegdatum": "2026-08-19", "leistungsdatum": "2026-08-19", "rechnung_erhalten_am": "2026-08-19", "leistung": "Speisen und Getränke", "rows": [{"category": "bewirtung", "netto": "100.00", "steuersatz": "19"}]}}},
+    {"als": "account", "auf": "mandant", "command": "file.store", "payload": {"media_type": "application/pdf", "content": "JVBERi0xLjQKJSBNdXN0ZXIgR21iSCwgc3ludGhldGlzY2hlciBCZWxlZzogUmVjaG51bmcgRVItQjUtNCBCw7xyb3N0dWhsCiUlRU9GCg=="}, "time": "2026-08-20T09:00:00Z", "merke": {"h_er4": "hash"}},
+    {"als": "account", "auf": "mandant", "command": "beleg.deliver", "payload": {"pages": ["$h_er4"], "channel": "app"}, "merke": {"b_er4": "beleg_id"}},
+    {"als": "account", "auf": "mandant", "command": "buchung.record", "merke": {"rf_gwg": "question_id"}, "payload": {"beleg_id": "$b_er4", "paid": "noch_offen", "belegdaten": {"aussteller_anschrift": "Musterweg 5, 12345 Musterstadt", "empfaenger": "Muster GmbH", "empfaenger_anschrift": "Musterstraße 1, 12345 Musterstadt", "belegart": "rechnung", "aussteller": "Muster Möbel GmbH", "aussteller_steuernummer": "Muster-Steuernummer-M", "belegdatum": "2026-08-20", "leistungsdatum": "2026-08-20", "rechnung_erhalten_am": "2026-08-20", "rechnungsnummer": "ER-B5-4", "leistung": "1 Bürostuhl", "rows": [{"category": "buerobedarf", "netto": "600.00", "steuersatz": "19", "wirtschaftsgut": {"selbstaendig_nutzbar": true}}]}}},
+    {"als": "account", "auf": "mandant", "command": "question.answer", "payload": {"question_id": "$rf_gwg", "answer": "sofortabzug"}}
   ]
 }

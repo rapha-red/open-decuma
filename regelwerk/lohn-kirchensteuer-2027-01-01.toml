@@ -1,7 +1,7 @@
 # Kirchensteuer 2027: the Kirchensteuerbeschlüsse 2027 of the Länder are not published yet (kb
 # lohn/werte-2027.md, "Kirchensteuer 2027", state 25.11.2026). The rate of 2026 per Land is a
 # proposal (status `vorschlag`): a month of 2027 computes the Kirchensteuer only after the person
-# confirmed the rate of the Land of the Betriebsstätte once for 2027 (lohn.kirchensteuersatz_bestaetigen)
+# confirmed the rate of the Land of the Betriebsstätte once for 2027 (payroll.confirm_kirchensteuer_rate)
 # or entered another one. Continued validity of the 2026 rate is shown at law for Sachsen
 # (§ 4 Abs. 4, § 5 Abs. 2 SächsKiStG) and Bayern (Art. 8 KirchStG), not checked per Land for the
 # others: a wrong rate changes the Kirchensteuer by more than a rounding difference (D-262), hence

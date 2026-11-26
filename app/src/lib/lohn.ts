@@ -12,7 +12,7 @@ export const siehtLohn = () =>
 
 export type Arbeitnehmer = Schemas['ArbeitnehmerZeile']
 export type Stand = Schemas['Stand']
-export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.lesen'>
+export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.get'>
 
 /** The yearly reports for the SV-Meldeportal: under Jahresende, not under Meldungen. */
 export const JAHRESMELDUNGEN: Schemas['SvMeldungsart'][] = ['jahresmeldung', 'uv_jahresmeldung', 'lohnnachweis']

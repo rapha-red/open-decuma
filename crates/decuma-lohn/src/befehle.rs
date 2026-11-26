@@ -17,38 +17,38 @@ use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
 pub const NAMEN: [&str; 41] = [
-    "lohnsteuer.berechnen",
-    "krankenkasse.anlegen",
-    "arbeitnehmer.anlegen",
-    "arbeitnehmer.aendern",
-    "arbeitnehmer.austritt_erfassen",
-    "lohn.einstellungen_setzen",
-    "lohnlauf.vorschau",
-    "lohnlauf.abrechnen",
-    "lohnlauf.korrigieren",
-    "lohnlauf.lesen",
-    "lohnsteuer_anmeldung.lesen",
-    "lohnsteuer_anmeldung.zeitraum_vorschlag",
-    "lohnsteuer_anmeldung.freigeben",
-    "lohnsteuer_anmeldung.eingabeblatt",
-    "lohnsteuer_anmeldung.uebermitteln",
-    "lohnsteuer_anmeldung.als_uebermittelt_vermerken",
-    "lohnsteuer_anmeldung.extern_erfassen",
-    "lohnsteuer_anmeldung.liste",
-    "lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen",
-    "arbeitnehmer.liste",
-    "krankenkasse.liste",
-    "lohn.einstellungen",
-    "lohnkonto.lesen",
-    "lohn.zahlungen",
-    "lohn.zahlung_vermerken",
-    "lohn.zahlung_zuruecknehmen",
-    "lohn.zahlungsdatei",
-    "lohnsteuerbescheinigung.lesen",
-    "sv_meldung.liste",
-    "sv_meldung.vermerken",
-    "sv_meldung.zuruecknehmen",
-    "lohn.kirchensteuersatz_bestaetigen",
+    "lohnsteuer.calculate",
+    "krankenkasse.create",
+    "employee.create",
+    "employee.update",
+    "employee.record_departure",
+    "payroll.set_settings",
+    "payroll_run.preview",
+    "payroll_run.finalize",
+    "payroll_run.correct",
+    "payroll_run.get",
+    "lohnsteuer_anmeldung.get",
+    "lohnsteuer_anmeldung.period_proposal",
+    "lohnsteuer_anmeldung.release",
+    "lohnsteuer_anmeldung.input_sheet",
+    "lohnsteuer_anmeldung.transmit",
+    "lohnsteuer_anmeldung.mark_as_transmitted",
+    "lohnsteuer_anmeldung.record_external",
+    "lohnsteuer_anmeldung.list",
+    "lohnsteuer_anmeldung.confirm_employee_count",
+    "employee.list",
+    "krankenkasse.list",
+    "payroll.settings",
+    "lohnkonto.get",
+    "payroll.payments",
+    "payroll.record_payment",
+    "payroll.roll_back_payment",
+    "payroll.payment_file",
+    "lohnsteuerbescheinigung.get",
+    "sv_meldung.list",
+    "sv_meldung.record",
+    "sv_meldung.roll_back",
+    "payroll.confirm_kirchensteuer_rate",
     "elstam.record",
     "elstam.list",
     "payroll.calendar",
@@ -155,17 +155,19 @@ pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Err
     }
 }
 
-// ---------- lohnsteuer.berechnen ----------
+// ---------- lohnsteuer.calculate ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BerechnenPayload {
     /// The month of the Lohnzahlungszeitraum (YYYY-MM): it chooses the Programmablaufplan.
+    #[serde(rename = "month")]
     pub monat: String,
     pub arbeitslohn: Decimal,
     pub lohnsteuer: Merkmale,
     pub sv: sv::Merkmale,
     #[serde(default)]
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// Land of the Betriebsstätte (two letters) for the Kirchensteuer rate.
     #[serde(default)]
@@ -186,7 +188,7 @@ pub struct Berechnet {
 pub struct Berechnen;
 
 impl Command for Berechnen {
-    const NAME: &'static str = "lohnsteuer.berechnen";
+    const NAME: &'static str = "lohnsteuer.calculate";
     const DESCRIPTION: &'static str = "Lohnsteuer, Solidaritätszuschlag and Kirchensteuer of one month by the Programmablaufplan of the year, from the Lohnsteuerabzugsmerkmale and the Sozialversicherung status, with the inputs and intermediate values.";
     const KIND: Kind = Kind::Query;
     type Payload = BerechnenPayload;
@@ -228,13 +230,13 @@ impl Command for Berechnen {
 
 fn kirchensteuer_warnung(ctx: &mut Ctx) {
     ctx.warn(
-        "kirchensteuer_ohne_kappung",
+        "kirchensteuer_without_cap",
         "Kirchensteuer: the rate of the Land on the Lohnsteuer. A Kappung and a Mindestkirchensteuer are not taken into account.",
         "Kirchensteuer: Satz des Bundeslands auf die Lohnsteuer. Eine Kappung und eine Mindestkirchensteuer sind nicht berücksichtigt.",
     );
 }
 
-// ---------- krankenkasse.anlegen ----------
+// ---------- krankenkasse.create ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -242,6 +244,7 @@ pub struct KrankenkasseNeu {
     /// An existing Krankenkasse gets a new state from `gueltig_ab`.
     #[serde(default)]
     pub krankenkasse_id: Option<Uuid>,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub name: String,
     /// Its number as Einzugsstelle.
@@ -272,7 +275,7 @@ pub struct KrankenkasseId {
 pub struct KrankenkasseAnlegen;
 
 impl Command for KrankenkasseAnlegen {
-    const NAME: &'static str = "krankenkasse.anlegen";
+    const NAME: &'static str = "krankenkasse.create";
     const DESCRIPTION: &'static str = "Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = None;
     type Payload = KrankenkasseNeu;
@@ -320,9 +323,12 @@ impl Command for KrankenkasseAnlegen {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Stand {
+    #[serde(rename = "kind")]
     pub art: Art,
+    #[serde(rename = "start")]
     pub beginn: NaiveDate,
     #[serde(default)]
+    #[serde(rename = "end")]
     pub ende: Option<NaiveDate>,
     /// Fixed monthly Arbeitsentgelt.
     pub arbeitslohn: Decimal,
@@ -333,9 +339,11 @@ pub struct Stand {
     #[serde(default)]
     pub krankenkasse_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     /// For a Geschäftsführer: where his status comes from (eigene_angabe or bescheid); required.
     #[serde(default)]
+    #[serde(rename = "status_origin")]
     pub status_herkunft: Option<String>,
     #[serde(default)]
     pub wohnsitz_land: Option<String>,
@@ -384,7 +392,7 @@ pub struct Statusfeststellung {
     pub date: NaiveDate,
     /// Its result: the person is a Beschäftigter (§ 7 Abs. 1 SGB IV).
     pub beschaeftigter: bool,
-    /// The Bescheid as Beleg (`beleg.einliefern`).
+    /// The Bescheid as Beleg (`beleg.deliver`).
     #[serde(default)]
     pub beleg_id: Option<Uuid>,
 }
@@ -395,12 +403,14 @@ pub struct ArbeitnehmerNeu {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     pub name: String,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub stand: Stand,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ArbeitnehmerId {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     pub personalnummer: i32,
 }
@@ -424,7 +434,7 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     if s.art == Art::Geschaeftsfuehrer {
         match s.status_herkunft.as_deref() {
             Some("eigene_angabe") => ctx.warn(
-                "status_eigene_angabe",
+                "status_own_input",
                 "The status of the Geschäftsführer in the Sozialversicherung rests on your own statement; a Statusfeststellung by the Deutsche Rentenversicherung settles it (§ 7a SGB IV).",
                 "Der Status des Geschäftsführers in der Sozialversicherung beruht auf deiner eigenen Angabe; verbindlich klärt ihn eine Statusfeststellung der Deutschen Rentenversicherung (§ 7a SGB IV).",
             ),
@@ -469,7 +479,7 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
             "krankenkasse_id is required for a gesetzlich insured person",
         )
         .de("Für eine gesetzlich versicherte Person ist krankenkasse_id nötig.")
-        .next("Record the Krankenkasse first (krankenkasse.anlegen).")
+        .next("Record the Krankenkasse first (krankenkasse.create).")
         .next_de("Zuerst die Krankenkasse anlegen"));
     }
     Ok(())
@@ -607,7 +617,7 @@ fn minijob_warnung(ctx: &mut Ctx, monate: u32, grenze: Decimal) {
 pub struct ArbeitnehmerAnlegen;
 
 impl Command for ArbeitnehmerAnlegen {
-    const NAME: &'static str = "arbeitnehmer.anlegen";
+    const NAME: &'static str = "employee.create";
     const DESCRIPTION: &'static str = "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.";
     type Payload = ArbeitnehmerNeu;
     type Output = ArbeitnehmerId;
@@ -644,7 +654,9 @@ impl Command for ArbeitnehmerAnlegen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ArbeitnehmerAenderung {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub stand: Stand,
 }
@@ -652,7 +664,7 @@ pub struct ArbeitnehmerAenderung {
 pub struct ArbeitnehmerAendern;
 
 impl Command for ArbeitnehmerAendern {
-    const NAME: &'static str = "arbeitnehmer.aendern";
+    const NAME: &'static str = "employee.update";
     const DESCRIPTION: &'static str =
         "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.";
     type Payload = ArbeitnehmerAenderung;
@@ -692,8 +704,10 @@ impl Command for ArbeitnehmerAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Austritt {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     /// The last day of the employment.
+    #[serde(rename = "end")]
     pub ende: NaiveDate,
 }
 
@@ -701,7 +715,7 @@ pub struct Austritt {
 pub struct AustrittErfassen;
 
 impl Command for AustrittErfassen {
-    const NAME: &'static str = "arbeitnehmer.austritt_erfassen";
+    const NAME: &'static str = "employee.record_departure";
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.";
     type Payload = Austritt;
@@ -729,14 +743,14 @@ impl Command for AustrittErfassen {
             .next("Give the last day of the employment, on or after the latest state.")
             .next_de("letzten Tag der Beschäftigung angeben, frühestens am Tag des letzten Stands"));
         }
-        // A stop action never extends: moving a recorded end later is arbeitnehmer.aendern.
+        // A stop action never extends: moving a recorded end later is employee.update.
         if stand.ende.is_some_and(|e| p.ende > e) {
             return Err(Error::new(
                 Code::Conflict,
                 "the Austritt lies after the recorded end of the employment",
             )
             .de("Der Austritt liegt nach dem schon erfassten Ende der Beschäftigung.")
-            .next("To move the end later, change the Arbeitnehmer (arbeitnehmer.aendern).")
+            .next("To move the end later, change the Arbeitnehmer (employee.update).")
             .next_de("Arbeitnehmer ändern, um das Ende später zu legen"));
         }
         stand.ende = Some(p.ende);
@@ -755,7 +769,7 @@ impl Command for AustrittErfassen {
     }
 }
 
-// ---------- lohn.einstellungen_setzen ----------
+// ---------- payroll.set_settings ----------
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnEinstellungenAngaben")]
@@ -816,7 +830,9 @@ pub enum Anmeldungszeitraum {
 pub struct EinstellungenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
+    #[serde(rename = "settings")]
     pub einstellungen: Einstellungen,
 }
 
@@ -829,7 +845,7 @@ pub struct Ok_ {
 pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
-    const NAME: &'static str = "lohn.einstellungen_setzen";
+    const NAME: &'static str = "payroll.set_settings";
     const DESCRIPTION: &'static str = "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung.";
     type Payload = EinstellungenPayload;
     type Output = Ok_;
@@ -869,13 +885,14 @@ impl Command for EinstellungenSetzen {
     }
 }
 
-// ---------- lohn.kirchensteuersatz_bestaetigen ----------
+// ---------- payroll.confirm_kirchensteuer_rate ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KirchensteuersatzPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// Percent of the Lohnsteuer: the proposed rate, or the rate of your payroll.
     pub satz: Decimal,
@@ -884,7 +901,7 @@ pub struct KirchensteuersatzPayload {
 pub struct KirchensteuersatzBestaetigen;
 
 impl Command for KirchensteuersatzBestaetigen {
-    const NAME: &'static str = "lohn.kirchensteuersatz_bestaetigen";
+    const NAME: &'static str = "payroll.confirm_kirchensteuer_rate";
     const DESCRIPTION: &'static str = "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.";
     type Payload = KirchensteuersatzPayload;
     type Output = Ok_;
@@ -951,6 +968,7 @@ pub struct MonatPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// YYYY-MM
+    #[serde(rename = "month")]
     pub monat: String,
 }
 
@@ -998,7 +1016,7 @@ async fn daten_am(
             "the payroll settings of the Betrieb are missing for this month",
         )
         .de("Für diesen Monat fehlen die Lohneinstellungen des Betriebs.")
-        .next("Set them with lohn.einstellungen_setzen (Land, Umlage U1).")
+        .next("Set them with payroll.set_settings (Land, Umlage U1).")
         .next_de("Lohneinstellungen setzen (Land, Umlage U1)")
     })?)
     .map_err(internal)?;
@@ -1089,7 +1107,7 @@ async fn daten_am(
                         format!("{name}: the Krankenkasse has no rates for this month"),
                     )
                     .de(format!("{name}: Für diesen Monat hat die Krankenkasse keine Sätze."))
-                    .next("Record its rates (krankenkasse.anlegen with gueltig_ab).")
+                    .next("Record its rates (krankenkasse.create with gueltig_ab).")
                     .next_de("Sätze der Krankenkasse eintragen")
                 })?;
                 sv_m.zusatzbeitragssatz = zb;
@@ -1147,7 +1165,7 @@ fn rechnen(ctx: &mut Ctx, d: &Daten) -> Result<Monat, Error> {
     {
         let _ = p;
         ctx.warn(
-            "versicherungspflichtgrenze_ueberschritten",
+            "versicherungspflichtgrenze_exceeded",
             &format!("{name}: the regular yearly pay lies above the Versicherungspflichtgrenze of {vpg} euro; the duty may end with the year (§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V). The status is not changed."),
             &format!("{name}: Das regelmäßige Jahresarbeitsentgelt liegt über der Versicherungspflichtgrenze von {vpg} Euro; die Pflicht kann mit Ablauf des Jahres enden (§ 6 Abs. 1 Nr. 1, Abs. 4 SGB V). Der Status wird nicht geändert."),
         );
@@ -1157,8 +1175,11 @@ fn rechnen(ctx: &mut Ctx, d: &Daten) -> Result<Monat, Error> {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct VorschauAusgabe {
+    #[serde(rename = "month")]
     pub monat: String,
+    #[serde(rename = "persons")]
     pub personen: Vec<(Uuid, String)>,
+    #[serde(rename = "result")]
     pub ergebnis: Monat,
     /// Konto per Funktion as the run would post.
     pub konten: Vec<(Funktion, String)>,
@@ -1202,7 +1223,7 @@ pub(crate) fn konten(
 pub struct Vorschau;
 
 impl Command for Vorschau {
-    const NAME: &'static str = "lohnlauf.vorschau";
+    const NAME: &'static str = "payroll_run.preview";
     const DESCRIPTION: &'static str = "The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way.";
     const KIND: Kind = Kind::Query;
     type Payload = MonatPayload;
@@ -1267,6 +1288,7 @@ pub struct AbrechnenPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     /// YYYY-MM
+    #[serde(rename = "month")]
     pub monat: String,
     /// The day of the Lohnzahlung, inside the month it settles; never assumed.
     pub lohnzahlung: NaiveDate,
@@ -1277,14 +1299,15 @@ pub struct Abgerechnet {
     pub lohnlauf_id: Uuid,
     pub beleg_id: Uuid,
     pub buchungen: Vec<Uuid>,
+    #[serde(rename = "result")]
     pub ergebnis: Monat,
 }
 
 pub struct Abrechnen;
 
 impl Command for Abrechnen {
-    const NAME: &'static str = "lohnlauf.abrechnen";
-    const DESCRIPTION: &'static str = "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by lohnlauf.korrigieren.";
+    const NAME: &'static str = "payroll_run.finalize";
+    const DESCRIPTION: &'static str = "Settle a month in one transaction: store every Abrechnung with its inputs and rule data, post the Buchungen on the day of the Lohnzahlung with the Lohnjournal as Eigenbeleg. One run per Betrieb and month; a mistake is answered by payroll_run.correct.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AbrechnenPayload;
     type Output = Abgerechnet;
@@ -1303,7 +1326,7 @@ impl Command for Abrechnen {
         if aktiver_lauf(ctx, d.betrieb, d.monat).await?.is_some() {
             return Err(Error::new(Code::Conflict, format!("{} is settled already", p.monat))
                 .de(format!("{} ist schon abgerechnet.", p.monat))
-                .next("Lauf korrigieren (lohnlauf.korrigieren), then settle again.")
+                .next("Lauf korrigieren (payroll_run.correct), then settle again.")
                 .next_de("Lauf korrigieren"));
         }
         if d.personen.is_empty() {
@@ -1419,7 +1442,7 @@ pub struct Korrigiert {
 pub struct Korrigieren;
 
 impl Command for Korrigieren {
-    const NAME: &'static str = "lohnlauf.korrigieren";
+    const NAME: &'static str = "payroll_run.correct";
     const DESCRIPTION: &'static str = "Reverse the run of a month: Storno of its Buchungen, its Abrechnungen marked as replaced; nothing is deleted, payments stay, the next run is an ordinary one.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MonatPayload;
@@ -1455,7 +1478,7 @@ impl Command for Korrigieren {
         .await?;
         if crate::anmeldung::gemeldet(ctx, b, m).await? {
             ctx.warn(
-                "zeitraum_bereits_gemeldet",
+                "period_already_filed",
                 "The Lohnsteuer-Anmeldung of this period is transmitted; once the month is settled again, check and release its Berichtigung.",
                 "Die Lohnsteuer-Anmeldung dieses Zeitraums ist übermittelt; sobald der Monat neu abgerechnet ist, ihre Berichtigung prüfen und freigeben.",
             );
@@ -1471,18 +1494,21 @@ impl Command for Korrigieren {
 #[schemars(rename = "LohnLauf")]
 pub struct Lauf {
     pub lohnlauf_id: Uuid,
+    #[serde(rename = "month")]
     pub monat: String,
     pub lohnzahlung: NaiveDate,
+    #[serde(rename = "replaced")]
     pub ersetzt: bool,
     pub beleg_id: Uuid,
     pub buchungen: Vec<Uuid>,
+    #[serde(rename = "result")]
     pub ergebnis: Value,
 }
 
 pub struct LaufLesen;
 
 impl Command for LaufLesen {
-    const NAME: &'static str = "lohnlauf.lesen";
+    const NAME: &'static str = "payroll_run.get";
     const DESCRIPTION: &'static str = "The runs of a month as stored, the replaced ones included.";
     const KIND: Kind = Kind::Query;
     type Payload = MonatPayload;
@@ -1514,13 +1540,14 @@ impl Command for LaufLesen {
     }
 }
 
-// ---------- lohnsteuer_anmeldung.zeitraum_vorschlag ----------
+// ---------- lohnsteuer_anmeldung.period_proposal ----------
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "LohnVorschlagPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VorschlagPayload {
     /// The calendar year the Anmeldungszeitraum is for.
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub grundlage: crate::monat::Grundlage,
 }
@@ -1529,14 +1556,15 @@ pub struct VorschlagPayload {
 #[schemars(rename = "LohnVorschlag")]
 pub struct Vorschlag {
     pub massgebende_lohnsteuer: Decimal,
+    #[serde(rename = "proposal")]
     pub vorschlag: Anmeldungszeitraum,
 }
 
 pub struct ZeitraumVorschlag;
 
 impl Command for ZeitraumVorschlag {
-    const NAME: &'static str = "lohnsteuer_anmeldung.zeitraum_vorschlag";
-    const DESCRIPTION: &'static str = "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with lohn.einstellungen_setzen.";
+    const NAME: &'static str = "lohnsteuer_anmeldung.period_proposal";
+    const DESCRIPTION: &'static str = "The Lohnsteuer-Anmeldungszeitraum the limits of § 41a Abs. 2 EStG give for a year from the Lohnsteuer of the previous year; a proposal the person confirms with payroll.set_settings.";
     const KIND: Kind = Kind::Query;
     type Payload = VorschlagPayload;
     type Output = Vorschlag;
@@ -1562,6 +1590,7 @@ pub struct BetriebPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct StandAb {
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub stand: Stand,
     /// Beitragsgruppe and Personengruppe derived from the answers; none without a duty to report.
@@ -1570,6 +1599,7 @@ pub struct StandAb {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ArbeitnehmerZeile {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     pub personalnummer: i32,
     pub name: String,
@@ -1579,13 +1609,14 @@ pub struct ArbeitnehmerZeile {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ArbeitnehmerListeAusgabe {
+    #[serde(rename = "employee")]
     pub arbeitnehmer: Vec<ArbeitnehmerZeile>,
 }
 
 pub struct ArbeitnehmerListe;
 
 impl Command for ArbeitnehmerListe {
-    const NAME: &'static str = "arbeitnehmer.liste";
+    const NAME: &'static str = "employee.list";
     const DESCRIPTION: &'static str =
         "The Arbeitnehmer of a Betrieb by Personalnummer, each with every state and its valid-from day.";
     const KIND: Kind = Kind::Query;
@@ -1635,6 +1666,7 @@ pub use decuma_commands::chain::Leer;
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KrankenkasseZeile {
     pub krankenkasse_id: Uuid,
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
     pub name: String,
     pub betriebsnummer: String,
@@ -1655,7 +1687,7 @@ pub struct KrankenkassenAusgabe {
 pub struct KrankenkasseListe;
 
 impl Command for KrankenkasseListe {
-    const NAME: &'static str = "krankenkasse.liste";
+    const NAME: &'static str = "krankenkasse.list";
     const DESCRIPTION: &'static str = "The Krankenkassen of the Mandant as Einzugsstellen, each in its newest state.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -1705,7 +1737,9 @@ impl Command for KrankenkasseListe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct EinstellungAb {
+    #[serde(rename = "valid_from")]
     pub gueltig_ab: NaiveDate,
+    #[serde(rename = "settings")]
     pub einstellungen: Einstellungen,
 }
 
@@ -1723,7 +1757,7 @@ pub struct EinstellungenAusgabe {
 pub struct EinstellungenLesen;
 
 impl Command for EinstellungenLesen {
-    const NAME: &'static str = "lohn.einstellungen";
+    const NAME: &'static str = "payroll.settings";
     const DESCRIPTION: &'static str = "The payroll settings of a Betrieb with their valid-from days and the Mandant's Finanzamt and Steuernummer as the preset of the one lohnsteuerliche Betriebsstätte.";
     const KIND: Kind = Kind::Query;
     type Payload = BetriebPayload;
@@ -1777,7 +1811,7 @@ mod tests {
         // The Freigabe of the Lohnsteuer-Anmeldung: a human of the Mandant with the second factor.
         let f = super::commands()
             .into_iter()
-            .find(|e| e.name == "lohnsteuer_anmeldung.freigeben")
+            .find(|e| e.name == "lohnsteuer_anmeldung.release")
             .unwrap();
         assert!(f.human_inhaber_only && f.zweiter_faktor);
         for e in decuma_mandant::commands()

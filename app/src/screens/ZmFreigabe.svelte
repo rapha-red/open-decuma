@@ -24,7 +24,7 @@
   async function laden() {
     try {
       const x = await zmLesen(meldung)
-      blatt = x.zustand === 'freigegeben' || druck ? await query('zusammenfassende_meldung.eingabeblatt', { meldung: x.meldung }).catch(() => null) : null
+      blatt = x.zustand === 'freigegeben' || druck ? await query('zusammenfassende_meldung.input_sheet', { meldung: x.meldung }).catch(() => null) : null
       z = x
     } catch (e) {
       error = e
@@ -41,9 +41,9 @@
     busy = true
     error = null
     try {
-      const r = await command('zusammenfassende_meldung.freigeben', { meldung: z.meldung, hash: z.stand_hash, geprueft: true })
+      const r = await command('zusammenfassende_meldung.release', { meldung: z.meldung, hash: z.stand_hash, geprueft: true })
       warnungen = r.warnungen ?? []
-      await command('zusammenfassende_meldung.uebermitteln', { meldung: z.meldung })
+      await command('zusammenfassende_meldung.transmit', { meldung: z.meldung })
       await laden()
     } catch (x) {
       error = x
@@ -59,7 +59,7 @@
     busy = true
     error = null
     try {
-      await command('zusammenfassende_meldung.als_uebermittelt_vermerken', { meldung: z.meldung, transferticket: ticket.trim() })
+      await command('zusammenfassende_meldung.mark_as_transmitted', { meldung: z.meldung, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {

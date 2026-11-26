@@ -1,7 +1,7 @@
 <script lang="ts">
   // The payroll calendar of a year (payroll.calendar): ELStAM per month, Beitragsnachweis and due
   // day per Einzugsstelle, Lohnsteuer-Anmeldung with its payment, the SV reports; the same entries
-  // fristen.liste shows.
+  // frist.list shows.
   import { query, type QueryResult } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import type { Key } from '../../lib/strings'

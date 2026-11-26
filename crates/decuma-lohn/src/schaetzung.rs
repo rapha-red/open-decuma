@@ -81,6 +81,7 @@ pub struct Zeile {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ContributionEstimate")]
 pub struct Schaetzung {
+    #[serde(rename = "month")]
     pub monat: String,
     /// None: nothing is estimated; the settled run is what is due.
     pub procedure: Option<Verfahren>,

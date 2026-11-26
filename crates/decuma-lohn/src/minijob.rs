@@ -126,7 +126,9 @@ pub fn uebergangsbereich(w: &Werte, ae: Decimal, auszubildender: bool) -> Result
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct MidiZeile {
     pub zweig: sv::Zweig,
+    #[serde(rename = "total")]
     pub gesamt: Decimal,
+    #[serde(rename = "employee")]
     pub arbeitnehmer: Decimal,
     pub arbeitgeber: Decimal,
 }

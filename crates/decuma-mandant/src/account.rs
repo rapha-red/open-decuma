@@ -54,9 +54,9 @@ pub(crate) fn normalise_email(e: &str) -> String {
 fn wrong() -> Error {
     Error::new(Code::NotAuthenticated, "e-mail or password wrong")
         .de("E-Mail oder Passwort stimmt nicht.")
-        .next("Check both and try again, or set a new password (account.passwort_vergessen).")
+        .next("Check both and try again, or set a new password (account.forgot_password).")
         .next_de(
-            "Prüfe beides und versuche es noch einmal, oder setze ein neues Passwort (account.passwort_vergessen).",
+            "Prüfe beides und versuche es noch einmal, oder setze ein neues Passwort (account.forgot_password).",
         )
 }
 
@@ -104,8 +104,10 @@ pub async fn passwort_bestaetigen(ctx: &mut Ctx, account: AccountId, passwort: &
 pub struct RegistrierenPayload {
     pub email: String,
     /// At least 12 characters with one that is neither letter nor digit.
+    #[serde(rename = "password")]
     pub passwort: String,
     #[serde(default)]
+    #[serde(rename = "display_name")]
     pub anzeigename: Option<String>,
     /// The code of an Einrichtungslink (`decuma einrichtungslink`): creates the Account while
     /// registration is closed, with the address counted as confirmed.
@@ -128,11 +130,11 @@ pub struct AccountRef {
 pub struct Registrieren;
 
 impl Command for Registrieren {
-    const NAME: &'static str = "account.registrieren";
+    const NAME: &'static str = "account.register";
     const DESCRIPTION: &'static str = "Register an Account with e-mail and password.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort", "einrichtungscode"];
+    const SECRET: &'static [&'static str] = &["password", "einrichtungscode"];
     type Payload = RegistrierenPayload;
     type Output = AccountRef;
     async fn handle(p: RegistrierenPayload, ctx: &mut Ctx) -> Result<AccountRef, Error> {
@@ -180,7 +182,7 @@ impl Command for Registrieren {
             let sprache = ctx.sprache;
             crate::email::senden(ctx, id, &email, crate::email::Art::Bestaetigung, sprache).await?;
         }
-        ctx.emit("account.registriert", serde_json::json!({ "account_id": id }));
+        ctx.emit("account.registered", serde_json::json!({ "account_id": id }));
         Ok(AccountRef { account_id: id })
     }
 }
@@ -189,6 +191,7 @@ impl Command for Registrieren {
 #[serde(deny_unknown_fields)]
 pub struct AnmeldenPayload {
     pub email: String,
+    #[serde(rename = "password")]
     pub passwort: String,
     /// The six-digit code, if the second factor is on.
     #[serde(default)]
@@ -198,6 +201,7 @@ pub struct AnmeldenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SitzungNeu {
     pub account_id: AccountId,
+    #[serde(rename = "session_id")]
     pub sitzung_id: Uuid,
     /// Bearer token for REST, CLI and the browser cookie. Shown once.
     pub token: String,
@@ -266,12 +270,12 @@ fn gedrosselt() -> Error {
 pub struct Anmelden;
 
 impl Command for Anmelden {
-    const NAME: &'static str = "sitzung.anmelden";
+    const NAME: &'static str = "session.sign_in";
     const DESCRIPTION: &'static str =
         "Sign in with e-mail, password and, if on, the second factor; returns a session token.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort", "code", "token"];
+    const SECRET: &'static [&'static str] = &["password", "code", "token"];
     type Payload = AnmeldenPayload;
     type Output = SitzungNeu;
     async fn handle(p: AnmeldenPayload, ctx: &mut Ctx) -> Result<SitzungNeu, Error> {
@@ -356,6 +360,7 @@ pub struct MitCodePayload {
     pub email: String,
     /// An unused recovery code of the second factor.
     pub code: String,
+    #[serde(rename = "new_password")]
     pub neues_passwort: String,
 }
 
@@ -365,12 +370,12 @@ pub struct MitCodePayload {
 pub struct PasswortMitCode;
 
 impl Command for PasswortMitCode {
-    const NAME: &'static str = "account.passwort_mit_wiederherstellungscode";
+    const NAME: &'static str = "account.reset_password_with_recovery_code";
     const DESCRIPTION: &'static str =
         "Set a new password with your e-mail address and an unused recovery code; ends every session.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
-    const SECRET: &'static [&'static str] = &["code", "neues_passwort"];
+    const SECRET: &'static [&'static str] = &["code", "new_password"];
     type Payload = MitCodePayload;
     type Output = Ok_;
     async fn handle(p: MitCodePayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
@@ -426,13 +431,14 @@ pub use decuma_commands::chain::Leer;
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AccountBeendet")]
 pub struct Beendet {
+    #[serde(rename = "session_id")]
     pub sitzung_id: Uuid,
 }
 
 pub struct Abmelden;
 
 impl Command for Abmelden {
-    const NAME: &'static str = "sitzung.abmelden";
+    const NAME: &'static str = "session.sign_out";
     const DESCRIPTION: &'static str = "Sign out: end the session this call comes with.";
     const SCOPE: Scope = Scope::Account;
     type Payload = Leer;
@@ -461,9 +467,12 @@ async fn beenden(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct SitzungInfo {
+    #[serde(rename = "session_id")]
     pub sitzung_id: Uuid,
+    #[serde(rename = "created_at")]
     pub erstellt_am: DateTime<Utc>,
     pub laeuft_ab_am: DateTime<Utc>,
+    #[serde(rename = "address")]
     pub adresse: Option<String>,
     pub diese: bool,
 }
@@ -471,7 +480,7 @@ pub struct SitzungInfo {
 pub struct Sitzungen;
 
 impl Command for Sitzungen {
-    const NAME: &'static str = "sitzung.liste";
+    const NAME: &'static str = "session.list";
     const DESCRIPTION: &'static str = "List the open sessions of your Account: filter, sort, page; no CSV export.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
@@ -501,23 +510,24 @@ impl Command for Sitzungen {
 }
 
 const SITZUNGEN: Spalten = Spalten {
-    text: &["adresse"],
-    datum: Some("erstellt_am"),
+    text: &["address"],
+    datum: Some("created_at"),
     kategorien: &[],
-    sortierbar: &["erstellt_am", "laeuft_ab_am"],
+    sortierbar: &["created_at", "laeuft_ab_am"],
     csv: None,
 };
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SitzungId {
+    #[serde(rename = "session_id")]
     pub sitzung_id: Uuid,
 }
 
 pub struct SitzungBeenden;
 
 impl Command for SitzungBeenden {
-    const NAME: &'static str = "sitzung.beenden";
+    const NAME: &'static str = "session.end";
     const DESCRIPTION: &'static str = "End one of your sessions, for example on a lost device.";
     const SCOPE: Scope = Scope::Account;
     type Payload = SitzungId;
@@ -533,7 +543,9 @@ impl Command for SitzungBeenden {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PasswortAendernPayload {
+    #[serde(rename = "password")]
     pub passwort: String,
+    #[serde(rename = "new_password")]
     pub neues_passwort: String,
 }
 
@@ -546,12 +558,12 @@ pub struct Ok_ {
 pub struct PasswortAendern;
 
 impl Command for PasswortAendern {
-    const NAME: &'static str = "account.passwort_aendern";
+    const NAME: &'static str = "account.update_password";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str = "Change your password; needs the current one.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort", "neues_passwort"];
+    const SECRET: &'static [&'static str] = &["password", "new_password"];
     type Payload = PasswortAendernPayload;
     type Output = Ok_;
     async fn handle(p: PasswortAendernPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
@@ -570,12 +582,14 @@ impl Command for PasswortAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NurPasswort {
+    #[serde(rename = "password")]
     pub passwort: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ZweiterFaktor {
     /// Base32 secret for the authenticator app. Shown once.
+    #[serde(rename = "secret")]
     pub geheimnis: String,
     pub otpauth_url: String,
 }
@@ -583,12 +597,12 @@ pub struct ZweiterFaktor {
 pub struct ZweiterFaktorEinrichten;
 
 impl Command for ZweiterFaktorEinrichten {
-    const NAME: &'static str = "account.zweiter_faktor.einrichten";
+    const NAME: &'static str = "account.second_factor.set_up";
     const DESCRIPTION: &'static str =
         "Start the second factor: returns a secret for an authenticator app; confirm it with a code.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort", "geheimnis", "otpauth_url"];
+    const SECRET: &'static [&'static str] = &["password", "secret", "otpauth_url"];
     type Payload = NurPasswort;
     type Output = ZweiterFaktor;
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<ZweiterFaktor, Error> {
@@ -603,9 +617,9 @@ impl Command for ZweiterFaktorEinrichten {
         if aktiv {
             return Err(Error::new(Code::Conflict, "the second factor is on already")
                 .de("Der zweite Faktor ist schon an.")
-                .next("To replace it, switch it off first (account.zweiter_faktor.ausschalten), then set it up again.")
+                .next("To replace it, switch it off first (account.second_factor.disable), then set it up again.")
                 .next_de(
-                    "Zum Ersetzen zuerst ausschalten (account.zweiter_faktor.ausschalten), dann neu einrichten.",
+                    "Zum Ersetzen zuerst ausschalten (account.second_factor.disable), dann neu einrichten.",
                 ));
         }
         let raw: Vec<u8> = Uuid::new_v4()
@@ -635,7 +649,7 @@ pub struct Code6 {
 pub struct ZweiterFaktorBestaetigen;
 
 impl Command for ZweiterFaktorBestaetigen {
-    const NAME: &'static str = "account.zweiter_faktor.bestaetigen";
+    const NAME: &'static str = "account.second_factor.confirm";
     const DESCRIPTION: &'static str = "Switch the second factor on with a code from the authenticator app.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
@@ -680,13 +694,13 @@ pub struct Geloescht {
 pub struct AccountLoeschen;
 
 impl Command for AccountLoeschen {
-    const NAME: &'static str = "account.loeschen";
+    const NAME: &'static str = "account.delete";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete your Account and every Mandant you own, with their Belege. Needs your password. Cannot be undone.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
-    const SECRET: &'static [&'static str] = &["passwort"];
+    const SECRET: &'static [&'static str] = &["password"];
     type Payload = NurPasswort;
     type Output = Geloescht;
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<Geloescht, Error> {

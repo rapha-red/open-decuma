@@ -23,6 +23,7 @@ pub struct AndrohungPayload {
     /// The day the Androhung arrived.
     pub zugang_am: NaiveDate,
     /// The Ordnungsgeld threatened.
+    #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// The Androhung in the Belegablage.
     #[serde(default)]
@@ -43,6 +44,7 @@ pub struct Androhung {
     /// Not disclosed: the threatened amount, and the procedure repeats.
     pub nicht: Betrag,
     pub offengelegt_am: Option<NaiveDate>,
+    #[serde(rename = "notices")]
     pub hinweise: Vec<String>,
 }
 
@@ -112,7 +114,7 @@ async fn alle(ctx: &mut Ctx) -> Result<Vec<(Uuid, AndrohungPayload)>, Error> {
 pub struct Erfassen;
 
 impl Command for Erfassen {
-    const NAME: &'static str = "androhung.erfassen";
+    const NAME: &'static str = "androhung.record";
     const DESCRIPTION: &'static str = "Records an Androhung of an Ordnungsgeld for not disclosing a Jahresabschluss, with the day it arrived and the amount: the six weeks become a Frist until the Offenlegung is recorded, and the amounts after them are returned.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AndrohungPayload;
@@ -158,7 +160,7 @@ pub use decuma_commands::chain::Leer;
 pub struct Liste;
 
 impl Command for Liste {
-    const NAME: &'static str = "androhung.liste";
+    const NAME: &'static str = "androhung.list";
     const DESCRIPTION: &'static str = "The recorded Androhungen of an Ordnungsgeld with their six weeks, the amounts after them and whether the Offenlegung is recorded.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -172,7 +174,7 @@ impl Command for Liste {
     }
 }
 
-/// The six weeks of each open Androhung in `fristen.liste`.
+/// The six weeks of each open Androhung in `frist.list`.
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
     let mut out = vec![];
     for (id, a) in alle(ctx).await? {

@@ -10,7 +10,7 @@ export type Gruppe = { schluessel: string; regel_id: string; regel_name: string;
 export const bestaetigungen = $state<{ liste: Bestaetigung[]; geladen: boolean }>({ liste: [], geladen: false })
 
 export async function bestaetigungenLaden() {
-  const r = await query('bestaetigung.liste', { filter: { zustand: ['offen'] }, pro_seite: 100 })
+  const r = await query('confirmation.list', { filter: { state: ['offen'] }, pro_seite: 100 })
   bestaetigungen.liste = r.zeilen
   bestaetigungen.geladen = true
 }

@@ -1,6 +1,6 @@
 //! The Verlauf: the Command-Log of the Mandant as a list with one sentence per entry, the Actor by
 //! name, the object it names; an entry with its Begründung, warnings and, for a change of master
-//! data or Belegdaten, the old and the new value. "Kette prüfen" is `verlauf.pruefen`.
+//! data or Belegdaten, the old and the new value. "Kette prüfen" is `history.check`.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +14,7 @@ use serde_json::Value;
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct ActorInfo {
     /// human, api_schluessel, regel, agent, system, anonymous.
+    #[serde(rename = "kind")]
     pub art: String,
     pub id: Option<String>,
     pub name: String,
@@ -22,6 +23,7 @@ pub struct ActorInfo {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "VerlaufObjekt")]
 pub struct Objekt {
+    #[serde(rename = "kind")]
     pub art: String,
     pub id: String,
 }
@@ -30,6 +32,7 @@ pub struct Objekt {
 #[schemars(rename = "Verlaufseintrag")]
 pub struct Verlaufseintrag {
     pub seq: i64,
+    #[serde(rename = "time")]
     pub zeit: DateTime<Utc>,
     pub actor: ActorInfo,
     /// For the filters: the kind and id of the Actor.
@@ -41,7 +44,9 @@ pub struct Verlaufseintrag {
     pub objekt_art: Option<String>,
     /// Every object the entry names ("Verlauf dieses Belegs" filters by one of them).
     pub objekt_id: Vec<String>,
+    #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
+    #[serde(rename = "warnings")]
     pub warnungen: Vec<Warnung>,
 }
 
@@ -211,26 +216,26 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
 }
 
 const VERLAUF: Spalten = Spalten {
-    text: &["satz", "begruendung"],
-    datum: Some("zeit"),
+    text: &["satz", "rationale"],
+    datum: Some("time"),
     kategorien: &["actor_art", "actor_id", "objekt_art", "objekt_id"],
-    sortierbar: &["zeit", "seq"],
+    sortierbar: &["time", "seq"],
     csv: Some(&[
         "seq",
-        "zeit",
+        "time",
         "command",
         "satz",
         "actor_art",
         "actor_id",
         "objekt_art",
-        "begruendung",
+        "rationale",
     ]),
 };
 
 pub struct VerlaufListe;
 
 impl Command for VerlaufListe {
-    const NAME: &'static str = "verlauf.liste";
+    const NAME: &'static str = "history.list";
     const DESCRIPTION: &'static str = "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
@@ -260,13 +265,14 @@ pub struct VerlaufDetail {
     pub eintrag: Verlaufseintrag,
     pub payload: Value,
     pub result: Value,
+    #[serde(rename = "change")]
     pub aenderung: Option<Vec<Aenderung>>,
 }
 
 pub struct VerlaufLesen;
 
 impl Command for VerlaufLesen {
-    const NAME: &'static str = "verlauf.lesen";
+    const NAME: &'static str = "history.get";
     const DESCRIPTION: &'static str = "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.";
     const KIND: Kind = Kind::Query;
     type Payload = SeqPayload;
@@ -275,7 +281,7 @@ impl Command for VerlaufLesen {
         let (eintrag, payload, result) = eintraege(ctx, Some(p.seq)).await?.into_iter().next().ok_or_else(|| {
             Error::new(Code::NotFound, "no such entry of the Verlauf")
                 .de("Diesen Eintrag des Verlaufs gibt es nicht.")
-                .next("List the Verlauf first (verlauf.liste).")
+                .next("List the Verlauf first (history.list).")
                 .next_de("Lies zuerst den Verlauf.")
         })?;
         // Payload and result of a payroll entry are payroll ("Sieht Lohn").
@@ -291,7 +297,7 @@ impl Command for VerlaufLesen {
             .next_de("Bitte den Inhaber um das Recht."));
         }
         let aenderung = match eintrag.command.as_str() {
-            "belegdaten.korrigieren" => {
+            "beleg_data.correct" => {
                 let neu_id = result
                     .get("belegdaten_id")
                     .and_then(Value::as_str)
@@ -315,7 +321,7 @@ impl Command for VerlaufLesen {
                     for (k, neu) in m.iter().filter(|(k, v)| *k != "gueltig_ab" && !v.is_null()) {
                         // The value before this entry: of stammdaten_verlauf for dated fields, of
                         // the previous setting in the log for the plain ones.
-                        // stammdaten.setzen records the identity before the change itself (I-26).
+                        // master_data.set records the identity before the change itself (I-26).
                         let alt: Option<Value> = match result.get("vorher").and_then(|v| v.get(k)) {
                             Some(v) => Some(v.clone()),
                             None => sqlx::query_scalar(

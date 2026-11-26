@@ -34,17 +34,17 @@
 
   async function laden() {
     try {
-      p = await query('offener_posten.lesen', { posten_id: postenId })
+      p = await query('open_item.get', { posten_id: postenId })
       f.betrag = eingabe(Math.abs(cent(String(p.rest)) ?? 0))
     } catch (e) {
       error = e
     }
   }
   laden()
-  query('bankkonto.liste', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (f.konto = konten[0]?.bankkonto_id ?? '')), () => {})
+  query('bank_account.list', {}).then((r) => ((konten = r.bankkonten.filter((k) => !k.geschlossen_am)), (f.konto = konten[0]?.bankkonto_id ?? '')), () => {})
   function oeffnen() {
     erfassen = true
-    if (p) liste<Posten>('offene_posten.liste', { filter: { art: p.art, zustand: 'offen' }, sort: 'datum', seite: 1, pro: 500 }).then((r) => (weitere = r.rows.filter((x) => x.posten_id !== postenId)), () => {})
+    if (p) liste<Posten>('open_item.list', { filter: { kind: p.art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((r) => (weitere = r.rows.filter((x) => x.posten_id !== postenId)), () => {})
   }
 
   async function zahlen(e: SubmitEvent) {
@@ -55,7 +55,7 @@
     try {
       const c = cent(f.betrag)
       const r = await command(
-        'zahlung.erfassen',
+        'payment.record',
         {
           posten: [{ posten_id: postenId, betrag: c === null ? undefined : dezimal(c) }, ...mit.map((id) => ({ posten_id: id }))],
           datum: f.datum,

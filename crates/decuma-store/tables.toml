@@ -174,7 +174,7 @@ rechnungsbesitz = "the reference seed catches up no Beleg of a past month"
 berichtigung_erwartet = "the reference seed waits for no corrected invoice"
 oauth_token = "only an app a person connected over OAuth writes it"
 
-# Mandant tables left out of the export of a Mandant (mandant.exportieren), with the reason.
+# Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
 oauth_token = "hashes of short-lived codes and tokens of connected apps; a credential never leaves the installation"

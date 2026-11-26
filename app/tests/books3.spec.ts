@@ -31,7 +31,7 @@ async function uhr(page: Page, email: string, zeit: string, ziel?: string) {
   await page.goto('about:blank')
   expect((await page.request.put('/dev/clock', { data: { time: zeit } })).status()).toBe(200)
   await page.clock.setFixedTime(new Date(zeit))
-  ok(await api(page.request, 'commands', 'sitzung.anmelden', { email, passwort: PASSWORT }))
+  ok(await api(page.request, 'commands', 'session.sign_in', { email, passwort: PASSWORT }))
   if (ziel) await page.goto(ziel)
 }
 
@@ -41,27 +41,27 @@ async function mandant(page: Page) {
   await page.clock.setFixedTime(new Date(START))
   const { email, mandant } = await konto(page, { mandant: 'Rechnung Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
-  ok(await api(page.request, 'commands', 'stammdaten.setzen', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
-  ok(await api(page.request, 'commands', 'stammdaten.ab_setzen', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'rechnungsangaben.setzen', { absender: { strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt', email: 'rechnung@example.com' } }, h))
+  ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
+  ok(await api(page.request, 'commands', 'master_data.set_from', { gueltig_ab: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set', { absender: { strasse: 'Musterstraße 1', plz: '12345', ort: 'Musterstadt', email: 'rechnung@example.com' } }, h))
   return { email, h }
 }
 const KUNDE = { rollen: ['kunde'], name: 'Beispiel AG', strasse: 'Beispielweg 2', plz: '54321', ort: 'Beispielstadt', kundenart: 'unternehmer', email_rechnung: 'buchhaltung@example.com' }
 async function kunde(page: Page, h: H, extra: Record<string, unknown> = {}) {
-  const r = await api(page.request, 'commands', 'geschaeftspartner.anlegen', { ...KUNDE, ...extra }, h)
+  const r = await api(page.request, 'commands', 'business_partner.create', { ...KUNDE, ...extra }, h)
   ok(r)
   return r.body.geschaeftspartner_id as string
 }
 async function produkt(page: Page, h: H, preis = '100.00') {
-  const r = await api(page.request, 'commands', 'produkt.anlegen', { name: 'Beratung', einheit: 'Stunde', preis_netto: preis, kategorie: 'erloes_inland_19', steuersatz: '19' }, h)
+  const r = await api(page.request, 'commands', 'product.create', { name: 'Beratung', einheit: 'Stunde', preis_netto: preis, kategorie: 'erloes_inland_19', steuersatz: '19' }, h)
   ok(r)
   return r.body.produkt_id as string
 }
 /** An issued Rechnung over 10 hours at 100 euros: 1,190.00 gross. */
 async function rechnung(page: Page, h: H, k: string, p: string) {
-  const e = await api(page.request, 'commands', 'rechnung.entwurf_anlegen', { kunde_id: k, leistungsdatum: '2026-03-02', positionen: [{ produkt_id: p, menge: '10' }] }, h)
+  const e = await api(page.request, 'commands', 'invoice.create_draft', { kunde_id: k, leistungsdatum: '2026-03-02', positionen: [{ produkt_id: p, menge: '10' }] }, h)
   ok(e)
-  const a = await api(page.request, 'commands', 'rechnung.ausstellen', { rechnung_id: e.body.rechnung_id }, h)
+  const a = await api(page.request, 'commands', 'invoice.issue', { rechnung_id: e.body.rechnung_id }, h)
   ok(a)
   return a.body as { rechnung_id: string; posten_id: string; nummer: string }
 }
@@ -119,10 +119,10 @@ test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und se
   const post: { an: string; anhaenge?: { medientyp: string }[] }[] = await (await page.request.get('/dev/post')).json()
   expect(post.filter((m) => m.an === 'buchhaltung@example.com').at(-1)?.anhaenge?.map((a) => a.medientyp)).toEqual(['application/pdf'])
   const id = page.url().split('/').at(-1)!
-  const r = (await api(page.request, 'queries', 'rechnung.lesen', { rechnung_id: id }, h)).body
-  const journal = (await api(page.request, 'queries', 'journal.liste', {}, h)).body
+  const r = (await api(page.request, 'queries', 'invoice.get', { rechnung_id: id }, h)).body
+  const journal = (await api(page.request, 'queries', 'journal.list', {}, h)).body
   expect(JSON.stringify(journal.zeilen)).toContain(r.buchung_id)
-  expect((await api(page.request, 'queries', 'offener_posten.lesen', { posten_id: r.posten_id }, h)).body.rest).toBe('1190.00')
+  expect((await api(page.request, 'queries', 'open_item.get', { posten_id: r.posten_id }, h)).body.rest).toBe('1190.00')
 
   await re.getByRole('link', { name: 'Zahlung erfassen' }).click()
   const op = page.getByRole('dialog')
@@ -162,10 +162,10 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   const zweite = await speichern('ALT-0001', '300,00')
   await expect(zweite.locator('[data-code="conflict"]')).toContainText('schon vergeben')
   const dritte = await hoch('ALT-0004', '400,00', '476,00 €')
-  const luecke = dritte.locator('[data-code="luecke_in_der_nummernfolge"]')
+  const luecke = dritte.locator('[data-code="gap_in_number_sequence"]')
   await expect(luecke).toContainText('ALT-0002')
   await expect(luecke).toContainText('ALT-0003')
-  expect((await api(page.request, 'queries', 'rechnung.liste', { text: 'ALT-' }, h)).body.gesamt).toBe(2)
+  expect((await api(page.request, 'queries', 'invoice.list', { text: 'ALT-' }, h)).body.gesamt).toBe(2)
 
   // A Stornorechnung asks why; issuing it closes the Offener Posten, both keep their numbers.
   const original = page.url().split('/').at(-1)!
@@ -179,7 +179,7 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   await storno.getByRole('button', { name: 'Nur ausstellen' }).click()
   await page.getByRole('dialog', { name: 'Rechnung ausstellen?' }).getByRole('button', { name: 'Nur ausstellen' }).click()
   await expect(page.getByRole('dialog').getByTestId('zustand')).toHaveText('ausgestellt')
-  const o = (await api(page.request, 'queries', 'rechnung.lesen', { rechnung_id: original }, h)).body
+  const o = (await api(page.request, 'queries', 'invoice.get', { rechnung_id: original }, h)).body
   expect([o.zustand, o.nummer, Number(o.offen)]).toEqual(['storniert', 'ALT-0004', 0])
 })
 
@@ -187,7 +187,7 @@ test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bl
   const { h } = await mandant(page)
   const alt = await kunde(page, h)
   const datei = Buffer.from('Firma;Ort;E-Mail\nBeispiel AG;Anderswo;anders@example.com\nNeukunde GmbH;Musterstadt;neu@example.com\n')
-  const ueberApi = await api(page.request, 'commands', 'geschaeftspartner.importieren', { inhalt: datei.toString('base64'), rolle: 'kunde', kundenart: 'unternehmer', vorschau: true }, { ...h, 'Accept-Language': 'de' })
+  const ueberApi = await api(page.request, 'commands', 'business_partner.import', { inhalt: datei.toString('base64'), rolle: 'kunde', kundenart: 'unternehmer', vorschau: true }, { ...h, 'Accept-Language': 'de' })
   ok(ueberApi)
 
   await page.goto('/#/einnahmen/kunden/import')
@@ -202,7 +202,7 @@ test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bl
   await s.getByRole('button', { name: '1 übernehmen' }).click()
   await expect(page).toHaveURL(/#\/einnahmen\/kunden$/)
   await expect(page.getByRole('row').filter({ hasText: 'Neukunde GmbH' })).toBeVisible()
-  const k = (await api(page.request, 'queries', 'geschaeftspartner.lesen', { geschaeftspartner_id: alt }, h)).body
+  const k = (await api(page.request, 'queries', 'business_partner.get', { geschaeftspartner_id: alt }, h)).body
   expect([k.ort, k.email_rechnung]).toEqual(['Beispielstadt', 'buchhaltung@example.com'])
 })
 
@@ -233,7 +233,7 @@ test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gil
   const { email, h } = await mandant(page)
   await kunde(page, h)
   const p = await produkt(page, h, '50.00')
-  const entwuerfe = async () => (await api(page.request, 'queries', 'rechnung.liste', { filter: { zustand: ['entwurf'] }, pro_seite: 50 }, h)).body
+  const entwuerfe = async () => (await api(page.request, 'queries', 'invoice.list', { filter: { state: ['entwurf'] }, pro_seite: 50 }, h)).body
 
   await page.goto('/#/einnahmen/wiederkehrend/neu')
   const s = page.getByRole('dialog', { name: 'Wiederkehrende Rechnung' })
@@ -272,7 +272,7 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   const { email, h } = await mandant(page)
   await kasse(page.request, h)
   const r = await rechnung(page, h, await kunde(page, h), await produkt(page, h))
-  ok(await api(page.request, 'commands', 'rechnung.senden', { rechnung_id: r.rechnung_id }, h))
+  ok(await api(page.request, 'commands', 'invoice.send', { rechnung_id: r.rechnung_id }, h))
 
   await page.goto('/#/einnahmen/mahnungen/einstellungen')
   const st = page.getByRole('dialog', { name: 'Einstellungen' })
@@ -290,7 +290,7 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   await page.getByRole('row').filter({ hasText: r.nummer }).getByRole('link').click()
   const fall = page.getByRole('dialog', { name: `Mahnfall ${r.nummer}` })
   await fall.getByRole('button', { name: 'Mahnung Stufe 1 erstellen' }).click()
-  await expect(fall.locator('[data-code="bankdaten_alt"]')).toBeVisible()
+  await expect(fall.locator('[data-code="bank_details_old"]')).toBeVisible()
   await expect(fall.getByTestId('mahnung-vorschau')).toContainText('1.190,00 €')
   await pruefen(page, isMobile)
   await fall.getByRole('button', { name: 'Per E-Mail senden' }).click()
@@ -300,14 +300,14 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   await alt.getByRole('button', { name: 'Trotzdem senden' }).click()
   await expect(fall.getByTestId('verlauf')).toContainText('Stufe 1 · gesendet')
 
-  ok(await api(page.request, 'commands', 'zahlung.erfassen', { posten: [{ posten_id: r.posten_id, betrag: '190.00' }], datum: '2026-03-24', weg: 'bar' }, h))
+  ok(await api(page.request, 'commands', 'payment.record', { posten: [{ posten_id: r.posten_id, betrag: '190.00' }], datum: '2026-03-24', weg: 'bar' }, h))
   await page.reload()
   await fall.getByRole('button', { name: 'Aussetzen' }).click()
   await expect(fall.getByRole('alert')).toHaveAttribute('data-code', 'validation')
 
-  const konto = await api(page.request, 'commands', 'bankkonto.anlegen', { name: 'Konto', iban: `DE00${'1'.padStart(18, '0')}`, anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h)
+  const konto = await api(page.request, 'commands', 'bank_account.create', { name: 'Konto', iban: `DE00${'1'.padStart(18, '0')}`, anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h)
   ok(konto)
-  ok(await api(page.request, 'commands', 'bankumsaetze.einliefern', {
+  ok(await api(page.request, 'commands', 'bank_transaction.deliver', {
     bankkonto_id: konto.body.bankkonto_id,
     anfangssaldo: { betrag: '0.00', datum: '2026-04-01' },
     endsaldo: { betrag: '1000.00', datum: '2026-04-01' },
@@ -318,8 +318,8 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   const halt = fall.getByRole('alert')
   await expect(halt).toHaveAttribute('data-code', 'conflict')
   await expect(halt.locator('.next')).toHaveText('Rückfrage zur Zahlung beantworten')
-  const m = (await api(page.request, 'queries', 'mahnfall.lesen', { rechnung_id: r.rechnung_id }, h)).body
-  ok(await api(page.request, 'commands', 'rueckfrage.beantworten', { rueckfrage_id: m.rueckfrage.rueckfrage_id, antwort: 'gehoert_nicht_dazu' }, h))
+  const m = (await api(page.request, 'queries', 'dunning_case.get', { rechnung_id: r.rechnung_id }, h)).body
+  ok(await api(page.request, 'commands', 'question.answer', { rueckfrage_id: m.rueckfrage.rueckfrage_id, antwort: 'gehoert_nicht_dazu' }, h))
 
   await page.reload()
   await fall.getByRole('button', { name: 'Mahnung Stufe 2 erstellen' }).click()
@@ -356,5 +356,5 @@ test('Angebot: hochladen, annehmen und in eine Rechnung umwandeln; der Entwurf n
   const ed = page.getByRole('dialog', { name: 'Rechnung schreiben' })
   await expect(ed.getByTestId('seite')).toContainText('Leistung laut Angebot AN-0007')
   const id = page.url().split('/').at(-1)!
-  expect((await api(page.request, 'queries', 'rechnung.lesen', { rechnung_id: id }, h)).body.angebot_id).toBe(angebot)
+  expect((await api(page.request, 'queries', 'invoice.get', { rechnung_id: id }, h)).body.angebot_id).toBe(angebot)
 })

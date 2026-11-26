@@ -157,6 +157,7 @@ pub fn abweichung(
 pub struct VorschlagPayload {
     /// The year the period is for; default this year.
     #[serde(default)]
+    #[serde(rename = "year")]
     pub jahr: Option<i32>,
     /// The day the activity began, if known.
     #[serde(default)]
@@ -169,9 +170,11 @@ pub struct VorschlagPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "VoranmeldungszeitraumVorschlag")]
 pub struct Vorschlag {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub voranmeldungszeitraum: Voranmeldungszeitraum,
     /// Why, in the caller's language; with the hint on the exemption where it applies.
+    #[serde(rename = "reason")]
     pub grund: String,
 }
 
@@ -179,7 +182,7 @@ pub struct Vorschlag {
 pub struct VorschlagLesen;
 
 impl Command for VorschlagLesen {
-    const NAME: &'static str = "voranmeldungszeitraum.vorschlag";
+    const NAME: &'static str = "voranmeldungszeitraum.proposal";
     const DESCRIPTION: &'static str = "The Voranmeldungszeitraum the law gives for a year (§ 18 Abs. 2 UStG), from the start of the activity and the tax; for a person who does not know what the Finanzamt set. Never an exemption.";
     const KIND: Kind = Kind::Query;
     type Payload = VorschlagPayload;

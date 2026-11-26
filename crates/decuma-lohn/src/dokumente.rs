@@ -334,7 +334,9 @@ pub fn entgeltbescheinigung_pdf(k: &Kontext, items: &[Item]) -> Vec<u8> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LohnkontoPayload {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -343,6 +345,7 @@ pub struct LohnkontoPayload {
 #[derive(Serialize, schemars::JsonSchema, Default)]
 pub struct LohnkontoZeile {
     /// The Lohnzahlungszeitraum (YYYY-MM).
+    #[serde(rename = "month")]
     pub monat: String,
     pub lohnzahlung: Option<NaiveDate>,
     /// Arbeitslohn (Barlohn; the run pays no Sachbezüge).
@@ -363,7 +366,7 @@ pub struct LohnkontoZeile {
     pub elstam_read_on: Option<NaiveDate>,
 }
 
-/// A stored document by its file in the Belegablage (download at GET /v1/dateien/{hash}).
+/// A stored document by its file in the Belegablage (download at GET /v1/files/{hash}).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "PayrollDocumentFile")]
 pub struct Datei {
@@ -373,17 +376,22 @@ pub struct Datei {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Lohnkonto {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     pub personalnummer: i32,
     pub name: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// § 4 Abs. 1 Nr. 1 LStDV: day of birth, residence and the allgemeine Besteuerungsmerkmale of
     /// the newest state.
+    #[serde(rename = "date_of_birth")]
     pub geburtsdatum: Option<NaiveDate>,
     pub postal_address: Option<String>,
     pub identifikationsnummer: Option<String>,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<LohnkontoZeile>,
     /// The sums of the year (`monat` is the year, no Lohnzahlung).
+    #[serde(rename = "total")]
     pub summe: LohnkontoZeile,
     /// End of the retention: the sixth calendar year after the last Lohnzahlung entered (§ 41 Abs. 1
     /// Satz 9 EStG). The records cannot be deleted before.
@@ -591,7 +599,7 @@ pub fn lohnkonto_pdf(arbeitgeber: &str, k: &Lohnkonto) -> Vec<u8> {
 pub struct LohnkontoLesen;
 
 impl Command for LohnkontoLesen {
-    const NAME: &'static str = "lohnkonto.lesen";
+    const NAME: &'static str = "lohnkonto.get";
     const DESCRIPTION: &'static str = "The Lohnkonto of an Arbeitnehmer for a calendar year (§ 41 EStG, § 4 LStDV): every settled Abrechnung of a run not replaced, by month, with the Lohnsteuerabzugsmerkmale used, the sums of the year, the end of the retention and the PDF stored with the newest run.";
     const KIND: Kind = Kind::Query;
     type Payload = LohnkontoPayload;
@@ -733,14 +741,18 @@ pub(crate) async fn ablegen(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EntgeltbescheinigungPayload {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     /// YYYY-MM
+    #[serde(rename = "month")]
     pub monat: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Entgeltbescheinigung {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
+    #[serde(rename = "month")]
     pub monat: String,
     /// The marking § 1 Abs. 4 EBV requires.
     pub marking: String,
@@ -753,7 +765,7 @@ pub struct EntgeltbescheinigungLesen;
 
 impl Command for EntgeltbescheinigungLesen {
     const NAME: &'static str = "entgeltbescheinigung.get";
-    const DESCRIPTION: &'static str = "The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs. 3 GewO, § 1 EBV) as stored with the run: every item with the provision that requires it, and the PDF (download at GET /v1/dateien/{hash}), the same file on every download.";
+    const DESCRIPTION: &'static str = "The Entgeltbescheinigung of an Arbeitnehmer for a settled month (§ 108 Abs. 3 GewO, § 1 EBV) as stored with the run: every item with the provision that requires it, and the PDF (download at GET /v1/files/{hash}), the same file on every download.";
     const KIND: Kind = Kind::Query;
     type Payload = EntgeltbescheinigungPayload;
     type Output = Entgeltbescheinigung;
@@ -777,7 +789,7 @@ impl Command for EntgeltbescheinigungLesen {
                 "Für diese Person gibt es keine Entgeltbescheinigung {}.",
                 p.monat
             ))
-            .next("Settle the month (lohnlauf.abrechnen); its run stores the Entgeltbescheinigung.")
+            .next("Settle the month (payroll_run.finalize); its run stores the Entgeltbescheinigung.")
             .next_de("Monat abrechnen")
         })?;
         Ok(Entgeltbescheinigung {
@@ -798,6 +810,7 @@ impl Command for EntgeltbescheinigungLesen {
 pub struct DokumentePayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
@@ -806,6 +819,7 @@ pub struct DokumentePayload {
 pub struct Dokument {
     /// entgeltbescheinigung or lohnkonto.
     pub kind: String,
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     pub name: String,
     /// The month (YYYY-MM) or the year.
@@ -821,6 +835,7 @@ pub struct Dokument {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "PayrollDocuments")]
 pub struct Dokumente {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub documents: Vec<Dokument>,
 }
@@ -829,7 +844,7 @@ pub struct DokumenteLesen;
 
 impl Command for DokumenteLesen {
     const NAME: &'static str = "payroll_document.list";
-    const DESCRIPTION: &'static str = "Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/dateien/{hash}.";
+    const DESCRIPTION: &'static str = "Every document the payroll runs of a calendar year stored (Entgeltbescheinigungen, Lohnkonten), newest run first, those of a corrected run marked as replaced; download at GET /v1/files/{hash}.";
     const KIND: Kind = Kind::Query;
     type Payload = DokumentePayload;
     type Output = Dokumente;

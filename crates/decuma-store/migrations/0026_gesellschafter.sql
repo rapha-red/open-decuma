@@ -16,7 +16,7 @@ create table gesellschafter (
 select decuma_mandant_table('gesellschafter');
 select decuma_insert_only('gesellschafter');
 
--- posten.rest_erlassen: a waived rest settles its Posten as a payment of the way 'erlass'.
+-- open_item.write_off_remainder: a waived rest settles its Posten as a payment of the way 'erlass'.
 alter table zahlung drop constraint zahlung_weg_check;
 alter table zahlung add constraint zahlung_weg_check check (weg in ('bank', 'bar', 'privat_ausgelegt', 'erlass'));
 

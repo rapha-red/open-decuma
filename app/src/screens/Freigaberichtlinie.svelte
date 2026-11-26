@@ -16,18 +16,18 @@
   const SPALTEN = ['teammitglied', 'regel', 'agent', 'api_schluessel'] as const
   let tabelle = $state<Schemas['Tabelle'] | null>(null)
   let error = $state<unknown>(null)
-  query('freigaberichtlinie.tabelle', {}).then((x) => (tabelle = x), (e) => (error = e))
+  query('approval_policy.table', {}).then((x) => (tabelle = x), (e) => (error = e))
 
   const zeige = (b: string | number | null | undefined) => (b == null ? '' : eingabe(cent(String(b))))
   async function setzen(klasse: Schemas['Freigabeklasse'], spalte: (typeof SPALTEN)[number], entscheidung: Schemas['Entscheidung'], bis: string) {
     error = null
     try {
-      tabelle = await command('freigaberichtlinie.zelle_setzen', { freigabeklasse: klasse, spalte, entscheidung, bis_betrag: entscheidung === 'darf_allein' && cent(bis) !== null ? dezimal(cent(bis)!) : null })
+      tabelle = await command('approval_policy.set_cell', { freigabeklasse: klasse, spalte, entscheidung, bis_betrag: entscheidung === 'darf_allein' && cent(bis) !== null ? dezimal(cent(bis)!) : null })
       toast(t('toast.gespeichert'))
       geaendert()
     } catch (e) {
       error = e
-      tabelle = await query('freigaberichtlinie.tabelle', {}).catch(() => tabelle)
+      tabelle = await query('approval_policy.table', {}).catch(() => tabelle)
     }
   }
 </script>

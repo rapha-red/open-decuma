@@ -40,12 +40,15 @@ pub struct Listenabfrage {
     pub filter: BTreeMap<String, Vec<String>>,
     /// A sortable column, ascending, or with a leading `-` descending.
     #[serde(default)]
+    #[serde(rename = "sorting")]
     pub sortierung: Option<String>,
     /// The page, from 1.
     #[serde(default)]
+    #[serde(rename = "page")]
     pub seite: Option<u32>,
     /// Rows per page, 1 to 500 (default 50).
     #[serde(default)]
+    #[serde(rename = "per_page")]
     pub pro_seite: Option<u32>,
     /// json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
     /// in `datei`.
@@ -57,17 +60,23 @@ pub struct Listenabfrage {
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Liste{T}")]
 pub struct Liste<T> {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<T>,
     /// Rows after the filters.
+    #[serde(rename = "total")]
     pub gesamt: usize,
     /// Rows before the filters.
+    #[serde(rename = "all")]
     pub alle: usize,
+    #[serde(rename = "page")]
     pub seite: u32,
+    #[serde(rename = "per_page")]
     pub pro_seite: u32,
     /// With format csv: every filtered row in the sorted order, as CSV (RFC 4180).
     pub csv: Option<String>,
     /// With format csv, xlsx or pdf: the file of these rows, added by the command layer.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "file")]
     pub datei: Option<crate::export::Datei>,
 }
 
@@ -252,9 +261,9 @@ mod tests {
     const SPALTEN: Spalten = Spalten {
         text: &["name"],
         datum: Some("am"),
-        kategorien: &["art"],
+        kategorien: &["kind"],
         sortierbar: &["name", "am"],
-        csv: Some(&["name", "art"]),
+        csv: Some(&["name", "kind"]),
     };
 
     fn q(v: Value) -> Listenabfrage {
@@ -285,7 +294,7 @@ mod tests {
             "quoted, and no formula"
         );
         assert!(
-            q(json!({ "sortierung": "art" }))
+            q(json!({ "sortierung": "kind" }))
                 .anwenden(rows.clone(), &SPALTEN)
                 .is_err()
         );

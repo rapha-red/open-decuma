@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Jahresende of payroll: the Lohnsteuerbescheinigung per person (lohnsteuerbescheinigung.lesen) as
+  // Jahresende of payroll: the Lohnsteuerbescheinigung per person (lohnsteuerbescheinigung.get) as
   // values by the numbers of the official Muster with "Kopieren", and the yearly reports for the
-  // SV-Meldeportal (sv_meldung.liste, Jahresmeldung). Decuma prepares; the person enters and sends.
+  // SV-Meldeportal (sv_meldung.list, Jahresmeldung). Decuma prepares; the person enters and sends.
   import { query, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
@@ -24,7 +24,7 @@
   let error = $state<unknown>(null)
   async function laden() {
     try {
-      const [a, s] = await Promise.all([query('arbeitnehmer.liste', {}), query('sv_meldung.liste', { jahr })])
+      const [a, s] = await Promise.all([query('employee.list', {}), query('sv_meldung.list', { jahr })])
       personen = a.arbeitnehmer
       sv = s.meldungen.filter((m) => JAHRESMELDUNGEN.includes(m.art))
     } catch (e) {
@@ -40,7 +40,7 @@
     lsb = null
     lsbFehler = null
     if (a)
-      query('lohnsteuerbescheinigung.lesen', { arbeitnehmer_id: a, jahr }).then(
+      query('lohnsteuerbescheinigung.get', { arbeitnehmer_id: a, jahr }).then(
         (r) => (lsb = r),
         (e) => (lsbFehler = e),
       )

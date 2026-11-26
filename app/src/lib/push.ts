@@ -18,8 +18,8 @@ const roh = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/
 export async function erlauben(): Promise<PushStand> {
   if ((await Notification.requestPermission()) !== 'granted') return pushStand()
   const reg = await navigator.serviceWorker.register('/sw.js')
-  const { vapid_public_key } = await query('push.schluessel', {})
+  const { vapid_public_key } = await query('push.key', {})
   const abo = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: roh(vapid_public_key) }))
-  await command('push.abonnieren', { endpoint: abo.endpoint, p256dh: b64(abo.getKey('p256dh')), auth: b64(abo.getKey('auth')) })
+  await command('push.subscribe', { endpoint: abo.endpoint, p256dh: b64(abo.getKey('p256dh')), auth: b64(abo.getKey('auth')) })
   return pushStand()
 }

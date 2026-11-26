@@ -55,7 +55,7 @@
   async function datei() {
     error = null
     try {
-      const d = await query('ebilanz.datei', { jahr: j!.jahr })
+      const d = await query('ebilanz.file', { jahr: j!.jahr })
       speichern(new Blob([d.inhalt], { type: d.medientyp }), d.dateiname)
     } catch (e) {
       error = e
@@ -68,7 +68,7 @@
   let betriebId = $state('')
   $effect(() => {
     if (j?.art !== 'euer') return
-    query('mandant.lesen', {}).then(
+    query('mandant.get', {}).then(
       (ml) => {
         const b = ml.betriebe[0]
         betriebId = b?.id ?? ''
@@ -83,7 +83,7 @@
     e.preventDefault()
     error = null
     try {
-      await command('betrieb.buchfuehrungspflicht_mitteilung_setzen', { betrieb_id: betriebId, mitteilung_am: mitteilung || null })
+      await command('betrieb.set_buchfuehrungspflicht_notice', { betrieb_id: betriebId, mitteilung_am: mitteilung || null })
       gespeichert = !!mitteilung
       toast(t('toast.gespeichert'))
     } catch (err) {

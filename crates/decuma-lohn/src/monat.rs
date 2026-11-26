@@ -68,6 +68,7 @@ pub struct Zeile {
     pub nr: u32,
     pub soll: bool,
     pub funktion: Funktion,
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     pub text: String,
 }
@@ -139,6 +140,7 @@ pub struct Abrechnung {
 pub struct Versorgungswerk {
     pub name: String,
     /// The whole monthly contribution, owed to the Versorgungswerk.
+    #[serde(rename = "amount")]
     pub betrag: Decimal,
     /// The employer's Zuschuss in it (§ 172a SGB VI).
     pub zuschuss: Decimal,
@@ -660,7 +662,7 @@ pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: De
 pub enum Grundlage {
     /// The Betriebsstätte existed in the previous year: its Lohnsteuer and the number of months it
     /// existed then (12 for the whole year; fewer: converted to a year, Satz 3).
-    Vorjahr { lohnsteuer: Decimal, monate: u32 },
+    Vorjahr { lohnsteuer: Decimal, #[serde(rename = "months")] monate: u32 },
     /// Opened in the current year: the Lohnsteuer of the first full calendar month times twelve
     /// (Satz 4); None while that month is not settled yet.
     Neu {

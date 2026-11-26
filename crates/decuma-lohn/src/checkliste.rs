@@ -274,7 +274,7 @@ async fn einstellung_setzen(ctx: &mut Ctx, b: Uuid, feld: &str, wert: Value) -> 
         return Err(
             Error::new(Code::Validation, "the payroll settings of the Betrieb are missing")
                 .de("Die Lohneinstellungen des Betriebs fehlen.")
-                .next("Set them with lohn.einstellungen_setzen (Land, Umlage U1), then record the step.")
+                .next("Set them with payroll.set_settings (Land, Umlage U1), then record the step.")
                 .next_de("Lohneinstellungen setzen (Land, Umlage U1), dann den Schritt vermerken"),
         );
     };

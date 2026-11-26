@@ -44,7 +44,7 @@
     {/each}
   </ul>
 {/if}
-<Table label={t('auswertungen.offene_posten')} columns={cols} liste="offene_posten.liste" csv="offene-posten.csv" fest={{ zustand: ['offen', 'guthaben'] }} bis={stichtag} {reload} onpage={(p) => (summen = p.roh as Postensummen)}>
+<Table label={t('auswertungen.offene_posten')} columns={cols} liste="open_item.list" csv="offene-posten.csv" fest={{ zustand: ['offen', 'guthaben'] }} bis={stichtag} {reload} onpage={(p) => (summen = p.roh as Postensummen)}>
   {#snippet cell(p, c)}
     {#if c.key === 'text'}<a href={zeigen(p.posten_id)}>{p.text}</a>{#if p.zustand === 'guthaben'}<br /><span class="quiet small">{t('op.guthaben')}</span>{/if}
     {:else if c.key === 'rest'}<span class="betrag">{c.value(p)}</span>

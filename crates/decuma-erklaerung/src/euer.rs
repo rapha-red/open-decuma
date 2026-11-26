@@ -112,6 +112,7 @@ pub struct Gruppe {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Aveuer {
     /// By group; an asset without a group stands under "offen" and is a Rückfrage.
+    #[serde(rename = "groups")]
     pub gruppen: BTreeMap<String, Gruppe>,
     /// Line 63 (movable) and 37 (intangible): the sums of the Abschreibung, independent of the group.
     pub zeile_63: Betrag,
@@ -154,6 +155,7 @@ pub fn aveuer(jahr: i32, anlagen: &[Anlagegut], r: Rundung) -> Aveuer {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Ergebnis {
     /// Line to amount; lines without a value are absent.
+    #[serde(rename = "rows")]
     pub zeilen: BTreeMap<u32, Betrag>,
     /// Payments the ten-day rule moved into this year or out of it: (day, amount, year proposed).
     pub zehn_tage: Vec<(NaiveDate, Betrag, i32)>,

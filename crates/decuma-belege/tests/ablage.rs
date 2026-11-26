@@ -19,7 +19,9 @@ use sqlx::{Connection, PgConnection};
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct Datei {
+    #[serde(rename = "content")]
     inhalt: String,
+    #[serde(rename = "media_type")]
     medientyp: String,
 }
 
@@ -84,7 +86,7 @@ async fn conformance(config: &str, raw: Arc<dyn ObjectStore>) {
         policy: Arc::new(HumansOnly),
         services: Arc::new(Services::default().with(Ablage::new(config).unwrap())),
     };
-    let datei = json!({ "inhalt": "Rechnung 1, Muster GmbH, 100.00 EUR", "medientyp": "text/plain" });
+    let datei = json!({ "content": "Rechnung 1, Muster GmbH, 100.00 EUR", "media_type": "text/plain" });
 
     // The same file stored twice in one Mandant: one object, one row.
     let h1 = exec.execute(call(a, "beispiel.ablegen", datei.clone())).await.unwrap();
@@ -97,16 +99,16 @@ async fn conformance(config: &str, raw: Arc<dyn ObjectStore>) {
         .await
         .unwrap();
     assert_eq!(rows, 1);
-    let read = exec.query(call(a, "datei.lesen", json!({ "hash": h1 }))).await.unwrap();
-    assert_eq!(read["inhalt"], "UmVjaG51bmcgMSwgTXVzdGVyIEdtYkgsIDEwMC4wMCBFVVI=");
+    let read = exec.query(call(a, "file.get", json!({ "hash": h1 }))).await.unwrap();
+    assert_eq!(read["content"], "UmVjaG51bmcgMSwgTXVzdGVyIEdtYkgsIDEwMC4wMCBFVVI=");
     assert_eq!(
-        (&read["hash"], &read["groesse"], &read["medientyp"]),
+        (&read["hash"], &read["size"], &read["media_type"]),
         (&h1, &json!(35), &json!("text/plain"))
     );
 
     // A second Mandant cannot retrieve it by hash; storing the same file gives it its own object.
     let err = exec
-        .query(call(b, "datei.lesen", json!({ "hash": h1 })))
+        .query(call(b, "file.get", json!({ "hash": h1 })))
         .await
         .unwrap_err();
     assert_eq!(err.code, Code::NotFound);
@@ -119,7 +121,7 @@ async fn conformance(config: &str, raw: Arc<dyn ObjectStore>) {
         .await
         .unwrap();
     let err = exec
-        .query(call(a, "datei.lesen", json!({ "hash": h1 })))
+        .query(call(a, "file.get", json!({ "hash": h1 })))
         .await
         .unwrap_err();
     assert_eq!(err.code, Code::Internal);

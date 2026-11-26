@@ -20,7 +20,7 @@
   let fehler = $state<unknown>(null)
   async function laden() {
     try {
-      const [x, p] = await Promise.all([query('lohnsteuer_anmeldung.lesen', { zeitraum }), query('arbeitnehmer.liste', {})])
+      const [x, p] = await Promise.all([query('lohnsteuer_anmeldung.get', { zeitraum }), query('employee.list', {})])
       a = x
       personen = p.arbeitnehmer
     } catch (e) {
@@ -40,7 +40,7 @@
   async function bestaetigen(n: number) {
     fehler = null
     try {
-      await command('lohnsteuer_anmeldung.zahl_arbeitnehmer_bestaetigen', { zeitraum, anzahl: n })
+      await command('lohnsteuer_anmeldung.confirm_employee_count', { zeitraum, anzahl: n })
       toast(t('lohn.k86.ok', { n }))
       await laden()
     } catch (e) {

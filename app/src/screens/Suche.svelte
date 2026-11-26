@@ -23,10 +23,10 @@
     r = null
     mehr = {}
     error = null
-    if (f.length >= 2) query('suche', { text: f }).then((x) => (r = x), (e) => (error = e))
+    if (f.length >= 2) query('search', { text: f }).then((x) => (r = x), (e) => (error = e))
   })
   async function alle(g: Schemas['Gruppe']) {
-    const x = await query('suche', { text: frage, art: g.art, je_art: Math.min(100, g.anzahl) })
+    const x = await query('search', { text: frage, art: g.art, je_art: Math.min(100, g.anzahl) })
     const voll = x.gruppen.find((y) => y.art === g.art)
     if (voll) mehr[g.art] = voll
   }

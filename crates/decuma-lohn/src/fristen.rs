@@ -246,13 +246,15 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
 pub struct CalendarPayload {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Calendar {
+    #[serde(rename = "year")]
     pub jahr: i32,
-    /// By day: the same entries `fristen.liste` shows for payroll.
+    /// By day: the same entries `frist.list` shows for payroll.
     pub fristen: Vec<Frist>,
 }
 
@@ -260,7 +262,7 @@ pub struct CalendarQuery;
 
 impl Command for CalendarQuery {
     const NAME: &'static str = "payroll.calendar";
-    const DESCRIPTION: &'static str = "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in fristen.liste.";
+    const DESCRIPTION: &'static str = "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in frist.list.";
     const KIND: Kind = Kind::Query;
     type Payload = CalendarPayload;
     type Output = Calendar;

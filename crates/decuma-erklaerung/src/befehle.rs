@@ -65,6 +65,7 @@ pub struct Formularzeile {
     pub zeile: u32,
     pub kennzahl: Option<String>,
     pub feld: String,
+    #[serde(rename = "name")]
     pub bezeichnung: String,
     pub wert: String,
     /// The Buchungen behind the value.
@@ -316,10 +317,13 @@ async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
 #[schemars(rename = "Erklaerung")]
 pub struct Erklaerung {
     pub meldung: String,
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// entwurf, freigegeben, uebermittelt or berichtigung_noetig.
+    #[serde(rename = "state")]
     pub zustand: String,
     pub berichtigung: bool,
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Formularzeile>,
     /// Line 124, line 125 and line 126 (positive: to pay, negative: refund).
     pub jahressteuer: Betrag,
@@ -330,14 +334,17 @@ pub struct Erklaerung {
     pub zusammenfassende_meldungen: Vec<Differenz>,
     /// Line 124 against the movement of the tax Konten.
     pub steuerkonten: Option<Differenz>,
+    #[serde(rename = "checks")]
     pub pruefungen: Vec<formular::Pruefung>,
     /// Kennzahlen of the form this version does not fill, with the reason.
     pub nicht_unterstuetzt: Vec<(String, String, String)>,
     pub frist: Option<NaiveDate>,
     pub stand_hash: String,
     pub stand: Value,
+    #[serde(rename = "next_step")]
     pub naechster_schritt: String,
     /// Every transmitted version, oldest first.
+    #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<crate::jahr_meldung::Abgegeben>,
 }
 
@@ -432,13 +439,14 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Erklaerung {
 #[schemars(rename = "ErklaerungJahrPayload")]
 #[serde(deny_unknown_fields)]
 pub struct JahrPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
 }
 
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "umsatzsteuererklaerung.lesen";
+    const NAME: &'static str = "umsatzsteuererklaerung.get";
     const DESCRIPTION: &'static str = "The Umsatzsteuererklärung of a calendar year from the Buchungen of the year: every line of the form with the Buchungen behind it, the Vorauszahlungssoll from the Voranmeldungen as transmitted plus the Sondervorauszahlung, the final payment or refund, the Abstimmung against each transmitted Voranmeldung, the Zusammenfassenden Meldungen and the tax Konten (named, never balanced), the Frist, the state and the hash to release.";
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -453,10 +461,12 @@ impl Command for Lesen {
 #[schemars(rename = "ErklaerungFreigebenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct FreigebenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     /// `stand_hash` of the return the person saw.
     pub hash: String,
     /// "Ich habe die Werte geprüft".
+    #[serde(rename = "checked")]
     pub geprueft: bool,
     /// The person saw that Voranmeldungen differ from the books and releases the yearly values.
     #[serde(default)]
@@ -466,6 +476,7 @@ pub struct FreigebenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ErklaerungFreigegeben")]
 pub struct Freigegeben {
+    #[serde(rename = "release_id")]
     pub freigabe_id: Uuid,
     pub meldung: String,
     pub hash: String,
@@ -483,7 +494,7 @@ fn schon_uebermittelt() -> Error {
 pub struct Freigeben;
 
 impl Command for Freigeben {
-    const NAME: &'static str = "umsatzsteuererklaerung.freigeben";
+    const NAME: &'static str = "umsatzsteuererklaerung.release";
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Umsatzsteuererklärung the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while a Voranmeldung of the year is neither transmitted nor recorded as filed elsewhere, while the Zusammenfassenden Meldungen differ, and while a check of the form is open; a Voranmeldung that differs from the books needs abweichungen_bestaetigt.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
@@ -561,7 +572,7 @@ impl Command for Freigeben {
             }
             for d in &s.abstimmung.differenzen {
                 ctx.warn(
-                    "voranmeldung_weicht_ab",
+                    "voranmeldung_differs",
                     &format!(
                         "Voranmeldung {}, field {}: {}",
                         d.zeitraum,
@@ -579,7 +590,7 @@ impl Command for Freigeben {
         }
         if s.frist.is_some_and(|f| ctx.heute() > f) {
             ctx.warn(
-                "frist_abgelaufen",
+                "frist_expired",
                 "The Frist of this return has passed.",
                 "Die Frist dieser Erklärung ist abgelaufen.",
             );
@@ -617,7 +628,7 @@ pub struct Begonnen {
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
-    const NAME: &'static str = "umsatzsteuererklaerung.uebermitteln";
+    const NAME: &'static str = "umsatzsteuererklaerung.transmit";
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Umsatzsteuererklärung by hand in Mein ELSTER: returns the input sheet in the order of the form; it waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = JahrPayload;
@@ -669,12 +680,15 @@ impl Command for Uebermitteln {
 #[schemars(rename = "ErklaerungVermerkt")]
 pub struct Vermerkt {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     /// Line 126: positive to pay, negative a refund.
     pub abschluss: Betrag,
     /// Due one month after the return reached the Finanzamt (§ 18 Abs. 4 UStG); none for a refund
     /// and for a berichtigte Erklärung (the notice of the Finanzamt counts).
+    #[serde(rename = "due")]
     pub faellig: Option<NaiveDate>,
+    #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
@@ -737,6 +751,7 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
 #[schemars(rename = "ErklaerungVermerkenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct VermerkenPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
     pub transferticket: String,
 }
@@ -744,7 +759,7 @@ pub struct VermerkenPayload {
 pub struct Vermerken;
 
 impl Command for Vermerken {
-    const NAME: &'static str = "umsatzsteuererklaerung.als_uebermittelt_vermerken";
+    const NAME: &'static str = "umsatzsteuererklaerung.mark_as_transmitted";
     const DESCRIPTION: &'static str = "Records the Transferticket of the Umsatzsteuererklärung typed into Mein ELSTER: the return is transmitted and locked; returns the final payment with its due date or the refund pending consent.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = VermerkenPayload;
@@ -772,7 +787,9 @@ impl Command for Vermerken {
 #[schemars(rename = "ErklaerungExternPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ExternPayload {
+    #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub transferticket: String,
     /// The values as filed, by field of the form (a year without rule data); default
@@ -785,6 +802,7 @@ pub struct ExternPayload {
 #[schemars(rename = "ErklaerungExternErfasst")]
 pub struct ExternErfasst {
     pub meldung: String,
+    #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     pub version: i32,
 }
@@ -792,7 +810,7 @@ pub struct ExternErfasst {
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
-    const NAME: &'static str = "umsatzsteuererklaerung.extern_erfassen";
+    const NAME: &'static str = "umsatzsteuererklaerung.record_external";
     const DESCRIPTION: &'static str = "Records an Umsatzsteuererklärung filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks it as transmitted; nothing is recomputed for such a year.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;

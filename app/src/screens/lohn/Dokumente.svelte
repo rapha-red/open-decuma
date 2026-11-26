@@ -23,7 +23,7 @@
   lesen()
   async function laden(d: Schemas['PayrollDocument']) {
     try {
-      speichern(await datei(`/v1/dateien/${d.file.hash}`), d.file.file_name)
+      speichern(await datei(`/v1/files/${d.file.hash}`), d.file.file_name)
     } catch (e) {
       error = e
     }

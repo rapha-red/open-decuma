@@ -8,7 +8,7 @@
 
   let { value = $bindable(), disabled = false }: { value: Bezahlt; disabled?: boolean } = $props()
   let kasse = $state(false)
-  query('kasse.liste', {}).then((k) => (kasse = k.length > 0), () => {})
+  query('cash_box.list', {}).then((k) => (kasse = k.length > 0), () => {})
   const wege = $derived(BEZAHLT.filter((b) => b !== 'bar' || kasse || value === 'bar'))
 </script>
 

@@ -16,6 +16,7 @@ use crate::lohnsteuer::{self, Merkmale};
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecordPayload {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
     /// The day the Merkmale were read in the official portal.
     pub retrieved_on: NaiveDate,
@@ -98,6 +99,7 @@ impl Command for Record {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ListPayload {
+    #[serde(rename = "employee_id")]
     pub arbeitnehmer_id: Uuid,
 }
 

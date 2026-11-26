@@ -25,7 +25,7 @@ pub struct Richtlinie {
 }
 
 /// What a person may still do on a Mandant while a legal text waits for their acceptance.
-const OHNE_RECHTSTEXTE: &[&str] = &["mandant.exportieren", "belege.zip_exportieren", "mandant.loeschen"];
+const OHNE_RECHTSTEXTE: &[&str] = &["mandant.export", "beleg.export_zip", "mandant.delete"];
 
 fn nur_mit_sitzung(entry: &Entry) -> Error {
     Error::new(
@@ -135,6 +135,7 @@ pub struct Rechte {
     pub verwalten: bool,
     /// "Darf Meldungen freigeben": its own explicit switch.
     #[serde(default)]
+    #[serde(rename = "release")]
     pub freigabe: bool,
     /// "Sieht Lohn".
     #[serde(default)]
@@ -201,7 +202,7 @@ pub fn ist_lohn(name: &str) -> bool {
 pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     let mut r = vec![];
     // The export of the whole Mandant holds the payroll tables and their Command-Log entries.
-    if ist_lohn(entry.name) || entry.name == "mandant.exportieren" {
+    if ist_lohn(entry.name) || entry.name == "mandant.export" {
         r.push("lohn");
     }
     if entry.kind == Kind::Query {
@@ -250,7 +251,7 @@ async fn ist_inhaber(db: &mut PgConnection, m: Uuid, account: Uuid) -> Result<bo
 }
 
 fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
-    if entry.name == "mandant.exportieren" {
+    if entry.name == "mandant.export" {
         return Error::new(
             Code::NotAllowed,
             "the export of the whole Mandant holds everything, payroll included: it is for persons who see everything",
@@ -650,11 +651,13 @@ pub struct Regel {
     /// A specific Actor of that kind; none means every Actor of the kind.
     #[serde(default)]
     pub actor_id: Option<Uuid>,
+    #[serde(rename = "approval_class")]
     pub freigabeklasse: Freigabeklasse,
     /// allow or ask.
     pub entscheidung: String,
     /// The row decides only when this holds (fields `betrag`, `command`); otherwise it asks.
     #[serde(default)]
+    #[serde(rename = "condition")]
     pub bedingung: Option<Bedingung>,
 }
 
@@ -684,7 +687,7 @@ async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
 pub struct Lesen;
 
 impl Command for Lesen {
-    const NAME: &'static str = "freigaberichtlinie.lesen";
+    const NAME: &'static str = "approval_policy.get";
     const DESCRIPTION: &'static str = "Read the Freigaberichtlinie of the Mandant: which Actor may do what alone.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -700,11 +703,13 @@ impl Command for Lesen {
 pub struct SetzenPayload {
     /// The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
     /// with a human of the Mandant whatever a row of filing says).
+    #[serde(rename = "rules")]
     pub regeln: Vec<Regel>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Gesetzt {
+    #[serde(rename = "rules")]
     pub regeln: usize,
 }
 
@@ -782,7 +787,7 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
 pub struct Setzen;
 
 impl Command for Setzen {
-    const NAME: &'static str = "freigaberichtlinie.setzen";
+    const NAME: &'static str = "approval_policy.set";
     const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = SetzenPayload;
@@ -855,6 +860,7 @@ pub enum Entscheidung {
 pub struct Zelle {
     pub entscheidung: Entscheidung,
     /// "darf allein bis": above it the Actor asks.
+    #[serde(rename = "until_amount")]
     pub bis_betrag: Option<decuma_core::Betrag>,
     /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
@@ -863,12 +869,15 @@ pub struct Zelle {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Tabellenzeile {
+    #[serde(rename = "approval_class")]
     pub freigabeklasse: Freigabeklasse,
+    #[serde(rename = "cells")]
     pub zellen: std::collections::BTreeMap<String, Zelle>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Tabelle {
+    #[serde(rename = "rows")]
     pub zeilen: Vec<Tabellenzeile>,
 }
 
@@ -948,7 +957,7 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
 pub struct TabelleLesen;
 
 impl Command for TabelleLesen {
-    const NAME: &'static str = "freigaberichtlinie.tabelle";
+    const NAME: &'static str = "approval_policy.table";
     const DESCRIPTION: &'static str = "The Freigaberichtlinie as the table of its screen: rows Buchung, Zahlung, externe Kommunikation, Sammelkorrektur, Einreichung, Übermittlung; columns team member, Regel, Agent, API-Schlüssel.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -961,18 +970,21 @@ impl Command for TabelleLesen {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ZellePayload {
+    #[serde(rename = "approval_class")]
     pub freigabeklasse: Freigabeklasse,
+    #[serde(rename = "column")]
     pub spalte: Spalte,
     pub entscheidung: Entscheidung,
     /// With darf_allein: up to this amount; above it the Actor asks.
     #[serde(default)]
+    #[serde(rename = "until_amount")]
     pub bis_betrag: Option<decuma_core::Betrag>,
 }
 
 pub struct ZelleSetzen;
 
 impl Command for ZelleSetzen {
-    const NAME: &'static str = "freigaberichtlinie.zelle_setzen";
+    const NAME: &'static str = "approval_policy.set_cell";
     const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.";
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = ZellePayload;

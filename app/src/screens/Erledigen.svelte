@@ -22,10 +22,10 @@
 
   async function laden() {
     try {
-      const r = await query('eingang.liste', { filter: { zustand: ['rueckfrage', 'vorgeschlagen', 'gelesen', 'neu'] }, sortierung: '-erstellt_am', pro_seite: 100 })
+      const r = await query('inbox.list', { filter: { state: ['rueckfrage', 'vorgeschlagen', 'gelesen', 'neu'] }, sortierung: '-created_at', pro_seite: 100 })
       zeilen = [...r.zeilen].sort((a, b) => Number(b.rueckfrage_offen) - Number(a.rueckfrage_offen) || Number(b.zustand === 'vorgeschlagen') - Number(a.zustand === 'vorgeschlagen'))
       const offen = zeilen.filter((z) => z.rueckfrage_offen)
-      fragen = Object.fromEntries(await Promise.all(offen.map(async (z) => [z.vorgang_id, await query('vorgang.lesen', { vorgang_id: z.vorgang_id })])))
+      fragen = Object.fromEntries(await Promise.all(offen.map(async (z) => [z.vorgang_id, await query('case.get', { vorgang_id: z.vorgang_id })])))
     } catch (e) {
       error = e
     }
@@ -39,7 +39,7 @@
   async function entscheiden(g: Gruppe, ja: boolean) {
     error = null
     try {
-      for (const b of g.liste) await command(ja ? 'bestaetigung.annehmen' : 'bestaetigung.ablehnen', { bestaetigung_id: b.bestaetigung_id })
+      for (const b of g.liste) await command(ja ? 'confirmation.accept' : 'confirmation.reject', { bestaetigung_id: b.bestaetigung_id })
       toast(t(ja ? 'bestaetigung.angenommen' : 'bestaetigung.abgelehnt'))
     } catch (e) {
       error = e
@@ -51,11 +51,11 @@
   async function antworten(rueckfrageId: string, code: string) {
     error = null
     try {
-      const r = await command('rueckfrage.beantworten', { rueckfrage_id: rueckfrageId, antwort: code })
+      const r = await command('question.answer', { rueckfrage_id: rueckfrageId, antwort: code })
       zaehlen()
       if (r.buchung_id)
         toast(t('toast.gebucht'), async () => {
-          await command('buchung.stornieren', { buchung_id: r.buchung_id! }, { begruendung: t('rueckgaengig.begruendung') }).catch((e) => (error = e))
+          await command('buchung.storno', { buchung_id: r.buchung_id! }, { begruendung: t('rueckgaengig.begruendung') }).catch((e) => (error = e))
           zaehlen()
           laden()
         })
@@ -98,8 +98,8 @@
         <span class="was"><a href={`#/konto/automatisierung/regeln/${g.regel_id}`}>{g.satz}</a>{#if g.liste.length > 1}<span class="quiet"><span class="sep">&nbsp;·&nbsp;</span>{t('erl.n_mal', { n: g.liste.length })}</span>{/if}</span>
         <span class="num">–</span>
         <span class="aktion">
-          <button type="button" class="btn" onclick={() => entscheiden(g, true)}>{g.liste.length > 1 ? t('erl.alle_annehmen', { n: g.liste.length }) : t('bestaetigung.annehmen')}</button>
-          <button type="button" class="btn" onclick={() => entscheiden(g, false)}>{g.liste.length > 1 ? t('erl.alle_ablehnen', { n: g.liste.length }) : t('bestaetigung.ablehnen')}</button>
+          <button type="button" class="btn" onclick={() => entscheiden(g, true)}>{g.liste.length > 1 ? t('erl.alle_annehmen', { n: g.liste.length }) : t('confirmation.accept')}</button>
+          <button type="button" class="btn" onclick={() => entscheiden(g, false)}>{g.liste.length > 1 ? t('erl.alle_ablehnen', { n: g.liste.length }) : t('confirmation.reject')}</button>
         </span>
       </li>
     {/each}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Einnahmen and Ausgaben > Übersicht: the sum of the Wirtschaftsjahr up to today, what is still
   // open (Forderungen or Verbindlichkeiten), the months as bars, the largest Konten and the
-  // Umsatzsteuer of the running period. One query, bericht.uebersicht, so an API caller gets the
+  // Umsatzsteuer of the running period. One query, report.overview, so an API caller gets the
   // same figures; every block leads to the report behind it.
   import { query, type Schemas } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
@@ -19,7 +19,7 @@
   wjLaden()
   $effect(() => {
     const z = spanne('wj')
-    query('bericht.uebersicht', { von: z.von, bis: z.bis, ohne_vergleich: true }).then((x) => (u = x), (e) => (error = e))
+    query('report.overview', { von: z.von, bis: z.bis, ohne_vergleich: true }).then((x) => (u = x), (e) => (error = e))
   })
   const c = (v: string | number | null | undefined) => Math.abs(cent(v == null ? null : String(v)) ?? 0)
   // The months of the Wirtschaftsjahr so far (the answer also carries the months before it).

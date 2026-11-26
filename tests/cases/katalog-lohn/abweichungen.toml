@@ -56,4 +56,4 @@ herleitung = "Not expressible: the product has no input for a Betriebsprüfung; 
 [[abweichung]]
 id = "lohn-sv-023"
 urteil = "nicht_vergleichbar"
-herleitung = "Needs the stored runs and the day of each Beitragsnachweis (database); the server test lohn::beitragsschaetzung_restbeitrag checks the estimate, the Restbeitrag of the previous month and their sum on the Beitragsnachweis (sv_meldung.liste)."
+herleitung = "Needs the stored runs and the day of each Beitragsnachweis (database); the server test lohn::beitragsschaetzung_restbeitrag checks the estimate, the Restbeitrag of the previous month and their sum on the Beitragsnachweis (sv_meldung.list)."

@@ -22,8 +22,8 @@
   let warnungen = $state<{ code: string; text: string }[]>([])
   async function laden() {
     try {
-      const x = await query('lohnsteuer_anmeldung.lesen', { zeitraum })
-      blatt = x.zustand === 'freigegeben' || druck ? await query('lohnsteuer_anmeldung.eingabeblatt', { zeitraum }).catch(() => null) : null
+      const x = await query('lohnsteuer_anmeldung.get', { zeitraum })
+      blatt = x.zustand === 'freigegeben' || druck ? await query('lohnsteuer_anmeldung.input_sheet', { zeitraum }).catch(() => null) : null
       a = x
     } catch (e) {
       error = e
@@ -41,9 +41,9 @@
     busy = true
     error = null
     try {
-      const r = await command('lohnsteuer_anmeldung.freigeben', { zeitraum, hash: a.stand_hash, geprueft: true })
+      const r = await command('lohnsteuer_anmeldung.release', { zeitraum, hash: a.stand_hash, geprueft: true })
       warnungen = r.warnungen ?? []
-      await command('lohnsteuer_anmeldung.uebermitteln', { zeitraum })
+      await command('lohnsteuer_anmeldung.transmit', { zeitraum })
       await laden()
     } catch (x) {
       error = x
@@ -58,7 +58,7 @@
     busy = true
     error = null
     try {
-      await command('lohnsteuer_anmeldung.als_uebermittelt_vermerken', { zeitraum, transferticket: ticket.trim() })
+      await command('lohnsteuer_anmeldung.mark_as_transmitted', { zeitraum, transferticket: ticket.trim() })
       toast(t('fertig.titel'))
       await laden()
     } catch (x) {

@@ -27,7 +27,7 @@
   let geladen = $state(false)
   async function laden() {
     try {
-      const [a, k] = await Promise.all([query('arbeitnehmer.liste', {}), query('krankenkasse.liste', {})])
+      const [a, k] = await Promise.all([query('employee.list', {}), query('krankenkasse.list', {})])
       liste = a.arbeitnehmer
       kassen = k.krankenkassen
     } catch (e) {
@@ -74,8 +74,8 @@
   async function bescheidAblegen(): Promise<string | null> {
     const f = bescheidDatei?.[0]
     if (!f) return null
-    const r = await command('beleg.einliefern', { seiten: [(await hochladen(f)).hash], kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
-    if (r.vorgang_id) await command('vorgang.ohne_buchung_erledigen', { vorgang_id: r.vorgang_id, grund: 'kein_geschaeftsvorfall', notiz: 'Bescheid der Statusfeststellung (§ 7a SGB IV), Unterlage der Lohnabrechnung' })
+    const r = await command('beleg.deliver', { seiten: [(await hochladen(f)).hash], kanal: 'app' }, { idempotencyKey: crypto.randomUUID() })
+    if (r.vorgang_id) await command('case.resolve_without_buchung', { vorgang_id: r.vorgang_id, grund: 'kein_geschaeftsvorfall', notiz: 'Bescheid der Statusfeststellung (§ 7a SGB IV), Unterlage der Lohnabrechnung' })
     return r.beleg_id
   }
   let f = $state(leer())
@@ -92,7 +92,7 @@
     const gf = f.art === 'geschaeftsfuehrer'
     try {
       const bescheid = gf && f.herkunft === 'bescheid' ? { date: f.bescheidDatum, beschaeftigter: f.beschaeftigter === 'ja', beleg_id: await bescheidAblegen() } : null
-      const r = await command('arbeitnehmer.anlegen', {
+      const r = await command('employee.create', {
         name: f.name.trim(),
         gueltig_ab: f.beginn,
         stand: {
@@ -149,7 +149,7 @@
     const ab = new Date(ende + 'T00:00:00Z')
     ab.setUTCDate(ab.getUTCDate() + 1)
     try {
-      await command('arbeitnehmer.aendern', { arbeitnehmer_id: person.arbeitnehmer_id, gueltig_ab: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), ende } })
+      await command('employee.update', { arbeitnehmer_id: person.arbeitnehmer_id, gueltig_ab: ab.toISOString().slice(0, 10), stand: { ...aktuell(person), ende } })
       toast(t('lohn.p.austritt.ok', { datum: datum(ende) }))
       await laden()
     } catch (x) {
@@ -167,7 +167,7 @@
     e.preventDefault()
     kkFehler = null
     try {
-      await command('krankenkasse.anlegen', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
+      await command('krankenkasse.create', { ...kk, iban: kk.iban.trim() || null, sitz_land: kk.sitz_land.trim().toUpperCase(), zusatzbeitragssatz: zahl(kk.zusatzbeitragssatz), umlagesatz_u1: zahl(kk.umlagesatz_u1), umlagesatz_u2: zahl(kk.umlagesatz_u2) })
       toast(t('lohn.kk.angelegt'))
       kk = kkLeer()
       await laden()

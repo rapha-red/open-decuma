@@ -27,7 +27,7 @@
   ]
   let anzahl = $state<number | null>(null)
   let typen = $state<[string, string][]>([])
-  query('ereignis.typen', {}).then((x) => (typen = x.map((y) => [y.typ, y.typ])), () => {})
+  query('event.types', {}).then((x) => (typen = x.map((y) => [y.typ, y.typ])), () => {})
   const ereignisCols = $derived(cols.map((c) => (c.key === 'typ' ? { ...c, options: typen } : c)))
   const befehle = $derived([
     ['CLI', `decuma login --url ${location.origin} --email ${app.account?.email ?? ''}`],
@@ -50,7 +50,7 @@
   <Webhooks />
 {:else if tab === 'ereignisse'}
   <p class="lead">{t('ereignis.lead')}</p>
-  <Table label={t('schnittstellen.tab.ereignisse')} columns={ereignisCols} liste="ereignis.liste" onpage={(p) => (anzahl = p.gefiltert)} />
+  <Table label={t('schnittstellen.tab.ereignisse')} columns={ereignisCols} liste="event.list" onpage={(p) => (anzahl = p.gefiltert)} />
   {#if anzahl === 0}<p class="quiet">{t('ereignis.leer')}</p>{/if}
 {:else if tab === 'cli'}
   <p class="lead">{t('cli.lead')}</p>
