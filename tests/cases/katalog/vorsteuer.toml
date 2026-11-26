@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base (commit in
-# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/vorsteuer.toml` of the knowledge base at commit 9ad3684 (single file; the
+# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -120,3 +120,45 @@ quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 15.2 Abs. 2 UStAE; § 18 Abs. 1 Satz 1 UStG; Vordruck USt 1 A 2026 Zeilen 10, 13, 37, 38, 45, 48, 50"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, uebermittelt = { zeitraum = "2026-03", uebermittelt_am = "2026-04-09", kennzahlen = { 81 = "10000", 83 = "1900.00" } }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-05", rechnungsdatum = "2026-03-10", eingang_in_decuma = "2026-07-20", rechnung_erhalten = "2026-03-10", rechnung_erhalten_herkunft = "Vorschlag Belegdatum, von der Person bestätigt", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "10000.00", steuer = "1900.00", leistungsdatum = "2026-03-20", rechnungsdatum = "2026-03-20", gegenpartei = "Unternehmer, Inland" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1, 2], kennzahlen = [{ kz = "10", zeile = 10, gemeldet = "1" }, { kz = "81", zeile = 13, gemeldet = "10000", exakt = "10000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1900.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "1900.00" }, { kz = "66", zeile = 38, gemeldet = "190.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "1710.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "1710.00" }, { kz = "83", zeile = 50, gemeldet = "1710.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-07", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-vst-018"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils“ (Verteilung Nr. 1 bis 3)"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2 Satz 3, § 13 Abs. 1 Nr. 2 UStG; § 45 UStDV; Abschnitte 10.6 Abs. 3, 15a.3 Abs. 1 und 6 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", zuordnung = "ganz zum Unternehmen", steuersatz = "19", netto = "1200.00", steuer = "228.00", leistungsdatum = "2026-03-20", rechnungsdatum = "2026-03-20", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)", zu_vorgang = 1, steuersatz = "19", netto = "6.00", leistungsdatum = "2026-04-30" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "228.00" }, { kz = "83", zeile = 50, gemeldet = "-228.00" }], ergebnis = "Überschuss" }, { zeitraum = "2026-04", vorgaenge = [2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "6", exakt = "6.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1.14" }, { feld = "Zeile 37", zeile = 37, gemeldet = "1.14" }, { feld = "Zeile 45", zeile = 45, gemeldet = "1.14" }, { feld = "Zeile 48", zeile = 48, gemeldet = "1.14" }, { kz = "83", zeile = 50, gemeldet = "1.14" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-vst-019"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils“ (Verteilung Nr. 2)"
+norm = "§ 10 Abs. 4 Satz 1 Nr. 2 Satz 3 UStG; § 45 UStDV; Abschnitt 15a.3 Abs. 1 Satz 6 und Abs. 6 (Beispiel 1) UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", zuordnung = "ganz zum Unternehmen", steuersatz = "19", netto = "1200.00", steuer = "228.00", leistungsdatum = "2026-03-10", rechnungsdatum = "2026-03-10", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)", zu_vorgang = 1, steuersatz = "19", netto = "6.00", leistungsdatum = "2026-03-31" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "6", exakt = "6.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "1.14" }, { feld = "Zeile 37", zeile = 37, gemeldet = "1.14" }, { kz = "66", zeile = 38, gemeldet = "228.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-226.86" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-226.86" }, { kz = "83", zeile = 50, gemeldet = "-226.86" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-vst-020"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils“ (Verteilung Nr. 6) und „Offene Punkte“"
+norm = "§ 10 Abs. 4 Satz 1 Nr. 2 Satz 3 UStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", zuordnung = "ganz zum Unternehmen", steuersatz = "19", netto = "400.00", steuer = "76.00", leistungsdatum = "2026-05-05", rechnungsdatum = "2026-05-05", gegenpartei = "Unternehmer, Inland" }] }
+
+[[fall]]
+id = "ustva-vst-021"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils“ (Konto des privaten Anteils beim Einzelunternehmer, Beispiel)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE; § 4 Abs. 1 Satz 2 EStG"
+gegeben = { mandant = { art = "Einzelunternehmerin", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "anteilig", unternehmerischer_anteil_prozent = "60", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", gegenpartei = "Unternehmer, Inland" }], buchung_erwartet = { aufwand = "60.00", vorsteuer = "11.40", privat = { skr04 = "2101", skr03 = "1801", betrag = "47.60" }, gegenkonto = "Verbindlichkeit 119.00" } }
+erwartet = { zeitraum = [{ zeitraum = "2026-06", vorgaenge = [1], kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "11.40" }, { kz = "83", zeile = 50, gemeldet = "-11.40" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-vst-022"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils“ (Personengesellschaft); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitt „Solange eine Buchung keinen Gesellschafter trägt“"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2 UStG; Abschnitt 2.3 Abs. 1a Satz 3 UStAE; § 4 Abs. 1 Satz 2 EStG"
+gegeben = { mandant = { art = "OHG, Gesellschafter A und B (natürliche Personen, Vollhafter)", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", vorsteuerabzug = "voll", zuordnung = "ganz zum Unternehmen", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-02", rechnungsdatum = "2026-01-02", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "unentgeltliche Wertabgabe (§ 3 Abs. 9a Nr. 1 UStG)", zu_vorgang = 1, steuersatz = "19", netto = "5.00", leistungsdatum = "2026-01-31" }], buchung_erwartet = { soll = "Konto „Unentgeltliche Wertabgaben“ des Gesellschafters A (Block 2130 / 1880) 5.95", haben = ["Ertragskonto Verwendung von Gegenständen 4640 / 8920: 5.00", "Umsatzsteuer 19 Prozent 3806 / 1776: 0.95"] } }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "5", exakt = "5.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "0.95" }, { feld = "Zeile 37", zeile = 37, gemeldet = "0.95" }, { kz = "66", zeile = 38, gemeldet = "190.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-189.05" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-189.05" }, { kz = "83", zeile = 50, gemeldet = "-189.05" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-vst-023"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils“ (Personengesellschaft)"
+norm = "§ 4 Abs. 1 Satz 2 EStG; § 10 Abs. 5 Satz 1 Nr. 1 UStG"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH & Co. KG, Komplementärin eine GmbH, Kommanditist C", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", steuersatz = "19", netto = "100.00", steuer = "19.00", leistungsdatum = "2026-06-30", rechnungsdatum = "2026-06-30", gegenpartei = "Unternehmer, Inland" }] }

@@ -85,6 +85,9 @@ struct KGegeben {
     vorsteuerabzug_beim_rechnungsempfaenger: Option<bool>,
     #[serde(default)]
     vorsteuer_vom_rechnungsempfaenger_zurueckgezahlt_am: Option<NaiveDate>,
+    /// The Buchung the product makes of the events (a split by private share, a partner's Konto).
+    #[serde(default)]
+    buchung_erwartet: Option<toml::Value>,
 }
 
 #[derive(Deserialize, serde::Serialize)]

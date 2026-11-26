@@ -1687,6 +1687,66 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push("netting or SolZ Konto".into());
             }
         }
+        // The lines of the official forms on the input sheet (rule data abschluss formularzeilen
+        // with its Nachtrag): a value of the books to its line of the scheme, then to its form line.
+        "ja-steuer-038" | "ja-steuer-039" => {
+            let e = e.ok_or("erwartet")?;
+            let jahr: i32 = s(g.get("mandant").ok_or("mandant")?, "wirtschaftsjahr")
+                .and_then(|x| x.parse().ok())
+                .ok_or("wirtschaftsjahr")?;
+            let zeilen = formularzeilen(r, jahr);
+            // The value of the books and the line of the scheme that carries it (GewSt 1 A Zeile 39:
+            // the Summe der Einkünfte, in the scheme the Gewinn before additions and reductions).
+            let linie = |wert: &str| match wert {
+                "jahresueberschuss" => Some(("kst", "jahresueberschuss")),
+                "solidaritaetszuschlag" => Some(("kst", "solidaritaetszuschlag")),
+                "einlage_in_die_kapitalruecklage" => Some(("kst", "einlagen_kapitalruecklage")),
+                "summe_der_einkuenfte" => Some(("gewst", "gewinn")),
+                "gewerbesteuer_aufwand" => Some(("kst", "gewerbesteuer")),
+                "zu_versteuerndes_einkommen" => Some(("kst", "einkommen")),
+                _ => None,
+            };
+            let werte = g.get("werte").and_then(Value::as_table).ok_or("werte")?;
+            let mut ist: Vec<(String, i64, String)> = vec![];
+            let mut ohne: Vec<String> = vec![];
+            for (k, v) in werte {
+                let (art, zeile) = linie(k).ok_or(format!("value {k} has no line of the scheme"))?;
+                match zeilen
+                    .as_deref()
+                    .and_then(|z| decuma_erklaerung::ertrag_befehle::formularzeile(z, art, zeile))
+                {
+                    Some(x) => {
+                        let (vordruck, nr) = x.rsplit_once(", Zeile ").ok_or("form line")?;
+                        ist.push((
+                            vordruck.into(),
+                            nr.parse().map_err(|_| "line number")?,
+                            v.as_str().unwrap_or_default().into(),
+                        ));
+                    }
+                    None => ohne.push(k.clone()),
+                }
+            }
+            let mut soll: Vec<(String, i64, String)> = arr(e, "zeilen")
+                .iter()
+                .map(|z| {
+                    (
+                        s(z, "vordruck").unwrap_or_default().into(),
+                        i(z, "zeile").unwrap_or_default(),
+                        s(z, "wert").unwrap_or_default().into(),
+                    )
+                })
+                .collect();
+            ist.sort();
+            soll.sort();
+            if ist != soll {
+                diff.push(format!("lines {ist:?}, expected {soll:?}"));
+            }
+            for k in arr(e, "ohne_zeile").iter().filter_map(Value::as_str) {
+                if !ohne.iter().any(|o| o == k) {
+                    diff.push(format!("{k} has a line"));
+                }
+            }
+        }
         id if id.starts_with("ja-steuer-") => {
             return Err("Not built: the schemes of Körperschaftsteuer and Gewerbesteuer with additions, reductions and loss deduction belong to Year-end 2 (#132)".into());
         }
@@ -2827,6 +2887,30 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
 }
 
 /// An entry of a Kontenrahmen of the rule data by its number.
+/// The entries of the rule data abschluss formularzeilen (with its Nachtrag) valid at the end of
+/// `jahr`, as the input sheet reads them; none for a year without a version.
+fn formularzeilen(r: &Regeln, jahr: i32) -> Option<Vec<serde_json::Value>> {
+    let tag = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
+    let gilt = decuma_regelwerk::eingebaut().iter().any(|d| {
+        let Ok(v) = d.text.parse::<toml::Table>() else {
+            return false;
+        };
+        let datum = |k: &str| {
+            v.get(k)
+                .and_then(|x| x.as_datetime())
+                .and_then(|x| x.to_string().parse::<NaiveDate>().ok())
+        };
+        v.get("kennung").and_then(Value::as_str) == Some("formularzeilen")
+            && datum("gueltig_ab").is_some_and(|a| a <= tag)
+            && datum("gueltig_bis").is_none_or(|b| b >= tag)
+    });
+    let (_, _, v) = r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Abschluss && k == "formularzeilen")?;
+    gilt.then(|| v.as_array().cloned()).flatten()
+}
+
 fn konto<'a>(r: &'a Regeln, kennung: &str, nr: &str) -> Option<&'a serde_json::Value> {
     r.roh
         .iter()

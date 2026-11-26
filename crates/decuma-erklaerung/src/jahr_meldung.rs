@@ -878,6 +878,11 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
 const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("jahresueberschuss", "Jahresüberschuss", "Net income for the year"),
     (
+        "einlagen_kapitalruecklage",
+        "Einlagen in die Kapitalrücklage",
+        "Contributions to the capital reserve",
+    ),
+    (
         "investitionsabzug",
         "Investitionsabzugsbetrag",
         "Investitionsabzugsbetrag",

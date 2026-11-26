@@ -222,3 +222,24 @@ herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are re
 id = "ja-abschluss-044"
 urteil = "nicht_gebaut"
 herleitung = "Not built on this branch: the Umsatzsteuer not yet due under Istversteuerung (3816 / 1766 and the transfer at the credit) is the ticket ust-ist; the file abschlussbuchungen.toml was ported for the UG cases ja-abschluss-048 to -051."
+
+# Ported with ja-steuer-038 and -039 (the file steuern.toml at decuma-plugin 9ad3684), outside Books 6.
+[[abweichung]]
+id = "ja-steuer-034"
+urteil = "nicht_gebaut"
+herleitung = "Not built in this runner: the Verlustvortrag inside the Steuerrückstellung (kb abschlussbuchungen.md, Abschnitt 9) arrived with the file of Books 6; its runner belongs to the ticket of the Steuerrückstellungen."
+
+[[abweichung]]
+id = "ja-steuer-035"
+urteil = "nicht_gebaut"
+herleitung = "Not built in this runner: the Verlustvortrag inside the Steuerrückstellung (kb abschlussbuchungen.md, Abschnitt 9) arrived with the file of Books 6; its runner belongs to the ticket of the Steuerrückstellungen."
+
+[[abweichung]]
+id = "ja-steuer-036"
+urteil = "nicht_gebaut"
+herleitung = "Not built in this runner: the Verlustvortrag inside the Steuerrückstellung (kb abschlussbuchungen.md, Abschnitt 9) arrived with the file of Books 6; its runner belongs to the ticket of the Steuerrückstellungen."
+
+[[abweichung]]
+id = "ja-steuer-037"
+urteil = "nicht_gebaut"
+herleitung = "Not built in this runner: the Verlustvortrag inside the Steuerrückstellung (kb abschlussbuchungen.md, Abschnitt 9) arrived with the file of Books 6; its runner belongs to the ticket of the Steuerrückstellungen."

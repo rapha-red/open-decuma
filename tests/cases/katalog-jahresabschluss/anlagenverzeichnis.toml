@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/anlagenverzeichnis.toml` of the knowledge base (commit in
-# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/anlagenverzeichnis.toml` of the knowledge base at commit 9ad3684 (single file; the
+# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -323,3 +323,87 @@ quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Abg
 norm = "R 7.4 Abs. 8 Satz 1 EStR; § 7 Abs. 1 Satz 1 und 4 EStG"
 gegeben = { wirtschaftsgut = { beschreibung = "Maschine", anschaffungskosten = "3600.00", lieferung = "2026-07-01", nutzungsdauer_jahre = 3, buchwert_zum_2026_12_31 = "3000.00" }, abgang = { datum = "2027-05-20", art = "Verkauf", erloes_netto = "1400.00" }, einstellungen = ["Monate einschließlich Abgangsmonat", "Monate ohne Abgangsmonat"] }
 erwartet = { art = "gefragt", ohne_eingabe = "Rückfrage nach der Rechenweise; weder die AfA 2027 noch der Restbuchwert werden gebucht", ergebnis = [{ einstellung = "Monate einschließlich Abgangsmonat", monate = 5, afa_2027 = "500.00", restbuchwert_aufwand = "2500.00", ertrag = "1400.00" }, { einstellung = "Monate ohne Abgangsmonat", monate = 4, afa_2027 = "400.00", restbuchwert_aufwand = "2600.00", ertrag = "1400.00" }], summe_afa_und_restbuchwert = "3000.00", tag_des_abgangs = "2027-05-20" }
+
+[[fall]]
+id = "ja-anlage-047"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts“"
+norm = "§ 266 Abs. 2 A II 3 HGB; § 7 Abs. 1 Satz 1, 2 und 4 EStG; BMF vom 15.12.2000, AfA-Tabelle AV 4.2.1"
+gegeben = { wirtschaftsgut = { art = "Personenkraftwagen", anschaffungskosten = "30000.00", lieferung = "2026-03-10", methode = "linear (gewählt)", nutzungsdauer_bestaetigt = 6 } }
+erwartet = { skr04 = { bestandskonto = "0520", abschreibungskonto = "6222" }, skr03 = { bestandskonto = "0320", abschreibungskonto = "4832" }, bilanzposten = "A.II.3", zeile_e_bilanz = "bs.ass.fixAss.tan.otherEquipm.passengerCars", vorschlag_nutzungsdauer = { fundstelle = "4.2.1", jahre = 6 }, afa_2026 = "4166.67", buchwert_2026_12_31 = "25833.33" }
+
+[[fall]]
+id = "ja-anlage-048"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts“ und „Folgen für die Software“"
+norm = "§ 266 Abs. 2 A HGB"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { beschreibung = "Anlage laut Rechnung „Gerät Typ X“", anschaffungskosten = "5000.00", lieferung = "2026-04-02", selbstaendig_nutzbar = true } }
+
+[[fall]]
+id = "ja-anlage-049"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts“"
+norm = "§ 266 Abs. 2 A II 2 HGB; BMF vom 15.12.2000, AfA-Tabelle AV, Kapitel 5"
+gegeben = { wirtschaftsgut = { art = "Maschine", anschaffungskosten = "18000.00", lieferung = "2026-05-04", tabellenposition = "keine Angabe" } }
+erwartet = { skr04 = { bestandskonto = "0440", abschreibungskonto = "6220" }, skr03 = { bestandskonto = "0210", abschreibungskonto = "4830" }, bilanzposten = "A.II.2", zeile_e_bilanz = "bs.ass.fixAss.tan.machinery.machinery", vorschlag_nutzungsdauer = "keiner; Rückfrage nach der Position der AfA-Tabelle oder der eigenen Nutzungsdauer", afa_2026 = "erst nach der Antwort" }
+
+[[fall]]
+id = "ja-anlage-050"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts“ (Software bis 800 Euro)"
+norm = "R 5.5 Abs. 1 Satz 2 und 3 EStR; § 6 Abs. 2a Satz 1 EStG; BMF vom 22.02.2022, Rz. 1"
+gegeben = { wirtschaftsgut = { art = "gekaufte Software", anschaffungskosten = "900.00", lieferung = "2026-06-15" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { sammelposten = false, skr04 = { bestandskonto = "0135", abschreibungskonto = "6200" }, skr03 = { bestandskonto = "0027", abschreibungskonto = "4822" }, bilanzposten = "A.I.1", zeile_e_bilanz = "bs.ass.fixAss.intan.concessionBrands.software", vorschlag_nutzungsdauer = { quelle = "BMF vom 22.02.2022", jahre = 1 } }
+
+[[fall]]
+id = "ja-anlage-051"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts“ (Software bis 800 Euro)"
+norm = "R 5.5 Abs. 1 Satz 2 und 3 EStR mit Fußnote EStH 2025; § 6 Abs. 2a Satz 1 und 5 EStG"
+gegeben = { wirtschaftsgut = { art = "gekaufte Software", anschaffungskosten = "700.00", lieferung = "2026-06-15" }, wahl_des_jahres = "Sammelposten" }
+erwartet = { sammelposten = true, skr04 = { bestandskonto = "0675", abschreibungskonto = "6264" }, skr03 = { bestandskonto = "0485", abschreibungskonto = "4862" }, aufloesung_2026 = "140.00" }
+
+[[fall]]
+id = "ja-anlage-052"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Nicht selbständig nutzbares Teil: nachträgliche Anschaffungskosten“ (Beispiel)"
+norm = "§ 6 Abs. 2 Satz 2 EStG; § 255 Abs. 1 Satz 2 HGB; R 7.4 Abs. 9 Satz 1 und 3 EStR; H 7.4 (Nachträgliche Anschaffungs‑ oder Herstellungskosten)"
+gegeben = { anlagegut = { art = "Maschine", anschaffungskosten = "12000.00", lieferung = "2025-01-10", nutzungsdauer_jahre = 6, buchwert_2025_12_31 = "10000.00" }, teil = { beschreibung = "Zusatzteil, das nur in dieser Maschine arbeitet", anschaffungskosten = "1000.00", lieferung = "2026-06-12", selbstaendig_nutzbar = false, gehoert_zu = "Maschine (Antwort der Person)" }, restnutzungsdauer_zu_beginn_2026_bestaetigt = 5 }
+erwartet = { buchung_des_teils = { soll = "0440 Maschinen (SKR03 0210)", betrag = "1000.00" }, anschaffungskosten_des_anlageguts = "13000.00", afa_2026 = "2200.00", buchwert_2026_12_31 = "8800.00", eigener_verzeichniseintrag_fuer_das_teil = false }
+
+[[fall]]
+id = "ja-anlage-053"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ (Aufteilung der Anschaffungskosten)"
+norm = "H 7.3 EStH 2025 (Kaufpreisaufteilung); § 253 Abs. 3 Satz 1 HGB"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { art = "bebautes Grundstück, Bürogebäude", anschaffungskosten = "400000.00", uebergang = "2026-09-15", aufteilung = "keine Angabe" } }
+
+[[fall]]
+id = "ja-anlage-054"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ und „Beispiel Grundstück, Gebäude und Anlage im Bau“"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 1 EStG; R 7.4 Abs. 2 Satz 1 EStR; § 253 Abs. 3 Satz 1 HGB"
+gegeben = { wirtschaftsgut = { art = "bebautes Grundstück, Bürogebäude im Betriebsvermögen", bauantrag = "1995", uebergang = "2026-09-15", grund_und_boden = "100000.00", gebaeude = "300000.00" }, rechenweise_des_anschaffungsjahrs = "volle Monate mit dem Anschaffungsmonat (Antwort der Person)" }
+erwartet = { grund_und_boden = { skr04 = "0235", skr03 = "0085", afa_2026 = "0.00", buchwert_2026_12_31 = "100000.00", zeile_e_bilanz = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land" }, gebaeude = { skr04 = "0240", skr03 = "0090", satz = "3", afa_2026 = "3000.00", abschreibungskonto = "6221 / 4831", buchwert_2026_12_31 = "297000.00", zeile_e_bilanz = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings" } }
+
+[[fall]]
+id = "ja-anlage-055"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ (Tabelle Gebäude)"
+norm = "§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. a bis c EStG"
+gegeben = { gebaeude = [{ nr = 1, nutzung = "Wohnzwecke", fertigstellung = "2024-05-01", anschaffungskosten = "200000.00" }, { nr = 2, nutzung = "Wohnzwecke", fertigstellung = "2010-03-01", anschaffungskosten = "200000.00" }, { nr = 3, nutzung = "Wohnzwecke", fertigstellung = "1910-01-01", anschaffungskosten = "200000.00" }] }
+erwartet = { saetze = [{ nr = 1, satz = "3", jahresbetrag = "6000.00" }, { nr = 2, satz = "2", jahresbetrag = "4000.00" }, { nr = 3, satz = "2.5", jahresbetrag = "5000.00" }] }
+
+[[fall]]
+id = "ja-anlage-056"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitte „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ (Anlagen im Bau) und „Beispiel Grundstück, Gebäude und Anlage im Bau“"
+norm = "R 7.4 Abs. 1 Satz 1, 3 und 5 EStR; H 7.4 (Fertigstellung); § 7 Abs. 1 Satz 4 EStG; § 284 Abs. 3 Satz 2 HGB"
+gegeben = { vorgaenge = [{ nr = 1, art = "Abschlagsrechnungen des Lieferanten für eine Verpackungsmaschine mit Montage", jahr = 2026, netto = "20000.00" }, { nr = 2, art = "Abnahme nach Montage", datum = "2027-03-10" }], nutzungsdauer_bestaetigt = { fundstelle = "5.23", jahre = 13 } }
+erwartet = { jahr_2026 = { konto = "0770 / 0290 technische Anlagen und Maschinen im Bau", afa = "0.00", anlagenspiegel = [{ zeile = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr", zugang = "20000.00", abschreibung = "0.00", buchwert = "20000.00" }] }, jahr_2027 = { umbuchung = "20000.00 von 0770 auf 0440 (SKR03 von 0290 auf 0210)", afa = "1282.05", anlagenspiegel = [{ zeile = "bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr", umbuchung = "-20000.00", buchwert = "0.00" }, { zeile = "bs.ass.fixAss.tan.machinery.machinery", umbuchung = "20000.00", abschreibung = "1282.05", buchwert = "18717.95" }], summe_umbuchungen = "0.00" } }
+
+[[fall]]
+id = "ja-anlage-057"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ (Finanzanlagen)"
+norm = "§ 253 Abs. 3 Satz 1, 5 und 6 HGB; § 6 Abs. 1 Nr. 2 EStG"
+gegeben = { wirtschaftsgut = { art = "Beteiligung an einer Kapitalgesellschaft", anschaffungskosten = "50000.00", erwerb = "2026-02-01" } }
+erwartet = { skr04 = "0820", skr03 = "0510", nutzungsdauer = "keine", afa_2026 = "0.00", buchwert_2026_12_31 = "50000.00", anlagenspiegel = { zeile = "bs.ass.fixAss.fin.particip", zugang = "50000.00", abschreibung = "0.00", buchwert = "50000.00" } }
+
+[[fall]]
+id = "ja-anlage-058"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Grundstücke, Gebäude, Anlagen im Bau, Finanzanlagen“ (Handelsbilanz und Steuerbilanz)"
+norm = "§ 5b Abs. 1 EStG; § 60 Abs. 2 EStDV"
+erwartet_ablehnung = true
+gegeben = { wirtschaftsgut = { art = "Gebäude", anschaffungskosten = "300000.00", handelsbilanz_nutzungsdauer = "25 Jahre (Angabe der Person)", steuerbilanz = "3 Prozent nach § 7 Abs. 4 Satz 1 Nr. 1 EStG" } }

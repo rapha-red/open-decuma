@@ -75,8 +75,58 @@ pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) 
         quelle_url,
         abgerufen_am,
         verifikation,
-        inhalt: serde_json::from_value(inhalt).map_err(internal)?,
+        inhalt: nachtraege(
+            ctx,
+            art,
+            kennung,
+            datum,
+            serde_json::from_value(inhalt).map_err(internal)?,
+        )
+        .await?,
     })
+}
+
+/// The suffix of a Nachtrag's kennung: `<kennung>_nachtrag_<n>` adds entries to the rule set
+/// `<kennung>` (or replaces those with the same `schluessel`) without changing a loaded version
+/// (regelwerk/README.md, "Nachtrag").
+pub const NACHTRAG: &str = "_nachtrag_";
+
+/// The entries of `basis` with every Nachtrag of `art` `kennung` valid on `datum` applied, in the
+/// order of their kennung.
+async fn nachtraege(
+    ctx: &mut Ctx,
+    art: &str,
+    kennung: &str,
+    datum: NaiveDate,
+    basis: Vec<Value>,
+) -> Result<Vec<Value>, Error> {
+    if kennung.contains(NACHTRAG) {
+        return Ok(basis);
+    }
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "select inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
+         and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3) order by kennung",
+    )
+    .bind(art)
+    .bind(format!("{kennung}{NACHTRAG}"))
+    .bind(datum)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows.into_iter().fold(basis, |b, n| {
+        nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
+    }))
+}
+
+/// Applies the entries of a Nachtrag: one with the `schluessel` of an entry replaces it, any other
+/// is added.
+pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Value> {
+    for e in nachtrag {
+        match basis.iter_mut().find(|b| b["schluessel"] == e["schluessel"]) {
+            Some(b) => *b = e,
+            None => basis.push(e),
+        }
+    }
+    basis
 }
 
 /// The exact version a Kontenplan started from.
