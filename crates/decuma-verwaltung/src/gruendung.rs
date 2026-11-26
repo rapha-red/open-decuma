@@ -80,6 +80,16 @@ async fn schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Resu
     Ok(())
 }
 
+/// The earliest of the recorded days of the founding, if a Gründung is recorded.
+pub async fn erster_tag(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
+    let wert: Option<Option<Value>> =
+        sqlx::query_scalar("select wert from pflicht_angabe where schluessel = 'gruendung' order by nr desc limit 1")
+            .fetch_optional(ctx.db())
+            .await?;
+    let tage: Option<Tage> = wert.flatten().and_then(|v| serde_json::from_value(v).ok());
+    Ok(tage.and_then(|t| [t.beurkundung, t.eintragung, t.beginn].into_iter().flatten().min()))
+}
+
 pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
     let wert: Option<Option<Value>> =
         sqlx::query_scalar("select wert from pflicht_angabe where schluessel = 'gruendung' order by nr desc limit 1")

@@ -279,6 +279,8 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     )
     .fetch_all(ctx.db())
     .await?;
+    // A company founded later owes no Vorauszahlung on a day before it existed, unless a Bescheid says so.
+    let gegruendet = crate::gruendung::erster_tag(ctx).await?;
     for (steuerart, n, tag) in zahlung::termine(&w, jahr) {
         let v = vz
             .iter()
@@ -289,6 +291,9 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         let betrag = v
             .and_then(|v| v["betrag"].as_str()?.parse::<Betrag>().ok())
             .map(|b| b + soli.unwrap_or_default());
+        if betrag.is_none() && gegruendet.is_some_and(|g| tag < g) {
+            continue;
+        }
         let mut z = zeile(
             format!("vz-{steuerart}-{jahr}-{n}"),
             steuerart,

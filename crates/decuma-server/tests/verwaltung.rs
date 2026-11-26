@@ -1514,6 +1514,17 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     let (s, e) = i.cmd(&t, &m, "gruendung.fragebogen", json!({})).await;
     assert_eq!(s, 422, "{e}");
     let c = i.ok(&t, &m, "gruendung.beginnen", tage.clone()).await;
+    // No Vorauszahlung before the founding: the plan of 2026 lists none, 2027 starts after the Beurkundung.
+    for jahr in [2026, 2027] {
+        let p = i.q(&t, &m, "steuerzahlungen.plan", json!({ "jahr": jahr })).await;
+        let vor: Vec<&Value> = p["zeilen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| z["art"] == "vorauszahlung" && z["faellig"].as_str().is_some_and(|f| f < "2027-01-04"))
+            .collect();
+        assert!(vor.is_empty(), "{jahr}: {vor:?}");
+    }
     let v = &c["voranmeldungszeitraum"];
     assert_eq!(
         (v["jahr"].as_i64(), v["vorschlag"].as_str()),
