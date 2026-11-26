@@ -38,7 +38,7 @@ fn abrechnung(e: &Value, nr: i32) -> Option<&Value> {
 
 /// Sum of a side (`arbeitnehmer`, `arbeitgeber`, `bemessungsgrundlage`) over the branches named.
 fn zweig(a: &Value, seite: &str, namen: &[&str]) -> Decimal {
-    a["beitraege"]["zeilen"]
+    a["beitraege"]["rows"]
         .as_array()
         .into_iter()
         .flatten()
@@ -136,11 +136,11 @@ impl Command for LsbLesen {
                 continue;
             }
             monate.push(m);
-            stand = ein["personen"]
+            stand = ein["persons"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|q| q["arbeitnehmer_id"] == p.arbeitnehmer_id.to_string())
+                .find(|q| q["employee_id"] == p.arbeitnehmer_id.to_string())
                 .and_then(|q| serde_json::from_value(q["stand"].clone()).ok())
                 .or(stand);
             jahr.push(x.clone());
@@ -210,7 +210,7 @@ impl Command for LsbLesen {
 /// Rückfrage.
 pub fn nummern(jahr: &[Value], kirchensteuer: bool, pflichtversichert: bool) -> (Vec<LsbZeile>, bool) {
     let summe = |f: &dyn Fn(&Value) -> Decimal| jahr.iter().map(f).sum::<Decimal>();
-    let an = |namen: &'static [&'static str]| summe(&|a| zweig(a, "arbeitnehmer", namen));
+    let an = |namen: &'static [&'static str]| summe(&|a| zweig(a, "employee", namen));
     let z = |nr: &str, bez: &str, betrag: Decimal| LsbZeile {
         nr: nr.into(),
         bezeichnung: bez.into(),
