@@ -11,13 +11,13 @@ Options:
           Address of the instance [env: DECUMA_URL] [default: http://127.0.0.1:8080]
       --output <output>
           json for scripts, text for people (default: text on a terminal) [possible values: json, text]
-      --begruendung <begruendung>
+      --rationale <rationale>
           Why you issue this Command; stored in the Verlauf
       --idempotency-key <idempotency-key>
           A repeated key runs the Command once
       --mandant <mandant>
           The Mandant a session acts on (an API-Schlüssel is bound to its own) [env: DECUMA_MANDANT]
-      --betrag <STRING>
+      --amount <STRING>
           (required) Amount in euro, as a decimal string.
       --text <STRING>
           (required) Booking text.
