@@ -619,7 +619,7 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
         .await;
     let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": r["beleg_id"] })).await;
     assert!(
-        beleg["eigenbeleg"]["number"].as_str().unwrap().starts_with("EB-"),
+        beleg["eigenbeleg"]["nummer"].as_str().unwrap().starts_with("EB-"),
         "{beleg}"
     );
     assert_eq!(

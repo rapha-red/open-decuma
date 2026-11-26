@@ -43,8 +43,8 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     let (grenze, art) = r.grenzen.des_jahres(g.gruendungsjahr);
     gedeckt.insert(format!("grenze.kleinunternehmer.{art}"));
     match lage(g.gesamtumsatz, grenze, Some(prozent)) {
-        Some(Lage::Ueberschritten) => warnungen.push("kleinunternehmer_limit_exceeded".into()),
-        Some(Lage::Nah) => warnungen.push("kleinunternehmer_limit_near".into()),
+        Some(Lage::Ueberschritten) => warnungen.push("kleinunternehmer_grenze_ueberschritten".into()),
+        Some(Lage::Nah) => warnungen.push("kleinunternehmer_grenze_nah".into()),
         None => {}
     }
     if warnungen != e.warnungen {

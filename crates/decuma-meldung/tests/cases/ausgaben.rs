@@ -17,7 +17,7 @@ pub fn grenzen(r: &Regeln) -> Grenzen {
         .find(|(a, k, _)| *a == Art::Grenze && k == "gwg")
         .expect("grenze gwg");
     let g = |s: &str| -> Betrag {
-        v.as_array().unwrap().iter().find(|e| e["schluessel"] == s).unwrap()["amount"]
+        v.as_array().unwrap().iter().find(|e| e["schluessel"] == s).unwrap()["betrag"]
             .as_str()
             .unwrap()
             .parse()
@@ -68,7 +68,7 @@ fn kleindifferenz(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         .iter()
         .find(|(a, k, _)| *a == Art::Grenze && k == "kleindifferenz")
         .ok_or("grenze kleindifferenz")?;
-    let grenze: Betrag = v[0]["amount"].as_str().ok_or("betrag")?.parse().map_err(|_| "betrag")?;
+    let grenze: Betrag = v[0]["betrag"].as_str().ok_or("betrag")?.parse().map_err(|_| "betrag")?;
     let ist = decuma_buchhaltung::ausgaben::rest_erlassen_anbieten(g.rest, grenze);
     if ist == e.angebot {
         Ok(Gedeckt::new())

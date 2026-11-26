@@ -289,17 +289,17 @@ def edit(path, text):
     t = RE_SORT.sub(lambda m: m.group(1) + F[m.group(2)], t)
     if rel.endswith(('.ts', '.svelte')):
         t = RE_FILTER.sub(lambda m: re.sub(r'(?<![A-Za-z0-9_.])(' + FK + r')(\s*:)', lambda q: F[q.group(1)] + q.group(2), m.group(0)), t)
-    if rel.endswith(('.rs', '.ts', '.svelte', '.py', '.md')):
+    if rel.endswith(('.rs', '.ts', '.svelte', '.py', '.md')) and '/tests/cases/' not in rel:
         t = RE_WARN_Q.sub(lambda m: m.group(1) + WARN[m.group(2)] + m.group(1), t)
     domain_src = '/src/' in rel and rel.startswith('crates/') and not re.match(r'crates/decuma-(cli|mcp|api)/|crates/decuma-server/src/(lib|mcp|run|dateien)\.rs', rel) and not rel.endswith('.json')
-    data_reader = domain_src or rel.endswith('.rs') and re.search(r'toml::|\.toml"', text) and not rel.startswith('crates/decuma-server/tests/')
+    data_reader = domain_src or '/tests/cases/' in rel or rel.endswith('.rs') and re.search(r'toml::|\.toml"', text) and not rel.startswith('crates/decuma-server/tests/')
     if rel.endswith('.json') and rel.startswith('tests/fixtures/'):
         t = merke_values(t)
     if rel not in NO_KEYS and rel not in M.get('no_key_files', []) and not data_reader and not rel.startswith(tuple(M['keep_paths'])) and (rel.endswith(('.rs', '.py')) or (rel.endswith('.json') and rel.startswith(('tests/', 'crates/'))) or (rel.endswith(('.ts', '.md')) and rel.startswith(('sdk/', 'docs/sdk')))):
         t = key_sub(t)
         t = re.sub(r'(\["felder"\]\["[a-z_]+"\])\["state"\]', r'\1["zustand"]', t)
         # a read into stored Angabe values keeps the German key
-        t = re.sub(r'(\["werte?"\])\["([a-z_]+)"\]', lambda m: m.group(1) + '["' + (RF.get(m.group(2)) or m.group(2)) + '"]', t)
+        t = re.sub(r'(\["(?:werte?|eigenbeleg)"\])\["([a-z_]+)"\]', lambda m: m.group(1) + '["' + (RF.get(m.group(2)) or m.group(2)) + '"]', t)
         # the context sent to a decision port is the port's own format (German keys)
         t = re.sub(r'(kontext\[")([a-z_]+)("\])', lambda m: m.group(1) + (RF.get(m.group(2)) or m.group(2)) + m.group(3), t)
         # policy cells are keyed by actor kind, which stays German

@@ -3361,7 +3361,7 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
     // Guard (audit): a Berater's Zugriff cannot hold the Freigabe switch even in the data, so no
     // reader of the stored rights (Rücknahme of transmitted periods, notifications) sees one.
     let mut db = i.admin().await;
-    let r = sqlx::query("update zugriff set rechte = '{\"verwalten\":true,\"freigabe\":true}' where id = $1::uuid")
+    let r = sqlx::query("update zugriff set rechte = '{\"verwalten\":true,\"release\":true}' where id = $1::uuid")
         .bind(z["id"].as_str().unwrap())
         .execute(&mut db)
         .await;
