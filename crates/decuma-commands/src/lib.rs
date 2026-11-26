@@ -471,7 +471,9 @@ impl Error {
     pub fn texte(&self, sprache: Sprache, web: bool) -> (&str, &str) {
         if self.code == Code::Internal {
             tracing::error!(error = %self.message, "internal error");
-            return self.code.fuer_menschen(sprache);
+            let (d, n) = self.code.fuer_menschen(sprache);
+            // A program's caller is told to report it to the operator, who has the log.
+            return (d, if web { n } else { self.code.next_step(sprache) });
         }
         let (detail, next) = (self.detail(sprache), self.next_step(sprache));
         if !web {
@@ -1700,7 +1702,12 @@ mod tests {
                 let e = Error::new(code, "name the Decuma-Mandant header").de("Header fehlt");
                 let (d, n) = e.texte(s, true);
                 assert!(!technisch(d) && !technisch(n), "{code:?} {s:?}: {d} {n}");
-                assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+                if code == Code::Internal {
+                    // An internal error passes its text to no caller (it may quote the database).
+                    assert_eq!(e.texte(s, false), (code.fuer_menschen(s).0, code.next_step(s)));
+                } else {
+                    assert_eq!(e.texte(s, false), (e.detail(s), e.next_step(s)), "API keeps it");
+                }
             }
         }
         assert!(
