@@ -693,7 +693,6 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         "select r.art, r.kennung, r.gueltig_ab, r.quelle_url, r.abgerufen_am, r.verifikation from regelwerk_version r
          where (r.art = 'steuerschluessel' and r.gueltig_ab in (select distinct steuerschluessel_ab from buchungszeile where buchung_id = any($1)))
             or (r.art = 'kontenrahmen' and (r.kennung, r.gueltig_ab) in (select kontenrahmen, kontenrahmen_ab from kontenplan))
-            or (r.art = 'kontenrahmen' and r.kennung like '%.%' and split_part(r.kennung, '.', 1) in (select kontenrahmen from kontenplan))
          order by r.art, r.gueltig_ab",
     )
     .bind(s.b.zeilen.iter().map(|z| z.buchung_id).collect::<Vec<_>>())

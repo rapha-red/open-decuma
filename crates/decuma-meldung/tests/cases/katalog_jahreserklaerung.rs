@@ -60,18 +60,7 @@ fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
         .filter(|v| v.0 == Art::Abschluss && v.1 == kennung && v.2 <= ende)
         .max_by_key(|v| v.2)
         .filter(|v| bis(v.2).is_none_or(|b| b >= ende))
-        .map(|v| {
-            // The supplements `<kennung>.<name>` of the year, as the loader merges them.
-            let mut e = v.3.as_array().unwrap().clone();
-            let erg = format!("{kennung}.");
-            for x in decuma_regelwerk::inhalte(&alle)
-                .into_iter()
-                .filter(|x| x.0 == Art::Abschluss && x.1.starts_with(&erg) && x.2 <= ende)
-            {
-                e.extend(x.3.as_array().unwrap().iter().cloned());
-            }
-            e
-        })
+        .map(|v| v.3.as_array().unwrap().clone())
 }
 
 /// The rules of the schemes of a year, None when the year has no version.

@@ -154,7 +154,7 @@ async fn betrieb_anlegen(
         None if kontenrahmen.is_none() => {}
         None => {
             let da: Vec<String> = sqlx::query_scalar(
-                "select distinct kennung from regelwerk_version where art = 'kontenrahmen' and kennung not like '%.%' order by 1",
+                "select distinct kennung from regelwerk_version where art = 'kontenrahmen' and kennung not like '%\\_nachtrag\\_%' order by 1",
             )
             .fetch_all(ctx.db())
             .await?;

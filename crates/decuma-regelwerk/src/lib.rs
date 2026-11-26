@@ -295,49 +295,7 @@ fn lesen(files: &[Datei]) -> (Vec<Version>, Vec<String>) {
         }
     }
     zuordnung(&versionen, &mut out);
-    ergaenzungen(&versionen, &mut out);
     (versionen, out)
-}
-
-/// The rule set a version supplements: `skr04.anzahlungen` adds entries to `skr04` of its art.
-pub fn basis_der_ergaenzung(kennung: &str) -> Option<&str> {
-    kennung.split_once('.').map(|(b, _)| b)
-}
-
-/// A supplement adds entries to every version of its base whose range it overlaps; it never names a
-/// key one of them has, nor a role (the code asks the base for a role), and it has a base.
-fn ergaenzungen(versionen: &[Version], out: &mut Vec<String>) {
-    let schneidet = |a: &Version, b: &Version| {
-        a.gueltig_ab <= b.gueltig_bis.unwrap_or(NaiveDate::MAX)
-            && b.gueltig_ab <= a.gueltig_bis.unwrap_or(NaiveDate::MAX)
-    };
-    for e in versionen {
-        let Some(basis) = basis_der_ergaenzung(&e.kennung) else {
-            continue;
-        };
-        let basen: Vec<&Version> = versionen
-            .iter()
-            .filter(|b| b.art == e.art && b.kennung == basis && schneidet(b, e))
-            .collect();
-        if basen.is_empty() {
-            out.push(format!(
-                "{}: supplements no version of {} {basis}",
-                e.datei,
-                e.art.as_str()
-            ));
-        }
-        for x in e.inhalt.as_array().into_iter().flatten() {
-            let k = x["schluessel"].as_str().unwrap_or_default();
-            for b in &basen {
-                if b.inhalt.as_array().into_iter().flatten().any(|y| y["schluessel"] == k) {
-                    out.push(format!("{}: entry {k} is already defined by {}", e.datei, b.datei));
-                }
-            }
-            if x.get("rolle").is_some() {
-                out.push(format!("{}: entry {k}: a supplement names no role", e.datei));
-            }
-        }
-    }
 }
 
 /// A number range of rule data: "0500-0699" or "1950", optionally with ":soll" or ":haben".
@@ -411,7 +369,8 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
                 out.push(format!("{}: Konto {nr}: no position {pos} in a Gliederung", v.datei));
                 continue;
             };
-            let kennung = basis_der_ergaenzung(&v.kennung).unwrap_or(&v.kennung);
+            // A Nachtrag (`<kennung>_nachtrag_<n>`) lies in the ranges of its Kontenrahmen.
+            let kennung = v.kennung.split(NACHTRAG).next().unwrap_or_default();
             let bereiche = p["bereiche"][kennung].as_array().cloned().unwrap_or_default();
             if !bereiche.iter().any(|b| im_bereich(b.as_str().unwrap_or_default(), nr)) {
                 out.push(format!("{}: Konto {nr} lies in no range of position {pos}", v.datei));
@@ -427,12 +386,52 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
 
 /// The versions of rule files as they would be loaded: (art, kennung, gueltig_ab, entries), for
 /// a content ticket's own check of its schema. Files with findings are left out.
+/// A Nachtrag (`<kennung>_nachtrag_<n>`) is applied to its rule set as the engine reads it
+/// (regelwerk/README.md, "Nachtrag") and not listed on its own.
 pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
-    lesen(files)
-        .0
+    let alle: Vec<Version> = lesen(files).0;
+    let (nachtraege, basen): (Vec<&Version>, Vec<&Version>) = alle.iter().partition(|v| v.kennung.contains(NACHTRAG));
+    basen
         .into_iter()
-        .map(|v| (v.art, v.kennung, v.gueltig_ab, v.inhalt))
+        .map(|v| {
+            let mut n: Vec<&&Version> = nachtraege
+                .iter()
+                .filter(|x| {
+                    x.art == v.art
+                        && x.kennung.starts_with(&format!("{}{NACHTRAG}", v.kennung))
+                        && x.gueltig_ab <= v.gueltig_bis.unwrap_or(NaiveDate::MAX)
+                        && x.gueltig_bis.unwrap_or(NaiveDate::MAX) >= v.gueltig_ab
+                })
+                .collect();
+            n.sort_by(|a, b| a.kennung.cmp(&b.kennung));
+            let inhalt = n
+                .into_iter()
+                .fold(v.inhalt.as_array().cloned().unwrap_or_default(), |b, x| {
+                    nachtrag_anwenden(b, x.inhalt.as_array().cloned().unwrap_or_default())
+                });
+            (v.art, v.kennung.clone(), v.gueltig_ab, Value::Array(inhalt))
+        })
         .collect()
+}
+
+/// The suffix of a Nachtrag's kennung.
+pub const NACHTRAG: &str = "_nachtrag_";
+
+/// Applies the entries of a Nachtrag: one with the `schluessel` of an entry replaces it, any other
+/// is added (before the entry named by its `vor`, else at the end).
+pub fn nachtrag_anwenden(mut basis: Vec<Value>, nachtrag: Vec<Value>) -> Vec<Value> {
+    for mut e in nachtrag {
+        // `vor`: a new entry goes before the entry of that schluessel (an order the base needs).
+        let vor = e.as_object_mut().and_then(|o| o.remove("vor"));
+        match basis.iter_mut().find(|b| b["schluessel"] == e["schluessel"]) {
+            Some(b) => *b = e,
+            None => match vor.and_then(|v| basis.iter().position(|b| b["schluessel"] == v)) {
+                Some(i) => basis.insert(i, e),
+                None => basis.push(e),
+            },
+        }
+    }
+    basis
 }
 
 /// Checks rule files: every file and entry has a source URL and a retrieval date, every file a

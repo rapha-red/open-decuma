@@ -69,8 +69,7 @@ pub fn items(r: &Regeln) -> Vec<(String, String)> {
             (Art::Frist, "umsatzsteuer_voranmeldung") => "frist",
             (Art::Frist, "feiertage") => "feiertage",
             (Art::Grenze, k) => &format!("grenze.{k}"),
-            // A supplement (`ebilanz.anzahlungen`) lists its items under its base, as the loader merges it.
-            (Art::Abschluss, k) => &format!("abschluss.{}", decuma_regelwerk::basis_der_ergaenzung(k).unwrap_or(k)),
+            (Art::Abschluss, k) => &format!("abschluss.{k}"),
             _ => continue,
         };
         for e in v.as_array().into_iter().flatten() {

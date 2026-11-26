@@ -1,15 +1,14 @@
-# Supplement of the Kontenrahmen skr03 2026-01-01 (kennung `skr03.anzahlungen`): the Konten of the
+# Nachtrag 2 to kontenrahmen-skr03 2026 (regelwerk/README.md, "Nachtrag"): the Konten of the
 # Anzahlungen (kb accounting/konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung, and the Lesehilfe
-# "Anzahlung, welches Konto"; kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md). The
-# loaded version of `skr03` never changes (ADR 0016); a supplement `<kennung>.<name>` adds Konten to
-# every version of its Kontenrahmen whose range it covers (the loader merges it into the chart and
-# refuses a supplement that names a Konto, or a role, the base already has). Same schema as the base
-# file. Received: the net amount on the one Konto of the Passiva, whatever the treatment. Paid: by
+# "Anzahlung, welches Konto"; kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md). Same schema as
+# the base file. Received: the net amount on the one Konto of the Passiva, whatever the treatment. Paid: by
 # what was ordered (Vorräte, an immaterial or a tangible fixed asset by its kind, a sonstige
 # Leistung that becomes an expense). The automatic Konten with a rate (Kennzeichen AM, AV) are
 # import-only and not part of this set.
+# Entries 0129, 0299 are copied unchanged from kontenrahmen-skr03_nachtrag_1-2026-01-01 (branch books6), so this
+# Nachtrag stands alone; applied after it they replace them with the same content.
 art = "kontenrahmen"
-kennung = "skr03.anzahlungen"
+kennung = "skr03_nachtrag_2"
 gueltig_ab = 2026-01-01
 
 [quelle]
@@ -79,10 +78,10 @@ abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "0129"
-bezeichnung = "Geleistete Anzahlungen auf Bauten auf eigenen Grundstücken"
+bezeichnung = "Anzahlungen auf Geschäftsbauten"
 klasse = 0
 art = "aktiv"
-posten = "Aktiva A. II. 4."
+posten = "Aktiva A.II.4"
 position = "aktiva.A.II.4"
 norm = "§ 266 Abs. 2 A. II. 4. HGB"
 skr04 = "0720"
@@ -93,10 +92,10 @@ abgerufen_am = 2026-11-26
 
 [[eintrag]]
 schluessel = "0299"
-bezeichnung = "Geleistete Anzahlungen auf technische Anlagen und Maschinen"
+bezeichnung = "Anzahlungen auf technische Anlagen und Maschinen"
 klasse = 0
 art = "aktiv"
-posten = "Aktiva A. II. 4."
+posten = "Aktiva A.II.4"
 position = "aktiva.A.II.4"
 norm = "§ 266 Abs. 2 A. II. 4. HGB"
 skr04 = "0780"
