@@ -166,6 +166,16 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
             .to_string(),
         );
     }
+    let fehlbetrag = x.jahresergebnis < Betrag::ZERO;
+    if fehlbetrag {
+        fragen.push(
+            sp.pick(
+                "The year closes with a Jahresfehlbetrag: no distribution is proposed. Whether an older Gewinnvortrag may be distributed depends on your case.",
+                "Das Jahr schließt mit einem Jahresfehlbetrag: Decuma schlägt keine Ausschüttung vor. Ob aus einem älteren Gewinnvortrag ausgeschüttet werden darf, hängt von deinem Fall ab.",
+            )
+            .to_string(),
+        );
+    }
     fragen.extend([
         sp.pick(
             "The steuerliches Einlagekonto and amounts barred from distribution (§ 268 Abs. 8 HGB): depends on your case.",
@@ -196,12 +206,18 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
         bankguthaben,
         steuern_offen,
         fragen,
-        naechster_schritt: sp
-            .pick(
+        naechster_schritt: if fehlbetrag {
+            sp.pick(
+                "Adopt the year with the Jahresfehlbetrag carried forward (Feststellungsbeschluss).",
+                "Feststellungsbeschluss mit Vortrag auf neue Rechnung nehmen",
+            )
+        } else {
+            sp.pick(
                 "Prepare the Gesellschafterbeschluss.",
                 "Gesellschafterbeschluss vorbereiten",
             )
-            .into(),
+        }
+        .into(),
     })
 }
 
@@ -604,27 +620,34 @@ pub struct FeststellungPayload {
 pub struct Feststellungsbeschluss {
     pub geschaeftsjahr: i32,
     pub bilanzsumme: Betrag,
+    /// Negative: a Jahresfehlbetrag.
     pub jahresueberschuss: Betrag,
+    /// The Vortrag after the year; negative: a Verlustvortrag.
     pub gewinnvortrag_danach: Betrag,
     /// The Gesellschafter of the master data who resolve.
     pub gesellschafter: Vec<String>,
     /// The text to print and sign; record the day and the signed document with the Feststellung of
     /// the Jahresabschluss.
     pub text: String,
+    /// Set when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG): the meeting is to be called.
+    pub einberufung: Option<String>,
     #[serde(rename = "notice")]
     pub hinweis: String,
 }
 
 /// The template of kb verwaltung/offenlegung-feststellung-transparenzregister.md ("Anwendung"):
-/// the Jahresabschluss adopted with its figures and, without a distribution, the Jahresüberschuss
-/// carried forward; the variant for a sole Gesellschafter.
+/// the Jahresabschluss adopted with its figures and the result carried forward without a
+/// distribution; the variant for a sole Gesellschafter. A Jahresfehlbetrag is carried forward with
+/// the Vortrag after it, the balance with the Vortrag of the year before (`vortrag`: a Gewinnvortrag
+/// positive, a Verlustvortrag negative), and no distribution.
 pub fn feststellung_text(
     firma: &str,
     am: NaiveDate,
     gesellschafter: &[String],
     stichtag: NaiveDate,
     bilanzsumme: Betrag,
-    jahresueberschuss: Betrag,
+    jahresergebnis: Betrag,
+    vortrag: Betrag,
 ) -> String {
     let tag = |d: NaiveDate| Sprache::De.tag(d);
     let kopf = match gesellschafter {
@@ -638,12 +661,41 @@ pub fn feststellung_text(
             v.join(", ")
         ),
     };
+    if jahresergebnis >= Betrag::ZERO {
+        return format!(
+            "{kopf} 1. Der Jahresabschluss zum {} mit einer Bilanzsumme von {} und einem Jahresüberschuss von {} wird festgestellt. 2. Der Jahresüberschuss von {} wird auf neue Rechnung vorgetragen. Unterschrift.",
+            tag(stichtag),
+            euro(bilanzsumme),
+            euro(jahresergebnis),
+            euro(jahresergebnis)
+        );
+    }
+    let art = |b: Betrag| {
+        if b >= Betrag::ZERO {
+            "Gewinnvortrag"
+        } else {
+            "Verlustvortrag"
+        }
+    };
+    let euro = |b: Betrag| euro(b.abs());
+    let danach = vortrag + jahresergebnis;
+    let zusammen = if vortrag.is_zero() {
+        String::new()
+    } else {
+        format!(
+            " Zusammen mit dem {} von {} ergibt sich ein {} von {}.",
+            art(vortrag),
+            euro(vortrag),
+            art(danach),
+            euro(danach)
+        )
+    };
     format!(
-        "{kopf} 1. Der Jahresabschluss zum {} mit einer Bilanzsumme von {} und einem Jahresüberschuss von {} wird festgestellt. 2. Der Jahresüberschuss von {} wird auf neue Rechnung vorgetragen. Unterschrift.",
+        "{kopf} 1. Der Jahresabschluss zum {} mit einer Bilanzsumme von {} und einem Jahresfehlbetrag von {} wird festgestellt. 2. Der Jahresfehlbetrag von {} wird auf neue Rechnung vorgetragen.{zusammen} Eine Ausschüttung erfolgt nicht. Unterschrift.",
         tag(stichtag),
         euro(bilanzsumme),
-        euro(jahresueberschuss),
-        euro(jahresueberschuss)
+        euro(jahresergebnis),
+        euro(jahresergebnis)
     )
 }
 
@@ -651,7 +703,7 @@ pub struct FeststellungsbeschlussLesen;
 
 impl Command for FeststellungsbeschlussLesen {
     const NAME: &'static str = "closing.feststellungsbeschluss";
-    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, Jahresüberschuss carried forward) and the Gesellschafter of the master data; a resolution with a distribution is prepared with distribution.resolve.";
+    const DESCRIPTION: &'static str = "The Feststellungsbeschluss of a business year without a distribution from the template, with the figures of the Jahresabschluss (Bilanzsumme, the Jahresüberschuss or Jahresfehlbetrag carried forward with the Vortrag after it) and the Gesellschafter of the master data; warns when half the Stammkapital is lost (§ 49 Abs. 3 GmbHG). A resolution with a distribution is prepared with distribution.resolve.";
     const KIND: Kind = Kind::Query;
     type Payload = FeststellungPayload;
     type Output = Feststellungsbeschluss;
@@ -665,15 +717,13 @@ impl Command for FeststellungsbeschlussLesen {
             },
         )
         .await?;
-        if r.jahresueberschuss < Betrag::ZERO {
-            return Err(Error::new(
-                Code::Conflict,
-                "the year closes with a Jahresfehlbetrag; the template covers a Jahresüberschuss",
+        let einberufung = a::haelfte_verloren(r.eigenkapital, r.stammkapital).then(|| {
+            ctx.sprache.pick(
+                "The equity of the balance sheet is below half the Stammkapital: the Gesellschafterversammlung must be called without delay (§ 49 Abs. 3 GmbHG).",
+                "Das Eigenkapital der Bilanz ist kleiner als die Hälfte des Stammkapitals: Die Gesellschafterversammlung ist unverzüglich einzuberufen (§ 49 Abs. 3 GmbHG).",
             )
-            .de("Das Jahr schließt mit einem Jahresfehlbetrag; die Vorlage gilt für einen Jahresüberschuss.")
-            .next("Word the use of the result yourself; that depends on your case.")
-            .next_de("Die Ergebnisverwendung selbst formulieren; das hängt von deinem Fall ab"));
-        }
+            .to_string()
+        });
         let am = p.beschluss_am.unwrap_or(ctx.heute());
         let gesellschafter: Vec<String> = crate::anteile::stand(ctx, am)
             .await?
@@ -697,6 +747,7 @@ impl Command for FeststellungsbeschlussLesen {
             r.abschlussstichtag,
             r.bilanzsumme,
             r.jahresueberschuss,
+            r.gewinnvortrag - r.verlustvortrag,
         );
         Ok(Feststellungsbeschluss {
             geschaeftsjahr: p.geschaeftsjahr,
@@ -705,6 +756,7 @@ impl Command for FeststellungsbeschlussLesen {
             gewinnvortrag_danach: r.gewinnvortrag - r.verlustvortrag + r.jahresueberschuss,
             gesellschafter,
             text,
+            einberufung,
             hinweis: ctx
                 .sprache
                 .pick(

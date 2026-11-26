@@ -594,10 +594,11 @@ pub struct StammdatenPayload {
     /// Berufsgenossenschaft or the Bundesagentur); kept per number.
     #[serde(default)]
     pub zugegangen_am: Option<NaiveDate>,
-    /// The day the seat or the management moved, when the new Anschrift is such a move: it raises
-    /// the one-month Frist of § 137 AO and the prepared Änderung der Adresse is offered.
+    /// A move of seat or management (§ 137 AO): the day of each event raises its one-month Frist,
+    /// and the Änderung der Adresse drafts the notice with the new Anschrift. Days left out keep those given before; the
+    /// former Anschrift, seat, Finanzamt and Steuernummer are kept from the first call.
     #[serde(default)]
-    pub sitzverlegung_am: Option<NaiveDate>,
+    pub sitzverlegung: Option<crate::sitzverlegung::Sitzverlegung>,
 }
 
 /// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
@@ -625,11 +626,69 @@ impl Command for StammdatenSetzen {
     type Payload = StammdatenPayload;
     type Output = StammdatenGesetzt;
     async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenGesetzt, Error> {
-        let (anzeigename, steuernummer, ust_idnr): (String, Option<String>, Option<String>) =
-            sqlx::query_as("select anzeigename, steuernummer, ust_idnr from mandant where mandant_id = $1")
-                .bind(ctx.target.id())
-                .fetch_one(ctx.db())
-                .await?;
+        type Vorher = (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let (anzeigename, steuernummer, ust_idnr, strasse, plz, ort, finanzamt): Vorher = sqlx::query_as(
+            "select anzeigename, steuernummer, ust_idnr, strasse, plz, ort, finanzamt from mandant where mandant_id = $1",
+        )
+        .bind(ctx.target.id())
+        .fetch_one(ctx.db())
+        .await?;
+        // The move as recorded so far, completed by this call; checked before anything is stored.
+        let verlegung = match &p.sitzverlegung {
+            Some(neu) => {
+                let alt: Option<Value> = sqlx::query_scalar(
+                    "select wert from pflicht_angabe where schluessel = 'sitzverlegung' order by nr desc limit 1",
+                )
+                .fetch_optional(ctx.db())
+                .await?
+                .flatten();
+                let mut v = alt.unwrap_or_else(|| {
+                    let ort_ = [plz.as_deref(), ort.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let anschrift = [strasse.as_deref().unwrap_or_default(), &ort_]
+                        .into_iter()
+                        .filter(|x| !x.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    json!({
+                        "bisherige_anschrift": anschrift,
+                        "bisheriger_sitz": ort,
+                        "bisheriges_finanzamt": finanzamt,
+                        "bisherige_steuernummer": steuernummer,
+                    })
+                });
+                for (k, x) in serde_json::to_value(neu)
+                    .map_err(internal)?
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                {
+                    if !x.is_null() {
+                        v[k] = x.clone();
+                    }
+                }
+                let tage: crate::sitzverlegung::Sitzverlegung = serde_json::from_value(json!({
+                    "beschlossen_am": v.get("beschlossen_am"),
+                    "geschaeftsleitung_verlegt_am": v.get("geschaeftsleitung_verlegt_am"),
+                    "sitz_eingetragen_am": v.get("sitz_eingetragen_am"),
+                }))
+                .map_err(internal)?;
+                crate::sitzverlegung::fristen(&tage, |d| d)?;
+                Some(v)
+            }
+            None => None,
+        };
         let vorher = Identitaet {
             anzeigename,
             steuernummer,
@@ -733,19 +792,14 @@ impl Command for StammdatenSetzen {
         .bind(Value::Object(zugang))
         .execute(ctx.db())
         .await?;
-        if let Some(am) = p.sitzverlegung_am {
+        if let Some(v) = verlegung {
             let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-            let anschrift = [p.strasse.as_deref(), p.plz.as_deref(), p.ort.as_deref()]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(" ");
             sqlx::query(
                 "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, 'sitzverlegung', $3, $4, $5)",
             )
             .bind(ctx.target.id())
             .bind(Uuid::new_v4())
-            .bind(json!({ "am": am, "anschrift": anschrift }))
+            .bind(v)
             .bind(actor)
             .bind(ctx.now)
             .execute(ctx.db())

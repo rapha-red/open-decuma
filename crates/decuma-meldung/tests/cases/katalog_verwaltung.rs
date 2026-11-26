@@ -1022,6 +1022,122 @@ fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
                 &mut diff,
             );
         }
+        // Feststellungsbeschluss with a Jahresfehlbetrag: the template's parts and the Vortrag after it.
+        "vw-offen-007" => {
+            use decuma_verwaltung::beschluss::feststellung_text;
+            let a = &g["abschluss"];
+            let ergebnis = b(a, &["jahresergebnis"])?;
+            let ges: Vec<String> = vec!["Erika Beispiel".into()];
+            let eur = |x: Betrag| decuma_commands::Sprache::De.eur(x).trim_end_matches(" €").to_string() + " Euro";
+            for (x, soll_) in g["vortrag_aus_dem_vorjahr"]
+                .as_array()
+                .ok_or("vortrag")?
+                .iter()
+                .zip(e["vortrag_danach"].as_array().ok_or("vortrag_danach")?)
+            {
+                let betrag = b(x, &["betrag"])?;
+                let vortrag = if s(x, &["art"]) == Some("Verlustvortrag") {
+                    -betrag
+                } else {
+                    betrag
+                };
+                let t = feststellung_text(
+                    "Beispiel GmbH",
+                    d(g, "beschluss_am").ok_or("beschluss_am")?,
+                    &ges,
+                    d(a, "stichtag").ok_or("stichtag")?,
+                    b(a, &["bilanzsumme"])?,
+                    ergebnis,
+                    vortrag,
+                );
+                let danach = format!(
+                    "{} von {}",
+                    s(soll_, &["art"]).unwrap_or_default(),
+                    eur(b(soll_, &["betrag"])?)
+                );
+                let teile = [
+                    format!(
+                        "Jahresabschluss zum 31.12.2027 mit einer Bilanzsumme von {}",
+                        eur(b(a, &["bilanzsumme"])?)
+                    ),
+                    format!("Jahresfehlbetrag von {}", eur(b(e, &["jahresfehlbetrag"])?)),
+                    "auf neue Rechnung vorgetragen".into(),
+                    "Eine Ausschüttung erfolgt nicht".into(),
+                    "alleinige Gesellschafter".into(),
+                    "Unterschrift".into(),
+                ];
+                // No Vortrag before: the Jahresfehlbetrag is the Verlustvortrag, the sentence is left out.
+                let mit_satz = !betrag.is_zero();
+                if teile.iter().any(|x| !t.contains(x.as_str()))
+                    || (mit_satz && !t.contains(&danach))
+                    || (!mit_satz && t.contains("Zusammen mit"))
+                {
+                    diff.push(format!("nr {}: {t}", x["nr"]));
+                }
+            }
+            soll(e, "ausschuettung", Betrag::ZERO, &mut diff);
+            // The last day of the resolution (§ 42a Abs. 2 GmbHG, kleinst: eleven months), from the
+            // checks of a resolution without a distribution, which a loss year passes.
+            let gr = decuma_verwaltung::ausschuettung::Grundlagen {
+                jahresueberschuss: ergebnis,
+                gewinnvortrag: Betrag::ZERO,
+                verlustvortrag: Betrag::ZERO,
+                einstellung_ug: Betrag::ZERO,
+                eigenkapital: Betrag::from(10000),
+                stammkapital: b(g, &["gesellschaft", "stammkapital"])?,
+                steuerliches_einlagekonto: Betrag::ZERO,
+                geschaeftsjahr: 2027,
+                klein: true,
+            };
+            let fr = decuma_verwaltung::ausschuettung::rahmen(&werte(r, "ausschuettung"), &gr, Betrag::ZERO)
+                .map_err(|x| x.message)?
+                .frist_des_beschlusses;
+            if d(e, "frist") != Some(fr)
+                || e["fristgerecht"].as_bool() != Some(d(g, "beschluss_am").is_some_and(|x| x <= fr))
+            {
+                diff.push(format!("frist {fr}"));
+            }
+        }
+        "vw-offen-008" => {
+            use decuma_verwaltung::ausschuettung as a;
+            let vortrag = b(g, &["vortrag_aus_dem_vorjahr", "betrag"])?;
+            let gr = a::Grundlagen {
+                jahresueberschuss: b(g, &["abschluss", "jahresergebnis"])?,
+                gewinnvortrag: vortrag,
+                verlustvortrag: Betrag::ZERO,
+                einstellung_ug: Betrag::ZERO,
+                eigenkapital: Betrag::from(30000),
+                stammkapital: Betrag::from(25000),
+                steuerliches_einlagekonto: Betrag::ZERO,
+                geschaeftsjahr: 2027,
+                klein: true,
+            };
+            let wunsch: Betrag = s(g, &["gewuenscht"])
+                .and_then(|x| x.rsplit(' ').next())
+                .and_then(|x| x.parse().ok())
+                .ok_or("gewuenscht")?;
+            match a::rahmen(&werte(r, "ausschuettung"), &gr, wunsch) {
+                Err(x) if x.code == decuma_commands::Code::Conflict => {}
+                x => diff.push(format!("not asked back: {:?}", x.map(|r| r.verfuegbar))),
+            }
+            if a::rahmen(&werte(r, "ausschuettung"), &gr, Betrag::ZERO).is_err() {
+                diff.push("the resolution without a distribution was refused".into());
+            }
+        }
+        "vw-offen-009" => {
+            let kapital = b(g, &["gezeichnetes_kapital"])?;
+            for (x, soll_) in g["eigenkapital_laut_jahresbilanz"]
+                .as_array()
+                .ok_or("eigenkapital")?
+                .iter()
+                .zip(e["hinweis_einberufung"].as_array().ok_or("hinweis")?)
+            {
+                let ist = decuma_verwaltung::ausschuettung::haelfte_verloren(b(x, &["betrag"])?, kapital);
+                if soll_.get("hinweis").and_then(Value::as_bool) != Some(ist) {
+                    diff.push(format!("nr {}: {ist}", x["nr"]));
+                }
+            }
+        }
         _ => return Err("no runner for this case".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
@@ -1230,14 +1346,19 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
             {
                 let betrag = b(x, &["betrag"])?;
                 let gr = s(x, &["groesse"]).unwrap_or_default();
+                let jahr = p::Verlauf {
+                    vorjahr: betrag,
+                    ..Default::default()
+                };
+                let (sv, se) = p::intrastat_schwellen(&w);
                 let ist = if gr.starts_with("Erlöse") {
-                    p::oss(&w, betrag)
+                    p::oss(&w, &jahr)
                 } else if gr.starts_with("Entgelte") {
-                    p::kuenstlersozialabgabe(&w, betrag)
+                    p::kuenstlersozialabgabe(&w, gr.contains("Eigenwerbung").then_some(p::KsaGrundlage::Abs2), betrag)
                 } else if gr.starts_with("Versendungen") {
-                    p::intrastat(&w, betrag, Betrag::ZERO)
+                    p::intrastat_ab(sv, &jahr).is_some()
                 } else {
-                    p::intrastat(&w, Betrag::ZERO, betrag)
+                    p::intrastat_ab(se, &jahr).is_some()
                 };
                 if soll_["spricht_an"].as_bool() != Some(ist) {
                     diff.push(format!("nr {}: {ist}", x["nr"]));
@@ -1284,11 +1405,216 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 soll(
                     soll_,
                     "vorauszahlung_je_monat_2027",
-                    k.vorauszahlung_je_monat,
+                    k.vorauszahlung_je_monat.ok_or("no rate of 2027")?,
                     &mut diff,
                 );
                 if d(soll_, "meldung_bis") != k.meldung_bis {
                     diff.push("meldung_bis".into());
+                }
+            }
+        }
+        // OSS (§ 3c Abs. 4 UStG): the kind of each revenue is the person's answer, given in the case.
+        "vw-kal-006" => {
+            let mut zaehlt = vec![];
+            let (mut summe, mut buecher) = (Betrag::ZERO, Betrag::ZERO);
+            for x in g["erloese_2026"].as_array().ok_or("erloese")? {
+                let art = s(x, &["art"]).unwrap_or_default();
+                let empf = s(x, &["empfaenger"]).unwrap_or_default();
+                let fremd = empf.starts_with("Nichtunternehmer") && !empf.ends_with("Deutschland");
+                // What the books read: revenue to consumers in other member states.
+                if fremd {
+                    buecher += b(x, &["netto"])?;
+                }
+                if fremd && (art == "innergemeinschaftlicher Fernverkauf" || art.contains("elektronischem Weg")) {
+                    zaehlt.push(x["nr"].clone());
+                    summe += b(x, &["netto"])?;
+                }
+            }
+            if Some(&zaehlt) != e["zaehlt"].as_array() {
+                diff.push(format!("zaehlt {zaehlt:?}"));
+            }
+            soll(e, "gesamtbetrag_2026", summe, &mut diff);
+            soll(e, "wert_aus_den_buechern_2026", buecher, &mut diff);
+            // The books raise the question; the person's answer (the qualifying sum) replaces them.
+            let v = p::Verlauf {
+                vorjahr: buecher,
+                monate: vec![(1, b(g, &["erloese_2027_bis_heute"])?)],
+                antwort_vorjahr: Some(summe),
+                antwort: None,
+            };
+            let vj = v.oss_jahre().0;
+            soll(e, "gesamtbetrag_2026", vj, &mut diff);
+            let ist = (
+                !p::oss_schwelle_gilt(&w, vj),
+                p::oss_schwelle_gilt(&w, vj),
+                p::oss(&w, &v),
+            );
+            let erw = (
+                e["schwelle_2026_ueberschritten"].as_bool(),
+                e["schwelle_gilt_2027"].as_bool(),
+                e["spricht_an_2027"].as_bool(),
+            );
+            if (Some(ist.0), Some(ist.1), Some(ist.2)) != erw {
+                diff.push(format!("{ist:?}"));
+            }
+            let frage = p::frage(decuma_commands::Sprache::De, "oss").unwrap_or_default();
+            if !(frage.contains("Fernverkäufe") && frage.contains("§ 3a Abs. 5 Satz 2 UStG")) {
+                diff.push(format!("frage {frage}"));
+            }
+        }
+        // Intrastat per direction (§ 14 AHStatG, § 32 AHStatDV).
+        "vw-kal-007" => {
+            let (sv, se) = p::intrastat_schwellen(&w);
+            let monat = |m: &str| m[5..].parse::<u32>().unwrap_or(0);
+            for (x, soll_) in g["faelle"]
+                .as_array()
+                .ok_or("faelle")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                let nr = &x["nr"];
+                let laufend = |k: &str| -> Result<Vec<(u32, Betrag)>, String> {
+                    Ok(match s(x, &[k]) {
+                        Some(_) => vec![(1, b(x, &[k])?)],
+                        None => vec![],
+                    })
+                };
+                let verlauf = |vj: &str, lj: &str| -> Result<p::Verlauf, String> {
+                    Ok(p::Verlauf {
+                        vorjahr: b(x, &[vj])?,
+                        monate: laufend(lj)?,
+                        antwort_vorjahr: None,
+                        antwort: None,
+                    })
+                };
+                let richtung = s(x, &["richtung"]).unwrap_or_default();
+                let schwelle = if richtung == "Eingang" { se } else { sv };
+                match richtung {
+                    "Versendung und Eingang" => {
+                        let ab_v = p::intrastat_ab(sv, &verlauf("vorjahr_versendung", "laufendes_jahr_versendung")?);
+                        let ab_e = p::intrastat_ab(se, &verlauf("vorjahr_eingang", "laufendes_jahr_eingang")?);
+                        if (
+                            soll_["pflicht_versendung"].as_bool(),
+                            soll_["pflicht_eingang"].as_bool(),
+                        ) != (Some(ab_v.is_some()), Some(ab_e.is_some()))
+                        {
+                            diff.push(format!("nr {nr}: {ab_v:?} {ab_e:?}"));
+                        }
+                    }
+                    _ if x.get("laufendes_jahr_antwort_der_person").is_some() => {
+                        // The books and the answer: the larger counts.
+                        let v = p::Verlauf {
+                            vorjahr: b(x, &["vorjahr"])?,
+                            monate: laufend("laufendes_jahr_aus_den_buechern")?,
+                            antwort_vorjahr: None,
+                            antwort: Some(b(x, &["laufendes_jahr_antwort_der_person"])?),
+                        };
+                        soll(soll_, "massgeblicher_wert", v.massgeblich(), &mut diff);
+                        if soll_["spricht_an"].as_bool() != Some(p::intrastat_ab(schwelle, &v).is_some()) {
+                            diff.push(format!("nr {nr}: spricht_an"));
+                        }
+                    }
+                    _ => {
+                        let mit = |ohne_verbringen: bool| -> Result<p::Verlauf, String> {
+                            let mut v = verlauf("vorjahr", "laufendes_jahr")?;
+                            for m in x
+                                .get("monate_laufendes_jahr")
+                                .and_then(Value::as_array)
+                                .into_iter()
+                                .flatten()
+                            {
+                                if !(ohne_verbringen && m.get("art").is_some()) {
+                                    v.monate
+                                        .push((monat(s(m, &["monat"]).unwrap_or_default()), b(m, &["wert"])?));
+                                }
+                            }
+                            Ok(v)
+                        };
+                        let ab = p::intrastat_ab(schwelle, &mit(false)?);
+                        let erw_ab = s(soll_, &["ab_monat"]).map(monat);
+                        if soll_["pflicht"].as_bool() != Some(ab.is_some()) || (erw_ab.is_some() && ab != Some(erw_ab))
+                        {
+                            diff.push(format!("nr {nr}: {ab:?}"));
+                        }
+                        if let Some(m) = s(soll_, &["ohne_verbringen_waere_ab"]) {
+                            let ohne = p::intrastat_ab(schwelle, &mit(true)?);
+                            if ohne != Some(Some(monat(m))) {
+                                diff.push(format!("nr {nr}: without the move {ohne:?}"));
+                            }
+                        }
+                        if let Some(bis_juni) = s(soll_, &["summe_bis_juni"]) {
+                            let summe: Betrag = mit(false)?.monate.iter().filter(|m| m.0 <= 6).map(|m| m.1).sum();
+                            if bis_juni.parse::<Betrag>().ok() != Some(summe) {
+                                diff.push(format!("nr {nr}: sum {summe}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Künstlersozialabgabe from the books (§§ 24, 25 KSVG); the rule (Abs. 1 or 2) and whether
+        // Reisekosten stay in the tax limits are the person's answers, given in the case.
+        "vw-kal-008" => {
+            for (u, soll_) in g["unternehmen"]
+                .as_array()
+                .ok_or("unternehmen")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                let nr = &u["nr"];
+                let grundlage = if s(u, &["grundlage"]).unwrap_or_default().contains("Abs. 2") {
+                    p::KsaGrundlage::Abs2
+                } else {
+                    p::KsaGrundlage::Abs1
+                };
+                let mut zahlungen = vec![];
+                let mut nicht_gezahlt = vec![];
+                for z in u["zahlungen"].as_array().ok_or("zahlungen")? {
+                    let empf = s(z, &["empfaenger"]).unwrap_or_default();
+                    let art = if empf.contains("GmbH") {
+                        p::KuenstlerArt::JuristischePerson
+                    } else if empf.contains("Verwertungsgesellschaft") {
+                        p::KuenstlerArt::Verwertungsgesellschaft
+                    } else if empf.contains("bürgerlichen Rechts") {
+                        p::KuenstlerArt::Gbr
+                    } else {
+                        p::KuenstlerArt::NatuerlichePerson
+                    };
+                    let gezahlt_am = d(z, "gezahlt_am").ok_or("gezahlt_am")?;
+                    // Reisekosten refunded within the tax limits: the person's answer, not an Entgelt.
+                    if s(z, &["art"]).is_some_and(|a| a.starts_with("Reisekosten")) {
+                        nicht_gezahlt.push(z["z"].clone());
+                        continue;
+                    }
+                    let netto = b(z, &["rechnung_netto"])? + b(z, &["nebenkosten_netto"]).unwrap_or_default();
+                    if !art.zaehlt() || gezahlt_am.year() != 2027 {
+                        nicht_gezahlt.push(z["z"].clone());
+                    }
+                    zahlungen.push(p::KsaZahlung { art, netto, gezahlt_am });
+                }
+                let entgelte = p::ksa_entgelte(&zahlungen, 2027);
+                soll(soll_, "entgelte_2027", entgelte, &mut diff);
+                soll(
+                    soll_,
+                    "entgelte_2028_aus_den_bisherigen_zahlungen",
+                    p::ksa_entgelte(&zahlungen, 2028),
+                    &mut diff,
+                );
+                if let Some(n) = soll_.get("zaehlt_nicht")
+                    && Some(&nicht_gezahlt) != n.as_array()
+                {
+                    diff.push(format!("nr {nr}: not counted {nicht_gezahlt:?}"));
+                }
+                let pflicht = p::kuenstlersozialabgabe(&w, Some(grundlage), entgelte);
+                if soll_["abgabepflichtig"].as_bool() != Some(pflicht) {
+                    diff.push(format!("nr {nr}: abgabepflichtig {pflicht}"));
+                }
+                if pflicht {
+                    let k = p::ksa(&w, 2027, entgelte).map_err(|e| e.message)?;
+                    soll(soll_, "abgabe_2027", k.abgabe, &mut diff);
+                    if d(soll_, "meldung_bis") != k.meldung_bis {
+                        diff.push(format!("nr {nr}: meldung_bis {:?}", k.meldung_bis));
+                    }
                 }
             }
         }
@@ -1447,8 +1773,88 @@ fn steuernummer(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Move of seat or management (vw-sitz-*): decuma_mandant::sitzverlegung, moved past weekends only
+/// as `frist.list` does; the addressee and the competence after it from the notice.
+fn sitz(f: &Value) -> Result<(), String> {
+    use decuma_mandant::sitzverlegung as sv;
+    let g = &f["gegeben"];
+    let v = sv::Sitzverlegung {
+        beschlossen_am: d(g, "gesellschafterbeschluss"),
+        geschaeftsleitung_verlegt_am: d(g, "geschaeftsleitung_tatsaechlich_verlegt"),
+        sitz_eingetragen_am: d(g, "sitz_im_handelsregister_eingetragen"),
+        ..Default::default()
+    };
+    let r = sv::fristen(&v, |x| decuma_mandant::fristen::verschieben(x, None).0);
+    if f.get("erwartet_ablehnung").is_some() {
+        return match r {
+            Err(_) => Ok(()),
+            Ok(x) => Err(format!("not refused: {x:?}")),
+        };
+    }
+    let fr = r.map_err(|e| e.message)?;
+    let e = &f["erwartet"];
+    let mut diff = vec![];
+    let ist: Vec<(String, chrono::NaiveDate)> = fr.iter().map(|x| (x.ereignis.name().to_string(), x.bis)).collect();
+    let soll_: Vec<(String, chrono::NaiveDate)> = e["fristen"]
+        .as_array()
+        .ok_or("fristen")?
+        .iter()
+        .map(|x| {
+            (
+                s(x, &["ereignis"]).unwrap_or_default().to_string(),
+                d(x, "datum").unwrap_or_default(),
+            )
+        })
+        .collect();
+    if ist != soll_ {
+        diff.push(format!("fristen {ist:?}"));
+    }
+    if e.get("gesellschafterbeschluss_startet_frist").is_some() && fr.iter().any(|x| Some(x.am) == v.beschlossen_am) {
+        diff.push("the resolution started a Frist".into());
+    }
+    if let Some(t) = d(e, "erste_erinnerung")
+        && fr.first().map(|x| x.bis) != Some(t)
+    {
+        diff.push("erste_erinnerung".into());
+    }
+    let wechsel = sv::zustaendigkeitswechsel(&v);
+    if e.get("zustaendigkeitswechsel")
+        .and_then(Value::as_bool)
+        .is_some_and(|w| w != wechsel)
+        || (e.get("zustaendig_danach").is_some() && !wechsel)
+    {
+        diff.push(format!("zustaendigkeitswechsel {wechsel}"));
+    }
+    // The notice goes to the Finanzamt competent so far, under the former Steuernummer.
+    if let Some(soll_e) = s(e, &["empfaenger"]) {
+        let mut rec = serde_json::json!({ "bisheriges_finanzamt": format!("Finanzamt {}", s(g, &["finanzamtsbezirk", "bisher"]).unwrap_or_default()), "bisherige_steuernummer": "1", "zustaendigkeitswechsel": wechsel });
+        if let Some(neu) = s(g, &["finanzamtsbezirk", "neu"]) {
+            rec["neues_finanzamt"] = format!("Finanzamt {neu}").into();
+        }
+        let a = decuma_verwaltung::antrag::Anzeige::aus(&rec, "Muster GmbH", "neu");
+        let (em, da) = (a.empfaenger(), a.zustaendig_danach());
+        let bisher = s(g, &["finanzamtsbezirk", "bisher"]).unwrap_or_default();
+        if !(soll_e.starts_with("bisher zuständiges Finanzamt")
+            && em.contains(bisher)
+            && em.contains("bisher zuständig")
+            && em.contains("bisherigen Steuernummer"))
+        {
+            diff.push(format!("empfaenger {em}"));
+        }
+        if let Some(neu) = s(g, &["finanzamtsbezirk", "neu"])
+            && !(da.contains(neu) && da.contains("§ 26 Satz 1"))
+        {
+            diff.push(format!("zustaendig_danach {da}"));
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
+    if id.starts_with("vw-sitz-") {
+        return sitz(f);
+    }
     if id.starts_with("vw-zahl-") {
         return zahlung(r, f);
     }

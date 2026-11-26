@@ -64,3 +64,45 @@ quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Folgen f
 norm = "§ 26 Abs. 5 KSVG"
 erwartet_ablehnung = true
 gegeben = { jahr = 2028, entgelte_vorjahr = "12000.00" }
+
+[[fall]]
+id = "vw-kal-006"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „One-Stop-Shop (OSS)“ (Was gegen die Schwelle zählt) und „Folgen für die Software“ (Regel jedes Auslösers aus den Büchern)"
+norm = "§ 3c Abs. 1 und 4, § 3a Abs. 5 Satz 1 bis 3, § 10 Abs. 1 UStG"
+gegeben = { mandant = { art = "GmbH", ansaessig = "nur in Deutschland", verzicht_auf_die_schwelle = false }, erloese_2026 = [{ nr = 1, art = "innergemeinschaftlicher Fernverkauf", empfaenger = "Nichtunternehmer in Österreich", netto = "6000.00" }, { nr = 2, art = "auf elektronischem Weg erbrachte sonstige Leistung", empfaenger = "Nichtunternehmer in Frankreich", netto = "4500.00" }, { nr = 3, art = "Beratung", empfaenger = "Nichtunternehmer in den Niederlanden", netto = "3000.00" }, { nr = 4, art = "innergemeinschaftliche Lieferung", empfaenger = "Unternehmer in Italien", netto = "50000.00" }, { nr = 5, art = "Lieferung im Inland", empfaenger = "Nichtunternehmer in Deutschland", netto = "20000.00" }], erloese_2027_bis_heute = "0.00" }
+erwartet = { zaehlt = [1, 2], zaehlt_nicht = [3, 4, 5], gesamtbetrag_2026 = "10500.00", schwelle_2026_ueberschritten = true, schwelle_gilt_2027 = false, spricht_an_2027 = true, wert_aus_den_buechern_2026 = "13500.00", rueckfrage = "welche der Erlöse an Nichtunternehmer in anderen Mitgliedstaaten Fernverkäufe oder Leistungen nach § 3a Abs. 5 Satz 2 UStG sind" }
+
+[[fall]]
+id = "vw-kal-007"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Intrastat“ (Was gegen die Schwellen zählt) und „Folgen für die Software“ (Regel jedes Auslösers aus den Büchern)"
+norm = "§ 14 Abs. 2, 4 und 5 AHStatG; §§ 12, 32 Abs. 1 AHStatDV"
+gegeben = { jahr = 2027, schwellen = { versendung = "1000000.00", eingang = "3000000.00" }, faelle = [{ nr = 1, richtung = "Versendung", vorjahr = "900000.00", monate_laufendes_jahr = [{ monat = "2027-01", wert = "150000.00" }, { monat = "2027-02", wert = "150000.00" }, { monat = "2027-03", wert = "150000.00" }, { monat = "2027-03", wert = "100000.00", art = "Verbringen in ein eigenes Lager in Österreich, ohne Verkauf, Statistischer Wert" }, { monat = "2027-04", wert = "150000.00" }, { monat = "2027-05", wert = "150000.00" }, { monat = "2027-06", wert = "200000.00" }, { monat = "2027-07", wert = "60000.00" }] }, { nr = 2, richtung = "Eingang", vorjahr = "3000000.01", laufendes_jahr = "500000.00" }, { nr = 3, richtung = "Eingang", vorjahr = "3000000.00", laufendes_jahr = "2000000.00" }, { nr = 4, richtung = "Versendung und Eingang", vorjahr_versendung = "0.00", vorjahr_eingang = "0.00", laufendes_jahr_versendung = "1200000.00", laufendes_jahr_eingang = "2500000.00" }, { nr = 5, richtung = "Versendung", vorjahr = "0.00", laufendes_jahr_aus_den_buechern = "850000.00", laufendes_jahr_antwort_der_person = "1050000.00" }] }
+erwartet = { ergebnis = [{ nr = 1, pflicht = true, ab_monat = "2027-06", summe_bis_juni = "1050000.00", ohne_verbringen_waere_ab = "2027-07" }, { nr = 2, pflicht = true, ab_monat = "2027-01" }, { nr = 3, pflicht = false }, { nr = 4, pflicht_versendung = true, pflicht_eingang = false }, { nr = 5, massgeblicher_wert = "1050000.00", spricht_an = true }] }
+
+[[fall]]
+id = "vw-kal-008"
+quelle_kb = "kb/verwaltung/weitere-pflichten-kalender.md, Abschnitte „Künstlersozialabgabe“ (Was gegen die Grenze und in die Bemessungsgrundlage zählt) und „Folgen für die Software“"
+norm = "§ 24 Abs. 1 und 2, § 25 Abs. 1 und 2, § 27 Abs. 1 KSVG; Künstlersozialabgabe-Verordnung 2027"
+gegeben = { abgabesatz_2027 = "5.0", unternehmen = [{ nr = 1, grundlage = "§ 24 Abs. 2 Satz 1 Nr. 1 KSVG (Eigenwerbung)", zahlungen = [{ z = "a", empfaenger = "Grafikerin, natürliche Person", rechnung_netto = "2000.00", nebenkosten_netto = "150.00", umsatzsteuer = "408.50", gezahlt_am = "2027-04-12", gezahlt = "2558.50" }, { z = "b", empfaenger = "Fotografen, Gesellschaft bürgerlichen Rechts", rechnung_netto = "800.00", umsatzsteuer = "152.00", gezahlt_am = "2027-06-30", gezahlt = "952.00" }, { z = "c", empfaenger = "Textagentur GmbH", rechnung_netto = "3000.00", umsatzsteuer = "570.00", gezahlt_am = "2027-05-03", gezahlt = "3570.00" }, { z = "d", empfaenger = "urheberrechtliche Verwertungsgesellschaft", rechnung_netto = "500.00", umsatzsteuer = "35.00", gezahlt_am = "2027-02-01", gezahlt = "535.00" }, { z = "e", empfaenger = "Grafikerin, natürliche Person", art = "Reisekosten, in den steuerlichen Grenzen erstattet", gezahlt_am = "2027-04-12", gezahlt = "120.00" }, { z = "f", empfaenger = "Illustrator, natürliche Person, Kleinunternehmer", rechnung_netto = "1000.00", rechnungsdatum = "2027-12-15", gezahlt_am = "2028-01-12", gezahlt = "1000.00" }] }, { nr = 2, grundlage = "§ 24 Abs. 1 Nr. 7 KSVG (Werbung für Dritte)", zahlungen = [{ z = "a", empfaenger = "Texter, natürliche Person", rechnung_netto = "600.00", umsatzsteuer = "114.00", gezahlt_am = "2027-09-01", gezahlt = "714.00" }] }, { nr = 3, grundlage = "§ 24 Abs. 2 Satz 1 Nr. 1 KSVG (Eigenwerbung)", zahlungen = [{ z = "a", empfaenger = "Texter, natürliche Person", rechnung_netto = "600.00", umsatzsteuer = "114.00", gezahlt_am = "2027-09-01", gezahlt = "714.00" }] }] }
+erwartet = { ergebnis = [{ nr = 1, zaehlt = ["a", "b"], zaehlt_nicht = ["c", "d", "e", "f"], entgelte_2027 = "2950.00", abgabepflichtig = true, abgabe_2027 = "147.50", meldung_bis = "2028-03-31", entgelte_2028_aus_den_bisherigen_zahlungen = "1000.00" }, { nr = 2, entgelte_2027 = "600.00", abgabepflichtig = true, abgabe_2027 = "30.00", meldung_bis = "2028-03-31" }, { nr = 3, entgelte_2027 = "600.00", abgabepflichtig = false }] }
+
+[[fall]]
+id = "vw-sitz-001"
+quelle_kb = "kb/verwaltung/antraege-ueber-elster.md, Abschnitte „Verlegung von Sitz oder Geschäftsleitung einer GmbH (§ 137 AO)“ und „Anwendung“ (zweites Beispiel)"
+norm = "§ 137 Abs. 1 und 2, §§ 10, 11, 20 Abs. 1, § 26 Satz 1, § 108 Abs. 1 AO; §§ 187, 188 BGB; § 54 Abs. 3 GmbHG"
+gegeben = { gesellschafterbeschluss = "2027-02-10", geschaeftsleitung_tatsaechlich_verlegt = "2027-03-15", sitz_im_handelsregister_eingetragen = "2027-04-20", finanzamtsbezirk = { bisher = "Musterstadt", neu = "Beispielstadt" } }
+erwartet = { fristen = [{ ereignis = "Verlegung der Geschäftsleitung", datum = "2027-04-15" }, { ereignis = "Verlegung des Sitzes", datum = "2027-05-20" }], gesellschafterbeschluss_startet_frist = false, erste_erinnerung = "2027-04-15", empfaenger = "bisher zuständiges Finanzamt (Musterstadt), unter der bisherigen Steuernummer", zustaendig_danach = "Finanzamt am Ort der neuen Geschäftsleitung (Beispielstadt), ab Kenntnis eines der beiden Finanzämter" }
+
+[[fall]]
+id = "vw-sitz-002"
+quelle_kb = "kb/verwaltung/antraege-ueber-elster.md, Abschnitt „Verlegung von Sitz oder Geschäftsleitung einer GmbH (§ 137 AO)“"
+norm = "§ 137 Abs. 1 und 2, § 20 Abs. 1, § 108 Abs. 1 AO; § 54 Abs. 3 GmbHG"
+gegeben = { sitz_im_handelsregister_eingetragen = "2027-04-20", geschaeftsleitung_tatsaechlich_verlegt = "keine Verlegung" }
+erwartet = { fristen = [{ ereignis = "Verlegung des Sitzes", datum = "2027-05-20" }], zustaendigkeitswechsel = false }
+
+[[fall]]
+id = "vw-sitz-003"
+quelle_kb = "kb/verwaltung/antraege-ueber-elster.md, Abschnitte „Verlegung von Sitz oder Geschäftsleitung einer GmbH (§ 137 AO)“ und „Folgen für die Software“"
+norm = "§ 137 Abs. 2, §§ 10, 11 AO; § 54 Abs. 3 GmbHG"
+erwartet_ablehnung = true
+gegeben = { gesellschafterbeschluss = "2027-02-10", geschaeftsleitung_tatsaechlich_verlegt = "nicht angegeben", sitz_im_handelsregister_eingetragen = "nicht angegeben" }
