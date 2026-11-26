@@ -17,7 +17,9 @@ import sys
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
 M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'map.json')))
 SKIP_DIRS = {'.git', 'target', 'node_modules', 'dist', 'test-results', 'adr', 'rename'}
-SKIP_FILES = {'openapi.json', 'api.gen.ts', 'types.py', 'types.rs', 'package-lock.json', 'Cargo.lock'}
+SKIP_FILES = {'openapi.json', 'api.gen.ts', 'types.py', 'types.rs', 'package-lock.json', 'Cargo.lock',
+              # read the catalog or rule data, whose keys stay German
+              'datev-pruefen.py', 'katalog-port.py', 'regelwerk-versionen.py', 'bmf-kurse.py'}
 EXT = ('.rs', '.ts', '.svelte', '.py', '.md', '.toml', '.json', '.sql', '.sh', '.yaml', '.yml', '.html', '.txt', '.snap')
 TEXTLIKE = ('Dockerfile', '.env.example')
 
