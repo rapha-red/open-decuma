@@ -46,7 +46,7 @@ UNDER = {k.replace('.', '_'): v.replace('.', '_') for k, v in DOTTED.items()
          if k not in M['events'] and k.replace('.', '_') not in TABLES}
 RE_UNDER_Q = re.compile(r'(["\'`])(' + alt(UNDER) + r')\1')
 RE_UNDER_BARE = re.compile(r'(?<![A-Za-z0-9_])(' + alt(UNDER) + r')(?=\()')
-RE_ENV = re.compile(r'(?<![A-Za-z0-9_])(' + alt(M['env']) + r')(?![A-Za-z0-9_])')
+RE_ENV = re.compile(r'(?:(?<=\\n)|(?<![A-Za-z0-9_]))(' + alt(M['env']) + r')(?![A-Za-z0-9_])')
 WARN = M['warnings']
 RE_WARN_Q = re.compile(r'(["`])(' + alt(WARN) + r')\1')
 SINGLE = M['single']

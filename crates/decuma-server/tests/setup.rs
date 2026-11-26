@@ -33,7 +33,7 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
     std::fs::write(dir.join("compose.yaml"), "services: {}\n").unwrap();
     std::fs::write(
         dir.join(".env"),
-        "# mine\nDECUMA_FLAGS=eric\nDECUMA_ZEITZONE=Europe/Vienna\n",
+        "# mine\nDECUMA_FLAGS=eric\nDECUMA_TIME_ZONE=Europe/Vienna\n",
     )
     .unwrap();
 
