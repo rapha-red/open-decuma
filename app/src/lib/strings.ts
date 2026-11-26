@@ -558,8 +558,9 @@ export const S = {
   'fa.regel': { de: 'Regel', en: 'Regel' },
   'fa.agent': { de: 'Agent', en: 'Agent' },
   'fa.api_schluessel': { de: 'API-Schlüssel', en: 'API-Schlüssel' },
-  'klasse.filing': { de: 'Meldungen vorbereiten', en: 'Prepare Meldungen' },
-  'klasse.filing.tip': { de: 'Meldungen vorbereiten. Die Freigabe gibt nur ein Mensch.', en: 'Prepare Meldungen (filings). Only a human gives the Freigabe.' },
+  'klasse.filing': { de: 'Meldungen übermitteln', en: 'Transmit Meldungen' },
+  'klasse.filing.tip': { de: 'Freigegebene Meldungen übermitteln oder als abgegeben vermerken. Die Freigabe gibt nur ein Mensch.', en: 'Transmit released Meldungen or record them as filed. Only a human gives the Freigabe.' },
+  'klasse.filing.nie_app': { de: 'Nie für eine verbundene App: Meldungen übermittelst du selbst oder ein API-Schlüssel, den du dafür anlegst.', en: 'Never for a connected app: you transmit Meldungen yourself or with an API-Schlüssel you create for it.' },
 
   // du
   'du.daten': { de: 'Persönliche Daten', en: 'Personal details' },

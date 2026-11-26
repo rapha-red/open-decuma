@@ -488,7 +488,7 @@
       {/if}
 
       {#if bd || (bearbeitbar && beleg)}
-        <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
+        <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht && bd ? (korrekturFrage = true) : speichern())}>
           <h3><Glosse text={t('vorgang.belegdaten')} /></h3>
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
@@ -534,8 +534,9 @@
       {#if !gebucht && v.zustand !== 'erledigt_ohne_buchung'}
         <button type="button" class="btn" onclick={() => (erledigenFrage = true)}>{t('vorgang.ohne_buchung')}</button>
       {/if}
-      {#if bearbeitbar && bd}
-        <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t('vorgang.korrektur_speichern')}</button>
+      {#if bearbeitbar && (bd || gebucht)}
+        <!-- booked without Belegdaten (by hand): saving them completes the Beleg, no Buchung changes -->
+        <button type="submit" form="belegdaten" class="btn" disabled={busy}>{t(bd ? 'vorgang.korrektur_speichern' : 'er.belegdaten_speichern')}</button>
       {/if}
       {#if bearbeitbar && !gebucht && zeilen.length && !offen}
         <button type="button" class="btn primary" disabled={busy || pruefen.length > 0 || zeilenPruefen || frageOffen(zeilen, liste) || (leer && zeilen.every((z) => !z.brutto && !z.netto))} onclick={buchen}>{t(leer ? 'belege.buchen' : 'karte.passt')}</button>

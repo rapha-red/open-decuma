@@ -620,8 +620,9 @@ mod tests {
 /// One row of the section Ausgaben > Eingangsrechnungen.
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Eingangsrechnungszeile {
-    pub vorgang_id: Uuid,
-    pub beleg_id: Uuid,
+    /// Null for a Verbindlichkeit whose Beleg belongs to no Vorgang.
+    pub vorgang_id: Option<Uuid>,
+    pub beleg_id: Option<Uuid>,
     /// The state of the Vorgang.
     pub zustand: String,
     pub lieferant: Option<String>,
@@ -639,6 +640,10 @@ pub struct Eingangsrechnungszeile {
     pub buchung_id: Option<Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
     pub wartet_auf_berichtigung: Option<String>,
+    /// A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its
+    /// text stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.
+    pub ohne_belegdaten: bool,
+    pub buchungstext: Option<String>,
 }
 
 const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten {
@@ -663,19 +668,21 @@ type ZeileRow = (
     Uuid,
     Uuid,
     String,
-    serde_json::Value,
+    Option<serde_json::Value>,
     Option<Uuid>,
     bool,
     Option<String>,
 );
 
 /// `eingangsrechnung.liste`: every Vorgang whose Beleg is an incoming invoice (Belegart rechnung or
-/// kleinbetragsrechnung, or booked as an expense), with its payment state and the check.
+/// kleinbetragsrechnung, or booked as an expense), with its payment state and the check; and every
+/// Verbindlichkeit booked without Belegdaten, so the list holds what the Offene Posten count as
+/// still to pay.
 pub struct EingangsrechnungListe;
 
 impl Command for EingangsrechnungListe {
     const NAME: &'static str = "eingangsrechnung.liste";
-    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.";
+    const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
     const KIND: Kind = Kind::Query;
     type Payload = decuma_commands::liste::Listenabfrage;
     type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;
@@ -689,7 +696,7 @@ impl Command for EingangsrechnungListe {
                exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
              (select w.fehlend from berichtigung_erwartet w where w.beleg_id = b.id and w.zugang is null)
              from vorgang v join beleg b on b.vorgang_id = v.id
-             join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+             left join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
              where b.eigenbeleg is null",
         )
         .fetch_all(ctx.db())
@@ -705,9 +712,26 @@ impl Command for EingangsrechnungListe {
         let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.4).collect();
         let geld = crate::zahlung::geldseite(ctx, &gebucht).await?;
         let mut zeilen = vec![];
+        let zahlung = |posten: Option<&crate::zahlung::OffenerPosten>, buchung: Option<Uuid>| match posten {
+            // Booked and paid at once (Bank, Kasse, privat ausgelegt): no Posten.
+            None if buchung.and_then(|b| geld.get(&b)).is_some_and(|g| g.2) => "bezahlt",
+            None => "ohne_posten",
+            Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
+            Some(p) if p.rest < p.betrag => "teilweise",
+            Some(_) => "offen",
+        };
         for (vorgang, beleg, zustand, felder, buchung, rf, wartet) in rows {
-            let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
-            let posten = buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b));
+            let ohne_belegdaten = felder.is_none();
+            let f: Felder = felder
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(crate::internal)?
+                .unwrap_or_default();
+            // The Posten of this Beleg (its latest Buchung may be the payment that cites it too).
+            let posten = alle
+                .iter()
+                .find(|p| p.beleg_ids.contains(&beleg))
+                .or_else(|| buchung.and_then(|b| alle.iter().find(|p| p.buchung_id == b)));
             let art = f.belegart.as_ref().map(|x| x.wert);
             let ausgabe = posten.is_some_and(|p| p.art == crate::zahlung::Art::Verbindlichkeit);
             let ausgang = posten.is_some_and(|p| p.art == crate::zahlung::Art::Forderung)
@@ -723,30 +747,60 @@ impl Command for EingangsrechnungListe {
                 Some(_) => "fehlgeschlagen",
                 None => "nicht_geprueft",
             };
-            let zahlung = match posten {
-                // Booked and paid at once (Bank, Kasse, privat ausgelegt): no Posten.
-                None if buchung.and_then(|b| geld.get(&b)).is_some_and(|g| g.2) => "bezahlt",
-                None => "ohne_posten",
-                Some(p) if p.rest <= Betrag::ZERO => "bezahlt",
-                Some(p) if p.rest < p.betrag => "teilweise",
-                Some(_) => "offen",
-            };
+            let p = posten.filter(|_| ohne_belegdaten);
             zeilen.push(Eingangsrechnungszeile {
-                vorgang_id: vorgang,
-                beleg_id: beleg,
+                vorgang_id: Some(vorgang),
+                beleg_id: Some(beleg),
                 zustand,
                 lieferant: f.aussteller.map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
-                belegdatum: f.belegdatum.map(|x| x.wert),
-                brutto,
+                belegdatum: f.belegdatum.map(|x| x.wert).or(p.map(|p| p.datum)),
+                brutto: brutto.or(p.map(|p| p.betrag)),
                 waehrung: f.waehrung.map_or_else(|| "EUR".into(), |x| x.wert),
-                zahlung: zahlung.into(),
+                zahlung: zahlung(posten, buchung).into(),
                 rest: posten.map(|p| p.rest),
                 posten_id: posten.map(|p| p.posten_id),
                 pruefung: pruefung.into(),
                 rueckfrage_offen: rf,
                 buchung_id: buchung,
                 wartet_auf_berichtigung: wartet,
+                ohne_belegdaten,
+                buchungstext: p.map(|p| p.text.clone()),
+            });
+        }
+        // A Verbindlichkeit no row above holds (its Beleg has no Vorgang, or is an Eigenbeleg).
+        let gezeigt: std::collections::HashSet<Uuid> = zeilen.iter().filter_map(|z| z.posten_id).collect();
+        let rest: Vec<_> = alle
+            .iter()
+            .filter(|p| p.art == crate::zahlung::Art::Verbindlichkeit && !gezeigt.contains(&p.posten_id))
+            .collect();
+        let belege: Vec<Uuid> = rest.iter().flat_map(|p| p.beleg_ids.iter().copied()).collect();
+        let mit_daten: std::collections::HashSet<Uuid> =
+            sqlx::query_scalar("select distinct beleg_id from belegdaten where beleg_id = any($1)")
+                .bind(&belege)
+                .fetch_all(ctx.db())
+                .await?
+                .into_iter()
+                .collect();
+        for p in rest {
+            zeilen.push(Eingangsrechnungszeile {
+                vorgang_id: p.vorgang,
+                beleg_id: p.beleg_ids.first().copied(),
+                zustand: "gebucht".into(),
+                lieferant: p.aussteller.clone(),
+                rechnungsnummer: p.rechnungsnummer.clone(),
+                belegdatum: Some(p.datum),
+                brutto: Some(p.betrag),
+                waehrung: "EUR".into(),
+                zahlung: zahlung(Some(p), Some(p.buchung_id)).into(),
+                rest: Some(p.rest),
+                posten_id: Some(p.posten_id),
+                pruefung: "nicht_geprueft".into(),
+                rueckfrage_offen: false,
+                buchung_id: Some(p.buchung_id),
+                wartet_auf_berichtigung: None,
+                ohne_belegdaten: !p.beleg_ids.iter().any(|b| mit_daten.contains(b)),
+                buchungstext: Some(p.text.clone()),
             });
         }
         q.anwenden(zeilen, &SPALTEN)

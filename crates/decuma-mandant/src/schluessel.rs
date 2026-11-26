@@ -3,7 +3,7 @@
 
 use chrono::{DateTime, Utc};
 use decuma_commands::liste::{Liste as Liste_, Listenabfrage, Spalten};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 
@@ -110,11 +110,11 @@ pub async fn anlegen(p: &AnlegenPayload, app: Option<&str>, ctx: &mut Ctx) -> Re
             if !ok {
                 return Err(Error::new(
                     Code::NotAllowed,
-                    format!("the Freigabeklasse {} lies outside your capabilities", klasse_str(*k)),
+                    format!("\"{}\" lies outside your capabilities", k.bezeichnung(Sprache::En)),
                 )
                 .de(format!(
-                    "Die Freigabeklasse {} liegt außerhalb deiner Rechte.",
-                    klasse_str(*k)
+                    "„{}“ liegt außerhalb deiner Rechte.",
+                    k.bezeichnung(Sprache::De)
                 ))
                 .next("Ask the Inhaber for the capability.")
                 .next_de("Bitte den Inhaber um das Recht."));

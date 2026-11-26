@@ -182,6 +182,7 @@ class AbschlussPruefung(TypedDict):
     posten: list[str]
     schluessel: str
     stand: str
+    steuerschluessel: NotRequired[str | None]
     text: str
 
 
@@ -2008,17 +2009,19 @@ class EingangZurueckgezogen(TypedDict):
 
 class Eingangsrechnungszeile(TypedDict):
     "One row of the section Ausgaben > Eingangsrechnungen."
-    beleg_id: str
+    beleg_id: NotRequired[str | None]
     belegdatum: NotRequired[str | None]
     brutto: NotRequired[Decimal | str | None]
     buchung_id: NotRequired[str | None]
+    buchungstext: NotRequired[str | None]
     lieferant: NotRequired[str | None]
+    ohne_belegdaten: bool
     posten_id: NotRequired[str | None]
     pruefung: str
     rechnungsnummer: NotRequired[str | None]
     rest: NotRequired[Decimal | str | None]
     rueckfrage_offen: bool
-    vorgang_id: str
+    vorgang_id: NotRequired[str | None]
     waehrung: str
     wartet_auf_berichtigung: NotRequired[str | None]
     zahlung: str
@@ -3458,6 +3461,7 @@ class Installation(TypedDict):
     erweiterung: NotRequired[str | None]
     gehostet: bool
     impressum: NotRequired[str | None]
+    lesung: bool
     mcp: Mcp
     nicht_angeboten: list[str]
     rechtstexte: list[Rechtstext]
@@ -8969,7 +8973,7 @@ class Methods:
         return self.command("beleg.zusammenfuehren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def belegdaten_korrigieren(self, payload: KorrekturPayload, *, idempotency_key: str | None = None, begruendung: str | None = None) -> ErfassungKorrigiert:
-        "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values."
+        "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes."
         return self.command("belegdaten.korrigieren", payload, idempotency_key=idempotency_key, begruendung=begruendung)
 
     def belege_zip_exportieren(self, payload: Leer | None = None, *, idempotency_key: str | None = None, begruendung: str | None = None) -> Export:
@@ -9953,7 +9957,7 @@ class Methods:
         return self.query("automatik.liste", payload)
 
     def bankkonto_liste(self, payload: Leer | None = None) -> Bankkonten:
-        "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API)."
+        "The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API)."
         return self.query("bankkonto.liste", payload)
 
     def bankprofil_liste(self, payload: Leer | None = None) -> list[Bankprofil]:
@@ -10073,7 +10077,7 @@ class Methods:
         return self.query("eingang_webhook.lesen", payload)
 
     def eingangsrechnung_liste(self, payload: Listenabfrage | None = None) -> ListeEingangsrechnungszeile:
-        "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang."
+        "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay."
         return self.query("eingangsrechnung.liste", payload)
 
     def einladung_lesen(self, payload: TeamTokenPayload) -> EinladungInfo:
@@ -10193,7 +10197,7 @@ class Methods:
         return self.query("installation.flags", payload)
 
     def installation_links(self, payload: Leer | None = None) -> Installation:
-        "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists."
+        "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival."
         return self.query("installation.links", payload)
 
     def jahr_saldenvortrag(self, payload: AbschlussJahrPayload) -> VortragAusgabe:

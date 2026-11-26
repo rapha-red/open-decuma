@@ -173,3 +173,22 @@ test('Jahresabschluss behält die Tabs von Steuern und den Pfad; Hinweise ist ei
   await expect(page.getByTestId('zeile-ja-2026')).toContainText('Schritten')
   await keinQuerscrollen(page)
 })
+
+test('Vorbereiten: „Wird geladen“ bis die Prüfungen da sind, Steuerschlüssel nur in der Profi-Ansicht, englische Prüftexte mit englischen Beträgen', async ({ page }) => {
+  const mandant = await muster(page)
+  await page.route('**/v1/queries/abschluss.arbeitsmappe', async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500))
+    await r.continue()
+  })
+  await page.goto('/#/steuern/jahresabschluss/2026/vorbereiten')
+  await expect(page.getByTestId('ja-laedt')).toBeVisible()
+  const pruefungen = page.locator('[data-testid^="pruefung-"]')
+  await expect(pruefungen.first()).toBeVisible()
+  await expect(page.getByTestId('ja-laedt')).toHaveCount(0)
+  await expect(page.locator('main')).not.toContainText(/\b[A-Z]+_[A-Z0-9_]+\b/)
+  await expect(page.getByTestId('pruefung-schluessel')).toHaveCount(0)
+  const am = (await api(page.request, 'queries', 'abschluss.arbeitsmappe', { jahr: 2026 }, { 'Decuma-Mandant': mandant, 'Accept-Language': 'en' })).body
+  const texte = am.pruefungen.flatMap((p: { text: string; posten: string[] }) => [p.text, ...p.posten]).join('\n')
+  expect(texte).toContain('EUR ')
+  expect(texte).not.toMatch(/\d\.\d{3},\d{2}|\d,\d{2}(?!\d)(?! EUR)/)
+})

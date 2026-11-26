@@ -142,7 +142,7 @@ Commands:
   bankkonto.anlegen
           Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it).
   bankkonto.liste
-          The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
+          The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).
   bankkonto.schliessen
           Close a Bankkonto from a day on: lines booked after it are refused from then on.
   bankprofil.aendern
@@ -298,7 +298,7 @@ Commands:
   eingangsrechnung.berichtigung_erhalten
           The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer.
   eingangsrechnung.liste
-          The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
+          The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.
   einladung.annehmen
           Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
   einladung.erneut_senden
@@ -464,7 +464,7 @@ Commands:
   installation.flags
           List the feature flags of this installation and whether each is on.
   installation.links
-          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
+          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
   jahr.berichtigung_abschliessen
           Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung.
   jahr.berichtigung_beginnen

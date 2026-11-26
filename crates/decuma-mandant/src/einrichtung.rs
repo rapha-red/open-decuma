@@ -362,6 +362,7 @@ impl Command for InstallationLesen {
             Zustellung::Protokoll
         };
         let gehostet = s.get::<Einstellungen>().is_ok_and(|e| e.gehostet);
+        let lesung = s.get::<decuma_ports::Lesung>().is_ok();
         let mcp = s.get::<crate::Mcp>().map_or(crate::Mcp::Aus, |m| *m);
         let erweiterung = s.get::<Erweiterung>().ok().map(|e| e.0.clone());
         let nicht_angeboten = s.get::<NichtAngeboten>().map(|n| n.0.clone()).unwrap_or_default();
@@ -375,7 +376,7 @@ impl Command for InstallationLesen {
             registrierung: s.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r),
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
-            lesung: s.get::<decuma_ports::Lesung>().is_ok(),
+            lesung,
             mcp,
             erweiterung,
             nicht_angeboten,

@@ -45,6 +45,22 @@ pub enum Freigabeklasse {
     Einreichung,
 }
 
+impl Freigabeklasse {
+    /// The name a person or an agent reads in a text, never the code: the same words as the app's
+    /// one list of classes (`klasse.*` in app/src/lib/strings.ts; a test keeps them equal).
+    pub fn bezeichnung(self, sp: Sprache) -> &'static str {
+        let (en, de) = match self {
+            Freigabeklasse::LedgerWrite => ("Book", "Buchen"),
+            Freigabeklasse::Filing => ("Transmit Meldungen", "Meldungen übermitteln"),
+            Freigabeklasse::Money => ("Payment", "Zahlung"),
+            Freigabeklasse::ExternalCommunication => ("External communication", "Kommunikation nach außen"),
+            Freigabeklasse::Sammelkorrektur => ("Sammelkorrektur", "Sammelkorrektur"),
+            Freigabeklasse::Einreichung => ("Einreichung", "Einreichung"),
+        };
+        sp.pick(en, de)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
@@ -1026,7 +1042,8 @@ pub trait Policy: Send + Sync {
         actor: &'a Actor,
         target: Target,
     ) -> BoxFuture<'a, Result<Access, Error>>;
-    /// `payload` is the validated payload (conditions of the Freigaberichtlinie read it).
+    /// `payload` is the payload as sent (conditions of the Freigaberichtlinie read it; a refusal
+    /// comes before validation, a decision counts only for a valid payload).
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -1502,8 +1519,8 @@ async fn datei_anfuegen(
     Ok(v)
 }
 
-/// Steps 3 and 4 of execution for a Command: validate, the mark "human Inhaber only", the second
-/// factor, the Freigaberichtlinie, and the Begründung an Agent owes for every write. Shared by
+/// Steps 3 and 4 of execution for a Command: the mark "human Inhaber only", the second factor,
+/// the Freigaberichtlinie's refusal, then validate, then its decision, and the Begründung an Agent owes for every write. Shared by
 /// [`Executor::execute`] and the dry run `befehl.pruefen`, so both always answer alike.
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
@@ -1513,7 +1530,6 @@ pub(crate) async fn pruefen(
     call: &Call,
     entry: &Entry,
 ) -> Result<(), Error> {
-    (entry.validate)(&call.payload)?;
     let durch_richtlinie = entry.human_inhaber_only
         && entry.freigabeklasse == Some(Freigabeklasse::Filing)
         && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
@@ -1532,11 +1548,13 @@ pub(crate) async fn pruefen(
     {
         return Err(zweiter_faktor_fehlt(entry));
     }
-    if policy
+    // Who may not run this Command hears so before anything about its payload, on every surface;
+    // the decision reads the payload only once it is valid (validation leaves it unchanged).
+    let entscheidung = policy
         .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
-        .await?
-        == Decision::AskHuman
-    {
+        .await?;
+    (entry.validate)(&call.payload)?;
+    if entscheidung == Decision::AskHuman {
         return Err(needs_confirmation(entry, &call.payload));
     }
     if matches!(call.actor, Actor::Agent { .. }) && call.begruendung.as_deref().is_none_or(|b| b.trim().is_empty()) {
@@ -1765,5 +1783,32 @@ mod tests {
             Some(Sprache::De)
         );
         assert_eq!(Sprache::from_tag("de_DE.UTF-8"), Some(Sprache::De));
+    }
+}
+
+#[cfg(test)]
+mod klassen_tests {
+    use super::{Freigabeklasse, Sprache};
+
+    #[test]
+    fn class_names_are_the_words_of_the_app() {
+        let strings = include_str!("../../../app/src/lib/strings.ts");
+        for k in [
+            Freigabeklasse::LedgerWrite,
+            Freigabeklasse::Filing,
+            Freigabeklasse::Money,
+            Freigabeklasse::ExternalCommunication,
+            Freigabeklasse::Sammelkorrektur,
+            Freigabeklasse::Einreichung,
+        ] {
+            let code = serde_json::to_value(k).unwrap();
+            let zeile = format!(
+                "'klasse.{}': {{ de: '{}', en: '{}' }}",
+                code.as_str().unwrap(),
+                k.bezeichnung(Sprache::De),
+                k.bezeichnung(Sprache::En)
+            );
+            assert!(strings.contains(&zeile), "{zeile}");
+        }
     }
 }

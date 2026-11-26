@@ -302,6 +302,9 @@ pub struct AbschlussPruefung {
     pub schluessel: String,
     /// geprueft, hinweis or offen.
     pub stand: String,
+    /// The Steuerschlüssel a check is about (the Verprobung per key); the text names it in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuerschluessel: Option<String>,
     pub text: String,
 }
 
@@ -3298,7 +3301,8 @@ pub struct EingangZurueckgezogen {
 /// One row of the section Ausgaben > Eingangsrechnungen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Eingangsrechnungszeile {
-    pub beleg_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belegdatum: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3306,7 +3310,12 @@ pub struct Eingangsrechnungszeile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buchung_id: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchungstext: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lieferant: Option<String>,
+    /// A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its
+    /// text stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.
+    pub ohne_belegdaten: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posten_id: Option<uuid::Uuid>,
     /// ok, fehlgeschlagen, nicht_geprueft.
@@ -3316,7 +3325,9 @@ pub struct Eingangsrechnungszeile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<rust_decimal::Decimal>,
     pub rueckfrage_offen: bool,
-    pub vorgang_id: uuid::Uuid,
+    /// Null for a Verbindlichkeit whose Beleg belongs to no Vorgang.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorgang_id: Option<uuid::Uuid>,
     pub waehrung: String,
     /// Booked without Vorsteuer, waiting for the corrected invoice: what is missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5643,6 +5654,8 @@ pub struct Installation {
     pub gehostet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impressum: Option<String>,
+    /// Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival.
+    pub lesung: bool,
     /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
     pub mcp: Mcp,
     /// Areas of the app this installation does not offer (e.g. `lohn`): the app hides their
@@ -13953,7 +13966,7 @@ impl crate::Client {
     ) -> Result<crate::Ergebnis<Zusammengefuehrt>, crate::Error> {
         self.command("beleg.zusammenfuehren", payload, opts).await
     }
-    /// Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
+    /// Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.
     pub async fn belegdaten_korrigieren(
         &self,
         payload: &KorrekturPayload,
@@ -15908,7 +15921,7 @@ impl crate::Client {
     pub async fn automatik_liste(&self, payload: &AutomatikListePayload) -> Result<Vec<Posten>, crate::Error> {
         self.query("automatik.liste", payload).await
     }
-    /// The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).
+    /// The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).
     pub async fn bankkonto_liste(&self, payload: &Leer) -> Result<Bankkonten, crate::Error> {
         self.query("bankkonto.liste", payload).await
     }
@@ -16034,7 +16047,7 @@ impl crate::Client {
     pub async fn eingang_webhook_lesen(&self, payload: &Leer) -> Result<Option<EingangInfo>, crate::Error> {
         self.query("eingang_webhook.lesen", payload).await
     }
-    /// The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.
+    /// The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.
     pub async fn eingangsrechnung_liste(
         &self,
         payload: &Listenabfrage,
@@ -16160,7 +16173,7 @@ impl crate::Client {
     pub async fn installation_flags(&self, payload: &Leer) -> Result<Vec<FlagState>, crate::Error> {
         self.query("installation.flags", payload).await
     }
-    /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.
+    /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
     pub async fn installation_links(&self, payload: &Leer) -> Result<Installation, crate::Error> {
         self.query("installation.links", payload).await
     }

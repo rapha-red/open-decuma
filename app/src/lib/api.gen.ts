@@ -999,7 +999,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. */
+        /** Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. */
         post: operations["belegdaten.korrigieren"];
         delete?: never;
         options?: never;
@@ -5215,7 +5215,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API). */
+        /** The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API). */
         post: operations["bankkonto.liste"];
         delete?: never;
         options?: never;
@@ -5725,7 +5725,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang. */
+        /** The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay. */
         post: operations["eingangsrechnung.liste"];
         delete?: never;
         options?: never;
@@ -6235,7 +6235,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists. */
+        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival. */
         post: operations["installation.links"];
         delete?: never;
         options?: never;
@@ -8082,6 +8082,8 @@ export interface components {
             schluessel: string;
             /** @description geprueft, hinweis or offen. */
             stand: string;
+            /** @description The Steuerschlüssel a check is about (the Verprobung per key); the text names it in words. */
+            steuerschluessel?: string | null;
             text: string;
         };
         AbschlussSchritt: {
@@ -11002,13 +11004,19 @@ export interface components {
         /** @description One row of the section Ausgaben > Eingangsrechnungen. */
         Eingangsrechnungszeile: {
             /** Format: uuid */
-            beleg_id: string;
+            beleg_id?: string | null;
             /** Format: date */
             belegdatum?: string | null;
             brutto?: string | number | null;
             /** Format: uuid */
             buchung_id?: string | null;
+            buchungstext?: string | null;
             lieferant?: string | null;
+            /**
+             * @description A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its
+             *     text stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.
+             */
+            ohne_belegdaten: boolean;
             /** Format: uuid */
             posten_id?: string | null;
             /** @description ok, fehlgeschlagen, nicht_geprueft. */
@@ -11016,8 +11024,11 @@ export interface components {
             rechnungsnummer?: string | null;
             rest?: string | number | null;
             rueckfrage_offen: boolean;
-            /** Format: uuid */
-            vorgang_id: string;
+            /**
+             * Format: uuid
+             * @description Null for a Verbindlichkeit whose Beleg belongs to no Vorgang.
+             */
+            vorgang_id?: string | null;
             waehrung: string;
             /** @description Booked without Vorsteuer, waiting for the corrected invoice: what is missing. */
             wartet_auf_berichtigung?: string | null;
@@ -13246,6 +13257,8 @@ export interface components {
              */
             gehostet: boolean;
             impressum?: string | null;
+            /** @description Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival. */
+            lesung: boolean;
             /** @description The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps). */
             mcp: components["schemas"]["Mcp"];
             /**
