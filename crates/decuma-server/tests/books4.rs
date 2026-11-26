@@ -2778,16 +2778,16 @@ async fn books7_bauten_im_bau_bis_zum_abgang() {
         )
         .await;
     let fertig = json!({ "anlage_id": ib["anlage_id"], "date": "2026-07-15", "kind": "geschaeftsbau" });
-    let (s, r) = i.cmd(&t, &m, "anlage.fertigstellen", fertig.clone()).await;
+    let (s, r) = i.cmd(&t, &m, "asset.complete", fertig.clone()).await;
     assert_eq!(s, 422, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("Bauantrag"), "{r}");
     let mut mit = fertig;
     mit["gebaeude"] = json!({ "wohnzwecke": false, "bauantrag": "2025-01-10" });
-    let (s, r) = i.cmd(&t, &m, "anlage.fertigstellen", mit.clone()).await;
+    let (s, r) = i.cmd(&t, &m, "asset.complete", mit.clone()).await;
     assert_eq!(s, 422, "{r}");
     assert!(r["detail"].as_str().unwrap().contains("3.000,00"), "{r}");
     mit["erstes_jahr"] = json!("volle_monate_mit_anschaffungsmonat");
-    let f = i.ok(&t, &m, "anlage.fertigstellen", mit).await;
+    let f = i.ok(&t, &m, "asset.complete", mit).await;
     assert_eq!((f["konto"].as_str(), dec(&f["satz"])), (Some("0240"), b("3")), "{f}");
     assert_eq!(dec(&f["plan"][0]["afa"]), b("3000.00"), "{f}");
     // The Abgang on 10 November: the share is asked, then five twelfths of 6000.00.
@@ -2865,7 +2865,7 @@ async fn books6_wertabgabe_je_monat() {
     buch["belegdaten"]["rows"][0]["steuersatz"] = json!("7");
     let r = i.ok(&t, &m, "buchung.record", buch).await;
     assert!(codes(&r).contains(&"wertabgabe_geplant".to_string()), "{r}");
-    let g = i.ok(&t, &m, "wertabgabe.buchen", json!({})).await;
+    let g = i.ok(&t, &m, "wertabgabe.post", json!({})).await;
     assert_eq!(g["posted"].as_array().unwrap().len(), 1, "{g}");
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "86").await["gemeldet"], json!("6"));
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "4630" })).await;

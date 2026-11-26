@@ -26,9 +26,15 @@ def versionen(texte):
 
 
 # ONE-TIME override (train 23: kb-verify-2 corrections of the Gliederung and the E-Bilanz catch-all
-# rows; Verwaltung 3 norms and sources of the triggers): the production database is reset with this deploy, so these loaded versions change in place
+# rows; Verwaltung 3 norms and sources of the triggers; Books 7 base rounding of the UStVA 2026):
+# the production database is reset with this deploy, so these loaded versions change in place
 # once. Removed again in the train's final commit.
-EINMALIG = {"gliederung-hgb-2026-01-01.toml", "abschluss-ebilanz-2025-01-01.toml", "verwaltung-pflichten-2026-01-01.toml"}
+EINMALIG = {
+    "gliederung-hgb-2026-01-01.toml",
+    "abschluss-ebilanz-2025-01-01.toml",
+    "verwaltung-pflichten-2026-01-01.toml",
+    "formulardefinition-ustva-2026-01-01.toml",
+}
 
 
 def vergleich(alt, neu, ref):
