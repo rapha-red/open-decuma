@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // The Jahresabschluss of one Wirtschaftsjahr as a workbook (#131, prototype
   // #/steuern/jahresabschluss/:jahr and its steps): progress line, one "Nächster Schritt", one
   // plain sentence per step. Überblick (dates and size class), Vorbereiten (the checks),
@@ -329,7 +330,7 @@
                 </div>
                 <fieldset>
                   <legend>{t('av.ja')}: {t('ja.gr.holding.klasse')}</legend>
-                  <label class="check"><input type="radio" name="hk" value="kleinst" bind:group={holdingKlasse} /> <span>{t('ja.gr.kleinst')}</span></label>
+                  <label class="check"><input type="radio" name="hk" value="kleinst" bind:group={holdingKlasse} /> <span><Glosse text={t('ja.gr.kleinst')} imLink /></span></label>
                   <label class="check"><input type="radio" name="hk" value="klein" bind:group={holdingKlasse} /> <span>{t('ja.gr.klein')}</span></label>
                   <button type="button" class="btn" disabled={!holdingKlasse} onclick={() => angabe('holding', { nur_beteiligungen: true, klasse: holdingKlasse })}>{t('ja.antworten')}</button>
                 </fieldset>
@@ -583,7 +584,7 @@
       {/if}
 
       <section class="block">
-        <h2>{t('jw.b')}</h2>
+        <h2><Glosse text={t('jw.b')} /></h2>
         <p>{t('jw.b.line')}</p>
         {#if berichtigung}
           <p class="note attn">{t('jw.b.laeuft')}</p>

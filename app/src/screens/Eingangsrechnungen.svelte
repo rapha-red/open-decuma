@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Ausgaben > Eingangsrechnungen: every incoming invoice with Lieferant, date, the check of the
   // invoice requirements, whether it is paid and the amount (eingangsrechnung.liste). A row opens
   // its Vorgang as a sheet below the list.
@@ -35,9 +36,9 @@
   {#snippet cell(z, c)}
     {#if c.key === 'lieferant'}<a href={offen(z.vorgang_id)}>{c.value(z)}</a>{#if z.rueckfrage_offen || z.wartet_auf_berichtigung}<br /><span class="status attn small">{z.wartet_auf_berichtigung ? t('er.wartet') : t('zustand.rueckfrage')}</span>{/if}
     {:else if c.key === 'brutto'}<span class="betrag">{c.value(z)}</span>
-    {:else if c.key === 'zahlung'}<span class="status" class:an={z.zahlung === 'bezahlt'} class:attn={z.zahlung === 'offen'} data-testid="er-zahlung">{c.value(z)}</span>
-    {:else if c.key === 'pruefung'}<span class="status" class:attn={z.pruefung === 'fehlgeschlagen'}>{c.value(z)}</span>
-    {:else}{c.value(z)}{/if}
+    {:else if c.key === 'zahlung'}<span class="status" class:an={z.zahlung === 'bezahlt'} class:attn={z.zahlung === 'offen'} data-testid="er-zahlung"><Glosse text={c.value(z)} /></span>
+    {:else if c.key === 'pruefung'}<span class="status" class:attn={z.pruefung === 'fehlgeschlagen'}><Glosse text={c.value(z)} /></span>
+    {:else}<Glosse text={c.value(z)} />{/if}
   {/snippet}
 </Table>
 <p class="quiet small">{t('er.kommen')} <a href="#/eingang">{t('nav.eingang')}</a></p>

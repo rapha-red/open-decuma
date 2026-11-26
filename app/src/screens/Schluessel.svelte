@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Konto > Automatisierung > Schnittstellen > API-Schlüssel: list, create (secret shown once),
   // revoke behind the confirmation dialog. A technical list: no export menu.
   import { command, type Schemas } from '../lib/api'
@@ -69,7 +70,7 @@
 </script>
 
 <p class="lead">{t('schluessel.text')}</p>
-<p class="quiet">{t('schluessel.nie')}</p>
+<p class="quiet"><Glosse text={t('schluessel.nie')} /></p>
 
 {#if anzahl === 0}
   <Empty title={t('schluessel.leer.titel')} text={t('schluessel.leer.text')}><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a></Empty>

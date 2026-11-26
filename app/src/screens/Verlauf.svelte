@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Verlauf (`#/verlauf`): the Command-Log of the Mandant. Time, Actor, what was done in one
   // sentence, the object as a link; an entry (`#/verlauf/<seq>`) opens its Begründung, its warnings
   // and, for a change of master data or Belegdaten, the old and the new value. Filters by Actor,
@@ -59,7 +60,7 @@
         <a href={href(`/verlauf/${e.seq}`, route.query)}>{e.satz}</a>
       {:else if c.key === 'objekt_art' && objektHref(e.objekt)}
         <a href={objektHref(e.objekt)}>{c.value(e)}</a>
-      {:else}{c.value(e)}{/if}
+      {:else}<Glosse text={c.value(e)} />{/if}
     {/snippet}
   </Table>
 </section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   import { untrack } from 'svelte'
   // Kunden (`#/einnahmen/kunden`) and Lieferanten (`#/ausgaben/lieferanten`): one list of
   // Geschäftspartner per role, a row opens its form with its Rechnungen, Offene Posten and
@@ -121,7 +122,7 @@
 
 <Table label={titel} columns={cols} liste="geschaeftspartner.liste" csv={rolle === 'kunde' ? 'kunden.csv' : 'lieferanten.csv'} fest={{ rolle: [rolle], archiviert: ['nein'] }} {reload}>
   {#snippet cell(r, c)}
-    {#if c.key === 'name'}<a href={`#${basis}/${r.geschaeftspartner_id}`}>{r.name}</a>{:else}{c.value(r)}{/if}
+    {#if c.key === 'name'}<a href={`#${basis}/${r.geschaeftspartner_id}`}>{r.name}</a>{:else}<Glosse text={c.value(r)} />{/if}
   {/snippet}
 </Table>
 <p class="actions left unter">

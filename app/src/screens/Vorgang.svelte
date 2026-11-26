@@ -335,7 +335,7 @@
       {#if beleg?.eigenbeleg}
         {@const eb = beleg.eigenbeleg as { nummer: string; empfaenger: string; zweck: string; begruendung: string }}
         <dl class="facts eigen">
-          <div class="fact"><dt>{t('eigenbeleg.titel')}</dt><dd>{eb.nummer}</dd></div>
+          <div class="fact"><dt><Glosse text={t('eigenbeleg.titel')} /></dt><dd>{eb.nummer}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.empfaenger')}</dt><dd>{eb.empfaenger}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.zweck')}</dt><dd>{eb.zweck}</dd></div>
           <div class="fact"><dt>{t('eigenbeleg.begruendung')}</dt><dd>{eb.begruendung}</dd></div>
@@ -476,7 +476,7 @@
         {/if}
         {#each beantwortet as r (r.rueckfrage_id)}
           <div class="naechster beantwortet" role="group" aria-label={t('vorgang.rueckfrage')} data-testid="beantwortet">
-            <p><span class="label">{t('vorgang.rueckfrage')}</span> {r.frage}</p>
+            <p><span class="label"><Glosse text={t('vorgang.rueckfrage')} /></span> {r.frage}</p>
             <p>{t('vorgang.deine_antwort', { antwort: antwortText(r) })}</p>
             {#if (r.zeilen ?? []).some((z) => z.uebernommen != null)}
               <ul class="plain">{#each r.zeilen ?? [] as z (z.nr)}<li>{datum(z.buchungstag ?? '')} · {z.name ?? z.verwendungszweck} · {geld(String(z.betrag))} · {z.uebernommen ? t('vorgang.vorgelegt.neu.ok') : t('vorgang.vorgelegt.doppelt.ok')}</li>{/each}</ul>
@@ -488,7 +488,7 @@
 
       {#if bd || (bearbeitbar && beleg)}
         <form id="belegdaten" onsubmit={(e) => (e.preventDefault(), gebucht ? (korrekturFrage = true) : speichern())}>
-          <h3>{t('vorgang.belegdaten')}</h3>
+          <h3><Glosse text={t('vorgang.belegdaten')} /></h3>
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bearbeitbar && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
@@ -499,7 +499,7 @@
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region is reached by keyboard) -->
             <div class="rahmen-quer" tabindex="0" role="region" aria-label={t('vorgang.betraege')}>
             <table class="zeilen" aria-label={t('vorgang.betraege')}>
-              <thead><tr><th scope="col">{t('beleg.feld.kategorie')}</th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
+              <thead><tr><th scope="col"><Glosse text={t('beleg.feld.kategorie')} /></th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
               <tbody>
                 {#each zeilen as z, i (i)}
                   <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{inWaehrung(cent(z.netto))}</td><td class="betrag">{inWaehrung(cent(z.steuer))}</td><td class="betrag">{inWaehrung(cent(z.brutto))}</td></tr>
@@ -516,7 +516,7 @@
           {/if}
           {#if leer}<details class="weitere"><summary>{t('vorgang.weitere')}</summary>{@render kopfFelder(['aussteller', 'rechnungsnummer'])}</details>{/if}
           {#if bearbeitbar && bd}
-            <label class="field"><span>{t('vorgang.begruendung')}</span><input bind:value={f.begruendung} /></label>
+            <label class="field"><span><Glosse text={t('vorgang.begruendung')} imLink /></span><input bind:value={f.begruendung} /></label>
           {/if}
           <Warnungen {warnungen} />
         </form>

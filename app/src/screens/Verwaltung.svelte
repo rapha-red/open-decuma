@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glosse from '../lib/Glosse.svelte'
   // Verwaltung (Verwaltung 1, #134), a tab of Steuern: the overview with one next step per group,
   // Post vom Finanzamt (Bescheide with the Einspruchsfrist and the comparison), Zahlungen (the
   // payment plan) and the Antrag auf Dauerfristverlängerung (a Meldung: released by a person
@@ -519,7 +520,7 @@
     {#if !id}
       <h2 class="titel">{t('vw.an.titel')}</h2>
       <ul class="rows">
-        <li><div class="was"><a class="strong" href="#/steuern/verwaltung/antraege/dfv">{t('vw.gr.dfv')}</a></div><a class="btn" href="#/steuern/verwaltung/antraege/dfv">{t('vw.oeffnen')}</a></li>
+        <li><div class="was"><a class="strong" href="#/steuern/verwaltung/antraege/dfv"><Glosse text={t('vw.gr.dfv')} imLink /></a></div><a class="btn" href="#/steuern/verwaltung/antraege/dfv">{t('vw.oeffnen')}</a></li>
         {#each katalog as k (k.formular)}
           <li><div class="was"><a class="strong" href={`#/steuern/verwaltung/antraege/${ROUTE[k.formular]}`}>{k.name}</a><p class="quiet">{k.norm}</p></div><a class="btn" href={`#/steuern/verwaltung/antraege/${ROUTE[k.formular]}`}>{t('vw.oeffnen')}</a></li>
         {/each}

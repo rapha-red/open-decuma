@@ -125,7 +125,7 @@
       {#if c.key === 'zeile'}{#if z.zustand === 'vorgeschlagen'}<input class="wahl" type="checkbox" aria-label={t('eingang.bulk.eine', { was: z.zeile })} bind:group={wahl} value={z.vorgang_id} />{/if}<a href={offen(z.vorgang_id)}>{z.zeile}</a>
       {:else if c.key === 'betrag'}<span class="betrag">{c.value(z)}</span>
       {:else if c.key === 'zustand'}<span class="status" class:attn={z.zustand === 'rueckfrage'} class:an={z.zustand === 'vorgeschlagen' || z.zustand === 'gelesen'}><Glosse text={c.value(z)} /></span>
-      {:else}{c.value(z)}{/if}
+      {:else}<Glosse text={c.value(z)} />{/if}
     {/snippet}
     {#snippet actions(z)}
       {#if schritt(z) !== 'keiner'}<a class="btn" href={offen(z.vorgang_id)}>{t(`schritt.${schritt(z)}` as Key)}<span class="sr"> {z.zeile}</span></a>{/if}
