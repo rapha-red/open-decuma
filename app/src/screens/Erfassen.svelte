@@ -132,7 +132,7 @@
       </div>
       {#if f.erhalten || fragtErhalten(error)}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>
-        {#if !f.erhalten && f.belegdatum}<div class="actions left"><button type="button" class="btn small" data-testid="erhalten-vorschlag" use:tip={t('erfassen.erhalten.vorschlag.tip')} onclick={() => (f.erhalten = f.belegdatum)}>{t('erfassen.erhalten.vorschlag')}</button></div>{/if}
+        {#if !f.erhalten && f.belegdatum}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="erhalten-vorschlag" use:tip={t('erfassen.erhalten.vorschlag.tip')} onclick={() => (f.erhalten = f.belegdatum)}>{t('erfassen.erhalten.vorschlag')}</button></div>{/if}
       {/if}
       <label class="field"><span>{t('beleg.feld.rechnungsnummer')}</span><input bind:value={f.rechnungsnummer} autocomplete="off" /></label>
       <Zeilen bind:zeilen {liste} id="erf" />

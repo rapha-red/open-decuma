@@ -101,126 +101,132 @@
   }
 </script>
 
-<Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen']]} current={titel} />
-<Refusal {error} />
-{#if m && j}
-  <header class="kopf">
-    <span class="status {klasse}" data-testid="zustand">{zustand}</span>
-    <h2>{titel}</h2>
-    {#if frist}<p class="small quiet" data-testid="frist">{frist}</p>{/if}
-  </header>
+<section class="page">
+  <Crumbs trail={[[t('nav.steuern'), '#/steuern/meldungen']]} current={titel} />
+  <Refusal {error} />
+  {#if m && j}
+    <header class="kopf">
+      <span class="status {klasse}" data-testid="zustand">{zustand}</span>
+      <h2>{titel}</h2>
+      {#if frist}<p class="small quiet" data-testid="frist">{frist}</p>{/if}
+    </header>
 
-  <Naechster text={m.naechster} attn={m.zustand !== 'uebermittelt'} />
-  {#if m.berichtigung}<p class="note attn">{t('je.berichtigung')}</p>{/if}
-  {#if m.nichtUnterstuetzt}<p class="note attn" data-testid="nicht-unterstuetzt">{m.nichtUnterstuetzt}</p>{/if}
-  <Warnungen warnungen={m.warnungen} />
-  {#if grenze}
-    <form class="felder" data-testid="mitteilung" onsubmit={mitteilungSpeichern}>
-      <label class="field"><span title={t('euer.mitteilung.tip')}>{t('euer.mitteilung')}</span><input type="date" bind:value={mitteilung} /></label>
-      <button class="btn">{t('euer.mitteilung.speichern')}</button>
-    </form>
-  {/if}
-  {#if m.ausgelassen.length}<p class="note" data-testid="ausgelassen">{t('je.ust.ausgelassen', { kennzahlen: m.ausgelassen.join(', ') })}</p>{/if}
-
-  {#if j.art === 'ust'}
-    <section class="block" data-testid="abstimmung">
-      <h3 class="label">{t('je.abstimmung')}</h3>
-      {#if m.offen.length}<p class="note attn">{t('je.abstimmung.offen', { zeitraeume: m.offen.join(', ') })}</p>{/if}
-      {#each m.differenzen as d (d.zeitraum + d.feld)}<p class="note attn small">{t('je.abstimmung.differenz', { zeitraum: d.zeitraum, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
-      {#each m.zm as d (d.zeitraum)}<p class="note attn small">{t('je.abstimmung.zm', { zeitraum: d.zeitraum, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
-      {#if !m.offen.length && !m.differenzen.length && !m.zm.length}<p class="status an">{t('je.abstimmung.ok')}</p>{/if}
-    </section>
-  {/if}
-
-  {#if m.rueckfragen.length}
-    <section class="block" data-testid="rueckfragen">
-      <h3 class="label">{t('je.rueckfragen')}</h3>
-      <p class="small quiet">{t('je.rueckfragen.text')}</p>
-      {#each m.rueckfragen as q (q.schluessel)}
-        <form class="frage" onsubmit={(e) => (e.preventDefault(), setzen(q.schluessel, feld(q.schluessel).wert.trim()))}>
-          <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
-          {#if JANEIN.includes(q.schluessel)}
-            <div class="actions left">
-              <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, true)}>{t('je.angabe.ja')}</button>
-              <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, false)}>{t('je.angabe.nein')}</button>
-            </div>
-          {:else if q.schluessel === 'beteiligungen'}
-            <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, [])}>{t('je.angabe.keine')}</button></div>
-            <p class="small quiet">{t('je.angabe.liste')}</p>
-          {:else}
-            <div class="felder">
-              <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
-              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => eintragen(q.schluessel, 'grund', e.currentTarget.value)} required /></label>
-              <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
-            </div>
-          {/if}
-        </form>
-      {/each}
-    </section>
-  {/if}
-
-  {#if m.markierungen.length}
-    <section class="block" data-testid="markierungen">
-      <h3 class="label">{t('je.marken')}</h3>
-      <p class="small quiet">{t('je.marken.text')}</p>
-      {#each m.markierungen as k (k.schluessel)}
-        <div class="marke">
-          <p><strong>{k.titel}</strong> <span class="quiet small">{k.norm}</span></p>
-          {#if k.ausloeser.length}
-            <p class="small quiet">{t('je.marken.ausloeser')}</p>
-            <ul class="plain small">{#each k.ausloeser as a (a)}<li>{a}</li>{/each}</ul>
-          {:else}
-            <p class="small quiet">{t('je.marken.keine')}</p>
-          {/if}
-          {#if k.schluessel === 'verdeckte_gewinnausschuettung'}
-            <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen(k.schluessel, feld(k.schluessel).wert.trim()))}>
-              <label class="field"><span>{t('je.marken.betrag')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k.schluessel).wert} oninput={(e) => eintragen(k.schluessel, 'wert', e.currentTarget.value)} required /></label>
-              <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" value={feld(k.schluessel).grund} oninput={(e) => eintragen(k.schluessel, 'grund', e.currentTarget.value)} required /></label>
-              <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
-            </form>
-          {/if}
-        </div>
-      {/each}
-    </section>
-  {/if}
-
-  {#if m.kontrollen.length}
-    <section class="block" data-testid="kontrollen">
-      <h3 class="label">{t('je.eb.pruefungen')}</h3>
-      <ul class="plain">{#each m.kontrollen as k (k.pruefung)}<li><span class="status {k.ok ? 'an' : 'attn'}">{t(k.ok ? 'je.eb.ok' : 'je.eb.abweichung')}</span> {t(`je.eb.pruefung.${k.pruefung}` as Key)}</li>{/each}</ul>
-    </section>
-  {/if}
-
-  <div class="table">
-    <table aria-label={titel}>
-      <thead><tr><th scope="col" class="nr">{t('je.nr')}</th><th scope="col">{t('je.zeile')}</th><th scope="col" class="num">{t('je.betrag')}</th></tr></thead>
-      <tbody>
-        {#each sichtbar as z (z.schluessel)}
-          <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
-            <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
-            <td class="first" class:mono={j.art === 'ebilanz'}>{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
-            <td class="num amount">{zahl(z)}</td>
-          </tr>
-        {/each}
-      </tbody>
-      {#if m.abschluss !== null}
-        <tfoot><tr class="ergebnis"><td></td><td>{ergebnisText}</td><td class="num amount" data-testid="ergebnis">{ergebnis}</td></tr></tfoot>
-      {/if}
-    </table>
-    {#if !m.zeilen.length}<p class="quiet">{t('je.leer')}</p>{/if}
-    {#if j.art === 'ebilanz' && ohneWert}<p class="small"><button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'je.eb.nil.aus' : 'je.eb.nil.an', { n: ohneWert })}</button></p>{/if}
-  </div>
-
-  <div class="actions left cta">
-    {#if blockiert && m.zustand !== 'uebermittelt'}
-      <button type="button" class="btn primary" disabled>{t(cta as Key)}</button>
-    {:else}
-      <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(cta as Key)}</a>
+    <Naechster text={m.naechster} attn={m.zustand !== 'uebermittelt'} />
+    {#if m.berichtigung}<p class="note attn">{t('je.berichtigung')}</p>{/if}
+    {#if m.nichtUnterstuetzt}<p class="note attn" data-testid="nicht-unterstuetzt">{m.nichtUnterstuetzt}</p>{/if}
+    <Warnungen warnungen={m.warnungen} />
+    {#if grenze}
+      <form class="felder" data-testid="mitteilung" onsubmit={mitteilungSpeichern}>
+        <label class="field"><span title={t('euer.mitteilung.tip')}>{t('euer.mitteilung')}</span><input type="date" bind:value={mitteilung} /></label>
+        <button class="btn">{t('euer.mitteilung.speichern')}</button>
+      </form>
     {/if}
-  </div>
-{/if}
+    {#if m.ausgelassen.length}<p class="note" data-testid="ausgelassen">{t('je.ust.ausgelassen', { kennzahlen: m.ausgelassen.join(', ') })}</p>{/if}
+
+    {#if j.art === 'ust'}
+      <section class="block" data-testid="abstimmung">
+        <h3 class="label">{t('je.abstimmung')}</h3>
+        {#if m.offen.length}<p class="note attn">{t('je.abstimmung.offen', { zeitraeume: m.offen.join(', ') })}</p>{/if}
+        {#each m.differenzen as d (d.zeitraum + d.feld)}<p class="note attn small">{t('je.abstimmung.differenz', { zeitraum: d.zeitraum, feld: d.feld, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+        {#each m.zm as d (d.zeitraum)}<p class="note attn small">{t('je.abstimmung.zm', { zeitraum: d.zeitraum, gemeldet: geld(d.gemeldet), buecher: geld(d.buecher) })}</p>{/each}
+        {#if !m.offen.length && !m.differenzen.length && !m.zm.length}<p class="status an">{t('je.abstimmung.ok')}</p>{/if}
+      </section>
+    {/if}
+
+    {#if m.rueckfragen.length}
+      <section class="block" data-testid="rueckfragen">
+        <h3 class="label">{t('je.rueckfragen')}</h3>
+        <p class="small quiet">{t('je.rueckfragen.text')}</p>
+        {#each m.rueckfragen as q (q.schluessel)}
+          <form class="frage" onsubmit={(e) => (e.preventDefault(), setzen(q.schluessel, feld(q.schluessel).wert.trim()))}>
+            <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
+            {#if JANEIN.includes(q.schluessel)}
+              <div class="actions left">
+                <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, true)}>{t('je.angabe.ja')}</button>
+                <button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, false)}>{t('je.angabe.nein')}</button>
+              </div>
+            {:else if q.schluessel === 'beteiligungen'}
+              <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, [])}>{t('je.angabe.keine')}</button></div>
+              <p class="small quiet">{t('je.angabe.liste')}</p>
+            {:else}
+              <div class="felder">
+                <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
+                <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => eintragen(q.schluessel, 'grund', e.currentTarget.value)} required /></label>
+                <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+              </div>
+            {/if}
+          </form>
+        {/each}
+      </section>
+    {/if}
+
+    {#if m.markierungen.length}
+      <section class="block" data-testid="markierungen">
+        <h3 class="label">{t('je.marken')}</h3>
+        <p class="small quiet">{t('je.marken.text')}</p>
+        {#each m.markierungen as k (k.schluessel)}
+          <div class="marke">
+            <p><strong>{k.titel}</strong> <span class="quiet small">{k.norm}</span></p>
+            {#if k.ausloeser.length}
+              <p class="small quiet">{t('je.marken.ausloeser')}</p>
+              <ul class="plain small">{#each k.ausloeser as a (a)}<li>{a}</li>{/each}</ul>
+            {:else}
+              <p class="small quiet">{t('je.marken.keine')}</p>
+            {/if}
+            {#if k.schluessel === 'verdeckte_gewinnausschuettung'}
+              <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen(k.schluessel, feld(k.schluessel).wert.trim()))}>
+                <label class="field"><span>{t('je.marken.betrag')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k.schluessel).wert} oninput={(e) => eintragen(k.schluessel, 'wert', e.currentTarget.value)} required /></label>
+                <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" value={feld(k.schluessel).grund} oninput={(e) => eintragen(k.schluessel, 'grund', e.currentTarget.value)} required /></label>
+                <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+              </form>
+            {/if}
+          </div>
+        {/each}
+      </section>
+    {/if}
+
+    {#if m.kontrollen.length}
+      <section class="block" data-testid="kontrollen">
+        <h3 class="label">{t('je.eb.pruefungen')}</h3>
+        <ul class="plain">{#each m.kontrollen as k (k.pruefung)}<li><span class="status {k.ok ? 'an' : 'attn'}">{t(k.ok ? 'je.eb.ok' : 'je.eb.abweichung')}</span> {t(`je.eb.pruefung.${k.pruefung}` as Key)}</li>{/each}</ul>
+      </section>
+    {/if}
+
+    <div class="table">
+      <table aria-label={titel}>
+        <thead><tr><th scope="col" class="nr">{t('je.nr')}</th><th scope="col">{t('je.zeile')}</th><th scope="col" class="num">{t('je.betrag')}</th></tr></thead>
+        <tbody>
+          {#each sichtbar as z (z.schluessel)}
+            <tr data-testid={'zeile-' + z.schluessel} class:summe={z.herkunft === 'rechenschritt'}>
+              <td class="nr mono quiet">{z.kennzahl ? 'Kz ' + z.kennzahl : (z.nr ?? '')}</td>
+              <td class="first" class:mono={j.art === 'ebilanz'}>{z.text}{#if j.art !== 'ust' && z.herkunft !== 'berechnet' && z.herkunft !== 'rechenschritt'}{' '}<span class="quiet small">{t(`je.herkunft.${z.herkunft}` as Key)}</span>{/if}</td>
+              <td class="num amount">{zahl(z)}</td>
+            </tr>
+          {/each}
+        </tbody>
+        {#if m.abschluss !== null}
+          <tfoot><tr class="ergebnis"><td></td><td>{ergebnisText}</td><td class="num amount" data-testid="ergebnis">{ergebnis}</td></tr></tfoot>
+        {/if}
+      </table>
+      {#if !m.zeilen.length}<p class="quiet">{t('je.leer')}</p>{/if}
+      {#if j.art === 'ebilanz' && ohneWert}<p class="small"><button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'je.eb.nil.aus' : 'je.eb.nil.an', { n: ohneWert })}</button></p>{/if}
+    </div>
+
+    <div class="actions left cta">
+      {#if blockiert && m.zustand !== 'uebermittelt'}
+        <button type="button" class="btn primary" disabled>{t(cta as Key)}</button>
+      {:else}
+        <a class="btn primary" href={`#/steuern/${id}/freigabe`}>{t(cta as Key)}</a>
+      {/if}
+    </div>
+  {/if}
+</section>
 
 <style>
+  /* E-Bilanz positions are long taxonomy names without spaces: they wrap at 390 px. */
+  td.mono {
+    overflow-wrap: anywhere;
+  }
   .kopf {
     margin: var(--s3) 0 var(--s4);
   }
