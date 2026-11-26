@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_commands::liste::{Liste as ListeT, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Sprache};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Sprache, plural};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{Frist, Lage as FristLage, Zeitraum};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
@@ -525,10 +525,15 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
             tx(
                 sp,
                 format!(
-                    "{n} open Vorgänge in this period (estimated effect on the amount due {e}): clear them first or release without them.{zusatz}"
+                    "{n} open {} in this period (estimated effect on the amount due {e}): clear {} first or release without {}.{zusatz}",
+                    plural(n, "Vorgang", "Vorgänge"),
+                    plural(n, "it", "them"),
+                    plural(n, "it", "them")
                 ),
                 format!(
-                    "{n} offene Vorgänge in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {e}): erst klären oder ohne sie freigeben.{zusatz}"
+                    "{n} {} in diesem Zeitraum (geschätzte Wirkung auf die Zahllast {e}): erst klären oder ohne {} freigeben.{zusatz}",
+                    plural(n, "offener Vorgang", "offene Vorgänge"),
+                    plural(n, "ihn", "sie")
                 ),
             ),
             Some("#/eingang".into()),
@@ -541,10 +546,21 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
             tx(
                 sp,
                 format!(
-                    "{n} Bankumsätze in this period are not resolved; their effect on the Meldung is unknown (they can hold Vorsteuer, tax you owe as recipient or, under Istversteuerung, received turnover). Resolve them first or release without them."
+                    "{n} {} in this period {} not resolved; {} effect on the Meldung is unknown ({} can hold Vorsteuer, tax you owe as recipient or, under Istversteuerung, received turnover). Resolve {} first or release without {}.",
+                    plural(n, "Bankumsatz", "Bankumsätze"),
+                    plural(n, "is", "are"),
+                    plural(n, "its", "their"),
+                    plural(n, "it", "they"),
+                    plural(n, "it", "them"),
+                    plural(n, "it", "them")
                 ),
                 format!(
-                    "{n} Bankumsätze in diesem Zeitraum sind nicht geklärt; ihre Wirkung auf die Meldung ist unbekannt (sie können Vorsteuer, Steuer als Leistungsempfänger oder bei Istversteuerung vereinnahmte Umsätze enthalten). Erst klären oder ohne sie freigeben."
+                    "{n} {} in diesem Zeitraum {} nicht geklärt; {} Wirkung auf die Meldung ist unbekannt ({} Vorsteuer, Steuer als Leistungsempfänger oder bei Istversteuerung vereinnahmte Umsätze enthalten). Erst klären oder ohne {} freigeben.",
+                    plural(n, "Bankumsatz", "Bankumsätze"),
+                    plural(n, "ist", "sind"),
+                    plural(n, "seine", "ihre"),
+                    plural(n, "er kann", "sie können"),
+                    plural(n, "ihn", "sie")
                 ),
             ),
             Some("#/ausgaben/zahlungen".into()),
@@ -657,10 +673,17 @@ fn bank_text(n: usize, sp: Sprache) -> String {
     tx(
         sp,
         format!(
-            "{n} Bankumsätze of this period are not resolved (no Beleg, no link); what they change in this Meldung is unknown."
+            "{n} {} of this period {} not resolved (no Beleg, no link); what {} in this Meldung is unknown.",
+            plural(n, "Bankumsatz", "Bankumsätze"),
+            plural(n, "is", "are"),
+            plural(n, "it changes", "they change")
         ),
         format!(
-            "{n} Bankumsätze dieses Zeitraums sind nicht geklärt (kein Beleg, keine Zuordnung); was sie an dieser Meldung ändern, ist unbekannt."
+            "{n} {} dieses Zeitraums {} nicht geklärt (kein Beleg, keine Zuordnung); was {} an dieser Meldung {}, ist unbekannt.",
+            plural(n, "Bankumsatz", "Bankumsätze"),
+            plural(n, "ist", "sind"),
+            plural(n, "er", "sie"),
+            plural(n, "ändert", "ändern")
         ),
     )
 }
@@ -2266,4 +2289,16 @@ pub(crate) async fn vorjahr_summe(ctx: &mut Ctx, v: &Verlauf, jahr: i32) -> Resu
         }
     }
     Ok(summe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_bankumsatz_reads_singular_in_both_languages() {
+        assert!(bank_text(1, Sprache::De).starts_with("1 Bankumsatz dieses Zeitraums ist nicht geklärt"));
+        assert!(bank_text(1, Sprache::En).starts_with("1 Bankumsatz of this period is not resolved"));
+        assert!(bank_text(2, Sprache::De).starts_with("2 Bankumsätze dieses Zeitraums sind nicht geklärt"));
+    }
 }

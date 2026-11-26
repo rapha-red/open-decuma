@@ -460,6 +460,22 @@ async fn mcp_over_http_with_an_api_schluessel() {
         assert!(r["structuredContent"]["next_step"].is_string());
     }
 
+    // A key that may not run a Command hears so before anything about its payload: a wrong
+    // field and a missing one alike get not_allowed, never validation.
+    for payload in [json!({ "falsch": 1 }), json!({})] {
+        let r = i
+            .tool(
+                &kb,
+                "buchung_buchen",
+                json!({ "payload": payload, "begruendung": "Versuch" }),
+            )
+            .await;
+        assert_eq!(r["structuredContent"]["code"], "not_allowed", "{r}");
+        // The next step names the class as people read it, never its code.
+        let next = r["structuredContent"]["next_step"].as_str().unwrap_or_default();
+        assert!(next.contains("\"Book\"") && !next.contains("ledger_write"), "{r}");
+    }
+
     // Mandant A's key never reaches B: not with B's header, not with B's id in the token.
     let mut r = i
         .http

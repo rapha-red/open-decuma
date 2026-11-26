@@ -1370,7 +1370,7 @@ pub struct BelegdatenKorrigieren;
 
 impl Command for BelegdatenKorrigieren {
     const NAME: &'static str = "belegdaten.korrigieren";
-    const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.";
+    const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = KorrekturPayload;
@@ -1391,7 +1391,10 @@ impl Command for BelegdatenKorrigieren {
         .bind(p.beleg_id)
         .fetch_optional(ctx.db())
         .await?;
-        if aktiv.is_some() && !p.korrektur_buchen {
+        // Posted by hand (no capture behind it): the Belegdaten complete the Beleg and change no
+        // Buchung, so nothing is asked and nothing is posted.
+        let von_hand = aktiv.as_ref().is_some_and(|a| a.1.is_none());
+        if aktiv.is_some() && !von_hand && !p.korrektur_buchen {
             return Err(Error::new(
                 Code::Conflict,
                 "this Beleg is booked: saving the correction posts a Korrektur (Storno and new Buchung)",
@@ -1410,7 +1413,7 @@ impl Command for BelegdatenKorrigieren {
         let begruendung = ctx.begruendung().map(str::to_owned);
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
-        let Some((alt, erfassung, vorgang)) = aktiv else {
+        let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
             return Ok(Korrigiert {
                 belegdaten_id,
                 storno_id: None,

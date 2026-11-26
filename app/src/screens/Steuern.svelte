@@ -12,7 +12,7 @@
   import { geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
-  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungListe, meldungVon, fristStand, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { freigabeFremd, standKey, standText, fristKey, fristTitel, fristZiel, meldungListe, meldungVon, fristStand, zustandText, zustandKlasse, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
   import Naechster from '../lib/Naechster.svelte'
   import Icon from '../lib/Icon.svelte'
   import Klein from '../lib/Klein.svelte'
@@ -50,7 +50,7 @@
   })
   // The yearly returns and the Jahresabschluss of the last two years, one row each with state, amount and next step;
   // a return the instance does not offer for the year (a year before the books) is left out.
-  type JahrZeile = { key: string; jahr: number; href: string; titel: string; frist: string | null; zustand: string; text: string; betrag: string | null; schritt: string; gesperrt: boolean }
+  type JahrZeile = { key: string; jahr: number; href: string; titel: string; frist: string | null; zustand: string; stand: string; text: string; betrag: string | null; schritt: string; gesperrt: boolean }
   let jahresZeilen = $state<JahrZeile[]>([])
   const ja = $derived(app.info?.bilanz !== false && app.info?.mandantenart === 'juristische_person')
   $effect(() => {
@@ -58,19 +58,23 @@
     if (tab !== 'meldungen') return
     const lesen = (j: number, a: Art) =>
       sichtLesen(a, j).then(
-        (m): JahrZeile => ({
-          key: `${a}-${j}`,
-          jahr: j,
-          href: `#/steuern/${a}-${j}`,
-          titel: t(`je.titel.${a}` as Key, { jahr: j }),
-          frist: m.frist,
-          zustand: m.zustand,
-          text: m.zustand === 'wartet_auf_jahresabschluss' ? t('je.zustand.wartet') : zustandText(m.zustand as never, !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined),
-          betrag: m.abschluss,
-          // the instance names the open Voranmeldungen by id; the row says how many
-          schritt: m.offen.length ? t('steuern.offene_ustva', { n: m.offen.length }) : m.naechster,
-          gesperrt: false,
-        }),
+        (m): JahrZeile => {
+          const stand = standKey(m.zustand, !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined)
+          return {
+            key: `${a}-${j}`,
+            jahr: j,
+            href: `#/steuern/${a}-${j}`,
+            titel: t(`je.titel.${a}` as Key, { jahr: j }),
+            frist: m.frist,
+            zustand: m.zustand,
+            stand,
+            text: standText(stand),
+            betrag: m.abschluss,
+            // the instance names the open Voranmeldungen by id; the row says how many
+            schritt: m.offen.length ? t('steuern.offene_ustva', { n: m.offen.length }) : m.naechster,
+            gesperrt: false,
+          }
+        },
         () => null,
       )
     const abschluss = (j: number) =>
@@ -78,7 +82,7 @@
         (am): JahrZeile => {
           const n = am.schritte.filter((x) => x.zustand === 'erledigt').length
           const z = am.naechster_schritt
-          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.schritte.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
+          return { key: `ja-${j}`, jahr: j, href: `#/steuern/jahresabschluss/${j}`, titel: t('ja.titel', { jahr: j }), frist: null, zustand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', stand: n === am.schritte.length ? 'uebermittelt' : n ? 'entwurf' : 'offen', text: t('steuern.schritte', { n, m: am.schritte.length }), betrag: null, schritt: z ? t(`ja.ns.${z}` as Key) : t('ja.ns.fertig', { jahr: j, next: j + 1 }), gesperrt: am.sperre === 'gesperrt' }
         },
         () => null,
       )
@@ -120,7 +124,7 @@
   const fText = $derived((route.query.q ?? '').toLowerCase())
   const ARTEN = ['ustva', 'zm', 'jahr'] as const
   const passt = (art: string, titel: string) => (!fArt || art === fArt) && (!fText || titel.toLowerCase().includes(fText))
-  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.bezeichnung)))
+  const gefiltert = $derived(zeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || standKey(z.zustand, z.aktion.code) === fZustand) && passt(z.meldung.startsWith('zm-') ? 'zm' : 'ustva', z.bezeichnung)))
   const filterAktiv = $derived(!!(fJahr || fZustand || fArt || fText))
   // Sorting within each year, in the URL like the filters: a column key, descending with a leading '-'.
   const sort = $derived(route.query.sort ?? '')
@@ -141,11 +145,15 @@
   }
   const sortBy = (k: string) => setQuery({ sort: sort === k ? '-' + k : sort === '-' + k ? undefined : k })
   const ariaSort = (k: string) => (sort === k ? 'ascending' : sort === '-' + k ? 'descending' : undefined)
-  const jGefiltert = $derived(jahresZeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.zustand === fZustand) && passt('jahr', z.titel)))
+  const jGefiltert = $derived(jahresZeilen.filter((z) => (!fJahr || String(z.jahr) === fJahr) && (!fZustand || z.stand === fZustand) && passt('jahr', z.titel)))
   /** Per year: the yearly returns and the Jahresabschluss first, then the Voranmeldungen. */
   const gruppen = $derived(jahre.map((j) => [j, jGefiltert.filter((z) => String(z.jahr) === j), sortiert(gefiltert.filter((z) => z.jahr === j))] as const).filter(([, a, b]) => a.length || b.length))
   let zu = $state<Record<string, boolean>>({})
-  const ZUSTAENDE = ['entwurf', 'freigegeben', 'uebermittelt', 'berichtigung_noetig', 'entfaellt'] as const
+  // The Stand filter offers exactly the states the rows show ("bereit zur Freigabe" is an Entwurf
+  // whose step is the Freigabe), in the order of the work; the Jahresabschluss row shows its steps,
+  // not a state, so it offers none.
+  const REIHE = ['offen', 'entwurf', 'bereit', 'wartet_auf_jahresabschluss', 'freigegeben', 'berichtigung_noetig', 'uebermittelt', 'entfaellt']
+  const ZUSTAENDE = $derived(REIHE.filter((k) => k === fZustand || zeilen.some((z) => standKey(z.zustand, z.aktion.code) === k) || jahresZeilen.some((z) => z.stand === k && !z.key.startsWith('ja-'))))
 </script>
 
 {#snippet tabNav()}
@@ -218,7 +226,7 @@
         <label class="field inline"><span class="sr">{t('meldungen.zustand')}</span>
           <select value={fZustand} onchange={(e) => setQuery({ 'f.zustand': e.currentTarget.value || undefined })}>
             <option value="">{t('meldungen.zustand')}: {t('tabelle.alle')}</option>
-            {#each ZUSTAENDE as z}<option value={z}>{zustandText(z)}</option>{/each}
+            {#each ZUSTAENDE as z (z)}<option value={z}>{standText(z)}</option>{/each}
           </select>
         </label>
         <span class="quiet treffer" aria-live="polite">{filterAktiv ? t('tabelle.n_von_m', { n: gefiltert.length + jGefiltert.length, m: zeilen.length + jahresZeilen.length }) : t('tabelle.n', { n: zeilen.length + jahresZeilen.length })}</span>

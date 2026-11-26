@@ -36,6 +36,11 @@ fn actor(ctx: &Ctx) -> Value {
     serde_json::to_value(&ctx.actor).unwrap_or(Value::Null)
 }
 
+/// An amount in an English text: "EUR 1,379.10" (the German texts write "1.379,10 Euro").
+fn eur_en(b: Betrag) -> String {
+    decuma_commands::Sprache::En.eur(b)
+}
+
 fn tx(ctx: &Ctx, en: impl Into<String>, de: impl Into<String>) -> String {
     match ctx.sprache {
         decuma_commands::Sprache::De => de.into(),
@@ -1028,6 +1033,9 @@ pub struct Pruefung {
     pub ort: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub markierung: Option<Markierung>,
+    /// The Steuerschlüssel a check is about (the Verprobung per key); the text names it in words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steuerschluessel: Option<String>,
     /// The differing items, one sentence each (tolerance zero; a check never books).
     pub posten: Vec<String>,
     /// What the person does next; none when the check passes.
@@ -1074,6 +1082,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         betrag: betrag.map(crate::zwei),
         ort: ort.into(),
         markierung: None,
+        steuerschluessel: None,
         posten: vec![],
         naechster_schritt: None,
     };
@@ -1123,7 +1132,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                     .and_then(|n| n.parse::<Betrag>().ok())
                     .map(|n| {
                         (
-                            format!(" Proposed expense of {jahr}: {} net.", euro(n)),
+                            format!(" Proposed expense of {jahr}: {} net.", eur_en(n)),
                             format!(" Vorschlag: Aufwand {jahr} von {} Euro netto.", euro(n)),
                         )
                     })
@@ -1204,8 +1213,10 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             !d.is_zero(),
             false,
             format!(
-                "Bankkonto {name}: book balance {buch}, statements {}; difference {d}. A difference is clarified, never booked away.",
-                anfang + summe
+                "Bankkonto {name}: book balance {}, statements {}; difference {}. A difference is clarified, never booked away.",
+                eur_en(buch),
+                eur_en(anfang + summe),
+                eur_en(d)
             ),
             format!(
                 "Bankkonto {name}: Buchsaldo {} Euro, Auszüge {} Euro, Differenz {} Euro. Eine Differenz wird geklärt, nie ausgebucht.",
@@ -1244,7 +1255,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                     &format!("offene_posten_{rolle}"),
                     !d.is_zero(),
                     false,
-                    format!("Offene Posten of the {en} against Konto {k}: difference {d}."),
+                    format!("Offene Posten of the {en} against Konto {k}: difference {}.", eur_en(d)),
                     format!("Offene Posten der {de} gegen Konto {k}: Differenz {} Euro.", euro(d)),
                     Some(d),
                     "#/offene-posten",
@@ -1283,7 +1294,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             "verrechnungskonten",
             true,
             false,
-            format!("The clearing Konto {k} has a balance of {s}."),
+            format!("The clearing Konto {k} has a balance of {}.", eur_en(s)),
             format!("Das Verrechnungskonto {k} hat einen Saldo von {} Euro.", euro(s)),
             Some(s),
             "#/buchungen",
@@ -1293,7 +1304,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 ctx,
                 format!(
                     "Konto {k} keeps {} of withheld Kapitalertragsteuer. It comes from the rounding the law prescribes.",
-                    euro(s.abs())
+                    eur_en(s.abs())
                 ),
                 format!(
                     "Auf Konto {k} stehen {} Euro einbehaltene Kapitalertragsteuer. Der Betrag stammt aus der gesetzlichen Rundung.",
@@ -1376,8 +1387,8 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             false,
             format!(
                 "Provision for {en} (Konto {k}): final payment {} booked, balance still {}.",
-                euro(gezahlt),
-                euro(-s)
+                eur_en(gezahlt),
+                eur_en(-s)
             ),
             format!(
                 "Rückstellung für {de} (Konto {k}): Abschlusszahlung {} Euro gebucht, Saldo noch {} Euro.",
@@ -1403,7 +1414,8 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             false,
             true,
             format!(
-                "Konto {k} of the Gesellschafter has a debit balance of {s}. Whether this is a loan or a hidden distribution depends on your case; Decuma does not decide it and books nothing."
+                "Konto {k} of the Gesellschafter has a debit balance of {}. Whether this is a loan or a hidden distribution depends on your case; Decuma does not decide it and books nothing.",
+                eur_en(*s)
             ),
             format!(
                 "Das Konto {k} des Gesellschafters hat einen Soll-Saldo von {} Euro. Ob das ein Darlehen oder eine verdeckte Gewinnausschüttung ist, hängt von deinem Fall ab. Decuma entscheidet das nicht und bucht nichts.",
@@ -1482,9 +1494,9 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                     } else {
                         ""
                     },
-                    euro(x.journal),
-                    euro(x.verzeichnis),
-                    euro(x.differenz)
+                    eur_en(x.journal),
+                    eur_en(x.verzeichnis),
+                    eur_en(x.differenz)
                 ),
                 format!(
                     "Konto {}: Journal{} {} Euro, Anlagenverzeichnis {} Euro, Differenz {} Euro.",
@@ -1502,7 +1514,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             for k in v.offene_kaeufe.iter().filter(|k| k.konto == x.konto) {
                 p.posten.push(tx(
                     ctx,
-                    format!("Buchung {} of {} ({}), {}, has no entry in the Anlagenverzeichnis: create the Anlage from it, or rebook it if it is no Anlage.", k.nummer, k.datum, k.text, euro(k.betrag)),
+                    format!("Buchung {} of {} ({}), {}, has no entry in the Anlagenverzeichnis: create the Anlage from it, or rebook it if it is no Anlage.", k.nummer, k.datum, k.text, eur_en(k.betrag)),
                     format!("Buchung {} vom {} ({}) über {} Euro hat keinen Eintrag im Anlagenverzeichnis: Lege das Anlagegut dazu an oder buche sie um, wenn kein Anlagegut vorliegt.", k.nummer, ctx.sprache.tag(k.datum), k.text, euro(k.betrag)),
                 ));
             }
@@ -1617,11 +1629,11 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 false,
                 format!(
                     "Umsatzsteuer of the year: Konten {}, Voranmeldungen and Sondervorauszahlung {}, difference {}; debt by the books {}, not yet due at the Stichtag {}.",
-                    euro(u.saldo_steuerkonten),
-                    euro(u.vorauszahlungssoll),
-                    euro(u.differenz_angemeldet),
-                    euro(u.schuld_laut_buechern),
-                    euro(u.am_stichtag_noch_nicht_faellig)
+                    eur_en(u.saldo_steuerkonten),
+                    eur_en(u.vorauszahlungssoll),
+                    eur_en(u.differenz_angemeldet),
+                    eur_en(u.schuld_laut_buechern),
+                    eur_en(u.am_stichtag_noch_nicht_faellig)
                 ),
                 format!(
                     "Umsatzsteuer des Jahres: Konten {} Euro, Voranmeldungen und Sondervorauszahlung {} Euro, Differenz {} Euro; Schuld laut Büchern {} Euro, am Stichtag noch nicht fällig {} Euro.",
@@ -1645,7 +1657,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 let (en, de) = faellig(m);
                 p.posten.push(tx(
                     ctx,
-                    format!("{m}: not transmitted yet, due on {en}; Kennzahl 83 by the books {} is part of the debt not yet due.", euro(*x)),
+                    format!("{m}: not transmitted yet, due on {en}; Kennzahl 83 by the books {} is part of the debt not yet due.", eur_en(*x)),
                     format!("{m}: noch nicht abgegeben, fällig am {de}; Kennzahl 83 nach den Büchern {} Euro gehört zur noch nicht fälligen Schuld.", euro(*x)),
                 ));
             }
@@ -1653,14 +1665,14 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 let (en, de) = faellig(m);
                 p.posten.push(tx(
                     ctx,
-                    format!("{m}: not transmitted, due since {en}, Kennzahl 83 by the books {}. Transmit the Voranmeldung.", euro(*x)),
+                    format!("{m}: not transmitted, due since {en}, Kennzahl 83 by the books {}. Transmit the Voranmeldung.", eur_en(*x)),
                     format!("{m}: nicht abgegeben, fällig seit {de}, Kennzahl 83 nach den Büchern {} Euro. Gib die Voranmeldung ab.", euro(*x)),
                 ));
             }
             for (m, a, h) in &u.abweichend {
                 p.posten.push(tx(
                     ctx,
-                    format!("{m}: Kennzahl 83 transmitted {}, by today's books {}. A berichtigte Voranmeldung of this period or the annual return: which one is your decision.", euro(*a), euro(*h)),
+                    format!("{m}: Kennzahl 83 transmitted {}, by today's books {}. A berichtigte Voranmeldung of this period or the annual return: which one is your decision.", eur_en(*a), eur_en(*h)),
                     format!("{m}: Kennzahl 83 übermittelt {} Euro, nach heutigem Buchungsstand {} Euro. Berichtigte Voranmeldung dieses Zeitraums oder Jahreserklärung: Welche, entscheidest du.", euro(*a), euro(*h)),
                 ));
             }
@@ -1672,7 +1684,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 };
                 p.posten.push(tx(
                     ctx,
-                    format!("{en}: {} due before the Stichtag without a payment booked. Book the payment made, or confirm it as an unpaid Vorauszahlung; it stays due on its own day.", euro(*x)),
+                    format!("{en}: {} due before the Stichtag without a payment booked. Book the payment made, or confirm it as an unpaid Vorauszahlung; it stays due on its own day.", eur_en(*x)),
                     format!("{de}: {} Euro vor dem Stichtag fällig, ohne gebuchte Zahlung. Buche die geleistete Zahlung oder bestätige sie als rückständige Vorauszahlung; sie bleibt zu ihrem eigenen Termin fällig.", euro(*x)),
                 ));
             }
@@ -1720,9 +1732,9 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                 false,
                 format!(
                     "Umsatzsteuer nicht fällig (Istversteuerung): Konten {}, tax of the unpaid Rechnungen {}; difference {}.",
-                    euro(k),
-                    euro(f),
-                    euro(k - f)
+                    eur_en(k),
+                    eur_en(f),
+                    eur_en(k - f)
                 ),
                 format!(
                     "Umsatzsteuer nicht fällig (Istversteuerung): Konten {} Euro, Steuer der unbezahlten Rechnungen {} Euro; Differenz {} Euro.",
@@ -1741,7 +1753,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                         o.nummer,
                         o.datum,
                         o.text,
-                        euro(o.steuer),
+                        eur_en(o.steuer),
                         o.konto,
                         if o.auf_umsatzsteuerkonto {
                             ", still on the Umsatzsteuer Konto"
@@ -1802,6 +1814,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     for (key, basis, steuer, vorsteuer, n) in ver {
         let Ok(r) = j.plan.regel(&key) else { continue };
         let Some(satz) = r.satz else { continue };
+        let name = r.bezeichnung.clone();
         let (basis, steuer) = (basis.abs(), if steuer.is_zero() { vorsteuer } else { steuer }.abs());
         if steuer.is_zero() && satz.is_zero() {
             continue;
@@ -1816,10 +1829,15 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             d.abs() > rundung,
             !d.is_zero(),
             format!(
-                "Umsatzsteuer {key}: base {basis} at {satz} percent gives {soll}, the Konten show {steuer}; difference {d}."
+                "Umsatzsteuer {name}: base {} at {} percent gives {}, the Konten show {}; difference {}.",
+                eur_en(basis),
+                satz.normalize(),
+                eur_en(soll),
+                eur_en(steuer),
+                eur_en(d)
             ),
             format!(
-                "Umsatzsteuer {key}: Bemessungsgrundlage {} Euro zu {} Prozent ergibt {} Euro, die Konten zeigen {} Euro; Differenz {} Euro.",
+                "Umsatzsteuer {name}: Bemessungsgrundlage {} Euro zu {} Prozent ergibt {} Euro, die Konten zeigen {} Euro; Differenz {} Euro.",
                 euro(basis),
                 satz.normalize().to_string().replace('.', ","),
                 euro(soll),
@@ -1829,11 +1847,12 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             Some(d),
             "#/steuern",
         );
+        p.steuerschluessel = Some(key.clone());
         if d.abs() > rundung {
             p.naechster_schritt = Some(tx(
                 ctx,
-                format!("Find the Buchungen with {key} whose tax does not match their base."),
-                format!("Suche die Buchungen mit {key}, deren Steuer nicht zur Bemessungsgrundlage passt."),
+                format!("Find the Buchungen with „{name}“ whose tax does not match their base."),
+                format!("Suche die Buchungen mit „{name}“, deren Steuer nicht zur Bemessungsgrundlage passt."),
             ));
         }
         out.push(p);

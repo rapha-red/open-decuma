@@ -921,6 +921,13 @@
             "description": "geprueft, hinweis or offen.",
             "type": "string"
           },
+          "steuerschluessel": {
+            "description": "The Steuerschlüssel a check is about (the Verprobung per key); the text names it in words.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "text": {
             "type": "string"
           }
@@ -10269,7 +10276,10 @@
         "properties": {
           "beleg_id": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "belegdatum": {
             "format": "date",
@@ -10293,11 +10303,21 @@
               "null"
             ]
           },
+          "buchungstext": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "lieferant": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "ohne_belegdaten": {
+            "description": "A Verbindlichkeit booked without Belegdaten: amount and date come from the Buchung, its\ntext stands in `buchungstext`; the Belegdaten can be completed on the Vorgang.",
+            "type": "boolean"
           },
           "posten_id": {
             "format": "uuid",
@@ -10328,8 +10348,12 @@
             "type": "boolean"
           },
           "vorgang_id": {
+            "description": "Null for a Verbindlichkeit whose Beleg belongs to no Vorgang.",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "waehrung": {
             "type": "string"
@@ -10351,13 +10375,12 @@
           }
         },
         "required": [
-          "vorgang_id",
-          "beleg_id",
           "zustand",
           "waehrung",
           "zahlung",
           "pruefung",
-          "rueckfrage_offen"
+          "rueckfrage_offen",
+          "ohne_belegdaten"
         ],
         "type": "object"
       },
@@ -18080,6 +18103,10 @@
               "null"
             ]
           },
+          "lesung": {
+            "description": "Whether a reading port for Belege is configured (ADR 0045): Belege are read on arrival.",
+            "type": "boolean"
+          },
           "mcp": {
             "$ref": "#/components/schemas/Mcp",
             "description": "The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps)."
@@ -18110,6 +18137,7 @@
           "registrierung",
           "eingerichtet",
           "gehostet",
+          "lesung",
           "mcp",
           "nicht_angeboten",
           "rechtstexte"
@@ -44266,7 +44294,7 @@
             "cookie": []
           }
         ],
-        "summary": "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.",
+        "summary": "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.",
         "tags": [
           "belegdaten"
         ],
@@ -64700,7 +64728,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Bankkonten of the Mandant with their balance, and the ways bank data arrives in this build (file import, API).",
+        "summary": "The Bankkonten of the Mandant with their balance (the main account, on the bank Konto of the Kontenplan, first), and the ways bank data arrives in this build (file import, API).",
         "tags": [
           "bankkonto"
         ],
@@ -67182,7 +67210,7 @@
             "cookie": []
           }
         ],
-        "summary": "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang.",
+        "summary": "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.",
         "tags": [
           "eingangsrechnung"
         ],
@@ -69610,7 +69638,7 @@
             "cookie": []
           }
         ],
-        "summary": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists.",
+        "summary": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.",
         "tags": [
           "installation"
         ],

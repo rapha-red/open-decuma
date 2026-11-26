@@ -18,7 +18,7 @@
   import { toast } from '../lib/toast.svelte'
   import { speichern } from '../lib/liste'
   import { known } from '../lib/routes'
-  import { seiteVon } from '../lib/app.svelte'
+  import { app, seiteVon } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -69,13 +69,17 @@
   let neu = $state(0)
   // read again on every step: a Buchung elsewhere may have changed the year
   $effect(() => {
+    void jahr
+    untrack(() => (am = null))
+  })
+  $effect(() => {
     void neu
     void schritt
     const j = jahr
     if (!s[2]) return
     query('abschluss.arbeitsmappe', { jahr: j }).then(
-      (x) => ((am = x), (error = null)),
-      (e) => ((am = null), (error = e)),
+      (x) => j === jahr && ((am = x), (error = null)),
+      (e) => j === jahr && ((am = null), (error = e)),
     )
   })
   $effect(() => {
@@ -349,7 +353,7 @@
         {#each am.pruefungen as p, i (i)}
           <li data-testid="pruefung-{p.schluessel}">
             <span class="status {STAND[p.stand]}">{t(`ja.p.${p.stand}` as Key)}</span>
-            <span>{p.text}{#if p.markierung}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.markierung}` as Key)}</span>{/if}
+            <span>{p.text}{#if app.profi && p.steuerschluessel}{' '}<span class="quiet mono" data-testid="pruefung-schluessel">{p.steuerschluessel}</span>{/if}{#if p.markierung}<br /><span class="mark">{t('ja.m.label')}:</span> <span class="quiet">{t(`ja.m.${p.markierung}` as Key)}</span>{/if}
               {#if p.posten.length}<ul class="posten">{#each p.posten as x, k (k)}<li>{x}</li>{/each}</ul>{/if}
               {#if p.naechster_schritt}<span class="small schritt"><strong>{t('ja.p.naechster')}</strong> {p.naechster_schritt}</span>{/if}</span>
             {#if p.stand !== 'geprueft' && ort(p.ort) && !gesperrt}<a class="btn" href={ort(p.ort)}>{t('ja.p.oeffnen')}</a>{/if}
@@ -624,6 +628,8 @@
         {#if i < SCHRITTE.length - 1}<a class="btn" href={`#${base}/${SCHRITTE[i + 1]}`}>{t(`ja.s.${SCHRITTE[i + 1]}` as Key)}<Icon name="right" size={14} /></a>{/if}
       </p>
     {/if}
+  {:else if !error}
+    <p class="quiet" role="status" data-testid="ja-laedt">{t('au.laedt')}</p>
   {/if}
 </section>
 

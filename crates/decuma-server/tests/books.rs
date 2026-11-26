@@ -1600,3 +1600,58 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     assert_eq!(r[1]["bereit"], true, "{r}");
     i.ende().await;
 }
+
+/// A Verbindlichkeit booked by hand without Belegdaten is a row of the Eingangsrechnungen, marked,
+/// so the open rest of the list equals what the Offene Posten count as still to pay; its
+/// Belegdaten are completed without a Korrektur (nothing in the Journal changes).
+#[tokio::test]
+async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_korrektur() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("ohnedaten@example.com").await;
+    let b = i.beleg(&t, &m, "Von Hand gebucht").await;
+    let bu = i
+        .ok(&t, &m, "buchung.buchen", json!({ "datum": "2026-03-12", "text": "Material von Hand", "belege": [b["beleg_id"]],
+            "zeilen": [{ "konto": "5200", "seite": "soll", "betrag": "300.00" }, { "konto": "3300", "seite": "haben", "betrag": "300.00" }] }))
+        .await;
+    let l = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    let op = i
+        .q(
+            &t,
+            &m,
+            "offene_posten.liste",
+            json!({ "filter": { "zustand": ["offen", "guthaben"] } }),
+        )
+        .await;
+    let zeilen = l["zeilen"].as_array().unwrap();
+    let rest: decuma_core::Betrag = zeilen
+        .iter()
+        .filter_map(|z| z["rest"].as_str())
+        .map(|r| r.parse::<decuma_core::Betrag>().unwrap())
+        .sum();
+    assert_eq!(
+        rest,
+        op["summe_verbindlichkeiten"].as_str().unwrap().parse().unwrap(),
+        "{l}"
+    );
+    assert_eq!(
+        (zeilen.len(), &zeilen[0]["ohne_belegdaten"], &zeilen[0]["buchungstext"]),
+        (1, &json!(true), &json!("Material von Hand")),
+        "{l}"
+    );
+
+    let k = i
+        .ok(&t, &m, "belegdaten.korrigieren", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Material Muster KG", "belegdatum": "2026-03-10" } }))
+        .await;
+    assert!(k["storno_id"].is_null() && k["buchung_id"].is_null(), "{k}");
+    let l = i.q(&t, &m, "eingangsrechnung.liste", json!({})).await;
+    assert_eq!(
+        (
+            &l["zeilen"][0]["lieferant"],
+            &l["zeilen"][0]["ohne_belegdaten"],
+            &l["zeilen"][0]["buchung_id"]
+        ),
+        (&json!("Material Muster KG"), &json!(false), &bu["buchung_id"]),
+        "{l}"
+    );
+    i.ende().await;
+}
