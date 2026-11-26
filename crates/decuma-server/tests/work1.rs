@@ -883,20 +883,22 @@ impl I {
     }
     /// A Beleg read with these lines (none with a Kategorie).
     async fn beleg_zeilen(&self, t: &str, m: &str, n: &str, brutto: &str, zeilen: Value) -> Value {
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        let felder = json!({
+            "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+            "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f(brutto),
+            "leistung": f("Bürobedarf und Papier"),
+            "rows": zeilen,
+        });
+        self.beleg_gelesen(t, m, n, felder).await
+    }
+    /// A Beleg the reading port answers with these fields.
+    async fn beleg_gelesen(&self, t: &str, m: &str, n: &str, felder: Value) -> Value {
         let bytes = pdf(n);
         let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
-        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
-        self.fake.setzen(
-            &hash,
-            json!({
-                "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
-                "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f(brutto),
-                "leistung": f("Bürobedarf und Papier"),
-                "zeilen": zeilen,
-            }),
-        );
+        self.fake.setzen(&hash, felder);
         let d = self
-            .ok(t, m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
+            .ok(t, m, "file.store", json!({ "medientyp": "application/pdf", "inhalt": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
             .await;
         let b = self.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
         self.zustellen().await;
@@ -1123,6 +1125,179 @@ async fn the_decision_port_decides_per_line_and_asks_only_for_the_uncertain_line
         gebucht["buchung_id"].is_string(),
         "the split Vorschlag books: {gebucht}"
     );
+    i.ende().await;
+}
+
+/// The decision rests on the facts it uses: another field "bitte prüfen" does not hold it back
+/// (the Vorschlag preselects while the Vorgang waits for the check), an uncertain Aussteller does;
+/// once a person corrected the Belegdaten, the decision runs again, once, logged.
+#[tokio::test]
+async fn the_decision_ignores_unrelated_doubt_and_runs_again_once_after_a_correction() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("zweifel@example.com").await;
+    let g = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let p = |w: &str| json!({ "wert": w, "zustand": "bitte_pruefen" });
+    let zeile = json!([{ "netto": g("100.00"), "steuersatz": g("19"), "steuer": g("19.00"), "brutto": g("119.00") }]);
+    let felder = |aussteller: Value, nummer: Value| {
+        json!({ "belegart": g("rechnung"), "aussteller": aussteller, "belegdatum": g("2026-04-01"),
+                "leistungsdatum": g("2026-04-01"), "rechnungsnummer": nummer, "brutto": g("119.00"),
+                "leistung": g("Bürobedarf und Papier"), "rows": zeile })
+    };
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
+    let b = i
+        .beleg_gelesen(&t, &m, "U-1", felder(g("Energie Muster AG"), p("U-1")))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        i.entscheidung.gefragt().len(),
+        1,
+        "an unsure Rechnungsnummer is no fact of the question"
+    );
+    assert_eq!(v["state"], "gelesen", "the person checks the field first: {v}");
+    assert_eq!(
+        v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["category"],
+        "buerobedarf"
+    );
+    assert_eq!(v["proposal"]["satz"], "Energie Muster AG, 119,00 € brutto");
+    // The Eingang names the proposed Kategorie; a capture without one names no empty Kategorie.
+    let e = i.q(&t, &m, "inbox.list", json!({})).await;
+    let zeile = e["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["case_id"] == b["case_id"])
+        .unwrap();
+    assert_eq!(zeile["category"], "buerobedarf");
+    let mut leer = v["proposal"]["erfassung"].clone();
+    leer["belegdaten"]["rows"][0]["category"] = json!("");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", leer).await;
+    assert_eq!(
+        (s, r["detail"].as_str()),
+        (422, Some("Zeile 1: Wähle eine Kategorie.")),
+        "{r}"
+    );
+    let b = i
+        .beleg_gelesen(&t, &m, "U-2", felder(p("Energie Muster AG"), g("U-2")))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        i.entscheidung.gefragt().len(),
+        1,
+        "an unsure Aussteller holds the decision back"
+    );
+    assert_eq!(
+        (v["state"].as_str(), v["proposal"].is_null()),
+        (Some("gelesen"), true),
+        "{v}"
+    );
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": {
+        "aussteller": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnungsnummer": "U-2", "brutto": "119.00", "leistung": "Bürobedarf und Papier",
+        "rows": [{ "netto": "100.00", "steuersatz": "19", "steuer": "19.00", "brutto": "119.00" }] } });
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    i.zustellen().await;
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(i.entscheidung.gefragt().len(), 2, "asked once after the correction");
+    assert_eq!(v["state"], "vorgeschlagen", "{v}");
+    let mut db = i.admin().await;
+    let log: i64 = sqlx::query_scalar(
+        "select count(*) from command_log where command = 'case.propose_category' and payload->>'case_id' = $1",
+    )
+    .bind(b["case_id"].as_str().unwrap())
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(log, 2, "the reading and the correction, each logged");
+    i.ende().await;
+}
+
+/// Booking a read Beleg writes a record of the person; a value the person kept keeps the reading
+/// as its origin, only the changed one becomes theirs.
+#[tokio::test]
+async fn a_value_kept_as_read_keeps_its_origin_after_booking() {
+    let i = start().await;
+    let (t, m) = i.gmbh("herkunft@example.com").await;
+    let b = i.beleg_ohne_kategorie(&t, &m, "H-1").await;
+    i.ok(&t, &m, "buchung.record", json!({
+        "beleg_id": b["beleg_id"], "case_id": b["case_id"],
+        "belegdaten": { "aussteller": "Energie Muster GmbH", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnungsnummer": "H-1", "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19", "brutto": "119.00" }] },
+    }))
+    .await;
+    let d = &i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await["belegdaten"];
+    assert_eq!(d["quelle"], "person");
+    let quelle = |k: &str| d["origin"][k]["source"].as_str().unwrap_or("-").to_string();
+    assert_eq!(
+        [
+            "aussteller",
+            "belegdatum",
+            "rechnungsnummer",
+            "zeilen.0.netto",
+            "zeilen.0.steuersatz",
+            "zeilen.0.kategorie"
+        ]
+        .map(quelle),
+        ["person", "port", "port", "port", "port", "person"],
+        "{d}"
+    );
+    i.ende().await;
+}
+
+/// A reading that failed retryably (a rate-limited provider) leaves the Beleg unread and says
+/// so; a resend is the duplicate and points to reading it again; `beleg.read_again` reads it,
+/// once: a read Beleg is not read again.
+#[tokio::test]
+async fn a_failed_reading_is_read_again_by_command_not_by_a_resend() {
+    let i = start().await;
+    let (t, m) = i.gmbh("erneut@example.com").await;
+    let bytes = pdf("R-1");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    i.fake.setzen(
+        &hash,
+        json!({ "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"), "brutto": f("119.00") }),
+    );
+    i.fake.fail_retryable(&hash);
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
+        .await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert_eq!(
+        (b["state"].as_str(), b["belegdaten"].is_null()),
+        (Some("neu"), true),
+        "{b}"
+    );
+    assert_eq!(b["warnings"][0]["code"], "not_read", "{b}");
+    let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(
+        (beleg["can_read_again"].as_bool(), beleg["reading_failure"].as_str()),
+        (Some(true), Some("retryable")),
+        "{beleg}"
+    );
+    let nochmal = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert_eq!(nochmal["beleg_id"], b["beleg_id"], "the duplicate: {nochmal}");
+    assert!(
+        nochmal["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "read_again"),
+        "{nochmal}"
+    );
+    let r = i
+        .ok(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+        .await;
+    assert_eq!(
+        (r["state"].as_str(), r["belegdaten"]["quelle"].as_str()),
+        (Some("gelesen"), Some("port")),
+        "{r}"
+    );
+    let (s, e) = i
+        .cmd(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+        .await;
+    assert_eq!(s, 409, "{e}");
     i.ende().await;
 }
 

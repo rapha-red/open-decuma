@@ -89,6 +89,12 @@ pub trait Build: Send + Sync {
     /// the open build, so that a self-hosted instance takes no stranger; a hosted build that
     /// lets everyone sign up returns `Registrierung::Offen`. `dev` is always open by default.
     fn registrierung(&self) -> decuma_mandant::Registrierung;
+    /// How the operator runs a `decuma` subcommand on this build's server, for the one-time link
+    /// commands and the texts that name them; the services of `open` carry the same
+    /// (`decuma_mandant::ServerCommand`, default: the compose setup of the open build).
+    fn server_command(&self) -> decuma_mandant::ServerCommand {
+        decuma_mandant::ServerCommand::default()
+    }
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
     fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
         vec![takt_job(app.clone())]

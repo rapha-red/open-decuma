@@ -1857,6 +1857,7 @@ impl Command for Klaeren {
                     bewirtung: None,
                     gesellschafter_id: None,
                     erstattet: None,
+                    prepaid_period: None,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

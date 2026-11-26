@@ -142,6 +142,9 @@ struct Vorgang {
     steuer: Option<Betrag>,
     #[serde(default)]
     leistungsdatum: Option<NaiveDate>,
+    /// The Rechnung names only the calendar month of the supply (`YYYY-MM`, § 31 Abs. 4 UStDV).
+    #[serde(default)]
+    leistungszeitraum: Option<String>,
     /// A service performed over a span (§ 13b Abs. 3 UStG).
     #[serde(default)]
     leistung_von: Option<NaiveDate>,
@@ -391,6 +394,14 @@ enum Unbekannt {
 }
 
 impl Vorgang {
+    /// The day of the supply: as given, or the last day of the month the Rechnung names.
+    fn leistung(&self) -> Option<NaiveDate> {
+        self.leistungsdatum.or_else(|| {
+            self.leistungszeitraum
+                .as_deref()
+                .and_then(decuma_buchhaltung::supply_date::month_end)
+        })
+    }
     fn erhalten(&self) -> Option<NaiveDate> {
         match self.rechnung_erhalten {
             Some(Erhalten::Am(d)) => Some(d),
@@ -606,7 +617,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             g.buchung.push(Buchung {
                 schluessel: je_satz_ust(v.steuersatz.as_deref())?,
                 netto: v.netto,
-                tag: v.leistungsdatum,
+                tag: v.leistung(),
                 ..Default::default()
             });
             continue;
@@ -697,13 +708,25 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         } else {
             (v.netto, v.brutto, v.steuer)
         };
+        // Paid before a supply in a later month (no Anzahlungsrechnung): the capture asks the person
+        // for the period (supply_date::prepaid_open), the product does not decide it.
+        if key.starts_with("VST_")
+            && key != "VST_KEINE"
+            && !v.anzahlung
+            && let Some(l) = v.leistung()
+            && v.zahlungen
+                .iter()
+                .any(|z| decuma_buchhaltung::supply_date::prepaid_open(l, z.datum))
+        {
+            return Err("refused: paid before a supply in a later month; the person chooses the period".into());
+        }
         nr_index.insert(v.nr, g.buchung.len());
         g.buchung.push(Buchung {
             schluessel: key,
             netto,
             brutto,
             steuer,
-            leistung: v.leistungsdatum.or(v.eust_entstanden_am),
+            leistung: v.leistung().or(v.eust_entstanden_am),
             rechnung: v.rechnungsdatum,
             erhalten: v.erhalten(),
             eingang: v
@@ -711,7 +734,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                 .or(v.erhalten())
                 .or(v.gebucht_am)
                 .or(v.rechnungsdatum)
-                .or(v.leistungsdatum),
+                .or(v.leistung()),
             vorsteuer_abziehbar: (v.vorsteuerabzug.as_deref() == Some("keiner")).then_some(false),
             zahlung: v
                 .zahlungen
@@ -753,7 +776,7 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             continue;
         }
         // A revenue line booked with a wrong Leistungsdatum: the day it was booked with.
-        let mut leistung = v.leistungsdatum;
+        let mut leistung = v.leistung();
         let (schluessel, netto, steuer) = if let Some(d) = f.gebucht_als.strip_prefix("Erlös mit Leistungsdatum ") {
             leistung = Some(tag(d.split_whitespace().next().unwrap_or_default()));
             (je_satz_ust(v.steuersatz.as_deref())?, f.netto, f.steuer)
@@ -1370,7 +1393,7 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                 .iter()
                 .find(|x| x.nr == f.zu_vorgang)
                 .ok_or("fehlbuchung of no Vorgang")?;
-            let d = v.leistungsdatum.or(v.rechnungsdatum).ok_or("a day of the Vorgang")?;
+            let d = v.leistung().or(v.rechnungsdatum).ok_or("a day of the Vorgang")?;
             let periode = kennung(d, quartal);
             let va = k
                 .gegeben
@@ -1423,7 +1446,7 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         // Every period an event touches must be blocked somewhere.
         let mut perioden = BTreeSet::new();
         for v in &k.gegeben.vorgaenge {
-            for d in [v.leistungsdatum, v.rechnungsdatum]
+            for d in [v.leistung(), v.rechnungsdatum]
                 .into_iter()
                 .flatten()
                 .chain(v.zahlungen.iter().map(|z| z.datum))

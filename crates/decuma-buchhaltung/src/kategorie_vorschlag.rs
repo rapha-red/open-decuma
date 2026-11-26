@@ -174,9 +174,10 @@ fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_po
     }
 }
 
-/// What the Vorgang's one Beleg was read as, when it is a case for the question: a Vorgang read
-/// without doubt, with lines of which at least one has no Kategorie, and a debit (an expense)
-/// amount. `rueckfrage`: also while a Rückfrage `kategorie_waehlen` holds the Vorgang.
+/// What the Vorgang's one Beleg was read as, when it is a case for the question: lines of which
+/// at least one has no Kategorie, a debit (an expense) amount, and the facts the question uses
+/// (Aussteller, text, amounts per line) read without doubt; another field still to check does not
+/// hold the decision back. `rueckfrage`: also while a Rückfrage `kategorie_waehlen` holds the Vorgang.
 async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(Uuid, Uuid, eingang::Felder)>, Error> {
     let (zustand, vorschlag, betrieb): (String, bool, Uuid) =
         sqlx::query_as("select zustand, vorschlag is not null, betrieb_id from vorgang where id = $1")
@@ -198,15 +199,29 @@ async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(
         return Ok(None);
     };
     let f = daten.felder;
-    let fall = !f.zu_pruefen()
+    let fall = !fakten_unsicher(&f)
         && f.zeilen.iter().any(|z| z.kategorie.is_none())
         && f.belegdatum.is_some()
         && f.brutto_gesamt().is_some_and(|b| b > Betrag::ZERO);
     Ok(fall.then_some((*beleg, betrieb, f)))
 }
 
+/// A fact the question gives the provider is still "bitte prüfen": Aussteller, text, gross amount,
+/// or an amount or rate of a line.
+fn fakten_unsicher(f: &eingang::Felder) -> bool {
+    let z = |x: Option<Zustand>| x == Some(Zustand::BittePruefen);
+    z(f.aussteller.as_ref().map(|x| x.zustand))
+        || z(f.leistung.as_ref().map(|x| x.zustand))
+        || z(f.brutto.as_ref().map(|x| x.zustand))
+        || f.zeilen.iter().any(|l| {
+            [&l.netto, &l.steuersatz, &l.steuer, &l.brutto]
+                .iter()
+                .any(|x| z(x.as_ref().map(|x| x.zustand)))
+        })
+}
+
 /// Sets the Vorschlag of a Vorgang from its reading with these Kategorien on the lines (index,
-/// key, where it came from), and the state `vorgeschlagen`. False when the Vorgang is no case for
+/// key, where it came from), and the state `vorgeschlagen` (`gelesen` while a field needs a look). False when the Vorgang is no case for
 /// it any more.
 pub(crate) async fn vorschlag_setzen(
     ctx: &mut Ctx,
@@ -237,7 +252,7 @@ pub(crate) async fn vorschlag_setzen(
         .bind(crate::json(&v)?)
         .execute(ctx.db())
         .await?;
-    eingang::zustand_setzen(ctx, vorgang, "vorgeschlagen").await?;
+    eingang::zustand_setzen(ctx, vorgang, eingang::zustand_mit_vorschlag(&f)).await?;
     Ok(true)
 }
 
@@ -278,7 +293,7 @@ pub enum Ergebnis {
     Vorgeschlagen,
     /// It was not: the Vorgang waits with the Rückfrage.
     Rueckfrage,
-    /// The Vorgang is no case for the question (booked, already proposed, several lines, a field
+    /// The Vorgang is no case for the question (booked, already proposed, a fact of the question
     /// to check).
     Nichts,
     /// A debit without Beleg whose Kategorie needs one (Vorsteuer only from a Rechnung): its

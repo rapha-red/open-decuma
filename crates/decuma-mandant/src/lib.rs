@@ -23,7 +23,7 @@ pub mod team;
 pub mod voranmeldungszeitraum;
 
 pub use auth::{Mcp, Zugang};
-pub use einrichtung::{Erweiterung, NichtAngeboten, Registrierung};
+pub use einrichtung::{Erweiterung, NichtAngeboten, Registrierung, ServerCommand};
 pub use email::Einstellungen;
 pub use richtlinie::Richtlinie;
 

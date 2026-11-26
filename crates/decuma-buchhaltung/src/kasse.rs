@@ -513,6 +513,7 @@ impl Command for Eintragen {
                     bewirtung: None,
                     gesellschafter_id: None,
                     erstattet: None,
+                    prepaid_period: None,
                 };
                 let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
                 let id = r.buchung_id.ok_or_else(|| validation("not booked", "Nicht gebucht."))?;

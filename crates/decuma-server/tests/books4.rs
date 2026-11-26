@@ -1985,6 +1985,87 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
     i.ende().await;
 }
 
+/// A receipt that names no day of the supply (kb belegfunktion-und-aufbewahrung.md, "Tag der
+/// Leistung, wenn der Beleg keinen nennt", rules 4 and 6): the capture asks with the Belegdatum as
+/// the proposal, the person confirms it (also in the list of days to confirm) and it books; paid
+/// before a supply in a later month, the person chooses the period.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the_person() {
+    let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("leistungstag@example.org", "juristische_person", "soll", false)
+        .await;
+    let bon = |b: &Value, leistung: Option<&str>, bezahlt: &str| {
+        json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
+            "belegart": "kleinbetragsrechnung", "aussteller": "Muster Markt", "belegdatum": "2026-07-15", "leistungsdatum": leistung,
+            "rows": [{ "category": "buerobedarf", "brutto": "59.50", "steuersatz": "19" }] } })
+    };
+    let b = i.beleg(&t, &m, "LT-1").await;
+    let (s, f) = i.cmd(&t, &m, "buchung.record", bon(&b, None, "noch_offen")).await;
+    assert_eq!(s, 422, "{f}");
+    assert_eq!(
+        f["detail"],
+        "Zeile 1: Der Beleg nennt keinen Tag der Leistung; er bestimmt den Zeitraum für „Vorsteuer aus einer Rechnung, 19 Prozent“.",
+        "{f}"
+    );
+    assert!(
+        f["next_step"]
+            .as_str()
+            .is_some_and(|n| n.starts_with("Vorschlag: 15.07.2026, das Belegdatum. ")),
+        "{f}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "invoice_receipt.confirm",
+        json!({ "belege": [{ "beleg_id": b["beleg_id"], "supply_date": "2026-07-15", "belegdatum": "2026-07-15" }] }),
+    )
+    .await;
+    let gebucht = i.ok(&t, &m, "buchung.record", bon(&b, None, "noch_offen")).await;
+    assert!(gebucht["buchung_id"].is_string(), "{gebucht}");
+    // A ticket paid on 28 June for the journey on 2 July: the period is the person's choice.
+    let b2 = i.beleg(&t, &m, "LT-2").await;
+    let mut fahrt = json!({ "beleg_id": b2["beleg_id"], "paid": "privat_ausgelegt", "belegdaten": {
+        "belegart": "kleinbetragsrechnung", "aussteller": "Muster Bahn", "belegdatum": "2026-06-28", "leistungsdatum": "2026-07-02",
+        "rechnung_erhalten_am": "2026-06-28", "rows": [{ "category": "buerobedarf", "brutto": "59.50", "steuersatz": "19" }] } });
+    let (s, f) = i.cmd(&t, &m, "buchung.record", fahrt.clone()).await;
+    assert_eq!(
+        (
+            s,
+            f["detail"]
+                .as_str()
+                .is_some_and(|d| d.contains("vor der Leistung am 02.07.2026"))
+        ),
+        (422, true),
+        "{f}"
+    );
+    fahrt["prepaid_period"] = json!("supply");
+    let ok = i.ok(&t, &m, "buchung.record", fahrt).await;
+    assert!(ok["buchung_id"].is_string(), "{ok}");
+    // A third receipt with stored Belegdaten and no day: listed with its proposal to confirm.
+    let b3 = i.beleg(&t, &m, "LT-3").await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b3["beleg_id"], "belegdaten": bon(&b3, None, "noch_offen")["belegdaten"] }),
+    )
+    .await;
+    let offen = i.q(&t, &m, "invoice_receipt.pending", json!({})).await;
+    let o = offen["belege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["beleg_id"] == b3["beleg_id"])
+        .cloned();
+    assert_eq!(
+        o.map(|o| (o["supply_date_proposal"].clone(), o["receipt_asked"].clone())),
+        Some((json!("2026-07-15"), json!(false))),
+        "{offen}"
+    );
+    i.ende().await;
+}
+
 /// Catching up an invoice of a past month (#141; catalog ustva-vst-016, -017; kb
 /// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen"):
 /// without the day of receipt the capture asks with the Belegdatum as the proposal; one

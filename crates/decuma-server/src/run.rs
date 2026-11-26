@@ -236,7 +236,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             decuma_mcp::serve(&registry, &client, stdin, tokio::io::stdout()).await?;
         }
         Builtin::Einrichtungslink { database_url, ablage } => {
-            let befehl = "docker compose exec decuma decuma setup-link";
+            let befehl = build.server_command().line("setup-link");
+            let befehl = befehl.as_str();
             let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), befehl, async || {
                 let l = system_call(build, &database_url, &ablage, "installation.generate_setup_code", serde_json::json!({})).await?;
                 Ok(format!(
@@ -254,7 +255,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             database_url,
             ablage,
         } => {
-            let befehl = format!("docker compose exec decuma decuma reset-access {email}");
+            let befehl = build.server_command().line(&format!("reset-access {email}"));
             let aus = crate::einmal::nur_ins_terminal(std::io::stdout().is_terminal(), &befehl, async || {
                 let l = system_call(build, &database_url, &ablage, "account.reset_access", serde_json::json!({ "email": email })).await?;
                 Ok(format!(

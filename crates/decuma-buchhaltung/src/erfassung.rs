@@ -132,9 +132,13 @@ pub struct BelegdatenEingabe {
     /// Invoice datum (Books 4): full address of the issuer.
     #[serde(default)]
     pub aussteller_anschrift: Option<String>,
-    /// Invoice datum (Books 4): the issuer's Steuernummer or USt-IdNr..
+    /// Invoice datum (Books 4): the issuer's Steuernummer.
     #[serde(default)]
     pub aussteller_steuernummer: Option<String>,
+    /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
+    /// warning, never a refusal.
+    #[serde(default)]
+    pub issuer_ust_idnr: Option<String>,
     /// Invoice datum (Books 4): the recipient's name.
     #[serde(default)]
     pub empfaenger: Option<String>,
@@ -175,6 +179,7 @@ impl BelegdatenEingabe {
             skonto: feld(&self.skonto),
             aussteller_anschrift: feld(&self.aussteller_anschrift),
             aussteller_steuernummer: feld(&self.aussteller_steuernummer),
+            issuer_ust_idnr: feld(&self.issuer_ust_idnr.as_deref().map(crate::partner::normalisieren)),
             empfaenger: feld(&self.empfaenger),
             empfaenger_anschrift: feld(&self.empfaenger_anschrift),
             leistung: feld(&self.leistung),
@@ -190,8 +195,20 @@ impl BelegdatenEingabe {
                 })
                 .collect(),
             lohnsteuerbescheinigung: Default::default(),
+            supply_period: None,
+            supply_date_as_invoice_date: None,
         }
     }
+}
+
+/// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PrepaidPeriod {
+    /// With payment and Beleg.
+    Payment,
+    /// With the supply.
+    Supply,
 }
 
 /// "Wie bezahlt?": the counter-account of the Buchung.
@@ -243,6 +260,10 @@ pub struct Erfassung {
     pub gesellschafter_id: Option<Uuid>,
     #[serde(default)]
     pub erstattet: Option<bool>,
+    /// Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
+    /// payment's or the supply's); asked when absent.
+    #[serde(default)]
+    pub prepaid_period: Option<PrepaidPeriod>,
     /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
     /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
     /// berichtigte Rechnung" until incoming_invoice.receive_amendment.
@@ -337,6 +358,12 @@ pub(crate) async fn erfassen(
     if let Some(v) = &vorab {
         e.prepayment_for = e.prepayment_for.or(Some(v.kind));
         e.bezahlt = Some(Bezahlt::NochOffen);
+    }
+    // The day of the supply a person confirmed for this Beleg (invoice_receipt.confirm).
+    if e.belegdaten.leistungsdatum.is_none()
+        && let Some(b) = e.beleg_id
+    {
+        e.belegdaten.leistungsdatum = crate::rechnungsbesitz::supply_confirmed(ctx, b).await?;
     }
     let mut d = e.belegdaten.clone();
     let belegdatum = d.belegdatum.ok_or_else(|| {
@@ -469,6 +496,7 @@ pub(crate) async fn erfassen(
         None => vec![],
     };
     let mut nachtraege: Vec<(Uuid, Betrag, u32)> = vec![];
+    let bezahlt_sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
     let mut brutto_summe = Betrag::ZERO;
@@ -478,7 +506,14 @@ pub(crate) async fn erfassen(
     let mut ohne_rechnung = false;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
-        let kname = z.kategorie.as_deref().unwrap_or_default();
+        let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {
+            return Err(validation(
+                format!("line {n}: choose a Kategorie"),
+                format!("Zeile {n}: Wähle eine Kategorie."),
+            )
+            .next("Choose a Kategorie from category.list.")
+            .next_de("Wähle eine Kategorie aus der Liste."));
+        };
         let k = kategorien.iter().find(|k| k.schluessel == kname).ok_or_else(|| {
             validation(
                 format!("line {n}: no Kategorie {kname:?} is valid on {belegdatum}"),
@@ -629,6 +664,38 @@ pub(crate) async fn erfassen(
             (true, false) | (false, true) => Seite::Soll,
             _ => Seite::Haben,
         };
+        // The day of the supply decides the period of the Vorsteuer: a Beleg that names none is
+        // asked with the Belegdatum as the proposal; one paid before a supply in a later month
+        // waits for the person's choice of the period (kb belegfunktion-und-aufbewahrung.md, "Tag
+        // der Leistung, wenn der Beleg keinen nennt", rules 4 to 6).
+        let mut leistung = meldetag_einnahme
+            .filter(|_| k.richtung != "ausgabe")
+            .or(z.leistungsdatum)
+            .or(tage.leistung);
+        if regel.meldezeitraum == "leistung_und_rechnung" {
+            match (leistung, tage.rechnung) {
+                (None, Some(r)) => {
+                    let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
+                    return Err(crate::supply_date::question(r, d.belegart, brutto).error(n, &regel.bezeichnung));
+                }
+                (Some(l), Some(r)) if bezahlt_sofort && crate::supply_date::prepaid_open(l, r) => {
+                    match e.prepaid_period {
+                        Some(PrepaidPeriod::Payment) => leistung = Some(r),
+                        Some(PrepaidPeriod::Supply) => {}
+                        None => {
+                            let (zr, zl) = (DE.monat(r), DE.monat(l));
+                            return Err(validation(
+                            format!("line {n}: paid on {r} before the supply on {l}; whether the Vorsteuer counts with the payment or with the supply is yours to decide"),
+                            format!("Zeile {n}: Bezahlt am {} vor der Leistung am {}; ob die Vorsteuer mit der Zahlung ({zr}) oder mit der Leistung ({zl}) zählt, entscheidest du.", DE.tag(r), DE.tag(l)),
+                        )
+                        .next("Choose prepaid_period: payment or supply.")
+                        .next_de(format!("Wähle den Zeitraum: Zahlung ({zr}) oder Leistung ({zl}).")));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         let a = journal::ableiten(
             &plan,
             &Basis {
@@ -644,13 +711,7 @@ pub(crate) async fn erfassen(
                 vorsteuer_abziehbar: abziehbar,
                 kostenstelle_id: z.kostenstelle_id,
             },
-            &Tage {
-                leistung: meldetag_einnahme
-                    .filter(|_| k.richtung != "ausgabe")
-                    .or(z.leistungsdatum)
-                    .or(tage.leistung),
-                ..tage
-            },
+            &Tage { leistung, ..tage },
         )?;
         // The cost of an asset: net, plus the Vorsteuer that is not deductible (§ 9b Abs. 1 EStG).
         let anlage: Option<(crate::anlage::Behandlung, String)> = match (&z.wirtschaftsgut, &gwg) {
@@ -987,6 +1048,7 @@ pub(crate) async fn erfassen(
     e.vorgang_id = Some(vorgang);
     // The Belegdaten keep the amounts in the Beleg's own currency.
     let mut felder = e.belegdaten.felder();
+    ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
     let vorsteuer_aus_rechnung = zeilen.iter().any(|z| {
         z.rolle == Some(journal::Rolle::Vorsteuer) && matches!(z.steuerschluessel.as_deref(), Some("VST_19" | "VST_7"))
@@ -1034,7 +1096,7 @@ pub(crate) async fn erfassen(
         && korrektur_von.is_none()
         && let Some(andere) = eingang::inhaltsdublette(ctx, beleg, &felder).await?
     {
-        let satz = format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg"));
+        let satz = eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None);
         sqlx::query("update vorgang set vorschlag = $2 where id = $1")
             .bind(vorgang)
             .bind(json(&Vorschlag {
@@ -1120,7 +1182,7 @@ pub(crate) async fn erfassen(
                     .bind(json(&Vorschlag {
                         herkunft: vec![],
                         grund: None,
-                        satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
+                        satz: eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None),
                         erfassung: e.clone(),
                     })?)
                     .execute(ctx.db())
@@ -1715,6 +1777,9 @@ impl Command for BelegdatenKorrigieren {
             .next_de("Bestätige mit korrektur_buchen: true."));
         }
         let mut felder = p.belegdaten.felder();
+        if aktiv.is_none() {
+            ust_idnr_format(ctx, &felder).await?;
+        }
         if beleg_ist_eigen(ctx, p.beleg_id).await? {
             felder.belegart = Some(Feld {
                 wert: Belegart::Eigenbeleg,
@@ -1725,6 +1790,7 @@ impl Command for BelegdatenKorrigieren {
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
         let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
+            vorschlag_nach_korrektur(ctx, p.beleg_id, &felder).await?;
             return Ok(Korrigiert {
                 belegdaten_id,
                 storno_id: None,
@@ -1747,6 +1813,58 @@ impl Command for BelegdatenKorrigieren {
             buchung_id: neu.buchung_id,
         })
     }
+}
+
+/// The offline format check of the issuer's USt-IdNr. (kb umsatzsteuer/ust-idnr-pruefung.md,
+/// "Folgen für die Software"): a number without the format of its member state is a warning.
+async fn ust_idnr_format(ctx: &mut Ctx, f: &Felder) -> Result<(), Error> {
+    let Some(n) = f.issuer_ust_idnr.as_ref().map(|x| x.wert.clone()) else {
+        return Ok(());
+    };
+    let formate = crate::partner::ustid_formate(ctx).await?;
+    if !crate::partner::format_gueltig(&n, &formate) {
+        ctx.warn(
+            "ust_idnr_format",
+            &format!("USt-IdNr. {n} does not have the format of its member state."),
+            &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
+        );
+    }
+    Ok(())
+}
+
+/// An unbooked Vorgang waiting with its Belegdaten (gelesen or vorgeschlagen) follows the corrected
+/// record: the Vorschlag from it when every line has a Kategorie; else none, and the Event
+/// `beleg_data.corrected` lets the decision port answer the lines without one, once per correction.
+async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -> Result<(), Error> {
+    let Some(vorgang): Option<Uuid> = sqlx::query_scalar(
+        "select v.id from beleg b join vorgang v on v.id = b.vorgang_id
+         where b.id = $1 and v.zustand in ('gelesen', 'vorgeschlagen')",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?
+    else {
+        return Ok(());
+    };
+    let vs = eingang::vorschlag_aus(beleg, felder);
+    sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+        .bind(vorgang)
+        .bind(vs.as_ref().map(json).transpose()?)
+        .execute(ctx.db())
+        .await?;
+    let zustand = if vs.is_some() {
+        eingang::zustand_mit_vorschlag(felder)
+    } else {
+        "gelesen"
+    };
+    eingang::zustand_setzen(ctx, vorgang, zustand).await?;
+    if felder.zeilen.iter().any(|z| z.kategorie.is_none()) {
+        ctx.emit(
+            "beleg_data.corrected",
+            serde_json::json!({ "vorgang_id": vorgang, "beleg_id": beleg }),
+        );
+    }
+    Ok(())
 }
 
 /// Revenue paid at once under Istversteuerung: the lines whose tax the Unternehmer owes are due

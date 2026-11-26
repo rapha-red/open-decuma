@@ -1743,6 +1743,159 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 (true, "2026-03".to_string(), "2026-06".to_string()),
             )
         }
+        // The day of the supply when the Beleg names none (kb belegfunktion-und-aufbewahrung.md,
+        // "Tag der Leistung, wenn der Beleg keinen nennt"): read from the statement or the month,
+        // else the question with the Belegdatum as the proposal; the period is the later of supply
+        // and possession, nothing before the confirmation.
+        "re-eingang-022" | "re-eingang-023" | "re-eingang-024" | "re-eingang-025" => {
+            use decuma_buchhaltung::eingang::{Belegart, Feld, Felder, ZeileFelder, Zustand};
+            use decuma_buchhaltung::supply_date;
+            fn gel<T>(wert: T) -> Option<Feld<T>> {
+                Some(Feld {
+                    wert,
+                    zustand: Zustand::Gelesen,
+                })
+            }
+            let vst = r.regel("VST_19").ok_or("VST_19")?;
+            let periode = |leistung: Option<NaiveDate>, rechnung: NaiveDate, erhalten: NaiveDate| {
+                let t = decuma_buchhaltung::regeln::Tage {
+                    leistung,
+                    rechnung: Some(rechnung),
+                    erhalten: Some(erhalten),
+                    eingang: Some(erhalten),
+                };
+                decuma_buchhaltung::regeln::meldedatum(vst, &t)
+                    .ok()
+                    .flatten()
+                    .map(|d| d.format("%Y-%m").to_string())
+            };
+            let warnt = |f: &Felder, brutto: Betrag| {
+                rp::pruefen(f, brutto)
+                    .fehlend()
+                    .iter()
+                    .any(|p| p.code == "leistungszeitpunkt")
+            };
+            // An invoice with every detail of § 14 Abs. 4 Satz 1 UStG but the time of the supply.
+            let rechnung = |x: &Value, klein: bool| -> Result<(Felder, Betrag, Betrag, NaiveDate, NaiveDate), String> {
+                let datum = tag(x, "rechnungsdatum")?;
+                let erhalten = tag(x, "rechnung_erhalten").or_else(|_| tag(x, "eingang_in_decuma"))?;
+                let satz = Betrag::from(19);
+                let (netto, steuer, brutto) = match (s(x, "netto"), s(x, "brutto")) {
+                    (Some(n), _) => {
+                        let n = betrag(n);
+                        let st = betrag(s(x, "steuer").unwrap_or_default());
+                        (n, st, n + st)
+                    }
+                    (None, Some(b)) => {
+                        let b = betrag(b);
+                        let st = steuer_aus_brutto(b, satz);
+                        (b - st, st, b)
+                    }
+                    _ => return Err("netto or brutto".into()),
+                };
+                let text = |w: &str| gel(w.to_string());
+                let f = Felder {
+                    belegart: gel(if klein {
+                        Belegart::Kleinbetragsrechnung
+                    } else {
+                        Belegart::Rechnung
+                    }),
+                    aussteller: text("Muster Lieferant GmbH"),
+                    aussteller_anschrift: text("Musterweg 1, 12345 Musterstadt"),
+                    aussteller_steuernummer: text(STNR),
+                    empfaenger: text("Muster GmbH"),
+                    empfaenger_anschrift: text("Musterstraße 2, 12345 Musterstadt"),
+                    belegdatum: gel(datum),
+                    rechnungsnummer: text("R-1"),
+                    leistung: text("Wartung"),
+                    zeilen: vec![ZeileFelder {
+                        netto: gel(netto),
+                        steuersatz: gel(satz),
+                        steuer: gel(steuer),
+                        brutto: gel(brutto),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                };
+                Ok((f, steuer, brutto, datum, erhalten))
+            };
+            match id {
+                "re-eingang-022" => {
+                    for x in liste(g, "rechnungen") {
+                        let n = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+                        let e_invoice = s(x, "format").is_some_and(|f| f.contains("E-Rechnung"));
+                        let (mut f, steuer, brutto, datum, erhalten) = rechnung(x, false)?;
+                        f.supply_date_as_invoice_date = gel(true);
+                        supply_date::from_reading(&mut f, e_invoice);
+                        let soll_n = nr(e, n)?;
+                        let leistung = f.leistungsdatum.as_ref().map(|x| x.wert);
+                        if e_invoice {
+                            soll(
+                                &format!("nr {n}"),
+                                (warnt(&f, brutto), leistung),
+                                (s(soll_n, "warnung").is_some(), None),
+                            )?;
+                        } else {
+                            soll(
+                                &format!("nr {n}"),
+                                (warnt(&f, brutto), leistung, steuer, periode(leistung, datum, erhalten)),
+                                (
+                                    false,
+                                    Some(tag(soll_n, "leistungsdatum")?),
+                                    betrag(s(soll_n, "vorsteuer").unwrap_or_default()),
+                                    s(soll_n, "zeitraum").map(String::from),
+                                ),
+                            )?;
+                        }
+                    }
+                    Ok(())
+                }
+                "re-eingang-023" => {
+                    let x = g.get("rechnung").ok_or("rechnung")?;
+                    let (mut f, steuer, brutto, datum, erhalten) = rechnung(x, false)?;
+                    f.supply_period = gel("2026-03".to_string());
+                    supply_date::from_reading(&mut f, false);
+                    let leistung = f.leistungsdatum.as_ref().map(|x| x.wert);
+                    soll(
+                        "month as the time of the supply",
+                        (warnt(&f, brutto), leistung, steuer, periode(leistung, datum, erhalten)),
+                        (
+                            false,
+                            Some(tag(e, "leistungsdatum_fuer_den_zeitraum")?),
+                            betrag(s(e, "vorsteuer").unwrap_or_default()),
+                            s(e, "zeitraum").map(String::from),
+                        ),
+                    )
+                }
+                _ => {
+                    let klein = id == "re-eingang-024";
+                    let x = g.get(if klein { "beleg" } else { "rechnung" }).ok_or("beleg")?;
+                    let (f, steuer, brutto, datum, erhalten) = rechnung(x, klein)?;
+                    let q = supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), Some(brutto));
+                    let bestaetigt = e.get("mit_bestaetigung").ok_or("mit_bestaetigung")?;
+                    let leistung = Some(tag(bestaetigt, "leistungsdatum")?);
+                    soll(
+                        "question with the Belegdatum, Vorsteuer only after the confirmation",
+                        (
+                            warnt(&f, brutto),
+                            q.proposal,
+                            q.only_same_month,
+                            periode(None, datum, erhalten),
+                            steuer,
+                            periode(leistung, datum, erhalten),
+                        ),
+                        (
+                            s(e, "warnung").is_some_and(|w| w != "keine"),
+                            tag(e, "vorschlag")?,
+                            s(e, "rueckfrage").is_some_and(|r| r.contains("Monat des Belegdatums")),
+                            None,
+                            betrag(s(bestaetigt, "vorsteuer").unwrap_or_default()),
+                            s(bestaetigt, "zeitraum").map(String::from),
+                        ),
+                    )
+                }
+            }
+        }
         x => Err(format!("not expressible: no rule for {x}")),
     }
 }

@@ -164,6 +164,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bank_transaction.assign", "Bankumsatz linked", "Bankumsatz zugeordnet"),
     ("beleg.deliver", "Beleg received", "Beleg eingeliefert"),
+    ("beleg.read_again", "Beleg read again", "Beleg erneut gelesen"),
     (
         "beleg.assign",
         "Beleg added to a Buchung",

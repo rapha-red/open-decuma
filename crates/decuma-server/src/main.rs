@@ -5,7 +5,7 @@ async fn main() -> ExitCode {
     // The commands that print a one-time link print nothing else (ADR 0036).
     let link = matches!(
         std::env::args().nth(1).as_deref(),
-        Some("einrichtungslink" | "zugang-zuruecksetzen")
+        Some("setup-link" | "reset-access")
     );
     if !link {
         tracing_subscriber::fmt().with_writer(std::io::stderr).init();

@@ -878,7 +878,7 @@ Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung peri
 
 ### Events
 
-The outbox now carries: `case.ready` (a Vorgang has Belegdaten: after a reading or a correction), `reading.usage` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `decision.usage` (the same for the decision port, one per decision; `umsatz_id` instead of `beleg_id` for a debit without Beleg), `question.opened`, `buchung.posted`, `bankumsatz.eingegangen`, `transmission.result`, `release.requested`, `frist.reminder`, `filing.ready`, `webhook.paused`, `webhook.message`, `rule.paused`, plus the earlier `mandant.created`, `master_data.changed`. Fields per type: `event.types`.
+The outbox now carries: `case.ready` (a Vorgang has Belegdaten: after a reading or a correction), `reading.usage` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `beleg.reading_failed` (a reading failed; `retryable` true when the provider could not answer then and `beleg.read_again` may succeed later), `beleg_data.corrected` (a person corrected the Belegdaten of an unbooked Beleg and a line has no Kategorie: the decision port answers it once more), `decision.usage` (the same for the decision port, one per decision; `umsatz_id` instead of `beleg_id` for a debit without Beleg), `question.opened`, `buchung.posted`, `bankumsatz.eingegangen`, `transmission.result`, `release.requested`, `frist.reminder`, `filing.ready`, `webhook.paused`, `webhook.message`, `rule.paused`, plus the earlier `mandant.created`, `master_data.changed`. Fields per type: `event.types`.
 
 ### Export and isolation
 

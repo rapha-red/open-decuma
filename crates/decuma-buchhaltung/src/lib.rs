@@ -37,6 +37,7 @@ pub mod regeln;
 pub mod serie;
 pub mod skonto;
 pub mod sperre;
+pub mod supply_date;
 pub mod waehrung;
 pub mod wertabgabe;
 pub mod zahlung;
@@ -57,6 +58,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<journal::KontoAnlegen>(),
         entry::<eingang::DateiAblegen>(),
         entry::<eingang::Einliefern>(),
+        entry::<eingang::BelegReadAgain>(),
         entry::<eingang::Einstellungen>(),
         entry::<eingang::EinstellungenSetzen>(),
         entry::<eingang::EingangListe>(),
