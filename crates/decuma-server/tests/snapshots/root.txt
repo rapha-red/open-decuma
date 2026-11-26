@@ -502,7 +502,7 @@ Commands:
   jahresabschluss.offenlegung_vermerken
           Record the Offenlegung of the festgestellt Jahresabschluss: way (Hinterlegung for a Kleinstkapitalgesellschaft, or Veröffentlichung), day and the register's confirmation.
   journal.liste
-          The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto and time; with the sums of Soll and Haben; CSV one row per line.
+          The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.
   kanzlei.liste
           The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist).
   kapitalertragsteuer_anmeldung.als_uebermittelt_vermerken
