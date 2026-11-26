@@ -1146,6 +1146,7 @@ class Belegzeile(TypedDict):
     beleg_id: str
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
+    betrag_gebucht: NotRequired[Decimal | str | None]
     brutto: NotRequired[Decimal | str | None]
     buchung_ids: list[str]
     eingang_am: str

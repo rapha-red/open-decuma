@@ -1553,9 +1553,12 @@ pub struct Belegzeile {
     pub aussteller: Option<String>,
     pub belegdatum: Option<NaiveDate>,
     pub rechnungsnummer: Option<String>,
-    /// From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its
-    /// Buchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.
+    /// The gross amount of the Belegdaten.
     pub brutto: Option<Betrag>,
+    /// A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,
+    /// Forderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the
+    /// Belegdaten carry no gross amount (read as net lines).
+    pub betrag_gebucht: Option<Betrag>,
     /// A booked Beleg: bezahlt, teilweise or offen (its Offener Posten; booked without one it was
     /// paid at once). None for a Beleg not booked, an Eigenbeleg or a Kontoauszug.
     pub zahlung: Option<String>,
@@ -1582,6 +1585,7 @@ const BELEGE: Spalten = Spalten {
         "belegdatum",
         "rechnungsnummer",
         "brutto",
+        "betrag_gebucht",
         "zahlung",
         "status",
         "warum_offen",
@@ -1662,9 +1666,8 @@ impl Command for BelegeListe {
                     let rechnungsartig = !matches!(art, Some(Belegart::Eigenbeleg | Belegart::Kontoauszug));
                     let buchung = buchungen.first().filter(|_| rechnungsartig);
                     let bewegt = buchung.and_then(|b| geld.get(b));
-                    let brutto = f
-                        .brutto_gesamt()
-                        .or_else(|| bewegt.map(|g| g.0.max(g.1)).filter(|b| !b.is_zero()));
+                    let brutto = f.brutto_gesamt();
+                    let betrag_gebucht = bewegt.map(|g| g.0.max(g.1)).filter(|b| !b.is_zero());
                     let zahlung = buchung.and_then(|b| match posten.iter().find(|p| p.buchung_id == *b) {
                         Some(p) if p.rest <= Betrag::ZERO => Some("bezahlt"),
                         Some(p) if p.rest < p.betrag => Some("teilweise"),
@@ -1698,6 +1701,7 @@ impl Command for BelegeListe {
                         belegdatum: f.belegdatum.map(|x| x.wert),
                         rechnungsnummer: f.rechnungsnummer.map(|x| x.wert),
                         brutto,
+                        betrag_gebucht,
                         naechste_schritte: if status == "ohne_buchung" {
                             ["buchen", "zuordnen", "nicht_relevant"].map(String::from).to_vec()
                         } else {

@@ -9666,9 +9666,12 @@ export interface components {
             /** Format: date */
             belegdatum?: string | null;
             /**
-             * @description From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its
-             *     Buchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.
+             * @description A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,
+             *     Forderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the
+             *     Belegdaten carry no gross amount (read as net lines).
              */
+            betrag_gebucht?: string | number | null;
+            /** @description The gross amount of the Belegdaten. */
             brutto?: string | number | null;
             buchung_ids: string[];
             /** Format: date-time */

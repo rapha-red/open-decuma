@@ -5796,8 +5796,17 @@
               "null"
             ]
           },
+          "betrag_gebucht": {
+            "description": "A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,\nForderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the\nBelegdaten carry no gross amount (read as net lines).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "brutto": {
-            "description": "From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its\nBuchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.",
+            "description": "The gross amount of the Belegdaten.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",

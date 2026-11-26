@@ -1531,7 +1531,12 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     i.ok(&t, &m, "buchung.erfassen", netto(&a, "bank")).await;
     i.ok(&t, &m, "buchung.erfassen", netto(&b, "noch_offen")).await;
     let l = i.q(&t, &m, "belege.liste", json!({ "sortierung": "nummer" })).await;
-    let z = |n: usize| (l["zeilen"][n]["brutto"].as_str(), l["zeilen"][n]["zahlung"].as_str());
+    let z = |n: usize| {
+        (
+            l["zeilen"][n]["betrag_gebucht"].as_str(),
+            l["zeilen"][n]["zahlung"].as_str(),
+        )
+    };
     assert_eq!(
         (z(0), z(1)),
         ((Some("119.00"), Some("bezahlt")), (Some("119.00"), Some("offen"))),

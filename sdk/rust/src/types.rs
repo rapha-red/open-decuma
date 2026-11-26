@@ -1967,8 +1967,12 @@ pub struct Belegzeile {
     pub belegart: Option<Belegart>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub belegdatum: Option<chrono::NaiveDate>,
-    /// From the Belegdaten; for a booked Beleg whose Belegdaten carry no gross amount, what its
-    /// Buchung moves on Bank, Kasse, Forderungen, Verbindlichkeiten or the Gesellschafter.
+    /// A booked Beleg (not an Eigenbeleg or Kontoauszug): what its Buchung moves on Bank, Kasse,
+    /// Forderungen, Verbindlichkeiten or the Gesellschafter; the amount to show where the
+    /// Belegdaten carry no gross amount (read as net lines).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub betrag_gebucht: Option<rust_decimal::Decimal>,
+    /// The gross amount of the Belegdaten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<rust_decimal::Decimal>,
     pub buchung_ids: Vec<uuid::Uuid>,
