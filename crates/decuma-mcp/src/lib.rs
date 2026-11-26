@@ -62,16 +62,26 @@ fn nur_mensch(e: &decuma_commands::Entry) -> bool {
     e.human_inhaber_only || e.zweiter_faktor
 }
 
-fn angeboten(e: &decuma_commands::Entry) -> bool {
-    (e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name)) && !nur_mensch(e)
+/// What a program reaches over MCP: the Commands and queries of its Mandant, the installation's
+/// reference queries (Kategorien, Steuerschlüssel, Event types; public over REST too) and the
+/// Account queries opened to a key.
+fn reachable(e: &decuma_commands::Entry) -> bool {
+    e.scope == Scope::Mandant
+        || (e.scope == Scope::Installation && e.kind == Kind::Query)
+        || KONTO_MIT_SCHLUESSEL.contains(&e.name)
 }
 
-/// The tools for the Commands and queries of the registry in Mandant scope, restricted to
-/// `visible` when given.
+/// A tool for a program: reachable, and neither human-only nor a person's own administration
+/// (`FUER_TEAM`, whose handlers refuse programs). What a program with every Freigabeklasse sees.
+pub fn offered(e: &decuma_commands::Entry) -> bool {
+    reachable(e) && !nur_mensch(e) && !e.fuer_team
+}
+
+/// The tools for the Commands and queries a program reaches, restricted to `visible` when given.
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
     registry
         .iter()
-        .filter(|e| angeboten(e))
+        .filter(|e| offered(e))
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
             let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
@@ -192,10 +202,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     let Some(entry) = registry
         .iter()
         // The Command's own name (with a dot) is accepted too.
-        .find(|e| {
-            tool_name(e.name) == tool_name(name)
-                && (e.scope == Scope::Mandant || KONTO_MIT_SCHLUESSEL.contains(&e.name))
-        })
+        .find(|e| tool_name(e.name) == tool_name(name) && reachable(e))
     else {
         return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") }));
     };

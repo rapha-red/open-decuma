@@ -75,11 +75,16 @@ async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
     let registry = ctx.registry.clone();
     let policy = ctx.policy.clone();
     let (actor, target) = (ctx.actor.clone(), ctx.target);
-    // An API-Schlüssel also reaches the few Account queries opened to it (the Kanzlei view).
+    // An API-Schlüssel also reaches the few Account queries opened to it (the Kanzlei view); every
+    // caller reaches the installation's reference queries (Kategorien, Steuerschlüssel, Event types).
     let schluessel = matches!(actor, crate::Actor::ApiSchluessel { .. });
     let entries = registry
         .iter()
-        .filter(|e| e.scope == Scope::Mandant || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name)))
+        .filter(|e| {
+            e.scope == Scope::Mandant
+                || (e.scope == Scope::Installation && e.kind == Kind::Query)
+                || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name))
+        })
         .collect();
     policy.visible(ctx.db(), &actor, target, entries).await
 }

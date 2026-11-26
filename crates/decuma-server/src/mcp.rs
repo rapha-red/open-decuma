@@ -11,7 +11,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use decuma_cli::Problem;
-use decuma_commands::{BoxFuture, Call, Error, Kind, Sprache};
+use decuma_commands::{BoxFuture, Call, Error, Kind, Sprache, Target};
 use decuma_mcp::fehler;
 use serde_json::{Value, json};
 
@@ -186,13 +186,29 @@ impl decuma_mcp::Ruf for InProzess<'_> {
                 .registry
                 .get(name)
                 .map_or(decuma_commands::Scope::Mandant, |e| e.scope);
+            // An installation query runs as over REST (anonymous, public data), but here only for a
+            // valid credential of a program.
+            let installation = scope == decuma_commands::Scope::Installation;
+            let scope = if installation {
+                decuma_commands::Scope::Mandant
+            } else {
+                scope
+            };
             let caller = zugang(self.app).mcp(self.headers, scope).await.map_err(problem)?;
             let call = Call {
-                actor: caller.actor,
+                actor: if installation {
+                    decuma_commands::Actor::Anonymous
+                } else {
+                    caller.actor
+                },
                 session: None,
                 address: caller.address,
                 sprache: s,
-                target: caller.target,
+                target: if installation {
+                    Target::Installation
+                } else {
+                    caller.target
+                },
                 name: name.into(),
                 payload,
                 idempotency_key: None,
