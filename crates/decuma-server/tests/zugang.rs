@@ -2546,27 +2546,27 @@ async fn recovery_codes_need_the_second_factor() {
 fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
     const MARKIERT: &[&str] = &[
         "account.delete",
-        "account.update_password",
         "account.generate_recovery_codes",
         "account.second_factor.disable",
+        "account.update_password",
         "api_key.create",
         "dauerfristverlaengerung.release",
         "ebilanz.release",
         "est.release",
         "euer.release",
+        "filing.release",
         "gewerbesteuererklaerung.release",
-        "ownership.transfer",
         "kapitalertragsteuer_anmeldung.release",
         "koerperschaftsteuererklaerung.release",
         "lohnsteuer_anmeldung.release",
         "mandant.delete",
-        "filing.release",
         "oauth.consent",
+        "ownership.transfer",
         "umsatzsteuererklaerung.release",
         "zusammenfassende_meldung.release",
     ];
     // ponytail: matched by name fragment; a planned Command named otherwise needs adding here.
-    const GEPLANT: &[&str] = &["email_aendern", "email_wechseln", "uebertragen", "inhaber_wechseln"];
+    const GEPLANT: &[&str] = &["change_email", "update_email", "ownership.transfer", "change_owner"];
     let entries = decuma_server::entries();
     let mut markiert: Vec<&str> = entries.iter().filter(|e| e.zweiter_faktor).map(|e| e.name).collect();
     markiert.sort();

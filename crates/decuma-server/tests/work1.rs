@@ -762,7 +762,7 @@ fn one_command_reverses_several_buchungen_and_no_regel_issues_it() {
         })
         .map(|e| e.name)
         .collect();
-    assert_eq!(viele, ["rule.roll_back", "migration.roll_back"]);
+    assert_eq!(viele, ["migration.roll_back", "rule.roll_back"]);
     for c in viele {
         let r: decuma_arbeit::regel::RegelDaten =
             serde_json::from_value(json!({ "name": "x", "kind": "automatisierung",

@@ -754,7 +754,7 @@ impl Command for Verlauf {
         .await?;
         let mut out: Vec<Tat> = log
             .into_iter()
-            .filter(|(_, _, c, _)| !c.starts_with("bestaetigung.") && !c.starts_with("regel."))
+            .filter(|(_, _, c, _)| !c.starts_with("confirmation.") && !c.starts_with("rule."))
             .map(|(seq, at, command, r)| Tat {
                 at,
                 aktion: aktion_wort(&command, ctx.sprache).into(),

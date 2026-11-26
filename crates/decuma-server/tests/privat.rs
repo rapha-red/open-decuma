@@ -931,10 +931,10 @@ fn no_retrieval_from_the_finanzamt_and_no_forbidden_words() {
             e.name
         );
         if e.name.starts_with("est.")
-            || e.name.starts_with("erklaerung.")
-            || e.name.starts_with("angabe.")
-            || e.name.starts_with("hinweis.")
-            || e.name.starts_with("privat.")
+            || e.name.starts_with("tax_return.")
+            || e.name.starts_with("input.")
+            || e.name.starts_with("notice.")
+            || e.name.starts_with("private.")
         {
             assert!(
                 !text.contains("beratung") && !text.contains("steuerberater") && !text.contains("empfehl"),

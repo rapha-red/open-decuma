@@ -523,7 +523,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         }
         let e = nach_seq[seq];
         // Rechnungen and Mahnungen: only listed (below).
-        if ["rechnung.", "mahnung.", "serie."]
+        if ["invoice.", "dunning_notice.", "recurring_invoice."]
             .iter()
             .any(|p| e.command.starts_with(p))
         {
