@@ -1261,6 +1261,19 @@ pub struct Rueckfrage {
     /// kurs.erfassen and this rueckfrage_id.
     pub waehrung: Option<String>,
     pub monat: Option<String>,
+    /// bankumsatz_ohne_beleg: the answer the decision port proposes (ADR 0045) with its reason in
+    /// the reader's language; it takes effect only when the person answers with it
+    /// (bankumsatz.klaeren, with the Eigenbeleg).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vorschlag: Option<AntwortVorschlag>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AntwortVorschlag {
+    /// kein_beleg.
+    pub antwort: String,
+    pub kategorie: String,
+    pub grund: String,
 }
 
 fn antwort_text(code: &str, s: Sprache) -> String {
@@ -1467,6 +1480,19 @@ impl Command for VorgangLesen {
                     .unwrap_or_default(),
                 waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
                 monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
+                vorschlag: bezug.as_ref().and_then(|b| {
+                    let v = &b["vorschlag"];
+                    let codes: Vec<String> = serde_json::from_value(v["gruende"].clone()).unwrap_or_default();
+                    Some(AntwortVorschlag {
+                        antwort: v["antwort"].as_str()?.into(),
+                        kategorie: v["kategorie"].as_str()?.into(),
+                        grund: crate::kategorie_vorschlag::grund_text(
+                            crate::kategorie_vorschlag::Gegenstand::Bankumsatz,
+                            &codes,
+                            s,
+                        ),
+                    })
+                }),
             })
             .collect();
         let buchungen: Vec<(Uuid, i64, Option<Uuid>)> = sqlx::query_as(

@@ -903,6 +903,7 @@ fn antwort(wahl: &[(&str, f64)]) -> decuma_ports::Antwort {
             kosten: Some("0.0007".parse().unwrap()),
             modell: Some("beispiel-1".into()),
         }),
+        gruende: vec![],
     }
 }
 
@@ -1067,6 +1068,124 @@ async fn without_a_decision_port_a_read_beleg_without_kategorie_stays_as_it_was(
     );
     assert!(v["rueckfragen"].as_array().unwrap().is_empty());
     assert_eq!(decuma_arbeit::consumers(&i.app.exec).len(), 3);
+    i.ende().await;
+}
+
+impl I {
+    /// One Bankumsatz delivered on its own (so the decisions come in the order of the calls),
+    /// continuing the balance; returns its id and its Vorgang.
+    async fn umsatz_allein(&self, t: &str, m: &str, konto: &str, betrag: &str, name: &str, zweck: &str) -> (Value, Value) {
+        let l = self.q(t, m, "bankkonto.liste", json!({})).await;
+        let saldo: decuma_core::Betrag = l["bankkonten"][0]["saldo"]["betrag"].as_str().unwrap().parse().unwrap();
+        let ende = saldo + betrag.parse::<decuma_core::Betrag>().unwrap();
+        let r = self
+            .ok(t, m, "bankumsaetze.einliefern", json!({ "bankkonto_id": konto,
+                "anfangssaldo": { "betrag": saldo.to_string(), "datum": "2026-03-30" },
+                "endsaldo": { "betrag": ende.to_string(), "datum": "2026-03-30" },
+                "umsaetze": [{ "buchungstag": "2026-03-30", "betrag": betrag, "name": name, "verwendungszweck": zweck }] }))
+            .await;
+        self.zustellen().await;
+        let u = r["umsatz_ids"][0].clone();
+        let mut db = self.admin().await;
+        let v: Uuid = sqlx::query_scalar("select vorgang_id from bankumsatz_vorgang where umsatz_id = $1")
+            .bind(u.as_str().unwrap().parse::<Uuid>().unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        (u, self.q(t, m, "vorgang.lesen", json!({ "vorgang_id": v })).await)
+    }
+}
+
+/// A debit without Beleg and without candidate: a confident Kategorie that can be booked on an
+/// Eigenbeleg (no Vorsteuer, kb buchfuehrung/eigenbeleg.md) becomes the proposed answer of its
+/// Rückfrage with a reason from the reason codes in the reader's language; a confident Kategorie
+/// that needs a Beleg (Vorsteuer only from a Rechnung) or an unsure answer leaves the Rückfrage as
+/// it is; a credit is never asked about; usage is an Event per decision; nothing is booked until
+/// the person answers.
+#[tokio::test]
+async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("bank-entscheidung@example.com").await;
+    let k = i
+        .ok(&t, &m, "bankkonto.anlegen", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "1000.00", "eroeffnet_am": "2026-01-01" }))
+        .await;
+    let konto = k["bankkonto_id"].as_str().unwrap();
+    let mut a = antwort(&[("versicherung", 0.95)]);
+    a.gruende = vec!["gegenpartei".into(), "frei formulierter Text".into(), "text".into()];
+    i.entscheidung.danach(a);
+    let (u1, v) = i
+        .umsatz_allein(&t, &m, konto, "-89.00", "Muster Versicherung AG", "Betriebshaftpflicht 2026")
+        .await;
+    let r = &v["rueckfragen"][0];
+    assert_eq!(r["art"], "bankumsatz_ohne_beleg", "{v}");
+    assert_eq!(
+        r["vorschlag"],
+        json!({ "antwort": "kein_beleg", "kategorie": "versicherung", "grund": "vorgeschlagen anhand von Empfänger und Verwendungszweck" })
+    );
+    let gefragt = i.entscheidung.gefragt();
+    let optionen = &gefragt[0].optionen;
+    for o in ["versicherung", "bankgebuehren", "telefon_internet"] {
+        assert!(optionen.iter().any(|x| x == o), "{o} in {optionen:?}");
+    }
+    for nie in ["bewirtung", "software_eu", "erloes_inland_19", "einfuhrumsatzsteuer", "porto"] {
+        assert!(!optionen.iter().any(|x| x == nie), "{nie} is not in the closed set");
+    }
+    assert_eq!(gefragt[0].kontext["empfaenger"], "Muster Versicherung AG");
+    assert_eq!(gefragt[0].kontext["betrag"], "89.00");
+    // In English the reason reads in English.
+    let en: Value = i
+        .http
+        .post(format!("{}/v1/queries/vorgang.lesen", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("accept-language", "en")
+        .json(&json!({ "payload": { "vorgang_id": v["vorgang_id"] } }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        en["rueckfragen"][0]["vorschlag"]["grund"],
+        "proposed from the payee and the payment reference"
+    );
+    // A Kategorie that needs a Beleg: the Rückfrage as it is, without a proposal.
+    i.entscheidung.danach(antwort(&[("telefon_internet", 0.97)]));
+    let (_, v) = i
+        .umsatz_allein(&t, &m, konto, "-59.50", "Muster Telefon GmbH", "Rechnung März")
+        .await;
+    assert!(v["rueckfragen"][0]["vorschlag"].is_null(), "{v}");
+    // Unsure: the Rückfrage as it is.
+    i.entscheidung.danach(antwort(&[("beitraege", 0.3)]));
+    let (_, v) = i
+        .umsatz_allein(&t, &m, konto, "-120.00", "Muster Verband e. V.", "Jahresbeitrag")
+        .await;
+    assert!(v["rueckfragen"][0]["vorschlag"].is_null(), "{v}");
+    // A credit is not asked about.
+    let (_, v) = i
+        .umsatz_allein(&t, &m, konto, "300.00", "Kunde Muster", "Zahlung")
+        .await;
+    assert_eq!(v["rueckfragen"][0]["art"], "bankumsatz_ohne_beleg");
+    assert_eq!(i.entscheidung.gefragt().len(), 3, "three debits, three decisions");
+    let mut db = i.admin().await;
+    let verbrauch: Vec<Value> =
+        sqlx::query_scalar("select payload from event where type = 'entscheidung.verbrauch' order by seq")
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(verbrauch.len(), 3);
+    assert_eq!(
+        verbrauch[0],
+        json!({ "umsatz_id": u1, "einheiten": 321, "kosten": "0.0007", "modell": "beispiel-1" })
+    );
+    assert_eq!(i.q(&t, &m, "journal.liste", json!({})).await["gesamt"], 0, "nothing booked");
+    // The person answers with the proposal and states the Eigenbeleg: then it is booked.
+    let g = i
+        .ok(&t, &m, "bankumsatz.klaeren", json!({ "umsatz_id": u1, "antwort": "kein_beleg", "kategorie": "versicherung",
+            "eigenbeleg": { "begruendung": "Beitragsrechnung nicht auffindbar", "empfaenger": "Muster Versicherung AG", "zweck": "Betriebshaftpflicht" } }))
+        .await;
+    assert!(g["buchung_id"].is_string(), "{g}");
     i.ende().await;
 }
 

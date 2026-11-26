@@ -50,8 +50,10 @@ pub const TYPEN: &[Typ] = &[
         typ: "entscheidung.verbrauch",
         beschreibung: "ein Entscheidungsdienst Verbrauch gemeldet hat",
         beschreibung_en: "a decision provider reported usage",
+        // beleg_id for a Beleg, umsatz_id for a Bankumsatz without Beleg.
         felder: &[
             ("beleg_id", Id),
+            ("umsatz_id", Id),
             ("einheiten", Text),
             ("kosten", Text),
             ("modell", Text),
