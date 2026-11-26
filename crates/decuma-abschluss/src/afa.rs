@@ -169,11 +169,8 @@ pub fn bis_abgang(a: &Linear, wj_monat: u32, r: Rundung, abgang: NaiveDate, z: Z
 pub struct Vorschlag {
     pub schluessel: String,
     #[serde(default)]
-    #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
-    #[serde(rename = "years")]
     pub jahre: u32,
-    #[serde(rename = "origin")]
     pub herkunft: String,
     pub fundstelle: String,
     #[serde(default)]

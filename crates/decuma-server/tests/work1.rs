@@ -1092,13 +1092,8 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     let ein = i.ok(&t, &m, "inbox_webhook.create", json!({})).await;
     let ein_geheimnis = ein["secret"].as_str().unwrap().to_string();
     // A delivery, verified by scripts/verify_webhook.py.
-    i.ok(
-        &t,
-        &m,
-        "webhook.send",
-        json!({ "webhook_id": wid, "data": { "x": 1 } }),
-    )
-    .await;
+    i.ok(&t, &m, "webhook.send", json!({ "webhook_id": wid, "data": { "x": 1 } }))
+        .await;
     i.zustellen().await;
     let (h, body) = got.lock().unwrap()[0].clone();
     let f = std::env::temp_dir().join(format!("body-{}", Uuid::new_v4()));
@@ -1126,13 +1121,8 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     *code.lock().unwrap() = 500;
     let d = i.dispatcher();
     for n in 0..3 {
-        i.ok(
-            &t,
-            &m,
-            "webhook.send",
-            json!({ "webhook_id": wid, "data": { "n": n } }),
-        )
-        .await;
+        i.ok(&t, &m, "webhook.send", json!({ "webhook_id": wid, "data": { "n": n } }))
+            .await;
         for _ in 0..5 {
             d.run_once().await.unwrap();
             i.clock.set(i.clock.now() + chrono::Duration::minutes(30));

@@ -139,7 +139,7 @@ pub struct Datei {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "typ", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
 enum Eintrag {
     Parameter(Parameter),

@@ -1054,9 +1054,7 @@ pub struct Stammdaten {
 /// One gross line to write.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Satz {
-    #[serde(rename = "date")]
     pub datum: NaiveDate,
-    #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub soll: String,
     pub haben: String,

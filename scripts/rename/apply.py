@@ -112,6 +112,7 @@ def key_sub_plain(text):
 RE_FIELD = re.compile(r'^(\s*)(pub(?:\([^)]*\))?\s+)?(r#)?([a-z_][a-z0-9_]*)\s*:(?!:)')
 RE_ITEM = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(struct|enum)\s+([A-Za-z0-9_]+)')
 report = []
+R_F = {'type': 'typ', 'kind': 'art'}
 
 
 def serde_rename(path, text):
@@ -134,12 +135,14 @@ def serde_rename(path, text):
             name = m.group(2)
             scoped = M['scoped_fields'].get(name, {})
             schema = (schema or name in M['public_structs']) and not path.startswith(tuple(M['keep_paths'])) and f'{path}::{name}' not in M.get('keep_structs', [])
-            # rename an internally tagged enum's tag
+            # rename an internally tagged enum's tag (public types only; a kept type gets its tag back)
             j = len(out) - 1
             while j >= 0 and out[j].strip().startswith(('#[', '///', '//')):
                 t = re.search(r'tag = "([a-z_]+)"', out[j])
-                if t and t.group(1) in F:
+                if t and schema and t.group(1) in F:
                     out[j] = out[j].replace(f'tag = "{t.group(1)}"', f'tag = "{F[t.group(1)]}"')
+                elif t and (path.startswith(tuple(M['keep_paths'])) or f'{path}::{name}' in M.get('keep_structs', [])) and t.group(1) in R_F:
+                    out[j] = out[j].replace(f'tag = "{t.group(1)}"', f'tag = "{R_F[t.group(1)]}"')
                 j -= 1
             out.append(line)
             depth, k, existing = 1, i + 1, set()
