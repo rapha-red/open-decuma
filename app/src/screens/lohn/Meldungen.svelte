@@ -12,6 +12,8 @@
   import { zeitraumName } from '../../lib/lohn'
   import Refusal from '../../lib/Refusal.svelte'
   import SvBlatt from './SvBlatt.svelte'
+  import Checkliste from './Checkliste.svelte'
+  import { JAHRESMELDUNGEN } from '../../lib/lohn'
 
   let { id }: { id?: string } = $props()
 
@@ -26,7 +28,7 @@
   let sv = $state<Schemas['SvMeldung'][]>([])
   const blatt = $derived(id?.startsWith('sv-') ? sv.find((m) => m.schluessel === id.slice(3)) : undefined)
   async function svLaden() {
-    sv = (await query('sv_meldung.liste', { jahr })).meldungen.filter((m) => m.art !== 'jahresmeldung')
+    sv = (await query('sv_meldung.liste', { jahr })).meldungen.filter((m) => !JAHRESMELDUNGEN.includes(m.art))
   }
   // The proposal of the Anmeldungszeitraum (§ 41a Abs. 2 EStG): the person confirms it by saving.
   const v = $state({ jahr: String(jahr), art: 'vorjahr', lohnsteuer: '', monate: '12' })
@@ -142,6 +144,8 @@
   {/if}
   <p class="small"><a href="#/lohn/jahr">{t('lohn.sv.jahr')}</a></p>
 </section>
+
+<Checkliste geaendert={laden} />
 
 <section class="block">
   <h2 class="list-head">{t('lohn.v.titel')}</h2>

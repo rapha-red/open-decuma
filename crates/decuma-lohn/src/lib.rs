@@ -4,10 +4,14 @@
 
 pub mod anmeldung;
 pub mod befehle;
+pub mod checkliste;
+pub mod elstam;
+pub mod fristen;
 pub mod jahresende;
 pub mod lohnsteuer;
 pub mod minijob;
 pub mod monat;
+pub mod nicht_unterstuetzt;
 pub mod pap2026;
 pub mod sepa;
 pub mod sv;

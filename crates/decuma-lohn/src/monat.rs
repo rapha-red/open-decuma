@@ -123,6 +123,73 @@ pub struct Abrechnung {
     pub gesamtkosten: Decimal,
     /// Minijob: the flat-rate contributions and the Pauschsteuer (to the Minijob-Zentrale).
     pub minijob: Option<crate::minijob::MinijobErgebnis>,
+    /// Midijob: the pay lies in the Übergangsbereich; the contributions rest on the reduced
+    /// beitragspflichtige Einnahmen (§ 20 Abs. 2a SGB IV). The Entgeltbescheinigung names it.
+    pub uebergangsbereich: Option<Uebergangsbereich>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Uebergangsbereich {
+    /// Beitragspflichtige Einnahme of the total contribution (BE).
+    pub einnahme_gesamtbeitrag: Decimal,
+    /// Beitragspflichtige Einnahme of the employee's share (BE_AN).
+    pub einnahme_arbeitnehmeranteil: Decimal,
+}
+
+/// The contributions of a month in the Übergangsbereich (kb minijob-und-midijob.md, "Aufteilung der
+/// Beiträge" Nr. 1 to 4 and 8): every line rests on BE; the Umlagen too.
+fn midijob_beitraege(
+    w: &Werte,
+    m: &sv::Merkmale,
+    u: &sv::Umlagen,
+    arbeitsentgelt: Decimal,
+) -> Result<(sv::Beitraege, Uebergangsbereich), Error> {
+    let (be, be_an, _) = crate::minijob::uebergangsbereich(w, arbeitsentgelt, false)?;
+    let mut zeilen = Vec::new();
+    for z in crate::minijob::midijob_beitraege(w, m, be, be_an)? {
+        let satz = match z.zweig {
+            sv::Zweig::Krankenversicherung => w.d("sv.kv_satz")?,
+            sv::Zweig::Zusatzbeitrag => m.zusatzbeitragssatz,
+            sv::Zweig::Rentenversicherung => w.d("sv.rv_satz")?,
+            sv::Zweig::Arbeitslosenversicherung => w.d("sv.alv_satz")?,
+            sv::Zweig::Pflegeversicherung => w.d("sv.pv_satz")?,
+            _ => w.d("sv.pv_zuschlag")?,
+        };
+        zeilen.push(sv::Zeile {
+            zweig: z.zweig,
+            satz,
+            bemessungsgrundlage: be,
+            gekappt: false,
+            arbeitnehmer: z.arbeitnehmer,
+            arbeitgeber: z.arbeitgeber,
+        });
+    }
+    let (u1, u2, ins) = crate::minijob::midijob_umlagen(w, u, be)?;
+    for (zweig, satz, betrag) in [
+        (sv::Zweig::UmlageU1, u.satz_u1, u1),
+        (sv::Zweig::UmlageU2, u.satz_u2, u2),
+        (sv::Zweig::Insolvenzgeldumlage, w.d("sv.insolvenzgeld_satz")?, ins),
+    ] {
+        zeilen.push(sv::Zeile {
+            zweig,
+            satz,
+            bemessungsgrundlage: be,
+            gekappt: false,
+            arbeitnehmer: Decimal::ZERO,
+            arbeitgeber: betrag,
+        });
+    }
+    Ok((
+        sv::Beitraege {
+            zeilen,
+            beitragsgruppe: sv::beitragsgruppe(m),
+            ..Default::default()
+        },
+        Uebergangsbereich {
+            einnahme_gesamtbeitrag: be,
+            einnahme_arbeitnehmeranteil: be_an,
+        },
+    ))
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -184,6 +251,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
                 nettolohn: m.auszahlung,
                 gesamtkosten: m.gesamtkosten,
                 minijob: Some(m),
+                uebergangsbereich: None,
             });
             continue;
         }
@@ -192,20 +260,39 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             lohnsteuer::kappung_pruefen(w)?;
         }
         let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
-        // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the upper limit of the Übergangsbereich the
-        // pay is a Minijob or a Midijob by law, never the ordinary contributions of a run.
+        // § 8 Abs. 1 Nr. 1, § 20 Abs. 2 SGB IV: up to the Geringfügigkeitsgrenze the pay is a
+        // Minijob; above it up to the upper limit it lies in the Übergangsbereich (Midijob).
+        let grenze = w.d("minijob.geringfuegigkeitsgrenze")?;
         let obergrenze = w.d("midijob.obergrenze")?;
         let ohne_sv = p.art == Art::Geschaeftsfuehrer && p.sv.beschaeftigter == Some(false);
         let sv_pflicht = !ohne_sv
             && (p.sv.krankenversicherung != Krankenversicherung::Keine
                 || p.sv.rentenversicherung
                 || p.sv.arbeitslosenversicherung);
-        if sv_pflicht && p.arbeitslohn <= obergrenze {
+        if sv_pflicht && p.arbeitslohn <= grenze {
             return Err(Error::new(
                 Code::Validation,
-                format!("Person {}: a monthly pay up to {obergrenze} euro is a Minijob or lies in the Übergangsbereich; neither is settled in a run yet.", p.nr),
+                format!("Person {}: a monthly pay up to the Geringfügigkeitsgrenze of {grenze} euro is a Minijob.", p.nr),
             )
-            .de(format!("Person {}: Ein Monatsentgelt bis {obergrenze} Euro ist ein Minijob oder liegt im Übergangsbereich; beides wird im Lohnlauf noch nicht abgerechnet.", p.nr))
+            .de(format!("Person {}: Ein Monatsentgelt bis zur Geringfügigkeitsgrenze von {grenze} Euro ist ein Minijob.", p.nr))
+            .next("Change the kind of the Beschäftigung to Minijob.")
+            .next_de("Art der Beschäftigung auf Minijob ändern"));
+        }
+        let midijob = sv_pflicht && p.arbeitslohn <= obergrenze;
+        if midijob
+            && (p.art != Art::Angestellte
+                || p.sv.krankenversicherung != Krankenversicherung::Pflicht
+                || !p.sv.rentenversicherung
+                || !p.sv.arbeitslosenversicherung
+                || p.sv.sachsen)
+        {
+            // kb minijob-und-midijob.md: the run covers the Übergangsbereich of an Angestellte
+            // insured in every branch; Sachsen and partial insurance are not offered yet.
+            return Err(Error::new(
+                Code::Validation,
+                format!("Person {}: a pay in the Übergangsbereich is settled only for an Angestellte insured in every branch outside Sachsen.", p.nr),
+            )
+            .de(format!("Person {}: Ein Entgelt im Übergangsbereich wird nur für eine in allen Zweigen versicherte Angestellte außerhalb Sachsens abgerechnet.", p.nr))
             .next("Settle this person outside the product for now.")
             .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
         }
@@ -250,7 +337,12 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
         };
         let mut sv_m = p.sv.clone();
         sv_m.geschaeftsfuehrer = p.art == Art::Geschaeftsfuehrer;
-        let b = sv::beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn, 30)?;
+        let (b, uebergangsbereich) = if midijob {
+            let (b, u) = midijob_beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn)?;
+            (b, Some(u))
+        } else {
+            (sv::beitraege(w, &sv_m, &p.umlagen, p.arbeitslohn, 30)?, None)
+        };
         let an = b.summe_arbeitnehmer();
         let ag = b.summe_arbeitgeber_beitraege();
         let um = b.summe_umlagen();
@@ -270,6 +362,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             gesamtkosten: p.arbeitslohn + ag + um,
             beitraege: b,
             minijob: None,
+            uebergangsbereich,
         });
     }
     let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();

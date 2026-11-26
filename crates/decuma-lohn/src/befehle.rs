@@ -16,7 +16,7 @@ use crate::sv;
 use crate::werte::Werte;
 
 /// The payroll Commands and queries; Work 1 maps them to the right "Sieht Lohn".
-pub const NAMEN: [&str; 32] = [
+pub const NAMEN: [&str; 38] = [
     "lohnsteuer.berechnen",
     "krankenkasse.anlegen",
     "arbeitnehmer.anlegen",
@@ -49,6 +49,12 @@ pub const NAMEN: [&str; 32] = [
     "sv_meldung.vermerken",
     "sv_meldung.zuruecknehmen",
     "lohn.kirchensteuersatz_bestaetigen",
+    "elstam.record",
+    "elstam.list",
+    "payroll.calendar",
+    "payroll.checklist",
+    "payroll.record_checklist_step",
+    "payroll.unsupported_cases",
 ];
 
 pub fn ist_lohn(name: &str) -> bool {
@@ -90,6 +96,12 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<crate::jahresende::SvVermerken>(),
         entry::<crate::jahresende::SvZuruecknehmen>(),
         entry::<KirchensteuersatzBestaetigen>(),
+        entry::<crate::elstam::Record>(),
+        entry::<crate::elstam::List>(),
+        entry::<crate::fristen::CalendarQuery>(),
+        entry::<crate::checkliste::ChecklistQuery>(),
+        entry::<crate::checkliste::RecordStep>(),
+        entry::<crate::nicht_unterstuetzt::UnsupportedQuery>(),
     ]
 }
 
@@ -331,6 +343,14 @@ pub struct Stand {
     /// without it the reports propose 101 for confirmation (Minijob: from the run).
     #[serde(default)]
     pub personengruppe: Option<String>,
+    /// Geschäftsführer: holds shares of the GmbH (Gesellschafter-Geschäftsführer); a change of his
+    /// pay is flagged as a judgment topic unless this is false.
+    #[serde(default)]
+    pub gesellschafter: Option<bool>,
+    /// Minijob: the day the application for the exemption from the pension insurance reached the
+    /// employer; the report of the exemption follows from it.
+    #[serde(default)]
+    pub rv_exemption_received_on: Option<NaiveDate>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -388,7 +408,7 @@ fn stand_pruefen(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     Ok(())
 }
 
-async fn stand_eintragen(ctx: &mut Ctx, id: Uuid, ab: NaiveDate, s: &Stand) -> Result<(), Error> {
+pub(crate) async fn stand_eintragen(ctx: &mut Ctx, id: Uuid, ab: NaiveDate, s: &Stand) -> Result<(), Error> {
     // A state from a day of a settled month would rewrite it.
     let gesperrt: bool = sqlx::query_scalar(
         "select exists(select 1 from lohnlauf l where l.monat >= date_trunc('month', $1::date)
@@ -419,6 +439,82 @@ async fn stand_eintragen(ctx: &mut Ctx, id: Uuid, ab: NaiveDate, s: &Stand) -> R
     Ok(())
 }
 
+/// Every state of an Arbeitnehmer by its day (the newest row of a day holds).
+pub(crate) async fn staende(ctx: &mut Ctx, id: Uuid) -> Result<Vec<(NaiveDate, Stand)>, Error> {
+    let rows: Vec<(NaiveDate, Value)> = sqlx::query_as(
+        "select distinct on (gueltig_ab) gueltig_ab, daten from arbeitnehmer_stand where arbeitnehmer_id = $1
+          order by gueltig_ab, angelegt_am desc",
+    )
+    .bind(id)
+    .fetch_all(ctx.db())
+    .await?;
+    rows.into_iter()
+        .map(|(ab, d)| Ok((ab, serde_json::from_value(d).map_err(internal)?)))
+        .collect()
+}
+
+/// The monthly pay of each state as a Minijob (zero in a state of another kind).
+pub(crate) fn minijob_entgelte(staende: &[(NaiveDate, Stand)]) -> Vec<(NaiveDate, Decimal)> {
+    staende
+        .iter()
+        .map(|(ab, s)| (*ab, if s.art == Art::Minijob { s.arbeitslohn } else { Decimal::ZERO }))
+        .collect()
+}
+
+/// kb lohn/geschaeftsfuehrer-gmbh.md, "Verdeckte Gewinnausschüttung": the pay of a
+/// Gesellschafter-Geschäftsführer is flagged when it is set or changes, never assessed.
+fn gehalt_warnung(ctx: &mut Ctx, s: &Stand, vorher: Option<&Stand>) {
+    if s.art != Art::Geschaeftsfuehrer
+        || s.gesellschafter == Some(false)
+        || vorher.is_some_and(|v| v.art == Art::Geschaeftsfuehrer && v.arbeitslohn == s.arbeitslohn)
+    {
+        return;
+    }
+    ctx.warn(
+        "gesellschafter_geschaeftsfuehrer_salary",
+        "Hinweis: the amount of the salary of a Gesellschafter-Geschäftsführer and a clear agreement made in advance are a judgment topic; a part found inadequate counts as verdeckte Gewinnausschüttung and does not reduce the income (§ 8 Abs. 3 Satz 2 KStG). The product does not assess the salary.",
+        "Hinweis: Die Höhe des Gehalts eines Gesellschafter-Geschäftsführers und eine klare, im Voraus getroffene Vereinbarung sind eine Frage der Beurteilung; ein unangemessener Teil gilt als verdeckte Gewinnausschüttung und mindert das Einkommen nicht (§ 8 Abs. 3 Satz 2 KStG). Das Produkt beurteilt das Gehalt nicht.",
+    );
+}
+
+/// A Minijob is created only when its regular pay stays within the Geringfügigkeitsgrenze (the
+/// yearly forecast of a fixed monthly pay: twelve times the pay against twelve times the limit;
+/// kb lohn/minijob-und-midijob.md, "Folgen für die Software"); the refusal names the kind that fits.
+async fn minijob_prognose(ctx: &mut Ctx, ab: NaiveDate, arbeitslohn: Decimal) -> Result<(), Error> {
+    let w = werte(ctx, monatsende(ab)).await?;
+    let grenze = w.d("minijob.geringfuegigkeitsgrenze")?;
+    // A fixed monthly pay: the forecast of the year is twelve times the month.
+    if arbeitslohn <= grenze {
+        return Ok(());
+    }
+    let (art, art_de) = if arbeitslohn <= w.d("midijob.obergrenze")? {
+        ("Angestellte with a pay in the Übergangsbereich (Midijob)", "Angestellte mit Entgelt im Übergangsbereich (Midijob)")
+    } else {
+        ("Angestellte", "Angestellte")
+    };
+    Err(Error::new(
+        Code::Validation,
+        format!("The yearly pay of {} euro lies above twelve times the Geringfügigkeitsgrenze of {grenze} euro: this is no Minijob; the kind that fits is {art}.", arbeitslohn * Decimal::from(12)),
+    )
+    .de(format!(
+        "Das Jahresentgelt von {} Euro liegt über dem Zwölffachen der Geringfügigkeitsgrenze von {grenze} Euro: Das ist kein Minijob; passend ist die Art {art_de}.",
+        arbeitslohn * Decimal::from(12)
+    ))
+    .next(format!("Create the person with the kind {art}."))
+    .next_de(format!("Person mit der Art {art_de} anlegen")))
+}
+
+/// § 8 Abs. 1b SGB IV (kb lohn/minijob-und-midijob.md, "Geringfügigkeitsgrenze"): exceeding the
+/// limit unforeseeably is harmless in at most two calendar months of the Zeitjahr, each by at most
+/// the limit itself.
+fn minijob_warnung(ctx: &mut Ctx, monate: u32, grenze: Decimal) {
+    ctx.warn(
+        "minijob_limit_exceeded",
+        &format!("The pay of the Minijob lies above the Geringfügigkeitsgrenze of {grenze} euro in {monate} months of the Zeitjahr, or above twice the limit in one month. An unforeseeable excess is harmless in at most two months, each by at most the limit (§ 8 Abs. 1b SGB IV). Check the kind of the Beschäftigung: the run of this person waits for it."),
+        &format!("Das Entgelt des Minijobs liegt im Zeitjahr in {monate} Monaten über der Geringfügigkeitsgrenze von {grenze} Euro oder in einem Monat über dem Doppelten der Grenze. Ein unvorhersehbares Überschreiten ist nur in höchstens zwei Monaten und um höchstens die Grenze unschädlich (§ 8 Abs. 1b SGB IV). Prüfe die Art der Beschäftigung: Der Lohnlauf dieser Person wartet darauf."),
+    );
+}
+
 pub struct ArbeitnehmerAnlegen;
 
 impl Command for ArbeitnehmerAnlegen {
@@ -429,6 +525,10 @@ impl Command for ArbeitnehmerAnlegen {
     async fn handle(p: ArbeitnehmerNeu, ctx: &mut Ctx) -> Result<ArbeitnehmerId, Error> {
         let b = betrieb(ctx, p.betrieb_id).await?;
         stand_pruefen(ctx, &p.stand)?;
+        if p.stand.art == Art::Minijob {
+            minijob_prognose(ctx, p.gueltig_ab, p.stand.arbeitslohn).await?;
+        }
+        gehalt_warnung(ctx, &p.stand, None);
         let nr: i32 = sqlx::query_scalar("select coalesce(max(personalnummer), 0) + 1 from arbeitnehmer")
             .fetch_one(ctx.db())
             .await?;
@@ -477,7 +577,22 @@ impl Command for ArbeitnehmerAendern {
             Error::new(Code::NotFound, "no such Arbeitnehmer").de("Diesen Arbeitnehmer gibt es nicht.")
         })?;
         stand_pruefen(ctx, &p.stand)?;
+        let staende = staende(ctx, p.arbeitnehmer_id).await?;
+        let vorher = staende.iter().rev().find(|(ab, _)| *ab <= p.gueltig_ab).map(|x| &x.1);
+        gehalt_warnung(ctx, &p.stand, vorher);
         stand_eintragen(ctx, p.arbeitnehmer_id, p.gueltig_ab, &p.stand).await?;
+        if p.stand.art == Art::Minijob {
+            let w = werte(ctx, monatsende(p.gueltig_ab)).await?;
+            let grenze = w.d("minijob.geringfuegigkeitsgrenze")?;
+            let mut alle: Vec<(NaiveDate, Stand)> = staende.into_iter().filter(|(ab, _)| *ab != p.gueltig_ab).collect();
+            alle.push((p.gueltig_ab, p.stand.clone()));
+            alle.sort_by_key(|x| x.0);
+            let monat = p.gueltig_ab.with_day(1).unwrap();
+            let (n, zu_hoch) = crate::minijob::ueberschreitungen(&minijob_entgelte(&alle), monat, grenze);
+            if n > 2 || zu_hoch {
+                minijob_warnung(ctx, n, grenze);
+            }
+        }
         Ok(ArbeitnehmerId {
             arbeitnehmer_id: p.arbeitnehmer_id,
             personalnummer: nr,
@@ -581,6 +696,12 @@ pub struct Einstellungen {
     /// The Minijob-Zentrale collects the contributions by SEPA mandate: nothing is transferred.
     #[serde(default)]
     pub minijob_lastschriftmandat: bool,
+    /// The Betrieb belongs to a branch with the duty of a Sofortmeldung (§ 28a Abs. 4 SGB IV).
+    #[serde(default)]
+    pub sofortmeldung: bool,
+    /// The Unternehmensnummer of the Unfallversicherungsträger (UV-Jahresmeldung, Lohnnachweis).
+    #[serde(default)]
+    pub uv_unternehmensnummer: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -726,6 +847,11 @@ pub struct MonatPayload {
 
 /// What a run of a month reads: settings, persons employed in the month with their state valid
 /// at its end, the Einzugsstelle of each.
+async fn elstam_warnen(ctx: &mut Ctx, d: &Daten, tag: NaiveDate) -> Result<(), Error> {
+    let p: Vec<(Uuid, String, Stand)> = d.personen.iter().map(|p| (p.0, p.1.clone(), p.2.clone())).collect();
+    crate::elstam::warnen(ctx, &p, tag).await
+}
+
 struct Daten {
     betrieb: Uuid,
     monat: NaiveDate,
@@ -797,6 +923,30 @@ async fn daten(ctx: &mut Ctx, betrieb_id: Option<Uuid>, monat: &str) -> Result<D
                 message_de: e.message_de.map(|d| format!("{name}: {d}")),
                 ..e
             })?;
+        }
+        if s.art == Art::Minijob {
+            let grenze = werte.d("minijob.geringfuegigkeitsgrenze")?;
+            let alle = staende(ctx, id).await?;
+            let (n, zu_hoch) = crate::minijob::ueberschreitungen(&minijob_entgelte(&alle), m, grenze);
+            if n > 2 || zu_hoch {
+                minijob_warnung(ctx, n, grenze);
+                return Err(Error::new(
+                    Code::Conflict,
+                    format!("{name}: the Minijob pay lies above the Geringfügigkeitsgrenze in {n} months of the Zeitjahr; the kind of the Beschäftigung is to be checked first."),
+                )
+                .de(format!("{name}: Das Minijob-Entgelt liegt im Zeitjahr in {n} Monaten über der Geringfügigkeitsgrenze; zuerst ist die Art der Beschäftigung zu prüfen."))
+                .next("Change the kind (Angestellte, also in the Übergangsbereich) from the day the Minijob ended.")
+                .next_de("Art der Beschäftigung ab dem Ende des Minijobs ändern (Angestellte, auch im Übergangsbereich)"));
+            }
+            if s.arbeitslohn > grenze {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("{name}: a Minijob month above the Geringfügigkeitsgrenze is not settled in the product yet."),
+                )
+                .de(format!("{name}: Ein Minijob-Monat über der Geringfügigkeitsgrenze wird im Produkt noch nicht abgerechnet."))
+                .next("Settle this month outside the product for now.")
+                .next_de("Diesen Monat vorerst außerhalb des Produkts abrechnen"));
+            }
         }
         let mut sv_m = s.sv.clone();
         let (einzugsstelle, umlagen) = match s.krankenkasse_id {
@@ -936,6 +1086,7 @@ impl Command for Vorschau {
     async fn handle(p: MonatPayload, ctx: &mut Ctx) -> Result<VorschauAusgabe, Error> {
         let d = daten(ctx, p.betrieb_id, &p.monat).await?;
         let ergebnis = rechnen(ctx, &d)?;
+        elstam_warnen(ctx, &d, monatsende(d.monat)).await?;
         let plan = journal::plan(ctx, d.betrieb, monatsende(d.monat), false).await?;
         let mut f: Vec<Funktion> = ergebnis.buchungen.iter().map(|z| z.funktion).collect();
         f.sort();
@@ -1010,6 +1161,7 @@ impl Command for Abrechnen {
             .next("Give a day of the month as lohnzahlung.")
             .next_de("Einen Tag des Monats als Lohnzahlung angeben"));
         }
+        elstam_warnen(ctx, &d, p.lohnzahlung).await?;
         if aktiver_lauf(ctx, d.betrieb, d.monat).await?.is_some() {
             return Err(Error::new(Code::Conflict, format!("{} is settled already", p.monat))
                 .de(format!("{} ist schon abgerechnet.", p.monat))

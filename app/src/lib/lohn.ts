@@ -14,6 +14,9 @@ export type Arbeitnehmer = Schemas['ArbeitnehmerZeile']
 export type Stand = Schemas['Stand']
 export type Anmeldung = QueryResult<'lohnsteuer_anmeldung.lesen'>
 
+/** The yearly reports for the SV-Meldeportal: under Jahresende, not under Meldungen. */
+export const JAHRESMELDUNGEN: Schemas['SvMeldungsart'][] = ['jahresmeldung', 'uv_jahresmeldung', 'lohnnachweis']
+
 /** The newest state of an Arbeitnehmer. */
 export const aktuell = (a: Arbeitnehmer) => a.staende[a.staende.length - 1].stand
 

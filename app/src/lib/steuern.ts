@@ -6,6 +6,7 @@ import { darfFreigeben } from './app.svelte'
 import type { Key } from './strings'
 
 type S = Schemas
+import { zeitraumName } from './lohn'
 export type Frist = S['Frist']
 export type Fundstelle = S['Fundstelle']
 export type Schritt = S['MeldungSchritt']
@@ -44,7 +45,15 @@ export const fristZiel = (f: Frist) =>
       ? `#/steuern/verwaltung/post${f.bescheid_id ? '/' + f.bescheid_id : ''}`
       : f.meldungsart === 'feststellung' || f.meldungsart === 'offenlegung'
         ? '#/steuern/jahresabschluss'
-        : '#/steuern/verwaltung'
+        : (LOHN_ZIEL[f.meldungsart]?.(f) ?? '#/steuern/verwaltung')
+
+/** The payroll Fristen lead to the Lohn screens. */
+const LOHN_ZIEL: Record<string, (f: Frist) => string> = {
+  lohnsteuer_anmeldung: (f) => '#/lohn/meldungen/lsta-' + f.zeitraum.kennung,
+  beitragsnachweis: () => '#/lohn/meldungen',
+  sv_meldung: () => '#/lohn/meldungen',
+  elstam: () => '#/lohn/beschaeftigte',
+}
 
 /** The name of the Meldung of a Frist, for a period that has no Meldung yet; any other kind names itself. */
 export function fristTitel(f: Frist) {
@@ -52,6 +61,7 @@ export function fristTitel(f: Frist) {
   if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: k })
   if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: k })
   if (f.meldungsart === 'einspruchsfrist') return t('frist.titel.einspruch', { bescheid: k })
+  if (f.meldungsart === 'lohnsteuer_anmeldung') return t('lohn.lsta.titel', { zeitraum: zeitraumName(k) })
   const [j, p] = k.split('-')
   if (f.meldungsart !== 'umsatzsteuer_voranmeldung' || !p) return k
   return p.startsWith('Q') ? t('frist.titel.quartal', { q: p.slice(1), jahr: j }) : t('frist.titel.monat', { monat: monat(Number(p)), jahr: j })

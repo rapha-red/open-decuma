@@ -317,6 +317,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Einreichung vorbereitet",
     ),
     ("einspruch.vorbereiten", "Einspruch prepared", "Einspruch vorbereitet"),
+    ("elstam.record", "ELStAM retrieval recorded", "ELStAM-Abruf eingetragen"),
     ("email.empfangen", "E-mail received", "E-Mail empfangen"),
     (
         "email_empfang.absender_setzen",
@@ -584,6 +585,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Zahlung der Lohnabrechnung zurückgenommen",
     ),
     ("lohnlauf.abrechnen", "Payroll run settled", "Lohnlauf abgerechnet"),
+    (
+        "payroll.record_checklist_step",
+        "Payroll checklist step recorded",
+        "Schritt der Lohn-Checkliste vermerkt",
+    ),
     ("lohnlauf.korrigieren", "Payroll run corrected", "Lohnlauf korrigiert"),
     (
         "lohnsteuer_anmeldung.als_uebermittelt_vermerken",

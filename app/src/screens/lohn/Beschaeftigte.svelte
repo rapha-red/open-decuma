@@ -15,6 +15,8 @@
   import Refusal from '../../lib/Refusal.svelte'
   import Warnungen from '../../lib/Warnungen.svelte'
   import Icon from '../../lib/Icon.svelte'
+  import Elstam from './Elstam.svelte'
+  import NichtUnterstuetzt from './NichtUnterstuetzt.svelte'
 
   let { id }: { id?: string } = $props()
   const ZU = '/lohn/beschaeftigte'
@@ -218,6 +220,7 @@
       </form>
     </details>
   </section>
+  <NichtUnterstuetzt />
 {/if}
 
 {#if id === 'neu'}
@@ -304,6 +307,7 @@
           <div><dt>{t('lohn.p.konfession')}</dt><dd>{t(s.lohnsteuer.konfession ? (`lohn.konf.${s.lohnsteuer.konfession}` as Key) : 'lohn.konf.keine')}</dd></div>
           <div><dt>{t('lohn.p.elstam_am')}</dt><dd>{datum(s.elstam_abgerufen_am)}</dd></div>
         </dl>
+        <Elstam id={person.arbeitnehmer_id} lohnsteuer={s.lohnsteuer} geaendert={laden} />
       </section>
     {/if}
     <section>

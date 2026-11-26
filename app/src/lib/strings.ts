@@ -15,6 +15,7 @@ import { ZM } from './strings/zm.ts'
 import { USTREST } from './strings/ustrest.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
 import { VERWALTUNG2 } from './strings/verwaltung2.ts'
+import { LOHN2 } from './strings/lohn2.ts'
 import { RECHTSTEXTE } from './strings/rechtstexte.ts'
 import { UMSTIEG } from './strings/umstieg.ts'
 import { VERBINDEN } from './strings/verbinden.ts'
@@ -1989,6 +1990,7 @@ export const S = {
   ...VERBINDEN,
   ...VERWALTUNG,
   ...VERWALTUNG2,
+  ...LOHN2,
   ...RECHTSTEXTE,
   ...SHELL,
   ...BUECHER,

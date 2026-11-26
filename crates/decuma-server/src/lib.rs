@@ -964,18 +964,20 @@ fn seed_text(name: &str) -> Result<&'static str> {
         "muster-gmbh-jahresabschluss" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
         "muster-freiberuflerin" => include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
         "muster-gmbh-verwaltung" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-verwaltung.json"),
+        "muster-gmbh-lohn" => include_str!("../../../tests/fixtures/seeds/muster-gmbh-lohn.json"),
         other => bail!("unknown seed {other}; known: {}", SEEDS.join(", ")),
     })
 }
 
 /// The names of every seed `seed` loads; each is loaded by at least one integration test
 /// (`decuma_server::seed` in crates/decuma-server/tests).
-pub const SEEDS: [&str; 5] = [
+pub const SEEDS: [&str; 6] = [
     "muster-gmbh",
     "muster-haushalt",
     "muster-gmbh-jahresabschluss",
     "muster-freiberuflerin",
     "muster-gmbh-verwaltung",
+    "muster-gmbh-lohn",
 ];
 
 /// E-mail and password of the first person a seed registers: what `decuma dev` prints to sign in with.
@@ -1302,6 +1304,10 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
+        // Payroll is a right of its own (Work 1): a member without it sees no payroll Fristen.
+        if decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+            v.extend(decuma_lohn::fristen::fristen(ctx, jahr).await?);
+        }
         Ok(v)
     })
 }

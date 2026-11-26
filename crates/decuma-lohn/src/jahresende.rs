@@ -13,7 +13,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::befehle::{Stand, betrieb, internal};
+use crate::befehle::{Stand, betrieb};
 use crate::zahlung::{d, einstellungen, einzugsstelle};
 
 /// Active runs of a calendar year: month, Lohnzahlung, result, inputs.
@@ -293,6 +293,12 @@ pub enum SvArt {
     Anmeldung,
     Abmeldung,
     Jahresmeldung,
+    Sofortmeldung,
+    /// The exemption of a Minijob from the pension insurance.
+    RvExemption,
+    UvJahresmeldung,
+    /// The Lohnnachweis to the Unfallversicherungsträger.
+    Lohnnachweis,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -316,6 +322,8 @@ pub struct SvMeldung {
     pub formular: String,
     pub empfaenger: String,
     pub frist: Option<NaiveDate>,
+    /// The norm of the report and its Frist.
+    pub norm: String,
     pub felder: Vec<SvFeld>,
     /// What the person settles before typing: a proposed value to confirm, a value to enter.
     pub rueckfrage: Option<String>,
@@ -420,21 +428,187 @@ pub fn personenmeldungen(
     out
 }
 
+impl Personenmeldung {
+    pub fn norm(&self) -> &'static str {
+        match self.art {
+            SvArt::Anmeldung => "§ 28a Abs. 1 Nr. 1 SGB IV, § 6 DEÜV",
+            SvArt::Abmeldung => "§ 28a Abs. 1 Nr. 2 SGB IV, § 8 Abs. 1 DEÜV",
+            _ => "§ 28a Abs. 2 SGB IV, § 10 DEÜV",
+        }
+    }
+}
+
+/// What ends one reported segment of an employment and starts the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wechsel {
+    /// Between Minijob and an employment above the Geringfügigkeitsgrenze (§ 8 Abs. 3 DEÜV).
+    Geringfuegigkeit,
+    Krankenkasse,
+    Beitragsgruppe,
+    Personengruppe,
+    /// Another change of the duty (a status that starts or ends while the employment goes on).
+    Sonstig,
+}
+
+impl Wechsel {
+    /// The Abgabegrund of the Anmeldung or Abmeldung (Gemeinsames Rundschreiben, Anlage 1; kb
+    /// meldungen-zur-sozialversicherung.md, "Abgabegründe"); none where the kb does not settle
+    /// which key applies: the person chooses it in the portal.
+    pub fn grund(self, anmeldung: bool) -> Option<&'static str> {
+        match (self, anmeldung) {
+            (Wechsel::Krankenkasse, true) => Some("11"),
+            (Wechsel::Krankenkasse, false) => Some("31"),
+            (Wechsel::Beitragsgruppe, true) => Some("12"),
+            (Wechsel::Beitragsgruppe, false) => Some("32"),
+            _ => None,
+        }
+    }
+}
+
+/// A segment of an employment with one Einzugsstelle, Beitragsgruppe and Personengruppe.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Abschnitt {
+    pub von: NaiveDate,
+    pub bis: Option<NaiveDate>,
+    /// The Krankenkasse; None for the Minijob-Zentrale.
+    pub einzugsstelle: Option<Uuid>,
+    pub minijob: bool,
+    pub beitragsgruppe: String,
+    pub personengruppe: Option<String>,
+    /// How it started: None for the start of the employment.
+    pub anfang: Option<Wechsel>,
+    /// How it ended: None for the end of the employment (or still running).
+    pub folge: Option<Wechsel>,
+}
+
+/// The person has a duty to report in this state (§ 28a SGB IV): a Minijob, or any branch insured
+/// by law; a Geschäftsführer who is no Beschäftigter has none.
+pub fn meldepflichtig(s: &Stand) -> bool {
+    let ohne_sv = s.art == crate::monat::Art::Geschaeftsfuehrer && s.sv.beschaeftigter == Some(false);
+    s.art == crate::monat::Art::Minijob
+        || (!ohne_sv
+            && (s.sv.krankenversicherung != crate::sv::Krankenversicherung::Keine
+                || s.sv.rentenversicherung
+                || s.sv.arbeitslosenversicherung))
+}
+
+/// The reported segments of an employment from its states (by their first day, ordered): a new
+/// segment starts where the Einzugsstelle, the Beitragsgruppe, the Personengruppe or the side of
+/// the Geringfügigkeitsgrenze changes (§ 12 Abs. 1, § 8 Abs. 3 DEÜV).
+pub fn abschnitte(staende: &[(NaiveDate, Stand)]) -> Vec<Abschnitt> {
+    let mut out: Vec<Abschnitt> = vec![];
+    let mut offen = false;
+    for (i, (ab, s)) in staende.iter().enumerate() {
+        let von = if i == 0 { s.beginn } else { *ab };
+        if !meldepflichtig(s) {
+            if offen && let Some(l) = out.last_mut() {
+                l.bis = von.pred_opt();
+                l.folge = Some(Wechsel::Sonstig);
+            }
+            offen = false;
+            continue;
+        }
+        let minijob = s.art == crate::monat::Art::Minijob;
+        let gruppe = if minijob {
+            crate::minijob::beitragsgruppe(s.sv.krankenversicherung != crate::sv::Krankenversicherung::Privat, s.von_rv_befreit)
+        } else {
+            crate::sv::beitragsgruppe(&s.sv)
+        };
+        let neu = Abschnitt {
+            von,
+            bis: s.ende,
+            einzugsstelle: if minijob { None } else { s.krankenkasse_id },
+            minijob,
+            beitragsgruppe: gruppe,
+            personengruppe: s.personengruppe.clone(),
+            anfang: None,
+            folge: None,
+        };
+        match out.last_mut().filter(|_| offen) {
+            Some(l) => {
+                let w = if l.minijob != neu.minijob {
+                    Some(Wechsel::Geringfuegigkeit)
+                } else if l.einzugsstelle != neu.einzugsstelle {
+                    Some(Wechsel::Krankenkasse)
+                } else if l.beitragsgruppe != neu.beitragsgruppe {
+                    Some(Wechsel::Beitragsgruppe)
+                } else if l.personengruppe != neu.personengruppe {
+                    Some(Wechsel::Personengruppe)
+                } else {
+                    None
+                };
+                match w {
+                    Some(w) => {
+                        l.bis = von.pred_opt();
+                        l.folge = Some(w);
+                        out.push(Abschnitt { anfang: Some(w), ..neu });
+                    }
+                    None => l.bis = s.ende,
+                }
+            }
+            None => out.push(Abschnitt {
+                anfang: (!out.is_empty()).then_some(Wechsel::Sonstig),
+                ..neu
+            }),
+        }
+        offen = true;
+    }
+    out
+}
+
+/// The names of the Einzugsstellen of the segments (None: the Minijob-Zentrale).
+async fn kassennamen(ctx: &mut Ctx, teile: &[Abschnitt]) -> Result<std::collections::HashMap<Option<Uuid>, String>, Error> {
+    let mut out = std::collections::HashMap::new();
+    out.insert(None, "Minijob-Zentrale".to_string());
+    for t in teile {
+        if let Some(k) = t.einzugsstelle {
+            let n: Option<String> =
+                sqlx::query_scalar("select name from krankenkasse where id = $1 order by gueltig_ab desc, angelegt_am desc limit 1")
+                    .bind(k)
+                    .fetch_optional(ctx.db())
+                    .await?;
+            out.insert(Some(k), n.unwrap_or_default());
+        }
+    }
+    Ok(out)
+}
+
 /// Six weeks after a day (§§ 6, 8 Abs. 1 DEÜV; kb: 01.01.2026 gives 12.02.2026).
 fn sechs_wochen(t: NaiveDate) -> NaiveDate {
     t + Days::new(42)
 }
 
-async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Error> {
+pub(crate) async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Error> {
     let laeufe = laeufe(ctx, b, jahr).await?;
     let kalender = fristen::kalender(ctx).await?;
     let mut out = Vec::new();
     let stnr: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
         .fetch_one(ctx.db())
         .await?;
+    let sp = ctx.sprache;
+    let mut vormonat: Option<(NaiveDate, &Value)> = None;
     for (m, e, _) in &laeufe {
         let w = crate::befehle::werte(ctx, crate::befehle::monatsende(*m)).await?;
+        let vorher = vormonat
+            .filter(|(v, _)| *v + chrono::Months::new(1) == *m)
+            .map(|(_, v)| &v["beitragsnachweise"]);
+        vormonat = Some((*m, e));
         for (key, felder) in e["beitragsnachweise"].as_object().into_iter().flatten() {
+            // A fixed salary gives the same amounts every month: the Dauer-Beitragsnachweis
+            // (Kennzeichen 1) is proposed; a month that differs is pointed out (kb
+            // meldungen-zur-sozialversicherung.md, "Folgen für die Software").
+            let gleich = vorher.map(|v| &v[key] == felder);
+            let dauer = match gleich {
+                Some(true) => Some(sp.pick(
+                    "The amounts equal the previous month: with a fixed salary a Dauer-Beitragsnachweis (Kennzeichen 1) can be considered, where the portal offers it.",
+                    "Die Beträge sind gleich wie im Vormonat: Bei festem Gehalt kommt ein Dauer-Beitragsnachweis (Kennzeichen 1) in Frage, wo das Portal ihn anbietet.",
+                )),
+                Some(false) => Some(sp.pick(
+                    "The amounts differ from the previous month: a Dauer-Beitragsnachweis given before does not fit this month.",
+                    "Die Beträge weichen vom Vormonat ab: Ein früher abgegebener Dauer-Beitragsnachweis passt für diesen Monat nicht.",
+                )),
+                None => None,
+            };
             let st = einzugsstelle(ctx, key, &w, crate::befehle::monatsende(*m), false).await?;
             let (name, sitz) = (st.name, st.sitz);
             let minijob = key == "Minijob-Zentrale";
@@ -465,157 +639,332 @@ async fn liste(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<SvMeldung>, Erro
                         .ok()
                         .map(|t| t.beitragsnachweis_bis)
                 }),
+                norm: "§ 28f Abs. 3 SGB IV".into(),
                 felder: f,
+                rueckfrage: dauer.map(String::from),
+                vermerk: None,
+            });
+        }
+    }
+    // Persons: start, end, turn of the year and every change of Einzugsstelle, Beitragsgruppe,
+    // Personengruppe or across the Geringfügigkeitsgrenze, for everyone with a duty to report
+    // (§ 28a SGB IV, §§ 6, 8, 10, 12 DEÜV); a Geschäftsführer without Sozialversicherungspflicht
+    // yields none.
+    let personen: Vec<(Uuid, i32, String)> =
+        sqlx::query_as("select id, personalnummer, name from arbeitnehmer where betrieb_id = $1 order by personalnummer")
+            .bind(b)
+            .fetch_all(ctx.db())
+            .await?;
+    let sp = ctx.sprache;
+    let jan = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap();
+    let dez = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap();
+    let e_dez = einstellungen(ctx, b, dez).await?;
+    let bnr = e_dez.as_ref().and_then(|e| e.betriebsnummer.clone());
+    let uv_nr = e_dez.as_ref().and_then(|e| e.uv_unternehmensnummer.clone());
+    let sofort = e_dez.as_ref().is_some_and(|e| e.sofortmeldung);
+    let dezember_lauf = laeufe.iter().any(|(m, _, _)| m.month() == 12);
+    let mut brutto_betrieb = Decimal::ZERO;
+    let mut uv_personen = 0;
+    for (id, nr, name) in personen {
+        let staende = crate::befehle::staende(ctx, id).await?;
+        let Some((_, letzter)) = staende.last() else { continue };
+        let s = letzter.clone();
+        let mut brutto_person = Decimal::ZERO;
+        for (_, e, _) in &laeufe {
+            if let Some(a) = abrechnung(e, nr) {
+                brutto_person += d(&a["brutto"]);
+            }
+        }
+        let teile = abschnitte(&staende);
+        if teile.is_empty() {
+            continue;
+        }
+        let kassen = kassennamen(ctx, &teile).await?;
+        let portal = None;
+        let kopf = |grund: Option<&str>, t: &Abschnitt, gruppe: &Option<String>| {
+            vec![
+                feld("Abgabegrund", grund.map(String::from)),
+                feld("Name, Vorname", Some(name.clone())),
+                feld("Versicherungsnummer", portal.clone()),
+                feld("Geburtsdatum", s.geburtsdatum.map(tag)),
+                feld("Betriebsnummer des Beschäftigungsbetriebs", bnr.clone()),
+                feld("Einzugsstelle", Some(kassen.get(&t.einzugsstelle).cloned().unwrap_or_default())),
+                SvFeld {
+                    feld: "Personengruppe".into(),
+                    wert: Some(t.personengruppe.clone().unwrap_or_else(|| "101".into())),
+                    vorschlag: t.personengruppe.is_none(),
+                },
+                feld("Beitragsgruppe", gruppe.clone().or(Some(t.beitragsgruppe.clone()))),
+                feld("Tätigkeitsschlüssel", portal.clone()),
+            ]
+        };
+        let pgr_frage = sp.pick(
+            "Personengruppe 101 applies only when no other group fits (for example Auszubildende, Werkstudenten, Altersrentner, Altersteilzeit): confirm it or enter the right one in the person's master data.",
+            "Personengruppe 101 gilt nur, wenn keine andere Gruppe passt (zum Beispiel Auszubildende, Werkstudenten, Altersrentner, Altersteilzeit): bestätige sie oder trag die richtige in den Stammdaten der Person ein.",
+        );
+        for (i, t) in teile.iter().enumerate() {
+            // The keys and the pay as the runs of the segment settled them: the Entgelt subject to
+            // pension insurance (capped by the run; a Minijob's pay when pension contributions were
+            // paid on it; in the Übergangsbereich the reduced Einnahme).
+            let mut gruppe = None;
+            let (mut rv, mut kv, mut pv, mut av, mut rente) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
+            let (mut midi, mut voll) = (0, 0);
+            let mut dezember = false;
+            for (m, e, _) in &laeufe {
+                let ende = crate::befehle::monatsende(*m);
+                if ende < t.von || t.bis.is_some_and(|b| ende > b) {
+                    continue;
+                }
+                let Some(a) = abrechnung(e, nr) else { continue };
+                gruppe = a["beitraege"]["beitragsgruppe"].as_str().map(String::from).or(gruppe);
+                if a["minijob"].is_object() {
+                    if d(&a["minijob"]["rentenversicherung_gesamt"]) > Decimal::ZERO {
+                        rv += d(&a["brutto"]);
+                    }
+                } else {
+                    rv += zweig(a, "bemessungsgrundlage", &["Rentenversicherung"]);
+                }
+                if a["uebergangsbereich"].is_object() {
+                    midi += 1;
+                } else {
+                    voll += 1;
+                }
+                rente += d(&a["brutto"]);
+                kv += zweig(a, "bemessungsgrundlage", &["Krankenversicherung"]);
+                pv += zweig(a, "bemessungsgrundlage", &["Pflegeversicherung"]);
+                av += zweig(a, "bemessungsgrundlage", &["Arbeitslosenversicherung"]);
+                dezember |= m.month() == 12;
+            }
+            let mut meldungen = personenmeldungen(jahr, t.von, t.bis, dezember);
+            if i > 0 {
+                // Started by a change: no Anmeldung of a new employment (10).
+                meldungen.retain(|m| m.art != SvArt::Anmeldung);
+                if (jan..=dez).contains(&t.von)
+                    && let Some(w) = t.anfang
+                {
+                    meldungen.insert(
+                        0,
+                        Personenmeldung {
+                            art: SvArt::Anmeldung,
+                            grund: w.grund(true).unwrap_or(""),
+                            von: t.von,
+                            bis: None,
+                            frist: sechs_wochen(t.von),
+                        },
+                    );
+                }
+            }
+            for pm in meldungen {
+                let wechsel = match pm.art {
+                    SvArt::Anmeldung if i > 0 => t.anfang,
+                    SvArt::Abmeldung => t.folge,
+                    _ => None,
+                };
+                // § 8 Abs. 3 DEÜV: across the Geringfügigkeitsgrenze an Ab- and an Anmeldung within the
+                // Frist of § 6 (six weeks from the change); § 12 Abs. 1 DEÜV names no Frist the kb holds.
+                let (grund, frist, norm) = match wechsel {
+                    None => (Some(pm.grund), Some(pm.frist), pm.norm()),
+                    Some(Wechsel::Geringfuegigkeit) => {
+                        let tag_wechsel = if pm.art == SvArt::Abmeldung { pm.bis.map(|b| b + Days::new(1)) } else { Some(pm.von) };
+                        (None, tag_wechsel.map(sechs_wochen), "§ 28a Abs. 1 Nr. 18 SGB IV, § 8 Abs. 3 DEÜV")
+                    }
+                    Some(w) => (w.grund(pm.art == SvArt::Anmeldung), None, "§ 28a Abs. 1 SGB IV, § 12 Abs. 1 DEÜV"),
+                };
+                let mut f = kopf(grund, t, &gruppe);
+                let mut fragen: Vec<&str> = vec![];
+                if t.personengruppe.is_none() {
+                    fragen.push(pgr_frage);
+                }
+                if wechsel.is_some() {
+                    fragen.push(sp.pick(
+                        "A change in the employment: an Abmeldung and an Anmeldung are due. Choose the Abgabegrund in the portal where none is shown; the Frist follows the next payroll run where none is shown.",
+                        "Eine Änderung im Beschäftigungsverhältnis: eine Abmeldung und eine Anmeldung sind abzugeben. Wähle den Abgabegrund im Portal, wo keiner steht; ohne angezeigte Frist gib die Meldung mit der nächsten Lohnabrechnung ab.",
+                    ));
+                }
+                let (schluessel, titel) = match pm.art {
+                    SvArt::Anmeldung => {
+                        f.push(feld("Beginn der Beschäftigung", Some(tag(pm.von))));
+                        f.push(feld("Anschrift", None));
+                        f.push(feld("Staatsangehörigkeit", None));
+                        if i == 0 {
+                            (format!("an-{id}"), format!("Anmeldung {name}"))
+                        } else {
+                            (format!("an-{id}-{}", pm.von), format!("Anmeldung {name} ab {}", tag(pm.von)))
+                        }
+                    }
+                    art => {
+                        let von = pm.von;
+                        f.push(feld(
+                            "Zeitraum",
+                            Some(format!("{} bis {}", tag(von), tag(pm.bis.unwrap_or(von)))),
+                        ));
+                        f.push(feld(
+                            "Beitragspflichtiges Arbeitsentgelt",
+                            meldung_entgelt(rv).map(|x| x.to_string()),
+                        ));
+                        if midi > 0 {
+                            // Gemeinsames Rundschreiben Meldeverfahren, 1.1.6 (kb minijob-und-midijob.md).
+                            f.push(feld("Kennzeichen Midijob", Some(if voll == 0 { "1" } else { "2" }.into())));
+                            f.push(feld("Entgelt Rentenberechnung", Some(entgelt_melden(rente).to_string())));
+                        }
+                        if meldung_entgelt(rv).is_none() {
+                            for (z, x) in [
+                                ("Krankenversicherung", kv),
+                                ("Pflegeversicherung", pv),
+                                ("Arbeitslosenversicherung", av),
+                            ] {
+                                if !x.is_zero() {
+                                    f.push(feld(
+                                        &format!("Beitragspflichtiges Entgelt {z} im Zeitraum"),
+                                        Some(euro(x)),
+                                    ));
+                                }
+                            }
+                            fragen.push(sp.pick(
+                                "For a person without pension insurance the Entgelt is not proposed: the Entgelte subject to contributions per branch are shown; enter the value as your Einzugsstelle asks.",
+                                "Für eine Person ohne Rentenversicherungspflicht wird das Entgelt nicht vorgeschlagen: die beitragspflichtigen Entgelte je Zweig stehen darunter; trag den Wert nach den Vorgaben deiner Einzugsstelle ein.",
+                            ));
+                        }
+                        match art {
+                            SvArt::Abmeldung if t.folge.is_none() => (format!("ab-{id}"), format!("Abmeldung {name}")),
+                            SvArt::Abmeldung => (
+                                format!("ab-{id}-{}", pm.bis.unwrap_or(pm.von)),
+                                format!("Abmeldung {name} bis {}", tag(pm.bis.unwrap_or(pm.von))),
+                            ),
+                            _ => (format!("jm-{jahr}-{id}"), format!("Jahresmeldung {jahr} {name}")),
+                        }
+                    }
+                };
+                out.push(SvMeldung {
+                    schluessel,
+                    art: pm.art,
+                    titel,
+                    formular: "SV-Meldungen (Allgemein, Knappschaft, See)".into(),
+                    empfaenger: kassen.get(&t.einzugsstelle).cloned().unwrap_or_default(),
+                    frist,
+                    norm: norm.into(),
+                    felder: f,
+                    rueckfrage: (!fragen.is_empty()).then(|| fragen.join(" ")),
+                    vermerk: None,
+                });
+            }
+        }
+        // Sofortmeldung (§ 28a Abs. 4 SGB IV, § 7 DEÜV): in a branch with the duty, at the latest when
+        // the employment starts; it does not replace the Anmeldung.
+        if sofort && (jan..=dez).contains(&teile[0].von) {
+            out.push(SvMeldung {
+                schluessel: format!("so-{id}"),
+                art: SvArt::Sofortmeldung,
+                titel: format!("Sofortmeldung {name}"),
+                formular: "SV-Meldungen (Allgemein, Knappschaft, See)".into(),
+                empfaenger: "Datenstelle der Rentenversicherung".into(),
+                frist: Some(teile[0].von),
+                norm: "§ 28a Abs. 4 SGB IV, § 7 DEÜV".into(),
+                felder: vec![
+                    feld("Abgabegrund", Some("20".into())),
+                    feld("Name, Vorname", Some(name.clone())),
+                    feld("Versicherungsnummer", None),
+                    feld("Geburtsdatum", s.geburtsdatum.map(tag)),
+                    feld("Betriebsnummer des Arbeitgebers", bnr.clone()),
+                    feld("Tag der Beschäftigungsaufnahme", Some(tag(teile[0].von))),
+                ],
+                rueckfrage: Some(sp.pick(
+                    "Without a Versicherungsnummer the report names the day and place of birth and the address.",
+                    "Ohne Versicherungsnummer nennt die Meldung Tag und Ort der Geburt und die Anschrift.",
+                ).into()),
+                vermerk: None,
+            });
+        }
+        // Exemption of a Minijob from the pension insurance (§ 6 Abs. 1b and 4 SGB VI): reported with
+        // the first following run, at the latest six weeks after the application reached the employer.
+        if let Some(eingang) = staende
+            .iter()
+            .filter(|(_, x)| x.art == crate::monat::Art::Minijob && x.von_rv_befreit)
+            .find_map(|(_, x)| x.rv_exemption_received_on)
+            .filter(|e| (jan..=dez).contains(e))
+        {
+            out.push(SvMeldung {
+                schluessel: format!("rvb-{id}"),
+                art: SvArt::RvExemption,
+                titel: format!("Befreiung von der Rentenversicherungspflicht {name}"),
+                formular: "SV-Meldungen (Allgemein, Knappschaft, See)".into(),
+                empfaenger: "Minijob-Zentrale".into(),
+                frist: Some(sechs_wochen(eingang)),
+                norm: "§ 6 Abs. 1b und 4 SGB VI, § 28a Abs. 1 Nr. 11 SGB IV".into(),
+                felder: vec![
+                    feld("Abgabegrund", None),
+                    feld("Name, Vorname", Some(name.clone())),
+                    feld("Versicherungsnummer", None),
+                    feld("Betriebsnummer des Beschäftigungsbetriebs", bnr.clone()),
+                    feld("Eingang des Befreiungsantrags", Some(tag(eingang))),
+                    feld("Befreit ab", Some(tag(eingang.with_day(1).unwrap()))),
+                    feld("Beitragsgruppe", Some(crate::minijob::beitragsgruppe(true, true))),
+                ],
+                rueckfrage: Some(sp.pick(
+                    "The exemption applies from the month the application reached you when it is reported within six weeks and the Minijob-Zentrale does not object within a month; choose the kind of report in the portal.",
+                    "Die Befreiung gilt ab dem Monat, in dem dir der Antrag zuging, wenn sie innerhalb von sechs Wochen gemeldet wird und die Minijob-Zentrale nicht innerhalb eines Monats widerspricht; die Art der Meldung wählst du im Portal.",
+                ).into()),
+                vermerk: None,
+            });
+        }
+        // UV-Jahresmeldung (§ 28a Abs. 2a SGB IV): every person employed in the year, once the year is
+        // settled; the Entgelt of the Unfallversicherung and its Gefahrtarifstelle are entered in the
+        // portal, the gross pay of the Lohnkonto beside them.
+        if brutto_person > Decimal::ZERO && (dezember_lauf || s.ende.is_some_and(|e| e <= dez)) {
+            uv_personen += 1;
+            brutto_betrieb += brutto_person;
+            let von = teile[0].von.max(jan);
+            let bis = s.ende.filter(|e| *e <= dez).unwrap_or(dez);
+            out.push(SvMeldung {
+                schluessel: format!("uv-{jahr}-{id}"),
+                art: SvArt::UvJahresmeldung,
+                titel: format!("UV-Jahresmeldung {jahr} {name}"),
+                formular: "UV-Jahresmeldung (an Deutsche Rentenversicherung)".into(),
+                empfaenger: "Deutsche Rentenversicherung".into(),
+                frist: NaiveDate::from_ymd_opt(jahr + 1, 2, 16),
+                norm: "§ 28a Abs. 2a SGB IV".into(),
+                felder: vec![
+                    feld("Abgabegrund", Some("92".into())),
+                    feld("Name, Vorname", Some(name.clone())),
+                    feld("Versicherungsnummer", None),
+                    feld("Betriebsnummer des Beschäftigungsbetriebs", bnr.clone()),
+                    feld("Zeitraum", Some(format!("{} bis {}", tag(von), tag(bis)))),
+                    feld("Unternehmernummer", uv_nr.clone()),
+                    feld("Betriebsnummer des Unfallversicherungsträgers", None),
+                    feld("Beitragspflichtiges Arbeitsentgelt in der Unfallversicherung", None),
+                    feld("Gefahrtarifstelle", None),
+                    feld("Bruttoarbeitsentgelt laut Lohnkonto", Some(euro(brutto_person))),
+                ],
                 rueckfrage: None,
                 vermerk: None,
             });
         }
     }
-    // Persons: start, end and turn of the year, for everyone with a duty to report (§ 28a SGB IV);
-    // a Geschäftsführer without Sozialversicherungspflicht yields none.
-    let personen: Vec<(Uuid, i32, String, Value)> = sqlx::query_as(
-        "select a.id, a.personalnummer, a.name, s.daten from arbeitnehmer a
-           join lateral (select daten from arbeitnehmer_stand where arbeitnehmer_id = a.id
-                         order by gueltig_ab desc, angelegt_am desc limit 1) s on true
-          where a.betrieb_id = $1 order by a.personalnummer",
-    )
-    .bind(b)
-    .fetch_all(ctx.db())
-    .await?;
-    let sp = ctx.sprache;
-    let dez = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap();
-    let bnr = einstellungen(ctx, b, dez).await?.and_then(|e| e.betriebsnummer);
-    for (id, nr, name, s) in personen {
-        let s: Stand = serde_json::from_value(s).map_err(internal)?;
-        let minijob = s.art == crate::monat::Art::Minijob;
-        let ohne_sv = s.art == crate::monat::Art::Geschaeftsfuehrer && s.sv.beschaeftigter == Some(false);
-        let pflichtig = minijob
-            || (!ohne_sv
-                && (s.sv.krankenversicherung != crate::sv::Krankenversicherung::Keine
-                    || s.sv.rentenversicherung
-                    || s.sv.arbeitslosenversicherung));
-        if !pflichtig {
-            continue;
-        }
-        let empfaenger = match s.krankenkasse_id {
-            _ if minijob => "Minijob-Zentrale".to_string(),
-            Some(k) => sqlx::query_scalar::<_, String>(
-                "select name from krankenkasse where id = $1 order by gueltig_ab desc limit 1",
-            )
-            .bind(k)
-            .fetch_optional(ctx.db())
-            .await?
-            .unwrap_or_default(),
-            None => String::new(),
-        };
-        // The keys and the pay as the runs settled them: the Entgelt subject to pension
-        // insurance (capped by the run; a Minijob's pay when pension contributions were paid on it).
-        let mut gruppe = None;
-        let mut pgr = s.personengruppe.clone();
-        let (mut rv, mut kv, mut pv, mut av) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
-        let mut dezember = false;
-        for (m, e, _) in &laeufe {
-            let Some(a) = abrechnung(e, nr) else { continue };
-            gruppe = a["beitraege"]["beitragsgruppe"].as_str().map(String::from).or(gruppe);
-            if pgr.is_none() {
-                pgr = a["minijob"]["personengruppe"].as_str().map(String::from);
-            }
-            if a["minijob"].is_object() {
-                if d(&a["minijob"]["rentenversicherung_gesamt"]) > Decimal::ZERO {
-                    rv += d(&a["brutto"]);
-                }
-            } else {
-                rv += zweig(a, "bemessungsgrundlage", &["Rentenversicherung"]);
-            }
-            kv += zweig(a, "bemessungsgrundlage", &["Krankenversicherung"]);
-            pv += zweig(a, "bemessungsgrundlage", &["Pflegeversicherung"]);
-            av += zweig(a, "bemessungsgrundlage", &["Arbeitslosenversicherung"]);
-            dezember |= m.month() == 12;
-        }
-        let pgr_vorschlag = pgr.is_none();
-        let pgr = pgr.unwrap_or_else(|| "101".into());
-        let portal = None;
-        let kopf = |grund: &str| {
-            vec![
-                feld("Abgabegrund", Some(grund.into())),
-                feld("Name, Vorname", Some(name.clone())),
-                feld("Versicherungsnummer", portal.clone()),
-                feld("Geburtsdatum", s.geburtsdatum.map(tag)),
-                feld("Betriebsnummer des Beschäftigungsbetriebs", bnr.clone()),
-                feld("Einzugsstelle", Some(empfaenger.clone())),
-                SvFeld {
-                    feld: "Personengruppe".into(),
-                    wert: Some(pgr.clone()),
-                    vorschlag: pgr_vorschlag,
-                },
-                feld("Beitragsgruppe", gruppe.clone()),
-                feld("Tätigkeitsschlüssel", portal.clone()),
-            ]
-        };
-        let pgr_frage = pgr_vorschlag.then(|| {
-            sp.pick(
-                "Personengruppe 101 applies only when no other group fits (for example Auszubildende, Werkstudenten, Altersrentner, Altersteilzeit): confirm it or enter the right one in the person's master data.",
-                "Personengruppe 101 gilt nur, wenn keine andere Gruppe passt (zum Beispiel Auszubildende, Werkstudenten, Altersrentner, Altersteilzeit): bestätige sie oder trag die richtige in den Stammdaten der Person ein.",
-            )
+    // Lohnnachweis zur Unfallversicherung (§ 99 Abs. 1 SGB IV): once per year of the Betrieb.
+    if uv_personen > 0 {
+        out.push(SvMeldung {
+            schluessel: format!("ln-{jahr}"),
+            art: SvArt::Lohnnachweis,
+            titel: format!("Lohnnachweis zur Unfallversicherung {jahr}"),
+            formular: "UV-Lohnnachweis (an BG oder Unfallkasse)".into(),
+            empfaenger: "Unfallversicherungsträger".into(),
+            frist: NaiveDate::from_ymd_opt(jahr + 1, 2, 16),
+            norm: "§ 99 Abs. 1 SGB IV".into(),
+            felder: vec![
+                feld("Unternehmensnummer", uv_nr.clone()),
+                feld("Betriebsnummer des Unfallversicherungsträgers", None),
+                feld("PIN", None),
+                feld("Arbeitsentgelt je Gefahrtarifstelle", None),
+                feld("Arbeitsstunden je Gefahrtarifstelle", None),
+                feld("Zahl der Versicherten", Some(uv_personen.to_string())),
+                feld("Bruttoarbeitsentgelt laut Lohnkonten", Some(euro(brutto_betrieb))),
+            ],
+            rueckfrage: Some(sp.pick(
+                "The portal retrieves the data of your assessment with the access data of your Unfallversicherungsträger; enter the Entgelt and the hours per Gefahrtarifstelle there.",
+                "Das Portal ruft mit den Zugangsdaten deines Unfallversicherungsträgers die Veranlagungsdaten ab; trag dort Entgelt und Arbeitsstunden je Gefahrtarifstelle ein.",
+            ).into()),
+            vermerk: None,
         });
-        for pm in personenmeldungen(jahr, s.beginn, s.ende, dezember) {
-            let mut f = kopf(pm.grund);
-            let mut fragen: Vec<&str> = pgr_frage.into_iter().collect();
-            let (schluessel, titel) = match pm.art {
-                SvArt::Anmeldung => {
-                    f.push(feld("Beginn der Beschäftigung", Some(tag(pm.von))));
-                    f.push(feld("Anschrift", None));
-                    f.push(feld("Staatsangehörigkeit", None));
-                    (format!("an-{id}"), format!("Anmeldung {name}"))
-                }
-                art => {
-                    f.push(feld(
-                        "Zeitraum",
-                        Some(format!("{} bis {}", tag(pm.von), tag(pm.bis.unwrap_or(pm.von)))),
-                    ));
-                    // Without pension insurance the Entgelt to report is not settled by a rule the
-                    // product holds: no value, the bases per branch, the person enters it.
-                    f.push(feld(
-                        "Beitragspflichtiges Arbeitsentgelt",
-                        meldung_entgelt(rv).map(|x| x.to_string()),
-                    ));
-                    if meldung_entgelt(rv).is_none() {
-                        for (z, x) in [
-                            ("Krankenversicherung", kv),
-                            ("Pflegeversicherung", pv),
-                            ("Arbeitslosenversicherung", av),
-                        ] {
-                            if !x.is_zero() {
-                                f.push(feld(
-                                    &format!("Beitragspflichtiges Entgelt {z} im Zeitraum"),
-                                    Some(euro(x)),
-                                ));
-                            }
-                        }
-                        fragen.push(sp.pick(
-                            "For a person without pension insurance the Entgelt is not proposed: the Entgelte subject to contributions per branch are shown; enter the value as your Einzugsstelle asks.",
-                            "Für eine Person ohne Rentenversicherungspflicht wird das Entgelt nicht vorgeschlagen: die beitragspflichtigen Entgelte je Zweig stehen darunter; trag den Wert nach den Vorgaben deiner Einzugsstelle ein.",
-                        ));
-                    }
-                    if art == SvArt::Abmeldung {
-                        (format!("ab-{id}"), format!("Abmeldung {name}"))
-                    } else {
-                        (format!("jm-{jahr}-{id}"), format!("Jahresmeldung {jahr} {name}"))
-                    }
-                }
-            };
-            out.push(SvMeldung {
-                schluessel,
-                art: pm.art,
-                titel,
-                formular: "SV-Meldungen (Allgemein, Knappschaft, See)".into(),
-                empfaenger: empfaenger.clone(),
-                frist: Some(pm.frist),
-                felder: f,
-                rueckfrage: (!fragen.is_empty()).then(|| fragen.join(" ")),
-                vermerk: None,
-            });
-        }
     }
     let vermerke: Vec<(Uuid, String, NaiveDate)> = sqlx::query_as(
         "select id, schluessel, am from sv_meldung_vermerk where betrieb_id = $1 and zurueckgenommen_am is null",

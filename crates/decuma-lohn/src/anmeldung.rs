@@ -24,7 +24,7 @@ use crate::befehle::{
 use crate::monat::Funktion;
 
 pub const MELDUNGSART: &str = "lohnsteuer_anmeldung";
-const FORMULAR: &str = "lsta";
+pub const FORMULAR: &str = "lsta";
 
 fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
     Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)

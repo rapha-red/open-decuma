@@ -1626,3 +1626,319 @@ async fn jahresende_und_sv_meldungen() {
     );
     i.ende().await;
 }
+
+fn zeile<'a>(a: &'a Value, zweig: &str) -> (&'a str, &'a str) {
+    let z = a["beitraege"]["zeilen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["zweig"] == zweig)
+        .unwrap_or_else(|| panic!("{zweig}: {a}"));
+    (z["arbeitnehmer"].as_str().unwrap(), z["arbeitgeber"].as_str().unwrap())
+}
+
+/// A pay in the Übergangsbereich is settled in the run (kb lohn/minijob-und-midijob.md, catalog
+/// lohn-midi-002 and lohn-midi-006: 1,000 euro, contributions from BE and BE_AN, Umlagen from BE);
+/// a Minijob above the limit is refused at creation naming the kind that fits; the third month
+/// above the limit in the Zeitjahr warns and holds the run (§ 8 Abs. 1b SGB IV); the salary of a
+/// Gesellschafter-Geschäftsführer is flagged when set or changed, never assessed.
+#[tokio::test]
+async fn midijob_minijob_limit_and_gf_salary() {
+    let i = start("2026-11-10T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let kk = i
+        .ok(
+            &t,
+            &m,
+            "krankenkasse.anlegen",
+            json!({ "gueltig_ab": "2026-01-01", "name": "Muster-Krankenkasse", "betriebsnummer": "00000001",
+                    "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50" }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-01-01", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat" } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "arbeitnehmer.anlegen",
+        json!({ "name": "Mia Midi", "gueltig_ab": "2026-01-01", "stand": {
+            "art": "angestellte", "beginn": "2026-01-01", "arbeitslohn": "1000.00",
+            "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-01-02",
+            "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                    "zusatzbeitragssatz": "0", "kinder_unter_25": 1 },
+            "krankenkasse_id": kk["krankenkasse_id"] } }),
+    )
+    .await;
+    let r = i.ok(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-01" })).await;
+    let a = abrechnung(&r, 1);
+    assert_eq!(a["uebergangsbereich"]["einnahme_gesamtbeitrag"], "854.06", "{a}");
+    assert_eq!(a["uebergangsbereich"]["einnahme_arbeitnehmeranteil"], "568.36");
+    for (zweig, an, ag) in [
+        ("Rentenversicherung", "52.86", "106.00"),
+        ("Arbeitslosenversicherung", "7.39", "14.81"),
+        ("Pflegeversicherung", "10.23", "20.51"),
+        ("Krankenversicherung", "41.49", "83.21"),
+        ("Zusatzbeitrag", "8.24", "16.52"),
+        ("UmlageU1", "0", "17.08"),
+        ("UmlageU2", "0", "4.27"),
+        ("Insolvenzgeldumlage", "0", "1.28"),
+    ] {
+        let (x, y) = zeile(a, zweig);
+        assert_eq!(
+            (x.parse::<f64>().unwrap(), y),
+            (an.parse::<f64>().unwrap(), ag),
+            "{zweig}"
+        );
+    }
+
+    // Minijob: the yearly forecast above the limit is no Minijob; the refusal names the kind.
+    let mini = |lohn: &str, ab: &str| {
+        json!({ "art": "minijob", "beginn": "2026-01-01", "arbeitslohn": lohn,
+                "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": ab,
+                "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": false } })
+    };
+    let (s, r) = i
+        .cmd(&t, &m, "arbeitnehmer.anlegen", json!({ "name": "Zu viel", "gueltig_ab": "2026-01-01", "stand": mini("700.00", "2026-01-01") }))
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("Übergangsbereich"), "{r}");
+    let aus = i
+        .ok(&t, &m, "arbeitnehmer.anlegen", json!({ "name": "Aushilfe", "gueltig_ab": "2026-01-01", "stand": mini("500.00", "2026-01-01") }))
+        .await;
+    let id = aus["arbeitnehmer_id"].clone();
+    let mut letzte = Value::Null;
+    for (ab, lohn) in [
+        ("2026-03-01", "700.00"),
+        ("2026-04-01", "500.00"),
+        ("2026-06-01", "700.00"),
+        ("2026-07-01", "500.00"),
+        ("2026-09-01", "700.00"),
+    ] {
+        letzte = i
+            .ok(&t, &m, "arbeitnehmer.aendern", json!({ "arbeitnehmer_id": id, "gueltig_ab": ab, "stand": mini(lohn, ab) }))
+            .await;
+        if ab == "2026-06-01" {
+            assert!(!codes(&letzte).contains(&"minijob_limit_exceeded".to_string()), "two months are harmless: {letzte}");
+        }
+    }
+    assert!(codes(&letzte).contains(&"minijob_limit_exceeded".to_string()), "{letzte}");
+    assert!(letzte["warnungen"].to_string().contains("in 3 Monaten"), "{letzte}");
+    let (s, r) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-10" })).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+
+    // Gesellschafter-Geschäftsführer: flagged on creation and on a new pay, not on another change.
+    let gf = |lohn: &str| {
+        json!({ "art": "geschaeftsfuehrer", "beginn": "2020-01-01", "arbeitslohn": lohn,
+                "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-01-05", "gesellschafter": true,
+                "sv": { "krankenversicherung": "keine", "rentenversicherung": false, "arbeitslosenversicherung": false, "beschaeftigter": false },
+                "status_herkunft": "bescheid" })
+    };
+    let r = i.ok(&t, &m, "arbeitnehmer.anlegen", json!({ "name": "GF", "gueltig_ab": "2026-01-01", "stand": gf("6000.00") })).await;
+    assert!(codes(&r).contains(&"gesellschafter_geschaeftsfuehrer_salary".to_string()), "{r}");
+    let g = r["arbeitnehmer_id"].clone();
+    let r = i.ok(&t, &m, "arbeitnehmer.aendern", json!({ "arbeitnehmer_id": g, "gueltig_ab": "2026-12-01", "stand": gf("6000.00") })).await;
+    assert!(!codes(&r).contains(&"gesellschafter_geschaeftsfuehrer_salary".to_string()), "{r}");
+    let r = i.ok(&t, &m, "arbeitnehmer.aendern", json!({ "arbeitnehmer_id": g, "gueltig_ab": "2026-12-01", "stand": gf("8000.00") })).await;
+    assert!(codes(&r).contains(&"gesellschafter_geschaeftsfuehrer_salary".to_string()), "{r}");
+    i.ende().await;
+}
+
+/// ELStAM by hand: every retrieval stays in the history, a change becomes a new state, an old
+/// retrieval warns in the run. The payroll tasks of the year appear in fristen.liste and in the
+/// payroll calendar: ELStAM per month, Beitragsnachweis with the due day (kb: January 2026 by
+/// 25.01., due 28.01.), the Lohnsteuer-Anmeldung, the Anmeldung of Anna by 12.02.2026.
+#[tokio::test]
+async fn elstam_and_payroll_fristen() {
+    let i = start("2026-03-15T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (gf, anna) = muster(&i, &t, &m).await;
+    let r = i
+        .ok(&t, &m, "elstam.record", json!({ "arbeitnehmer_id": anna, "retrieved_on": "2026-03-02",
+             "source": "Mein ELSTER", "lohnsteuer": merkmale(Some("ev"), "0") }))
+        .await;
+    assert_eq!(r["changed"], false, "{r}");
+    let r = i
+        .ok(&t, &m, "elstam.record", json!({ "arbeitnehmer_id": anna, "retrieved_on": "2026-03-10",
+             "source": "Mein ELSTER", "valid_from": "2026-03-01",
+             "lohnsteuer": { "steuerklasse": 1, "kinderfreibetraege": "0.5", "konfession": "ev" } }))
+        .await;
+    assert_eq!(r["changed"], true, "{r}");
+    let (_, h) = i.q(&t, &m, "elstam.list", json!({ "arbeitnehmer_id": anna })).await;
+    assert_eq!(h["retrievals"].as_array().unwrap().len(), 2, "{h}");
+    let (s, v) = i.q(&t, &m, "lohnlauf.vorschau", json!({ "monat": "2026-03" })).await;
+    assert_eq!(s, 200, "{v}");
+    let alt: Vec<&Value> = v["warnungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "elstam_older_than_one_month")
+        .collect();
+    assert_eq!(alt.len(), 1, "only Martin's retrieval is old: {v}");
+    assert!(alt[0].to_string().contains("Martin"), "{v}");
+    let _ = gf;
+
+    let (s, f) = i.q(&t, &m, "fristen.liste", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "{f}");
+    let fristen = f["fristen"].as_array().unwrap();
+    let finde = |art: &str, teil: &str| {
+        fristen
+            .iter()
+            .find(|x| x["meldungsart"] == art && x["zeitraum"]["kennung"].as_str().unwrap().contains(teil))
+            .unwrap_or_else(|| panic!("{art} {teil}: {f}"))
+    };
+    let bn = finde("beitragsnachweis", "Januar 2026");
+    assert_eq!((bn["abgabe_bis"].as_str(), bn["zahlung_bis"].as_str()), (Some("2026-01-25"), Some("2026-01-28")), "{bn}");
+    assert_eq!(finde("elstam", "Januar 2026")["lage"], "erledigt", "{f}");
+    assert_eq!(finde("elstam", "März 2026")["lage"], "offen", "Martin retrieved in January only: {f}");
+    assert_eq!(finde("lohnsteuer_anmeldung", "2026-01")["abgabe_bis"], "2026-02-10");
+    assert_eq!(finde("sv_meldung", "Anmeldung Anna")["abgabe_bis"], "2026-02-12");
+    let (_, k) = i.q(&t, &m, "payroll.calendar", json!({ "jahr": 2026 })).await;
+    assert_eq!(
+        k["fristen"].as_array().unwrap().len(),
+        fristen.iter().filter(|x| ["elstam", "beitragsnachweis", "lohnsteuer_anmeldung", "sv_meldung"].contains(&x["meldungsart"].as_str().unwrap())).count(),
+        "{k}"
+    );
+    i.ende().await;
+}
+
+/// The occasions of kb lohn/meldungen-zur-sozialversicherung.md beyond start, end and turn of the
+/// year: a change of Krankenkasse gives an Abmeldung (31) and an Anmeldung (11) split at the day
+/// (§ 12 Abs. 1 DEÜV); a Minijob that becomes an employment above the limit gives an Ab- and an
+/// Anmeldung within six weeks (§ 8 Abs. 3 DEÜV); the Sofortmeldung of a branch with the duty, the
+/// exemption of a Minijob from the pension insurance (six weeks from receipt), the UV-Jahresmeldung
+/// and the Lohnnachweis (16 February) are prepared; equal months propose a Dauer-Beitragsnachweis.
+/// The checklist records its steps and lands the numbers in the settings; the unsupported cases
+/// are one list.
+#[tokio::test]
+async fn sv_occasions_checklist_and_unsupported() {
+    let i = start("2026-05-20T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (_, anna) = muster(&i, &t, &m).await;
+    i.ok(
+        &t,
+        &m,
+        "lohn.einstellungen_setzen",
+        json!({ "gueltig_ab": "2026-01-02", "einstellungen": { "land": "NW", "u1_pflichtig": true, "anmeldungszeitraum": "monat",
+                 "sofortmeldung": true, "uv_unternehmensnummer": "123456789012345" } }),
+    )
+    .await;
+    let kk2 = i
+        .ok(
+            &t,
+            &m,
+            "krankenkasse.anlegen",
+            json!({ "gueltig_ab": "2026-01-01", "name": "Zweite Krankenkasse", "betriebsnummer": "00000002",
+                    "sitz_land": "NW", "zusatzbeitragssatz": "2.90", "umlagesatz_u1": "2.00", "umlagesatz_u2": "0.50" }),
+        )
+        .await;
+    let (_, l) = i.q(&t, &m, "arbeitnehmer.liste", json!({})).await;
+    let mut anna_stand = l["arbeitnehmer"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["arbeitnehmer_id"] == anna.as_str())
+        .unwrap_or_else(|| panic!("{l}"))["staende"][0]["stand"]
+        .clone();
+    let mini = json!({ "art": "minijob", "beginn": "2026-01-01", "arbeitslohn": "500.00",
+        "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-01-01", "von_rv_befreit": true,
+        "rv_exemption_received_on": "2026-01-10",
+        "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": false } });
+    let aus = i
+        .ok(&t, &m, "arbeitnehmer.anlegen", json!({ "name": "Aushilfe", "gueltig_ab": "2026-01-01", "stand": mini }))
+        .await;
+    let kurz = i
+        .ok(&t, &m, "arbeitnehmer.anlegen", json!({ "name": "Kurz", "gueltig_ab": "2026-01-01", "stand": {
+            "art": "angestellte", "beginn": "2026-01-01", "arbeitslohn": "3000.00",
+            "lohnsteuer": merkmale(None, "0"), "elstam_abgerufen_am": "2026-01-01",
+            "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true, "zusatzbeitragssatz": "0" },
+            "krankenkasse_id": anna_stand["krankenkasse_id"] } }))
+        .await;
+    i.ok(&t, &m, "arbeitnehmer.austritt_erfassen", json!({ "arbeitnehmer_id": kurz["arbeitnehmer_id"], "ende": "2026-02-28" })).await;
+    anna_stand["krankenkasse_id"] = kk2["krankenkasse_id"].clone();
+    i.ok(&t, &m, "arbeitnehmer.aendern", json!({ "arbeitnehmer_id": anna, "gueltig_ab": "2026-04-01", "stand": anna_stand })).await;
+    let mut angestellt = mini.clone();
+    angestellt["art"] = json!("angestellte");
+    angestellt["arbeitslohn"] = json!("2500.00");
+    angestellt["von_rv_befreit"] = json!(false);
+    angestellt["sv"]["arbeitslosenversicherung"] = json!(true);
+    angestellt["krankenkasse_id"] = kk2["krankenkasse_id"].clone();
+    i.ok(&t, &m, "arbeitnehmer.aendern", json!({ "arbeitnehmer_id": aus["arbeitnehmer_id"], "gueltig_ab": "2026-05-01", "stand": angestellt })).await;
+    for (mo, tag) in [("2026-01", "2026-01-30"), ("2026-02", "2026-02-27"), ("2026-03", "2026-03-31"), ("2026-04", "2026-04-30")] {
+        i.ok(&t, &m, "lohnlauf.abrechnen", json!({ "monat": mo, "lohnzahlung": tag })).await;
+    }
+    let (s, l) = i.q(&t, &m, "sv_meldung.liste", json!({ "jahr": 2026 })).await;
+    assert_eq!(s, 200, "{l}");
+    let ms = l["meldungen"].as_array().unwrap();
+    let mel = |k: &str| {
+        ms.iter()
+            .find(|x| x["schluessel"].as_str().unwrap().starts_with(k))
+            .unwrap_or_else(|| panic!("{k}: {l}"))
+    };
+    let wert = |x: &Value, f: &str| x["felder"].as_array().unwrap().iter().find(|y| y["feld"] == f).map(|y| y["wert"].clone()).unwrap_or(Value::Null);
+    let ab = mel(&format!("ab-{anna}-2026-03-31"));
+    assert_eq!((wert(ab, "Abgabegrund"), wert(ab, "Beitragspflichtiges Arbeitsentgelt")), (json!("31"), json!("15000")), "{ab}");
+    assert_eq!(wert(ab, "Einzugsstelle"), "Muster-Krankenkasse");
+    assert!(ab["frist"].is_null(), "{ab}");
+    let an = mel(&format!("an-{anna}-2026-04-01"));
+    assert_eq!((wert(an, "Abgabegrund"), wert(an, "Einzugsstelle")), (json!("11"), json!("Zweite Krankenkasse")), "{an}");
+    let id = aus["arbeitnehmer_id"].as_str().unwrap();
+    let ab = mel(&format!("ab-{id}-2026-04-30"));
+    let an = mel(&format!("an-{id}-2026-05-01"));
+    assert_eq!((ab["frist"].as_str(), an["frist"].as_str()), (Some("2026-06-12"), Some("2026-06-12")), "{ab} {an}");
+    assert!(wert(ab, "Abgabegrund").is_null() && ab["rueckfrage"].is_string(), "{ab}");
+    assert_eq!(mel(&format!("rvb-{id}"))["frist"], "2026-02-21");
+    assert_eq!(mel(&format!("so-{anna}"))["frist"], "2026-01-01");
+    assert!(!ms.iter().any(|x| x["schluessel"].as_str().unwrap().contains("so-") && x["titel"].as_str().unwrap().contains("Martin")), "the Geschäftsführer without SV duty: {l}");
+    let kid = kurz["arbeitnehmer_id"].as_str().unwrap();
+    let uv = mel(&format!("uv-2026-{kid}"));
+    assert_eq!((uv["frist"].as_str(), wert(uv, "Abgabegrund"), wert(uv, "Unternehmernummer")), (Some("2027-02-16"), json!("92"), json!("123456789012345")), "{uv}");
+    assert_eq!(mel("ln-2026")["frist"], "2027-02-16");
+    assert!(mel("bn-2026-02-00000001")["rueckfrage"].as_str().unwrap().contains("Dauer-Beitragsnachweis"));
+
+    // Checklist: the steps with who and where; a number lands in the settings.
+    let (_, c) = i.q(&t, &m, "payroll.checklist", json!({})).await;
+    assert_eq!(c["steps"].as_array().unwrap().len(), 5, "with the Statusfeststellung of the Geschäftsführer: {c}");
+    i.ok(&t, &m, "payroll.record_checklist_step", json!({ "step": "betriebsnummer", "done": true, "value": "12345678" })).await;
+    let (s, r) = i.cmd(&t, &m, "payroll.record_checklist_step", json!({ "step": "betriebsnummer", "done": true, "value": "123" })).await;
+    assert_eq!(s, 422, "{r}");
+    let (_, c) = i.q(&t, &m, "payroll.checklist", json!({})).await;
+    let st = c["steps"].as_array().unwrap().iter().find(|x| x["step"] == "betriebsnummer").unwrap();
+    assert_eq!((st["done"].as_bool(), st["value"].as_str()), (Some(true), Some("12345678")), "{c}");
+    let (_, e) = i.q(&t, &m, "lohn.einstellungen", json!({})).await;
+    assert!(e.to_string().contains("12345678"), "{e}");
+    let (_, u) = i.q(&t, &m, "payroll.unsupported_cases", json!({})).await;
+    let u = u["cases"].as_array().unwrap();
+    assert!(u.iter().any(|x| x["kind"] == "case" && x["key"] == "teilmonat") && u.iter().any(|x| x["kind"] == "kennzahl" && x["key"] == "41"), "{u:?}");
+    i.ende().await;
+}
+
+/// The payroll seed (muster-gmbh-lohn): the twelve months of kb lohn/beispiel-muster-gmbh-lohn-2026.md
+/// with their payments give the balances at the year end (Lohnsteuer of December open, 2,154.32;
+/// soziale Sicherheit and net wages 0.00) and Anna's Lohnsteuerbescheinigung the year sums.
+#[tokio::test]
+async fn payroll_seed_year_end() {
+    let i = start("2026-12-31T18:00:00Z").await;
+    let vars = decuma_server::seed(&i.app, "muster-gmbh-lohn").await.unwrap();
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post("/v1/commands/sitzung.anmelden", None, None, json!({ "email": "erika.muster@example.com", "passwort": pw }))
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let saldo = |soll: decuma_core::Betrag, haben: decuma_core::Betrag| haben - soll;
+    for (konto, erwartet) in [("3730", "2154.32"), ("3740", "0.00"), ("3720", "0.00")] {
+        let s = saldo(summe(&i, &t, &m, konto, "soll").await, summe(&i, &t, &m, konto, "haben").await);
+        assert_eq!(s, erwartet.parse().unwrap(), "{konto}");
+    }
+    let (s, l) = i
+        .q(&t, &m, "lohnsteuerbescheinigung.lesen", json!({ "arbeitnehmer_id": vars["anna"], "jahr": 2026 }))
+        .await;
+    assert_eq!(s, 200, "{l}");
+    assert!(l.to_string().contains("9388.92") || l.to_string().contains("9.388,92"), "{l}");
+    i.ende().await;
+}

@@ -13,6 +13,8 @@
   import Refusal from '../../lib/Refusal.svelte'
   import Icon from '../../lib/Icon.svelte'
   import SvBlatt from './SvBlatt.svelte'
+  import Kalender from './Kalender.svelte'
+  import { JAHRESMELDUNGEN } from '../../lib/lohn'
 
   let { id }: { id?: string } = $props()
   const jahr = $derived(/^\d{4}$/.test(route.query.jahr ?? '') ? +route.query.jahr : +heute().slice(0, 4))
@@ -24,7 +26,7 @@
     try {
       const [a, s] = await Promise.all([query('arbeitnehmer.liste', {}), query('sv_meldung.liste', { jahr })])
       personen = a.arbeitnehmer
-      sv = s.meldungen.filter((m) => m.art === 'jahresmeldung')
+      sv = s.meldungen.filter((m) => JAHRESMELDUNGEN.includes(m.art))
     } catch (e) {
       error = e
     }
@@ -87,6 +89,8 @@
     <p class="small quiet">{t('lohn.j.sv.leer')}</p>
   {/if}
 </section>
+
+{#key jahr}<Kalender {jahr} />{/key}
 
 {#if blatt}
   <SvBlatt m={blatt} {jahr} close={ZU.slice(1)} trail={[[t('nav.lohn'), ZU]]} geaendert={laden} />
