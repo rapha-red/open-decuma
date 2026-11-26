@@ -88,6 +88,29 @@ fn nur_lesen(app: bool, entry: &Entry) -> Error {
     .next_de(next_de)
 }
 
+/// The row of an API-Schlüssel the policy needs, in one read: its Freigabeklassen, whether it is
+/// the grant of a connected app, and the team member who created it. Empty for an unknown key.
+async fn schluessel(db: &mut PgConnection, id: Uuid) -> Result<(Vec<String>, bool, Option<Uuid>), Error> {
+    Ok(sqlx::query_as(
+        "select freigabeklassen, oauth_client_id is not null, erstellt_von from api_schluessel where id = $1",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .unwrap_or_default())
+}
+
+/// The rights of a team member (a person, or the creator of a key) on the Mandant of the target,
+/// as they are now; none for the Inhaber and outside a Mandant.
+async fn rechte_von(db: &mut PgConnection, ersteller: Option<Uuid>, target: Target) -> Result<Option<Rechte>, Error> {
+    match (ersteller, target) {
+        (Some(account), Target::Mandant(m)) if !ist_inhaber(db, m.0, account).await? => {
+            Ok(Some(zugriff_rechte(db, account).await?.unwrap_or_default()))
+        }
+        _ => Ok(None),
+    }
+}
+
 fn not_found() -> Error {
     Error::new(Code::NotFound, "no such Mandant or Account").de("Diesen Mandanten oder Account gibt es nicht.")
 }
@@ -113,6 +136,9 @@ pub struct Rechte {
     /// "Nur lesen" is in effect (not part of the payload).
     #[serde(skip)]
     pub nur_lesen: bool,
+    /// The Zugriff is a Berater's (not part of the payload).
+    #[serde(skip)]
+    pub berater: bool,
 }
 
 impl Rechte {
@@ -122,14 +148,20 @@ impl Rechte {
         freigabe: false,
         lohn: false,
         nur_lesen: false,
+        berater: false,
     };
     pub const ALLE: Rechte = Rechte {
         verwalten: true,
         freigabe: true,
         lohn: true,
         nur_lesen: false,
+        berater: false,
     };
     pub fn hat(&self, recht: &str) -> bool {
+        // A Berater records a Prüfvermerk also under "Nur lesen": it changes nothing in the books.
+        if recht == "berater" {
+            return self.berater;
+        }
         !self.nur_lesen
             && match recht {
                 "bearbeiten" => true,
@@ -169,8 +201,9 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
         Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
         None if entry.name.contains("export") => r.push("bearbeiten"),
-        // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282).
-        None if entry.name.starts_with("pruefvermerk.") => {}
+        // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282),
+        // nobody else.
+        None if entry.name.starts_with("pruefvermerk.") => r.push("berater"),
         None if entry.fuer_team => {}
         None => r.push("verwalten"),
     }
@@ -190,6 +223,7 @@ pub(crate) async fn zugriff_rechte(db: &mut PgConnection, account: Uuid) -> Resu
         Rechte {
             nur_lesen,
             freigabe: r.freigabe && art != "berater",
+            berater: art == "berater",
             ..r
         }
     }))
@@ -213,6 +247,15 @@ fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
         .de("Der Export aller Daten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
         .next("Ask the Inhaber for the export, or for the right Sieht Lohn.")
         .next_de("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.");
+    }
+    if recht == Some("berater") {
+        return Error::new(
+            Code::NotAllowed,
+            "a Prüfvermerk is recorded by a Berater of the Mandant",
+        )
+        .de("Einen Prüfvermerk hält ein Berater des Mandanten fest.")
+        .next("The Inhaber invites the reviewing person as Berater in Konto > Team.")
+        .next_de("Der Inhaber lädt die prüfende Person unter Konto > Team als Berater ein.");
     }
     // Plain words: the right by the name the team screen gives it, never the Command (D-262).
     let (en, de) = match recht {
@@ -256,24 +299,12 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 /// created the API-Schlüssel (none when revoked). None when nothing limits it: the Inhaber and his
 /// keys, a Regel, the Agent, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
-    let Target::Mandant(m) = target else {
-        return Ok(None);
-    };
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
-        Actor::ApiSchluessel { id } => {
-            sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
-                .bind(id)
-                .fetch_optional(&mut *db)
-                .await?
-                .flatten()
-        }
+        Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
         _ => None,
     };
-    match account {
-        Some(a) if !ist_inhaber(db, m.0, a).await? => Ok(Some(zugriff_rechte(db, a).await?.unwrap_or_default())),
-        _ => Ok(None),
-    }
+    rechte_von(db, account, target).await
 }
 
 /// Whether the Actor of the context may see payroll ("Sieht Lohn"); "Nur lesen" keeps the view.
@@ -476,27 +507,14 @@ impl Policy for Richtlinie {
             // connected read only, ADR 0046) runs no Command at all; queries do not come here.
             let mut klassen = vec![];
             if kind == "api_schluessel" {
-                let (ks, app): (Vec<String>, bool) = sqlx::query_as(
-                    "select freigabeklassen, oauth_client_id is not null from api_schluessel where id = $1",
-                )
-                .bind(id)
-                .fetch_optional(&mut *db)
-                .await?
-                .unwrap_or_default();
-                if ks.is_empty() {
+                let (ks, app, ersteller) = schluessel(db, id).await?;
+                // An export only reads (NUR_LESEND, no Freigabeklasse).
+                if ks.is_empty() && !entry.nur_lesend {
                     return Err(nur_lesen(app, entry));
                 }
                 klassen = ks;
                 // A key a team member created acts within that member's capabilities as they are.
-                let ersteller: Option<Option<Uuid>> =
-                    sqlx::query_scalar("select erstellt_von from api_schluessel where id = $1")
-                        .bind(id)
-                        .fetch_optional(&mut *db)
-                        .await?;
-                if let (Some(Some(account)), Target::Mandant(m)) = (ersteller, target)
-                    && !ist_inhaber(db, m.0, account).await?
-                {
-                    let rechte = zugriff_rechte(db, account).await?.unwrap_or_default();
+                if let Some(rechte) = rechte_von(db, ersteller, target).await? {
                     recht_pruefen(entry, &rechte)?;
                 }
             }
@@ -565,26 +583,42 @@ impl Policy for Richtlinie {
         db: &'a mut PgConnection,
         actor: &'a Actor,
         target: Target,
-        entry: &'a Entry,
-    ) -> BoxFuture<'a, bool> {
+        entries: Vec<&'a Entry>,
+    ) -> BoxFuture<'a, Vec<&'static str>> {
         Box::pin(async move {
-            // Payroll is no tool of an Actor without "Sieht Lohn" (zugang.befehle, MCP).
-            if ist_lohn(entry.name) && grenze(db, actor, target).await.ok().flatten().is_some_and(|r| !r.lohn) {
-                return false;
-            }
-            // FUER_TEAM Commands are for persons (their handlers refuse programs).
-            if (entry.human_inhaber_only || entry.fuer_team) && !matches!(actor, Actor::Human { .. }) {
-                return false;
-            }
-            // A key lists what it can run: none of the Commands without Freigabeklassen (ADR 0047),
-            // else those of its classes and those without a class.
-            match actor {
-                Actor::ApiSchluessel { id } if entry.kind == Kind::Command => {
-                    let ks = key_klassen(db, *id).await.ok().flatten().unwrap_or_default();
-                    !ks.is_empty() && entry.freigabeklasse.is_none_or(|k| in_klassen(&ks, k))
+            // Read once per list: a key's row and its creator's rights, or a person's Zugriff.
+            let (klassen, grenze) = match actor {
+                Actor::ApiSchluessel { id } => {
+                    let (ks, _, ersteller) = schluessel(db, *id).await.unwrap_or_default();
+                    (Some(ks), rechte_von(db, ersteller, target).await.ok().flatten())
                 }
-                _ => true,
-            }
+                _ => (None, grenze(db, actor, target).await.ok().flatten()),
+            };
+            entries
+                .into_iter()
+                .filter(|e| {
+                    match (&klassen, &grenze) {
+                        // A key acts within its creator's rights as they are now (like decide).
+                        (Some(_), Some(r)) if recht_pruefen(e, r).is_err() => return false,
+                        // Payroll is no tool of a person without "Sieht Lohn".
+                        (None, Some(r)) if ist_lohn(e.name) && !r.lohn => return false,
+                        _ => {}
+                    }
+                    // FUER_TEAM Commands are for persons (their handlers refuse programs).
+                    if (e.human_inhaber_only || e.fuer_team) && !matches!(actor, Actor::Human { .. }) {
+                        return false;
+                    }
+                    // A key lists what it can run: without Freigabeklassen only exports (ADR 0047),
+                    // else the Commands of its classes and those without a class.
+                    match &klassen {
+                        Some(ks) if e.kind == Kind::Command => {
+                            (!ks.is_empty() || e.nur_lesend) && e.freigabeklasse.is_none_or(|k| in_klassen(ks, k))
+                        }
+                        _ => true,
+                    }
+                })
+                .map(|e| e.name)
+                .collect()
         })
     }
 }
