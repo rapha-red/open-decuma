@@ -1429,6 +1429,13 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
         (g["dauerfristverlaengerung"].as_bool(), g["finanzamt_land"].as_str()),
         (Some(true), Some("NW"))
     );
+    assert_eq!(
+        (&g["fiscal_year"], &g["previous_fiscal_year"]),
+        (
+            &json!({ "start": "2027-01-01", "end": "2027-12-31" }),
+            &json!({ "start": "2026-01-01", "end": "2026-12-31" })
+        )
+    );
     let (s, r) = i.query(&t, &m, "frist.list", json!({ "year": 2025 })).await;
     assert_eq!(s, 200, "no period in 2025 without master data: {r}");
     i.ende().await;

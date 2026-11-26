@@ -372,6 +372,46 @@ pub struct Verzeichnis {
     pub anlagenspiegel: Vec<Spiegelzeile>,
     pub wahl_des_jahres: Option<String>,
     pub grenzen: Value,
+    /// Over the assets delivered by the year (`lieferung` in it or before): cost, AfA of the year,
+    /// book value at its end.
+    pub totals: AssetTotals,
+    /// The AfA of every year of the plans, summed over the assets.
+    pub afa_by_year: Vec<YearAfa>,
+}
+
+#[derive(Default, Serialize, schemars::JsonSchema)]
+pub struct AssetTotals {
+    pub acquisition_cost: Betrag,
+    pub afa: Betrag,
+    pub book_value: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct YearAfa {
+    pub year: i32,
+    pub afa: Betrag,
+}
+
+/// The totals of the register for `jahr`: an asset's plan row of the year, its cost before the
+/// plan begins, zero after the plan ends.
+fn totals(alle: &[AnlageZeile], jahr: i32) -> (AssetTotals, Vec<YearAfa>) {
+    let mut t = AssetTotals::default();
+    for a in alle.iter().filter(|a| a.anlage.lieferung.year() <= jahr) {
+        let zeile = a.plan.iter().find(|p| p.jahr == jahr);
+        t.acquisition_cost += a.anlage.anschaffungskosten;
+        t.afa += zeile.map_or(Betrag::ZERO, |p| p.afa);
+        t.book_value += match (zeile, a.plan.first()) {
+            (Some(p), _) => p.buchwert,
+            (None, Some(erste)) if jahr < erste.jahr => a.anlage.anschaffungskosten,
+            _ => Betrag::ZERO,
+        };
+    }
+    let mut je_jahr: BTreeMap<i32, Betrag> = BTreeMap::new();
+    for p in alle.iter().flat_map(|a| &a.plan) {
+        *je_jahr.entry(p.jahr).or_default() += p.afa;
+    }
+    let by_year = je_jahr.into_iter().map(|(year, afa)| YearAfa { year, afa }).collect();
+    (t, by_year)
 }
 
 pub struct AnlageListe;
@@ -468,7 +508,10 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
         .map(|(p, a)| verzeichnis::spiegel(p, a, j.jahr, &j.r, j.wj_monat, j.grenzen.rundung, gwg))
         .collect();
     let w = wahl(ctx, j).await?;
+    let (totals, afa_by_year) = totals(&alle, j.jahr);
     Ok(Verzeichnis {
+        totals,
+        afa_by_year,
         jahr: j.jahr,
         anlagen: alle,
         offene_kaeufe: offene
@@ -4791,6 +4834,7 @@ pub struct JahrFestschreiben;
 
 impl Command for JahrFestschreiben {
     const NAME: &'static str = "year.festschreiben";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const DESCRIPTION: &'static str = "Lock a Wirtschaftsjahr with its stored Jahresabschluss (a person of the Mandant only): stores who, when and the state of the books, posts the Saldenvortrag; afterwards a Buchung dated in the year is refused. With an open check it is refused unless the person confirms (bestaetigt) with a reason (grund); the lock then stores the open checks, the confirmation and the reason.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FestschreibenPayload;
@@ -4832,6 +4876,7 @@ pub struct JahrBerichtigungBeginnen;
 
 impl Command for JahrBerichtigungBeginnen {
     const NAME: &'static str = "year.start_amendment";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const DESCRIPTION: &'static str = "Open a locked Wirtschaftsjahr as a named Berichtigung with a reason (a person of the Mandant only); Buchungen dated in it are accepted again and carry the reference. Refused while a later year is locked.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BerichtigungPayload;
@@ -4889,6 +4934,7 @@ pub struct JahrBerichtigungAbschliessen;
 
 impl Command for JahrBerichtigungAbschliessen {
     const NAME: &'static str = "year.complete_amendment";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Close the Berichtigung of a year: the checks run again, a new Jahresabschluss is stored beside the earlier one (aufstellen first), the posted Saldenvortrag is replaced by Storno and new Buchung, and the Meldungen resting on the year are returned as needing a Berichtigung. An open check needs the confirmation with a reason, as for year.festschreiben.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);

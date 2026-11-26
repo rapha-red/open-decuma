@@ -120,7 +120,7 @@ impl Werkzeug {
             art: e.kind,
             beschreibung: e.description.into(),
             freigabeklasse: e.freigabeklasse,
-            nur_mensch: e.human_inhaber_only,
+            nur_mensch: e.human_inhaber_only || e.run_by == crate::RunBy::Person,
             idempotent: e.idempotent,
             begruendung_pflicht: e.kind == Kind::Command,
             payload_schema: inline_schema(e.payload_schema),
@@ -230,6 +230,14 @@ impl Command for BefehlPruefen {
                         begruendung: p.begruendung,
                     };
                     match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await {
+                        // A person's alone whatever the policy says: its handler answers needs_human.
+                        Ok(()) if entry.run_by == crate::RunBy::Person && !entry.run_by.admits(&call.actor) => {
+                            Err(Error::new(
+                                Code::NeedsHuman,
+                                format!("{} needs a person of the Mandant", entry.name),
+                            )
+                            .de("Das braucht einen Menschen des Mandanten."))
+                        }
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
                             Code::NotAllowed,
                             format!("{} is not one of your tools", entry.name),

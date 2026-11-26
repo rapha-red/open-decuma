@@ -21,7 +21,7 @@
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
   import Vorgang from './Vorgang.svelte'
-  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungListe, meldungVon, fristStand, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungVon, fristStand, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -39,22 +39,22 @@
   const erste = $derived(bereit.find((b) => !b.ready) ?? bereit[0])
 
   // The three most urgent Fristen with the state of their Meldung, and the most urgent Meldung as the
-  // "Nächster Schritt". Overdue ones first (several overdue ones as one row that leads to the
-  // Fristen), then the next due. A transmitted Meldung is no longer named here.
+  // "Nächster Schritt", from attention.list (its horizon wide enough for the next three). Overdue ones
+  // first (several overdue ones as one row that leads to the Fristen), then the next due. A
+  // transmitted Meldung is not listed by the instance.
   let fristen = $state<{ f: Frist; z?: Meldungszeile }[]>([])
   let ueberfaellig = $state<{ f: Frist; z?: Meldungszeile }[]>([])
   let meldungSchritt = $state<Schritt | null>(null)
   if (app.mandant && !privat()) {
-    const j = Number(heute().slice(0, 4))
-    Promise.all([meldungListe(), ...[j - 1, j].map((jahr) => query('frist.list', { year: jahr }).then((r) => r.fristen, () => [] as Frist[]))]).then(
-      ([l, ...fs]) => {
-        const zeilen = l.rows
-        meldungSchritt = l.next_step && !['keiner', 'zahlen', 'erstattung'].includes(l.next_step.code) && !freigabeFremd(l.next_step) ? l.next_step : null
-        const offen = fs
-          .flat()
-          .map((f) => ({ f, z: zeilen.find((z) => z.meldung === meldungVon(f)) }))
-          .filter(({ f, z }) => f.lage !== 'erledigt' && z?.state !== 'uebermittelt' && z?.state !== 'entfaellt' && (f.lage !== 'abgelaufen' || z))
-          .sort((a, b) => a.f.abgabe_bis.localeCompare(b.f.abgabe_bis))
+    query('attention.list', { horizon_days: 400 }).then(
+      (a) => {
+        const mit = a.items.filter((i) => i.frist)
+        const erste = mit.find((i) => i.state && i.step && !['keiner', 'zahlen', 'erstattung'].includes(i.step))
+        const schritt = erste ? { code: erste.step!, text: erste.text, href: erste.href ?? null } : null
+        meldungSchritt = schritt && !freigabeFremd(schritt) ? schritt : null
+        const offen = mit
+          .map((i) => ({ f: i.frist as Frist, z: i.state ? ({ meldung: i.reference!, state: i.state, aktion: { code: i.step ?? '' }, amount: i.amount, name: fristTitel(i.frist as Frist) } as unknown as Meldungszeile) : undefined }))
+          .filter(({ f, z }) => f.lage !== 'abgelaufen' || z)
         ueberfaellig = offen.filter(({ f }) => f.lage === 'abgelaufen')
         const kommend = offen.filter(({ f }) => f.lage !== 'abgelaufen')
         fristen = [...(ueberfaellig.length === 1 ? ueberfaellig : []), ...kommend].slice(0, ueberfaellig.length > 1 ? 2 : 3)

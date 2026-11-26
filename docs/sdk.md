@@ -49,6 +49,12 @@ Options of a Command call: `rationale` (why; stored in the Command-Log) and `ide
 
   Nothing changes, nothing is logged. The handler's own refusals (a closed period, a missing Beleg) show only on execution, so execute with the same error handling.
 
+A Command marked `RUN_BY` other than `Anyone` is no tool of a program: `Person` (the year lock and its Berichtigung, ADR 0042: the handler answers `needs_human` to any program) and `Installation` (the installation's own consumers, such as `case.propose_category`). They are left out of `access.commands`, `access.tools` and MCP `tools/list` for programs; `command.check` answers `braucht_menschen` for a `Person` Command.
+
+## What needs attention
+
+`attention.list` (query) answers "what do I do next" for the Mandant in one call, most urgent first (dated items by their day, overdue ones first; then the queues and the Hinweise). Per item: `kind` (`release`, `filing`, `frist`, `year_end`, `question`, `beleg`, `bank_transaction`, `notice`), `text`, `reference` (the Meldung, the year, the code of a Hinweis), `due_on`, `overdue`, `amount`, `count` (a queue), `source` (where a Hinweis comes from), `next_command` with `next_payload` where the item knows it, `needs_person` (why only a person takes the step, e.g. the Freigabe) and the app's `href`. Items also carry `frist`, `state` and `step` for Meldungen. A loop reads it, calls `next_command`, and stops when only `needs_person` items and notices remain. `horizon_days` (default 30, up to 400) sets how far ahead a Frist that cannot be acted on yet is listed (kind `frist`). Each source runs only when the caller may run its query directly, so a team member without "Sieht Lohn" gets no payroll item (ADR 0050).
+
 Parity: everything the web app does is a tool for a key with the Freigabeklasse it needs, except what is a person's by design (the person's own Account and sessions, credentials and rights, the Freigabe of a filing bound to its hash). The guard test `every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design` (crates/decuma-server/tests/surfaces.rs) holds that list with a reason per entry and fails when the app uses anything else a key cannot. `scripts/agent-month.py` works one month of a GmbH over MCP only against `decuma dev`.
 
 ## Errors

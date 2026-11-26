@@ -907,6 +907,7 @@ pub struct VorschauAusgabe {
     pub personen: Vec<(Uuid, String)>,
     #[serde(rename = "result")]
     pub ergebnis: Monat,
+    pub totals: PayrollTotals,
     /// Konto per Funktion as the run would post.
     pub konten: Vec<(Funktion, String)>,
 }
@@ -962,6 +963,9 @@ impl Command for Vorschau {
         f.sort();
         f.dedup();
         Ok(VorschauAusgabe {
+            totals: PayrollTotals::of(
+                &serde_json::to_value(&ergebnis).map_err(|e| Error::new(Code::Internal, e.to_string()))?,
+            ),
             monat: p.monat,
             personen: d.personen.iter().map(|p| (p.0, p.1.clone())).collect(),
             konten: konten(&d.werte, &plan, &f)?,
@@ -1210,6 +1214,41 @@ pub struct Lauf {
     pub buchungen: Vec<Uuid>,
     #[serde(rename = "result")]
     pub ergebnis: Value,
+    pub totals: PayrollTotals,
+}
+
+/// The month's sums over every Abrechnung.
+#[derive(Default, Serialize, schemars::JsonSchema)]
+pub struct PayrollTotals {
+    pub gross: Decimal,
+    pub lohnsteuer: Decimal,
+    pub solidaritaetszuschlag: Decimal,
+    pub kirchensteuer: Decimal,
+    pub employee_share: Decimal,
+    pub net_pay: Decimal,
+    pub total_costs: Decimal,
+}
+
+impl PayrollTotals {
+    /// Over `abrechnungen` of a month as stored (a run stores its result as JSON).
+    pub fn of(ergebnis: &Value) -> Self {
+        let mut t = Self::default();
+        for a in ergebnis["abrechnungen"].as_array().into_iter().flatten() {
+            let d = |k: &str| {
+                a[k].as_str()
+                    .and_then(|s| s.parse::<Decimal>().ok())
+                    .unwrap_or_default()
+            };
+            t.gross += d("brutto");
+            t.lohnsteuer += d("lohnsteuer");
+            t.solidaritaetszuschlag += d("solidaritaetszuschlag");
+            t.kirchensteuer += d("kirchensteuer");
+            t.employee_share += d("arbeitnehmeranteil");
+            t.net_pay += d("nettolohn");
+            t.total_costs += d("gesamtkosten");
+        }
+        t
+    }
 }
 
 pub struct LaufLesen;
@@ -1241,6 +1280,7 @@ impl Command for LaufLesen {
                 ersetzt,
                 beleg_id: beleg,
                 buchungen,
+                totals: PayrollTotals::of(&ergebnis),
                 ergebnis,
             })
             .collect())

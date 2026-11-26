@@ -319,6 +319,7 @@ pub struct KategorieVorschlagen;
 
 impl Command for KategorieVorschlagen {
     const NAME: &'static str = "case.propose_category";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln).";
     type Payload = VorgangPayload;
     type Output = Entschieden;

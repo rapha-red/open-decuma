@@ -25,12 +25,8 @@
   const name = (i: number | null | undefined) => (i === null || i === undefined ? '' : vorname(e?.persons[i]?.name ?? ''))
   /** The one figure of an Anlage: the surplus, the profit or the taxable part of the Renten. */
   function summe(a: A): number | null {
-    if (!e) return null
-    const g = e.result
-    if (a === 'v') return g.anlagen_v.length ? g.anlagen_v.reduce((s, x) => s + Number(x.ueberschuss), 0) : null
-    if (a === 'r') return g.renten.some((r) => r.renten.length) ? g.renten.reduce((s, r) => s + Number(r.einkuenfte), 0) : null
-    const b = g.betriebe.filter((x) => x.einkunftsart === (a === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb'))
-    return b.length ? b.reduce((s, x) => s + Number(x.gewinn), 0) : null
+    const s = e?.result.anlage_totals[`anlage_${a}`]
+    return s == null ? null : Number(s)
   }
   const zahl = (w: string) => (/^-?\d+(\.\d+)?$/.test(w) ? eur(w) : w)
   const offen = (a: A) => {

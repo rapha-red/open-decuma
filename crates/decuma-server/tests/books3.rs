@@ -923,6 +923,12 @@ async fn mahnungen_walk_through_the_levels() {
         (409, Some("Rückfrage zur Zahlung beantworten"))
     );
     let f = i.q(&t, &m, "dunning_case.get", json!({ "invoice_id": id })).await;
+    let d = |v: &Value| v.as_str().map_or(decuma_core::Betrag::ZERO, |s| s.parse().unwrap());
+    assert_eq!(
+        d(&f["total_claim"]),
+        d(&f["offen"]) + d(&f["gebuehren"]) + d(&f["zinsen"]["amount"]),
+        "{f}"
+    );
     let rf = f["question"]["question_id"].clone();
     assert!(rf.is_string(), "the Rückfrage stays: {f}");
     i.ok(

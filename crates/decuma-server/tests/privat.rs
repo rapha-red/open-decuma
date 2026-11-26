@@ -634,6 +634,15 @@ async fn einzelveranlagung_has_two_meldungen() {
     )
     .await;
     let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    // The tax of the Einzelveranlagung is the sum over both spouses.
+    let d = |v: &Value| n(v).parse::<decuma_core::Betrag>().unwrap();
+    let steuer: decuma_core::Betrag = e["result"]["einzeln"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| d(&r["festzusetzende_einkommensteuer"]) + d(&r["solidaritaetszuschlag"]))
+        .sum();
+    assert_eq!(d(&e["result"]["individually_total"]["tax"]), steuer, "{e}");
     // The notified § 35a split reads back, so the screen shows what was stated.
     assert_eq!(n(&e["aufteilung_35a_a"]), "0.7", "{}", e["aufteilung_35a_a"]);
     i.ok(

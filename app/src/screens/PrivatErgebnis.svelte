@@ -78,13 +78,13 @@
     const r = e.selected === 'zusammenveranlagung' ? e.result.zusammen : e.result.einzeln[0]
     return r ? [{ name: '', pos: baum(r) }] : []
   })
-  const VGL: [string, (r: Rechnung) => number][] = [
-    ['zve', (r) => z(r.zu_versteuerndes_einkommen)],
-    ['fest', (r) => z(r.festzusetzende_einkommensteuer)],
-    ['soli', (r) => z(r.solidaritaetszuschlag)],
-    ['erstattung', (r) => z(r.erstattung)],
+  // Each row with the field of the instance's sum over the separate assessments.
+  const VGL: [string, (r: Rechnung) => number, 'zve' | 'to_be_assessed_einkommensteuer' | 'solidaritaetszuschlag' | 'refund'][] = [
+    ['zve', (r) => z(r.zu_versteuerndes_einkommen), 'zve'],
+    ['fest', (r) => z(r.festzusetzende_einkommensteuer), 'to_be_assessed_einkommensteuer'],
+    ['soli', (r) => z(r.solidaritaetszuschlag), 'solidaritaetszuschlag'],
+    ['erstattung', (r) => z(r.erstattung), 'refund'],
   ]
-  const summe = (f: (r: Rechnung) => number) => e!.result.einzeln.reduce((s, r) => s + f(r), 0)
   /** the sentence around its amount, so the amount can stand large inside it */
   const satzTeile = $derived.by(() => {
     const m = e?.einfach.satz.match(/^(.*?)(\d[\d.]*,\d\d\s?€)(.*)$/s)
@@ -158,7 +158,7 @@
           <table class="tbl">
             <thead><tr><th scope="col"></th><th scope="col" class="num">{t('es.art.zusammenveranlagung')}</th>{#each e.result.einzeln as r, i (i)}<th scope="col" class="num">{vorname(e.persons[r.personen[0]]?.name ?? '')}</th>{/each}<th scope="col" class="num">{t('es.vgl.summe')}</th></tr></thead>
             <tbody>
-              {#each VGL as [k, f] (k)}<tr><th scope="row">{t(`es.z.${k}` as Key)}</th><td class="num">{eur(f(e.result.zusammen))}</td>{#each e.result.einzeln as r, i (i)}<td class="num">{eur(f(r))}</td>{/each}<td class="num">{eur(summe(f))}</td></tr>{/each}
+              {#each VGL as [k, f, s] (k)}<tr><th scope="row">{t(`es.z.${k}` as Key)}</th><td class="num">{eur(f(e.result.zusammen))}</td>{#each e.result.einzeln as r, i (i)}<td class="num">{eur(f(r))}</td>{/each}<td class="num">{eur(z(e.result.individually_total?.[s]))}</td></tr>{/each}
             </tbody>
           </table>
           {#if e.einfach.vergleich}<p class="small">{e.einfach.vergleich}</p>{/if}

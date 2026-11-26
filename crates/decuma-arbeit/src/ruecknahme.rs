@@ -1365,6 +1365,7 @@ pub struct Vormerken;
 
 impl Command for Vormerken {
     const NAME: &'static str = "rule.stage_rollback";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Record a Rücknahme the Freigaberichtlinie does not allow alone as a pending confirmation with its preview (the installation only).";
     type Payload = VormerkenPayload;
     type Output = Vorgemerkt;

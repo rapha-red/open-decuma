@@ -204,6 +204,22 @@ async fn muster_januar_end_to_end() {
 
     let (s, v) = i.q(&t, &m, "payroll_run.preview", json!({ "month": "2026-01" })).await;
     assert_eq!(s, 200, "{v}");
+    // The month's totals are the sums over its Abrechnungen.
+    let netto: decuma_core::Betrag = v["result"]["abrechnungen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["nettolohn"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap())
+        .sum();
+    assert_eq!(
+        v["totals"]["net_pay"]
+            .as_str()
+            .unwrap()
+            .parse::<decuma_core::Betrag>()
+            .unwrap(),
+        netto,
+        "{v}"
+    );
     let a1 = abrechnung(&v, 1);
     let a2 = abrechnung(&v, 2);
     assert_eq!(
@@ -1600,5 +1616,85 @@ async fn jahresende_und_sv_meldungen() {
         sv_namen,
         ["sv_meldung.list", "sv_meldung.record", "sv_meldung.roll_back"]
     );
+    i.ende().await;
+}
+
+/// A read never bypasses a right (attention.list): the Lohnsteuer-Anmeldung waiting for its
+/// Freigabe is an item for the Inhaber and for a team member who sees payroll, and absent for one
+/// without "Sieht Lohn", who still gets the rest of the list.
+#[tokio::test]
+async fn attention_shows_payroll_only_to_who_sees_it() {
+    let i = start("2026-02-03T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    muster(&i, &t, &m).await;
+    i.ok(
+        &t,
+        &m,
+        "payroll_run.finalize",
+        json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
+    )
+    .await;
+    let mitglied = |email: &'static str, lohn: bool| {
+        let (i, t, m) = (&i, t.clone(), m.clone());
+        async move {
+            let e = i
+                .ok(
+                    &t,
+                    &m,
+                    "access.invite",
+                    json!({ "email": email, "permissions": { "verwalten": true, "lohn": lohn } }),
+                )
+                .await;
+            let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+            let reg = json!({ "token": token, "password": PASSWORT });
+            assert_eq!(
+                i.post("/v1/commands/invitation.register", None, None, reg).await.0,
+                200
+            );
+            let (_, r) = i
+                .post(
+                    "/v1/commands/session.sign_in",
+                    None,
+                    None,
+                    json!({ "email": email, "password": PASSWORT }),
+                )
+                .await;
+            r["token"].as_str().unwrap().to_string()
+        }
+    };
+    let (ohne, mit) = (
+        mitglied("ohne.lohn@example.org", false).await,
+        mitglied("mit.lohn@example.org", true).await,
+    );
+    let lsta = |tk: String| {
+        let (i, m) = (&i, m.clone());
+        async move {
+            let (s, a) = i.q(&tk, &m, "attention.list", json!({})).await;
+            assert_eq!(s, 200, "{a}");
+            a["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|x| x["next_command"].as_str().unwrap().starts_with("lohnsteuer_anmeldung."))
+                .map(|x| {
+                    (
+                        x["kind"].as_str().unwrap().to_string(),
+                        x["due_on"].as_str().unwrap().to_string(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        }
+    };
+    let erwartet = vec![("release".to_string(), "2026-02-10".to_string())];
+    assert_eq!(lsta(t.clone()).await, erwartet);
+    assert_eq!(lsta(mit).await, erwartet);
+    assert!(lsta(ohne).await.is_empty());
     i.ende().await;
 }

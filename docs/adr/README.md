@@ -53,3 +53,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0047 | [An API-Schlüssel without Freigabeklassen only reads](0047-read-only-api-schluessel.md) | accepted |
 | 0048 | [English public names](0048-english-public-names.md) | accepted |
 | 0049 | [Ports and hooks, no built-in AI features](0049-ports-and-hooks-no-built-in-ai-features.md) | accepted |
+| 0050 | [What needs attention in one query; Commands no program runs](0050-attention-list-and-run-by.md) | accepted |

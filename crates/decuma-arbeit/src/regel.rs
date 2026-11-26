@@ -990,6 +990,7 @@ pub struct Vormerken;
 
 impl Command for Vormerken {
     const NAME: &'static str = "confirmation.stage";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str =
         "Record a Command of a Regel that needs a person's confirmation (the Regel engine only).";
     type Payload = VormerkenPayload;

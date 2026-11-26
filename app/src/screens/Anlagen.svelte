@@ -54,7 +54,6 @@
   const buchwert = (a: A) => zeile(a)?.buchwert ?? (a.plan[0] && jahr < a.plan[0].year ? a.anschaffungskosten : '0')
   const liste = $derived((v?.anlagen ?? []).filter((a) => Number(a.lieferung.slice(0, 4)) <= jahr))
   const GRUPPEN = ['anlage', 'gwg', 'sammelposten'] as const
-  const summe = (f: (a: A) => string | number) => liste.reduce((x, a) => x + (c(f(a)) ?? 0), 0)
   const nd = (a: A) =>
     a.behandlung === 'anlage'
       ? a.satz != null
@@ -75,15 +74,10 @@
         ? { text: t('av.ns.afa', { jahr, betrag: geld(vorgeschlagen.reduce((x, a) => x + (c(afa(a)) ?? 0), 0)) }), action: t('av.ns.afa.do'), href: `#/steuern/jahresabschluss/${jahr}/buchungen` }
         : { text: t('av.ns.fertig') },
   )
-  /** Every year of a plan, with the sum of Abschreibung and book value. */
-  const jahresplan = $derived.by(() => {
-    const alle = v?.anlagen ?? []
-    const jahre = [...new Set(alle.flatMap((a) => a.plan.map((p) => p.year)))].sort()
-    return jahre.map((j) => {
-      const teile = alle.flatMap((a) => a.plan.filter((p) => p.year === j).map((p) => ({ a, p })))
-      return { jahr: j, teile, afa: teile.reduce((x, y) => x + (c(y.p.afa) ?? 0), 0) }
-    })
-  })
+  /** Every year of a plan, with its parts and the instance's sum of Abschreibung. */
+  const jahresplan = $derived(
+    (v?.afa_by_year ?? []).map(({ year, afa }) => ({ jahr: year, afa, teile: (v?.anlagen ?? []).flatMap((a) => a.plan.filter((p) => p.year === year).map((p) => ({ a, p }))) })),
+  )
   const tag = (j: number, ende: boolean) => datum(`${j}-${ende ? '12-31' : '01-01'}`)
 
   // ---- one Anlage ----
@@ -298,10 +292,10 @@
         <tfoot>
           <tr class="summe">
             <td colspan="2">{t('av.summe')}</td>
-            <td class="num">{geld(summe((x) => x.anschaffungskosten))}</td>
+            <td class="num">{geld(v!.totals.acquisition_cost)}</td>
             <td></td>
-            <td class="num">{geld(summe(afa))}</td>
-            <td class="num" data-testid="av-buchwert">{geld(summe(buchwert))}</td>
+            <td class="num">{geld(v!.totals.afa)}</td>
+            <td class="num" data-testid="av-buchwert">{geld(v!.totals.book_value)}</td>
           </tr>
         </tfoot>
       </table>
