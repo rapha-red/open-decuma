@@ -442,6 +442,10 @@ def ug():
                 abschluss(2026, True, "2027-03-09")
                 s("jahresabschluss.feststellung_vermerken", {"jahr": 2026, "hash": "$ja2026", "beschluss_am": "2027-03-10"},
                   zeit="2027-03-10")
+                # The returns of 2026 in Decuma: no loss carried into the founding year.
+                for art, zeile in [("koerperschaftsteuererklaerung", "verlustvortrag"), ("gewerbesteuererklaerung", "fehlbetrag")]:
+                    s("meldung.angabe_setzen", {"meldungsart": art, "jahr": 2026, "zeile": zeile, "wert": "0.00",
+                                                "grund": "Gründungsjahr"}, zeit="2027-03-10")
                 # The tax of the unpaid December invoice stands on "Umsatzsteuer nicht fällig" (Passiva B.2),
                 # in no Voranmeldung of 2026 (ja-abschluss-044).
                 s("jahr.festschreiben", {"jahr": 2026, "bestaetigt": True, "grund": "Rechnung F-2026 erst im Januar bezahlt"},

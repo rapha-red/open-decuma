@@ -458,17 +458,6 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             .await?;
             vortrag[i] = w.and_then(|w| w["betrag"].as_str()?.parse::<Betrag>().ok());
         }
-        // The year the company was founded has no loss carried forward (kb jahresabschluss/
-        // abschlussbuchungen.md, Abschnitt 9, Verlustvortrag Nummer 1; Angabe vorjahr of the year-end).
-        let gegruendet: Option<Value> = sqlx::query_scalar(
-            "select wert from abschluss_angabe where jahr = $1 and schluessel = 'vorjahr' order by erfasst_am desc limit 1",
-        )
-        .bind(p.jahr)
-        .fetch_optional(ctx.db())
-        .await?;
-        if gegruendet.is_some_and(|v| v["neugruendung"].as_bool() == Some(true)) {
-            vortrag = [Some(Betrag::ZERO), Some(Betrag::ZERO)];
-        }
         // Triggers of a verdeckte Gewinnausschüttung: Buchungen on Konten with Gesellschafter in
         // their label, and every Buchung of the year with a Geschäftspartner who is Gesellschafter,
         // Geschäftsführer or nahestehende Person (buchung_partner).
